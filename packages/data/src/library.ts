@@ -23,6 +23,7 @@ import {
   type ReadingProgress,
   systemClock,
 } from "./reading.ts";
+import { Retry } from "./retry.ts";
 
 export interface LibrarySnapshot {
   status: "loading" | "ready" | "error";
@@ -124,6 +125,8 @@ export class LibraryStore {
   private readonly calm: Calm;
   /** Cancels the read of `library.info` that is due after `analysis.ready`, if one is. */
   private infoDue: (() => void) | null = null;
+  /** When lists that could not be read are tried again. */
+  private readonly tries: Retry;
   private lastAnalysisInfo = Number.NEGATIVE_INFINITY;
   /** The id of this window's client, once library.info says it. */
   private selfId: string | null = null;
@@ -158,6 +161,7 @@ export class LibraryStore {
     this.debounceMs = options.debounceMs ?? 50;
     this.clock = options.clock ?? systemClock;
     this.calm = new Calm(this.clock, () => this.flush());
+    this.tries = new Retry(this.clock, () => this.flush());
     this.imageTexts = new ImageTextStore(client);
     this.pictures = new CollectionPictures(client, (id) => this.mediaVersion(id), this.clock);
   }
@@ -346,15 +350,24 @@ export class LibraryStore {
 
   private flush(): void {
     const ended = this.calm.begin();
-    const dirty = this.dirty;
-    this.dirty = new Set();
-    const jobs: Promise<void>[] = [];
-    if (dirty.has("info")) jobs.push(this.loadInfo());
-    if (dirty.has("collections")) jobs.push(this.loadCollections());
-    if (dirty.has("tags")) jobs.push(this.loadTags());
-    if (dirty.has("inbox")) jobs.push(this.loadInbox());
-    // A failed refresh keeps the last good lists; the next event tries again.
-    void Promise.allSettled(jobs).then(ended);
+    this.tries.stop();
+    const dirty = [...this.dirty];
+    this.dirty.clear();
+    const load = {
+      info: () => this.loadInfo(),
+      collections: () => this.loadCollections(),
+      tags: () => this.loadTags(),
+      inbox: () => this.loadInbox(),
+    };
+    void Promise.allSettled(dirty.map((what) => load[what]())).then((done) => {
+      ended();
+      const failed = dirty.filter((_, i) => done[i]?.status === "rejected");
+      if (failed.length === 0) this.tries.done();
+      if (failed.length === 0 || this.disposed) return;
+      // The last good lists stay, and are read again later, or with the next event.
+      for (const what of failed) this.dirty.add(what);
+      this.tries.later();
+    });
   }
 
   private async loadInfo(): Promise<void> {
@@ -437,6 +450,7 @@ export class LibraryStore {
     this.calm.stop();
     this.infoDue?.();
     this.infoDue = null;
+    this.tries.stop();
     this.unsubscribe?.();
     this.offReconnect?.();
     this.listeners.clear();

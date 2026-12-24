@@ -1065,6 +1065,7 @@ export function Shell({
       <LibraryPage
         firstDays={firstDays}
         client={client}
+        store={store}
         onFoundOn={onFoundOn}
         snap={snap}
         view={at}

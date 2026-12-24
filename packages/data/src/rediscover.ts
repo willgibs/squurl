@@ -31,7 +31,6 @@ import {
 import { spanBounds } from "./conditions.ts";
 import { addDays, type Day, type SearchClock, today } from "./days.ts";
 import type { ItemChange, LibraryStore } from "./library.ts";
-import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
 import {
   type KeptSave,
@@ -40,6 +39,7 @@ import {
   readKept,
   STARTS_KEPT,
 } from "./rediscoverKept.ts";
+import { retryWait } from "./retry.ts";
 
 /** The nearest pictures looked at for the next one. */
 const NEAREST = 200;
@@ -286,7 +286,7 @@ export class Rediscover {
   private fail(error: unknown): void {
     if (this.disposed) return;
     this.error = error;
-    const wait = Math.min(REFRESH_RETRY_MS * 2 ** this.failures++, REFRESH_RETRY_MOST_MS);
+    const wait = retryWait(this.failures++);
     this.cancelRetry = this.clock.after(wait, () => {
       this.cancelRetry = null;
       this.work();
