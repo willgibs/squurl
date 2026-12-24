@@ -158,12 +158,19 @@ function startVideo(
 }
 
 /**
+ * The file an address is of. The version in it (`withVersion` in shell/media.ts) goes up with every
+ * preview made of an item, which for one just saved is while it plays.
+ */
+export const fileAt = (src: string): string => src.replace(/[?&#]v=\d+/, "");
+
+/**
  * Hands over the video that plays `src` on a card, still playing: the focused view opens on it and
  * goes on with it. Null when none does.
  */
 export function takePlaying(src: string): HTMLVideoElement | null {
   const it = playing;
-  if (!it?.shown || it.src !== src || it.media instanceof HTMLImageElement) return null;
+  if (!it?.shown || it.media instanceof HTMLImageElement) return null;
+  if (fileAt(it.src) !== fileAt(src)) return null;
   playing = null;
   clearInterval(it.look);
   delete it.card.dataset.alive;

@@ -259,6 +259,25 @@ test("a damaged clip and one of an unknown format stay stills, and nothing is sa
   await expect(page.locator(".sq-toast")).toHaveCount(0);
 });
 
+test("a video just saved, of which another preview is made as it plays, opens as it plays too", async ({
+  page,
+}) => {
+  await open(page);
+  const clip = card(page, "A clip");
+  await restOn(page, clip);
+  await expect(clip).toHaveAttribute("data-alive", "");
+  await page.locator("video").evaluate((v) => {
+    v.id = "the-same";
+  });
+  await page.evaluate(() => window.__mediaReadyAgain?.());
+  await expect(clip).toHaveAttribute("data-plays", /#v=1 /);
+  await expect(clip).toHaveAttribute("data-alive", "");
+  await clip.dblclick();
+  await expect(page.locator("video.sq-focus-media[data-shown]")).toHaveId("the-same");
+  await page.keyboard.press("Escape");
+  await expect(media(page)).toHaveCount(0);
+});
+
 test("the keyboard's focus plays nothing: Return opens the save, where it plays", async ({
   page,
 }) => {

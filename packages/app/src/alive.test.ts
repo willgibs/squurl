@@ -1,6 +1,6 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { cornerIn } from "./alive.ts";
+import { cornerIn, fileAt } from "./alive.ts";
 import type { MediaUse } from "./host.ts";
 import { playsOf } from "./plays.ts";
 
@@ -34,5 +34,15 @@ describe("cornerIn", () => {
   });
   it("is the middle of a side too short for the sign's place", () => {
     expect(cornerIn({ w: 300, h: 21 }, { w: 300, h: 21 })).toEqual({ x: 279, y: 4, size: 13 });
+  });
+});
+
+describe("fileAt", () => {
+  it("is the same for every version of an address, and another for another file", () => {
+    const file = "squurl-media://media/itm_1/original";
+    expect(fileAt(`${file}?v=3`)).toBe(file);
+    expect(fileAt(`${file}?v=12`)).toBe(fileAt(file));
+    expect(fileAt("/samples/play/a.mp4?w=2&v=1")).toBe("/samples/play/a.mp4?w=2");
+    expect(fileAt("squurl-media://media/itm_2/original?v=3")).not.toBe(file);
   });
 });

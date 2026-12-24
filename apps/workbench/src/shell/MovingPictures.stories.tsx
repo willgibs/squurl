@@ -17,6 +17,13 @@ import clipStill from "./media/dusk.png?url";
 import longUrl from "./media/dusk-long.mp4?url";
 import longStill from "./media/dusk-long.png?url";
 
+declare global {
+  interface Window {
+    /** Every item's media is said to be ready once more, as when another preview was made of it. */
+    __mediaReadyAgain?: () => void;
+  }
+}
+
 interface Setup {
   size?: "small" | "medium" | "large";
   show: "signs" | "shelves" | "plays";
@@ -68,6 +75,12 @@ function Moving({ size = "medium", show }: Setup): ReactElement {
     const rows = [...library.tables.item.values()].sort((a, b) => b.addedAt - a.addedAt);
     const plays = new Map<ItemID, { url: string; still: string | undefined }>();
     const missing = new Set<ItemID>();
+    const ids = rows.map((row) => row.id);
+    let version = 0;
+    window.__mediaReadyAgain = () => {
+      version += 1;
+      library.mediaReady(ids, ["large"]);
+    };
     const clips = show === "plays" ? Object.entries(CLIPS) : [];
     for (const [i, row] of rows.entries()) {
       const clip = clips[i];
@@ -85,7 +98,8 @@ function Moving({ size = "medium", show }: Setup): ReactElement {
     }
     const mediaUrl: HostServices["mediaUrl"] = (item: Item, use, at) => {
       const clip = plays.get(item.id);
-      if (use === "play") return clip?.url ?? (item.kind === "gif" ? loopUrl : "./no-clip.mp4");
+      if (use === "play" && clip) return version ? `${clip.url}#v=${version}` : clip.url;
+      if (use === "play") return item.kind === "gif" ? loopUrl : "./no-clip.mp4";
       if (clip?.still) return clip.still;
       const file = item.sourceUrl === undefined ? undefined : FILES.get(item.sourceUrl);
       return file === undefined ? undefined : samplePicture(file, use, at);
@@ -104,7 +118,6 @@ function Moving({ size = "medium", show }: Setup): ReactElement {
       }) as typeof real.call,
     };
     const host = storyHost({ mediaUrl }, true, { "grid.cardSize": JSON.stringify(size) });
-    const ids = rows.map((row) => row.id);
     return { client, host, plays, ids, clips };
   });
   const [ready, setReady] = useState(false);
