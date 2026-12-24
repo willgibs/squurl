@@ -321,11 +321,14 @@ function sign(card: HTMLElement, { ink, soft }: Said): void {
   it?.toggleAttribute("data-soft", soft);
 }
 
-async function loaded(small: string): Promise<HTMLImageElement | null> {
+/**
+ * A picture whose pixels a page may read, or null where it does not come. The app serves pictures
+ * from an address of their own, so the one that is on the page may not be read.
+ */
+export function readable(src: string): Promise<HTMLImageElement | null> {
   const img = new Image();
-  // The app serves pictures from an address of their own, whose pixels a page may read only so.
   img.crossOrigin = "anonymous";
-  img.src = small;
+  img.src = src;
   return img.decode().then(
     () => img,
     () => null,
@@ -334,7 +337,7 @@ async function loaded(small: string): Promise<HTMLImageElement | null> {
 
 /** Reads the corners of `cards` in one go: each reading waits for all the page has to draw. */
 async function readInks(cards: readonly (readonly [HTMLElement, Size])[]): Promise<Said[]> {
-  const pictures = await Promise.all(cards.map(([card]) => loaded(read(card).small)));
+  const pictures = await Promise.all(cards.map(([card]) => readable(read(card).small)));
   const strip = document.createElement("canvas");
   strip.width = PLACES;
   strip.height = PLACES * cards.length;

@@ -51,6 +51,7 @@ import {
   NoResults,
   ViewLine,
 } from "./States.tsx";
+import { siteAfterName } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
@@ -352,6 +353,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             }
           : {})}
         noteOf={notes.noteOf}
+        // After its name a card found by its picture's words says where they stand, and nothing else
+        // does then, or a site would sound like the reason a card was found.
+        aboutOf={captioned ? undefined : siteAfterName}
         pagesOf={pagesOf}
         playsOf={plays}
         onVisibleIds={notes.onVisibleIds}

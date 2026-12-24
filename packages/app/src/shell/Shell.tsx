@@ -1363,6 +1363,7 @@ export function Shell({
           />
         ) : null}
         {Chosen ? <Chosen.DragStack ref={dragOut.stack} /> : null}
+        {Chosen ? <Chosen.CardNames grid={grid} on={mode === "library" && !inTrash} /> : null}
         {rediscover.on && RediscoverPart ? (
           <RediscoverPart.RediscoverPage
             place={rediscover}

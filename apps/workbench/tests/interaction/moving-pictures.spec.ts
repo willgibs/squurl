@@ -36,6 +36,8 @@ async function restOn(page: Page, c: Locator): Promise<void> {
  * seen meanwhile: anything loaded to play, or only what covers its still.
  */
 async function nothingPlays(page: Page, sign = "video, .sq-alive"): Promise<void> {
+  // What played has faded out.
+  await expect(page.locator(sign)).toHaveCount(0);
   await page.evaluate(
     (sign) =>
       new Promise<void>((done, fail) => {

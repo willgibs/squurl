@@ -2,7 +2,25 @@
 // source). Every string from the record passes the shared cleaner.
 import type { Item } from "@squurl/api/types";
 import { httpAddress, linkAddress, siteOf } from "./address.ts";
-import { cleanName, itemName } from "./labels.ts";
+import { cleanName, itemLabel, itemName } from "./labels.ts";
+
+/** The site an item is from; a source that is no address is the text it is. Empty for none. */
+export function siteWords(item: Item): string {
+  const link = linkAddress(item) ?? item.sourceUrl;
+  if (!link) return "";
+  return httpAddress(link) ? siteOf(link) : cleanName(link);
+}
+
+/**
+ * The site as it is heard after the item's name. Empty where the name says it already: a link with
+ * no title goes by its address, and many a page has its site in its title.
+ */
+export function siteAfterName(item: Item): string {
+  const site = siteWords(item);
+  const name = itemLabel(item).toLowerCase();
+  const said = [name, ...name.split(/[\s/|()]+/)].includes(site.toLowerCase());
+  return said ? "" : site;
+}
 
 /**
  * The page's title, or its site where the title says nothing new: with no title of its own a
@@ -10,10 +28,8 @@ import { cleanName, itemName } from "./labels.ts";
  * shown as the text it is. Empty for an item with no source.
  */
 export function sourceWords(item: Item): string {
-  const link = linkAddress(item);
-  if (link) return siteOf(link);
-  if (!item.sourceUrl) return "";
-  const site = httpAddress(item.sourceUrl) ? siteOf(item.sourceUrl) : cleanName(item.sourceUrl);
+  const site = siteWords(item);
+  if (!site || linkAddress(item)) return site;
   const page = cleanName(item.sourceTitle);
   return page && page !== cleanName(itemName(item)) ? page : site;
 }
