@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The ways in at the foot of a library that holds next to nothing: where they stand, and that they
@@ -47,6 +48,64 @@ test("are never over a picture, however many there are", async ({ page }) => {
     if (box) expect(box.y + box.height).toBeLessThan(top);
   }
   await expect(ways(page).getByRole("button", { name: "Close" })).toBeInViewport();
+});
+
+test("step aside for the selection bar, and no card moves for it", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-first-days--eleven");
+  await ways(page).scrollIntoViewIfNeeded();
+  const card = page.locator(".sq-grid-card").last();
+  await card.scrollIntoViewIfNeeded();
+  const at = await card.boundingBox();
+  await card.click();
+  await expect(page.locator(".sq-shell-selection[data-open]")).toBeAttached();
+  // Not only out of sight: a screen reader and Tab pass them by too.
+  await expect(ways(page)).toHaveCount(0);
+  await expect(page.locator(".sq-first-days")).toHaveCSS("visibility", "hidden");
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(tabKey(browserName));
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-first-days"))).toBe(
+      false,
+    );
+  }
+  expect(await card.boundingBox()).toEqual(at);
+  await page.getByRole("button", { name: "Clear Selection" }).click();
+  await expect(ways(page)).toBeVisible();
+  expect(await card.boundingBox()).toEqual(at);
+});
+
+test("go once and come back once while a frame is drawn over the cards", async ({ page }) => {
+  await openStory(page, "app-first-days--one");
+  await expect(ways(page)).toBeVisible();
+  const card = await page.locator(".sq-grid-card").first().boundingBox();
+  if (!card) throw new Error("no card");
+  await page.evaluate(() => {
+    const el = document.querySelector(".sq-first-days") as HTMLElement;
+    const seen: string[] = [];
+    Object.assign(window, { __waysSeen: seen });
+    const look = () => {
+      const now = getComputedStyle(el).visibility;
+      if (seen.at(-1) !== now) seen.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const [x, y] = [card.x + card.width + 200, card.y + card.height + 60];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const count = page.locator(".sq-shell-selection[data-open]");
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(card.x + 20, card.y + 20, { steps: 4 });
+    await expect(count).toBeAttached();
+    await page.mouse.move(x - 20, y - 20, { steps: 4 });
+    await expect(count).toHaveCount(0);
+  }
+  await page.mouse.up();
+  await expect(ways(page)).toBeVisible();
+  const seen = () => page.evaluate(() => (window as { __waysSeen?: string[] }).__waysSeen);
+  expect(await seen()).toEqual(["visible", "hidden", "visible"]);
 });
 
 test("are gone for good once closed", async ({ page }) => {

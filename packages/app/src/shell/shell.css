@@ -556,10 +556,26 @@
   padding: 0 36px 16px 0;
   color: var(--sq-text-primary);
   animation: sq-first-days-in 240ms both;
+  transition:
+    opacity var(--sq-dur-bar-out) var(--sq-ease-standard),
+    visibility var(--sq-dur-bar-out);
 }
 @keyframes sq-first-days-in {
   from {
     opacity: 0;
+  }
+}
+/* The selection bar stands where these do: they step aside for it, and keep their room, so that no
+   card moves as one is selected. Also for as long as a frame is drawn over the cards, which selects
+   some and none by turns. */
+.sq-shell:has(.sq-shell-selection[data-open], .sq-grid-lasso) .sq-first-days:not(:focus-within) {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-first-days {
+    animation: none;
+    transition: none;
   }
 }
 .sq-first-days-way {
