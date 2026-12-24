@@ -62,3 +62,18 @@ test("held on a board's show it leaves the board open", async ({ page }) => {
   await expect(page.locator(".sq-board-page:not([data-leaving])")).toBeVisible();
   await expect(board).toBeFocused();
 });
+
+test("held on a picture looked at over another app it leaves the panel open", async ({ page }) => {
+  await openStory(page, "app-from-any-app--opened");
+  await expect(page.locator(".sq-any-tile")).not.toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  const looked = page.locator(".sq-any-large");
+  await expect(looked).toBeVisible();
+  const closed = () =>
+    page.evaluate(() => window.__anyApp?.asked.some(([what]) => what === "close"));
+  await holdUntilGone(page, looked);
+  expect(await closed()).toBe(false);
+  await page.keyboard.press("Escape");
+  expect(await closed()).toBe(true);
+});
