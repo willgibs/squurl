@@ -346,7 +346,7 @@ extension LibraryStore {
                     return .failure(.outsideFileRoots(url.lastPathComponent))
                 }
                 let head = CollectionFile.head(of: file.descriptor)
-                if CollectionFile.isOne(name: url.lastPathComponent, head: head) {
+                if CollectionFile.isOne(name: file.path, head: head) {
                     return .failure(.collectionFile)
                 }
                 let source = URL(fileURLWithPath: file.path)

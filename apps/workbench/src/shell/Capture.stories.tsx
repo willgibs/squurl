@@ -5,13 +5,19 @@
 // (d, A). The drags are the page's own drag events with a built DataTransfer, so everything on
 // screen is the real shell's; nothing reaches the system's drag or pasteboard.
 import type { ItemID, WatchedFolderID } from "@squurl/api/types";
-import { App, type HostServices, type InitialState } from "@squurl/app";
+import {
+  App,
+  type HostFiles,
+  type HostServices,
+  type InitialState,
+  type UpdateState,
+} from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MOCK_PHONE_FOLDER, MOCK_WATCHED_FOLDERS, MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
-import { storyMediaUrl, storyPreferences } from "./fakeHost.ts";
+import { storyMediaUrl, storyPreferences, withFakeHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -27,6 +33,8 @@ interface Setup {
   seen?: Record<string, number>;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
+  /** The Mac app's way in and its updates: what was opened with the app before the window came. */
+  opened?: HostFiles;
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -79,7 +87,7 @@ const card = (name: string) =>
     ),
   );
 
-function CaptureStory({ initial, folders, seen, drive }: Setup): ReactElement {
+function CaptureStory({ initial, folders, seen, drive, opened }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
     if (folders) library.service.folders.set([...MOCK_WATCHED_FOLDERS, MOCK_PHONE_FOLDER]);
@@ -91,7 +99,11 @@ function CaptureStory({ initial, folders, seen, drive }: Setup): ReactElement {
         seen ? { [`inbox.arrivalsSeen:${library.id}`]: JSON.stringify(seen) } : {},
       ),
     };
-    return { client, host };
+    if (!opened) return { client, host };
+    // The Mac app's: files opened with it, and updates of its own.
+    const none = async () => ({ paths: [] });
+    const intake = { drop: none, paste: none, choose: none, opened: async () => opened };
+    return { client, host: { ...withFakeHost(host, UP_TO_DATE), intake } };
   });
   const [driving, setDriving] = useState(!!drive);
   useEffect(() => {
@@ -110,6 +122,18 @@ function CaptureStory({ initial, folders, seen, drive }: Setup): ReactElement {
     </div>
   );
 }
+
+const UP_TO_DATE: UpdateState = {
+  phase: "idle",
+  reason: null,
+  automatic: true,
+  current: "1.0",
+  available: null,
+  lastChecked: "2026-11-13T09:12:00.000Z",
+  error: null,
+  noteDismissed: false,
+  updatedFrom: null,
+};
 
 export default {
   title: "App/Capture",
@@ -218,6 +242,14 @@ export const ArrivedWhileClosed: Story = {
 
 /** For the interaction tests: the library at rest, with its watched folders. */
 export const Playground: Story = { args: { folders: true }, tags: ["no-snap"] };
+
+/** A collection saved as a file, opened with the app; its ending was lost, and the host tells it. */
+export const OpenedCollection: Story = {
+  args: {
+    opened: { paths: ["/tmp/scratch/Smart ring"], collections: ["/tmp/scratch/Smart ring"] },
+  },
+  tags: ["no-snap"],
+};
 
 /** A 2 x 2 PNG per name, each `seed` changing one pixel so every file is its own content. */
 function pngs(list: [name: string, seed: number][]): DataTransfer {

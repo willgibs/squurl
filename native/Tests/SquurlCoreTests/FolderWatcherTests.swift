@@ -140,6 +140,31 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(w.trashed.withLock { $0.count } == 3)
     }
 
+    /// The iPhone's folder too, whose files go to the Mac's Trash once the library has them.
+    @Test func aCollectionSavedAsAFileStaysWhereItIsAndIsNotAskedAboutAgain() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        try put(drop, "Smart ring.squurl", Data("anything".utf8))
+        try put(drop, "Smart ring.zip", Pictures.collectionFile)
+        try put(drop, "a.png", Pictures.png(bands: [(0xABCDEF, 1)]))
+        await settle(watcher, w)
+        #expect(try await total(h) == 1)
+        #expect(w.arrivals.withLock { $0.map(\.count) } == [1])
+        #expect(w.trashed.withLock { $0 } == ["a.png"])
+        for name in ["Smart ring.squurl", "Smart ring.zip"] {
+            #expect(FileManager.default.fileExists(atPath: drop.appending(path: name).path))
+        }
+        // No try is planned: it is refused for what it is.
+        let state = try String(
+            contentsOf: h.dir.url.appending(path: "watch-state.json"), encoding: .utf8)
+        #expect(!state.contains("again"))
+        await settle(watcher, w)
+        #expect(try await total(h) == 1)
+    }
+
     // MARK: Tried again
 
     /// What can pass by itself, and what stands in for it here. The file never changes.
