@@ -27,6 +27,8 @@ struct CLI: Sendable {
         var issues: [String] = []
         /// The ApiError as JSON, for `--json`.
         var error: Data?
+        /// The answer was waited for in vain; the app may still be at it.
+        var isTimeout = false
 
         init(code: Int32, message: String, issues: [String] = [], error: [String: Any]? = nil) {
             self.code = code
@@ -202,6 +204,7 @@ struct CLI: Sendable {
         let details = error["details"] as? [String: Any]
         let reason = details?["reason"] as? String
         let exit: Int32
+        var isTimeout = false
         let writes = API.Commands.all.first { $0.name == command }?.mutates ?? true
         switch code {
         case "APP_NOT_RUNNING":
@@ -213,6 +216,7 @@ struct CLI: Sendable {
         case "INTERNAL" where reason == "timeout" && writes:
             // The link gave up waiting and cancelled; the app may still have done it.
             exit = 1
+            isTimeout = true
             message =
                 "Squurl did not answer in time, so `\(command)` may or may not have run. Check before trying again."
         case "ACCESS_DENIED": exit = 4
@@ -231,7 +235,9 @@ struct CLI: Sendable {
             let text = issue["message"] as? String ?? ""
             return path.isEmpty ? text : "\(path): \(text)"
         }
-        return Failure(code: exit, message: message, issues: issues, error: error)
+        var failure = Failure(code: exit, message: message, issues: issues, error: error)
+        failure.isTimeout = isTimeout
+        return failure
     }
 }
 

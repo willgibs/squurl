@@ -14,7 +14,7 @@ public enum SocketProtocol {
     /// Events a client may ask for in `hello`; others are ignored (`agent.activity` and
     /// `client.presence` are for the interface only).
     public static let clientEvents: Set<String> = [
-        "changes", "job.progress", "media.ready", "analysis.ready",
+        "changes", "job.progress", "media.ready", "analysis.ready", "move.changed",
     ]
     /// Kinds that may connect; `app` and `phone` are refused `kind_not_allowed`.
     public static let socketKinds: Set<API.ClientKind> = [.agent, .cli, .extension]

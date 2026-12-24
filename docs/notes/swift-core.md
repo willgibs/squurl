@@ -12,6 +12,8 @@
 - Ask a file's `st_mtime`, not its `st_ctime`, whether it was written to: a rename, a tag in Finder, a copy to another disk and iCloud all move the second. FAT keeps the first to two seconds, exFAT to a hundredth, HFS+ to a second, each rounded down (`FileMark.isStill`).
 - Reading one byte of a file iCloud has taken off the Mac brings all of it back. `lstat` does not; `withoutDownloading` makes anything else on that thread fail instead.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
+- In a subquery that joins `changes` or `activity`, a bare `rev` is theirs and not the outer row's: name the outer table (`c.seq = hung.rev`). The query stays valid and finds nothing.
+- In `activity`, `undone_by`, `touched` and `cannot_undo` lie behind the journals, so a query that reads them for a large batch walks through every journal (hundreds of KB a row). Ask `changes` where it can answer.
 
 ## Text, paths and JSON
 - Zod and JSON Schema count string length in code points: compare with `unicodeScalars.count` in Swift.
@@ -24,6 +26,8 @@
 - PDFKit keeps what it has read of a page for as long as its `PDFDocument` is open: 10 MB of a dense page and more. Whoever reads the words of many pages opens the document anew every few (`PDFFile.words`), and an autorelease pool alone does not help.
 - A word `sandbox-exec` does not know makes the whole profile fail, not the one rule. So the wall of the PDF helper uses only words Apple's own profiles in `/System/Library/Sandbox/Profiles` are full of.
 - ImageIO decodes truncated files without failing, and decodes BMP whole: check the declared pixel size before any decode.
+- A clone (`fclonefileat`) of a file that is Locked in Finder is locked too, and can then be neither renamed nor removed: `SourceFile.write` clears the flag.
+- `F_GETPATH` of a file with hard links answers the name that was looked up last, by anyone, so it can lie in another folder. To be sure that nothing on a path is a link, open it with `O_NOFOLLOW_ANY`.
 
 ## Concurrency and timing
 - A task group waits for every child even after `cancelAll`; a blocked read or ImageIO call cannot be cancelled. Bound such work with a continuation resumed once (from work, timer or cancel handler) and abandon the stuck thread.

@@ -238,14 +238,20 @@ extension LibraryStore {
     /// cannot be read names nothing, and one that names no item (a move on a large board) is long
     /// and passed over.
     static func undoneAdds(_ db: Database, before cutoff: Int64) throws -> [UndoneAdd] {
+        try undoneAdds(db, in: "at < ?", [cutoff])
+    }
+
+    static func undoneAdds(
+        _ db: Database, in those: String, _ arguments: StatementArguments
+    ) throws -> [UndoneAdd] {
         var found: [String: UndoneAdd] = [:]
         let rows = try Row.fetchCursor(
             db,
             sql: """
                 SELECT at, forward, inverse FROM activity
-                WHERE at < ? AND (undoes IS NOT NULL OR undone_by IS NOT NULL)
+                WHERE \(those) AND (undoes IS NOT NULL OR undone_by IS NOT NULL)
                     AND (instr(forward, 'itm_') OR instr(inverse, 'itm_'))
-                """, arguments: [cutoff])
+                """, arguments: arguments)
         while let row = try rows.next() {
             for add in insertedItems(row) {
                 found[add.id] = UndoneAdd(
@@ -309,7 +315,7 @@ extension LibraryStore {
     /// restored in turn, and a backup older than a redo knows only the undo: an item in such a
     /// copy, undone before the copy was made, was brought back in between. A copy that cannot be
     /// read may hold any of them.
-    private func neededByNoCopy(_ undone: [UndoneAdd]) -> [UndoneAdd] {
+    func neededByNoCopy(_ undone: [UndoneAdd]) -> [UndoneAdd] {
         guard !undone.isEmpty else { return [] }
         guard let copies = try? snapshots().filter({ $0.reason == .prerestore }) else { return [] }
         return copies.reduce(undone) { left, copy in

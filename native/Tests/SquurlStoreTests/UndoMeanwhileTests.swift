@@ -99,8 +99,8 @@ import Testing
         try await t.store.updateItem(
             added[0], ItemPatch(title: .set("Mine")), context: MutationContext(client: t.agent))
         await #expect { try await t.store.undo(journals, context: nil) } throws: {
-            guard case .undoConflict = $0 as? StoreError else { return false }
-            return true
+            $0 as? StoreError
+                == .undoChanged(table: "items", id: added[0].rawValue, column: "title")
         }
         #expect(try await t.store.items(added).count == 2)
     }

@@ -215,22 +215,28 @@ extension LibraryStore {
     }
 
     /// Appends an item to a collection; false when it is already there.
-    static func collect(_ tx: inout WriteTx, _ item: ItemID, into collection: CollectionID) throws
-        -> Bool
-    {
+    /// `last`: the last position there, when it is known.
+    static func collect(
+        _ tx: inout WriteTx, _ item: ItemID, into collection: CollectionID,
+        after last: Double? = nil
+    ) throws -> Bool {
         let key: SQLRow = [
             "collection_id": .text(collection.rawValue), "item_id": .text(item.rawValue),
         ]
         guard try tx.fetchRow("collection_items", key: key) == nil else { return false }
-        let position =
-            try Double.fetchOne(
-                tx.db, sql: "SELECT MAX(position) FROM collection_items WHERE collection_id = ?",
-                arguments: [collection.rawValue]) ?? 0
+        let position = try last ?? lastPosition(tx.db, in: collection)
         var row = key
         row["position"] = .real(position + 1)
         row["added_at"] = .int(tx.now)
         try tx.insert("collection_items", row)
         return true
+    }
+
+    /// 0 in an empty one.
+    static func lastPosition(_ db: Database, in collection: CollectionID) throws -> Double {
+        try Double.fetchOne(
+            db, sql: "SELECT MAX(position) FROM collection_items WHERE collection_id = ?",
+            arguments: [collection.rawValue]) ?? 0
     }
 
     /// Takes items out of a collection. Duplicated ids count once.

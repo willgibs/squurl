@@ -55,6 +55,11 @@ enum Routes {
             Route.make(C.BoardsArrange.self, BoardHandlers.arrange),
             Route.make(C.BoardsPicture.self, BoardHandlers.picture),
             Route.make(C.BoardsPdf.self, BoardHandlers.pdf),
+            Route.make(C.MovesLook.self, MoveHandlers.look),
+            Route.make(C.MovesStart.self, MoveHandlers.start),
+            Route.make(C.MovesStop.self, MoveHandlers.stop),
+            Route.make(C.MovesList.self, MoveHandlers.list),
+            Route.make(C.MovesFiles.self, MoveHandlers.files),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
@@ -66,9 +71,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = [
-        "moves.look", "moves.start", "moves.stop", "moves.list", "moves.files",
-    ]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -349,7 +352,7 @@ enum Handlers {
                 case .failed: nil
                 }
             })
-        await putBack(call, putBacks)
+        await call.core.putBack(putBacks)
         var stored = zip(outcomes, pictures).makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
@@ -375,33 +378,6 @@ enum Handlers {
             }
         }
         return API.ItemsAddResult(outcomes: results, activityId: activity)
-    }
-
-    /// After an add or an upsert put a save's lost original back: its previews are queued when
-    /// they are not there, `media.ready` names it with `original`, and a failed put-back is
-    /// logged. One it found replaced gets previews of what it holds now. One rule for a put-back,
-    /// whoever makes it.
-    private static func putBack(_ call: Call, _ putBacks: [(id: ItemID, result: PutBack)]) async {
-        var restored: [ItemID] = []
-        var replaced: [ItemID] = []
-        for (id, putBack) in putBacks {
-            switch putBack {
-            case .restored: restored.append(id)
-            case .replaced: replaced.append(id)
-            case .failed(let line): call.core.log(line)
-            }
-        }
-        await call.core.remakePreviews(ofReplaced: replaced)
-        guard !restored.isEmpty else { return }
-        let locator = MediaLocator(store: call.store)
-        var stale: [ItemID] = []
-        for id in restored {
-            let state = try? await call.store.ingestTarget(id)?.state
-            let thumbnail = await locator.locate(id, .thumb256)
-            if state != .ready || thumbnail == nil { stale.append(id) }
-        }
-        await call.core.queueIngest(stale)
-        call.core.mediaAnnouncer.restored(restored)
     }
 
     /// A downloaded url input as the data input it is stored as: the bytes, the type they
@@ -717,8 +693,24 @@ enum Handlers {
         }
         let steps: [UndoStep]
         do {
+            var moved: (batch: BatchID, items: Int)?
+            if case .batch(let batch) = target {
+                if let steps = try await call.core.moves.takeBack(
+                    batch, call.context, force: force, allows: call.mayUndo)
+                {
+                    // Told of as it went, and nothing came back that would have to be read.
+                    return API.HistoryUndoResult(
+                        undone: steps.map(\.undone), activityIds: steps.map(\.activity))
+                }
+                moved = try await call.store.movedSize(of: batch, upTo: .max).map {
+                    (batch, $0.items)
+                }
+            }
+            let again = try await call.store.movesDoneAgain(by: target)
             steps = try await call.store.undo(
                 target, context: call.context, force: force, allows: call.mayUndo)
+            if let moved { await call.core.moves.wentWhole(moved.batch, items: moved.items) }
+            if !again.isEmpty { await call.core.moves.cameAgain(again) }
         } catch StoreError.notFound(let what) {
             throw CoreError(.notFound, "nothing to undo: \(what)")
         }
@@ -801,7 +793,7 @@ enum Handlers {
                     nil
                 }
             })
-        await putBack(call, putBacks)
+        await call.core.putBack(putBacks)
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.UpsertOutcome in
             switch entry {
@@ -843,5 +835,34 @@ extension ActivityRecord {
         out.undoesSummary = nil
         out.touched?.boardIds = nil
         return out
+    }
+}
+
+extension Core {
+    /// After an add or an upsert put a save's lost original back: its previews are queued when
+    /// they are not there, `media.ready` names it with `original`, and a failed put-back is
+    /// logged. One it found replaced gets previews of what it holds now. One rule for a put-back,
+    /// whoever makes it.
+    func putBack(_ putBacks: [(id: ItemID, result: PutBack)]) async {
+        var restored: [ItemID] = []
+        var replaced: [ItemID] = []
+        for (id, putBack) in putBacks {
+            switch putBack {
+            case .restored: restored.append(id)
+            case .replaced: replaced.append(id)
+            case .failed(let line): log(line)
+            }
+        }
+        await remakePreviews(ofReplaced: replaced)
+        guard !restored.isEmpty else { return }
+        let locator = MediaLocator(store: store)
+        var stale: [ItemID] = []
+        for id in restored {
+            let state = try? await store.ingestTarget(id)?.state
+            let thumbnail = await locator.locate(id, .thumb256)
+            if state != .ready || thumbnail == nil { stale.append(id) }
+        }
+        await queueIngest(stale)
+        mediaAnnouncer.restored(restored)
     }
 }

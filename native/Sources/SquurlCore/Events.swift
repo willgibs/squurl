@@ -180,7 +180,7 @@ extension Core {
                         activityId: activity.activity, nodes: change.nodes,
                         removedIds: change.removed, items: change.items,
                         truncated: change.truncated)),
-                toAppOnly: true)
+                to: .app)
         }
     }
 

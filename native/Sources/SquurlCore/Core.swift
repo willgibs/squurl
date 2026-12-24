@@ -44,6 +44,8 @@ public final class Core: Sendable {
     let artist = Mutex<(any BoardArtist)?>(nil)
     /// The pictures drawn, each until its reader has had time to read it.
     let pictures: BoardPictureFiles
+    /// The folders a person brings in.
+    let moves: FolderMoves
     /// Whose contact sheet is drawn next (`items.sheet`).
     let sheetTurns = SheetTurns()
     /// Services stopped first by `stop()` (the Inbox importer).
@@ -51,8 +53,15 @@ public final class Core: Sendable {
     private let subscribers = Mutex<[UUID: Subscriber]>([:])
     private struct Subscriber {
         var events: AsyncStream<Data>.Continuation
+        var kind: API.ClientKind
+    }
+    /// Who hears an event.
+    enum Hearers {
+        case all
         /// The app's own sessions alone hear what is on a board (`board.changed`).
-        var isApp: Bool
+        case app
+        /// They and the command line's hear of the folders being brought in (`move.changed`).
+        case person
     }
     /// Each session's note of a dropped event (its stream is bounded).
     private let eventDrops = Mutex<[UUID: EventDrops]>([:])
@@ -120,6 +129,7 @@ public final class Core: Sendable {
             store: store, tool: configuration.pdfs, drawing: configuration.drawings, log: log)
         self.fetcher = fetcher
         self.pictures = BoardPictureFiles(package: store.package)
+        self.moves = FolderMoves(store: store)
         self.log = log
         let announcer = Announcer()
         let analysisAnnouncer = Gathering<Never> { ids, _ in
@@ -133,6 +143,9 @@ public final class Core: Sendable {
             if let id { analysisAnnouncer.note(id) } else { analysisAnnouncer.sendNow() }
         }
         announcer.start(core: self)
+        let moves = moves
+        moves.core.withLock { $0 = WeakCore(self) }
+        _ = services.add { await moves.close() }
         if let opened = store.takeOpeningExpiry() { logRefusedRemovals(opened.refusedRemovals) }
         // Observed before the worker starts, so no ingest event is missed.
         ingest.observe { [weak self] event in
@@ -155,7 +168,10 @@ public final class Core: Sendable {
         Task(priority: .utility) { [store, log] in
             let count = await store.removeUnfinishedAdds()
             if count > 0 { log("Removed \(count) files that adds cut short had left.") }
+            _ = try? await store.giveBackUndoneMoves()
         }
+        // A move that was being taken back goes on by itself.
+        Task(priority: .utility) { [moves] in try? await moves.load() }
         // Downloads left by a session that died are never used.
         store.package.removeTemporary("fetch")
         pictures.removeAll(closing: false)
@@ -311,6 +327,7 @@ public final class Core: Sendable {
     func runExpiry() async {
         do {
             let outcome = try await store.runThirtyDayRules()
+            _ = try? await store.giveBackUndoneMoves()
             logRefusedRemovals(outcome.refusedRemovals)
             if outcome.deleted > 0 || outcome.deletedBoards > 0 { announcer.requestFinished(nil) }
         } catch {
@@ -454,9 +471,9 @@ public final class Core: Sendable {
     /// Queues ingest for newly added items with files. Only the job rows are written (one
     /// small write, before the response, so a host waiting for idle never misses them); the
     /// caller never waits for the work itself.
-    func queueIngest(_ ids: [ItemID]) async {
+    func queueIngest(_ ids: [ItemID], behind: Int? = nil) async {
         guard !ids.isEmpty else { return }
-        do { try await ingest.enqueue(ids) } catch {
+        do { try await ingest.enqueue(ids, behind: behind) } catch {
             // The worker's reconciler finds items left without jobs and queues them later.
             log("queueing ingest failed: \(error)")
         }
@@ -498,7 +515,7 @@ public final class Core: Sendable {
         let token = UUID()
         eventDrops.withLock { $0[token] = EventDrops() }
         subscribers.withLock {
-            $0[token] = Subscriber(events: continuation, isApp: kind == .app)
+            $0[token] = Subscriber(events: continuation, kind: kind)
         }
         return Session(
             core: self, caller: caller, options: options, events: stream, token: token)
@@ -515,9 +532,17 @@ public final class Core: Sendable {
         eventDrops.withLock { $0[token] }?.take() ?? false
     }
 
-    /// Sends an event envelope to every open session, or to the app's alone.
-    func broadcast(_ event: API.Event, toAppOnly: Bool = false) {
-        let all = subscribers.withLock { $0.filter { $0.value.isApp || !toAppOnly } }
+    /// Sends an event envelope to every open session, or to some alone.
+    func broadcast(_ event: API.Event, to hearers: Hearers = .all) {
+        let all = subscribers.withLock {
+            $0.filter {
+                switch hearers {
+                case .all: true
+                case .app: $0.value.kind == .app
+                case .person: $0.value.kind == .app || $0.value.kind == .cli
+                }
+            }
+        }
         guard !all.isEmpty, let data = try? APICoders.encoder().encode(event) else { return }
         let drops = eventDrops.withLock { $0 }
         for (token, subscriber) in all { drops[token]?.note(subscriber.events.yield(data)) }

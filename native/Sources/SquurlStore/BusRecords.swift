@@ -45,6 +45,9 @@ public struct NewItem: Sendable, Hashable {
     /// For a file: folders it must lie inside. Checked on the opened file (symbolic links
     /// resolved), so it cannot be swapped between the check and the read. Nil: anywhere.
     public var fileRoots: [URL]?
+    /// For a file: it was found in a folder that is brought in, at just this path. Should any part of
+    /// the path be a symbolic link by now, or its contents be in iCloud alone, it is not read.
+    public var isFound = false
     /// For a link: the picture of its page that came with it.
     public var picture: NewLinkPicture?
 

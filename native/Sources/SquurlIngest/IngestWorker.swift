@@ -130,6 +130,21 @@ public actor IngestWorker {
         return { url in await MediaProbe.imageHeaderSize(url, limit: limit) }
     }
 
+    /// The same for what a move brings, which a person watches come in: ahead of the previews that are
+    /// made of what came before, and of videos too, so that nothing in the grid takes another shape
+    /// once it is there.
+    public nonisolated var measureAhead: MediaMeasure {
+        let limit = configuration.headerProbeLimit
+        return { url in
+            if let size = await MediaProbe.imageHeaderSize(
+                url, limit: limit, qos: .userInitiated)
+            {
+                return size
+            }
+            return await MediaProbe.videoSize(url, limit: limit)
+        }
+    }
+
     /// What the bytes of a picture sent with a link are. A busy Mac may take its time: a link whose
     /// picture was given up on goes without it.
     public nonisolated func linkPicture(_ bytes: Data) async -> NewLinkPicture {
@@ -159,8 +174,12 @@ public actor IngestWorker {
     }
 
     /// Queues ingest for items already in the library (the first step of the chain).
-    public func enqueue(_ ids: [ItemID]) async throws {
-        try await store.enqueue(ids.map { IngestPipeline.spec(.probe, $0) })
+    /// `behind`: the group of a move that brought them, which waits for those before it.
+    public func enqueue(_ ids: [ItemID], behind: Int? = nil) async throws {
+        // The last queued goes first among equals, and a move brings the newest first.
+        let ids = behind == nil ? ids : ids.reversed()
+        try await store.enqueue(
+            ids.map { IngestPipeline.spec(.probe, $0, payload: .init(behind: behind)) })
         gate.wake()
         progress.wake()
     }
