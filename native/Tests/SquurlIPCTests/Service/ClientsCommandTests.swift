@@ -49,6 +49,38 @@ import Testing
         #expect(list.allSatisfy { $0["paused"] as? Bool == false })
     }
 
+    /// An earlier version let the extension's client be paused, and kept that in the file: read
+    /// now, it works again, and an agent beside it stays paused.
+    @Test func anExtensionThatWasPausedOnceWorksAgain() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        try await f.create("cursor")
+        try await f.create("extension", kind: "extension")
+        let file = f.folder.appending(path: "clients.json")
+        var registry = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let stored = try #require(registry["clients"] as? [[String: Any]])
+        registry["clients"] = stored.map { $0.merging(["paused": true]) { $1 } }
+        try JSONSerialization.data(withJSONObject: registry).write(to: file)
+        f.relaunch()
+        let origin = try #require(f.origins.first)
+        guard
+            case .welcome(let browser) = f.hello(
+                "extension", kind: "extension", token: f.token("extension"), origin: origin),
+            case .welcome(let agent) = f.hello("cursor", token: f.token("cursor"))
+        else {
+            Issue.record("one of the two was not welcomed")
+            return
+        }
+        #expect(browser.state == .active && agent.state == .paused)
+        if case .failure(let e) = f.service.checkAccess(browser) { Issue.record("\(e)") }
+        #expect(f.service.activeExtension()?.state == .active)
+        let list = try #require(
+            (await f.call("clients.list")).result?["clients"] as? [[String: Any]])
+        let paused = list.map { "\($0["label"] ?? "") \($0["paused"] ?? "")" }
+        #expect(paused == ["cursor 1", "extension 0"], "\(paused)")
+    }
+
     @Test func aRevokedOrUnknownClientCannotBePaused() async throws {
         let f = Fixture()
         let cli = try id(try await f.create("cli", kind: "cli"))

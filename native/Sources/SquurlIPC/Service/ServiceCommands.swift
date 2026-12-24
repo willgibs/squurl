@@ -549,6 +549,17 @@ extension ClientService {
             guard let i = before.index(of: p.id) else {
                 throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
             }
+            // Switched on and off in Settings › Browser: paused, it would look on and save nothing.
+            guard before.clients[i].kind != .extension else {
+                throw ServiceError(
+                    .invalid, "clients.setPaused cannot pause the browser extension",
+                    details: ["reason": .string("kind_not_allowed")],
+                    issues: [
+                        API.ValidationIssue(
+                            path: "$.params.id",
+                            message: "the browser extension is turned on and off, never paused")
+                    ])
+            }
             guard before.clients[i].state == .active else {
                 throw ServiceError(
                     .conflict, "\(before.clients[i].name) is revoked",

@@ -14,7 +14,8 @@ struct StoredClient: Codable, Hashable, Sendable {
     var tokenSha256: String?
     var createdAt: Date
     var lastSeenAt: Date?
-    /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged.
+    /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged. Never the
+    /// extension (`Registry.normalised`).
     var paused: Bool?
     /// The words the person agreed to for this client (`ConsentWords`); nil in a file from before
     /// the number was kept.
@@ -162,12 +163,15 @@ struct Registry: Codable, Hashable, Sendable {
     }
 
     /// Narrows what was read to what the app could have granted: scopes outside the kind's
-    /// grantable list are dropped (never added), declined labels deduplicated and capped.
+    /// grantable list are dropped (never added), declined labels deduplicated and capped. An
+    /// extension that an earlier version let somebody pause is not paused: nothing shows that it
+    /// is, and nothing could resume it.
     private func normalised() -> Registry {
         var out = self
         out.keepLatestRevoked()
         for i in out.clients.indices {
             out.clients[i].scopes = Grants.limit(out.clients[i].scopes, to: out.clients[i].kind)
+            if out.clients[i].kind == .extension { out.clients[i].paused = nil }
         }
         var seen = Set<String>()
         out.declined = out.declined.filter { seen.insert($0).inserted }

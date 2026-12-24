@@ -678,6 +678,19 @@ export class MockService {
       p: ParamsOf<"clients.setPaused">,
     ): ResultOf<"clients.setPaused"> => {
       const row = this.mustGet(p.id);
+      if (row.kind === "extension") {
+        throw new MockError(
+          "INVALID",
+          "clients.setPaused cannot pause the browser extension",
+          { reason: "kind_not_allowed" },
+          [
+            {
+              path: "$.params.id",
+              message: "the browser extension is turned on and off, never paused",
+            },
+          ],
+        );
+      }
       if (row.state === "revoked") {
         throw new MockError("CONFLICT", `${row.name} is revoked`, { reason: "revoked" });
       }

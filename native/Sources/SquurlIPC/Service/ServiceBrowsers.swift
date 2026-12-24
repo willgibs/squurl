@@ -93,8 +93,7 @@ extension ClientService {
             guard let record = s.registry?.active(label: Self.extensionClient.label),
                 record.kind == .extension
             else { return nil }
-            return Self.identity(
-                record, state: record.paused == true ? .paused : .active, origin: nil)
+            return Self.identity(record, state: .active, origin: nil)
         }
         return found ?? nil
     }
