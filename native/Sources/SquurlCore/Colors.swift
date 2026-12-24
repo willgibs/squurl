@@ -20,8 +20,8 @@ enum Colors {
         return Lab(l: v.l, a: v.a, b: v.b)
     }
 
-    /// CIEDE2000 with kL = kC = kH = 1 (Sharma, Wu and Dalal 2005).
-    static func ciede2000(_ p: Lab, _ q: Lab) -> Double {
+    /// CIEDE2000 with kC = kH = 1, and kL = 1 unless given (Sharma, Wu and Dalal 2005).
+    static func ciede2000(_ p: Lab, _ q: Lab, lightness kL: Double = 1) -> Double {
         func rad(_ d: Double) -> Double { d * .pi / 180 }
         func hue(_ b: Double, _ a: Double) -> Double {
             if a == 0 && b == 0 { return 0 }
@@ -66,14 +66,14 @@ enum Colors {
         let sc = 1 + 0.045 * cBarP
         let sh = 1 + 0.015 * cBarP * t
         let rt = -sin(rad(2 * dTheta)) * rc
-        let (x, y, z) = (dL / sl, dC / sc, dH / sh)
+        let (x, y, z) = (dL / (kL * sl), dC / sc, dH / sh)
         return sqrt(x * x + y * y + z * z + rt * y * z)
     }
 
     /// The distance a match reads, in tenths: CIEDE2000 rounded to one decimal (half away from
     /// zero, as `Math.round` is for a distance). Nothing reads the unrounded value.
-    static func tenths(_ picked: Lab, _ entry: Lab) -> Int {
-        Int((ciede2000(picked, entry) * 10).rounded())
+    static func tenths(_ picked: Lab, _ entry: Lab, lightness kL: Double = 1) -> Int {
+        Int((ciede2000(picked, entry, lightness: kL) * 10).rounded())
     }
 
     /// Lightnesses further apart than this never match (`match`).
@@ -105,11 +105,49 @@ enum Colors {
         return best
     }
 
+    /// The palette's vivid color: its most vivid entry, the first of equals. Nil for a gray palette.
+    static func vividEntry(_ palette: [API.PaletteEntry]) -> Int? {
+        var found: Int?
+        var most = 0
+        for (index, entry) in palette.enumerated() {
+            let vivid = NamedColor(entry.color).vivid
+            if vivid > most { (most, found) = (vivid, index) }
+        }
+        return found
+    }
+
+    /// Hues this near to each other go for the same on either side of where a name begins.
+    static let sameHue = 6
+
+    /// Whether somebody who asks for `picked` means a color like `entry`: by its name, not its shade.
+    static func sameName(_ picked: NamedColor, _ entry: NamedColor) -> Bool {
+        guard let name = picked.name, let other = entry.name, entry.strong <= 2 * picked.strong
+        else { return false }
+        return name == other || picked.apart(entry.hue) <= sameHue
+    }
+
+    /// How the palette's vivid color matches, whatever its share: when it goes by the picked color's
+    /// name and is within COLOR_MATCH_DISTANCE of it with lightness counted half.
+    static func vividMatch(_ palette: [API.PaletteEntry], picked: Lab, named: NamedColor)
+        -> ColorMatch?
+    {
+        guard named.name != nil, let index = vividEntry(palette) else { return nil }
+        let entry = palette[index]
+        guard sameName(named, NamedColor(entry.color)) else { return nil }
+        let distance = tenths(picked, lab(entry.color), lightness: 2)
+        guard distance <= maxTenths else { return nil }
+        return ColorMatch(tenths: distance, share: entry.share, onlyVivid: true)
+    }
+
     /// The store's condition for a picked color: each stored palette is made the contract's
     /// (`Palette.entries`) and measured.
     static func condition(_ color: Int) -> ColorCondition {
-        let picked = lab(color)
-        return ColorCondition(color: color) { match(Palette.entries($0), picked: picked) }
+        let (picked, named) = (lab(color), NamedColor(color))
+        return ColorCondition(color: color) {
+            let palette = Palette.entries($0)
+            return match(palette, picked: picked)
+                ?? vividMatch(palette, picked: picked, named: named)
+        }
     }
 
     // MARK: The library's colors
@@ -135,9 +173,9 @@ enum Colors {
 
     /// The library's most common colors: every entry weighs its share in its bin; a bin's color
     /// is its entries' share-weighted mean in OKLab, summed in the palettes' order; `items`
-    /// counts the pictures with an entry of COLOR_MATCH_MIN_SHARE or more in it. The heaviest
-    /// bins with at least one such picture, at most LIBRARY_COLORS_MAX, equal weights in bin
-    /// order.
+    /// counts the pictures with an entry of COLOR_MATCH_MIN_SHARE or more in it, or their vivid
+    /// color, however small. The heaviest bins with at least one such picture, at most
+    /// LIBRARY_COLORS_MAX, equal weights in bin order.
     static func libraryColors(_ palettes: [[API.PaletteEntry]]) -> [API.LibraryColor] {
         struct Bin {
             var l = 0.0
@@ -149,7 +187,8 @@ enum Colors {
         var bins = [Bin](repeating: Bin(), count: 41)
         for palette in palettes {
             var counted = Set<Int>()
-            for entry in palette {
+            let vivid = vividEntry(palette)
+            for (place, entry) in palette.enumerated() {
                 let color = oklab(entry.color)
                 let index = bin(color)
                 let share = Double(entry.share)
@@ -157,7 +196,9 @@ enum Colors {
                 bins[index].a += color.a * share
                 bins[index].b += color.b * share
                 bins[index].weight += entry.share
-                if entry.share >= API.Limits.colorMatchMinShare, counted.insert(index).inserted {
+                if entry.share >= API.Limits.colorMatchMinShare || place == vivid,
+                    counted.insert(index).inserted
+                {
                     bins[index].items += 1
                 }
             }

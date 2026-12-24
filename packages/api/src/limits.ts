@@ -195,7 +195,8 @@ export const SIMILAR_LIMIT_MAX = 200;
 /**
  * Pictures of a color (`ItemFilter.color`): a palette entry counts when it covers at least this
  * many thousandths of the picture, and matches when its CIEDE2000 distance from the picked color,
- * rounded to one decimal, is at most COLOR_MATCH_DISTANCE. See the API README, "Pictures of a color".
+ * rounded to one decimal, is at most COLOR_MATCH_DISTANCE. A palette's vivid color counts whatever it
+ * covers. See the API README, "Pictures of a color" and "The vivid color".
  */
 export const COLOR_MATCH_MIN_SHARE = 50;
 export const COLOR_MATCH_DISTANCE = 14.4;

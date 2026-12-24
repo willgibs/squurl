@@ -5,13 +5,26 @@ import { oklab } from "@squurl/api/color-order";
 import type { ItemID, PaletteEntry } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
-import { ciede2000, colorBin, colorDistance, libraryColors, rgbFromOklab } from "./color.ts";
+import {
+  ciede2000,
+  colorBin,
+  colorDistance,
+  libraryColors,
+  named,
+  rgbFromOklab,
+  sameName,
+} from "./color.ts";
 import type { GivenItem } from "./fixtures.ts";
 import { createMockCore } from "./index.ts";
 
 const list = JSON.parse(
   readFileSync(new URL("../../api/conformance/color-pairs.json", import.meta.url), "utf8"),
-) as { pairs: [number, number, number][]; bins: [number, number][] };
+) as {
+  pairs: [number, number, number][];
+  bins: [number, number][];
+  names: [number, number | null, number][];
+  vivid: [number, number, number | null][];
+};
 
 /** A core holding these pictures, each named by its title, the first added last. */
 function core(items: { title: string; palette: PaletteEntry[]; age?: number }[]) {
@@ -64,8 +77,58 @@ test("color-pairs.json: every pair's rounded distance and every color's bin", ()
   for (const [color] of list.bins) expect(rgbFromOklab(oklab(color))).toBe(color);
 });
 
+test("color-pairs.json: every color's name, and the distance of a vivid color by its name", () => {
+  expect(new Set(list.names.map(([, name]) => name)).size).toBe(9);
+  for (const [color, name, vivid] of list.names) {
+    expect([named(color).name, named(color).vivid], `${color}`).toEqual([name, vivid]);
+  }
+  expect(list.vivid.length).toBeGreaterThanOrEqual(100);
+  for (const [picked, entry, distance] of list.vivid) {
+    const got = sameName(picked, entry) ? colorDistance(picked, entry, 2) : null;
+    expect(got, `${picked} ${entry}`).toBe(distance);
+  }
+});
+
+test("a picture is found by its one vivid color too, however small, after those full of the color", async () => {
+  const [orange, handle] = [0xf28c28, 0xcc501b];
+  const black = { color: 0x0d0d0f, share: 997 };
+  const { api, title } = core([
+    { title: "radio", palette: [black, { color: handle, share: 3 }] },
+    // Its shade is right and its name is not: red to anybody.
+    { title: "ruby", palette: [black, { color: 0xba3129, share: 3 }] },
+    // Orange, and something more vivid.
+    {
+      title: "blue with a little orange",
+      palette: [
+        { color: 0x2a54e5, share: 960 },
+        { color: orange, share: 40 },
+      ],
+    },
+    { title: "gray", palette: [{ color: 0x8a8a8a, share: 1000 }] },
+    { title: "amber", palette: [{ color: 0xf5a623, share: 60 }, black] },
+    {
+      title: "a little orange",
+      palette: [
+        { color: 0x101010, share: 951 },
+        { color: orange, share: 49 },
+      ],
+    },
+  ]);
+  const found = await api.items.query({ filter: { color: orange } });
+  expect(title(found.rows)).toEqual(["amber", "a little orange", "radio"]);
+  const first = await api.items.query({ filter: { color: orange }, limit: 2 });
+  const next = await api.items.query({ cursor: first.cursor as string });
+  expect(title([...first.rows, ...next.rows])).toEqual(["amber", "a little orange", "radio"]);
+  expect(title((await api.items.query({ filter: { color: 0xd32f2f } })).rows)).toEqual(["ruby"]);
+  // A color too weak to have a name finds only what is close to it.
+  expect((await api.items.query({ filter: { color: 0x87573a } })).total).toBe(0);
+  const { colors } = await api.library.colors({ filter: { color: handle } });
+  expect(colors.some((c) => c.items === 1 && colorBin(c.color) === colorBin(handle))).toBe(true);
+});
+
 test("the condition: no palette never matches; a share of 49 does not count, 50 does; 14.4 matches, 14.5 does not", async () => {
-  const blue = 0x3a6ea5;
+  // Gray enough to have no name, so its share alone decides.
+  const blue = 0x5f6f80;
   const [picked, at144, at145] = [12217459, 10453106, 12879983];
   expect([colorDistance(picked, at144), colorDistance(picked, at145)]).toEqual([14.4, 14.5]);
   const { api, title } = core([

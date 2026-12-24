@@ -142,7 +142,7 @@ import Testing
     /// packages/api, so no generated file carries them).
     @Test func theSentencesAreTheContracts() throws {
         let condition =
-            "Only items whose picture has this color: one of its main colors, covering at least a twentieth of the picture, is close to it. How close is fixed and cannot be set."
+            "Only items whose picture has this color: one of its main colors, covering at least a twentieth of the picture, is close to it, or its one vivid color, however small, goes by the same name. How close is fixed and cannot be set."
         for name in ["search_items", "find_similar"] {
             let tool = try #require(Catalog.toolsByName[name])
             #expect(tool.inputSchema["properties"]?["color"]?["description"] == .string(condition))
