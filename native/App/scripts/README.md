@@ -70,6 +70,8 @@ at that screen's rate, and the app never takes the focus. The displays must be a
 - Now and then one frame takes 230 to 350 ms, on a still page too. It is not the board's.
 - A board of 500 and more is made of elements at "about 75" and "drag 50". With more in view it
   draws itself on one canvas (`far.ts`), which costs little.
+- Last on each board it is presented: the longest frame of each way, the first long one over the
+  whole board among them.
 - `just bench-boards photos-5000,mix-5000 memory` counts the page's own caches too, which the first
   round fills: read the later ones, on a library without other boards.
 - `SQUURL_BENCH_BOARDS_LIBRARY=<folder>` keeps the library for the next run, and

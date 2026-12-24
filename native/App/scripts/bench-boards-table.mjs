@@ -63,6 +63,11 @@ if (what === "feel") {
       `${r[0].chosen}, ${r[0].chosenAll}`,
     ]),
   );
+  const ways = { begin: "to the first", next: "the next three", last: "to the last", first: "and back", again: "there again" };
+  table(
+    ["presented: longest frame, ms", ...Object.values(ways), "load"],
+    all.map(([board, r]) => [board, ...Object.keys(ways).map((k) => of(r, `show.${k}.longest`)), of(r, "load")]),
+  );
 } else if (what === "picture") {
   table(
     ["as a picture, s", "for an agent", "full size", "pixels", "load"],
