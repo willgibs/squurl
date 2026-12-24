@@ -112,7 +112,13 @@ export interface Ground extends Box {
 
 const asBoard = (b: Box): Ground => ({ x: b.x, y: b.y, w: b.w, h: b.h, at: () => null });
 
-export function groundsOf(n: BoardNode, doc: BoardDoc, sampleOf: SampleOf): Ground[] {
+/** `isWhole`: whether an item's picture is not cut to its box, and its color shows beside it. */
+export function groundsOf(
+  n: BoardNode,
+  doc: BoardDoc,
+  sampleOf: SampleOf,
+  isWhole: (item: BoardItem) => boolean = () => false,
+): Ground[] {
   if (n.color) {
     const { light } = labOf(n.color.color);
     return [{ x: n.x, y: n.y, w: n.w, h: n.h, at: () => light }];
@@ -129,7 +135,8 @@ export function groundsOf(n: BoardNode, doc: BoardDoc, sampleOf: SampleOf): Grou
   const crop = n.item?.crop ?? { x: 0, y: 0, w: 1, h: 1 };
   // Cut evenly where the shapes differ, as `object-fit: cover`; a page shows its top.
   const [iw, ih] = [item.width * crop.w, item.height * crop.h];
-  const fit = Math.min(iw / n.w, ih / high);
+  const whole = !n.item?.crop && foot === 0 && isWhole(item);
+  const fit = Math[whole ? "max" : "min"](iw / n.w, ih / high);
   const [sw, sh] = [(n.w * fit) / item.width, (high * fit) / item.height];
   const left = crop.x + (crop.w - sw) / 2;
   const top = foot > 0 ? 0 : crop.y + (crop.h - sh) / 2;
@@ -140,9 +147,11 @@ export function groundsOf(n: BoardNode, doc: BoardDoc, sampleOf: SampleOf): Grou
     w: n.w,
     h: high,
     at(x, y) {
-      if (!sample) return plain;
-      const col = at(left + ((x - n.x) / n.w) * sw);
-      return (sample[at(top + ((y - n.y) / high) * sh) * SAMPLE + col] as number) / 255;
+      const across = left + ((x - n.x) / n.w) * sw;
+      const down = top + ((y - n.y) / high) * sh;
+      const isBeside = whole && (across < 0 || across > 1 || down < 0 || down > 1);
+      if (!sample || isBeside) return plain;
+      return (sample[at(down) * SAMPLE + at(across)] as number) / 255;
     },
   };
   if (foot === 0) return [picture];

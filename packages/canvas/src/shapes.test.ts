@@ -9,7 +9,7 @@ import {
   eighths,
   middleOf,
 } from "./arrow.ts";
-import { cropUnder, shownPart, wholePicture, withinPicture } from "./crop.ts";
+import { cropUnder, filledPart, shownPart, wholePicture, withinPicture } from "./crop.ts";
 
 describe("cropping", () => {
   const box = { x: 100, y: 100, w: 400, h: 200 };
@@ -21,6 +21,16 @@ describe("cropping", () => {
     expect(wholePicture(box, undefined, 1)).toEqual({ x: 100, y: 0, w: 400, h: 400 });
     const crop = { x: 0.5, y: 0, w: 0.5, h: 0.5 };
     expect(wholePicture(box, crop, 2)).toEqual({ x: -300, y: 100, w: 800, h: 400 });
+  });
+
+  it("starts from the picture that is whole on its tile, not from the box around it", () => {
+    const square = filledPart(box, undefined, 1, true);
+    expect(square).toEqual({ x: 200, y: 100, w: 200, h: 200 });
+    expect(wholePicture(square, undefined, 1)).toEqual(square);
+    // One that is cut to its box, one that was cropped, and one of the box's own shape fill it.
+    expect(filledPart(box, undefined, 1, false)).toBe(box);
+    expect(filledPart(box, { x: 0, y: 0, w: 1, h: 0.5 }, 1, true)).toBe(box);
+    expect(filledPart(box, undefined, 2, true)).toBe(box);
   });
 
   it("keeps the picture still: the crop of a box is the box again", () => {

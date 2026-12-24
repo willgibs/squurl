@@ -27,6 +27,22 @@ export function shownPart(box: Box, crop: BoardCrop | undefined, ratio: number):
   return { x: c.x, y: c.y + (c.h - h) / 2, w: c.w, h };
 }
 
+/**
+ * The part of a box its picture fills: all of it, but for one that is whole on its tile
+ * (`PictureOptions.tile`) in a box of another shape.
+ */
+export function filledPart(
+  box: Box,
+  crop: BoardCrop | undefined,
+  ratio: number,
+  whole: boolean,
+): Box {
+  const h = Math.min(box.h, box.w / ratio);
+  const w = Math.min(box.w, box.h * ratio);
+  if (!whole || crop || (box.w - w < 0.02 && box.h - h < 0.02)) return box;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
 /** Where the whole picture lies on the board, most of it hidden when the box shows a part. */
 export function wholePicture(box: Box, crop: BoardCrop | undefined, ratio: number): Box {
   const c = shownPart(box, crop, ratio);

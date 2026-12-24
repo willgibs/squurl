@@ -89,6 +89,26 @@ const FLOOR = [
 ];
 
 describe("the ink of words", () => {
+  it("sees the tile beside a logo that is whole on it, and the logo in its own place", () => {
+    // A white square on a dark tile, in a box twice as wide as it is high.
+    const doc = BoardDoc.of(
+      [picture("a", 1, { w: 400, h: 200 })],
+      [item("a", { width: 100, height: 100, color: 0x202020 })],
+    );
+    const n = doc.get("a" as NodeID) as BoardNode;
+    const light = (whole: boolean, x: number) =>
+      groundsOf(
+        n,
+        doc,
+        () => sampled(() => 1),
+        () => whole,
+      )[0]?.at(x, 100) ?? null;
+    expect(light(false, 20)).toBe(1);
+    expect(light(true, 20)).toBeLessThan(0.3);
+    expect(light(true, 200)).toBe(1);
+    expect(light(true, 380)).toBeLessThan(0.3);
+  });
+
   it.each<[string, number, Ink]>([
     ["white", 1, "dark"],
     ["a light picture", 0.85, "dark"],

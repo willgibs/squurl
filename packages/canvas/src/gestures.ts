@@ -1,7 +1,7 @@
 /** What a pressed pointer does. Each works on the board as it is now, not as it was at the press. */
 
 import { type Arrow, arrowOf, bendThrough, boxOfArrow, eighths } from "./arrow.ts";
-import { cropUnder, wholePicture, withinPicture } from "./crop.ts";
+import { cropUnder, filledPart, wholePicture, withinPicture } from "./crop.ts";
 import {
   boxOps,
   chosen,
@@ -299,8 +299,9 @@ export class CropGesture implements Gesture {
     this.#start = toBoard(stage.viewport, start);
     const n = stage.doc.get(id) as BoardNode;
     const item = stage.doc.itemOf(n);
-    this.#from = boxOf(n);
     const ratio = item && item.height > 0 ? item.width / item.height : n.w / n.h;
+    const isWhole = item !== undefined && stage.whole(item);
+    this.#from = filledPart(boxOf(n), n.item?.crop, ratio, isWhole);
     this.#picture = wholePicture(this.#from, n.item?.crop, ratio);
     this.#at = this.#picture;
     this.#snapper = stage.snapper(new Set([id]), this.#from);

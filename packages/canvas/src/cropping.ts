@@ -1,11 +1,12 @@
 /** Crop mode: the picture moves under its box, the edges and corners cut it, and one command ends it. */
 
-import { cropUnder, wholePicture, withinPicture } from "./crop.ts";
+import { cropUnder, filledPart, wholePicture, withinPicture } from "./crop.ts";
 import type { DrawItem, ItemFace } from "./faces.ts";
 import { clamp, containsPoint, type Handle } from "./geometry.ts";
 import { CropGesture } from "./gestures.ts";
 import {
   type BoardDoc,
+  type BoardItem,
   type BoardNode,
   type Box,
   boxOf,
@@ -16,10 +17,19 @@ import {
 import { type BoardNodePatch, type BoardOp, MIN_SIDE } from "./ops.ts";
 import { div, type Gesture, type Stage } from "./stage.ts";
 
-/** Where the whole picture of a thing lies. Null for one that cannot be cropped. */
-export function pictureUnder(doc: BoardDoc, n: BoardNode): Box | null {
+/**
+ * Where the whole picture of a thing lies. Null for one that cannot be cropped. `isWhole`: whether an
+ * item's picture is never cut to its box (`BoardViewOptions.whole`).
+ */
+export function pictureUnder(
+  doc: BoardDoc,
+  n: BoardNode,
+  isWhole: (item: BoardItem) => boolean,
+): Box | null {
   const item = doc.itemOf(n);
-  return canCrop(item) ? wholePicture(n, n.item?.crop, item.width / item.height) : null;
+  if (!canCrop(item)) return null;
+  const [crop, ratio] = [n.item?.crop, item.width / item.height];
+  return wholePicture(filledPart(boxOf(n), crop, ratio, isWhole(item)), crop, ratio);
 }
 
 export class Cropping {
@@ -61,10 +71,11 @@ export class Cropping {
 
   /** The arrow keys: the picture under its box, or with `edges` the box's right and bottom. */
   nudge(n: BoardNode, dx: number, dy: number, edges: boolean): void {
-    let box = boxOf(n);
     let { picture } = this;
+    // Of a box the picture does not fill, only what it fills can be cut.
+    let box = withinPicture(boxOf(n), picture);
     if (edges) {
-      const [w, h] = [Math.max(MIN_SIDE, n.w + dx), Math.max(MIN_SIDE, n.h + dy)];
+      const [w, h] = [Math.max(MIN_SIDE, box.w + dx), Math.max(MIN_SIDE, box.h + dy)];
       box = withinPicture({ ...box, w, h }, picture);
     } else {
       const x = clamp(picture.x + dx, box.x + box.w - picture.w, box.x);
