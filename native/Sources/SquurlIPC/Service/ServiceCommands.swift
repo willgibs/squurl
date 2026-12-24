@@ -10,6 +10,16 @@ extension ClientService {
     /// The commands `handle` answers.
     public static let commands: Set<String> = Set(API.Commands.all(in: .service).map(\.name))
 
+    /// Whether a request names one of them, for a host that keeps the core's own commands and the
+    /// service's apart (scanned only when its size and depth pass; `handle` checks both again).
+    public static func answers(_ request: Data) -> Bool {
+        struct Header: Decodable { var command: String? }
+        guard JSONGuard.check(request) == nil,
+            let command = try? JSONDecoder().decode(Header.self, from: request).command
+        else { return false }
+        return commands.contains(command)
+    }
+
     /// Runs one service request envelope (UTF-8 JSON) for `caller` and returns the response
     /// envelope. Never throws.
     public func handle(_ request: Data, caller: ClientIdentity) async -> Data {

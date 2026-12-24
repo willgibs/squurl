@@ -39,7 +39,7 @@
 
 ## Service, socket and clients
 - The store holds an exclusive flock per library: one process per library. Run tests and `squurl rpc` with `--library <tmp>`.
-- `squurl rpc --stdio --library <dir> --service <support>` plus an `open app {...}` line is a whole fake app; built-binary tests use `ServiceRig` and `LineProcess`.
+- `squurl rpc --stdio --library <dir> --service <support>` plus an `open app {...}` line is a whole fake app; built-binary tests use `ServiceRig` and `LineProcess`. It runs the app's own service (`ServiceComposition`), launch step included: an `extension` client made by `clients.create` is gone at the next start, because no browser has the extension on. Make `<support>/browsers/Google/Chrome` and call `extension.setBrowser` instead.
 - An agent's batch is the service's (per client, renewed after 10 idle minutes); the mock gives each call its own batch unless `batchId` is passed.
 - `agent` and `cli` clients are rate limited (burst 120, then 10 a second): a loop of more requests meets RATE_LIMITED.
 - A large buffer grown by appending costs memory for good when it happens again and again: each ends in a new block, and macOS keeps up to 64 freed ones above a few MB with all their pages (`MALLOC_LARGE (empty)` in `vmmap`; `leaks` and `heap` show nothing, and `malloc_zone_pressure_relief` does not give them back). Ask for the whole room at once (`Data.reserveRoom(forLine:adding:)`); blocks of one size are used again.

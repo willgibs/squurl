@@ -1,5 +1,6 @@
 import Foundation
 import SquurlCore
+import SquurlIPC
 import SquurlModels
 import SquurlStore
 
@@ -29,7 +30,7 @@ public final class CoreConnection: Sendable {
     /// could not be opened, the response is an API error the interface shows as such.
     public func handle(_ envelope: String) async -> String {
         let body = Data(envelope.utf8)
-        if let service, AppService.isServiceCommand(body), let running = await service.value {
+        if let service, ClientService.answers(body), let running = await service.value {
             return String(decoding: await running.handleAppRequest(body), as: UTF8.self)
         }
         let session: Session

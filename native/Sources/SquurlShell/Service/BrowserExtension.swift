@@ -55,9 +55,7 @@ public final class BrowserExtension: Sendable {
                 "no browser manifests written: the app is \(Self.words(place), privacy: .public); move it to Applications"
             )
         }
-        if await service.service.launchBrowsers(development: developmentExtension) {
-            service.join.browserManifestsRewritten()
-        }
+        await service.composition.launchBrowsers(development: developmentExtension)
     }
 
     /// How the log names each place the app runs from that will vanish (`AppPlace.transient`).

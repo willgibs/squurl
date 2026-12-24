@@ -4,6 +4,7 @@
     import SquurlIngest
     import SquurlIPC
     import SquurlModels
+    import SquurlService
     import SquurlStore
     import Synchronization
 
@@ -67,18 +68,18 @@
             core.draws(with: PlainArtist())
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
             // --service: the app-level service on a real socket beside the stdio sessions.
-            var serviceHost: ServiceHost?
+            let host = Host(core: core)
+            var composition: ServiceComposition?
             if let folder {
                 do {
-                    serviceHost = try ServiceHost(
-                        folder: folder, core: core, extensionOrigin: extensionOrigin)
+                    composition = try await ServiceHost.start(
+                        core, in: folder, extensionOrigin: extensionOrigin,
+                        interface: { host.writeToApp($0) })
                 } catch {
                     log("the service did not start: \(error)")
                     return 1
                 }
             }
-            let host = Host(core: core, service: serviceHost?.service)
-            serviceHost?.deliver(to: host)
             await withTaskGroup(of: Void.self) { group in
                 // Split on LF alone, as the framing says: a JSON string may hold a raw NEL, LS
                 // or PS. Read in chunks, never byte by byte, and never more than the request
@@ -88,7 +89,8 @@
                     failed: { log("reading stdin failed: errno \($0)") })
                 for await (piece, done) in pieces {
                     switch piece {
-                    case .line(let bytes): await host.handle(bytes, group: &group)
+                    case .line(let bytes):
+                        await host.handle(bytes, service: composition?.service, group: &group)
                     case .tooLong(let head, let bytes):
                         host.handleTooLong(head, bytes: bytes)
                     }
@@ -96,7 +98,7 @@
                 }
                 // In-flight requests finish first; then event streams end.
                 await host.drain()
-                serviceHost?.stop()
+                await composition?.stop()
                 host.closeAll()
                 await core.stop()
             }
@@ -120,13 +122,7 @@
         private let output = Mutex(FileHandle.standardOutput)
         private let inFlight = Mutex(0)
 
-        /// With `--service`: answers the app session's `layer: service` commands.
-        let service: ClientService?
-
-        init(core: Core, service: ClientService?) {
-            self.core = core
-            self.service = service
-        }
+        init(core: Core) { self.core = core }
 
         struct OpenLine: Decodable {
             var name: String
@@ -147,7 +143,8 @@
             return (String(decoding: line[..<first], as: UTF8.self), tag, body)
         }
 
-        func handle(_ line: [UInt8], group: inout TaskGroup<Void>) async {
+        /// `service`, with `--service`, answers the app session's `layer: service` commands.
+        func handle(_ line: [UInt8], service: ClientService?, group: inout TaskGroup<Void>) async {
             guard let (verb, tag, body) = Self.split(line) else {
                 if line.contains(where: { $0 != 0x20 && $0 != 0x09 }) {
                     RPCHost.log("ignored a line without a verb and session tag")
@@ -163,11 +160,10 @@
                     return
                 }
                 inFlight.withLock { $0 += 1 }
-                let service = self.service
                 group.addTask {
                     let response: Data
                     if let service, session.caller.kind == .app,
-                        Self.isServiceCommand(body)
+                        ClientService.answers(body)
                     {
                         response = await service.handle(
                             body, caller: .app(id: session.caller.id, name: session.caller.name))
@@ -264,8 +260,9 @@
             }
         }
 
-        /// Writes a service event to every open `app` session (pairing events are the app's).
-        func writeToApp(_ event: Data) {
+        /// Writes one of the service's events for the interface to every open `app` session.
+        func writeToApp(_ event: API.Event) {
+            guard let event = try? APICoders.encoder().encode(event) else { return }
             let tags = sessions.withLock { $0.filter { $0.value.caller.kind == .app }.map(\.key) }
             for tag in tags { write("evt", tag, event) }
         }
@@ -291,16 +288,6 @@
             }
             line.append(0x0A)
             output.withLock { $0.write(line) }
-        }
-
-        /// Whether a request names a `layer: service` command (scanned only when its size and
-        /// depth pass; the service checks both again).
-        static func isServiceCommand(_ body: Data) -> Bool {
-            struct Header: Decodable { var command: String? }
-            guard JSONGuard.check(body) == nil,
-                let command = try? JSONDecoder().decode(Header.self, from: body).command
-            else { return false }
-            return ClientService.commands.contains(command)
         }
 
         static func validTag(_ tag: Substring) -> Bool {
