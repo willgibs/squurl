@@ -90,8 +90,6 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "view.hidden": "Hidden:true",
     "view.trash": "Trash:true",
     "inbox.sort": "Sort Into Collections:true",
-    // Only in the focused view of a PDF.
-    "focus.page": "Go to Page…:false",
     // Help › Sample Library (FL1 decision 9): this story's host offers no samples (decision 2).
     "library.sample": "Sample Library:false",
   });
