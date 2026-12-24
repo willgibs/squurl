@@ -10,6 +10,7 @@ import {
 } from "react";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { focusIsFree } from "./focus.ts";
 
 /**
  * The rail, hidden or shown by its toggle, ⌃⌘S or the palette, and remembered. While the app runs
@@ -41,14 +42,19 @@ export function useRail(
   const onToggle = useCallback(() => {
     toggle();
     requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body && active.isConnected) return;
+      if (!focusIsFree()) return;
       const other = shell.current?.querySelector<HTMLElement>(
         hidden ? ".sq-shell-rail-hide" : ".sq-shell-rail-show",
       );
       other?.focus({ preventScroll: true });
     });
   }, [shell, toggle, hidden]);
+  // Turned by a key or the palette, the same where the toggle had the focus. A row that had it went
+  // with the rail, and the page takes it (focusKept.ts).
+  const turn = useCallback(() => {
+    if (document.activeElement?.closest(".sq-shell-rail-hide, .sq-shell-rail-show")) onToggle();
+    else toggle();
+  }, [toggle, onToggle]);
 
   usePaletteCommands([
     {
@@ -58,7 +64,7 @@ export function useRail(
       shortcut: ["⌃", "⌘", "S"],
       icon: PanelLeft,
       available: () => !away,
-      run: toggle,
+      run: turn,
       order: 45,
     },
   ]);
@@ -69,7 +75,7 @@ export function useRail(
     if (e.code !== "KeyS" && e.key.toLowerCase() !== "s") return;
     if (modalOpen()) return;
     e.preventDefault();
-    if (!e.repeat && !away) toggle();
+    if (!e.repeat && !away) turn();
   });
   useEffect(() => {
     const listener = (e: KeyboardEvent) => onKey(e);
