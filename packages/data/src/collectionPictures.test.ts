@@ -441,3 +441,136 @@ describe("in a library", () => {
     store.dispose();
   });
 });
+
+describe("two collections that hold the same picture", () => {
+  const read = { analysis: "done" } as const;
+  const [A, B, C] = ["col_a", "col_b", "col_c"] as CollectionID[] as [
+    CollectionID,
+    CollectionID,
+    CollectionID,
+  ];
+  const held = (items: Item[], id: CollectionID) =>
+    items.filter((x) => x.collectionIds.includes(id)).length;
+  /** Marks in sight of collections in the sidebar's order, over `items`. */
+  async function sidebar(
+    items: Item[],
+    list: [CollectionID, Partial<Collection>?][],
+    kept: Picks = [],
+  ) {
+    const { clock, pass } = manualClock();
+    const core = fakeCore(items);
+    const p = new CollectionPictures(core.client, undefined, clock);
+    const save = vi.fn<(picks: Picks) => void>();
+    p.remember(kept, save);
+    let now = list;
+    const follow = () =>
+      p.follow(
+        now.map(([id, over], position) =>
+          collection(id, { position, itemCount: held(core.items, id), ...over }),
+        ),
+      );
+    follow();
+    const again = async (next = now) => {
+      now = next;
+      pass(PICTURES_GAP_MS);
+      follow();
+      await settle();
+    };
+    /** The marks as drawn, in the order they came into sight. */
+    const see = async (...ids: CollectionID[]) => {
+      for (const id of ids) p.want(id);
+      await settle();
+    };
+    return { p, core, save, see, again };
+  }
+
+  it("shows another good one for the later in the sidebar, whichever is drawn first", async () => {
+    const both = vivid({ ...read, collectionIds: [A, B] });
+    const own = vivid({ ...read, collectionIds: [B] });
+    const { p, see, core } = await sidebar([both, gray({ collectionIds: [B] }), own], [[A], [B]]);
+    await see(B, A);
+    expect(p.get(A)).toBe(both);
+    expect(p.get(B)).toBe(own);
+    // As many questions as without it.
+    expect(core.asked.map((a) => a.command)).toEqual(["items.query", "items.query", "items.get"]);
+  });
+
+  it("shares it where the later one has none as good", async () => {
+    const both = vivid({ ...read, collectionIds: [A, B] });
+    const { p, see } = await sidebar([both, gray({ collectionIds: [B] })], [[A], [B]]);
+    await see(A, B);
+    expect(p.get(B)).toBe(both);
+  });
+
+  it("tells apart those without clear color too, by one with some", async () => {
+    // A green thing on gray, large in one and small in the other; and old paper, which has none.
+    const thing = (share: number, collectionIds: CollectionID[]) =>
+      gray({ ...read, palette: [{ color: 0x2f8f6b, share }], collectionIds });
+    const both = thing(120, [A, B, C]);
+    const own = thing(90, [B]);
+    const old = paper({ ...read, collectionIds: [C] });
+    const { p, see } = await sidebar([both, own, old], [[A], [B], [C]]);
+    await see(A, B, C);
+    expect([A, B, C].map((id) => p.get(id))).toEqual([both, own, both]);
+  });
+
+  it("leaves a cover alone, and gives its picture to no other", async () => {
+    const both = vivid({ ...read, collectionIds: [A, B, C] });
+    const own = vivid({ ...read, collectionIds: [A] });
+    const covers = { coverItemId: both.id };
+    const { p, see } = await sidebar([both, own], [[A], [B, covers], [C, covers]]);
+    await see(A, B, C);
+    expect([A, B, C].map((id) => p.get(id))).toEqual([own, both, both]);
+  });
+
+  it("changes no mark that is there, wherever the next one stands", async () => {
+    const both = vivid({ ...read, collectionIds: [A, B] });
+    const own = vivid({ ...read, collectionIds: [A] });
+    const { p, see, again } = await sidebar([both, own], [[A], [B]]);
+    // The later one was scrolled to first.
+    await see(B);
+    await see(A);
+    expect([p.get(A), p.get(B)]).toEqual([own, both]);
+    await again();
+    expect([p.get(A), p.get(B)]).toEqual([own, both]);
+  });
+
+  it("leaves two that were kept with the same one as they are", async () => {
+    const five = (id: CollectionID) =>
+      Array.from({ length: 5 }, () => vivid({ ...read, collectionIds: [id] }));
+    const both = vivid({ ...read, collectionIds: [A, B, C] });
+    const items = [both, ...five(A), ...five(B), ...five(C)];
+    const kept: Picks = [
+      [A, both.id],
+      [B, both.id],
+    ];
+    const { p, see, core, save } = await sidebar(items, [[A], [B], [C]], kept);
+    await see(A, B);
+    expect([p.get(A), p.get(B)]).toEqual([both, both]);
+    expect(core.queries()).toBe(0);
+    await see(C);
+    expect(p.get(C)).toBe(items[11]);
+    expect(save).toHaveBeenLastCalledWith([...kept, [C, items[11]?.id]]);
+  });
+
+  it("forgets the kept pick of a collection that is gone, and has it again after an undo", async () => {
+    const items = [A, B].flatMap((id) =>
+      Array.from({ length: 5 }, () => vivid({ ...read, collectionIds: [id] })),
+    );
+    const kept: Picks = [
+      [A, items[3]?.id as ItemID],
+      [B, items[8]?.id as ItemID],
+      [C, "itm_gone" as ItemID],
+    ];
+    const { p, see, save, again } = await sidebar(items, [[A], [B]], kept);
+    // Without a mark drawn or a pick made.
+    expect(save).toHaveBeenLastCalledWith(kept.slice(0, 2));
+    await see(A, B);
+    await again([[A]]);
+    expect(save).toHaveBeenLastCalledWith(kept.slice(0, 1));
+    await again([[A], [B]]);
+    expect(save).toHaveBeenLastCalledWith(kept.slice(0, 2));
+    expect(p.get(B)).toBe(items[8]);
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+});
