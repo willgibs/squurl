@@ -163,6 +163,9 @@ json.dump({
                "picture": base64.b64encode(open(f"apps/workbench/src/shell/media/pages/{name}.jpg", "rb").read()).decode()}
               for name, site, title in [("ondel", "ondel.example", "Ondel Glassworks"),
                                         ("paperfield", "paperfield.example", "Mollen, a wide sans in nine weights")]],
+    # Logos and the like, on nothing (brand/PROVENANCE.md).
+    "clear": [os.path.abspath(f"apps/workbench/src/shell/media/clear/{name}.png")
+              for name in json.load(open("apps/workbench/src/shell/media/clear/grounds.json"))],
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare),
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))
