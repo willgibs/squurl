@@ -73,6 +73,8 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 
 The agent button in the actions capsule shows a 16 px line icon in `--icon-default`, like its neighbors. While an agent works it becomes the agent capsule (§11).
 
+The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
+
 ## 3. Sidebar rail and row
 
 ```css

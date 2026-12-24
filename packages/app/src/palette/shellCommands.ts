@@ -6,14 +6,15 @@ import {
   FolderInput,
   GalleryVerticalEnd,
   Image as ImageIcon,
+  Images,
   Inbox,
   Layers,
   LayoutDashboard,
-  LayoutGrid,
   Library,
   type LucideIcon,
   Maximize2,
   Plus,
+  Proportions,
   Redo2,
   Search,
   SquareCheck,
@@ -69,7 +70,7 @@ const MODE_ICONS: Record<Mode, LucideIcon> = {
 
 const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   // The rail's icons for the same rows.
-  { view: "all", label: "Show All", icon: LayoutGrid },
+  { view: "all", label: "Show All", icon: Images },
   { view: "inbox", label: "Show Inbox", icon: Inbox },
   { view: "hidden", label: "Show Hidden", icon: EyeOff },
   { view: "trash", label: "Show Trash", icon: Trash2 },
@@ -193,7 +194,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         id: `cards.${size}`,
         label: `Card Size: ${CARD_SIZE_LABELS[size]}`,
         keywords: ["cards", "grid", "zoom", "size"],
-        icon: LayoutGrid,
+        icon: Proportions,
         // The grid's cards and the Collections page's shelves.
         available: () => a.mode() !== null,
         run: () => a.setSize(size),
