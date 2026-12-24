@@ -111,7 +111,7 @@ import Testing
         note.state = .goingBack
         note.back = .init(
             MutationContext(client: store.appClientID), force: false, total: look.items)
-        _ = try await store.beginTakingBack(note, look)
+        note = try await store.beginTakingBack(note, look).note
         for (at, part) in look.parts.enumerated() {
             if at == 1 {
                 store.atAddStep.withLock {

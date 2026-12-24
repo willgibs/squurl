@@ -54,8 +54,8 @@ extension FolderMoves {
         var note = known ?? Self.note(without: batch, context)
         note.state = .goingBack
         note.back = .init(context, force: force, total: look.items)
-        let before = try await store.beginTakingBack(note, look)
-        return try await goBack(note, before, look.parts)
+        let begun = try await store.beginTakingBack(note, look)
+        return try await goBack(begun.note, begun.steps, look.parts)
     }
 
     /// A move whose note was lost: what it was called is not known.
