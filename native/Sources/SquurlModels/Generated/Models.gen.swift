@@ -5771,6 +5771,132 @@ extension API {
         }
     }
 
+    public struct ItemsSheetParams: APIPayload {
+        public var ids: [ItemID]?
+        public var filter: ItemFilter?
+        public var sort: ItemSort?
+        public var limit: Int?
+        public var cursor: Cursor?
+        public var numbers: Bool?
+        public var maxSide: Int?
+
+        public init(ids: [ItemID]? = nil, filter: ItemFilter? = nil, sort: ItemSort? = nil, limit: Int? = nil, cursor: Cursor? = nil, numbers: Bool? = nil, maxSide: Int? = nil) {
+            self.ids = ids
+            self.filter = filter
+            self.sort = sort
+            self.limit = limit
+            self.cursor = cursor
+            self.numbers = numbers
+            self.maxSide = maxSide
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case ids
+            case filter
+            case sort
+            case limit
+            case cursor
+            case numbers
+            case maxSide
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.ids = try c.decodeAbsentOrValue([ItemID].self, forKey: .ids)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+            self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.cursor = try c.decodeAbsentOrValue(Cursor.self, forKey: .cursor)
+            self.numbers = try c.decodeAbsentOrValue(Bool.self, forKey: .numbers)
+            self.maxSide = try c.decodeAbsentOrValue(Int.self, forKey: .maxSide)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(ids, forKey: .ids)
+            try c.encodeIfPresent(filter, forKey: .filter)
+            try c.encodeIfPresent(sort, forKey: .sort)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(cursor, forKey: .cursor)
+            try c.encodeIfPresent(numbers, forKey: .numbers)
+            try c.encodeIfPresent(maxSide, forKey: .maxSide)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.ids {
+                APICheck.count(v.count, at: path + ".ids", min: 1, max: 50, into: &issues)
+            }
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
+            if let v = self.limit {
+                APICheck.number(Double(v), at: path + ".limit", min: 1, max: 50, into: &issues)
+            }
+            if let v = self.cursor {
+                APICheck.string(v, at: path + ".cursor", min: 1, max: 1024, into: &issues)
+            }
+            if let v = self.maxSide {
+                APICheck.number(Double(v), at: path + ".maxSide", min: 256, max: 4096, into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsSheetResult: APIPayload {
+        public var total: Int
+        public var entries: [SheetEntry]
+        public var missing: [ItemID]
+        public var picture: SheetPicture?
+        public var cursor: Cursor?
+
+        public init(total: Int, entries: [SheetEntry], missing: [ItemID], picture: SheetPicture?, cursor: Cursor?) {
+            self.total = total
+            self.entries = entries
+            self.missing = missing
+            self.picture = picture
+            self.cursor = cursor
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case total
+            case entries
+            case missing
+            case picture
+            case cursor
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.total = try c.decode(Int.self, forKey: .total)
+            self.entries = try c.decode([SheetEntry].self, forKey: .entries)
+            self.missing = try c.decode([ItemID].self, forKey: .missing)
+            self.picture = try c.decode(SheetPicture?.self, forKey: .picture)
+            self.cursor = try c.decode(Cursor?.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(total, forKey: .total)
+            try c.encode(entries, forKey: .entries)
+            try c.encode(missing, forKey: .missing)
+            try c.encode(picture, forKey: .picture)
+            try c.encode(cursor, forKey: .cursor)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.total), at: path + ".total", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.entries.count, at: path + ".entries", max: 50, into: &issues)
+            for (i0, e0) in self.entries.enumerated() {
+                e0.validate(at: path + ".entries" + "[\(i0)]", into: &issues)
+            }
+            if let n0 = self.picture {
+                n0.validate(at: path + ".picture", into: &issues)
+            }
+            if let n0 = self.cursor {
+                APICheck.string(n0, at: path + ".cursor", min: 1, max: 1024, into: &issues)
+            }
+        }
+    }
+
     public struct ItemsSimilarParams: APIPayload {
         public var id: ItemID
         public var limit: Int?
@@ -6151,11 +6277,30 @@ extension API {
     }
 
     public struct LibraryColorsParams: APIPayload {
+        public var filter: ItemFilter?
 
-        public init() {
+        public init(filter: ItemFilter? = nil) {
+            self.filter = filter
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case filter
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(filter, forKey: .filter)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
         }
     }
 
@@ -6751,6 +6896,120 @@ extension API {
         case canvas = "canvas"
         case settings = "settings"
         case destroy = "destroy"
+    }
+
+    public struct SheetEntry: APIPayload {
+        public var number: Int
+        public var id: ItemID
+        public var kind: ItemKind
+        public var name: String?
+        public var plays: Bool
+        public var shows: SheetShows
+
+        public init(number: Int, id: ItemID, kind: ItemKind, name: String? = nil, plays: Bool, shows: SheetShows) {
+            self.number = number
+            self.id = id
+            self.kind = kind
+            self.name = name
+            self.plays = plays
+            self.shows = shows
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case number
+            case id
+            case kind
+            case name
+            case plays
+            case shows
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.number = try c.decode(Int.self, forKey: .number)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.kind = try c.decode(ItemKind.self, forKey: .kind)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.plays = try c.decode(Bool.self, forKey: .plays)
+            self.shows = try c.decode(SheetShows.self, forKey: .shows)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(number, forKey: .number)
+            try c.encode(id, forKey: .id)
+            try c.encode(kind, forKey: .kind)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encode(plays, forKey: .plays)
+            try c.encode(shows, forKey: .shows)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.number), at: path + ".number", min: 1, max: 9007199254740991, into: &issues)
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
+            }
+        }
+    }
+
+    public struct SheetPicture: APIPayload {
+        public var width: Int
+        public var height: Int
+        public var mime: String
+        public var byteSize: Int
+        public var path: String?
+
+        public init(width: Int, height: Int, mime: String, byteSize: Int, path: String? = nil) {
+            self.width = width
+            self.height = height
+            self.mime = mime
+            self.byteSize = byteSize
+            self.path = path
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case width
+            case height
+            case mime
+            case byteSize
+            case path
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.mime = try c.decode(String.self, forKey: .mime)
+            self.byteSize = try c.decode(Int.self, forKey: .byteSize)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encode(mime, forKey: .mime)
+            try c.encode(byteSize, forKey: .byteSize)
+            try c.encodeIfPresent(path, forKey: .path)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 4096, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 4096, into: &issues)
+            APICheck.string(self.mime, at: path + ".mime", min: 3, max: 127, into: &issues)
+            APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 1, max: 9007199254740991, into: &issues)
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
+            }
+        }
+    }
+
+    /// What stands in an item's place on a contact sheet. picture: its picture (a link's page, a PDF's first page, a video's still). words: it has no picture of its own, so a note's words, or the name of a link or a file. pending: its picture is not ready yet; ask again shortly. unavailable: its picture cannot be shown. The last two are marked as such on the sheet.
+    public enum SheetShows: String, Codable, Hashable, Sendable, CaseIterable {
+        case picture = "picture"
+        case words = "words"
+        case pending = "pending"
+        case unavailable = "unavailable"
     }
 
     /// ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.

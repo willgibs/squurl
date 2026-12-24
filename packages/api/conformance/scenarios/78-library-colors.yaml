@@ -1,5 +1,5 @@
 name: library colors
-description: library.colors answers the library's most common colors, at most 12, each with the number of pictures that have a main color of its kind. An empty library has none; a picture counts once it is read, and not while it is hidden or trashed.
+description: library.colors answers the library's most common colors, at most 12, each with the number of pictures that have a main color of its kind. With a filter it answers for the items the filter finds. An empty library has none; a picture counts once it is read, and not while it is hidden or trashed.
 covers: [library.colors]
 steps:
   - call: library.colors
@@ -28,11 +28,26 @@ steps:
     expect:
       result:
         colors: { $not: { $len: 0 }, $contains: { color: { $type: number }, items: 1 } }
+    save: { first: result.colors.0.color }
+  - call: library.colors
+    note: with a filter, the colors of the items it finds
+    params: { filter: { kinds: [image] } }
+    expect: { result: { colors: { $not: { $len: 0 } } } }
+  - call: library.colors
+    params: { filter: { color: "${first}" } }
+    expect: { result: { colors: { $not: { $len: 0 } } } }
+  - call: library.colors
+    params: { filter: { kinds: [note] } }
+    expect: { result: { colors: [] } }
   - call: items.hide
     params: { ids: ["${a}"] }
   - call: library.colors
     note: a hidden picture is left out
     expect: { result: { colors: [] } }
+  - call: library.colors
+    note: unless the filter asks for hidden ones
+    params: { filter: { scope: hidden } }
+    expect: { result: { colors: { $not: { $len: 0 } } } }
   - call: items.unhide
     params: { ids: ["${a}"] }
   - call: items.trash

@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "Cursor": {
+      "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "gif",
+        "video",
+        "url",
+        "post",
+        "note",
+        "file"
+      ],
+      "type": "string"
+    },
+    "SheetEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "plays": {
+          "type": "boolean"
+        },
+        "shows": {
+          "$ref": "#/$defs/SheetShows"
+        }
+      },
+      "required": [
+        "number",
+        "id",
+        "kind",
+        "plays",
+        "shows"
+      ],
+      "type": "object"
+    },
+    "SheetPicture": {
+      "properties": {
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "width": {
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "mime",
+        "byteSize"
+      ],
+      "type": "object"
+    },
+    "SheetShows": {
+      "description": "What stands in an item's place on a contact sheet. picture: its picture (a link's page, a PDF's first page, a video's still). words: it has no picture of its own, so a note's words, or the name of a link or a file. pending: its picture is not ready yet; ask again shortly. unavailable: its picture cannot be shown. The last two are marked as such on the sheet.",
+      "enum": [
+        "picture",
+        "words",
+        "pending",
+        "unavailable"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cursor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/SheetEntry"
+      },
+      "maxItems": 50,
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "picture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SheetPicture"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "total": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "total",
+    "entries",
+    "missing",
+    "picture",
+    "cursor"
+  ],
+  "type": "object"
+}

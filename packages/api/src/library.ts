@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RGB24 } from "./items.ts";
+import { ItemFilter, RGB24 } from "./items.ts";
 import { LIBRARY_COLORS_MAX } from "./limits.ts";
 import { ClientID, ClientKind, LibraryID, Scope, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
@@ -97,7 +97,16 @@ export const LibraryStorageResult = named(
 
 // library.colors -----------------------------------------------------------
 
-export const LibraryColorsParams = named("LibraryColorsParams", z.object({}));
+export const LibraryColorsParams = named(
+  "LibraryColorsParams",
+  z.object({
+    /**
+     * The colors of these items' pictures together, such as a collection's, in place of the
+     * library's (contract 1.1.0).
+     */
+    filter: ItemFilter.optional(),
+  }),
+);
 
 export const LibraryColor = named(
   "LibraryColor",

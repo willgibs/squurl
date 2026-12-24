@@ -30,6 +30,12 @@ extension API {
         public static let colorMatchDistance: Double = 14.4
         /// The most colors library.colors returns (LIBRARY_COLORS_MAX).
         public static let libraryColorsMax = 12
+        /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).
+        public static let sheetItemsMax = 50
+        /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).
+        public static let sheetSideDefault = 1568
+        /// The longest name in a contact sheet's list, in UTF-16 code units (SHEET_NAME_MAX).
+        public static let sheetNameMax = 200
         /// The most things on one board, and the most operations in one boards.applyOps (BOARD_NODES_MAX).
         public static let boardNodesMax = 5000
         /// The furthest a coordinate or a side goes on a board, either way from 0 (BOARD_COORD_MAX).
@@ -61,7 +67,7 @@ extension API {
             public static let info = CommandInfo(name: "library.info", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
-        /// The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it.
+        /// The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it; with a filter, those of the items it finds, such as one collection's.
         public enum LibraryColors: APICommand {
             public typealias Params = API.LibraryColorsParams
             public typealias Result = API.LibraryColorsResult
@@ -87,6 +93,13 @@ extension API {
             public typealias Params = API.ItemsMediaParams
             public typealias Result = API.ItemsMediaResult
             public static let info = CommandInfo(name: "items.media", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Draw up to 50 items on one picture, a contact sheet, each with a number beneath it, and list what the numbers are. Takes ids, or a filter as items.query does, with a cursor for the next sheet. Agent and cli sessions also get a local file path to read.
+        public enum ItemsSheet: APICommand {
+            public typealias Params = API.ItemsSheetParams
+            public typealias Result = API.ItemsSheetResult
+            public static let info = CommandInfo(name: "items.sheet", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Get the text read from the pictures of up to 20 items (at most 20,000 characters each, cut at a line end) and the languages it was read in. Read on this Mac; lists apart items still pending, items with no text and ids that do not exist.
@@ -537,6 +550,7 @@ extension API {
             ItemsQuery.info,
             ItemsGet.info,
             ItemsMedia.info,
+            ItemsSheet.info,
             ItemsImageText.info,
             ItemsPages.info,
             ItemsPageText.info,

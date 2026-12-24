@@ -518,6 +518,9 @@ export class SwiftEmitter {
       colorMatchMinShare: number;
       colorMatchDistance: number;
       libraryColorsMax: number;
+      sheetItemsMax: number;
+      sheetSideDefault: number;
+      sheetNameMax: number;
       boardNodesMax: number;
       boardCoordMax: number;
       boardTextMax: number;
@@ -570,6 +573,12 @@ export class SwiftEmitter {
       `    public static let colorMatchDistance: Double = ${limits.colorMatchDistance}`,
       "    /// The most colors library.colors returns (LIBRARY_COLORS_MAX).",
       `    public static let libraryColorsMax = ${limits.libraryColorsMax}`,
+      "    /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).",
+      `    public static let sheetItemsMax = ${limits.sheetItemsMax}`,
+      "    /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).",
+      `    public static let sheetSideDefault = ${limits.sheetSideDefault}`,
+      "    /// The longest name in a contact sheet's list, in UTF-16 code units (SHEET_NAME_MAX).",
+      `    public static let sheetNameMax = ${limits.sheetNameMax}`,
       "    /// The most things on one board, and the most operations in one boards.applyOps (BOARD_NODES_MAX).",
       `    public static let boardNodesMax = ${limits.boardNodesMax}`,
       "    /// The furthest a coordinate or a side goes on a board, either way from 0 (BOARD_COORD_MAX).",

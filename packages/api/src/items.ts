@@ -8,6 +8,10 @@ import {
   PAGE_TEXT_MAX,
   PAGE_TEXT_PAGES_MAX,
   PDF_PAGES_MAX,
+  SHEET_ITEMS_MAX,
+  SHEET_NAME_MAX,
+  SHEET_SIDE_MAX,
+  SHEET_SIDE_MIN,
   SIMILAR_LIMIT_MAX,
 } from "./limits.ts";
 
@@ -16,6 +20,11 @@ export {
   COLOR_MATCH_MIN_SHARE,
   LINK_PICTURE_MAX_BASE64,
   LINK_PICTURE_MAX_SIDE,
+  SHEET_ITEMS_MAX,
+  SHEET_NAME_MAX,
+  SHEET_SIDE_DEFAULT,
+  SHEET_SIDE_MAX,
+  SHEET_SIDE_MIN,
 } from "./limits.ts";
 
 import {
@@ -605,6 +614,93 @@ export const ItemsMediaResult = named(
      * agent); the caller asks again after media.ready.
      */
     pending: z.array(ItemID),
+  }),
+);
+
+// items.sheet --------------------------------------------------------------
+
+export const ItemsSheetParams = named(
+  "ItemsSheetParams",
+  z.object({
+    /**
+     * These items, in this order, each once: one sheet. Hidden and trashed items are shown like any
+     * other, as items.media describes them. Not together with filter, sort, limit or cursor.
+     */
+    ids: z.array(ItemID).min(1).max(SHEET_ITEMS_MAX).optional(),
+    /** The items items.query finds with it. Without it and without ids: the whole library. */
+    filter: ItemFilter.optional(),
+    /** Their order, as items.query has it. */
+    sort: ItemSort.optional(),
+    /** The most items on one sheet; default 50. Fewer are each drawn larger. */
+    limit: z.int().min(1).max(SHEET_ITEMS_MAX).optional(),
+    /**
+     * The next sheet. The cursor carries the filter, the sort and the number reached, so leave the
+     * first two out; it is of use to this command alone.
+     */
+    cursor: Cursor.optional(),
+    /** false draws the sheet without its numbers; the list keeps them. Default true. */
+    numbers: z.boolean().optional(),
+    /** No side of the picture is longer than this many pixels; default 1568. */
+    maxSide: z.int().min(SHEET_SIDE_MIN).max(SHEET_SIDE_MAX).optional(),
+  }),
+);
+
+export const SheetShows = named(
+  "SheetShows",
+  z.enum(["picture", "words", "pending", "unavailable"]),
+  {
+    description:
+      "What stands in an item's place on a contact sheet. picture: its picture (a link's page, a PDF's first page, a video's still). words: it has no picture of its own, so a note's words, or the name of a link or a file. pending: its picture is not ready yet; ask again shortly. unavailable: its picture cannot be shown. The last two are marked as such on the sheet.",
+  },
+);
+
+export const SheetEntry = named(
+  "SheetEntry",
+  z.object({
+    /** The number beneath it on the sheet. It goes on from sheet to sheet, so one names one item. */
+    number: z.int().min(1),
+    id: ItemID,
+    kind: ItemKind,
+    /**
+     * What a person sees it called: its title, or without one a link's short address, a file's
+     * name, a note's first line or the page a picture came from; cut to 200 characters. Absent when
+     * nothing names it.
+     */
+    name: z.string().min(1).max(SHEET_NAME_MAX).optional(),
+    /** It moves or sounds: a video or an animation, of which the sheet shows a still. */
+    plays: z.boolean(),
+    shows: SheetShows,
+  }),
+);
+
+export const SheetPicture = named(
+  "SheetPicture",
+  z.object({
+    width: z.int().min(1).max(SHEET_SIDE_MAX),
+    height: z.int().min(1).max(SHEET_SIDE_MAX),
+    mime: z.string().min(3).max(127),
+    byteSize: z.int().min(1),
+    /**
+     * The picture inside the library's package, for agent and cli sessions only (as in
+     * items.media). It is there to be read at once, not to be kept.
+     */
+    path: z.string().min(2).max(4096).regex(/^\//).optional(),
+  }),
+);
+
+export const ItemsSheetResult = named(
+  "ItemsSheetResult",
+  z.object({
+    /** Items across all sheets, as items.query counts them; with ids, how many of them exist. */
+    total: z.int().nonnegative(),
+    /** Every item on this sheet, in its order. None is left out: `shows` says what stands there. */
+    entries: z.array(SheetEntry).max(SHEET_ITEMS_MAX),
+    /** Ids that do not exist; they have no place on the sheet. */
+    missing: z.array(ItemID),
+    /** null when there is nothing to draw. */
+    picture: SheetPicture.nullable(),
+    /** Pass back for the next sheet; null on the last one, and with ids. */
+    cursor: Cursor.nullable(),
   }),
 );
 

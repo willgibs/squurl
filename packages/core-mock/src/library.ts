@@ -146,6 +146,7 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.query": (r: ResultOf<"items.query">) => r.rows.length,
   "items.get": (r: ResultOf<"items.get">) => r.items.length,
   "items.media": (r: ResultOf<"items.media">) => r.media.length,
+  "items.sheet": (r: ResultOf<"items.sheet">) => r.entries.length,
   "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
   "items.pages": () => 1,
   "items.pageText": (r: ResultOf<"items.pageText">) => r.texts.length,

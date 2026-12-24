@@ -2,7 +2,13 @@
 
 import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
-import { PAGE_SIZES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
+import {
+  PAGE_SIZES_MAX,
+  SHEET_ITEMS_MAX,
+  SHEET_NAME_MAX,
+  SHEET_SIDE_DEFAULT,
+  SIMILAR_LIMIT_DEFAULT,
+} from "@squurl/api/limits";
 import { isPage } from "@squurl/api/page-card";
 import { firstMatch, matchRank, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
@@ -25,6 +31,8 @@ import type {
   MediaFile,
   MediaVariant,
   PaletteEntry,
+  SheetEntry,
+  SheetShows,
   SyncCursor,
   Tag,
   TagID,
@@ -290,7 +298,11 @@ function compare(sort: ItemSort, a: Key, b: Key): number {
  * The next page starts after the first row that compares past the cursor's keys, so equal keys
  * never skip or repeat a row while the library stays as it is.
  */
-function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.query"> {
+function itemsQuery(
+  ctx: Context,
+  p: ParamsOf<"items.query">,
+  command: CommandName = "items.query",
+): ResultOf<"items.query"> {
   const lib = ctx.lib;
   let query: Query;
   let queryId: string;
@@ -315,12 +327,12 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
   } else {
     const filter = p.filter ?? {};
     if (p.sort === "nearest_color" && filter.color === undefined) {
-      throw new MockError("INVALID", "items.query: invalid request", undefined, [
+      throw new MockError("INVALID", `${command}: invalid request`, undefined, [
         { path: "$.params.sort", message: "nearest_color needs filter.color" },
       ]);
     }
     if (p.sort === "best_match" && queryWords(filter.text) === undefined) {
-      throw new MockError("INVALID", "items.query: invalid request", undefined, [
+      throw new MockError("INVALID", `${command}: invalid request`, undefined, [
         { path: "$.params.sort", message: "best_match needs filter.text" },
       ]);
     }
@@ -700,6 +712,100 @@ function announceMedia(lib: MockLibrary, ids: readonly ItemID[]): void {
   if (!files.length) return;
   const previews = files.some((id) => hasPreview(lib.tables.item.get(id)));
   lib.mediaReady(files, previews ? ["thumbnail", "large"] : []);
+}
+
+// items.sheet -------------------------------------------------------------------
+
+/** What a person sees an item called: `ItemNames` in the real core, for plain names alone. */
+function sheetName(row: ItemRow): string | undefined {
+  const own = {
+    image: row.sourceTitle ?? row.fileName,
+    gif: row.sourceTitle ?? row.fileName,
+    video: row.fileName ?? row.sourceTitle,
+    file: row.fileName ?? row.sourceTitle,
+    note: row.note?.trim().split(/[\r\n]/)[0],
+    url: row.url?.replace(/^https?:\/\/(www\.)?/, "").replace(/\/?([?#].*)?$/, ""),
+    post: row.url?.replace(/^https?:\/\/(www\.)?/, "").replace(/\/?([?#].*)?$/, ""),
+  }[row.kind];
+  return clean(row.title ?? own)?.slice(0, SHEET_NAME_MAX);
+}
+
+function sheetShows(row: ItemRow): SheetShows {
+  // A file Squurl cannot look into has its name to show, as a link and a note have.
+  const named = row.kind === "file" || !hasOriginal(row);
+  if (hasPreview(row)) return "picture";
+  return named ? "words" : "unavailable";
+}
+
+/** The cursor is items.query's own behind the number reached: `s<number>.<cursor>`. */
+function itemsSheet(ctx: Context, p: ParamsOf<"items.sheet">): ResultOf<"items.sheet"> {
+  const { lib, client } = ctx;
+  const rows: ItemRow[] = [];
+  const missing: ItemID[] = [];
+  let total: number;
+  let reached = 0;
+  let cursor: string | null = null;
+  if (p.ids) {
+    const beside = (["filter", "sort", "limit", "cursor"] as const).filter(
+      (k) => p[k] !== undefined,
+    );
+    if (beside.length) {
+      throw new MockError(
+        "INVALID",
+        "items.sheet: invalid request",
+        undefined,
+        beside.map((k) => ({ path: `$.params.${k}`, message: "not together with ids" })),
+      );
+    }
+    for (const id of new Set(p.ids)) {
+      const row = lib.tables.item.get(id);
+      if (row) rows.push(row);
+      else missing.push(id);
+    }
+    total = rows.length;
+  } else {
+    const { ids: _, numbers: __, maxSide: ___, ...query } = p;
+    if (p.cursor) {
+      const known = /^s(\d{1,9})\.(.+)$/.exec(p.cursor);
+      if (!known) {
+        throw new MockError("CURSOR_EXPIRED", "this cursor can no longer be used; query again");
+      }
+      reached = Number(known[1]);
+      query.cursor = known[2];
+    }
+    const page = itemsQuery(ctx, { ...query, limit: p.limit ?? SHEET_ITEMS_MAX }, "items.sheet");
+    for (const [id] of page.rows) rows.push(lib.tables.item.get(id) as ItemRow);
+    total = page.total;
+    if (page.cursor) cursor = `s${reached + rows.length}.${page.cursor}`;
+  }
+  const side = p.maxSide ?? SHEET_SIDE_DEFAULT;
+  const withPath = client.kind === "agent" || client.kind === "cli";
+  return {
+    total,
+    entries: rows.map((row, i): SheetEntry => {
+      const name = sheetName(row);
+      return {
+        number: reached + i + 1,
+        id: row.id,
+        kind: row.kind,
+        ...(name ? { name } : {}),
+        plays: row.kind === "video" || row.kind === "gif" || (row.duration ?? 0) > 0,
+        shows: sheetShows(row),
+      };
+    }),
+    missing,
+    // Nothing is drawn here: a stand-in size, about what so many rows take.
+    picture: rows.length
+      ? {
+          width: side,
+          height: Math.max(1, Math.round((side * Math.ceil(rows.length / 7)) / 8)),
+          mime: "image/jpeg",
+          byteSize: 1,
+          ...(withPath ? { path: `${lib.root}/tmp/pictures/sheet.jpg` } : {}),
+        }
+      : null,
+    cursor,
+  };
 }
 
 /** The type the seeded saves, which have none, are kept as. */
@@ -1269,10 +1375,12 @@ export const handlers: Handlers = {
     };
   },
 
-  "library.colors": (ctx) => {
+  "library.colors": (ctx, { filter = {} }) => {
     const palettes: PaletteEntry[][] = [];
+    const text = queryWords(filter.text);
+    const batch = batchItems(ctx.lib, filter);
     for (const row of ctx.lib.tables.item.values()) {
-      if (row.trashedAt !== undefined || row.hiddenAt !== undefined) continue;
+      if (!matches(ctx.lib, row, filter, text, batch)) continue;
       const { palette } = ctx.lib.analysis.fields(row);
       if (palette) palettes.push(palette);
     }
@@ -1293,6 +1401,7 @@ export const handlers: Handlers = {
 
   "items.add": itemsAdd,
   "items.media": itemsMedia,
+  "items.sheet": itemsSheet,
   "items.imageText": (ctx, p) => {
     const result: ResultOf<"items.imageText"> = { texts: [], pending: [], none: [], missing: [] };
     for (const id of p.ids) {
