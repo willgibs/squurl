@@ -20,7 +20,8 @@ public final class HeldReading: Sendable {
 
 /// Searching by color on the real core. The red picture is in the library and not read yet when
 /// `color:red` is searched, so the grid and the palette both say there is none; then it is read,
-/// with nothing else happening, and both must show it.
+/// with nothing else happening, and both must show it. With every picture read, the Inbox it is
+/// searched in is laid out by color.
 extension ShellSmoke {
     nonisolated public static let reading = HeldReading()
 
@@ -52,6 +53,15 @@ extension ShellSmoke {
             "\(text(read["row"])) after \(text(read["countMs"])) ms, red card "
                 + "\(text(read["shown"])) after \(text(read["gridMs"])) ms; "
                 + "the core has read it: \(text(read["state"]))" + late(read))
+        let laid = try await evaluate(
+            in: host, colorScript + layByColor, ["ceiling": ceilingMilliseconds])
+        check(
+            "View › By Color lays the Inbox out as the core orders it, what has no picture last; Newest First puts it back",
+            laid["byColor"] as? Bool == true && laid["picturesFirst"] as? Bool == true
+                && laid["back"] as? Bool == true && late(laid).isEmpty,
+            "by color \(text(laid["byColor"])), \(text(laid["pictures"])) of "
+                + "\(text(laid["rows"])) rows have colors and stand first: "
+                + "\(text(laid["picturesFirst"])), back \(text(laid["back"]))" + late(laid))
     }
 
     /// What both halves use. Events are dispatched as the pictures walk does (ShellPicturesPage).
@@ -163,6 +173,35 @@ extension ShellSmoke {
         const clear = [...document.querySelectorAll("button")]
           .find((b) => b.textContent.trim() === "Clear Search" || b.getAttribute("aria-label") === "Clear Search");
         clear?.click();
+        return JSON.stringify(out);
+        """#
+
+    /// By Color from the menu bar's command, then the order from before.
+    private static let layByColor = #"""
+        const core = window.__squurlBoot.client;
+        const menu = (command) => window.squurlBridge._deliver(
+          JSON.stringify([["shell.menuCommand", JSON.stringify({ command })]]));
+        const rows = () => window.__squurlShell?.grid?.controller?.rows;
+        const listed = () => Array.from({ length: rows()?.count ?? 0 }, (_, i) => rows().idAt(i));
+        // The window is in the Inbox here.
+        const asCore = async (sort) => {
+          const { rows } = await core.call("items.query", { sort, filter: { scope: "unsorted" } });
+          return rows.map((r) => r[0]);
+        };
+        const newest = await asCore("newest");
+        if (!await until(() => listed().join() === newest.join(), "the Inbox, newest first"))
+          return JSON.stringify(out);
+        const byColor = await asCore("by_color");
+        menu("order.by_color");
+        out.byColor = byColor.join() !== newest.join()
+          && await until(() => listed().join() === byColor.join(), "the Inbox by color");
+        const { items } = await core.call("items.get", { ids: listed().slice(0, 500) });
+        const colored = items.map((item) => (item.palette?.length ?? 0) > 0);
+        out.rows = colored.length;
+        out.pictures = colored.filter(Boolean).length;
+        out.picturesFirst = out.pictures > 1 && !colored.slice(0, out.pictures).includes(false);
+        menu("order.newest");
+        out.back = await until(() => listed().join() === newest.join(), "the newest first");
         return JSON.stringify(out);
         """#
 }
