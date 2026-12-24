@@ -23,7 +23,7 @@ import { PREFERENCES, perLibrary, useRecents } from "../preferences.ts";
 import { useDebounced } from "./hooks.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
-import { collectionOf, KINDS, type ViewId } from "./views.ts";
+import { collectionOf, kindsOffered, type ViewId } from "./views.ts";
 
 /** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
@@ -106,6 +106,8 @@ export function useSearchConditions(o: {
   keepRecents?: boolean;
   tags: readonly { id: string; name: string; itemCount: number }[];
   collections: readonly { id: string; name: string; itemCount: number }[];
+  /** The library holds a post. */
+  posts: boolean;
   view: ViewId;
   onView(view: ViewId): void;
   /** Puts the focus in the search field, after its content was changed from outside it. */
@@ -137,9 +139,9 @@ export function useSearchConditions(o: {
         name: fullName(c),
         count: c.itemCount,
       })),
-      kinds: KINDS.map((k) => ({ id: k.id, name: k.label })),
+      kinds: kindsOffered(o.posts).map((k) => ({ id: k.id, name: k.label })),
     }),
-    [o.tags, o.collections],
+    [o.tags, o.collections, o.posts],
   );
   const pref = useMemo(
     () => perLibrary(PREFERENCES.recentSearches, o.libraryId ?? "none"),

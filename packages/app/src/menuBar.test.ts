@@ -76,6 +76,7 @@ function registered(): Set<string> {
     setOrder: none,
     kinds: () => [],
     setKinds: none,
+    posts: no,
   });
   // The rail's toggle (useRail.ts), Sort (useSort.ts), the sign of a PDF's page (PageSign.tsx), an
   // open board (BoardShow.tsx) and the palette (palette/index.tsx) register their own.

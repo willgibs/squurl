@@ -111,6 +111,7 @@ import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
 import { useFileCommands } from "./useFileCommands.ts";
 import { useFirstDays } from "./useFirstDays.tsx";
+import { useHasPosts } from "./useHasPosts.ts";
 import { useInputKind } from "./useInputKind.ts";
 import { useInspectorPlace } from "./useInspectorPlace.ts";
 import { type BoardIntake, type Given, IntakeLayer, useIntake } from "./useIntake.tsx";
@@ -242,6 +243,9 @@ export function Shell({
 
   // ------------------------------------------------------ where the window is
 
+  // The parts the first screen does not draw are fetched once it is drawn, just after it.
+  const [drawn, setDrawn] = useState(false);
+  const posts = useHasPosts(client, snap?.info?.itemCount, drawn);
   const at = useLibraryView({
     initial: {
       ...initial,
@@ -253,6 +257,7 @@ export function Shell({
     },
     snap,
     keepRecents: !samples.session,
+    posts,
     focusSearch,
     clock: searchClock,
   });
@@ -298,8 +303,6 @@ export function Shell({
   const place = useAppPlace(real);
   const settings = useSettingsControls(realHost);
   const { open: openSettings } = settings;
-  // The parts the first screen does not draw, fetched just after it.
-  const [drawn, setDrawn] = useState(false);
   const partsHere = usePreload(SHELL_PARTS, drawn);
   // Something can be chosen as soon as there are cards.
   const Chosen = usePart(chosenPart, drawn);
@@ -377,6 +380,7 @@ export function Shell({
 
   // The rail is the place things go while the Inbox is sorted, so Sort needs it and it needs Sort.
   const [sorting, setSorting] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const rail = useRail(shell, { temporary: !!place, needed: sorting, closed, away: start.whole });
   const sort = useSort({
     client,
@@ -698,6 +702,7 @@ export function Shell({
     },
     dragOut: useAnyAppOffer(host, toasts, () => openSettings("general")),
     isMissing: files.isMissing,
+    onDragging: setDragging,
     act,
     toast,
   });
@@ -959,6 +964,7 @@ export function Shell({
       setOrder: at.setOrder,
       kinds: () => kinds,
       setKinds,
+      posts: () => posts,
     }),
   );
   // The menu bar's items run the registry's commands. A menu left open in the page would stay
@@ -1117,11 +1123,12 @@ export function Shell({
       keepRecents: !samples.session,
       tags: snap?.tags ?? [],
       collections,
+      posts,
       mediaOf,
       files,
       clock: searchClock,
     }),
-    [client, store, snap, samples.session, collections, mediaOf, files, searchClock],
+    [client, store, snap, samples.session, collections, posts, mediaOf, files, searchClock],
   );
   const [boardChosen, setBoardChosen] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
@@ -1211,6 +1218,7 @@ export function Shell({
       searchOrders: at.orders,
       kinds,
       onKinds: setKinds,
+      posts,
       ...sizes,
     }),
     collections: () =>
@@ -1262,6 +1270,11 @@ export function Shell({
             collections={collections}
             inboxCount={sort.view?.left ?? snap?.inboxCount ?? null}
             sort={sort.rail}
+            hiddenBin={
+              (snap?.info?.hiddenCount ?? 0) > 0 ||
+              dragging ||
+              (mode === "library" && view === "hidden")
+            }
             sample={host.sample === true}
             reading={moveTells ? null : (snap?.reading ?? null)}
             staying={staying}

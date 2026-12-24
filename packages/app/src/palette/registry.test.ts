@@ -134,9 +134,19 @@ describe("windowCommands", () => {
       setOrder: vi.fn(),
       kinds: () => ["gif"],
       setKinds: vi.fn(),
+      posts: () => false,
       ...over,
     };
   }
+  it("names posts only where the library holds one, or while they are chosen", () => {
+    const offered = (over: Partial<WindowCommandActions>) =>
+      windowCommands(actions(over))
+        .find((c) => c.id === "kinds.post")
+        ?.available?.();
+    expect(offered({})).toBe(false);
+    expect(offered({ posts: () => true })).toBe(true);
+    expect(offered({ kinds: () => ["post"] })).toBe(true);
+  });
   const byId = (a: WindowCommandActions, id: string) => {
     const c = windowCommands(a).find((x) => x.id === id);
     if (!c) throw new Error(id);

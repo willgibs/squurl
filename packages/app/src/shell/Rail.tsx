@@ -63,6 +63,8 @@ export interface RailProps {
   rediscover: { on: boolean; open(): void };
   collections: readonly Collection[];
   inboxCount: number | null;
+  /** Hidden stands at the foot: something is hidden, or saves are being dragged. */
+  hiddenBin: boolean;
   sample: boolean;
   /** The note while many pictures wait to be read; none when null or absent. */
   reading?: ReadingProgress | null;
@@ -386,7 +388,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           {props.reading ? <ReadingNote reading={props.reading} folded={folded} /> : null}
           {props.onLeaveSamples ? <SampleNote onLeave={props.onLeaveSamples} /> : null}
           {props.staying}
-          {FOOT_VIEWS.map(row)}
+          {FOOT_VIEWS.filter((v) => v.id !== "hidden" || props.hiddenBin).map(row)}
         </div>
       </RailNav>
       {props.sample ? (

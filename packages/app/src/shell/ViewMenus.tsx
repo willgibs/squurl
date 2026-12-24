@@ -18,7 +18,7 @@ import {
   COLLECTION_SORT_IDS,
   COLLECTION_SORT_LABELS,
   type CollectionSort,
-  KINDS,
+  kindsOffered,
   ORDER_LABELS,
   ORDERS,
   type SearchOrder,
@@ -38,6 +38,8 @@ export type ViewChoices =
       searchOrders: readonly SearchOrder[];
       kinds: readonly ItemKind[];
       onKinds(kinds: readonly ItemKind[]): void;
+      /** The library holds a post. */
+      posts: boolean;
       size: CardSize;
       onSize(size: CardSize): void;
     }
@@ -119,7 +121,7 @@ export function ViewMenuContent({ view: v }: { view: ViewChoices }): ReactElemen
           >
             All Kinds
           </MenuItem>
-          {KINDS.map((k) => {
+          {kindsOffered(v.posts, kinds).map((k) => {
             const on = kinds.includes(k.id);
             return (
               <MenuItem
