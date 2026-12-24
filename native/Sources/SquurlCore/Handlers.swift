@@ -115,8 +115,8 @@ enum Handlers {
     {
         let cursors = call.core.queries
         let epoch = try await call.store.feedCursor().epoch
-        let queryID: Int
-        let query: QueryCursors.Query
+        var queryID: Int
+        var query: QueryCursors.Query
         var after: PageCursor?
         if let cursor = params.cursor {
             guard let (id, known, position) = cursors.resolve(cursor, epoch: epoch) else {
@@ -143,10 +143,22 @@ enum Handlers {
             )
             queryID = cursors.remember(query)
         }
-        let page = try await call.store.queryLayout(
-            ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
-            run: queryID, after: after,
-            limit: params.limit ?? defaultPage)
+        let limit = params.limit ?? defaultPage
+        var page: ItemPage
+        var closest: API.ClosestAnswer?
+        if query.closest {
+            (page, closest) = try await Closest.page(call, query.filter, after: after, limit: limit)
+        } else {
+            page = try await call.store.queryLayout(
+                ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
+                run: queryID, after: after, limit: limit)
+            if page.total == 0, params.cursor == nil, params.closest == true {
+                query.closest = true
+                queryID = cursors.remember(query)
+                (page, closest) = try await Closest.page(
+                    call, query.filter, after: nil, limit: limit)
+            }
+        }
         // One amount per row, and none at all on a page without a note.
         let holdsNote = page.rows.contains { $0.textAmount != nil }
         return API.ItemsQueryResult(
@@ -158,7 +170,8 @@ enum Handlers {
             },
             textAmounts: holdsNote ? page.rows.map { $0.textAmount ?? 0 } : nil,
             pages: pages(page.rows),
-            cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
+            cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) },
+            closest: closest)
     }
 
     /// Which rows are links with a picture, by position; nil when none is.

@@ -256,7 +256,7 @@ public enum ItemSort: String, Hashable, Sendable, Codable {
 public struct PageCursor: Hashable, Sendable, Codable {
     var key: Int64
     /// The keys after the first, for an order with more than one (`nearestColor`, `bestMatch`,
-    /// `byColor`).
+    /// `byColor`, and what comes closest).
     var rest: [Int64] = []
     var id: String
 

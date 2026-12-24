@@ -36,10 +36,12 @@ extension Schema {
 /// The words of a text as text search reads them (packages/api/README.md, "Text search"),
 /// from the one rule in `SquurlICU`, which the index's tokenizer runs too.
 public enum SearchWords {
-    /// One word: its folded characters, and whether nothing separated it from the word before.
+    /// One word: its folded characters, whether nothing separated it from the word before, and
+    /// the bytes of the text (UTF-8) it came from.
     public struct Word: Sendable, Hashable {
         public var text: String
         public var joined: Bool
+        public var bytes: Range<Int>
     }
 
     /// Registers the rule as the FTS5 tokenizer `squurl` on a connection. Every connection
@@ -64,11 +66,13 @@ public enum SearchWords {
                 squurl_words(
                     chars.baseAddress, Int32(chars.count - 1),
                     Unmanaged.passUnretained(box).toOpaque()
-                ) { context, word, length, _, _, joined in
+                ) { context, word, length, start, end, joined in
                     guard let context, let word else { return 0 }
                     let bytes = UnsafeRawBufferPointer(start: word, count: Int(length))
                     Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().words.append(
-                        Word(text: String(decoding: bytes, as: UTF8.self), joined: joined != 0))
+                        Word(
+                            text: String(decoding: bytes, as: UTF8.self), joined: joined != 0,
+                            bytes: Int(start)..<max(Int(start), Int(end))))
                     return 0
                 }
             }
@@ -78,17 +82,27 @@ public enum SearchWords {
 
     /// The phrases of a query: each run of words that nothing separated, its words joined by
     /// spaces, in order, without repeats.
-    public static func phrases(_ text: String) -> [String] {
-        var phrases: [String] = []
+    public static func phrases(_ text: String) -> [String] { asked(text).map(\.phrase) }
+
+    /// The same, each with how it was first typed.
+    public static func asked(_ text: String) -> [(phrase: String, typed: String)] {
+        var runs: [Word] = []
         for word in words(text) {
-            if word.joined, let last = phrases.popLast() {
-                phrases.append(last + " " + word.text)
+            if word.joined, let last = runs.indices.last {
+                runs[last].text += " " + word.text
+                runs[last].bytes =
+                    runs[last].bytes
+                    .lowerBound..<max(
+                        runs[last].bytes.upperBound, word.bytes.upperBound)
             } else {
-                phrases.append(word.text)
+                runs.append(word)
             }
         }
+        let bytes = Array(text.utf8)
         var seen = Set<String>()
-        return phrases.filter { seen.insert($0).inserted }
+        return runs.filter { seen.insert($0.text).inserted }.map {
+            ($0.text, String(decoding: bytes[$0.bytes.clamped(to: bytes.indices)], as: UTF8.self))
+        }
     }
 }
 
