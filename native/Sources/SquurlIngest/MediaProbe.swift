@@ -126,6 +126,33 @@ public enum MediaProbe {
             byteSize: size, width: 0, height: 0, duration: nil, frameCount: 1)
     }
 
+    // MARK: What shows
+
+    /// Whether a file that begins with `head` has a picture in the library: what the pipeline makes
+    /// one of, by the same looks, before the library has it. And every video, whether or not one can
+    /// be made: nothing here reads them all, and its card says when it cannot be played.
+    static func shows(_ url: URL, head: Data) -> Bool {
+        let isPDF = beginsPDF(head)
+        if isPDF || isNamedPDF(url) { return isPDF }
+        if imageSource(url) != nil { return true }
+        let ext = url.pathExtension.lowercased()
+        let type = UTType(filenameExtension: ext)
+        // Drawn by the web view, from the file itself. (A compressed one, .svgz, is not.)
+        if type?.conforms(to: .svg) == true {
+            return head.first { !Self.beforeMarkup.contains($0) } == UInt8(ascii: "<")
+        }
+        let isVideo =
+            VideoContainers.names(ext) || type?.conforms(to: .movie) == true
+            || type?.conforms(to: .video) == true
+        // Text can bear a video's ending, as TypeScript does (.ts). No video begins as text.
+        return isVideo && head.contains(0)
+    }
+
+    /// Byte order marks and white space.
+    private static let beforeMarkup: Set<UInt8> = [
+        0xEF, 0xBB, 0xBF, 0xFE, 0xFF, 0x00, 0x20, 0x09, 0x0A, 0x0D,
+    ]
+
     // MARK: Images
 
     /// Width and height from an image's header alone (nothing is decoded), orientation
@@ -223,7 +250,11 @@ public enum MediaProbe {
         defer { try? handle.close() }
         // The header may be preceded by a little junk, within the first kilobyte.
         guard let head = try? handle.read(upToCount: 1024) else { return false }
-        return head.range(of: Data("%PDF-".utf8)) != nil
+        return beginsPDF(head)
+    }
+
+    private static func beginsPDF(_ head: Data) -> Bool {
+        head.range(of: Data("%PDF-".utf8)) != nil
     }
 
     /// Whether the name or the first kilobyte says PDF. Reads nothing further.

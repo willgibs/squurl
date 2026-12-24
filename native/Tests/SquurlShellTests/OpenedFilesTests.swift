@@ -1,8 +1,10 @@
 import AppKit
 import Foundation
 import SquurlIPC
+import SquurlIngest
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 
 @testable import SquurlShell
 
@@ -163,7 +165,12 @@ import Testing
             String(repeating: "a", count: 250) + ".png", "missing.png", "link.png",
         ]
         let urls = names.map { folder.appending(path: $0) }
-        for url in urls.dropLast(2) { try Data([0x89, 0x50]).write(to: url) }
+        let picture = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0)?.representation(using: .png, properties: [:]))
+        for url in urls.dropLast(2) { try picture.write(to: url) }
         try FileManager.default.createSymbolicLink(at: urls[6], withDestinationURL: urls[0])
         let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
@@ -238,6 +245,31 @@ import Testing
         #expect(opened.heldCount == 0)
     }
 
+    /// What the Dock icon, Open With and the Services item take. macOS reads the list before Squurl
+    /// runs, so it is written out: each a type that the window takes (`GivenFile.types`), and one that
+    /// an app of macOS's own opens, or a double click might come to Squurl for want of another.
+    static let mediaTypes = [
+        "public.png", "public.jpeg", "public.heic", "public.heif", "public.avif",
+        "org.webmproject.webp", "com.compuserve.gif", "com.microsoft.bmp", "public.tiff",
+        "public.camera-raw-image", "public.jpeg-xl", "public.jpeg-2000",
+        "com.adobe.photoshop-image", "com.adobe.illustrator.ai-image", "com.microsoft.ico",
+        "com.apple.icns", "com.truevision.tga-image", "com.ilm.openexr-image", "public.radiance",
+        "com.sgi.sgi-image", "public.pbm", "com.microsoft.dds", "com.apple.pict", "com.adobe.pdf",
+        "public.movie",
+    ]
+
+    @Test func whatTheSystemOffersIsWhatTheWindowTakes() throws {
+        let raw = try #require(UTType("public.camera-raw-image"))
+        for name in Self.mediaTypes {
+            let type = try #require(UTType(name), "\(name)")
+            #expect(
+                GivenFile.types.contains {
+                    type.conforms(to: $0) || type == raw && $0.conforms(to: raw)
+                },
+                "\(name)")
+        }
+    }
+
     /// Info.plist: never the default app for a type, a Services item, the library package.
     @Test func infoPlistDeclaresTypesAsAViewerOnly() throws {
         let url = URL(filePath: #filePath).deletingLastPathComponent()
@@ -257,16 +289,12 @@ import Testing
             #expect(document["CFBundleTypeRole"] as? String == "Viewer")
             #expect(document["LSHandlerRank"] as? String == "Alternate")
             let types = try #require(document["LSItemContentTypes"] as? [String])
-            #expect(
-                types == [
-                    "public.png", "public.jpeg", "public.heic", "public.heif", "public.avif",
-                    "org.webmproject.webp", "com.compuserve.gif", "com.microsoft.bmp",
-                    "public.tiff", "com.adobe.pdf", "public.mpeg-4", "com.apple.quicktime-movie",
-                ])
+            #expect(types == Self.mediaTypes)
         }
         #expect(plist["CFBundleURLTypes"] == nil)
         let service = try #require((plist["NSServices"] as? [[String: Any]])?.first)
         #expect(service["NSMessage"] as? String == "addToSquurl")
+        #expect(service["NSSendFileTypes"] as? [String] == Self.mediaTypes)
         #expect((service["NSMenuItem"] as? [String: String])?["default"] == "Add to Squurl")
         let sendTypes = try #require(service["NSSendTypes"] as? [String])
         #expect(Set(sendTypes) == ["public.png", "public.jpeg", "public.tiff"])

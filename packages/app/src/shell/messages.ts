@@ -54,9 +54,10 @@ export function refusalText(error: unknown): string {
   return (typeof reason === "string" ? REFUSALS[reason] : undefined) ?? errorText(error);
 }
 
+const WHAT_CAN = "only pictures, videos and PDFs can be added";
 const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many: string]> = {
   too_large: ["it is larger than 20 MB", "they are larger than 20 MB"],
-  unsupported: ["only images and videos can be added", "only images and videos can be added"],
+  unsupported: [WHAT_CAN, WHAT_CAN],
   unreadable: ["the file could not be read", "the files could not be read"],
   refused: ["the library refused it", "the library refused them"],
   collection: ["it was made by a newer Squurl", "they were made by a newer Squurl"],
@@ -152,7 +153,7 @@ export function failureMessage(failed: AddReport["failed"]): string {
     const n = failed.filter((x) => x.reason === r).length;
     const label = {
       too_large: "too large",
-      unsupported: "not an image or video",
+      unsupported: "not a picture, video or PDF",
       unreadable: "unreadable",
       refused: "refused",
       collection: "from a newer Squurl",

@@ -36,9 +36,10 @@ const DISPLAYABLE = new Set([
 const SVG = "image/svg+xml";
 
 export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
-  // Text items (notes, links without a preview) have no media; their colour stands in.
-  if (!item.mime) return undefined;
-  const mime = item.mime.toLowerCase();
+  // Text items (notes, links without a preview) have no media; their colour stands in. A picture has
+  // one, also of a kind the system has no media type for (ICNS, EXR).
+  if (!item.mime && item.kind !== "image") return undefined;
+  const mime = item.mime?.toLowerCase() ?? "";
   // A video plays from its original (the scheme answers byte ranges); everywhere else its poster.
   const variant = mime.startsWith("video/")
     ? use === "play"

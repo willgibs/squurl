@@ -1,0 +1,96 @@
+import Darwin
+import Foundation
+import SquurlStore
+import UniformTypeIdentifiers
+
+/// What a file is that a person gives to the window: dropped, pasted, chosen, opened with the app
+/// or sent to it by another.
+///
+/// The window takes what shows as a picture in the library, and every video, also one nothing here
+/// can play, whose card says so. This is the one place that says which files those are. The page
+/// hears it from the shell with the paths, the open panel offers `types`, and a test holds Info.plist
+/// to them. Watched folders, the Inbox, the command line and agents add files of any kind.
+public enum GivenFile: Sendable, Hashable {
+    /// It is added: a picture, a video or a PDF.
+    case shown
+    /// A collection saved as one file (`CollectionFile`).
+    case collection
+    case other
+
+    /// What `shown` files are called, for whoever has to say it before there is a file.
+    public static let types: [UTType] =
+        MediaProbe.decodableTypes.sorted().compactMap { UTType($0) }
+        + [.svg, .pdf, .movie, .video]
+        // Most hold a PDF as well.
+        + [UTType("com.adobe.illustrator.ai-image")].compactMap(\.self)
+        + VideoContainers.mimeByExtension.keys.sorted().compactMap {
+            UTType(filenameExtension: $0)
+        }
+
+    /// By the bytes, whatever the file is called, as the core goes by them once it has it. Only the
+    /// name tells of a file that cannot be read here, or that a service such as iCloud would have to
+    /// bring down first: what is wrong with it is for the add to say.
+    public static func look(at file: URL) -> GivenFile {
+        let name = file.lastPathComponent
+        switch start(of: file.path(percentEncoded: false)) {
+        case .unread: return named(name)
+        case .noFile: return .other
+        case .bytes(let head):
+            if CollectionFile.isOne(name: name, head: head) { return .collection }
+            return MediaProbe.shows(file, head: head) ? .shown : .other
+        }
+    }
+
+    /// The same for each of `files`, in their order. Several at once, off the cooperative pool, since
+    /// they can lie on a slow disk; those not looked at `within` that time go by their names.
+    public static func look(at files: [URL], within: Duration = .seconds(10)) async -> [GivenFile] {
+        let end = ContinuousClock.now + within
+        return await withTaskGroup(of: (Int, GivenFile).self) { group in
+            var found = files.map { _ in GivenFile.other }
+            for (at, file) in files.enumerated() {
+                if at >= atOnce, let (done, kind) = await group.next() { found[done] = kind }
+                group.addTask {
+                    let left = end - ContinuousClock.now
+                    guard left > .zero else { return (at, named(file.lastPathComponent)) }
+                    let kind = try? await IngestExecutor.run(limit: left, qos: .userInitiated) {
+                        look(at: file)
+                    }
+                    return (at, kind ?? named(file.lastPathComponent))
+                }
+            }
+            for await (done, kind) in group { found[done] = kind }
+            return found
+        }
+    }
+
+    private static let atOnce = 8
+
+    static func named(_ name: String) -> GivenFile {
+        if CollectionFile.isOne(name: name, head: Data()) { return .collection }
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard let type = UTType(filenameExtension: ext) else { return .other }
+        return VideoContainers.names(ext) || types.contains { type.conforms(to: $0) }
+            ? .shown : .other
+    }
+
+    private enum Start {
+        /// The first kilobyte, where a PDF says that it is one.
+        case bytes(Data)
+        /// A folder, an app, a pipe.
+        case noFile
+        case unread
+    }
+
+    private static func start(of path: String) -> Start {
+        let file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
+        guard file >= 0 else { return .unread }
+        defer { close(file) }
+        var facts = stat()
+        guard fstat(file, &facts) == 0 else { return .unread }
+        guard facts.st_mode & S_IFMT == S_IFREG else { return .noFile }
+        guard facts.st_flags & UInt32(SF_DATALESS) == 0 else { return .unread }
+        var bytes = [UInt8](repeating: 0, count: 1024)
+        let count = pread(file, &bytes, bytes.count, 0)
+        return count < 0 ? .unread : .bytes(Data(bytes.prefix(count)))
+    }
+}

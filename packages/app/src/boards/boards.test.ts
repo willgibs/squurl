@@ -65,7 +65,7 @@ describe("what is said of what comes from outside", () => {
     expect(open.savedOnBoard(none)).toBeNull();
     expect(open.savedOnBoard({ ...none, saved: true })).toEqual({ title: "Saved to your library" });
     expect(open.savedOnBoard({ ...none, restored: 2 })).toEqual({ title: "Restored 2 items" });
-    const failures = ["Could not add notes.txt: not an image or video"];
+    const failures = ["Could not add notes.txt: not a picture, video or PDF"];
     expect(open.savedOnBoard({ ...none, failures })).toEqual({ title: failures[0] });
     expect(open.savedOnBoard({ saved: true, restored: 1, failures })).toEqual({
       title: "Saved to your library",

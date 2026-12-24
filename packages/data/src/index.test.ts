@@ -700,18 +700,22 @@ describe("addPaths", () => {
     return { client, sent };
   }
 
-  it("sends file inputs by path, in calls of at most 200, and keeps non-media out", async () => {
+  it("sends file inputs by path, in calls of at most 200, but those the host says are none", async () => {
     const { client, sent } = fakeCore();
     const paths = Array.from({ length: 203 }, (_, i) => `/Users/x/Pictures/f${i}.JPG`);
-    const r = await addPaths(client, [...paths, "/Users/x/notes.txt", "/Users/x/Folder"]);
+    // A name says nothing here: the host has looked at the bytes.
+    const others = ["/Users/x/Archive.png", "/Users/x/Folder"];
+    const all = [...paths.slice(0, 202), "/Users/x/Catalog.pdf", ...others];
+    const r = await addPaths(client, all, { unsupported: others });
     expect(sent.map((s) => s.length)).toEqual([200, 3]);
     expect(sent[0]?.[0]).toEqual({ kind: "file", path: "/Users/x/Pictures/f0.JPG" });
     expect(r.added).toHaveLength(102);
     expect(r.duplicates[0]).toMatchObject({ name: "f1.JPG", trashed: true });
     expect(r.failed).toEqual([
-      { name: "notes.txt", reason: "unsupported" },
+      { name: "Archive.png", reason: "unsupported" },
       { name: "Folder", reason: "unsupported" },
     ]);
+    expect(sent[1]?.[2]).toEqual({ kind: "file", path: "/Users/x/Catalog.pdf" });
   });
 
   it("reports refused files and a failed call per file", async () => {

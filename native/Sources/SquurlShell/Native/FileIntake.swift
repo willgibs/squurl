@@ -1,6 +1,6 @@
 import AppKit
 import OSLog
-import SquurlStore
+import SquurlIngest
 import UniformTypeIdentifiers
 
 /// Files coming in: the page adds them with `items.add` file inputs (the app session may add by
@@ -101,37 +101,23 @@ final class FileIntake {
         ShellPayload.encode(reply(files, release: release))
     }
 
-    nonisolated static func reply(_ files: [URL], release: String?, collections: [URL] = [])
+    /// `kinds`: what each of `files` is; those that the window does not take are said beside them.
+    nonisolated static func reply(_ files: [URL], release: String?, kinds: [GivenFile] = [])
         -> [String: Any]
     {
-        var reply: [String: Any] = [
-            "paths": files.prefix(maxFiles).map { $0.path(percentEncoded: false) },
-            "release": release ?? NSNull(),
-        ]
-        if !collections.isEmpty {
-            reply["collections"] = collections.map { $0.path(percentEncoded: false) }
+        let paths = files.prefix(maxFiles).map { $0.path(percentEncoded: false) }
+        var reply: [String: Any] = ["paths": paths, "release": release ?? NSNull()]
+        for (key, kind) in [("collections", GivenFile.collection), ("unsupported", .other)] {
+            let those = zip(paths, kinds).filter { $0.1 == kind }.map(\.0)
+            if !those.isEmpty { reply[key] = those }
         }
         return reply
     }
 
-    /// `paths`, with those that are collections saved as a file said beside them.
+    /// `paths`, once each file has been looked at. The page has only names, which can be wrong.
     static func answer(_ files: [URL], release: String? = nil) async -> String {
-        let collections = await collections(in: files)
-        return ShellPayload.encode(reply(files, release: release, collections: collections))
-    }
-
-    /// The collections saved as a file among `files`, which the page could not tell from any other
-    /// file once a mail program has renamed one. Off the main thread: a file can lie on a slow disk.
-    nonisolated static func collections(in files: [URL]) async -> [URL] {
-        let files = Array(files.prefix(maxFiles))
-        return await Task.detached(priority: .userInitiated) {
-            CollectionFile.found(in: files) { name in
-                guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else {
-                    return true
-                }
-                return !type.conforms(to: .image) && !type.conforms(to: .audiovisualContent)
-            }
-        }.value
+        let kinds = await GivenFile.look(at: Array(files.prefix(maxFiles)))
+        return ShellPayload.encode(reply(files, release: release, kinds: kinds))
     }
 
     // MARK: shell.takeDrop
@@ -145,11 +131,11 @@ final class FileIntake {
         var links: [DropLink] = []
         /// Promised files that did not arrive; in the answer only when above zero.
         var missing = 0
-        /// Those of `files` that are collections saved as a file; in the answer only when there are.
-        var collections: [URL] = []
+        /// What each of `files` is.
+        var kinds: [GivenFile] = []
 
         var json: String {
-            var reply = FileIntake.reply(files, release: release, collections: collections)
+            var reply = FileIntake.reply(files, release: release, kinds: kinds)
             reply["source"] = source?.json ?? NSNull()
             reply["links"] = links.map(\.json)
             if missing > 0 { reply["missing"] = missing }
@@ -261,7 +247,7 @@ final class FileIntake {
             if let token = taken.release { pasted.release(token) }
             return Self.paths([])
         }
-        taken.collections = await Self.collections(in: taken.files)
+        taken.kinds = await GivenFile.look(at: Array(taken.files.prefix(Self.maxFiles)))
         return taken.json
     }
 
@@ -280,10 +266,10 @@ final class FileIntake {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.image, .movie]
+        panel.allowedContentTypes = GivenFile.types
         panel.prompt = "Add"
         let response = await panel.beginSheetModal(for: window)
-        return Self.paths(response == .OK ? panel.urls : [])
+        return await Self.answer(response == .OK ? panel.urls : [])
     }
 
     // MARK: shell.chooseFolder

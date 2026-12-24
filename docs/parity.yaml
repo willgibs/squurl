@@ -4,9 +4,10 @@
 features:
   - id: capture.drop
     area: capture
-    does: "Drop files, a link or a picture from a browser onto the window to add them. Drop files onto a collection to file them there too."
-    by_hand: "A browser's promised files, in a real drag."
+    does: "Drop pictures, videos, PDFs, a link or a picture from a browser onto the window to add them. Drop files onto a collection to file them there too. The bytes tell what a file is, not its name, and any other file is refused in a sentence that says what can be added."
+    by_hand: "A browser's promised files, and a PDF from Finder, in a real drag."
     tests:
+      - native/Tests/SquurlIngestTests/GivenFileTests.swift
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlShellTests/DropContentTests.swift
       - apps/mac-ui/src/hosts.test.ts
@@ -14,9 +15,10 @@ features:
       - packages/app/src/shell/dropIn.test.ts
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/capture-by-hand.spec.ts
+      - apps/workbench/tests/interaction/files-given.spec.ts
   - id: capture.paste
     area: capture
-    does: "Paste a picture, a picture file or a web address to add it, anywhere but a text field."
+    does: "Paste a picture, a picture, video or PDF file, or a web address to add it, anywhere but a text field."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
@@ -57,7 +59,7 @@ features:
       - apps/workbench/tests/interaction/saved-pages.spec.ts
   - id: capture.mac
     area: capture
-    does: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
+    does: "Drop pictures, videos and PDFs on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
     by_hand: "A real drop on the Dock icon, Open With and the Services menu."
     tests:
       - native/Tests/SquurlShellTests/OpenedFilesTests.swift

@@ -1,7 +1,7 @@
 import type { CollectionID, ItemID } from "@squurl/api/types";
 import type { CallOptions, CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
-import { addFiles, addLinks, addPaths, type IngestFile } from "./ingest.ts";
+import { addFiles, addLinks, addPaths, type IngestFile, mediaType } from "./ingest.ts";
 
 const COLLECTION = "col_interiors" as CollectionID;
 
@@ -113,7 +113,7 @@ describe("what each became", () => {
 
   it("answers in the order the files were given, null for one that was not saved", async () => {
     const paths = ["/a/notes.txt", "/a/one.png", "/a/bad.png", "/a/dup.png"];
-    const byPath = await addPaths(fakeCore().client, paths);
+    const byPath = await addPaths(fakeCore().client, paths, { unsupported: ["/a/notes.txt"] });
     expect(byPath.ids).toEqual([null, "itm_1_0", null, "itm_dup1_2"]);
     const names = ["one.png", "notes.txt", "dup.png"];
     const files = names.map((n) => png(n, n.endsWith("txt") ? "text/plain" : undefined));
@@ -135,6 +135,24 @@ describe("what each became", () => {
       call: async () => Promise.reject(new Error("busy")),
     } as unknown as CoreClient;
     expect((await addPaths(client, ["/a/one.png"])).ids).toEqual([null]);
+  });
+});
+
+describe("mediaType, for a browser, which has no host to look at a file", () => {
+  it("goes by the browser's own word, and by the ending where it has none", () => {
+    const of = (name: string, type = "") => mediaType({ name, type });
+    expect(of("a.tiff", "image/tiff")).toBe("image/tiff");
+    expect(of("a.mkv", "video/x-matroska")).toBe("video/x-matroska");
+    expect(of("a.pdf", "application/pdf")).toBe("application/pdf");
+    expect([of("a.PDF"), of("a.heic")]).toEqual(["application/pdf", "image/heic"]);
+    for (const [name, type] of [
+      ["a.zip", "application/zip"],
+      ["a.png", "text/plain"],
+      ["a.pdfx", "application/pdfx"],
+      ["a.docx", ""],
+      ["pdf.d", ""],
+    ] as const)
+      expect(of(name, type)).toBeNull();
   });
 });
 
