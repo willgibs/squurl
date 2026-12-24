@@ -374,8 +374,8 @@ test("a PDF gives the colors of the page that shows, also looked at closely", as
     });
   await fromPalette(page);
   await expect(lens(page)).toBeVisible();
-  // On the paper, clear of the words in the middle.
-  for (let n = 0; n < 3; n++) await page.keyboard.press("Shift+ArrowLeft");
+  // On the paper of the page's margin: at the edge of a letter two readings of one place differ.
+  for (let n = 0; n < 25; n++) await page.keyboard.press("Shift+ArrowLeft");
   await expect.poll(async () => (await value(page).textContent()) === (await there())).toBe(true);
   await page.keyboard.press("Meta+1");
   for (let n = 0; n < 4; n++) await page.keyboard.press("Meta+=");
