@@ -142,8 +142,8 @@ debug_checks() {
     kill -9 "$first" 2>/dev/null || true
   fi
 
-  # A file opened with the app as it launches waits for its library and reaches it as a drop
-  # does (the page's own ingest, which takes it when it starts). The open-documents event goes to
+  # A picture and a PDF opened with the app as it launches wait for its library and reach it as a
+  # drop does (the page's own ingest, which takes them when it starts). The open-documents event goes to
   # this copy by its process id, as soon as the copy can receive it: no LaunchServices launch
   # (which could start a copy on the real folder), no Finder, no pointer. Sent before the page
   # starts, since an off-screen window never draws the frame that delivers a shell event: the
@@ -154,7 +154,8 @@ debug_checks() {
 c=lambda k,d:struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
 px=os.urandom(3)
 raw=b"".join(b"\0"+px*8 for _ in range(8))
-open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBBB",8,8,8,2,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))' "$t/Opened file.png"
+open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBBB",8,8,8,2,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))
+open(sys.argv[2],"wb").write(b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>endobj\ntrailer<</Root 1 0 R>>\n%"+px.hex().encode()+b"\n%%EOF\n")' "$t/Opened file.png" "$t/Opened file.pdf"
   start
   first=$pid
   osascript -l JavaScript -e 'function run(argv) {
@@ -164,7 +165,8 @@ open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBB
       const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
         0x61657674, 0x6f646f63, target, -1, 0);
       const files = $.NSAppleEventDescriptor.listDescriptor;
-      files.insertDescriptorAtIndex($.NSAppleEventDescriptor.descriptorWithFileURL($.NSURL.fileURLWithPath(argv[1])), 0);
+      for (const file of argv.slice(1))
+        files.insertDescriptorAtIndex($.NSAppleEventDescriptor.descriptorWithFileURL($.NSURL.fileURLWithPath(file)), 0);
       event.setParamDescriptorForKeyword(files, 0x2d2d2d2d);
       // No reply is awaited (kAENoReply): a send that waits gets none from the app and sends
       // the file again every 5 seconds. Until the copy can receive, the send fails at once.
@@ -173,17 +175,19 @@ open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBB
       delay(0.05);
     }
     return "not sent";
-  }' "$first" "$t/Opened file.png" >"$t/send.log" 2>&1 || true
+  }' "$first" "$t/Opened file.png" "$t/Opened file.pdf" >"$t/send.log" 2>&1 || true
   if serving "$first"; then
-    got=""
-    for i in $(seq 1 600); do
-      got="$(find "$sandbox/Main.squurllibrary/originals" -type f \
-        -exec cmp -s "$t/Opened file.png" {} \; -print 2>/dev/null | head -1)"
-      [ -n "$got" ] && break
-      sleep 0.1
+    for opened in "Opened file.png" "Opened file.pdf"; do
+      got=""
+      for i in $(seq 1 600); do
+        got="$(find "$sandbox/Main.squurllibrary/originals" -type f \
+          -exec cmp -s "$t/$opened" {} \; -print 2>/dev/null | head -1)"
+        [ -n "$got" ] && break
+        sleep 0.1
+      done
+      [ -n "$got" ] && pass "a file opened with the app is in its library (${opened##*.})" ||
+        fail "a file opened with the app never reached its library (${opened##*.}; $(head -c 100 "$t/send.log"); $(grep "files, held" "$sandbox.log" | tail -1))"
     done
-    [ -n "$got" ] && pass "a file opened with the app is in its library" ||
-      fail "a file opened with the app never reached its library ($(head -c 100 "$t/send.log"); $(grep "files, held" "$sandbox.log" | tail -1))"
     quit "$first" || fail "a quit after a file was opened: exit $code"
   else
     fail "the Debug app never served on its sandbox (opened files)"

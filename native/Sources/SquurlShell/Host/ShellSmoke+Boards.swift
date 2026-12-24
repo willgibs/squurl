@@ -6,7 +6,7 @@ import WebKit
 /// are only here.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, as `checkLiveData` has.
-    private static let boardMilliseconds = 30_000
+    static let boardMilliseconds = 30_000
 
     static func checkBoards(_ host: ShellHost, _ check: (String, Bool, String) -> Void)
         async throws
@@ -138,7 +138,7 @@ extension ShellSmoke {
             return JSON.stringify(out);
             """#
 
-    private static let boardForDrop =
+    static let boardForDrop =
         boardTools + #"""
             const { board } = await rpc("boards.create", { name: "Smoke drop" });
             menu("mode.boards");
@@ -173,7 +173,7 @@ extension ShellSmoke {
             return JSON.stringify(out);
             """#
 
-    private static let boardAfterDrop =
+    static let boardAfterDrop =
         boardTools + #"""
             const items = [...new Set((await rpc("boards.get", { id: board })).nodes
               .flatMap((n) => n.item?.itemId ?? []))];
@@ -189,7 +189,7 @@ extension ShellSmoke {
             """#
 
     /// What each script about boards begins with: waits under one limit, menu commands, the core.
-    private static let boardTools = #"""
+    static let boardTools = #"""
         const out = { timedOut: [] };
         const end = Date.now() + ceiling;
         const until = async (done, name) => {
