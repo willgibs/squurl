@@ -13,6 +13,9 @@ private final class World: Sendable {
     let arrivals = Mutex<[FolderWatcher.Arrival]>([])
     let downloads = Mutex<[String]>([])
 
+    /// What the watcher logged.
+    let lines = Mutex<[String]>([])
+
     func advance(_ seconds: TimeInterval) { clock.withLock { $0 += seconds } }
 }
 
@@ -22,7 +25,6 @@ private func watcher(_ h: Harness, _ w: World, trash: URL? = nil) -> FolderWatch
     var c = FolderWatcher.Configuration(
         stateFile: h.dir.url.appending(path: "watch-state.json"))
     c.watch = false
-    c.rescanInterval = .seconds(3600)
     c.now = { w.clock.withLock { $0 } }
     let bin = trash ?? h.dir.url.appending(path: "Trash")
     c.trash = { url in
@@ -34,7 +36,8 @@ private func watcher(_ h: Harness, _ w: World, trash: URL? = nil) -> FolderWatch
     }
     c.download = { url in w.downloads.withLock { $0.append(url.lastPathComponent) } }
     return FolderWatcher(
-        core: h.core, configuration: c, arrived: { a in w.arrivals.withLock { $0.append(a) } })
+        core: h.core, configuration: c, arrived: { a in w.arrivals.withLock { $0.append(a) } },
+        log: { line in w.lines.withLock { $0.append(line) } })
 }
 
 private func folder(_ h: Harness, _ name: String = "Drop") throws -> URL {
@@ -127,7 +130,7 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(w.arrivals.withLock { $0.map(\.count) } == [2])
         #expect(w.trashed.withLock { $0.sorted() } == ["a.png", "b.png"])
         #expect(FileManager.default.fileExists(atPath: drop.appending(path: "broken.png").path))
-        // Not tried again until it changes.
+        // Not tried again at once.
         await settle(watcher, w)
         #expect(w.arrivals.withLock { $0.count } == 1)
         chmod(drop.appending(path: "broken.png").path, 0o644)
@@ -135,6 +138,167 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         await settle(watcher, w)
         #expect(try await total(h) == 2)
         #expect(w.trashed.withLock { $0.count } == 3)
+    }
+
+    // MARK: Tried again
+
+    /// What can pass by itself, and what stands in for it here. The file never changes.
+    enum Trouble: CaseIterable {
+        /// No permission to read the file, for a moment.
+        case file
+        /// The same for a file that holds an address.
+        case link
+        /// The library cannot write its copy (a full disk, a volume that went): its folder of this
+        /// month takes no file.
+        case library
+    }
+
+    /// Puts a file into `drop` that the library cannot take, and answers how that ends.
+    private func trouble(_ kind: Trouble, _ h: Harness, _ drop: URL) async throws -> () -> Void {
+        switch kind {
+        case .file, .link:
+            let name = kind == .file ? "a.png" : "a.txt"
+            try put(
+                drop, name,
+                kind == .file
+                    ? Pictures.png(bands: [(0x0F0F0F, 1)]) : Data("https://example.com/a".utf8))
+            let path = drop.appending(path: name).path
+            chmod(path, 0)
+            return { chmod(path, 0o644) }
+        case .library:
+            let (_, original) = try await saved(h, Pictures.png(bands: [(0x777777, 1)]))
+            let month = original.deletingLastPathComponent().path
+            try put(drop, "a.png", Pictures.png(bands: [(0x0F0F0F, 1)]))
+            chmod(month, 0o555)
+            return { chmod(month, 0o755) }
+        }
+    }
+
+    @Test(arguments: Trouble.allCases)
+    func aFileThatFailedForWhatPassesIsTriedAgainAtACalmPace(_ kind: Trouble) async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        let end = try await trouble(kind, h, drop)
+        defer { end() }
+        let before = try await total(h)
+        await settle(watcher, w)
+        #expect(try await total(h) == before)
+        #expect(w.trashed.withLock { $0 }.isEmpty)
+        end()
+        await settle(watcher, w)
+        #expect(try await total(h) == before, "not before a minute has passed")
+        w.advance(60)
+        await settle(watcher, w)
+        #expect(try await total(h) == before + 1)
+        #expect(w.arrivals.withLock { $0.map(\.count) } == [1])
+        #expect(w.trashed.withLock { $0.count } == 1, "it goes once the library holds it")
+    }
+
+    /// Each time after as long as it has been failing by then, for a week. A change makes it new.
+    @Test func aFileThatGoesOnFailingIsTriedLessAndLessAndThenLeftAlone() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop)])
+        let end = try await trouble(.file, h, drop)
+        await settle(watcher, w)
+        let tries = { w.lines.withLock { $0.count { $0.contains("could not be added") } } }
+        #expect(tries() == 1)
+        var perDay: [Int] = []
+        for _ in 0..<9 {
+            let from = tries()
+            for _ in 0..<(24 * 30) {
+                w.advance(118)
+                await settle(watcher, w)
+            }
+            perDay.append(tries() - from)
+        }
+        #expect((8...14).contains(perDay[0]), "\(perDay)")
+        #expect(perDay[1..<6].allSatisfy { (1...3).contains($0) }, "\(perDay)")
+        #expect(perDay[8] == 0, "\(perDay)")
+        end()
+        w.advance(86_400)
+        await settle(watcher, w)
+        #expect(try await total(h) == 0)
+        try put(drop, "a.png", Pictures.png(width: 300, bands: [(0x0F0F0F, 1)]))
+        await settle(watcher, w)
+        #expect(try await total(h) == 1)
+    }
+
+    /// Whoever starts Squurl again has often just mended what was wrong.
+    @Test func aStartTriesWhatWaitsAtOnce() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let first = watcher(h, w)
+        await first.watch([spec(drop)])
+        let end = try await trouble(.file, h, drop)
+        for _ in 0..<8 {
+            await settle(first, w)
+            w.advance(3600)
+        }
+        await settle(first, w)
+        await first.stop()
+        end()
+        let second = watcher(h, w)
+        await second.watch([spec(drop)])
+        await settle(second, w)
+        #expect(try await total(h) == 1)
+    }
+
+    /// The next pass comes by itself: what was wrong lies outside the folder, so nothing in it
+    /// tells of the end.
+    @Test func theNextTryComesUnasked() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        var c = FolderWatcher.Configuration(
+            stateFile: h.dir.url.appending(path: "watch-state.json"))
+        c.rescanInterval = .milliseconds(100)
+        c.still = 0.1
+        let watcher = FolderWatcher(
+            core: h.core, configuration: c, arrived: { _ in },
+            log: { line in w.lines.withLock { $0.append(line) } })
+        await watcher.watch([spec(drop)])
+        watcher.start()
+        let end = try await trouble(.library, h, drop)
+        defer { end() }
+        let limit = ContinuousClock.now + .seconds(60)
+        while w.lines.withLock({ $0.isEmpty }), ContinuousClock.now < limit {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await total(h) == 1, "the save that was there")
+        end()
+        while try await total(h) == 1, ContinuousClock.now < limit {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await total(h) == 2)
+        await h.core.stop()
+    }
+
+    /// A state file of an earlier Squurl says only that a file failed. It stays as it was left.
+    @Test func whatAnEarlierSquurlGaveUpIsLeftAlone() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        try put(drop, "a.png", Pictures.png(bands: [(0x0F0F0F, 1)]))
+        let first = watcher(h, w)
+        await first.watch([spec(drop)])
+        await first.stop()
+        let file = h.dir.url.appending(path: "watch-state.json")
+        let before = try String(contentsOf: file, encoding: .utf8)
+        let old = before.replacingOccurrences(of: #""inode""#, with: #""failed":true,"inode""#)
+        #expect(old != before)
+        try old.write(to: file, atomically: true, encoding: .utf8)
+        let second = watcher(h, w)
+        await second.watch([spec(drop)])
+        w.advance(3600)
+        await settle(second, w)
+        #expect(try await total(h) == 0)
     }
 
     /// Saves `picture` from the app and answers its id and where its original lies.

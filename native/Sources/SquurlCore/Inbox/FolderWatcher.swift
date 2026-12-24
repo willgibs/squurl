@@ -10,14 +10,16 @@ import Synchronization
 /// while Squurl was closed is added at the next start); a file is read once its size and date
 /// have been still for `still` seconds. Each folder adds as its own client, in its own session,
 /// allowed only `items.add` and only files inside the folder. What was seen is kept in
-/// `watch-state.json`, so nothing is added twice and a failed file is not tried again until it
-/// changes. `trash` moves a file to the Trash only once the library holds its copy, safely
-/// (`LibraryStore.safelyHolds`); any other file stays where the person put it.
+/// `watch-state.json`, so nothing is added twice. A file that failed for a reason that can pass (it
+/// could not be read, the library could not write) is tried again less and less often, for a week;
+/// one refused for what it is waits until it changes. `trash` moves a file to the Trash only once
+/// the library holds its copy, safely (`LibraryStore.safelyHolds`); any other file stays where the
+/// person put it.
 ///
 /// A pass follows a change in a folder, and each pass says whether another has to follow it
 /// unasked: soon for a file still growing, in a minute for what no change will tell of (a folder
-/// that is not there, a drive on another Mac, a file the library could not take). Else nothing
-/// runs until something changes.
+/// that is not there, a drive on another Mac, a file the library could not take), and when a file
+/// that failed is due. Else nothing runs until something changes.
 public final class FolderWatcher: Sendable {
     /// A folder to watch, as the service's list gives it.
     public struct Folder: Sendable, Hashable {
@@ -46,7 +48,8 @@ public final class FolderWatcher: Sendable {
     public struct Configuration: Sendable {
         /// `watch-state.json` (in `Inbox/`).
         public var stateFile: URL
-        /// How long until the next pass while something is left that no change will tell of.
+        /// How long until the next pass while something is left that no change will tell of, and
+        /// the least before a file that failed is tried again.
         public var rescanInterval: Duration = .seconds(60)
         /// How long a file's size and date must stay unchanged before it is read.
         public var still: TimeInterval = 2
@@ -70,13 +73,26 @@ public final class FolderWatcher: Sendable {
         var inode: UInt64
         var size: Int64
         var modified: Int64
-        /// Adding it failed: not tried again until it changes.
+        /// Adding it failed: not tried again until it changes, or at `again`.
         var failed: Bool?
+        /// Since when it has failed for a reason that can pass, and when it is tried again, in
+        /// milliseconds since 1970. A Squurl that does not know them leaves the file alone.
+        var since: Int64?
+        var again: Int64?
 
         func same(_ other: Seen) -> Bool {
             inode == other.inode && size == other.size && modified == other.modified
         }
+
+        /// Whether it failed and its next try has come. One further off than any wait was planned
+        /// before the clock was set back.
+        func isDue(at now: Date) -> Bool {
+            let now = FolderWatcher.millis(now)
+            return again.map { $0 <= now || $0 > now + FolderWatcher.longestWait } ?? false
+        }
     }
+
+    static func millis(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
 
     /// What a folder has seen, by name, at the path it was seen at.
     struct Place: Codable, Hashable, Sendable {
@@ -98,6 +114,11 @@ public final class FolderWatcher: Sendable {
     static let batch = 200
     /// How long a file asked of iCloud Drive is looked for every few seconds.
     static let downloadPatience: TimeInterval = 60
+    /// A file that failed for a reason that can pass is tried again after as long as it has been
+    /// failing by then: at least `rescanInterval`, at most this, in milliseconds,
+    static let longestWait: Int64 = 12 * 3_600_000
+    /// and not once it has failed for this long.
+    static let patience: Int64 = 7 * 86_400_000
 
     let core: Core
     let configuration: Configuration
@@ -140,7 +161,14 @@ public final class FolderWatcher: Sendable {
         self.log = log
         var initial = State()
         switch Self.load(configuration.stateFile) {
-        case .places(let places): (initial.places, initial.saved) = (places, places)
+        case .places(var places):
+            // Whoever starts Squurl again has often just mended what was wrong.
+            for id in places.keys {
+                for (name, seen) in places[id]?.files ?? [:] where seen.again != nil {
+                    places[id]?.files[name]?.again = 0
+                }
+            }
+            (initial.places, initial.saved) = (places, places)
         case .newer:
             initial.newer = true
             log("watch-state.json was written by a newer Squurl; no folder is watched")
@@ -345,7 +373,9 @@ public final class FolderWatcher: Sendable {
                     continue
                 }
                 guard Self.takes(name), let seen = Self.stat(folder.path, name) else { continue }
-                if let known = place.files[name], known.same(seen) { continue }
+                if let known = place.files[name], known.same(seen), !known.isDue(at: now) {
+                    continue
+                }
                 if Self.isPlaceholder(folder.path + "/" + name) {
                     configuration.download(URL(filePath: folder.path).appending(path: name))
                     // It mostly comes within seconds, but without a network not for days.
@@ -401,11 +431,25 @@ public final class FolderWatcher: Sendable {
         var inputs: [API.AddInput] = []
         var sent: [(String, Seen)] = []
         var seen: [String: Seen] = [:]
+        let before = state.withLock { $0.places[folder.id]?.files ?? [:] }
+        func failed(_ name: String, _ file: Seen, _ reason: String) {
+            let now = Seen(
+                file, failedAt: configuration.now(), before: before[name],
+                atLeast: configuration.rescanInterval)
+            seen[name] = now
+            let next = now.again == nil ? "left alone until it changes" : "to be tried again"
+            log("watch \(folder.id): a file could not be added (\(reason)), \(next)")
+        }
         for (name, file) in batch {
             let path = folder.path + "/" + name
             let ext = (name as NSString).pathExtension.lowercased()
             if Self.linkKinds.contains(ext) {
-                guard let url = Self.link(path, kind: ext) else {
+                let found: String?
+                do { found = try Self.link(path, kind: ext) } catch {
+                    failed(name, file, "error \(error.errorCode)")
+                    continue
+                }
+                guard let url = found else {
                     seen[name] = file  // not one address: skipped without a word
                     continue
                 }
@@ -418,17 +462,26 @@ public final class FolderWatcher: Sendable {
         var ids: [ItemID] = []
         let delivery = await deliver(inputs, as: folder)
         for (index, (name, file)) in sent.enumerated() {
-            let id: ItemID?
+            let id: ItemID
             switch delivery.answers[index] {
             case .added(let a)?: id = a.id
             case .duplicate(let d)?: id = d.id
-            case .failed?: id = nil
-            case nil where delivery.refused.contains(index): id = nil
+            case .failed(let f)? where f.error.code != .scopeDenied:
+                // Nothing in a file itself is judged when it is added, so what went wrong is around
+                // it: it cannot be read, the disk is full.
+                failed(name, file, f.error.code.rawValue)
+                continue
+            case .failed?:  // not from a place it may be added from
+                seen[name] = Seen(file, failed: true)
+                continue
+            case nil where delivery.refused.contains(index):
+                seen[name] = Seen(file, failed: true)
+                continue
             case nil: continue  // not taken: it stays unseen
             }
             // Changed or gone while it was read: failed, and tried again when it changes or
             // comes back.
-            guard let id, let now = Self.stat(folder.path, name), now.same(file) else {
+            guard let now = Self.stat(folder.path, name), now.same(file) else {
                 seen[name] = Seen(file, failed: true)
                 continue
             }
@@ -578,9 +631,10 @@ public final class FolderWatcher: Sendable {
 
     // MARK: Links
 
-    /// The one http or https address a `.webloc`, `.url` or `.txt` file holds, or nil.
-    static func link(_ path: String, kind: String) -> String? {
-        guard let data = read(path, max: kind == "txt" ? maxLinkFileBytes : 64 * 1024) else {
+    /// The one http or https address a `.webloc`, `.url` or `.txt` file holds, or nil. Throws when
+    /// the file cannot be read now.
+    static func link(_ path: String, kind: String) throws(POSIXError) -> String? {
+        guard let data = try read(path, max: kind == "txt" ? maxLinkFileBytes : 64 * 1024) else {
             return nil
         }
         let candidate: String?
@@ -621,19 +675,20 @@ public final class FolderWatcher: Sendable {
         return true
     }
 
-    /// At most `max` bytes of a regular file, or nil when it is larger or cannot be read.
-    static func read(_ path: String, max: Int) -> Data? {
+    /// At most `max` bytes of a regular file, or nil when it is larger or no such file. Throws when
+    /// it cannot be read now.
+    static func read(_ path: String, max: Int) throws(POSIXError) -> Data? {
+        func failure() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else { throw failure() }
         defer { close(fd) }
         var info = Darwin.stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= max else {
-            return nil
-        }
+        guard fstat(fd, &info) == 0 else { throw failure() }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_size <= max else { return nil }
         var buffer = [UInt8](repeating: 0, count: max + 1)
         let n = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
-        guard n >= 0, n <= max else { return nil }
-        return Data(buffer[0..<n])
+        guard n >= 0 else { throw failure() }
+        return n <= max ? Data(buffer[0..<n]) : nil
     }
 
     // MARK: Watching
@@ -691,12 +746,21 @@ public final class FolderWatcher: Sendable {
 
     /// Plans the pass after this one, if one has to come unasked, in place of any planned before.
     private func follow(_ again: Again) {
-        let wait: Duration? =
+        let unasked: Duration? =
             switch again {
             case .no: nil
             case .inAWhile: configuration.rescanInterval
             case .soon: .seconds(configuration.still)
             }
+        let next = state.withLock { s in
+            s.places.values.flatMap { $0.files.values.compactMap(\.again) }.min()
+        }
+        // One that is due and was not tried (its folder is not there) waits as its folder does.
+        let due = next.map {
+            let wait = min($0 - Self.millis(configuration.now()), Self.longestWait)
+            return max(configuration.rescanInterval, .milliseconds(wait))
+        }
+        let wait = [unasked, due].compactMap { $0 }.min()
         state.withLock { s in
             s.nudge?.cancel()
             s.nudge = nil
@@ -716,7 +780,8 @@ public final class FolderWatcher: Sendable {
         case unusable(String)
     }
 
-    /// `{"v":1,"folders":{<id>:{"path","files":{<name>:{"inode","size","modified","failed"?}}}}}`
+    /// `{"v":1,"folders":{<id>:{"path","files":{<name>:{"inode","size","modified","failed"?,
+    /// "since"?,"again"?}}}}}`
     static func load(_ file: URL) -> Loaded {
         let fd = open(
             file.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -724,7 +789,7 @@ public final class FolderWatcher: Sendable {
             return errno == ENOENT ? .places([:]) : .unusable("cannot be opened (\(errno))")
         }
         close(fd)
-        guard let data = read(file.path(percentEncoded: false), max: maxStateBytes),
+        guard let data = try? read(file.path(percentEncoded: false), max: maxStateBytes),
             JSONGuard.check(data, maxBytes: maxStateBytes) == nil
         else { return .unusable("not a file of a bounded size") }
         struct Version: Decodable { var v: Int }
@@ -770,6 +835,18 @@ public final class FolderWatcher: Sendable {
 extension FolderWatcher.Seen {
     init(_ seen: Self, failed: Bool) {
         self = seen
-        self.failed = failed ? true : nil
+        (self.failed, since, again) = (failed ? true : nil, nil, nil)
+    }
+
+    /// `seen` after it failed for a reason that can pass, when `before` is what was known of it.
+    init(_ seen: Self, failedAt now: Date, before: Self?, atLeast: Duration) {
+        self.init(seen, failed: true)
+        let now = FolderWatcher.millis(now)
+        var began = before.flatMap { $0.same(seen) ? $0.since : nil } ?? now
+        if began > now { began = now }  // the clock was set back
+        guard now - began < FolderWatcher.patience else { return }
+        since = began
+        let least = Int64(atLeast / .milliseconds(1))
+        again = now + min(max(now - began, least), FolderWatcher.longestWait)
     }
 }
