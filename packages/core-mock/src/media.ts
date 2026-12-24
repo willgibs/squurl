@@ -106,15 +106,17 @@ export function probeData(bytes: Uint8Array, mime: string, fileName?: string): P
   const kind = CONTAINERS[ext] ? "video" : known ? kindOfExt(known) : "file";
   const failed: Probed = { kind, mime, width: 0, height: 0, ingest: "failed" };
   const named = EXT[ext];
-  if (ext === "pdf" || ascii(bytes, 0, 1024).includes("%PDF-")) {
+  const image = imageInfo(bytes);
+  // A picture that is called a PDF is a picture.
+  const calledPdf = ext === "pdf" && !image;
+  if (calledPdf || ascii(bytes, 0, 1024).includes("%PDF-")) {
     // One that opens only with a password is kept as a file with no preview.
     if (isLocked(ascii(bytes, 0, bytes.length)))
       return { kind, mime: "application/pdf", width: 0, height: 0, ingest: "no_preview" };
     const page = pdfPage(bytes);
     if (page) return { kind, mime: "application/pdf", ...page };
-    if (ext === "pdf") return failed;
+    if (calledPdf) return failed;
   }
-  const image = imageInfo(bytes);
   if (image) {
     const { animated, ...rest } = image;
     return { ...rest, kind: animated ? "gif" : kind === "file" ? "image" : kind };
