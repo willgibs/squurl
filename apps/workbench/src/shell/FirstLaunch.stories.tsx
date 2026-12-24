@@ -40,7 +40,7 @@ declare global {
       /** `latePlace`: `app.info` answers, with a temporary place. */
       sayPlace?: () => void;
       /** The extension's Show in Squurl, as the Mac host sends it (`onShowItem`). */
-      showItem?: (id: ItemID) => void;
+      showItem?: (id: ItemID, open?: boolean) => void;
     };
   }
 }
@@ -217,9 +217,9 @@ function FirstLaunchStory({
         hooks.madeAtFirstFrame = hooks.samples.length;
       },
       onShowItem: (listener) => {
-        hooks.showItem = listener;
+        hooks.showItem = (id, open = false) => listener(id, open);
         return () => {
-          if (hooks.showItem === listener) delete hooks.showItem;
+          delete hooks.showItem;
         };
       },
     };

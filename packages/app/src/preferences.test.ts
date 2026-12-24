@@ -39,6 +39,7 @@ describe("the table", () => {
       "collections.order",
       "collections.marks",
       "notes.firstDaysOver",
+      "notes.anyAppOffered",
       "notes.imageTextSeen",
       "search.recent",
       "search.recentColors",

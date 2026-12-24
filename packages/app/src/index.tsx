@@ -10,11 +10,13 @@ import { PreferencesProvider } from "./preferences.ts";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
 export {
+  type AnyAppState,
   type Appearance,
   type BoardPictureOut,
   type BoardPictureWanted,
   browserHost,
   type FirstScreen,
+  type HostAnyApp,
   type HostFiles,
   type HostIntake,
   type HostPreferences,

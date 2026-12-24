@@ -7,6 +7,8 @@ import WebKit
 public final class ShellHost: NSObject {
     public let configuration: ShellConfiguration
     public let bridge: ShellBridge
+    /// The interface's own origin, and in development its server's.
+    let isAllowedOrigin: @MainActor (WKSecurityOrigin) -> Bool
     public private(set) var frameRateStatus: FrameRateOverride.Status = .featureNotFound
 
     private(set) var windowController: ShellWindowController?
@@ -25,6 +27,9 @@ public final class ShellHost: NSObject {
     /// What gives an appearance to the whole app, at launch and for `shell.setAppearance`; a
     /// stand-in in tests.
     var applyAppearance: @MainActor (AppAppearance) -> Void = { $0.applyToApp() }
+    /// Squurl from any app: its panel and its key; nil without a library.
+    var anyApp: AnyAppController?
+    var anyAppShortcut: AnyAppShortcut?
     private var quitting = false
     private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
@@ -53,14 +58,15 @@ public final class ShellHost: NSObject {
     public init(configuration: ShellConfiguration) {
         self.configuration = configuration
         let devOrigin = configuration.devServerURL.map(Self.origin(of:))
+        let isAllowedOrigin: @MainActor (WKSecurityOrigin) -> Bool = { origin in
+            let value =
+                "\(origin.protocol)://\(origin.host)"
+                + (origin.port == 0 ? "" : ":\(origin.port)")
+            return value == ShellScheme.appOrigin || value == devOrigin
+        }
+        self.isAllowedOrigin = isAllowedOrigin
         bridge = ShellBridge(
-            commandHandler: configuration.commandHandler,
-            isAllowedOrigin: { origin in
-                let value =
-                    "\(origin.protocol)://\(origin.host)"
-                    + (origin.port == 0 ? "" : ":\(origin.port)")
-                return value == ShellScheme.appOrigin || value == devOrigin
-            })
+            commandHandler: configuration.commandHandler, isAllowedOrigin: isAllowedOrigin)
         super.init()
     }
 
@@ -104,6 +110,8 @@ public final class ShellHost: NSObject {
         if let file = configuration.preferencesFile {
             PreferenceFile(url: file).register(on: bridge)
         }
+
+        startAnyApp()
 
         if configuration.frameProbe {
             let probe = FrameProbe()
@@ -180,7 +188,8 @@ public final class ShellHost: NSObject {
             onAppearanceBeforeWindow?(AppAppearance.ofApp.rawValue)
         }
         let controller = ShellWindowController(
-            configuration: makeWebConfiguration(), title: configuration.windowTitle,
+            configuration: makeWebConfiguration(for: bridge, media: configuration.mediaResolver),
+            title: configuration.windowTitle,
             vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
         controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
@@ -198,15 +207,15 @@ public final class ShellHost: NSObject {
         NSApplication.shared.activate()
     }
 
-    private func makeWebConfiguration() -> WKWebViewConfiguration {
+    func makeWebConfiguration(for bridge: ShellBridge, media: any MediaResolver)
+        -> WKWebViewConfiguration
+    {
         let config = WKWebViewConfiguration()
         let files = AppSchemeHandler(root: configuration.interfaceRoot)
-        files.times = times
-        bridge.times = times
+        if bridge === self.bridge { (files.times, bridge.times) = (times, times) }
         config.setURLSchemeHandler(files, forURLScheme: ShellScheme.app)
         config.setURLSchemeHandler(
-            MediaSchemeHandler(resolver: configuration.mediaResolver),
-            forURLScheme: ShellScheme.media)
+            MediaSchemeHandler(resolver: media), forURLScheme: ShellScheme.media)
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -254,6 +263,7 @@ public final class ShellHost: NSObject {
             "vibrancy": configuration.vibrancy,
             "devServer": configuration.devServerURL != nil,
             "sampleLibrary": configuration.sampleLibrary,
+            "anyApp": anyApp != nil,
             "macOS": macOSVersionText(ProcessInfo.processInfo.operatingSystemVersion),
         ])
     }
@@ -279,6 +289,7 @@ public final class ShellHost: NSObject {
     /// (its system loupe outlives the app; gives up after `samplerQuitTimeout`), then runs
     /// `onQuit` (closing the library) before letting the app go.
     public func terminationReply() -> NSApplication.TerminateReply {
+        endAnyApp()
         guard native?.isSampling == true || onQuit != nil else { return .terminateNow }
         guard !quitting else { return .terminateLater }
         quitting = true
@@ -311,6 +322,7 @@ public final class ShellHost: NSObject {
         windowController?.savePlacement()
         frameProbe?.stop()
         intake?.removeAllPasted()
+        endAnyApp()
         bridge.invalidate()
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
     }
@@ -367,6 +379,8 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         navigationCount += 1
         native?.pageDidReload()
         windowController?.showWindowButtons()
+        // The page that was hearing a new shortcut is gone.
+        anyAppShortcut?.pause(false)
         bridge.reset()
     }
 

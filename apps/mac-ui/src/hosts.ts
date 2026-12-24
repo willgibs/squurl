@@ -6,6 +6,7 @@ import type { ItemID } from "@squurl/api/types";
 import {
   type Appearance,
   type BoardPictureOut,
+  type HostAnyApp,
   type HostFiles,
   type HostIntake,
   type HostPreferences,
@@ -188,18 +189,30 @@ export function macUpdates(bridge: SquurlBridge): HostUpdates {
 
 /**
  * Show in Squurl from the browser extension, through the shell's `shell.showItem` event
- * (BRIDGE.md): `{ "id": "itm_…" }`. Anything that is not an item id is ignored.
+ * (BRIDGE.md): `{ "id": "itm_…" }`, with `"open": true` from the panel over another app. Anything
+ * that is not an item id is ignored.
  */
 export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onShowItem"]> {
   return (listener) =>
     bridge.subscribe("shell.showItem", (payload) => {
       try {
-        const { id } = JSON.parse(payload) as { id?: unknown };
-        if (typeof id === "string" && ITEM_ID.test(id)) listener(id as ItemID);
+        const { id, open } = JSON.parse(payload) as { id?: unknown; open?: unknown };
+        if (typeof id === "string" && ITEM_ID.test(id)) listener(id as ItemID, open === true);
       } catch {
         // Not JSON: nothing to show.
       }
     });
+}
+
+/** The shortcut for Squurl from any app (BRIDGE.md, "Squurl from any app"). */
+export function macAnyApp(bridge: SquurlBridge): HostAnyApp {
+  const ask = (command: string, payload: unknown = {}) =>
+    bridge.request(command, JSON.stringify(payload)).then(JSON.parse);
+  return {
+    state: () => ask("shell.anyAppShortcut"),
+    choose: (shortcut) => ask("shell.setAnyAppShortcut", { shortcut }),
+    pause: (on) => ask("shell.pauseAnyAppShortcut", { on }),
+  };
 }
 
 const ITEM_ID = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
@@ -520,11 +533,12 @@ function sampleBoot(
 /** What `shell.info` says at boot; nothing when the shell does not answer. */
 async function shellInfo(
   bridge: SquurlBridge,
-): Promise<{ sampleLibrary?: unknown; macOS?: unknown }> {
+): Promise<{ sampleLibrary?: unknown; macOS?: unknown; anyApp?: unknown }> {
   try {
     return JSON.parse(await bridge.request("shell.info", "{}")) as {
       sampleLibrary?: unknown;
       macOS?: unknown;
+      anyApp?: unknown;
     };
   } catch {
     return {};
@@ -560,6 +574,12 @@ async function bootHost(): Promise<Boot> {
   const client = createCoreClient(bridgeTransport(bridge));
   return {
     client,
-    host: { ...macHost(bridge), preferences, ...facts, sampleLibrary: sampleSession },
+    host: {
+      ...macHost(bridge),
+      preferences,
+      ...facts,
+      ...(info.anyApp === true ? { anyApp: macAnyApp(bridge) } : {}),
+      sampleLibrary: sampleSession,
+    },
   };
 }

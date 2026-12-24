@@ -289,6 +289,23 @@ features:
       - packages/app/src/grid/drop.test.ts
       - native/Tests/SquurlShellTests/DragOutTests.swift
       - native/Tests/SquurlShellTests/DragPictureTests.swift
+  - id: any-app.panel
+    area: search
+    does: "A shortcut the person chose puts a small panel over any app: what was saved and opened last, then what words, a color or a typed form find. Return copies, Command-Return opens the item in Squurl, Space looks at it large, a drag goes into the app underneath, and Escape leaves that app as it was. Hidden items and the Trash never show in it."
+    by_hand: "All that needs the real key and the real screen: over a full-screen app, on a second display, the keyboard going back, a drag into another app, the glass itself."
+    tests:
+      - native/Tests/SquurlShellTests/AnyAppTests.swift
+      - native/App/scripts/smoke.sh
+      - packages/app/src/any-app/any-app.test.ts
+      - apps/workbench/tests/interaction/any-app.spec.ts
+  - id: any-app.shortcut
+    area: settings
+    does: "Settings › General takes the shortcut for Squurl from any app: off until chosen, one is suggested, one that macOS or nearly every app uses is refused with the reason, and it can be changed or turned off. It works while Squurl is running. It is offered once, after a drag into another app."
+    by_hand: "The shortcut taken from, and given back to, the other apps."
+    tests:
+      - native/Tests/SquurlShellTests/AnyAppTests.swift
+      - apps/mac-ui/src/hosts.test.ts
+      - apps/workbench/tests/interaction/any-app-settings.spec.ts
   - id: search.words
     area: search
     does: "Words find items by title, note, source, file name, tags, the text in a picture and what it shows, in every script."

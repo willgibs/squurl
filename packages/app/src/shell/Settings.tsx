@@ -101,6 +101,7 @@ import {
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
 import { useUpdateState } from "./updates.ts";
 import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
+import { useAnyApp } from "./useAnyApp.ts";
 import type { Undoable } from "./useUndoLog.ts";
 
 export { StayingNote } from "./StayingNote.tsx";
@@ -415,6 +416,7 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
   const activity = useActivity(client, mounted);
+  const anyApp = useAnyApp(host.anyApp, open);
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
   const update = useUpdateState(host);
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
@@ -703,6 +705,7 @@ export function Settings({
           trashLine={TRASH_KEPT_LINE}
           activityLine={ACTIVITY_KEPT_LINE}
           backupLine={backupLine(facts.library?.backup, now ?? Date.now(), timeZone)}
+          anyApp={anyApp}
           updates={updatesGroup}
         />
       ) : page === "capture" ? (

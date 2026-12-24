@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.sampleLibrary = choice == .sample
         if let library = self.library {
             configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
+            configuration.panelSession = { try await library.value.openAppSession() }
         }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = temporary || sessionLibrary != nil
@@ -326,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
         -> Bool
     {
-        if !flag, !temporary { host?.showWindow() }
+        if !flag || host?.onlyPanelIsVisible == true, !temporary { host?.showWindow() }
         return true
     }
 
@@ -341,10 +342,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Starts Squurl again (after a copy of the library was put in place, or for "Try again" on
     /// the failure screen): a helper waits until
-    /// this copy has quit (and so released the instance lock), then opens the app. Never in a
-    /// smoke or bench run.
+    /// this copy has quit (and so released the instance lock), then opens the app. Never in a run
+    /// nobody asked to see: what it opens is a person's copy, on their screen and their folders.
     private func relaunch() {
-        guard !temporary, pictures == nil else { return }
+        guard !temporary, !offScreen else { return }
         let waiter = Process()
         waiter.executableURL = URL(filePath: "/bin/sh")
         waiter.arguments = [

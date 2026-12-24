@@ -7,6 +7,7 @@ export { CollectionsView } from "../collections/CollectionsView.tsx";
 export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
 export { Shelves } from "../collections/shelves.ts";
 export { AgentsPanel } from "./AgentsPanel.tsx";
+export { offerAnyApp } from "./anyAppOffer.ts";
 export { ColorPopover } from "./ColorPopover.tsx";
 export { DatePicker } from "./DatePicker.tsx";
 export { answerTrash } from "./deleting.ts";

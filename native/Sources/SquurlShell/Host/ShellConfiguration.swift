@@ -1,4 +1,5 @@
 import Foundation
+import SquurlCore
 
 /// Everything the app decides about the shell; the host owns no policy of its own.
 public struct ShellConfiguration: Sendable {
@@ -15,6 +16,9 @@ public struct ShellConfiguration: Sendable {
     public var commandHandler: BridgeCommandHandler
     /// Draws a board for the person who wants its picture out of the app; nil without a library.
     public var boardPicture: BoardPictureMaker?
+    /// Opens a session of its own for Squurl from any app (`AnyAppController`); nil without a library,
+    /// and then there is no such feature.
+    public var panelSession: (@Sendable () async throws -> Session)?
     /// The page shows the bundled sample library instead of a real one (`--sample-library`).
     /// Reported to the page in `shell.info`.
     public var sampleLibrary = false
@@ -40,6 +44,11 @@ public struct ShellConfiguration: Sendable {
     /// nothing is kept and the window opens in the system's appearance.
     var appearanceFile: URL? {
         windowPlacementFile.map { AppearanceMemory.file(in: $0.deletingLastPathComponent()) }
+    }
+    /// Where the shortcut for Squurl from any app is kept (`AnyAppShortcut`). Nil without a window
+    /// file: the choice lasts for the run.
+    var anyAppFile: URL? {
+        windowPlacementFile.map { AnyAppShortcut.file(in: $0.deletingLastPathComponent()) }
     }
     /// The window is made (it has a frame and a zoomed state) but never put on screen, and the app
     /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person

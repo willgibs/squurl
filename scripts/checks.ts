@@ -164,7 +164,7 @@ const RULES: readonly Rule[] = [
   [/^brand\/samples\//, ["site-test"]],
   [/^brand\//, NONE], // the masters of the icons, whose files lint compares
   [
-    /^packages\/tokens\/src\/tokens\.css$|^packages\/app\/src\/shell\/item-names\.json$/,
+    /^packages\/tokens\/src\/tokens\.css$|^packages\/app\/src\/(shell\/item-names\.json|any-app\/AnyApp\.tsx)$/,
     ["swift", ...WORKBENCH, "site-test"],
   ],
 

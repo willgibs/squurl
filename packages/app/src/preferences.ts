@@ -221,6 +221,8 @@ export const PREFERENCES = {
    * items or they were closed. Per library: `perLibrary`.
    */
   firstDaysOver: entry<boolean>("notes.firstDaysOver", bool, false),
+  /** Squurl from any app was offered: once, whatever became of it. */
+  anyAppOffered: entry<boolean>("notes.anyAppOffered", bool, false),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", bool, false),
   /**

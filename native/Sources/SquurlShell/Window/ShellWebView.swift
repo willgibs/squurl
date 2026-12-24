@@ -115,12 +115,22 @@ public final class ShellWebView: WKWebView {
 
     var dragEnded: ((NSDragOperation) -> Void)?
 
+    /// How a drag that began here goes on, for a window that gets out of its way (AnyAppController).
+    enum DragStep {
+        case began
+        /// Where the pointer is on the screen.
+        case moved(NSPoint)
+        case ended(NSDragOperation)
+    }
+    var dragStep: (@MainActor (DragStep) -> Void)?
+
     /// The files were let go, wherever that was.
     func endedDrag(_ operation: NSDragOperation) {
         endPress()
         let done = dragEnded
         dragEnded = nil
         done?(operation)
+        dragStep?(.ended(operation))
     }
 
     // MARK: File drop-in
@@ -148,6 +158,14 @@ extension ShellWebView: NSDraggingSource {
         _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
     ) -> NSDragOperation {
         context == .outsideApplication ? .copy : [.copy, .generic]
+    }
+
+    public func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
+        dragStep?(.began)
+    }
+
+    public func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        dragStep?(.moved(screenPoint))
     }
 
     public func draggingSession(
