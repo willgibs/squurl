@@ -4,7 +4,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-const question = (page: Page) => page.getByRole("dialog");
+/** The question; a toast is a dialog too. */
+const question = (page: Page) => page.locator(".sq-dialog");
 const total = (page: Page) =>
   page.evaluate(
     async () => (await window.__captureMock?.client.call("items.query", { limit: 1 }))?.total,
@@ -64,7 +65,7 @@ test("the pictures that came with it are added, and the question does not deny i
   await expect(question(page)).toHaveAccessibleName("2 collections were made by a newer Squurl");
   await expect(question(page)).toHaveAccessibleDescription("Update Squurl to open them.");
   await question(page).getByRole("button", { name: "OK" }).click();
-  await expect(page.locator(".sq-toast").getByText(/^Added 1 image/)).toBeVisible();
+  await expect(page.locator(".sq-toast").getByText(/^Added 1 item/)).toBeVisible();
   expect(await total(page)).toBe(before + 1);
 });
 

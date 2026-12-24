@@ -29,6 +29,10 @@ debug_checks() {
     if [ "$got" = "AppIcon/AppIcon" ] && [ -s "$b/Contents/Resources/Assets.car" ] && [ -s "$b/Contents/Resources/AppIcon.icns" ]; then
       pass "$name carries its icon"
     else fail "$name's icon: Info.plist names $got"; fi
+    # The icon Finder gives a collection saved as a file, by the name its type has in Info.plist.
+    got="$(plutil -extract UTExportedTypeDeclarations.1.UTTypeIconFile raw "$b/Contents/Info.plist" 2>/dev/null)"
+    [ -n "$got" ] && [ -s "$b/Contents/Resources/$got.icns" ] && pass "$name carries the icon of its files" ||
+      fail "$name has no icon for its files: Info.plist names '$got'"
   done
 
   # Short, so the socket path fits sun_path.

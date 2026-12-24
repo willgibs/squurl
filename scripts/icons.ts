@@ -263,8 +263,8 @@ function iconJson(background: string): string {
 /** The sizes an .icns holds, by the name each has in it: the picture's own pixels, from 16 to 512
  * points, once and twice as fine. */
 const ICNS: readonly (readonly [type: string, pixels: number])[] = [
-  ["icp4", 16],
-  ["icp5", 32],
+  ["ic04", 16],
+  ["ic05", 32],
   ["ic11", 32],
   ["ic12", 64],
   ["ic07", 128],
@@ -275,15 +275,46 @@ const ICNS: readonly (readonly [type: string, pixels: number])[] = [
   ["ic10", 1024],
 ];
 
-/** An .icns of PNG pictures: a head, then each picture behind its type and length. */
-export function encodeIcns(png: (pixels: number) => Buffer): Buffer {
+/**
+ * The two smallest sizes as macOS reads them, which is no PNG: the alpha, red, green and blue of all
+ * pixels one after the other, each packed. A byte below 128 comes before that many and one more as
+ * they are, one from 128 on before a single one that stands for 125 fewer.
+ */
+export function encodeArgb(rgba: Uint8Array): Buffer {
+  const out: number[] = [...Buffer.from("ARGB", "latin1")];
+  for (const channel of [3, 0, 1, 2]) {
+    const all = rgba.filter((_, i) => i % 4 === channel);
+    const run = (at: number) => {
+      let n = 1;
+      while (n < 130 && at + n < all.length && all[at + n] === all[at]) n++;
+      return n;
+    };
+    for (let at = 0; at < all.length; ) {
+      const same = run(at);
+      if (same >= 3) {
+        out.push(same + 125, all[at] as number);
+        at += same;
+        continue;
+      }
+      const from = at;
+      while (at < all.length && at - from < 128 && run(at) < 3) at++;
+      out.push(at - from - 1, ...all.subarray(from, at));
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** An .icns: a head, then each picture behind its type and length, a PNG but for the two smallest. */
+export function encodeIcns(rgba: (pixels: number) => Uint8Array): Buffer {
   const part = (type: string, data: Buffer) => {
     const head = Buffer.alloc(8);
     head.write(type, "latin1");
     head.writeUInt32BE(data.length + 8, 4);
     return Buffer.concat([head, data]);
   };
-  return part("icns", Buffer.concat(ICNS.map(([type, pixels]) => part(type, png(pixels)))));
+  const picture = (type: string, n: number) =>
+    /^ic0[45]$/.test(type) ? encodeArgb(rgba(n)) : encodePng(n, rgba(n));
+  return part("icns", Buffer.concat(ICNS.map(([type, n]) => part(type, picture(type, n)))));
 }
 
 /** The share of a master's box its tile takes: 46 units each way from the center. */
@@ -300,7 +331,7 @@ export function render(root: string): Map<string, Buffer> {
   // A page of pictures, and one with fewer and larger ones where a line is a pixel wide.
   const page = readShapes(read("collection-file.svg").toString());
   const smallPage = readShapes(read("collection-file-small.svg").toString());
-  const collection = (n: number) => encodePng(n, draw(n > 32 ? page : smallPage, n, n / 100));
+  const collection = (n: number) => draw(n > 32 ? page : smallPage, n, n / 100);
   // `side`: how many of the picture's pixels the tile takes.
   const png = (n: number, side = n) => encodePng(n, draw(tile, n, side / TILE));
   return new Map<string, Buffer>([

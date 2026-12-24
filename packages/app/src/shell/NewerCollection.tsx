@@ -1,7 +1,7 @@
 // A collection saved as one file, given to a Squurl that opens none: whichever way it came in by
 // hand, one question over the window says who can open it.
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 import { type NewerFiles, newerWords } from "./newerWords.ts";
 
 export function NewerCollection({
@@ -15,6 +15,7 @@ export function NewerCollection({
   onClose(): void;
 }): ReactElement {
   const { title, text } = newerWords(files);
+  const ok = useRef<HTMLButtonElement>(null);
   return (
     <Dialog
       open
@@ -26,6 +27,7 @@ export function NewerCollection({
         className="sq-shell-confirm"
         title={title}
         description={text}
+        initialFocus={ok}
         actions={
           <>
             {onUpdate ? (
@@ -38,7 +40,13 @@ export function NewerCollection({
                 Check for Updates
               </Button>
             ) : null}
-            <DialogClose render={<Button variant="ink">OK</Button>} />
+            <DialogClose
+              render={
+                <Button variant="ink" ref={ok}>
+                  OK
+                </Button>
+              }
+            />
           </>
         }
       />
