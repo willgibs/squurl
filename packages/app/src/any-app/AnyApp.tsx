@@ -27,6 +27,7 @@ import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
 import { cleanName, itemLabel, itemName, SEARCH_BY, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
+import { useOneEscape } from "../shell/useOneEscape.ts";
 import { KINDS } from "../shell/views.ts";
 import "./any-app.css";
 import type { AnyAppHost } from "./host.ts";
@@ -67,6 +68,7 @@ export interface AnyAppProps {
 }
 
 export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
+  useOneEscape();
   const store = useLibrary(client);
   const library = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const search = usePanelSearch(client, host, store, now);
