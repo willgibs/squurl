@@ -10,6 +10,8 @@ const chosen = (page: Page) => page.locator(".sq-any-tile[data-state]");
 test("opened: the keyboard is in the field, and Return copies what is first", async ({ page }) => {
   await openStory(page, story("opened"));
   await expect(field(page)).toBeFocused();
+  // As the window's own search says.
+  await expect(field(page)).toHaveAttribute("placeholder", "Search by text");
   await expect(page.getByText("Recently saved")).toBeVisible();
   expect(await names(page)).toContain("drawn");
   await expect(chosen(page)).toHaveAttribute("data-state", "first");

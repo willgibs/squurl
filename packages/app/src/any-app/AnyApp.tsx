@@ -25,7 +25,7 @@ import { dragOutSaves } from "../grid/drop.ts";
 import { roomOn } from "../grid/tile.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
-import { cleanName, itemLabel, itemName, tagName } from "../shell/labels.ts";
+import { cleanName, itemLabel, itemName, SEARCH_BY, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
 import { KINDS } from "../shell/views.ts";
 import "./any-app.css";
@@ -230,7 +230,7 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
           aria-expanded={layout.tiles.length > 0}
           aria-controls="sq-any-list"
           aria-activedescendant={active ? `sq-any-${active.id}` : undefined}
-          placeholder="Search words or a color"
+          placeholder={SEARCH_BY}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
