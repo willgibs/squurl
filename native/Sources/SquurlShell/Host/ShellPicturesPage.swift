@@ -157,8 +157,8 @@ extension ShellPictures {
           await settle(3000);
         };
         await place(false);
-        // Back to the library's All, Medium cards, nothing open, nothing searched, the grid at its
-        // top, the app in Applications. Returns a note when the grid was found scrolled.
+        // Back to the library's All, Newest First, Medium cards, nothing open, nothing searched, the
+        // grid at its top, the app in Applications. Returns a note when the grid was found scrolled.
         const home = async () => {
           for (let i = 0; i < 6 && overlaid(); i++) {
             key("Escape", all("[role=dialog], [role=menu]").at(-1));
@@ -168,7 +168,7 @@ extension ShellPictures {
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
           input?.blur();
-          for (const c of ["mode.library", "view.all", "selection.none", "cards.medium"]) cmd(c);
+          for (const c of ["mode.library", "view.all", "order.newest", "selection.none", "cards.medium"]) cmd(c);
           await settle(4000, 150);
           if (window.__picsRealPlace) await place(false);
           // Show in Squurl (focus, below) scrolls to its save: only a scroll the walk did not ask
@@ -779,6 +779,16 @@ extension ShellPictures {
         "grid-small": cards("small"),
         "grid-medium": body("return P.done();"),
         "grid-large": cards("large"),
+        "grid-by-color": body(
+            """
+            const ids = () => {
+              const c = window.__squurlShell?.grid?.controller;
+              return Array.from({ length: c?.rows.count ?? 0 }, (_, i) => c.rows.idAt(i)).join();
+            };
+            const want = (await P.rpc("items.query", { sort: "by_color" })).rows.map((r) => r[0]).join();
+            P.cmd("order.by_color");
+            return P.done(await P.until(() => ids() === want, 8000), "the grid did not go into the order by color");
+            """),
         "focus-picture": body("return P.focus(I.picture);"),
         // The Inspector beside the picture once everything in it has come; a view too narrow to show
         // it on its own is asked to (focus-picture shows the view as it opens).
