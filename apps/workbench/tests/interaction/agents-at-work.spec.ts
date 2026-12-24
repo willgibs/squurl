@@ -114,8 +114,6 @@ test("the popover by keyboard: Enter on the agents button opens it, Escape close
   page,
 }) => {
   await openStory(page, LIVE);
-  // Nothing connected: the plain button, which opens nothing.
-  await expect(agentsButton(page)).not.toHaveAttribute("aria-haspopup");
   await connect(page, "Claude Desktop");
   await expect(agentsButton(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
   await agentsButton(page).focus();
@@ -243,6 +241,65 @@ test("a row's Undo acts once on a double click and on a held Return, and so does
   expect(await calls(page, "clients.setAccess")).toHaveLength(1);
 });
 
+test("with no app connected the agents button says so and leads to where one is connected", async ({
+  page,
+}) => {
+  await openStory(page, LIVE);
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
+  await agentsButton(page).click();
+  await expect(popover(page)).toContainText("No agent is working");
+  await expect(popover(page)).toContainText(
+    "Connect an app, and it asks you here before it can do anything.",
+  );
+  // Nothing was ever done: no Activity to open, and nothing to pause.
+  await expect(popover(page).getByRole("button")).toHaveCount(1);
+  const connects = popover(page).getByRole("button", { name: "Connect an App" });
+  await expect(connects).toHaveAccessibleDescription(/^No agent is working/);
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toHaveCount(0);
+  await expect(agentsButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(connects).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(popover(page)).toHaveCount(0);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  await expect(settings.getByRole("button", { name: "Connect an App" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(agentsButton(page)).toBeFocused();
+});
+
+test("with agents off the popover says that, and only Settings turns them on", async ({ page }) => {
+  await openStory(page, "app-agents-at-work--popover-off");
+  await expect(popover(page)).toContainText("Agents are off");
+  await popover(page).getByRole("button", { name: "Turn On Agents…" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("button", { name: "Turn On Agents" })).toBeVisible();
+  expect(await calls(page, "clients.setAccess")).toHaveLength(0);
+});
+
+test("once its app has quit, what an agent did can still be undone, and Activity opens", async ({
+  page,
+}) => {
+  await openStory(page, LIVE);
+  await connect(page, "Claude Desktop");
+  await act(page, "Claude Desktop", "collect");
+  await page.evaluate(() => window.__agentsMock?.close("Claude Desktop"));
+  await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
+  await agentsButton(page).click();
+  await expect(popover(page)).toContainText(
+    `${named("Claude Desktop")} is paired but not connected.`,
+  );
+  const picks = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
+  await picks.getByRole("button", { name: /^Undo: / }).click();
+  await expect(picks).toContainText("Undone by you");
+  await popover(page).getByRole("button", { name: "Open Activity" }).click();
+  await expect(popover(page)).toHaveCount(0);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Activity", level: 1 })).toBeVisible();
+});
+
 test("focus is never left to the page: not when the capsule leaves, nor when the last app goes with the popover open", async ({
   page,
 }) => {
@@ -259,7 +316,13 @@ test("focus is never left to the page: not when the capsule leaves, nor when the
   await expect(agentsButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(popover(page)).toBeVisible();
+  await expect(popover(page).getByRole("button", { name: "Pause All" })).toBeFocused();
   await page.evaluate(() => window.__agentsMock?.close("Claude Desktop"));
+  // What the app did stays to be read and undone.
+  await expect(popover(page)).toContainText("No agent is working");
+  await expect(popover(page).getByRole("listitem").filter({ hasText: "serif" })).toHaveCount(1);
+  await expect(popover(page).getByRole("button", { name: "Connect an App" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
   await expect(agentsButton(page)).toHaveAccessibleName("Agents: none working");
   await expect(agentsButton(page)).toBeFocused();

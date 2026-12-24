@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { agentIsVerb, agentsWorking } from "./messages.ts";
@@ -103,11 +104,11 @@ export function AgentWords({
  */
 export function BoardAgents({
   agents: a,
-  onOpenAgentsPage,
+  onOpenPage,
   back,
 }: {
   agents: AgentsAtWork;
-  onOpenAgentsPage: () => void;
+  onOpenPage: AgentsPanelProps["onOpenPage"];
   /** Where the focus goes when what had it has left. */
   back: () => HTMLElement | null;
 }): ReactElement {
@@ -131,7 +132,7 @@ export function BoardAgents({
       </div>
       <AgentsPopoverContent
         agents={a}
-        onOpenAgentsPage={onOpenAgentsPage}
+        onOpenPage={onOpenPage}
         anchor={place}
         finalFocus={() => words.current ?? back()}
       />

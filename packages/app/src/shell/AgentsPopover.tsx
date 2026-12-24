@@ -1,6 +1,7 @@
 // What the toolbar's agents button knows about agent apps (round 12, board 1, option A) and the popover a
 // click on it opens (w6): the apps connected now, what agent apps did since this window opened
-// with Undo on a change, Pause all (Resume all while paused), and the way to the Agents page.
+// with Undo on a change, Pause all (Resume all while paused), and the way to the Agents page. While no
+// app is connected it says so, and leads to where one is connected and to what they did before.
 //
 // Who is connected and pausing come from the clients store; who works and the rows from the
 // events this window receives (AgentWatch); a row's words, a change's undone state and its undo
@@ -53,6 +54,15 @@ export interface AgentDone {
 
 export interface AgentsAtWork {
   state: "idle" | "connected" | "working" | "paused";
+  /** For the idle state, what stands behind it. */
+  idle: {
+    /** Agents may connect at all; taken as so until it is known. */
+    access: boolean;
+    /** The paired apps' names; null until they are known. */
+    paired: readonly string[] | null;
+    /** Activity holds something; known once the popover is open. */
+    history: boolean;
+  };
   /** Paired apps with a live connection, in the order they were paired. */
   connected: readonly { id: string; name: string; working: boolean }[];
   working: readonly AgentAtWork[];
@@ -149,8 +159,11 @@ export function useAgentsAtWork(
   }, [paused, watch]);
   const working = paused ? [] : snap.working;
   const busy = new Set(working.map((w) => w.clientId));
-  const connected = (clients.snap?.clients ?? [])
-    .filter((c) => isAgentClient(c) && c.state === "active" && (c.sessions > 0 || busy.has(c.id)))
+  const paired = (clients.snap?.clients ?? []).filter(
+    (c) => isAgentClient(c) && c.state === "active",
+  );
+  const connected = paired
+    .filter((c) => c.sessions > 0 || busy.has(c.id))
     .map((c) => ({ id: c.id, name: c.name, working: busy.has(c.id) }));
   const state = paused
     ? "paused"
@@ -159,11 +172,6 @@ export function useAgentsAtWork(
       : connected.length > 0
         ? "connected"
         : "idle";
-
-  // Nothing connected: the agents button is the plain one and opens nothing (decision 1).
-  useEffect(() => {
-    if (state === "idle") setOpen(false);
-  }, [state]);
 
   // Said once per change of state, never per command, and not for the state found at launch.
   const said = useRef<{ ids: Set<string>; paused: boolean } | null>(null);
@@ -248,6 +256,11 @@ export function useAgentsAtWork(
 
   return {
     state,
+    idle: {
+      access: !ready || clients.snap?.agentAccess === true,
+      paired: ready ? paired.map((c) => c.name) : null,
+      history: rows.length > 0 || (activity.snap?.sessions.length ?? 0) > 0,
+    },
     connected,
     working,
     rows,

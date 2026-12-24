@@ -435,6 +435,19 @@
 .sq-shell-agents-middle:empty {
   display: none;
 }
+/* No app is connected: that, and what to do about it. */
+.sq-shell-agents-idle {
+  padding: 2px 10px 8px;
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+.sq-shell-agents-idle > p {
+  margin: 0;
+  line-height: 18px;
+}
+.sq-shell-agents-idle > .sq-shell-agents-idle-title {
+  color: var(--sq-text-primary);
+}
 .sq-shell-agents-middle > hr.sq-menu-separator {
   border: 0;
 }
