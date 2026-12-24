@@ -58,22 +58,26 @@ test("step aside for the selection bar, and no card moves for it", async ({
   await ways(page).scrollIntoViewIfNeeded();
   const card = page.locator(".sq-grid-card").last();
   await card.scrollIntoViewIfNeeded();
-  const at = await card.boundingBox();
+  // Another one than the card pressed, which lifts under the pointer.
+  const other = page.locator(".sq-grid-card").nth(-2);
+  const at = await other.boundingBox();
   await card.click();
   await expect(page.locator(".sq-shell-selection[data-open]")).toBeAttached();
-  // Not only out of sight: a screen reader and Tab pass them by too.
   await expect(ways(page)).toHaveCount(0);
   await expect(page.locator(".sq-first-days")).toHaveCSS("visibility", "hidden");
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press(tabKey(browserName));
-    expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-first-days"))).toBe(
-      false,
-    );
-  }
-  expect(await card.boundingBox()).toEqual(at);
+  expect(await other.boundingBox()).toEqual(at);
   await page.getByRole("button", { name: "Clear Selection" }).click();
   await expect(ways(page)).toBeVisible();
-  expect(await card.boundingBox()).toEqual(at);
+  expect(await other.boundingBox()).toEqual(at);
+  // Not only out of sight: a screen reader and Tab pass them by too. (Tab scrolls to what it
+  // reaches, so where the card stands is asked before.)
+  await card.click();
+  await expect(ways(page)).toHaveCount(0);
+  const inWays = () => page.evaluate(() => !!document.activeElement?.closest(".sq-first-days"));
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(tabKey(browserName));
+    expect(await inWays()).toBe(false);
+  }
 });
 
 test("go once and come back once while a frame is drawn over the cards", async ({ page }) => {
