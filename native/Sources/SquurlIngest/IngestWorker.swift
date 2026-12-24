@@ -469,7 +469,7 @@ public actor IngestWorker {
         }
     }
 
-    /// `turn`: which content of the original the step was at work on.
+    /// `turn`: which content of the original the step was at work on; nil when it found none.
     func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
         let permanent = (error as? IngestError)?.isPermanent ?? false
         let message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
@@ -510,8 +510,11 @@ public actor IngestWorker {
                 await announceIdleIfDrained()
                 return
             }
-            // Told as other media, so that whoever shows them asks again.
-            if permanent, await pipeline.dropPreviews(ofUnreadable: id) { hub.send(.metadata(id)) }
+            // Without a turn it was not there to be looked at, though it may be by now. Told as other
+            // media, so that whoever shows them asks again.
+            if permanent, turn != nil, await pipeline.dropPreviews(ofUnreadable: id) {
+                hub.send(.metadata(id))
+            }
         }
         try? await store.failJob(job.id, error: message)
         hub.send(.failed(id, reason: message))
