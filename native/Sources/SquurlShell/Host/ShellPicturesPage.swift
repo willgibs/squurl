@@ -167,6 +167,16 @@ extension ShellPictures {
           }
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
+          // A search can hold more than words: a color, a picture that the others are to be like. In a
+          // narrow window its field is there only once it is asked for.
+          if (window.__picsChip) {
+            window.__picsChip = false;
+            cmd("view.search");
+            const clear = () => all(".sq-search-clear")[0];
+            if (await until(clear, 4000)) press(clear());
+            await settle(2000, 150);
+            key("Escape", searchInput());
+          }
           input?.blur();
           for (const c of ["mode.library", "view.all", "order.newest", "selection.none", "cards.medium"]) cmd(c);
           await settle(4000, 150);
@@ -620,9 +630,10 @@ extension ShellPictures {
             """)
     }
 
-    private static func search(_ words: String) -> String {
+    private static func search(_ words: String, _ first: String = "") -> String {
         body(
             """
+            \(first)
             P.cmd("view.search");
             await P.until(() => P.searchInput());
             const input = P.searchInput();
@@ -769,6 +780,28 @@ extension ShellPictures {
             """)
     }
 
+    /// A save in the focused view with the Inspector beside it once everything in it has come; a view
+    /// too narrow to show it on its own is asked to.
+    private static func inspector(_ id: String) -> String {
+        body(
+            """
+            const r = await P.focus(\(id));
+            if (!r.ok) return r;
+            const shown = () => P.all(".sq-shell-inspector .sq-shell-details").length > 0;
+            // Drawn once the picture has been read: its colors no longer hold a blank place
+            // (aria-busy), and what comes with them has come (looks pass 2, fault 7).
+            if (!shown()) P.cmd("focus.inspector");
+            if (!(await P.until(shown, 4000))) return P.done(false, "the Inspector did not open");
+            const read = await P.until(() => !P.all(".sq-shell-inspector [aria-busy=true]").length, 30000);
+            // The view's controls recede after 2 s without a move: one move in the page (never the
+            // system's pointer), clear of the stage's edges, brings them back as a person's would.
+            P.stir();
+            const done = await P.done();
+            if (!read) done.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
+            return done;
+            """)
+    }
+
     /// The PDF in the focused view, turned to its second page; `then` is waited for before the picture.
     private static func pdfPage(_ then: String) -> String {
         body(
@@ -800,26 +833,20 @@ extension ShellPictures {
             P.cmd("order.by_color");
             return P.done(await P.until(() => ids() === want, 8000), "the grid did not go into the order by color");
             """),
-        "focus-picture": body("return P.focus(I.picture);"),
-        // The Inspector beside the picture once everything in it has come; a view too narrow to show
-        // it on its own is asked to (focus-picture shows the view as it opens).
-        "focus-picture-inspector": body(
+        // Farther down, where the quiet ones are: the PDF, whose first page is mostly paper.
+        "grid-by-color-pdf": body(
             """
-            const r = await P.focus(I.picture);
-            if (!r.ok) return r;
-            const shown = () => P.all(".sq-shell-inspector .sq-shell-details").length > 0;
-            // Drawn once the picture has been read: its colors no longer hold a blank place
-            // (aria-busy), and what comes with them has come (looks pass 2, fault 7).
-            if (!shown()) P.cmd("focus.inspector");
-            if (!(await P.until(shown, 4000))) return P.done(false, "the Inspector did not open");
-            const read = await P.until(() => !P.all(".sq-shell-inspector [aria-busy=true]").length, 30000);
-            // The view's controls recede after 2 s without a move: one move in the page (never the
-            // system's pointer), clear of the stage's edges, brings them back as a person's would.
-            P.stir();
-            const done = await P.done();
-            if (!read) done.note = "the Inspector was still working out the palette or the similar pictures after 30 s";
-            return done;
+            const place = (await P.rpc("items.query", { sort: "by_color" })).rows.findIndex((r) => r[0] === I.pdf);
+            P.cmd("order.by_color");
+            const c = () => P.grid();
+            if (!(await P.until(() => c()?.rows.indexOf(I.pdf) === place, 8000)))
+              return P.done(false, "the PDF does not stand where its colors put it");
+            c().scroller.scrollTop += c().viewportRect(place).y - innerHeight / 2;
+            window.__picsShown = true;
+            return P.done();
             """),
+        "focus-picture": body("return P.focus(I.picture);"),
+        "focus-picture-inspector": inspector("I.picture"),
         "focus-note": body("return P.focus(I.note);"),
         "focus-link": body("return P.focus(I.link);"),
         "focus-link-bare": body("return P.focus(I.linkBare);"),
@@ -827,6 +854,7 @@ extension ShellPictures {
         "focus-page": body("return P.focus(I.page);"),
         "focus-page-white": body("return P.focus(I.pageWhite);"),
         "focus-pdf": body("return P.focus(I.pdf);"),
+        "focus-pdf-inspector": inspector("I.pdf"),
         // Its second page, the third, which lies on its side, and the second looked at closely.
         "focus-pdf-page": pdfPage("true"),
         "focus-pdf-sideways": pdfPage("(P.key(\"ArrowDown\"), P.until(() => at(3), 4000))"),
@@ -851,6 +879,29 @@ extension ShellPictures {
             #"return P.rediscover(() => P.all(".sq-focus-page").length > 0);"#),
         "rediscover-end": body("return P.rediscover(() => P.nth() === 0);"),
         "search-results": search("I.search"),
+        // The brick red of the brief's first page: the PDF stands among the pictures that have it.
+        "search-color-pdf": search(#""color:9C3B29""#, "window.__picsChip = true;"),
+        "like-pdf": body(
+            """
+            const read = async () => (await P.rpc("items.get", { ids: [I.pdf] })).items[0]?.analysis === "done";
+            for (const end = Date.now() + 30000; !(await read()) && Date.now() < end;) await P.settle(500);
+            window.__picsShown = true;
+            P.emit("shell.showItem", { id: I.pdf });
+            const card = () => P.all(".sq-grid [aria-selected='true']")[0];
+            if (!(await P.until(card, 5000))) return P.done(false, "the PDF's card was not chosen");
+            await P.settle(2000);
+            const r = card().getBoundingClientRect();
+            card().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true,
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 }));
+            const row = () => P.all("[role=menuitem]").find((m) => m.textContent.includes("More Like This"));
+            if (!(await P.until(row, 4000))) return P.done(false, "its menu has no More Like This");
+            window.__picsChip = true;
+            P.press(row());
+            // Among the saves the view it is shown in holds, as the core has them.
+            const near = await P.rpc("items.similar", { id: I.pdf, filter: { scope: "unsorted" } });
+            const first = () => P.grid()?.rows.count && P.grid().rows.idAt(0) === near.rows[0]?.[0];
+            return P.done(await P.until(first, 8000), "nothing like it came");
+            """),
         "search-none": search(#""qqzx nothing like this""#),
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),
         "collection": collection("I.collections[0]"),
