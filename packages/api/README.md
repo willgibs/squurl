@@ -245,8 +245,11 @@ pattern-checked request field with a line break after, before and inside a valid
 JSON Schema and Swift, which must all refuse it, and scenario 28 does the same on both cores.
 
 **Windowed queries.** `items.query` returns `{ total, rows, cursor }`. Rows are
-`[id, width, height, color]`, with `color` the dominant color as a 24-bit integer (`0xRRGGBB`) or
-null until known, so the first painted frame need not be gray. Continue with `{ cursor }` alone
+`[id, width, height, color]`, with `color` the item's as a 24-bit integer (`0xRRGGBB`) or
+null until known, so the first painted frame need not be gray. An item's `color` is what stands in
+its picture's place until that is drawn, and behind it: the average of the picture, or, for one with
+a clear ground such as a logo, the neutral tile it is seen on (light, dark or gray), since a white
+logo is lost on its own white. What colors a picture has is in its `palette`. Continue with `{ cursor }` alone
 (the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
 on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its

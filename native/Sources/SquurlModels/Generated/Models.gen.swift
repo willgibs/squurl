@@ -6218,7 +6218,7 @@ extension API {
         case failed = "failed"
     }
 
-    /// [id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.
+    /// [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.
     /// Encoded as a JSON array: [id, width, height, color].
     public struct LayoutRow: APIPayload {
         public var id: ItemID
