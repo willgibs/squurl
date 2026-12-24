@@ -72,6 +72,31 @@ export interface LicensePackage {
   text: string;
 }
 
+/** A key with its modifiers, as `KeyboardEvent.code` names it. */
+export interface ShortcutKeys {
+  code: string;
+  modifiers: readonly ("control" | "option" | "shift" | "command")[];
+}
+
+/** The shortcut for Squurl from any app, as the shell has it (`shell.anyAppShortcut`). */
+export interface AnyAppState {
+  /** Its key caps, "⌃" and "Space"; null while the person has chosen none. */
+  keys: readonly string[] | null;
+  /** The keys are Squurl's now; false when macOS did not give them. */
+  works: boolean;
+  suggestion: ShortcutKeys & { keys: readonly string[] };
+  /** Why the shortcut just asked for was not taken; the one before stays. */
+  refused: "key" | "modifier" | "apps" | "system" | "refused" | null;
+}
+
+export interface HostAnyApp {
+  state(): Promise<AnyAppState>;
+  /** Takes a shortcut, or gives it back to the other apps for null. */
+  choose(shortcut: ShortcutKeys | null): Promise<AnyAppState>;
+  /** While the person presses a new one, the one they have opens nothing. */
+  pause(on: boolean): Promise<void>;
+}
+
 /** What the page drew first (`HostServices.firstFrame`). */
 export type FirstScreen = "library" | "welcome" | "error" | "collections" | "boards";
 
@@ -121,9 +146,15 @@ export interface HostServices {
   connectSettings?(controls: SettingsControls): () => void;
   /**
    * Show in Squurl from the browser extension (the Mac app's `shell.showItem`): calls `listener`
-   * with the item to select; returns the unsubscribe. The window has already come forward.
+   * with the item to select, and whether to open it (the panel's ⌘Return); returns the
+   * unsubscribe. The window has already come forward.
    */
-  onShowItem?(listener: (id: ItemID) => void): () => void;
+  onShowItem?(listener: (id: ItemID, open: boolean) => void): () => void;
+  /**
+   * Squurl from any app: the shortcut that puts the small panel over the app the person is in (the
+   * Mac app). Absent in a browser and with the sample library: Settings has no such row.
+   */
+  anyApp?: HostAnyApp;
   /**
    * Opens an http(s) address in the person's default browser (the Mac app). Rejects when the
    * host refuses it. Absent: the interface opens it as a link that opens a new window.

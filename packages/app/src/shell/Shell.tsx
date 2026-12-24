@@ -98,6 +98,7 @@ import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
+import { useAnyAppOffer } from "./useAnyAppOffer.ts";
 import { useAppPlace } from "./useAppPlace.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
@@ -638,16 +639,20 @@ export function Shell({
   // Show in Squurl, from the browser extension (the window has already come forward).
   useEffect(
     () =>
-      realHost.onShowItem?.((id) => {
+      realHost.onShowItem?.((id, open) => {
         void real.call("items.get", { ids: [id] }).then(
           (r) => {
             const where = showItemView(r.items[0]);
-            if (where !== null) showOwn(where, { show: id });
+            if (where === null) return;
+            if (open) {
+              leaveSort();
+              openSave(id);
+            } else showOwn(where, { show: id });
           },
           () => {},
         );
       }),
-    [realHost, real, showOwn],
+    [realHost, real, showOwn, openSave, leaveSort],
   );
   useArrivalNotices({
     real,
@@ -665,7 +670,7 @@ export function Shell({
       const board = boardList.boards.find((b) => b.id === id);
       if (board) addToBoard(board, ids);
     },
-    dragOut: host.dragOut,
+    dragOut: useAnyAppOffer(host, toasts, () => openSettings("general")),
     isMissing: files.isMissing,
     act,
     toast,

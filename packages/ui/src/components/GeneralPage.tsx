@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AnyAppRow, type AnyAppRowProps } from "./AnyAppRow.tsx";
 import { Button } from "./Button.tsx";
 import { libraryPath, middleTruncatePath } from "./path.ts";
 import { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
@@ -31,6 +32,8 @@ export interface GeneralPageProps {
   backupLine: string;
   /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
+  /** The shortcut for Squurl from any app; absent where the host has no such thing. */
+  anyApp?: AnyAppRowProps | undefined;
   /** The Updates group (round 16, A); absent, the group is left out. */
   updates?: UpdatesGroupView | undefined;
 }
@@ -237,6 +240,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
             />
           }
         />
+        {props.anyApp ? <AnyAppRow {...props.anyApp} /> : null}
       </div>
       <h2 className="sq-agents-h2">Library</h2>
       <div className="sq-agents-panel">

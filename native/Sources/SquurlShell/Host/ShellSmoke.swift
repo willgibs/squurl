@@ -610,6 +610,9 @@ public enum ShellSmoke {
             begin("playing a saved video on its card")
             try await checkMoving(host, check)
 
+            begin("Squurl from any app")
+            try await checkAnyApp(host, effects: effects, check)
+
             begin("a board on the real core")
             try await checkBoards(host, check)
             await checkBoardPicture(host, library, check)
@@ -783,7 +786,7 @@ public enum ShellSmoke {
         return try await evaluate(webView, body, arguments)
     }
 
-    private static func evaluate(
+    static func evaluate(
         _ webView: WKWebView, _ body: String, _ arguments: [String: Any]
     ) async throws -> [String: Any] {
         let value = try await webView.callAsyncJavaScript(
@@ -1180,6 +1183,8 @@ public final class SmokeHostEffects: HostEffects {
         board.clearContents()
         return board.setString(text, forType: .string)
     }
+
+    public func copy(files: [URL]) -> Bool { PictureCopy.write(files, to: board) }
 
     public func reveal(_ file: URL) { revealed.append(file) }
 }

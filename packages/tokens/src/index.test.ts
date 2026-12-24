@@ -173,6 +173,19 @@ describe("contrast (WCAG 2.x)", () => {
     addOver("text on glass", "--sq-text-on-glass", ["--sq-glass-tint"]);
     addOver("muted text on glass", "--sq-text-on-glass-muted", ["--sq-glass-tint"]);
     addOver("search placeholder", "--sq-text-placeholder-on-glass", ["--sq-glass-tint"]);
+    // The panel over another app: whatever stands under it, and nothing counted on from the Mac's own
+    // material between the two.
+    for (const ink of [
+      "--sq-text-on-glass",
+      "--sq-text-on-glass-muted",
+      "--sq-text-placeholder-on-glass",
+    ]) {
+      addOver(`${ink} on the panel over another app`, ink, ["--sq-glass-panel-tint"]);
+      addOver(`${ink} on a key cap there`, ink, [
+        "--sq-glass-panel-tint",
+        "--sq-fill-control-on-glass",
+      ]);
+    }
     // Fills on glass darken in both schemes, so the text keeps its contrast over any image.
     addOver("key hint on glass (⌘K)", "--sq-text-on-glass", [
       "--sq-glass-tint",

@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.sampleLibrary = choice == .sample
         if let library = self.library {
             configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
+            configuration.panelSession = { try await library.value.openAppSession() }
         }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = temporary || sessionLibrary != nil
@@ -326,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
         -> Bool
     {
-        if !flag, !temporary { host?.showWindow() }
+        if !flag || host?.onlyPanelIsVisible == true, !temporary { host?.showWindow() }
         return true
     }
 

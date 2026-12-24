@@ -11,6 +11,7 @@ import {
   boot,
   browserAppearance,
   loadPreferences,
+  macAnyApp,
   macHost,
   macIntake,
   macMenuBar,
@@ -163,10 +164,14 @@ test("Show in Squurl's event hands the page an item id, and nothing else", () =>
   for (const odd of ['{"id":"../x"}', '{"id":7}', "null", "not json", '{"id":"itm_01jd"}']) {
     emit("shell.showItem", odd);
   }
-  expect(heard.mock.calls).toEqual([["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]]);
+  expect(heard.mock.calls).toEqual([["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", false]]);
   expect(macHost(bridge).onShowItem).toBeDefined();
   off();
   expect(listeners.get("shell.showItem")?.size ?? 0).toBe(0);
+  // The panel over another app asks for it to be opened.
+  macShowItem(bridge)(heard);
+  emit("shell.showItem", '{"id":"itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E","open":true}');
+  expect(heard).toHaveBeenLastCalledWith("itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", true);
 });
 
 test("opening, copying and Show in Finder are shell commands that reject when refused", async () => {
@@ -743,4 +748,20 @@ test("the samples' days are the person's, in the window beside their library and
     vi.useRealTimers();
   }
   vi.unstubAllGlobals();
+});
+
+test("the shortcut for Squurl from any app is asked of the shell, and given back with null", async () => {
+  const state = { keys: null, works: false, suggestion: {}, refused: null };
+  const request = vi.fn(async () => JSON.stringify(state));
+  const host = macAnyApp({ request } as unknown as SquurlBridge);
+  expect(await host.state()).toEqual(state);
+  await host.choose({ code: "Space", modifiers: ["control", "shift"] });
+  await host.choose(null);
+  await host.pause(true);
+  expect(request.mock.calls).toEqual([
+    ["shell.anyAppShortcut", "{}"],
+    ["shell.setAnyAppShortcut", '{"shortcut":{"code":"Space","modifiers":["control","shift"]}}'],
+    ["shell.setAnyAppShortcut", '{"shortcut":null}'],
+    ["shell.pauseAnyAppShortcut", '{"on":true}'],
+  ]);
 });

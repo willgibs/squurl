@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./styles.css": "./src/styles.css",
+    "./any-app": "./src/any-app/index.ts",
     "./board-still": "./src/boards/still.ts",
     "./grid": "./src/grid/index.ts",
     "./grid.css": "./src/grid/grid.css",

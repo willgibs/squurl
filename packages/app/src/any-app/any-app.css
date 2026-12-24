@@ -1,0 +1,287 @@
+/*
+ * Squurl from any app: one pane of glass over another app. In the Mac app the window under the page
+ * is the glass (a page cannot blur what is behind its window), as tall as the panel says and cut to
+ * its shape, and this only lays the tint on it: over the whole page, so that no strip of the glass is
+ * bare while the two change height.
+ */
+html:has(.sq-any) {
+  background: transparent;
+}
+body:has(.sq-any) {
+  background: var(--sq-glass-panel-tint);
+}
+.sq-any {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--sq-radius-float);
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-ui);
+  user-select: none;
+  cursor: default;
+}
+/* The rim and the bright top edge, over whatever the panel shows. */
+.sq-any::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--sq-glass-specular), var(--sq-glass-rim);
+  pointer-events: none;
+}
+
+.sq-any-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sq-space-3);
+  height: 60px;
+  padding: 0 16px 0 20px;
+}
+.sq-any-icon {
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-any-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: var(--sq-type-palette-input);
+  color: var(--sq-text-on-glass);
+  caret-color: var(--sq-accent);
+  appearance: none;
+}
+.sq-any-input::placeholder {
+  color: var(--sq-text-placeholder-on-glass);
+}
+/* What the words were read as. */
+.sq-any-read {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+}
+.sq-any-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 170px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-fill-control-on-glass);
+  font: var(--sq-type-small-button);
+}
+.sq-any-chip > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-any-chip > i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-left: -2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2);
+}
+
+/* The pictures go under the foot's line and end there; the first row starts at the field. */
+.sq-any-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 12px 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
+  scrollbar-width: none;
+}
+.sq-any-list {
+  position: relative;
+}
+.sq-any-name {
+  position: absolute;
+  left: 8px;
+  margin: 0;
+  font: var(--sq-type-label);
+  line-height: 24px;
+  color: var(--sq-text-on-glass-muted);
+}
+
+.sq-any-tile {
+  position: absolute;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-any-tile > img,
+.sq-any-text {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.sq-any-tile > img {
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.sq-any-words {
+  background: var(--sq-surface-raised);
+  color: var(--sq-text-primary);
+}
+/* The one Return copies: in ink while the keys are the field's, in Ember once they are here. */
+.sq-any-tile[data-state]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--sq-radius-card) + 4px);
+  box-shadow: inset 0 0 0 2px var(--sq-text-on-glass);
+  pointer-events: none;
+}
+.sq-any-tile[data-state="first"]::after {
+  opacity: 0.45;
+}
+.sq-any-tile[data-state="active"]::after {
+  box-shadow: var(--sq-selection-ring);
+}
+.sq-any-tile[data-away] {
+  opacity: 0.4;
+}
+.sq-any-copied {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px 0 11px;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-glass-overlay-tint);
+  box-shadow: var(--sq-overlay-shadow);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+  transform: translate(-50%, -50%);
+}
+.sq-any-more {
+  margin: 12px 0 0;
+  text-align: center;
+  font: var(--sq-type-caption);
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-on-glass-muted);
+}
+
+.sq-any-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 48px 12px;
+  text-align: center;
+}
+.sq-any-message > p {
+  margin: 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-any-message > p:first-child {
+  font: var(--sq-type-card-title);
+  color: var(--sq-text-on-glass);
+  overflow-wrap: anywhere;
+}
+
+/* Looked at large: alone on the glass, over the foot. The field keeps the keyboard, unseen. */
+.sq-any[data-looking] > :is(.sq-any-field, .sq-any-body) {
+  opacity: 0;
+}
+.sq-any-large {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 40px;
+}
+.sq-any-picture {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  transform: translateX(-50%);
+}
+.sq-any-picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sq-any-page {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 40px 72px;
+  overflow: auto;
+}
+.sq-any-page > h2 {
+  margin: 0 0 8px;
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  overflow-wrap: anywhere;
+}
+.sq-any-page > p {
+  margin: 0;
+  font: 400 15px / 24px var(--sq-font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.sq-any-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sq-space-4);
+  height: 40px;
+  padding: 0 14px 0 20px;
+  border-top: 0.5px solid var(--sq-line-divider);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-any-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-any-keys {
+  display: flex;
+  flex: none;
+  gap: var(--sq-space-4);
+}
+.sq-any-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sq-any-hint:hover {
+  color: var(--sq-text-on-glass);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body:has(.sq-any) {
+    background: var(--sq-surface-raised);
+  }
+}

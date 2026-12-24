@@ -71,7 +71,7 @@ The core may throw its own codes; they arrive the same way. On the wire, native 
 - `shell.menuCommand` (payload `{command: "<registry id>"}`): a menu bar item that runs a page command was chosen (File, Edit, View and Go: View › Hide Sidebar is `rail.toggle`). The shell first brings the window back if it was closed. The page closes a menu it has open, then runs the palette registry's command of that id if it is available now, else nothing (`HostServices.onMenuCommand`).
 - `shell.updateChanged` (payload: the whole update state, as `shell.updateState` answers): sent on every change. Not replayed, so the page subscribes to it before it asks `shell.updateState`.
 - `shell.filesOpened` (payload `null`, never a path): the system gave the app files (a drop on the Dock icon, Open With in Finder, `open -a`, the Services item "Add to Squurl") and the library is open. The page answers with `shell.takeOpened`. It is not replayed, so the page also asks once when it starts; the shell holds the paths until then.
-- `shell.showItem` (payload `{id: "itm_…"}`): "Show in Squurl" in the browser extension's popup, through the native host and the hand-over notification (`SingleInstance`, native-host.md "Show and open"). The shell has already brought the window forward and checked the id's form. The page reads the item (`items.get`) and selects it, scrolled into view, in the Inbox while it is in no collection, in All once filed; a trashed, hidden or missing item is not shown. Not replayed: a show that arrives before the page subscribes only brings the window forward.
+- `shell.showItem` (payload `{id: "itm_…"}`, with `open: true` from the panel over another app, and then the page opens the item instead of selecting it): "Show in Squurl" in the browser extension's popup, through the native host and the hand-over notification (`SingleInstance`, native-host.md "Show and open"). The shell has already brought the window forward and checked the id's form. The page reads the item (`items.get`) and selects it, scrolled into view, in the Inbox while it is in no collection, in All once filed; a trashed, hidden or missing item is not shown. Not replayed: a show that arrives before the page subscribes only brings the window forward.
 
 ## Shell commands
 
@@ -198,3 +198,26 @@ One board is drawn at a time, for at most 30 s when a program asked and two minu
 - A sequential round trip is about 0.1 ms; 1,000 parallel requests finish in about 15 ms.
 - Do not insert hundreds of images in one frame (100 to 400 ms stalls); about 25 per frame is clean.
 - `performance.now()` is clamped to 1 ms in this web view; run `SQUURL_FRAME_PROBE=1` for native frame pacing.
+
+## Squurl from any app
+
+A small panel over the app the person is in (`AnyApp/`). It is off until they choose a shortcut in Settings › General, and there is none of it with the sample library (`shell.info` says `anyApp`).
+
+**The shortcut** is the shell's own, kept in `any-app.json` beside `window.json` (`AnyAppShortcut`), so it works with the window closed. The window's page has three commands for it. Each of the first two answers `{keys, works, suggestion: {code, modifiers, keys}, refused}`: the key caps of the one there is or null, whether macOS gave it, one to offer, and why the one just asked for was not taken.
+
+- `shell.anyAppShortcut` `{}`.
+- `shell.setAnyAppShortcut` `{shortcut: {code, modifiers} | null}`: `code` is `KeyboardEvent.code`, `modifiers` any of `control`, `option`, `shift`, `command`. A refused one (`key`, `modifier`, `apps`, `system`, `refused`) leaves the one before.
+- `shell.pauseAnyAppShortcut` `{on}`: while the person presses a new one, the old one opens nothing. A page that goes ends it.
+
+**The panel** has a web view and a bridge of its own, on the interface's page at `#any-app`. That bridge knows only what is listed here, with `shell.copyText`, `shell.copyPicture`, `shell.beginFileDrag` and `shell.loadPreferences`; its `core.request` is a session of its own that takes only `library.info`, `collections.list`, `tags.list`, `items.query` and `items.get`, and rejects anything else with `forbidden`.
+
+- `shell.anyAppOpened` (event, `null`): the key was pressed. The page starts anew and says `shell.anyAppDrawn` once that is drawn; the panel, up and clear until then, is shown (after 400 ms in any case, 2 s when its page had to be made).
+- `shell.anyAppReady` `{}`: the page hears events from here on. A press that came before is told now.
+- `shell.anyAppHeight` `{height}`: the glass is this tall, from the same top. The page stays 440 px tall and is cut there.
+- `shell.anyAppCopied` `{}`: the keyboard goes back to the app underneath at once, and the panel goes half a second later.
+- `shell.anyAppShow` `{itemId}`: the panel goes, the window comes forward, and `shell.showItem` opens the item.
+- `shell.anyAppClose` `{}`.
+
+Once a drag has left the glass the panel is clear and lets the pointer through, so that what is under it can take the drop. Taken, the panel goes; given up, it comes back as it was.
+
+A test, `just smoke` and `just pictures` never take a key and never show the panel: the two things that could (`SystemShortcuts`, `PersonsStage`) can be made only in a copy a person started (`PersonsCopy`), and `AnyAppTests` holds that.

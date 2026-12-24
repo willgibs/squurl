@@ -38,7 +38,7 @@ export function usePageMedia(
 }
 
 /** Adds `v=<version>` to an image address once the item's media has become ready. */
-function withVersion(url: string | undefined, version: number): string | undefined {
+export function withVersion(url: string | undefined, version: number): string | undefined {
   if (!url || version === 0 || /^(data|blob):/.test(url)) return url;
   const hash = url.indexOf("#");
   const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];

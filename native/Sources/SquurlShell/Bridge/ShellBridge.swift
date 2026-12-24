@@ -148,6 +148,9 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         queue = BridgeEventQueue(limit: queue.limit)
     }
 
+    /// The page has a batch it has not answered yet.
+    var isDelivering: Bool { flushInFlight }
+
     /// Sends one batch and calls `done` once the page has taken it. Nil: the web view's page.
     typealias Deliver =
         @MainActor (_ batch: String, _ done: @escaping @MainActor () -> Void) -> Void

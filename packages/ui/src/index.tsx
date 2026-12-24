@@ -13,6 +13,7 @@ export {
   AgentsPage,
   type AgentsPageProps,
 } from "./components/AgentsPage.tsx";
+export type { AnyAppRowProps } from "./components/AnyAppRow.tsx";
 export { changeWords, pointerOnUndo } from "./components/activityWords.ts";
 export { BrandMark } from "./components/BrandMark.tsx";
 export { BrowserPage } from "./components/BrowserPage.tsx";
