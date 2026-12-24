@@ -1,0 +1,472 @@
+/**
+ * A board shown to someone, one stop at a time (stops.ts). The camera goes from one to the next as
+ * a hand goes over a table, and once it has come down only what was made is there: a mat in the
+ * frame's own color closes over everything around it, so that the frame is the whole window.
+ *
+ * Nothing of it is on the board. Whoever presents has the keys and the pointer (the host's); what
+ * others change meanwhile is followed, and a stop that is gone is passed over.
+ */
+
+import { duration, lerp, prefersReducedMotion } from "@squurl/tokens";
+import { type Camera, sameView } from "./camera.ts";
+import {
+  boxToScreen,
+  clamp,
+  fitBox,
+  type Insets,
+  MAX_ZOOM,
+  type Size,
+  sameBox,
+  type Viewport,
+  zoomTo,
+} from "./geometry.ts";
+import {
+  type BoardDoc,
+  type BoardNode,
+  type Box,
+  canCrop,
+  type NodeID,
+  type Point,
+} from "./model.ts";
+import { div } from "./stage.ts";
+import { type Stop, type StopsBy, stopOf, stopsOf, titleOf } from "./stops.ts";
+
+/** What the controls around it show. A new object whenever any of it changes. */
+export interface PresentingState {
+  /** The stop it is at or on its way to, from 1. */
+  at: number;
+  of: number;
+  /** Null for a frame without a title. */
+  title: string | null;
+  /** What is seen there, as it is read. */
+  things: readonly NodeID[];
+  /** The camera has come down. */
+  there: boolean;
+}
+
+export type PresentStep = "next" | "back" | "first" | "last";
+
+export interface PresentHost {
+  readonly root: HTMLElement;
+  readonly camera: Camera;
+  doc(): BoardDoc;
+  boxOf(n: BoardNode): Box;
+  nameOf(n: BoardNode): string | undefined;
+  /** Another frame is to be drawn. */
+  wake(): void;
+  /** `state` is another one. */
+  changed(): void;
+  /** The element of a thing, when it has one now. */
+  elementOf(id: NodeID): HTMLElement | undefined;
+}
+
+/** The mat opens over the first of the way, and closes over the last of it. */
+const OPEN_BY = 0.3;
+const CLOSE_FROM = 0.55;
+/** Room around what is not a frame, as a share of the window's shorter side. */
+const ROOM = 0.06;
+/** The whole of a small board is not blown up past this. */
+const BOARD_MOST = 2;
+/** Nor a note or a page past this. */
+const CARD_MOST = 3;
+/** At either end the camera leans this far, in px, and comes back. */
+const LEAN = 28;
+const LEAN_MS = 420;
+/** What the next stop holds is made ready while this one is looked at, up to so many things. */
+const AHEAD_MOST = 120;
+
+/** What the mat leaves open. */
+interface Hole {
+  box: Box;
+  ground: "page" | "board";
+}
+
+/** The curtain on its way: down from how far it is, then `change`, then up. */
+interface Cut {
+  t0: number;
+  from: number;
+  change: (() => void) | null;
+}
+
+/** What is to be ready for the next step, and how large it will be seen. */
+interface Ahead {
+  ids: ReadonlySet<NodeID>;
+  zoomOf(id: NodeID): number | undefined;
+}
+
+export class Presenting {
+  readonly mat = div("sq-board__mat");
+  readonly #around = div("sq-board__mat-around");
+  readonly #sides = [0, 1, 2, 3].map(() => div("sq-board__mat-side"));
+  readonly #curtain = div("sq-board__curtain");
+  readonly #host: PresentHost;
+  #by: StopsBy = "frames";
+  #stops: readonly Stop[] = [];
+  #at = -1;
+  #state: PresentingState | null = null;
+  /** Where the person was looking before, and once it is over the view it goes back to. */
+  #before: { at: Viewport; fitted: boolean } | null = null;
+  #back: Viewport | null = null;
+  /** The mat: what it was closed around as the camera set off, how far, and what it goes to. */
+  #from: { hole: Hole | null; closed: number } = { hole: null, closed: 0 };
+  #to: Hole | null = null;
+  #closed = 0;
+  #drawn = "";
+  /** Under Reduce Motion: the curtain falls, the view is another one, and it rises. */
+  #cut: Cut | null = null;
+  #page: HTMLElement | undefined;
+  /** The camera moves about one stop, and the mat stays as it is. */
+  #steady = false;
+  #ahead: Ahead | null = null;
+
+  constructor(host: PresentHost) {
+    this.#host = host;
+    this.#around.append(...this.#sides);
+    this.mat.append(this.#around, this.#curtain);
+    this.mat.setAttribute("aria-hidden", "true");
+  }
+
+  /** Whether it is on. On its way back to where the person was, it no longer is. */
+  get on(): boolean {
+    return this.#at >= 0;
+  }
+  get state(): PresentingState | null {
+    return this.#state;
+  }
+  get #stop(): Stop | undefined {
+    return this.#stops[this.#at];
+  }
+
+  /** Begins at the stop `from` is seen at, else at the first. False where there is nothing. */
+  start(from?: NodeID): boolean {
+    if (this.on) return true;
+    const { camera, root } = this.#host;
+    const doc = this.#host.doc();
+    const { by, stops } = stopsOf(doc, this.#host.boxOf);
+    if (stops.length === 0) return false;
+    this.#by = by;
+    this.#stops = stops;
+    // Begun again on the way back: it is still that place it will go back to.
+    this.#before ??= { at: { ...camera.soon }, fitted: camera.fitted };
+    this.#back = null;
+    const n = from && doc.get(from);
+    root.dataset.presenting = "";
+    root.inert = true;
+    this.#go(Math.max(0, n ? stopOf(stops, n) : 0));
+    return true;
+  }
+
+  /** False at an end, where it stays. */
+  step(step: PresentStep): boolean {
+    if (!this.on) return false;
+    const last = this.#stops.length - 1;
+    const to = { next: this.#at + 1, back: this.#at - 1, first: 0, last }[step];
+    if (to < 0 || to > last) {
+      this.#lean(step === "next" ? 1 : -1);
+      return false;
+    }
+    if (to !== this.#at || this.closer) this.#go(to);
+    return true;
+  }
+
+  /** The camera goes back to where it was, and the board is worked on again. */
+  end(): void {
+    if (!this.on) return;
+    const { camera, root } = this.#host;
+    this.#at = -1;
+    this.#stops = [];
+    this.#setState(null);
+    root.inert = false;
+    delete root.dataset.presenting;
+    this.#leave(null);
+    if (!this.#before) return;
+    const { at, fitted } = this.#before;
+    let back = at;
+    if (fitted) {
+      // Where all of it shows now: it may have grown meanwhile.
+      const now = { ...camera.at };
+      camera.fit(false);
+      back = { ...camera.at };
+      camera.look(now, false);
+    }
+    this.#back = back;
+    if (prefersReducedMotion()) this.#drop(() => camera.look(back, false));
+    else camera.fly(back);
+  }
+
+  /** The board is another one. */
+  boardChanged(): void {
+    if (!this.on) return;
+    const was = this.#stops;
+    const now = this.#stop as Stop;
+    this.#ahead = null;
+    const { by, stops } = stopsOf(this.#host.doc(), this.#host.boxOf, {
+      by: this.#by,
+      keep: now.id,
+    });
+    this.#by = by;
+    this.#stops = stops;
+    if (stops.length === 0) {
+      this.end();
+      return;
+    }
+    const find = (id: NodeID | null) => stops.findIndex((s) => s.id === id);
+    const at = find(now.id);
+    if (at !== -1) {
+      this.#at = at;
+      const { box } = stops[at] as Stop;
+      if (sameBox(box, now.box)) this.#say();
+      else this.#go(at);
+      return;
+    }
+    // It is gone: on to the next that is still there, or back to the last.
+    const next = was.slice(this.#at + 1).find((s) => find(s.id) !== -1);
+    this.#go(next ? find(next.id) : stops.length - 1);
+  }
+
+  /** The window has another size. */
+  resized(): void {
+    const stop = this.#stop;
+    if (!stop) return;
+    this.#ahead = null;
+    this.#host.camera.look(this.#fit(stop), false);
+    this.#from = { hole: null, closed: 0 };
+  }
+
+  // --- a closer look ---
+
+  /** Part of the stop fills the window, for what is too small to read. */
+  get closer(): boolean {
+    const stop = this.#stop;
+    return stop !== undefined && this.#host.camera.soon.zoom > this.#fit(stop).zoom * 1.001;
+  }
+  /** Nearer to the point `at`, or further, never further than the whole of the stop. */
+  zoomBy(times: number, at: Point = this.#middle, animate = false): void {
+    const { camera } = this.#host;
+    const v = animate ? camera.soon : camera.at;
+    this.#look(zoomTo(v, at, v.zoom * times), animate);
+  }
+  pan(dx: number, dy: number): void {
+    const v = this.#host.camera.at;
+    if (this.closer) this.#look({ ...v, x: v.x + dx, y: v.y + dy }, false);
+  }
+  whole(): void {
+    if (this.closer) this.#go(this.#at);
+  }
+  get #middle(): Point {
+    const { size } = this.#host.camera;
+    return { x: size.w / 2, y: size.h / 2 };
+  }
+  #look(v: Viewport, animate: boolean): void {
+    const stop = this.#stop;
+    const { camera } = this.#host;
+    // Not while it is on its way to another stop.
+    if (!stop || !this.#state?.there) return;
+    this.#steady = true;
+    const fit = this.#fit(stop);
+    if (v.zoom <= fit.zoom * 1.001) camera.look(fit, animate);
+    else camera.look(held(v, stop.box, camera.size, fit), animate);
+  }
+
+  // --- the way ---
+
+  #go(to: number): void {
+    const { camera } = this.#host;
+    this.#at = to;
+    this.#ahead = null;
+    const stop = this.#stop as Stop;
+    const hole: Hole | null =
+      stop.kind === "board"
+        ? null
+        : { box: stop.box, ground: stop.kind === "frame" ? "page" : "board" };
+    const view = this.#fit(stop);
+    this.#leave(hole);
+    if (prefersReducedMotion()) {
+      this.#drop(() => {
+        camera.look(view, false);
+        this.#from = { hole: null, closed: 0 };
+      });
+    } else camera.fly(view);
+    this.#say();
+  }
+
+  /** The mat opens as the camera sets off, to close around `hole`. */
+  #leave(hole: Hole | null): void {
+    const now = this.#host.camera.share < CLOSE_FROM ? this.#from.hole : this.#to;
+    this.#from = { hole: now, closed: this.#closed };
+    this.#to = hole;
+    this.#steady = false;
+    this.#page?.removeAttribute("data-page");
+    this.#page = undefined;
+  }
+
+  #lean(dir: 1 | -1): void {
+    const { camera } = this.#host;
+    if (prefersReducedMotion() || camera.share < 1 || this.closer) return;
+    const at = { ...camera.at };
+    this.#steady = true;
+    camera.fly(
+      at,
+      { length: 0, at: (k) => ({ ...at, x: at.x - dir * LEAN * Math.sin(Math.PI * k) }) },
+      LEAN_MS,
+    );
+  }
+
+  /** The whole of a stop, as large as the window lets it be. */
+  #fit({ id, kind, box }: Stop): Viewport {
+    const { size } = this.#host.camera;
+    if (kind === "frame") return fitBox(box, size, all(0), MAX_ZOOM);
+    const room = all(Math.round(Math.min(size.w, size.h) * ROOM));
+    if (kind === "board") return fitBox(box, size, room, BOARD_MOST);
+    const doc = this.#host.doc();
+    const n = id && doc.get(id);
+    const item = n ? doc.itemOf(n) : undefined;
+    // A picture no larger than its file, as in the focused view; a card of words can grow.
+    const most = n && canCrop(item) ? (item.width * (n.item?.crop?.w ?? 1)) / n.w : CARD_MOST;
+    return fitBox(box, size, room, clamp(most, 1, MAX_ZOOM));
+  }
+
+  // --- what is drawn ---
+
+  /** One frame, after the camera's own. */
+  frame(now: number): void {
+    if (this.#cut) this.#curtains(this.#cut, now);
+    // Behind the curtain as it falls everything is as it was.
+    if (this.#cut?.change || (!this.on && !this.#back)) return;
+    const { camera } = this.#host;
+    const { share } = camera;
+    const opening = share < CLOSE_FROM && !this.#steady;
+    if (opening) this.#closed = this.#from.closed * Math.max(0, 1 - share / OPEN_BY);
+    else if (!this.#to) this.#closed = 0;
+    else if (!this.#steady) this.#closed = soft((share - CLOSE_FROM) / (1 - CLOSE_FROM));
+    this.#draw(opening ? this.#from.hole : this.#to);
+    if (share < 1 || this.#cut) return;
+    this.#steady = false;
+    if (this.on) this.#landed();
+    else this.#home();
+  }
+
+  #landed(): void {
+    if (this.#state && !this.#state.there) this.#setState({ ...this.#state, there: true });
+    const id = this.#stop?.id;
+    const page = id ? this.#host.elementOf(id) : undefined;
+    if (page === this.#page) return;
+    this.#page?.removeAttribute("data-page");
+    page?.setAttribute("data-page", "");
+    this.#page = page;
+  }
+  /** Back where the person was, unless they took hold of the board on the way. */
+  #home(): void {
+    const { camera } = this.#host;
+    if (this.#before?.fitted && this.#back && sameView(camera.at, this.#back)) camera.fit(false);
+    this.#before = null;
+    this.#back = null;
+  }
+
+  #draw(hole: Hole | null): void {
+    const { at, size } = this.#host.camera;
+    const b = hole && this.#closed > 0 ? boxToScreen(at, hole.box) : null;
+    const said = b ? [b.x, b.y, b.w, b.h, size.w, size.h, hole?.ground].join(" ") : "";
+    if (said !== this.#drawn) {
+      this.#drawn = said;
+      this.mat.toggleAttribute("data-shown", b !== null);
+      if (b && hole) {
+        this.mat.dataset.ground = hole.ground;
+        const { w, h } = size;
+        // On whole px and a little over its edge, or a line of what is behind both shows there.
+        const [x0, y0] = [clamp(Math.ceil(b.x - 0.01), 0, w), clamp(Math.ceil(b.y - 0.01), 0, h)];
+        const x1 = clamp(Math.floor(b.x + b.w + 0.01), x0, w);
+        const y1 = clamp(Math.floor(b.y + b.h + 0.01), y0, h);
+        const sides = [
+          [0, 0, w, y0],
+          [0, y1, w, h - y1],
+          [0, y0, x0, y1 - y0],
+          [x1, y0, w - x1, y1 - y0],
+        ] as const;
+        for (const [i, [x, y, sw, sh]] of sides.entries()) {
+          const s = (this.#sides[i] as HTMLElement).style;
+          s.transform = `translate(${x}px, ${y}px)`;
+          s.width = `${sw}px`;
+          s.height = `${sh}px`;
+        }
+      }
+    }
+    const opacity = String(Math.round(this.#closed * 1000) / 1000);
+    if (this.#around.style.opacity !== opacity) this.#around.style.opacity = opacity;
+  }
+
+  #drop(change: () => void): void {
+    const from = this.#cut ? Number(this.#curtain.style.opacity) : 0;
+    this.#cut = { t0: -1, from, change };
+    this.mat.toggleAttribute("data-cut", true);
+    this.#host.wake();
+  }
+  #curtains(cut: Cut, now: number): void {
+    if (cut.t0 < 0) cut.t0 = now;
+    const k = Math.min(1, (now - cut.t0) / duration.reduced);
+    this.#curtain.style.opacity = String(cut.change ? lerp(cut.from, 1, k) : 1 - k);
+    if (k >= 1 && !cut.change) {
+      this.#cut = null;
+      this.mat.toggleAttribute("data-cut", false);
+      return;
+    }
+    if (k >= 1) {
+      cut.change?.();
+      this.#cut = { t0: -1, from: 1, change: null };
+    }
+    this.#host.wake();
+  }
+
+  /** What this stop and the next hold, to be in the page and sharp before the next step. */
+  get ahead(): Ahead | null {
+    const stop = this.#stop;
+    if (!stop) return null;
+    if (this.#ahead) return this.#ahead;
+    const zooms = new Map<NodeID, number>();
+    for (const s of [stop, this.#stops[this.#at + 1]]) {
+      if (!s || s.things.length > AHEAD_MOST) continue;
+      const { zoom } = this.#fit(s);
+      for (const id of s.things) zooms.set(id, Math.max(zoom, zooms.get(id) ?? 0));
+    }
+    this.#ahead = { ids: new Set(zooms.keys()), zoomOf: (id) => zooms.get(id) };
+    return this.#ahead;
+  }
+
+  #say(): void {
+    const stop = this.#stop as Stop;
+    const doc = this.#host.doc();
+    const title = titleOf(stop, doc, (n) => this.#host.nameOf(n));
+    const there = this.#host.camera.share >= 1 && !this.#cut;
+    this.#setState({ at: this.#at + 1, of: this.#stops.length, title, things: stop.things, there });
+  }
+  #setState(next: PresentingState | null): void {
+    const now = this.#state;
+    if (
+      next &&
+      now &&
+      next.at === now.at &&
+      next.of === now.of &&
+      next.title === now.title &&
+      next.there === now.there &&
+      next.things.join() === now.things.join()
+    )
+      return;
+    this.#state = next;
+    this.#host.changed();
+  }
+}
+
+const all = (v: number): Insets => ({ top: v, right: v, bottom: v, left: v });
+const soft = (k: number) => k * k * (3 - 2 * k);
+
+/** Keeps what is looked at closer over the window: no way past the edges of the stop. */
+function held(v: Viewport, box: Box, size: Size, fit: Viewport): Viewport {
+  const zoom = Math.min(MAX_ZOOM * 2, v.zoom);
+  const b = boxToScreen({ ...v, zoom }, box);
+  const [x, y] = [
+    b.w <= size.w ? (size.w - b.w) / 2 : clamp(b.x, size.w - b.w, 0),
+    b.h <= size.h ? (size.h - b.h) / 2 : clamp(b.y, size.h - b.h, 0),
+  ];
+  const at = { zoom, x: x - box.x * zoom, y: y - box.y * zoom };
+  return sameView(at, fit) ? fit : at;
+}

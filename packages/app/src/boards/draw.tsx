@@ -3,7 +3,7 @@
 // Trash, gray while its file is missing.
 import { BOARD_NEW_ITEM_AREA } from "@squurl/api/board-layout";
 import { isPage } from "@squurl/api/page-card";
-import type { BoardItem, Item, ItemID } from "@squurl/api/types";
+import type { BoardItem, Item, ItemID, NodeID } from "@squurl/api/types";
 import { type DrawItem, type ItemFace, type ItemPlace, pictures } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import { Icon } from "@squurl/ui";
@@ -16,6 +16,7 @@ import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { boardDaysLeft, daysLeft, missingLabel } from "../shell/messages.ts";
 import type { CardSize } from "../shell/views.ts";
+import { type Moving, movingIn } from "./moving.ts";
 
 /** The type a card without a picture is set in on a board, which zooms with it. */
 const WORDS_SIZE: CardSize = "medium";
@@ -52,6 +53,11 @@ export interface BoardDrawing {
   name(item: BoardItem): string | undefined;
   /** Draws these again: a record came, or a file went missing or was found. */
   refresh(ids: Iterable<ItemID> | "all"): void;
+  /**
+   * Lets the videos and the animated pictures among these things move, without a sound, for as long
+   * as a board is presented; null lets all of them rest.
+   */
+  play(things: ReadonlySet<NodeID> | null): void;
   /** Hears of every `refresh`, for a view's marks and names. */
   subscribe(fn: () => void): () => void;
   /** How often it was refreshed: another number, other answers from `small` and `name`. */
@@ -73,6 +79,9 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
   const faces = new Map<ItemID, Set<(again?: boolean) => void>>();
   // An address is no promise of a picture: a file of a type nothing can draw has one too.
   const failed = new Map<ItemID, string>();
+  /** What moves now, and how each thing is told that this has changed. */
+  let playing: ReadonlySet<NodeID> = new Set();
+  const movers = new Map<NodeID, () => void>();
   const src = (item: BoardItem, pixels: number): string | null => {
     const rec = records.get(item.id) ?? guessed(item);
     if (!rec) return null;
@@ -134,7 +143,23 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     let soft = !o.atOnce && place.pixels > CARD_PIXELS;
     let sharpen: ReturnType<typeof setTimeout> | undefined;
 
+    let moving: Moving | null = null;
+    const move = () => {
+      const rec = playing.has(place.id) && face ? records.get(place.itemId) : undefined;
+      const moves = rec && (rec.kind === "video" || rec.kind === "gif") && !o.isMissing(rec.id);
+      const src = moves ? mediaOf(rec, "play") : undefined;
+      if (moving && moving.src !== src) {
+        moving.stop();
+        moving = null;
+      }
+      if (src && rec) moving ??= movingIn(el, src, rec.mime ?? "", rec.kind === "video");
+      moving?.place(place.crop);
+    };
     const show = (again = false) => {
+      drawNow(again);
+      move();
+    };
+    const drawNow = (again = false) => {
       // A picture looks at its item again only when it is another one: what is said of the same
       // item (its file is missing) may have changed too.
       if (again && place.item) place = { ...place, item: { ...place.item } };
@@ -185,6 +210,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     const drawn = faces.get(place.itemId) ?? new Set();
     faces.set(place.itemId, drawn);
     drawn.add(show);
+    movers.set(place.id, move);
     show();
     return {
       update(next: ItemPlace) {
@@ -193,6 +219,8 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       },
       remove() {
         clearTimeout(sharpen);
+        moving?.stop();
+        if (movers.get(first.id) === move) movers.delete(first.id);
         drawn.delete(show);
         if (drawn.size === 0) faces.delete(first.itemId);
         face?.remove();
@@ -249,6 +277,11 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       return left ? `${name}, ${left}` : name;
     },
     refresh,
+    play(things) {
+      const was = playing;
+      playing = things ?? new Set();
+      for (const id of new Set([...was, ...playing])) movers.get(id)?.();
+    },
     subscribe(fn) {
       heard.add(fn);
       return () => void heard.delete(fn);
@@ -259,6 +292,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     dispose() {
       off();
       heard.clear();
+      movers.clear();
       faces.clear();
       failed.clear();
     },

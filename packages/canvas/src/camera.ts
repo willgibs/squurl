@@ -1,6 +1,7 @@
 /** Where a board is looked at from, and how the view gets from one place to another. */
 
 import { duration, ease, lerp, prefersReducedMotion } from "@squurl/tokens";
+import { between, type Flight, flight, flightTime } from "./flight.ts";
 import {
   boxToScreen,
   center,
@@ -18,7 +19,7 @@ import {
   withinReach,
 } from "./geometry.ts";
 import type { Box, Point } from "./model.ts";
-import { easingFromToken } from "./motion.ts";
+import { cubicBezier, easingFromToken } from "./motion.ts";
 
 /** The view has come to rest: pictures are sharpened, and elements take over from far. */
 const REST_MS = 160;
@@ -28,10 +29,25 @@ const EDGE_WAIT_MS = 120;
 const REVEAL_PAD = 16;
 
 const travel = easingFromToken(ease.travel);
+/** A flight sets off gently and takes its time to come down. */
+const fly = cubicBezier(0.45, 0, 0.12, 1);
+/** Sent elsewhere on its way, it turns within this long. */
+const TURN_MS = 320;
 
 /** The same to the eye: nothing on screen is half a px elsewhere. */
 export const sameView = (a: Viewport, b: Viewport): boolean =>
   Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom / b.zoom - 1) < 1e-4;
+
+interface Journey {
+  to: Viewport;
+  /** When it began; below 0 until its first frame. */
+  t0: number;
+  ms: number;
+  ease(share: number): number;
+  at(share: number): Viewport;
+  /** The one it was on when it was sent elsewhere. */
+  before?: Journey | undefined;
+}
 
 export interface CameraHost {
   /** The smallest box around everything on the board. */
@@ -49,7 +65,9 @@ export class Camera {
   #at: Viewport = { x: 0, y: 0, zoom: 1 };
   /** Everything is shown, and stays so when the window or the controls change. */
   #fitted = false;
-  #journey: { from: Viewport; to: Viewport; t0: number } | null = null;
+  #journey: Journey | null = null;
+  /** How far on its way it is, from 0 to 1. */
+  #share = 1;
   #rest: ReturnType<typeof setTimeout> | undefined;
   #edgeSince = 0;
   /** Off for a drag that comes in over an edge, until it has been inside. */
@@ -73,6 +91,10 @@ export class Camera {
   get moving(): boolean {
     return this.#rest !== undefined || this.#journey !== null;
   }
+  /** How much of its way is behind it, from 0 to 1: 1 where it is not on one. */
+  get share(): number {
+    return this.#journey ? this.#share : 1;
+  }
   /** The middle of the part of the board the controls leave clear. */
   get middle(): Point {
     return toBoard(this.#at, center(clearArea(this.size, this.insets)));
@@ -90,13 +112,25 @@ export class Camera {
   look(to: Viewport, animate: boolean): void {
     this.#fitted = false;
     if (animate && !prefersReducedMotion()) {
-      this.#journey = { from: this.#at, to, t0: -1 };
-      this.#host.moved();
+      const at = straight(this.#at, to, this.size);
+      this.#set({ to, t0: -1, ms: duration.focusOpen, ease: travel, at });
       return;
     }
     this.#journey = null;
     this.#at = { ...to };
     this.#changed();
+  }
+  /** Goes somewhere as a hand goes over a table (flight.ts). `way`: another way there. */
+  fly(to: Viewport, way: Flight = flight(this.#at, to, this.size), ms = flightTime(way)): void {
+    this.#fitted = false;
+    const was = this.#journey;
+    const before = was && was.t0 >= 0 ? { ...was, before: undefined } : undefined;
+    this.#set({ to, t0: -1, ms, ease: fly, at: way.at, before });
+  }
+  #set(journey: Journey): void {
+    this.#journey = journey;
+    this.#share = 0;
+    this.#host.moved();
   }
   fit(animate: boolean): void {
     const to = this.#fit();
@@ -154,26 +188,25 @@ export class Camera {
     this.#changed();
   }
 
-  /** One frame of a journey: even in scale, the board's point in the middle going straight. */
+  /** One frame of a journey. */
   travel(now: number): void {
     const j = this.#journey;
     if (!j) return;
     if (j.t0 < 0) j.t0 = now;
-    const k = travel(Math.min(1, (now - j.t0) / duration.focusOpen));
-    const { from, to } = j;
-    if (k >= 1) {
+    this.#share = j.ease(Math.min(1, (now - j.t0) / j.ms));
+    if (this.#share >= 1) {
       this.#journey = null;
-      this.#at = to;
+      this.#at = j.to;
       this.#changed();
       return;
     }
-    const zoom = Math.exp(lerp(Math.log(from.zoom), Math.log(to.zoom), k));
-    const c = { x: this.size.w / 2, y: this.size.h / 2 };
-    const [a, b] = [toBoard(from, c), toBoard(to, c)];
-    // At every scale it keeps an even pace on screen, not on the board.
-    const p =
-      from.zoom === to.zoom ? k : (1 / from.zoom - 1 / zoom) / (1 / from.zoom - 1 / to.zoom);
-    this.#at = { zoom, x: c.x - lerp(a.x, b.x, p) * zoom, y: c.y - lerp(a.y, b.y, p) * zoom };
+    const at = j.at(this.#share);
+    const { before } = j;
+    const turned = before ? Math.min(1, (now - j.t0) / TURN_MS) : 1;
+    if (before && turned < 1) {
+      const was = before.at(before.ease(Math.min(1, (now - before.t0) / before.ms)));
+      this.#at = between(was, at, turned * turned * (3 - 2 * turned), this.size);
+    } else this.#at = at;
     this.#host.moved();
   }
 
@@ -207,4 +240,17 @@ export class Camera {
   destroy(): void {
     clearTimeout(this.#rest);
   }
+}
+
+/** Even in scale, the board's point in the middle going straight. */
+function straight(from: Viewport, to: Viewport, size: Size): Journey["at"] {
+  const c = { x: size.w / 2, y: size.h / 2 };
+  const [a, b] = [toBoard(from, c), toBoard(to, c)];
+  return (k) => {
+    const zoom = Math.exp(lerp(Math.log(from.zoom), Math.log(to.zoom), k));
+    // At every scale it keeps an even pace on screen, not on the board.
+    const p =
+      from.zoom === to.zoom ? k : (1 / from.zoom - 1 / zoom) / (1 / from.zoom - 1 / to.zoom);
+    return { zoom, x: c.x - lerp(a.x, b.x, p) * zoom, y: c.y - lerp(a.y, b.y, p) * zoom };
+  };
 }

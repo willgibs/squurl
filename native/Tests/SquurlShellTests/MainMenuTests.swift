@@ -80,6 +80,7 @@ import Testing
                 "Medium · pageCommand: · cards.medium", "Large · pageCommand: · cards.large", "-",
                 "Show Inspector · pageCommand: · ⌘I · focus.inspector",
                 "Hide Sidebar · pageCommand: · ⌃⌘S · rail.toggle", "-",
+                "Present · pageCommand: · ⌥⌘P · board.present", "-",
                 "Command Palette… · pageCommand: · ⌘K · palette.open",
                 "Full Screen · fullScreen: · ⌃⌘F",
             ])

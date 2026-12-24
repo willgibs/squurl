@@ -655,6 +655,71 @@
   white-space: nowrap;
 }
 
+/* ------------------------------------------------------------ shown to someone (present.ts) */
+
+.sq-board__labels,
+.sq-board__overlay {
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+/* Nothing of the board's own: no titles, marks, rings, handles, nobody's hand. */
+.sq-board[data-presenting] :is(.sq-board__labels, .sq-board__overlay, .sq-board__hand) {
+  opacity: 0;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board[data-presenting] .sq-node[data-in-hand] {
+  outline: none;
+}
+.sq-board[data-presenting] .sq-node .sq-node__halo {
+  stroke-opacity: 0;
+}
+/* Nor what says that an item waits in the Trash, or was deleted. */
+.sq-board[data-presenting] .sq-node__face .sq-picture[data-loaded] {
+  opacity: 1;
+  filter: none;
+}
+.sq-board[data-presenting] .sq-node--empty {
+  visibility: hidden;
+}
+
+/* Four plain sides around the frame that is shown, in its own color, so that it has no edge: the
+   frame is the window. Each is a layer of one color, which costs nothing to move or to fade. */
+.sq-board__mat,
+.sq-board__mat-around,
+.sq-board__curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-board__mat-around {
+  will-change: opacity;
+}
+.sq-board__mat {
+  --sq-mat: var(--sq-surface-raised);
+}
+.sq-board__mat[data-ground="board"] {
+  --sq-mat: var(--sq-ground);
+}
+.sq-board__mat-side {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--sq-mat);
+}
+.sq-board__curtain {
+  background: var(--sq-ground);
+  will-change: opacity;
+}
+.sq-board__mat:not([data-shown]) .sq-board__mat-around,
+.sq-board__mat:not([data-cut]) .sq-board__curtain {
+  display: none;
+}
+/* Closed around it, its corners are the mat's. */
+.sq-node--frame[data-page] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .sq-board__sr {
   position: absolute;
   width: 1px;

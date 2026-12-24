@@ -307,7 +307,7 @@
   color: var(--sq-text-on-glass);
 }
 .sq-board-zoom {
-  right: calc(100px + var(--sq-board-share, 0px));
+  right: calc(141px + var(--sq-board-share, 0px));
   /* Its own list takes the place of the one above, so the fade is in it too. */
   transition:
     opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
@@ -320,10 +320,58 @@
 }
 /* The picture's button stands in the same capsule, before Add. */
 .sq-board-controls[data-picture] {
-  --sq-board-share: 41px;
+  --sq-board-share: 38px;
 }
 .sq-board-add .sq-divider-v {
   margin: 0 2px;
+}
+
+/* ----------------------------------------------------- shown to someone */
+
+/* Over all that floats on the board, which is gone meanwhile. */
+.sq-board-show {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  outline: none;
+  touch-action: none;
+  cursor: none;
+}
+.sq-board-show[data-awake] {
+  cursor: default;
+}
+.sq-board-page:has(> .sq-board-show) :is(.sq-board-controls > *, .sq-board-library) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s var(--sq-dur-hover-in);
+}
+/* What there is to say waits: a toast over what is shown would be the only thing seen. */
+body:has(.sq-board-show) .sq-toast-viewport {
+  visibility: hidden;
+}
+.sq-board-show-bar {
+  top: auto;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-show[data-awake="bar"] .sq-board-show-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board-show-count {
+  min-width: 56px;
+  text-align: center;
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
 }
 
 /* ----------------------------------------------- the picture taken out */

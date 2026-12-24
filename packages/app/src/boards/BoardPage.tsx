@@ -30,6 +30,7 @@ import { movesWindow } from "../shell/windowPress.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
+import { BoardShow } from "./BoardShow.tsx";
 import { tidyGroups } from "./chosen.ts";
 import { hexOf } from "./colors.ts";
 import type { BoardDrawing } from "./draw.tsx";
@@ -347,6 +348,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         case "fit":
           view.fit();
           return;
+        case "present":
+          view.present();
+          return;
         default:
           view.order(what);
       }
@@ -466,6 +470,14 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           act={act}
           onTidy={tidy}
           onOpen={setBarMenu}
+        />
+      ) : null}
+      {view ? (
+        <BoardShow
+          view={view}
+          drawing={drawing}
+          name={fullName(board)}
+          ready={!leaving && !covered}
         />
       ) : null}
     </section>

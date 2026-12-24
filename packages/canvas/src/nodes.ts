@@ -98,6 +98,8 @@ export interface NodeScene {
   under?: boolean;
   /** The view is on its way: elements come several at once and none goes (`cull`). */
   moving?: boolean;
+  /** The zoom a thing will be seen at next, where that is known: its picture is as sharp already. */
+  zoomOf?: ((id: NodeID) => number | undefined) | undefined;
 }
 
 export interface NodeLayerOptions {
@@ -265,7 +267,7 @@ export class NodeLayer {
       } else if (m && m.look === lookOf(n)) {
         kept += 1;
         if (full) this.update(n, m, scene);
-        if (still) this.#sharpen(n, m, viewport.zoom);
+        if (still) this.#sharpen(n, m, zoomFor(n, scene));
       } else {
         if (m) this.#unmount(n.id, m);
         waiting.push(n);
@@ -343,7 +345,7 @@ export class NodeLayer {
     const before = m.node;
     m.node = n;
     m.item = item;
-    if (n.item?.itemId) this.#face(n, m, scene.viewport.zoom);
+    if (n.item?.itemId) this.#face(n, m, zoomFor(n, scene));
     else if (n.text && before?.text !== n.text) {
       this.#wash(m);
       styleWords(m.inner, n.text);
@@ -644,6 +646,9 @@ function drawArrow(m: Mounted, n: BoardNode, strokes: readonly Stroke[]): void {
     ),
   );
 }
+
+const zoomFor = (n: BoardNode, { viewport, zoomOf }: NodeScene): number =>
+  Math.max(viewport.zoom, zoomOf?.(n.id) ?? 0);
 
 /** The view with a share of its size more on every side. */
 const widened = (v: Box, by: number): Box => ({

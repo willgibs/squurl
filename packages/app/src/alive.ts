@@ -48,7 +48,7 @@ let playing: Playing | null = null;
 /** Ends at once the one whose still is coming back. */
 let gone: (() => void) | null = null;
 
-function release(media: Playing["media"]): void {
+export function release(media: HTMLVideoElement | HTMLImageElement): void {
   media.remove();
   if (media instanceof HTMLImageElement) return;
   // Frees the decoder and stops the loading.
@@ -109,19 +109,30 @@ function play(card: HTMLElement, at: Point): void {
       still.after(media);
       startVideo(media, src, on, show, failed);
     }
-  } else {
-    media.draggable = false;
-    media.src = src;
-    media.decode().then(() => {
-      if (!on()) return;
-      still.after(media);
-      // Drawn once unseen, or it would come without its fade.
-      requestAnimationFrame(() => requestAnimationFrame(show));
-    }, failed);
-  }
+  } else startPicture(media, src, () => still.after(media), on, show, failed);
 }
 
-function startVideo(
+/** Shows an animated picture from its start, once it can be drawn. */
+export function startPicture(
+  img: HTMLImageElement,
+  src: string,
+  put: () => void,
+  on: () => boolean,
+  show: () => void,
+  failed: () => void,
+): void {
+  img.draggable = false;
+  img.src = src;
+  img.decode().then(() => {
+    if (!on()) return;
+    put();
+    // Drawn once unseen, or it would come without its fade.
+    requestAnimationFrame(() => requestAnimationFrame(show));
+  }, failed);
+}
+
+/** Plays a video without a sound, over and over, from about the moment its still shows. */
+export function startVideo(
   v: HTMLVideoElement,
   src: string,
   on: () => boolean,

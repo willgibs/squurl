@@ -86,6 +86,7 @@ import {
 import { type Has, NodeLayer, type NodeScene } from "./nodes.ts";
 import { applied, type BoardNodePatch, type BoardOp } from "./ops.ts";
 import { type AnyHandle, type ArrowHandle, Labels, Overlay } from "./overlay.ts";
+import { Presenting, type PresentingState } from "./present.ts";
 import { Snapper, type SnapTarget } from "./snap.ts";
 import {
   count,
@@ -118,6 +119,8 @@ export interface BoardViewState {
   mixed: readonly (keyof WordsStyle)[];
   /** The color the color tool puts down, or the one the only thing chosen has. */
   color: string;
+  /** The board is shown to someone, a stop at a time; null while it is worked on. */
+  presenting: PresentingState | null;
 }
 
 export interface BoardViewOptions {
@@ -229,6 +232,8 @@ export class BoardView {
 
   readonly #camera: Camera;
   readonly #typing: Typing;
+  /** Showing the board to someone. The board takes no key and no pointer meanwhile. */
+  readonly presenting: Presenting;
 
   // What is drawn: the engine's board, with what a gesture, typing or cropping lays over it.
   #shown: BoardDoc;
@@ -336,7 +341,20 @@ export class BoardView {
       this.#labels.root,
       this.#overlay.root,
     );
-    root.append(this.#hand.root, help, this.#live);
+    this.presenting = new Presenting({
+      root,
+      camera: this.#camera,
+      doc: () => this.#engine.doc,
+      boxOf: (n) => this.#layer.boxOf(n),
+      nameOf: (n) => {
+        const item = this.#engine.doc.itemOf(n);
+        return item && opts.name?.(item);
+      },
+      elementOf: (id) => this.#layer.mounted.get(id)?.el,
+      wake: () => this.#wake(),
+      changed: () => this.#stateChanged(),
+    });
+    root.append(this.#hand.root, this.presenting.mat, help, this.#live);
     host.append(root);
     this.#typing = new Typing(this.#makeTypingHost());
     this.#stage = this.#makeStage();
@@ -369,6 +387,7 @@ export class BoardView {
       // Observers run after the frame's own work: waiting for the next would show the new size
       // once with the board drawn for the old one.
       if (!this.#camera.resize({ w, h })) return;
+      this.presenting.resized();
       cancelAnimationFrame(this.#raf);
       this.#frame(performance.now());
     });
@@ -788,6 +807,18 @@ export class BoardView {
     this.#stateChanged();
   }
 
+  /**
+   * Shows the board to someone: from what is chosen, or from its first stop (present.ts). What is
+   * being typed or cropped is kept, and what is chosen still is afterwards. False with nothing to
+   * show.
+   */
+  present(): boolean {
+    this.#cancel();
+    this.#finish();
+    this.setTool("select");
+    return this.presenting.start([...this.#engine.selection][0]);
+  }
+
   /** How many things are in the page now. */
   get mounted(): number {
     return this.#layer.mounted.size;
@@ -986,6 +1017,7 @@ export class BoardView {
     this.#lastFrame = now;
     this.#fitAgain(now);
     this.#camera.travel(now);
+    this.presenting.frame(now);
     // A drag held near the edge scrolls the board under what it holds.
     const g = this.#gesture;
     const held = g && (g.moves || g instanceof MarqueeGesture) ? this.#input?.at : null;
@@ -1005,7 +1037,7 @@ export class BoardView {
     const from = this.#fitFrom;
     if (!from) return;
     const { at, fitted } = this.#camera;
-    if (!fitted && !sameView(at, from)) {
+    if (this.presenting.on || (!fitted && !sameView(at, from))) {
       this.#fitFrom = null;
       return;
     }
@@ -1024,6 +1056,8 @@ export class BoardView {
     const { selection } = this.#engine;
     const pinned = new Set<NodeID>();
     for (const id of [this.#focused, this.#typing.id, this.#cropping?.id]) if (id) pinned.add(id);
+    const { ahead } = this.presenting;
+    for (const id of ahead?.ids ?? []) pinned.add(id);
     const lift = this.#showing.lift ?? null;
     let held: Has = lift?.from ?? NONE;
     if (this.#gesture instanceof CarryGesture) {
@@ -1045,6 +1079,7 @@ export class BoardView {
     return {
       under: this.#underUntil > 0,
       moving: this.#camera.moving,
+      zoomOf: ahead?.zoomOf,
       far: this.#isFar ? (n) => this.#far.has(n, doc) : null,
       doc,
       viewport: this.#camera.at,
@@ -1225,6 +1260,7 @@ export class BoardView {
       words: style,
       mixed: STYLE_KEYS.filter((k) => texts.some((t) => t[k] !== style[k])),
       color: (chosen.length === 1 && chosen[0]?.color?.color) || this.#color,
+      presenting: this.presenting.state,
     };
   }
   /** Bold, or no longer: all of it, unless all of it is. */
@@ -1253,6 +1289,7 @@ export class BoardView {
         this.#stopShowing();
       }
       this.#typing.boardChanged(doc);
+      this.presenting.boardChanged();
     }
     this.#glideNext = false;
     this.#stateChanged();

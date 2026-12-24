@@ -280,6 +280,7 @@ public enum MainMenu {
             page("focus.inspector", "Show Inspector", "i", symbol: "sidebar.right"),
             page("rail.toggle", "Hide Sidebar", "s", [.control, .command], symbol: "sidebar.left"),
         ],
+        [page("board.present", "Present", "p", [.option, .command], symbol: "play.rectangle")],
         [page("palette.open", "Command Palette…", "k", symbol: "command")],
     ]
 
