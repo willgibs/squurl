@@ -121,6 +121,8 @@ export const sentence = {
         return `Read ${items(read.items)}`;
       case "items.media":
         return `Looked at ${pictures}`;
+      case "items.sheet":
+        return `Looked at ${items(read.items)} on ${read.calls === 1 ? "a contact sheet" : `${read.calls} contact sheets`}`;
       case "items.pages":
         return read.calls === 1
           ? "Looked up the pages of a PDF"

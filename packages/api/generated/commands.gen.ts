@@ -21,6 +21,7 @@ export const commandNames = [
   "items.query",
   "items.get",
   "items.media",
+  "items.sheet",
   "items.imageText",
   "items.pages",
   "items.pageText",
@@ -98,7 +99,7 @@ export const commandTable = {
   },
   "library.colors": {
     name: "library.colors",
-    summary: "The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it.",
+    summary: "The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it; with a filter, those of the items it finds, such as one collection's.",
     scope: "read",
     mutates: false,
     mcp: true,
@@ -126,6 +127,14 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  },
+  "items.sheet": {
+    name: "items.sheet",
+    summary: "Draw up to 50 items on one picture, a contact sheet, each with a number beneath it, and list what the numbers are. Takes ids, or a filter as items.query does, with a cursor for the next sheet. Agent and cli sessions also get a local file path to read.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   },
   "items.imageText": {
@@ -643,6 +652,7 @@ export interface CommandMap {
   "items.query": { params: T.ItemsQueryParams; result: T.ItemsQueryResult };
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
+  "items.sheet": { params: T.ItemsSheetParams; result: T.ItemsSheetResult };
   "items.imageText": { params: T.ItemsImageTextParams; result: T.ItemsImageTextResult };
   "items.pages": { params: T.ItemsPagesParams; result: T.ItemsPagesResult };
   "items.pageText": { params: T.ItemsPageTextParams; result: T.ItemsPageTextResult };

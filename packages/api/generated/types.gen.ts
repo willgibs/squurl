@@ -1173,6 +1173,24 @@ export interface ItemsQueryResult {
   cursor: Cursor | null;
 }
 
+export interface ItemsSheetParams {
+  ids?: ItemID[] | undefined;
+  filter?: ItemFilter | undefined;
+  sort?: ItemSort | undefined;
+  limit?: number | undefined;
+  cursor?: Cursor | undefined;
+  numbers?: boolean | undefined;
+  maxSide?: number | undefined;
+}
+
+export interface ItemsSheetResult {
+  total: number;
+  entries: SheetEntry[];
+  missing: ItemID[];
+  picture: SheetPicture | null;
+  cursor: Cursor | null;
+}
+
 export interface ItemsSimilarParams {
   id: ItemID;
   limit?: number | undefined;
@@ -1241,7 +1259,9 @@ export interface LibraryColor {
   items: number;
 }
 
-export type LibraryColorsParams = Record<string, never>;
+export interface LibraryColorsParams {
+  filter?: ItemFilter | undefined;
+}
 
 export interface LibraryColorsResult {
   colors: LibraryColor[];
@@ -1384,6 +1404,27 @@ export interface ResponseOk<Result = unknown> {
 /** What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md). */
 export type Scope = "read" | "add" | "organize" | "canvas" | "settings" | "destroy";
 export const ScopeValues = ["read", "add", "organize", "canvas", "settings", "destroy"] as const;
+
+export interface SheetEntry {
+  number: number;
+  id: ItemID;
+  kind: ItemKind;
+  name?: string | undefined;
+  plays: boolean;
+  shows: SheetShows;
+}
+
+export interface SheetPicture {
+  width: number;
+  height: number;
+  mime: string;
+  byteSize: number;
+  path?: string | undefined;
+}
+
+/** What stands in an item's place on a contact sheet. picture: its picture (a link's page, a PDF's first page, a video's still). words: it has no picture of its own, so a note's words, or the name of a link or a file. pending: its picture is not ready yet; ask again shortly. unavailable: its picture cannot be shown. The last two are marked as such on the sheet. */
+export type SheetShows = "picture" | "words" | "pending" | "unavailable";
+export const SheetShowsValues = ["picture", "words", "pending", "unavailable"] as const;
 
 /** ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows. */
 export type SimilarState = "ready" | "pending" | "none";

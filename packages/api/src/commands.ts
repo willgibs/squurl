@@ -101,6 +101,8 @@ import {
   ItemsPageTextResult,
   ItemsQueryParams,
   ItemsQueryResult,
+  ItemsSheetParams,
+  ItemsSheetResult,
   ItemsSimilarParams,
   ItemsSimilarResult,
   ItemsStateResult,
@@ -194,7 +196,7 @@ export const commands = [
   command({
     name: "library.colors",
     summary:
-      "The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it.",
+      "The library's main colors, at most 12, ordered by how much of its pictures each fills, each with how many items show it; with a filter, those of the items it finds, such as one collection's.",
     params: LibraryColorsParams,
     result: LibraryColorsResult,
     scope: "read",
@@ -232,6 +234,17 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.sheet",
+    summary:
+      "Draw up to 50 items on one picture, a contact sheet, each with a number beneath it, and list what the numbers are. Takes ids, or a filter as items.query does, with a cursor for the next sheet. Agent and cli sessions also get a local file path to read.",
+    params: ItemsSheetParams,
+    result: ItemsSheetResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

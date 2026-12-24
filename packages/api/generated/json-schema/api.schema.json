@@ -4274,6 +4274,91 @@
       ],
       "type": "object"
     },
+    "ItemsSheetParams": {
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxSide": {
+          "maximum": 4096,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "numbers": {
+          "type": "boolean"
+        },
+        "sort": {
+          "$ref": "#/$defs/ItemSort"
+        }
+      },
+      "type": "object"
+    },
+    "ItemsSheetResult": {
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/SheetEntry"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "picture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetPicture"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "entries",
+        "missing",
+        "picture",
+        "cursor"
+      ],
+      "type": "object"
+    },
     "ItemsSimilarParams": {
       "properties": {
         "filter": {
@@ -4618,7 +4703,11 @@
       "type": "object"
     },
     "LibraryColorsParams": {
-      "properties": {},
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        }
+      },
       "type": "object"
     },
     "LibraryColorsResult": {
@@ -5135,6 +5224,87 @@
         "canvas",
         "settings",
         "destroy"
+      ],
+      "type": "string"
+    },
+    "SheetEntry": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "plays": {
+          "type": "boolean"
+        },
+        "shows": {
+          "$ref": "#/$defs/SheetShows"
+        }
+      },
+      "required": [
+        "number",
+        "id",
+        "kind",
+        "plays",
+        "shows"
+      ],
+      "type": "object"
+    },
+    "SheetPicture": {
+      "properties": {
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "width": {
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "mime",
+        "byteSize"
+      ],
+      "type": "object"
+    },
+    "SheetShows": {
+      "description": "What stands in an item's place on a contact sheet. picture: its picture (a link's page, a PDF's first page, a video's still). words: it has no picture of its own, so a note's words, or the name of a link or a file. pending: its picture is not ready yet; ask again shortly. unavailable: its picture cannot be shown. The last two are marked as such on the sheet.",
+      "enum": [
+        "picture",
+        "words",
+        "pending",
+        "unavailable"
       ],
       "type": "string"
     },

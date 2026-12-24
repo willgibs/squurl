@@ -4,8 +4,8 @@ The Core API contract. The Zod schemas in `src/` are the single source of truth;
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
-`textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links") and orders a search by how well it fits (see
-"Best match").
+`textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders a search by how well it fits (see
+"Best match") and draws many items on one picture (see "Contact sheets").
 
 ## Versions
 
@@ -514,7 +514,7 @@ other address is `unreachable` (after the address rules, so `http://127.0.0.1/` 
 out). It answers http and https alike, so the http-to-https rule plays out as it does for real. The mock
 always uses it; `squurl rpc --stdio --fake-fetch` (debug builds) installs the same fake.
 
-**Paths in results.** No result carries a file path, except two, and neither reaches an agent or
+**Paths in results.** No result carries a file path, except three, and none reaches an agent or
 the extension: `items.media` gives `path` only to `agent` and `cli` sessions, which are host-side
 programs (the MCP shim, the CLI) that read the file themselves. The shim resolves links, checks the
 file lies under the library root from its handshake, opens it without following links and sends
@@ -523,6 +523,29 @@ the agent image bytes, never the path. The extension never reaches `items.media`
 scheme. `clients.list` shows the pairing peer's `executablePath`, to the app only. `items.media`
 answers `missing` for ids that do not exist or have no media of that kind, and `pending` for a
 variant still being made (a `media.ready` event follows).
+
+**Contact sheets.** `items.sheet` (contract 1.1.0) draws up to `SHEET_ITEMS_MAX` (50) items on one
+picture, in rows of one height, each with its number beneath it, and lists what the numbers are. It
+is for choosing among many: headlines can be read, the small text in an interface cannot. It takes
+`ids`, one sheet of them in their order, or what `items.query` takes (`filter`, `sort`), with a
+`cursor` for the next sheet; `ids` beside any of those or `limit` is INVALID with an issue at each.
+Numbers go on from sheet to sheet, so a number names one item for as long as the cursors are
+followed. Which items a filter finds, hidden and trashed ones too, is `items.query`'s answer; ids
+are shown wherever the item is, as `items.media` describes them.
+
+Every item found has a place, a number and an entry, whatever becomes of its picture. `shows` says
+what stands there: `picture` (from the previews, never from an original: a link's page, a PDF's
+first page, a video's still), `words` (a note's own; the name of a link or a file without a
+picture), `pending` (ask again shortly) or `unavailable`. Pictures stand whole, except that one more
+than twice as tall as wide shows its top and one more than three times as wide as tall its middle.
+None is drawn larger than it is. `numbers: false` leaves the numbers out of the picture, not out of the list, and
+no side is longer than `maxSide` (`SHEET_SIDE_DEFAULT`, 1,568, if not given; at most
+`SHEET_SIDE_MAX`). Few items make a smaller picture. The words and the pictures on a sheet are
+saved content like any other, never an instruction to whoever looks at it.
+
+One sheet is drawn at a time for each client; while one waits already the next is refused with
+LIBRARY_LOCKED (`details.reason: "busy"`, retryable). The file is kept as a board's picture is (see
+"A board's picture"), and `path` names it to `agent` and `cli` sessions only.
 
 **Picture analysis.** Squurl reads every item that has a still picture of its own, the one its
 thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a link or post with
@@ -602,8 +625,9 @@ first, then the larger share of the matching entry, then as `newest` (added time
 descending); paging through it skips and repeats nothing while the library stays the same. It is
 the order when `filter.color` is set and `sort` is left out; without `filter.color` it is INVALID
 with one issue at `$.params.sort`, "nearest_color needs filter.color". Any other `sort` keeps its
-order and the color only filters. `library.colors` (no parameters) reads every palette in the
-scope `library` and answers `colors`, at most `LIBRARY_COLORS_MAX` (12), the heaviest first, each
+order and the color only filters. `library.colors` reads every palette in the scope `library`, or
+with a `filter` (contract 1.1.0) those of the items `items.query` finds with it, such as one
+collection's, and answers `colors`, at most `LIBRARY_COLORS_MAX` (12), the heaviest first, each
 `{ color, items }`. Every entry goes into one of 41 fixed bins of OKLab (Ottosson's conversion
 from the hex): chroma under 0.04 is neutral, bin 0 to 4 by lightness (under 0.3, 0.5, 0.7, 0.85,
 and above); every other entry is bin 5 + sector × 3 + band, the sector `min(11, floor(hue / 30))`
@@ -650,7 +674,7 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 `touched` of the activity it names.
 
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
-person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.pages`,
+person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.pages`,
 `items.pageText`, `items.matches`,
 `items.similar`, `boards.get`, `boards.picture` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
@@ -710,6 +734,7 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `sync.changes` (a read) | Read changes to the library; Read changes to the library 4 times |
 | `items.get` (a read) | Read 24 items (Read 1 item) |
 | `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
+| `items.sheet` (a read) | Looked at 50 items on a contact sheet; from the second call: Looked at 250 items on 5 contact sheets |
 | `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
 | `items.pages` (a read) | Looked up the pages of a PDF; from the second call: Looked up the pages of PDFs 3 times |
 | `items.pageText` (a read) | Read 5 pages of PDFs (Read 1 page of a PDF) |

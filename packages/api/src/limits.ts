@@ -202,6 +202,15 @@ export const COLOR_MATCH_DISTANCE = 14.4;
 /** The most colors `library.colors` returns. */
 export const LIBRARY_COLORS_MAX = 12;
 
+/** The items on one contact sheet (`items.sheet`) when no limit is given, and the most on one. */
+export const SHEET_ITEMS_MAX = 50;
+/** The longest side of a contact sheet, in pixels, when none is given: as large as agents are sent. */
+export const SHEET_SIDE_DEFAULT = 1568;
+export const SHEET_SIDE_MIN = 256;
+export const SHEET_SIDE_MAX = 4096;
+/** The longest name in a contact sheet's list: enough to know an item by. */
+export const SHEET_NAME_MAX = 200;
+
 /**
  * Days an item stays in the trash before the core deletes it forever. Fixed: there is no setting.
  * A client works out the days left from `trashedAt` and this number; it never types 30 itself.

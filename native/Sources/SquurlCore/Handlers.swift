@@ -64,7 +64,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = []
+    static let notYet: Set<String> = ["items.sheet"]
 }
 
 enum Handlers {
@@ -88,12 +88,16 @@ enum Handlers {
             backup: call.caller.kind == .app ? call.core.backupState() : nil)
     }
 
-    /// The library's most common colors (`Colors.libraryColors`), from the palettes of every
-    /// item in the library (not hidden, not trashed) whose analysis is done, read on every call.
-    static func libraryColors(_ call: Call, _: API.LibraryColorsParams) async throws
+    /// The most common colors (`Colors.libraryColors`) of the items the filter finds, by itself
+    /// every item in the library (not hidden, not trashed), from the palettes of those whose
+    /// analysis is done, read on every call.
+    static func libraryColors(_ call: Call, _ params: API.LibraryColorsParams) async throws
         -> API.LibraryColorsResult
     {
-        let palettes = try await call.store.palettes(ItemFilter(scope: .library))
+        let filter = ItemFilter(params.filter ?? API.ItemFilter())
+        var palettes = try await call.store.palettes(filter)
+        // `palettes` leaves the filter's color to whoever asks.
+        if let color = filter.color { palettes.removeAll { color.measure($0) == nil } }
         return API.LibraryColorsResult(colors: Colors.libraryColors(palettes.map(Palette.entries)))
     }
 
