@@ -569,9 +569,8 @@ export function Shell({
       open,
       rename: (id) => {
         showInspectorOnce();
-        open(id, { for: "rename" });
+        open(id, { rename: true });
       },
-      pickColor: (id) => open(id, { for: "pick" }),
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records,
       moreLike,

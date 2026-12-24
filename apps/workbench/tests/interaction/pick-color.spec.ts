@@ -217,21 +217,8 @@ test("the arrows only step again once it has ended, and another item ends it", a
   await expect(lens(page)).toHaveCount(0);
 });
 
-test("the item's own menu opens it with the lens, and the swatches' menu starts it", async ({
-  page,
-}) => {
+test("the swatches' menu starts it", async ({ page }) => {
   await open(page);
-  await page.keyboard.press("Escape");
-  await expect(view(page)).toHaveCount(0);
-  await page.locator(".sq-grid [role='option'][aria-label*='Harbor poster']").click({
-    button: "right",
-  });
-  await row(page).click();
-  await expect(lens(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(lens(page)).toHaveCount(0);
-  await expect(view(page)).toBeAttached();
-
   const strip = page.locator(".sq-inspector-strip");
   await strip.hover();
   await expect(page.getByText("Hold ⌥ over the picture to pick any color.")).toBeVisible();
