@@ -232,6 +232,11 @@ export interface HostServices {
    */
   hideWindowButtons?(hidden: boolean): void;
   /**
+   * A board is presented from here on, or no more (the Mac app's `shell.presentingBoard`): the host
+   * keeps the display on meanwhile. It ends by itself when the page is gone. Absent in a browser.
+   */
+  presentingBoard?(on: boolean): void;
+  /**
    * What Squurl is built from, for About's "Open-Source Licenses": the packages of the notices
    * file in the app's own Resources (the Mac app's `shell.licenses`), in the file's order. For
    * the app's own interface only, never a Core API command. Rejects when the file cannot be read.

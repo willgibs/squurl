@@ -59,6 +59,8 @@ export interface BoardShowProps {
   ready: boolean;
   /** Fades the window's own buttons; absent where it has none. */
   hideWindowButtons?: HostServices["hideWindowButtons"];
+  /** Hears of the show's start and of its end. */
+  presentingBoard?: HostServices["presentingBoard"];
 }
 
 /** The key that begins a show, and the show itself while there is one. */
@@ -131,9 +133,13 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
     return () => clearTimeout(timer.current);
   }, []);
 
-  const { hideWindowButtons } = p;
+  const { hideWindowButtons, presentingBoard } = p;
   useEffect(() => hideWindowButtons?.(awake === null), [hideWindowButtons, awake]);
   useEffect(() => () => hideWindowButtons?.(false), [hideWindowButtons]);
+  useEffect(() => {
+    presentingBoard?.(true);
+    return () => presentingBoard?.(false);
+  }, [presentingBoard]);
 
   // It has the keys for as long as it lasts; then the board has them again.
   useLayoutEffect(() => {

@@ -19,6 +19,15 @@ public final class ShellHost: NSObject {
         didSet { native?.effects = hostEffects }
     }
     private(set) var intake: FileIntake?
+    /// Keeps the display on while a board is presented. A window that is kept out of sight is a
+    /// check's, and a check never keeps the display on.
+    private lazy var display = PresentingDisplay(
+        holder: configuration.windowOffScreen || configuration.windowUnseen
+            ? nil : configuration.displayHolder)
+    /// Whether the window is on the screen, or behind others there; a stand-in in tests.
+    var isWindowShown: @MainActor (NSWindow) -> Bool = {
+        $0.isVisible && !$0.isMiniaturized && !NSApplication.shared.isHidden
+    }
     /// Runs once when the app quits, after the colour sampler has closed: closes the library.
     public var onQuit: (@MainActor () async -> Void)?
     /// Told the whole app's appearance once the remembered one is applied, before the window is
@@ -195,7 +204,43 @@ public final class ShellHost: NSObject {
             vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
         controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
+        watchWindow(controller.window)
         return controller
+    }
+
+    // MARK: The display, while a board is presented
+
+    /// Hears of whatever puts the window out of sight or brings it back.
+    private func watchWindow(_ window: NSWindow) {
+        let center = NotificationCenter.default
+        for name in [
+            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+            NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+        ] {
+            center.addObserver(
+                self, selector: #selector(windowMayBeShown), name: name, object: window)
+        }
+        for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+            center.addObserver(self, selector: #selector(windowMayBeShown), name: name, object: nil)
+        }
+        center.addObserver(
+            self, selector: #selector(windowCloses), name: NSWindow.willCloseNotification,
+            object: window)
+    }
+
+    @objc private func windowMayBeShown() {
+        display.isWindowShown = window.map(isWindowShown) ?? false
+    }
+
+    /// It is still on the screen as this is told.
+    @objc private func windowCloses() { display.isWindowShown = false }
+
+    private struct PresentingPayload: Decodable { var on: Bool }
+
+    /// `shell.presentingBoard`: a show begins or ends. One whose page is gone has ended.
+    private func present(_ on: Bool) {
+        windowMayBeShown()
+        display.isPresenting = on
     }
 
     /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
@@ -227,7 +272,7 @@ public final class ShellHost: NSObject {
         return config
     }
 
-    private func registerShellCommands() {
+    func registerShellCommands() {
         bridge.register("shell.ping") { payload in payload }
         bridge.register("shell.info") { [weak self] _ in self?.info() ?? "null" }
         bridge.register("shell.moveWindow") { [weak self] _ in
@@ -249,6 +294,10 @@ public final class ShellHost: NSObject {
                 ShellWindowController.HideWindowButtonsPayload.self, payload
             ).hidden
             self?.windowController?.hideWindowButtons(hidden)
+            return "null"
+        }
+        bridge.register("shell.presentingBoard") { [weak self] payload in
+            self?.present(try ShellPayload.decode(PresentingPayload.self, payload).on)
             return "null"
         }
     }
@@ -322,6 +371,7 @@ public final class ShellHost: NSObject {
 
     public func tearDown() {
         windowController?.savePlacement()
+        present(false)
         frameProbe?.stop()
         hostEffects.leaveOriginals()
         intake?.removeAllPasted()
@@ -382,6 +432,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         navigationCount += 1
         native?.pageDidReload()
         windowController?.showWindowButtons()
+        present(false)
         // The page that was hearing a new shortcut is gone.
         anyAppShortcut?.pause(false)
         bridge.reset()
@@ -412,6 +463,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         windowController?.showWindowButtons()
+        present(false)
         guard reloadBudget.allowsReload(at: ProcessInfo.processInfo.systemUptime) else {
             log.error("the web content process keeps ending; stopped reloading the interface")
             showStoppedMessage()

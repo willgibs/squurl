@@ -210,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.windowPlacementFile = WindowPlacement.file(in: paths.supportFolder)
         configuration.windowOffScreen = offScreen
         configuration.windowUnseen = smoke
+        if !temporary, !offScreen { configuration.displayHolder = SystemDisplayHolder() }
 
         let host = ShellHost(configuration: configuration)
         self.host = host

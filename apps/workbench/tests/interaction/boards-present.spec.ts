@@ -223,6 +223,31 @@ test("the pointer goes after a moment, and the bar and the window's buttons come
   expect(await hidden()).toBe(false);
 });
 
+test("the host hears of a show from its start to its end, once each", async ({ page }) => {
+  await open(page);
+  const heard = () => page.evaluate(() => window.__boards?.presenting);
+  expect(await heard()).toEqual([]);
+  await present(page);
+  expect(await heard()).toEqual([true]);
+  // Not at each stop, nor as the pointer comes and goes.
+  await page.keyboard.press("ArrowRight");
+  await landed(page);
+  await page.mouse.move(540, 320);
+  await page.mouse.move(560, 330);
+  await expect(bar(page)).toHaveCSS("opacity", "1");
+  expect(await heard()).toEqual([true]);
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await heard()).toEqual([true, false]);
+  await present(page);
+  // The bar takes a press once the pointer has brought it back.
+  await page.mouse.move(540, 320);
+  await page.mouse.move(560, 330);
+  await bar(page).getByRole("button", { name: "Stop Presenting" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await heard()).toEqual([true, false, true, false]);
+});
+
 test("the show goes on while an agent changes the board", async ({ page }) => {
   await open(page);
   await present(page);
@@ -271,6 +296,7 @@ test("a board that is deleted while it is shown ends the show, window's buttons 
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.locator(".sq-board-page")).toHaveCount(0);
   expect(await page.evaluate(() => window.__boards?.buttonsHidden.at(-1))).toBe(false);
+  expect(await page.evaluate(() => window.__boards?.presenting)).toEqual([true, false]);
 });
 
 test("with Reduce Motion a stop fades into the next, and nothing travels", async ({ page }) => {

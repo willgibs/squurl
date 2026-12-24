@@ -50,6 +50,9 @@ public struct ShellConfiguration: Sendable {
     var anyAppFile: URL? {
         windowPlacementFile.map { AnyAppShortcut.file(in: $0.deletingLastPathComponent()) }
     }
+    /// Keeps the display on while a board is presented; nil, as in every test and check, keeps
+    /// nothing on. Only the app a person started has one.
+    public var displayHolder: (any DisplayHolder)?
     /// The window is made (it has a frame and a zoomed state) but never put on screen, and the app
     /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person
     /// works.
