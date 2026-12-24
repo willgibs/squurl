@@ -132,6 +132,8 @@ body:has(.sq-any) {
 .sq-any-tile > img {
   object-fit: cover;
   object-position: 50% 20%;
+  /* Drawn at two sizes in a moment, as the rows change, it would stay rough (WebKit). */
+  image-rendering: optimizeQuality;
 }
 .sq-any-words {
   background: var(--sq-surface-raised);
@@ -225,6 +227,7 @@ body:has(.sq-any) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  image-rendering: optimizeQuality;
 }
 .sq-any-page {
   box-sizing: border-box;
