@@ -146,6 +146,63 @@ test("a video whose next frame is long in coming plays as well", async ({ page }
   await expect(clip.locator("> img").first()).toHaveCSS("opacity", "1");
 });
 
+const STILL =
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4o6EBR7+QAC5xhlENoxqGrwYALeENHxeDRN4AAAAASUVORK5CYII=";
+
+/** Has the still of a card come anew, and not before the function this gives is called. */
+async function lateStill(page: Page, c: Locator): Promise<() => Promise<void>> {
+  let go = () => {};
+  const held = new Promise<void>((r) => {
+    go = r;
+  });
+  await page.route("**/late-still.png", async (route) => {
+    await held;
+    await route.fulfill({ contentType: "image/png", body: Buffer.from(STILL, "base64") });
+  });
+  const still = c.locator("> img").first();
+  await still.evaluate((img: HTMLImageElement) => {
+    img.src = "/late-still.png";
+  });
+  return async () => {
+    go();
+    await expect
+      .poll(() => still.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBe(16);
+  };
+}
+
+test("where the still comes after the pointer, the video begins with it", async ({ page }) => {
+  await open(page);
+  const clip = card(page, "A clip");
+  const come = await lateStill(page, clip);
+  await restOn(page, clip);
+  await nothingPlays(page);
+  await come();
+  await expect(clip).toHaveAttribute("data-alive", "");
+  await expect.poll(() => time(page)).toBeGreaterThan(0.2);
+  await page.mouse.move(4, 796);
+  await expect(media(page)).toHaveCount(0);
+});
+
+for (const [why, meanwhile] of [
+  ["the pointer has left", (page: Page) => page.mouse.move(4, 796)],
+  ["motion is reduced", (page: Page) => page.emulateMedia({ reducedMotion: "reduce" })],
+  [
+    "the window has lost the focus",
+    (page) => page.evaluate(() => window.dispatchEvent(new Event("blur"))),
+  ],
+] as [string, (page: Page) => Promise<void>][])
+  test(`where the still comes and ${why}, nothing begins`, async ({ page }) => {
+    await open(page);
+    const clip = card(page, "A clip");
+    const come = await lateStill(page, clip);
+    await restOn(page, clip);
+    await nothingPlays(page);
+    await meanwhile(page);
+    await come();
+    await nothingPlays(page);
+  });
+
 test("an animated picture does as a video does", async ({ page }) => {
   await open(page);
   const loop = card(page, "A loop");

@@ -41,6 +41,7 @@ function read(card: HTMLElement): { small: string; src: string; mime: string } {
 }
 
 const stillOf = (card: HTMLElement) => card.querySelector<HTMLImageElement>(":scope > img");
+const isThere = (still: HTMLImageElement | null) => !!still?.complete && still.naturalWidth > 0;
 
 // ------------------------------------------------------------------ playing
 
@@ -82,7 +83,7 @@ function play(card: HTMLElement, at: Point): void {
   const still = stillOf(card);
   const { src, mime } = read(card);
   const under = () => card.contains(document.elementFromPoint(at.x, at.y));
-  if (!src || !still?.complete || !still.naturalWidth || stillMotion() || !under()) return;
+  if (!src || !still || !isThere(still) || stillMotion() || !under()) return;
   gone?.();
   const media = mime.startsWith("video/") ? document.createElement("video") : new Image();
   media.className = "sq-alive";
@@ -198,9 +199,12 @@ function followPointer(): void {
   let press: Point | null = null;
   let away = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The card the pointer has rested on before its still was there, which it plays from. */
+  let early: HTMLElement | null = null;
 
   const leave = () => {
     over = null;
+    early = null;
     clearTimeout(timer);
     stop();
   };
@@ -209,8 +213,15 @@ function followPointer(): void {
     const from = { ...at };
     timer = setTimeout(() => {
       if (Math.hypot(at.x - from.x, at.y - from.y) > PASSING_PX) rest(card);
-      else play(card, at);
+      else if (isThere(stillOf(card))) play(card, at);
+      else early = card;
     }, REST_MS);
+  };
+  const onLoad = (e: Event) => {
+    if (!early || e.target !== stillOf(early)) return;
+    const card = early;
+    early = null;
+    play(card, at);
   };
   const onMove = (e: PointerEvent) => {
     // The page moved under the pointer, which itself did not: nothing has been pointed at.
@@ -231,6 +242,7 @@ function followPointer(): void {
 
   const quiet = { capture: true, passive: true };
   document.addEventListener("pointermove", onMove, quiet);
+  document.addEventListener("load", onLoad, quiet);
   document.addEventListener(
     "pointerdown",
     (e) => {
