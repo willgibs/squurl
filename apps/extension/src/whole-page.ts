@@ -221,7 +221,7 @@ function densityOf(bitmap: ImageBitmap, box: Box): number {
   return Math.abs(real / box.density - 1) < 0.01 ? box.density : real;
 }
 
-/** The strips drawn under each other at `sharp` pixels to the point, `rows` pixels tall. */
+/** The strips drawn under each other at `sharp` pixels to the point, at most `rows` pixels tall. */
 async function draw(read: Read, sharp: number, rows: number): Promise<OffscreenCanvas> {
   const { box, strips } = read;
   let canvas: OffscreenCanvas | undefined;
@@ -275,7 +275,9 @@ export async function join(read: Read): Promise<{ picture: Picture; extent: Exte
   let sharp = sharpness(box.width, end, box.density);
   const weight = strips.reduce((sum, strip) => sum + strip.picture.size, 0);
   for (let turn = 0; turn < 12; turn += 1) {
-    const rows = Math.min(MAX_SIDE, Math.max(1, Math.round(end * sharp)));
+    // Uncut, it ends where the last strip does: the page gives its own height only rounded.
+    const cut = extent.screens !== undefined;
+    const rows = cut ? Math.min(MAX_SIDE, Math.max(1, Math.round(end * sharp))) : MAX_SIDE;
     const canvas = await draw({ ...read, end }, sharp, rows);
     const types: [Picture["mime"], number?][] = JPEG_QUALITIES.map((q) => ["image/jpeg", q]);
     if (weight * (sharp / box.density) ** 2 <= PNG_BYTES) types.unshift(["image/png"]);

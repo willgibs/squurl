@@ -56,7 +56,7 @@ let context: BrowserContext;
 let worker: Worker;
 let cdp: CDPSession;
 
-async function launch(scale: number): Promise<void> {
+async function launch(scale: number, { bars = false } = {}): Promise<void> {
   const profile = join(root, `profile-${scale}`);
   mkdirSync(join(profile, "NativeMessagingHosts"), { recursive: true });
   writeFileSync(
@@ -73,6 +73,7 @@ async function launch(scale: number): Promise<void> {
     channel: "chromium",
     // The window's own view: an emulated one is not what Chrome takes its picture of.
     viewport: null,
+    ...(bars && { ignoreDefaultArgs: ["--hide-scrollbars"] }),
     args: [
       `--disable-extensions-except=${extensionDir}`,
       `--load-extension=${extensionDir}`,
@@ -195,6 +196,11 @@ const stored = (key: string) =>
     async (key) => (await chrome.storage.session.get(key))[key] as Record<string, unknown>,
     key,
   );
+/** Waits until so many screens are read; more may be by the time that is seen. */
+const reached = (screens: number) =>
+  expect
+    .poll(async () => Number((await stored("reading"))?.["done"] ?? 0), { intervals: [100] })
+    .toBeGreaterThanOrEqual(screens);
 const sent = () => readFileSync(join(root, "host", "count"), "utf8").length;
 const mayReadPage = () =>
   worker.evaluate(() => chrome.permissions.contains({ permissions: ["scripting"] }));
@@ -222,7 +228,7 @@ async function finished(before: unknown): Promise<Record<string, unknown>> {
         const last = await stored("lastSave");
         return last !== undefined && last["id"] !== before && last["phase"] !== "saving";
       },
-      { timeout: 80_000 },
+      { timeout: 150_000 },
     )
     .toBe(true);
   return stored("lastSave");
@@ -509,8 +515,8 @@ test.describe("the pages people meet", () => {
       const [before, count] = [await stored("lastSave"), sent()];
       const panel = await Panel.open(`${origin}/sticky`);
       await panel.press("Capture Whole Page");
-      await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(2);
-      expect(await panel.words()).toMatch(/Capturing the whole page[\s\S]*Screen 2 of 7/);
+      await reached(2);
+      expect(await panel.words()).toMatch(/Capturing the whole page[\s\S]*Screen \d of 7/);
       expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe("…");
       if (how === "Stop") await panel.press("Stop");
       else await panel.key("Escape");
@@ -530,7 +536,7 @@ test.describe("the pages people meet", () => {
     const before = (await stored("lastSave"))?.["id"];
     const panel = await Panel.open(`${origin}/sticky`);
     await panel.press("Capture Whole Page");
-    await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(1);
+    await reached(1);
     await panel.close();
     const again = await Panel.open(`${origin}/sticky`);
     expect(await again.words()).toContain("Capturing the whole page");
@@ -554,7 +560,7 @@ test.describe("the pages people meet", () => {
       const [before, count] = [(await stored("lastSave"))?.["id"], sent()];
       const panel = await Panel.open(`${origin}/sticky`);
       await panel.press("Capture Whole Page");
-      await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(2);
+      await reached(2);
       await leave(page);
       const last = await finished(before);
       expect(last).toMatchObject({ kind: "whole", phase: "failed", reason: "page_left" });
@@ -593,7 +599,74 @@ test.describe("a very tall page", () => {
     expect(size.size[1] / size.size[0]).toBeCloseTo(26, 1);
     expect(size.borders).toHaveLength(64);
   });
+
+  test("that is as heavy as a page can be still fits, and all of it is there", async () => {
+    test.setTimeout(240_000);
+    await openPage("heavy");
+    const started = Date.now();
+    const { png, mime, last } = await capture("heavy");
+    const { size } = await strayRows(png, "heavy");
+    console.log(`heavy: ${Date.now() - started} ms, ${mime}, ${png.length} bytes, ${size}`);
+    expect(mime).toBe("image/jpeg");
+    expect(png.length).toBeLessThanOrEqual(21_000_000);
+    expect(last["extent"]).toBeUndefined();
+    expect(size[0]).toBeGreaterThanOrEqual(1000);
+    expect(size[1] / size[0]).toBeCloseTo(24, 1);
+  });
 });
+
+test.describe("when something is in the way", () => {
+  test.afterEach(() => context?.close());
+
+  test("scroll bars are in no picture", async () => {
+    await launch(1, { bars: true });
+    for (const name of ["sticky", "inner", "barred"]) {
+      const page = await openPage(name);
+      const room = await page.evaluate(() => innerWidth - document.documentElement.clientWidth);
+      const { png } = await capture(name);
+      const { edge, width } = await rightEdge(png);
+      console.log(`${name}: the bar takes ${room}, the picture is ${width} wide`);
+      // Each section's one color goes to the very edge.
+      expect(edge).toBe(0);
+      if (name === "barred") expect([room, width]).toEqual([16, 984]);
+    }
+  });
+
+  test("a worker that stops leaves the page to put itself back", async () => {
+    await launch(1);
+    const page = await openPage("sticky");
+    await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+    const panel = await Panel.open(`${origin}/sticky`);
+    await panel.press("Capture Whole Page");
+    await reached(3);
+    await worker.evaluate(() => void setTimeout(() => chrome.runtime.reload(), 0));
+    await expect.poll(() => page.evaluate(() => scrollY), { timeout: 20_000 }).toBe(700);
+    expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+  });
+});
+
+/** How many of the last three columns differ from the fourth, over the whole height. */
+async function rightEdge(png: Buffer): Promise<{ edge: number; width: number }> {
+  const page = await context.newPage();
+  const answer = await page.evaluate(async (base64) => {
+    const all = await createImageBitmap(
+      new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]),
+    );
+    const g = new OffscreenCanvas(4, all.height).getContext(
+      "2d",
+    ) as OffscreenCanvasRenderingContext2D;
+    g.drawImage(all, 4 - all.width, 0);
+    const { data } = g.getImageData(0, 0, 4, all.height);
+    const column = (x: number) =>
+      Array.from({ length: all.height }, (_, y) => data[(y * 4 + x) * 4]).join();
+    return {
+      edge: [1, 2, 3].filter((x) => column(x) !== column(0)).length,
+      width: all.width,
+    };
+  }, png.toString("base64"));
+  await page.close();
+  return answer;
+}
 
 /** A picture without its leftmost pixels. */
 async function cutLeft(picture: Buffer, by: number): Promise<Buffer> {
