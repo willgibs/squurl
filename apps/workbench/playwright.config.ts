@@ -42,10 +42,12 @@ export default defineConfig({
   expect: {
     toHaveScreenshot: SCREENSHOT,
   },
-  // On GitHub nobody can run a failed test again and look, so each leaves its trace: a seventh more time.
+  // On GitHub nobody can run a failed test again and look, so each leaves its trace. Without the film
+  // of the page, which those Macs draw without a graphics card: it alone made every test a quarter
+  // longer. The trace still shows the page at each step.
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    trace: process.env.CI ? "retain-on-failure" : "off",
+    trace: process.env.CI ? { mode: "retain-on-failure", screenshots: false } : "off",
   },
   webServer: {
     command: "node scripts/serve.mjs",
@@ -65,7 +67,7 @@ export default defineConfig({
               viewport: { width: 400, height: 300 },
               deviceScaleFactor: 2,
               // A picture that differs is kept beside the one it should be: no trace says more.
-              trace: "off",
+              trace: "off" as const,
               // Dates and numbers follow the person's locale and time zone: pinned so a picture
               // does not depend on the machine that takes it.
               locale: "en-US",

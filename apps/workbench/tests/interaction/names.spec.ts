@@ -53,6 +53,8 @@ const stories = listStories();
 // other engine opens no page for each test it leaves out.
 test.skip(({ browserName }) => browserName !== "chromium", "names are the same in every engine");
 test.describe.configure({ mode: "parallel" });
+// What fails here is a name, and the message has it.
+test.use({ trace: "off" });
 
 // One page goes from story to story. Each is a new document, and nothing here acts on it; a page of
 // its own for each would compile the whole bundle again, which takes longer than all that is asked.
