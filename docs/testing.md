@@ -16,7 +16,7 @@ What each suite proves, and when to run it. While you work, run the narrow test 
 
 | Command | What it proves | Run it when |
 |---|---|---|
-| `just ui-test` | The interface answers real keys, clicks and drags: focus order, menus, dialogs, selection, undo, accessible names. WebKit, which the Mac app uses, and Chromium | You touched the interface |
+| `just ui-test` | The interface answers real keys, clicks and drags: focus order, menus, dialogs, selection, undo, accessible names. WebKit, which the Mac app uses, and Chromium; `just ui-test webkit` or `just ui-test chromium` runs them in that one | You touched the interface |
 | `just ui-snap` | No story changed its look, light or dark. Every story is compared with its picture in `apps/workbench/baselines`. Mac only, since fonts differ elsewhere | You touched the interface or a token |
 | `just smoke` | The two built apps work as apps: the page loads, a picture goes in and its thumbnail comes back, another program pairs and adds, one copy runs, the window returns to its place | The app must show your change, or you touched `native/` |
 | `just site-test` | squurl.com as built: its pages with JavaScript off, the live demo, no cookie and no request to another site, its pictures, its speed | You touched the site, or the interface it shows |
@@ -45,9 +45,13 @@ The mock can still hide a fault in what the real core sends, so a change that de
 
 Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. If it changes the Swift side or the contract, one of GitHub's Macs runs the Swift tests too, and if it changes native code, the bridge or what the interface asks of the core, `just smoke`. The recipes are the same on a developer's own Mac, and a pass in either place counts.
 
-On `main` the Swift tests and smoke run again after landings, and the interaction tests, the pictures, the site and the extension each night, over whatever landed since each last passed. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
+On `main` the Swift tests and smoke run again after landings, and the interaction tests, the pictures, the site and the extension each night, over whatever landed since each last passed. The interaction tests are shared among three machines and count as passed only when all of them have: WebKit, which the app is, in two halves on two Macs, and Chromium, which stands for the site's visitors, on Linux. A few tests are tagged `@mac`, because only the Mac's own font or keys can show what they are about; those run in Chromium on a Mac, beside the second half. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
 
 `scripts/checks.ts` maps files to checks, and `just checks` prints the ones a branch needs. A check that never got a machine has not run, which is not a pass.
+
+When GitHub has no Mac to give, a spec can at least be read in WebKit on one of its Linux machines, which start at once: `playwright install --with-deps webkit`, then `--project=interaction-webkit`. That is never a pass for the Mac. The fonts are others, so a red line about text to the pixel is no fault, nor is one about the Mac's own keys (Command-A selects nothing there).
+
+A browser test that fails says so in the log at once, and its trace is kept with the run for a week, under "failed pictures and traces": `pnpm exec playwright show-trace <trace.zip>` plays it. The interaction tests and the pictures end by themselves a few minutes before their step would be cut off (`WORKBENCH_MINUTES` in `checks.yml`), so that the log also names every failure at the end and counts the tests that never ran.
 
 ## What no test proves
 

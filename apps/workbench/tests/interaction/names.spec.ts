@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { listStories, openStory } from "../helpers/story.ts";
 
 // Every control and picture in every story has a name a screen reader can say. Playwright's own
@@ -49,12 +49,20 @@ function unnamed(snapshot: string): string[] {
 }
 
 const stories = listStories();
-// Names do not depend on the engine: one engine walks all of them.
 test.describe.configure({ mode: "parallel" });
+// What fails here is a name, and the message has it.
+test.use({ trace: "off" });
+
+// One page goes from story to story. Each is a new document, and nothing here acts on it; a page of
+// its own for each would compile the whole bundle again, which takes longer than all that is asked.
+let page: Page;
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+});
+test.afterAll(() => page?.close());
 
 for (const story of stories) {
-  test(`every control is named: ${story.id}`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "names are engine-independent; Chromium walks them");
+  test(`every control is named: ${story.id}`, async () => {
     // As the screenshot matrix allows: the library's busy state settles only after its retries.
     test.setTimeout(120_000);
     // The window the screenshot matrix gives the story: a narrow layout names other controls.

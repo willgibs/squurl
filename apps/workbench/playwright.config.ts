@@ -32,14 +32,23 @@ export default defineConfig({
   snapshotDir: "./baselines",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // GitHub's Macs have three cores, and one page with its browser keeps more than one of them busy:
+  // GitHub's machines have three or four cores, and one page with its browser keeps more than one busy:
   // three at a time doubled every test's own time, and tests with real deadlines missed them.
   ...(process.env.CI ? { workers: 2 } : {}),
-  reporter: [["list"]],
+  // A run with a limit ends itself, and says what failed and how many never ran; one that is stopped
+  // from outside says neither. So each failure is told at once as well.
+  globalTimeout: Number(process.env.WORKBENCH_MINUTES ?? 0) * 60_000,
+  reporter: [["list", { printFailuresInline: true }]],
   expect: {
     toHaveScreenshot: SCREENSHOT,
   },
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: "off" },
+  // On GitHub nobody can run a failed test again and look, so each leaves its trace. Without the film
+  // of the page, which those Macs draw without a graphics card: it alone made every test a quarter
+  // longer. The trace still shows the page at each step.
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    trace: process.env.CI ? { mode: "retain-on-failure", screenshots: false } : "off",
+  },
   webServer: {
     command: "node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/index.json`,
@@ -57,6 +66,8 @@ export default defineConfig({
               ...devices["Desktop Safari"],
               viewport: { width: 400, height: 300 },
               deviceScaleFactor: 2,
+              // A picture that differs is kept beside the one it should be: no trace says more.
+              trace: "off" as const,
               // Dates and numbers follow the person's locale and time zone: pinned so a picture
               // does not depend on the machine that takes it.
               locale: "en-US",
@@ -74,11 +85,16 @@ export default defineConfig({
     {
       name: "interaction-webkit",
       testMatch: "interaction/*.spec.ts",
+      // Names are the same in every engine: Chromium walks the stories for them.
+      testIgnore: "interaction/names.spec.ts",
       use: { ...devices["Desktop Safari"] },
     },
     {
       name: "interaction-chromium",
       testMatch: "interaction/*.spec.ts",
+      // Tagged @mac: what only the Mac's own font or keys can show. GitHub runs Chromium on Linux, and
+      // these on a Mac (`just ui-test chromium mac`).
+      ...(mac ? {} : { grepInvert: /@mac/ }),
       use: { ...devices["Desktop Chrome"] },
     },
   ],

@@ -183,9 +183,9 @@ test("under Add's fold point a double click on its icon asks for files once", as
 });
 
 for (const width of [896, 960]) {
-  test(`at ${width} the field is at least 200 wide and nothing ends outside the toolbar`, async ({
-    page,
-  }) => {
+  test(`at ${width} the field is at least 200 wide and nothing ends outside the toolbar`, {
+    tag: "@mac",
+  }, async ({ page }) => {
     await at(page, "app-search-chips--holding-at-the-fold-point", width);
     await expect(button(page)).toHaveCount(0);
     const bar = await box(page, ".sq-toolbar");

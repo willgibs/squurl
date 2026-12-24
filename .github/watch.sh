@@ -8,7 +8,19 @@
 set -uo pipefail
 log="$RUNNER_TEMP/watched.log"
 : > "$log"
-("$@" 2>&1 | tee "$log") &
+# A line of 100,000 characters (a test named after its text) ends what `gh run view --log` shows of the
+# run, so GitHub gets the start of a long line; the watched log keeps all of it.
+shorten() {
+  perl -ne 'BEGIN { $| = 1 }
+    if (length > 2001) { # with its line end
+      my $all = length() - 1;
+      $_ = substr($_, 0, 2000);
+      s/[\xC0-\xFF][\x80-\xBF]*\z//; # no half of a character
+      $_ .= " [... $all bytes]\n";
+    }
+    print'
+}
+("$@" 2>&1 | tee "$log" | shorten) &
 running=$!
 ours='swiftpm-testing-helper|Squurl.app/Contents|native/.build/.*/squurl'
 while kill -0 "$running" 2> /dev/null; do

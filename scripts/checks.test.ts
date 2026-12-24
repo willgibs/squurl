@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
-import { type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
+import { checkOf, type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
 import { type Answer, type Commit, line, standing } from "./main-checks.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -94,14 +94,42 @@ describe("the checks a change needs", () => {
 describe("the jobs on GitHub's Macs", () => {
   it("run every check asked for and no other", () => {
     for (const check of CHECKS) {
-      expect(new Set(jobsFor([check]).flatMap((job) => job.checks))).toEqual(new Set([check]));
+      const held = jobsFor([check]).flatMap((job) => job.checks);
+      expect(new Set(held.map(checkOf))).toEqual(new Set([check]));
     }
     expect(jobsFor([])).toEqual([]);
   });
 
-  it("each have a step for each check they may hold", () => {
+  it("each have a step for what they may hold, which runs just that", () => {
     const workflow = readFileSync(`${ROOT}.github/workflows/checks.yml`, "utf8");
-    for (const check of CHECKS) expect(workflow).toContain(`- name: just ${check}\n`);
+    for (const held of jobsFor(CHECKS).flatMap((job) => job.checks)) {
+      const [, step = ""] = workflow.split(`      - name: just ${held}\n`);
+      const [own = ""] = step.split("\n      - ");
+      expect(own).toContain(`contains(matrix.job.checks, '${held}')`);
+      expect(own).toMatch(new RegExp(`^ {8}run: (\\.github/watch\\.sh )?just ${held}$`, "m"));
+    }
+  });
+
+  it("run the interaction tests whole, in every engine they are written for", () => {
+    const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
+    const config = read("apps/workbench/playwright.config.ts");
+    const engines = [...config.matchAll(/name: "interaction-(\w+)"/g)].map((m) => m[1] ?? "");
+    const jobs = jobsFor(["ui-test"]);
+    const parts = jobs.flatMap((job) => job.checks).map((held) => held.split(" ").slice(1));
+    expect(new Set(parts.map(([engine]) => engine))).toEqual(new Set(engines));
+    for (const engine of engines) {
+      const of = parts.filter(([it]) => it === engine).map(([, part]) => part);
+      const shares = of.filter((part) => part?.includes("/"));
+      // Undivided, or every share of as many as there are.
+      if (of.includes(undefined)) expect(shares).toEqual([]);
+      else expect(shares).toEqual(shares.map((_, i) => `${i + 1}/${shares.length}`));
+    }
+    // What an engine leaves out on Linux (the config's @mac) runs in it on a Mac.
+    for (const { on, checks } of jobs.filter((job) => job.on !== "macos-26")) {
+      expect(on).toBe("ubuntu-latest");
+      const macs = jobs.filter((job) => job.on === "macos-26").flatMap((job) => job.checks);
+      expect(macs).toEqual(expect.arrayContaining(checks.map((held) => `${held} mac`)));
+    }
   });
 });
 
@@ -123,6 +151,7 @@ describe("a run read back", () => {
   });
   /** What GitHub reports of a job it gave no machine for a quarter of an hour. */
   const neverStarted = { conclusion: "cancelled", runner_id: 0, steps: [] };
+  const queued = { status: "queued", conclusion: null, runner_id: null, steps: [] };
   const states = (...jobs: Job[]) =>
     Object.fromEntries(results(jobs).map((r) => [r.check, r.state]));
 
@@ -145,11 +174,61 @@ describe("a run read back", () => {
 
   it("says running or waiting while it has no answer", () => {
     const open = { status: "in_progress", conclusion: null };
-    expect(states(job("ui-test", { ...open, steps: [step("just ui-test", null)] }))).toEqual({
-      "ui-test": "running",
+    expect(states(job("ui-snap", { ...open, steps: [step("just ui-snap", null)] }))).toEqual({
+      "ui-snap": "running",
     });
-    const queued = { status: "queued", conclusion: null, runner_id: null, steps: [] };
-    expect(states(job("ui-test", queued))).toEqual({ "ui-test": "waiting" });
+    expect(states(job("ui-snap", queued))).toEqual({ "ui-snap": "waiting" });
+  });
+
+  describe("of a check in parts", () => {
+    // The second Mac holds two parts.
+    const [half, more, linux] = ["ui-test webkit 1/2", "ui-test webkit 2/2", "ui-test chromium"];
+    const both = `${more} + ui-test chromium mac`;
+    const broke = (name: string) =>
+      job(name, { conclusion: "failure", steps: [step(`just ${name}`, "failure")] });
+
+    it("has these jobs", () => {
+      expect(jobsFor(["ui-test"]).map((it) => it.name)).toEqual([half, both, linux]);
+    });
+
+    it("passes only when every part has", () => {
+      const rest = [job(half), job(both)];
+      expect(states(...rest, job(linux))).toEqual({ "ui-test": "passed" });
+      expect(states(...rest, job(linux, neverStarted))).toEqual({ "ui-test": "not-run" });
+      expect(states(...rest, job(linux, queued))).toEqual({ "ui-test": "waiting" });
+      expect(states(...rest, broke(linux))).toEqual({ "ui-test": "failed" });
+      expect(states(broke(half), job(both), job(linux, queued))).toEqual({ "ui-test": "failed" });
+    });
+
+    it("fails when one of two parts in a job does", () => {
+      const steps = [step(`just ${more}`, "success"), step("just ui-test chromium mac", "failure")];
+      const [red] = results([job(half), job(both, { steps }), job(linux)]);
+      expect(red).toMatchObject({ state: "failed", detail: "in ui-test chromium mac: url" });
+    });
+
+    it("is not run when the run had no job for a part", () => {
+      expect(results([job(half), job(both)])).toEqual([
+        { check: "ui-test", state: "not-run", detail: `the run had no job for ${linux}` },
+      ]);
+    });
+
+    it("says which part, and every part that failed", () => {
+      const [lost] = results([job(half, neverStarted), job(both), job(linux)]);
+      expect(lost?.detail).toBe(`it never got a machine, in ${half}: url`);
+      const [red] = results([broke(half), job(both), broke(linux)]);
+      expect(red?.detail).toBe(`in ${half}: url; in ${linux}: url`);
+    });
+
+    it("lets one part be started again beside the others' passes, and no failure be undone", () => {
+      const rest = [job(half), job(both)];
+      const again = job(linux, { run_attempt: 2 });
+      expect(states(...rest, job(linux, neverStarted), again)).toEqual({ "ui-test": "passed" });
+      expect(states(...rest, broke(linux), again)).toEqual({ "ui-test": "failed" });
+    });
+
+    it("reads a run that held all of it in one job", () => {
+      expect(states(job("ui-test"))).toEqual({ "ui-test": "passed" });
+    });
   });
 
   it("says not run when the set-up failed or the step was cancelled", () => {

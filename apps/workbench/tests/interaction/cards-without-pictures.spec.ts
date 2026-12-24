@@ -144,9 +144,9 @@ const noteOf = (c: Locator) =>
     };
   });
 
-test("a note's card fits its words whole at every size, and only a longer one fades", async ({
-  page,
-}) => {
+test("a note's card fits its words whole at every size, and only a longer one fades", {
+  tag: "@mac",
+}, async ({ page }) => {
   for (const [story, width] of [
     ["notes", 1280],
     ["notes-small", 1280],

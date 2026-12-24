@@ -154,11 +154,12 @@ ui-snap mode="diff":
       *) echo "usage: just ui-snap [diff|update]"; exit 1 ;; \
     esac
 
-# Interaction tests in Playwright WebKit and Chromium against the built workbench.
-ui-test:
-    pnpm exec playwright install webkit chromium
+# Interaction tests in Playwright WebKit and Chromium against the built workbench. A part of them: `webkit`, `chromium`, `webkit 1/2`, `chromium mac` (those tagged @mac).
+ui-test engine="webkit chromium" part="":
+    @case "{{ engine }}:{{ part }}" in "webkit chromium:"|webkit:|chromium:|webkit:[1-9]/[1-9]|chromium:[1-9]/[1-9]|chromium:mac) ;; *) echo "usage: just ui-test [webkit|chromium [1/2]] | chromium mac"; exit 1 ;; esac
+    pnpm exec playwright install {{ engine }}
     pnpm --filter @squurl/workbench build
-    pnpm --filter @squurl/workbench test:ui
+    pnpm --filter @squurl/workbench exec playwright test {{ prepend("--project=interaction-", engine) }} {{ if part == "" { "" } else if part == "mac" { "--grep @mac" } else { "--shard=" + part } }}
 
 # The site (squurl.com) in the browser; pages render on request.
 site-dev:
