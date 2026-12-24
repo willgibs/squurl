@@ -14,7 +14,9 @@ import SquurlStore
 ///    size and the words of its first pages, in one go. To start the helper that reads it is most of
 ///    what a small one costs. After every picture's first thumbnail, since PDFs are read one at a
 ///    time.
-/// 5. `ingest.pages`: the words of its other pages, `pagesAtOnce` at a time, each time from the back
+/// 5. `ingest.drawing`, for an SVG, in the place of 2 and 3: its size, its colors and its pictures.
+///    SVGs have workers of their own (`IngestWorker`), so nothing else ever waits for one.
+/// 6. `ingest.pages`: the words of its other pages, `pagesAtOnce` at a time, each time from the back
 ///    of the queue, so a catalog of a thousand pages holds nothing up.
 ///
 /// A step finishes by queueing the next in the same transaction, so a crash never loses the
@@ -26,13 +28,14 @@ struct IngestPipeline: Sendable {
         case large = "ingest.large"
         case pdf = "ingest.pdf"
         case pages = "ingest.pages"
+        case drawing = "ingest.drawing"
 
         var priority: Int {
             switch self {
             case .probe: 30
             case .small: 20
             case .pdf: 15
-            case .large: 10
+            case .large, .drawing: 10
             case .pages: 5
             }
         }
@@ -50,6 +53,8 @@ struct IngestPipeline: Sendable {
         /// How often other content had taken the original's place when the step that queued this one
         /// ran: what it handed on is of that content.
         var turn: Int?
+        /// An SVG that brought its helper down once: this time a fresh one judges it.
+        var again: Bool?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
@@ -73,13 +78,19 @@ struct IngestPipeline: Sendable {
     let limit: Duration
     let isQuiet: @Sendable () -> Bool
     let reader: PDFReader
+    let drawings: SVGReader
+    /// The longest an SVG may take to be drawn.
+    let drawingLimit: Duration
 
     init(
-        store: LibraryStore, reader: PDFReader, limit: Duration = IngestExecutor.defaultLimit,
+        store: LibraryStore, reader: PDFReader, drawings: SVGReader,
+        drawingLimit: Duration = .seconds(10), limit: Duration = IngestExecutor.defaultLimit,
         isQuiet: @escaping @Sendable () -> Bool = { true }
     ) {
         self.isQuiet = isQuiet
         self.reader = reader
+        self.drawings = drawings
+        self.drawingLimit = drawingLimit
         self.store = store
         self.layout = DerivedLayout(package: store.package)
         self.limit = limit
@@ -128,6 +139,7 @@ struct IngestPipeline: Sendable {
                 case .large: try await large(id, target, url, payload)
                 case .pdf: try await pdf(id, target, url, payload)
                 case .pages: try await pages(id, target, url, payload)
+                case .drawing: try await drawing(id, target, url, payload)
                 }
             if let outcome { return outcome }
         } catch {
@@ -185,6 +197,9 @@ struct IngestPipeline: Sendable {
         async throws -> Outcome?
     {
         let result = try await MediaProbe.probe(url, limit: limit)
+        if result.mediaClass == .other, MediaProbe.isSVG(url) {
+            return Outcome(next: [Self.spec(.drawing, id, payload: payload)])
+        }
         var next = payload
         var kind: ItemKind?
         var preview = true
@@ -222,6 +237,52 @@ struct IngestPipeline: Sendable {
             return Outcome(events: [.metadata(id), .noPreview(id)])
         }
         return Outcome(events: [.metadata(id)], next: [Self.spec(.small, id, payload: next)])
+    }
+
+    // MARK: SVGs
+
+    /// An SVG drawn by the helper, which says its size as well. One that is not drawn is tried again
+    /// after all others that wait, by a fresh helper. What that one says is remembered as of any file
+    /// that cannot be read: by the job that failed, for as long as the file holds the same.
+    private func drawing(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
+        let variants = Self.wholeVariants
+        // Brought back by an undo with its pictures and colors intact.
+        if !payload.force, variants.allSatisfy({ layout.existing(id, $0) != nil }),
+            try await !store.palette(of: id).isEmpty
+        {
+            guard try await store.setIngestState(id, .ready, turn: target.turn) else { return nil }
+            return Outcome(events: [.appearance(id)])
+        }
+        let look: SVGLook
+        do {
+            look = try await drawings.ask(
+                .look(longEdge: 1536), of: url, limit: drawingLimit,
+                by: payload.again == true ? .fresh : .either)
+        } catch PDFTrouble.noHelper(let why) {
+            throw PDFTrouble.noHelper(why)
+        } catch  where error is PDFTrouble || error is IngestError {
+            guard payload.again == true else {
+                var later = payload
+                later.again = true
+                var spec = Self.spec(.drawing, id, payload: later)
+                spec.priority = 1
+                return Outcome(next: [spec])
+            }
+            throw error is IngestError
+                ? error : IngestError.unreadable("this SVG brings the program down that draws them")
+        }
+        let facts = MediaFacts(
+            mime: "image/svg+xml",
+            byteSize: Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0),
+            width: look.width, height: look.height, duration: nil)
+        guard
+            try await store.recordMediaFacts(id, facts, of: target.originalPath, turn: target.turn),
+            try await keep(look.image, id, target, instead: payload.force)
+        else { return nil }
+        return Outcome(
+            events: [.metadata(id)] + variants.map { .variant(id, $0) } + [.appearance(id)])
     }
 
     // MARK: PDFs
@@ -302,7 +363,7 @@ struct IngestPipeline: Sendable {
         let hasColors = try await !store.palette(of: id).isEmpty
         let isPictured =
             hasColors && !payload.force
-            && Self.pdfVariants.allSatisfy { layout.existing(id, $0) != nil }
+            && Self.wholeVariants.allSatisfy { layout.existing(id, $0) != nil }
         let reading = try await read(id, target, url, picture: !isPictured)
         // Something else that merely begins like one goes on as what it is.
         guard reading.facts != .unreadable || MediaProbe.isNamedPDF(url) else {
@@ -337,7 +398,7 @@ struct IngestPipeline: Sendable {
             outcome.events.append(.appearance(id))
         } else if let first = reading.first {
             guard try await keep(first, id, target, instead: payload.force) else { return nil }
-            outcome.events += Self.pdfVariants.map { .variant(id, $0) } + [.appearance(id)]
+            outcome.events += Self.wholeVariants.map { .variant(id, $0) } + [.appearance(id)]
         } else if let trouble = reading.trouble {
             // Its pages can be looked at; the whole is tried again.
             throw trouble
@@ -360,9 +421,10 @@ struct IngestPipeline: Sendable {
         return outcome
     }
 
-    private static let pdfVariants: [MediaVariant] = [.thumb256, .thumb768, .thumb1536]
+    /// Of what comes as one picture: a PDF's first page, an SVG.
+    private static let wholeVariants: [MediaVariant] = [.thumb256, .thumb768, .thumb1536]
 
-    /// The first page in every size, and its colors. False when the item names another file by now,
+    /// The first page or the SVG in every size, and its colors. False when the item names another file by now,
     /// or other content lies there. `instead`: of what may have been something else.
     private func keep(
         _ first: CGImage, _ id: ItemID, _ target: IngestTarget, instead: Bool

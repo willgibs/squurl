@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#c30"/></marker></defs><path d="M20 60L100 20" stroke="#c30" stroke-width="4" marker-end="url(#a)" marker-start="url(#a)"/></svg>

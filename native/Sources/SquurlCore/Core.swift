@@ -116,7 +116,8 @@ public final class Core: Sendable {
         var configuration = configuration
         configuration.log = log
         self.ingest = IngestWorker(store: store, configuration: configuration)
-        self.pages = PageArtist(store: store, tool: configuration.pdfs, log: log)
+        self.pages = PageArtist(
+            store: store, tool: configuration.pdfs, drawing: configuration.drawings, log: log)
         self.fetcher = fetcher
         self.pictures = BoardPictureFiles(package: store.package)
         self.log = log

@@ -28,6 +28,25 @@ function sayers(what: RegExp, but: (file: string) => boolean = () => false) {
 
 const isHelper = (file: string) => file.startsWith("Sources/SquurlPDF/");
 
+describe("who draws an SVG", () => {
+  // A view of the app's that is given one draws it in a process every other view shares
+  // (docs/adr/0016). A new sayer of the type is named here with why it draws nothing.
+  it("is the helper alone", () => {
+    expect(sayers(/image\/svg\+xml/).sort()).toEqual([
+      // Tells the type of a saved file; decodes nothing.
+      "Sources/SquurlIngest/IngestPipeline.swift",
+      "Sources/SquurlPDF/SVGDrawer.swift",
+      // Smoke's, which adds some.
+      "Sources/SquurlShell/Host/ShellSmoke+SVG.swift",
+      // The interface's own files, which come with the app.
+      "Sources/SquurlShell/Schemes/SchemePaths.swift",
+      "Sources/SquurlShell/Service/ServiceSmoke.swift",
+      // Which saves are SVGs.
+      "Sources/SquurlStore/LibraryStore+Ingest.swift",
+    ]);
+  });
+});
+
 describe("who opens a PDF", () => {
   it("finds the helper's own code", () => {
     expect(files.filter(isHelper).length).toBeGreaterThan(0);

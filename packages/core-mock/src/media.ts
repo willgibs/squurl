@@ -45,7 +45,7 @@ const EXT: Record<string, [ItemKind, string]> = {
   m4a: ["file", "audio/mp4"],
   wav: ["file", "audio/wav"],
 };
-/** Images ImageIO decodes: a file named as one that is not one fails. (SVG is not among them.) */
+/** Images ImageIO decodes: a file named as one that is not one fails. (An SVG is drawn: `svgSize`.) */
 const DECODED = new Set([
   "png",
   "jpg",
@@ -119,6 +119,11 @@ export function probeData(bytes: Uint8Array, mime: string, fileName?: string): P
     const { animated, ...rest } = image;
     return { ...rest, kind: animated ? "gif" : kind === "file" ? "image" : kind };
   }
+  const markup = ext === "svg" ? new TextDecoder().decode(bytes) : "";
+  if (/^\s*</.test(markup)) {
+    const size = svgSize(markup);
+    return size ? { kind, mime: "image/svg+xml", ...size } : failed;
+  }
   const namedVideo = named?.[0] === "video" || (CONTAINERS[ext] !== undefined && ext !== "mkv");
   const namedImage = DECODED.has(ext);
   if (namedVideo || namedImage || CONTAINERS[ext] || ext === "" || AUDIO.has(ext)) {
@@ -159,6 +164,25 @@ export function probeLinkPicture(
   const long = Math.max(width, height);
   if (Math.min(width, height) < 1 || long > LINK_PICTURE_MAX_SIDE) return undefined;
   return { mime, width, height };
+}
+
+/**
+ * The size an SVG is drawn at, as WebKit has it in a view of 512 by 512: its own in px, else its
+ * viewBox's shape as large as fits, else 300 by 150. Undefined for one that is cut short or holds
+ * nothing. Of what else can be wrong with one the mock knows nothing.
+ */
+function svgSize(markup: string): { width: number; height: number } | undefined {
+  const root = /<svg\b([^>]*[^/])>[\s\S]*<\w[\s\S]*<\/svg>\s*$/.exec(markup)?.[1];
+  if (root === undefined) return undefined;
+  const side = (name: string) =>
+    Number(new RegExp(`\\s${name}=["']([\\d.]+)(?:px)?["']`).exec(root)?.[1] ?? 0);
+  const [w, h] = [side("width"), side("height")];
+  if (w && h) return { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) };
+  const box = /\sviewBox=["'][-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)["']/.exec(root);
+  const [bw, bh] = [Number(box?.[1] ?? 0), Number(box?.[2] ?? 0)];
+  if (!bw || !bh) return { width: 300, height: 150 };
+  const by = 512 / Math.max(bw, bh);
+  return { width: Math.max(1, Math.floor(bw * by)), height: Math.max(1, Math.floor(bh * by)) };
 }
 
 function ascii(bytes: Uint8Array, from: number, to: number): string {

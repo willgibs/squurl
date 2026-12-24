@@ -137,10 +137,8 @@ public enum MediaProbe {
         if imageSource(url) != nil { return true }
         let ext = url.pathExtension.lowercased()
         let type = UTType(filenameExtension: ext)
-        // Drawn by the web view, from the file itself. (A compressed one, .svgz, is not.)
-        if type?.conforms(to: .svg) == true {
-            return head.first { !Self.beforeMarkup.contains($0) } == UInt8(ascii: "<")
-        }
+        // Drawn by the helper. (A compressed one, .svgz, is not.)
+        if type?.conforms(to: .svg) == true { return beginsMarkup(head) }
         let isVideo =
             VideoContainers.names(ext) || type?.conforms(to: .movie) == true
             || type?.conforms(to: .video) == true
@@ -269,6 +267,20 @@ public enum MediaProbe {
     /// Whether the name says SVG, compressed or not.
     public static func isNamedSVG(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .svg) == true
+    }
+
+    /// Whether it is one to be drawn: by its name, and by its first bytes, which a compressed one
+    /// (.svgz) has not.
+    static func isSVG(_ url: URL) -> Bool {
+        guard isNamedSVG(url), let handle = try? FileHandle(forReadingFrom: url) else {
+            return false
+        }
+        defer { try? handle.close() }
+        return ((try? handle.read(upToCount: 1024)) ?? nil).map(beginsMarkup) ?? false
+    }
+
+    private static func beginsMarkup(_ head: Data) -> Bool {
+        head.first { !beforeMarkup.contains($0) } == UInt8(ascii: "<")
     }
 
     // MARK: Video

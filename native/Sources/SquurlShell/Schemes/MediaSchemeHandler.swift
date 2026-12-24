@@ -11,8 +11,8 @@ public protocol MediaResolver: Sendable {
     /// The file for `ref` to be handed on, whatever it is: to Finder, Quick Look, another app or a
     /// drag. Never to a view of Squurl's.
     func stored(_ ref: MediaRef) async -> URL?
-    /// The JPEG of a PDF's page for a variant that names one (`page.…`, BRIDGE.md), drawn now and in
-    /// no file.
+    /// The picture of a PDF's page or of an SVG for a variant that names one (`page.…`, BRIDGE.md),
+    /// drawn now and in no file.
     func page(_ ref: MediaRef) async -> PagePicture
     /// The folder every file it returns lies in (the library), or nil when it has none. Checked
     /// again before a file is shown in Finder.
@@ -91,7 +91,8 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
                     return
                 }
                 let head = MediaResponseHead.make(
-                    range: .full, fileSize: page.count, mimeType: "image/jpeg")
+                    range: .full, fileSize: page.count,
+                    mimeType: page.first == 0x89 ? "image/png" : "image/jpeg")
                 registry.respond(token, status: head.status, headers: head.headers)
                 if !isHead { registry.send(token, page) }
                 registry.finish(token)

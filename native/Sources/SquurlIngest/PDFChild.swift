@@ -87,6 +87,8 @@ final class PDFChild: Sendable {
         }
         var one: Int32 = 1
         setsockopt(line, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        var patience = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(line, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
         self.line = line
         self.pid = pid
         self.tool = tool
@@ -94,7 +96,7 @@ final class PDFChild: Sendable {
         let said = Result { () throws(Silence) in
             try Self.hear(on: line, most: 64, until: Self.now + tool.startLimit)
         }
-        guard case .success(let greeting) = said, greeting.bytes == PDFWire.greeting else {
+        guard case .success(let greeting) = said, greeting.bytes == tool.greeting else {
             self.walled = false
             end(gone: true)
             if case .failure(.tooSlow) = said { throw .tooSlow }
@@ -112,12 +114,15 @@ final class PDFChild: Sendable {
     func answer(_ ask: PDFAsk, most: Int, limit: Duration) throws(PDFTrouble) -> (
         status: Int32, bytes: Data
     ) {
-        let question = ask.bytes
-        let limit = tool.limit(ask, limit)
+        try answer(ask.bytes, most: most, limit: tool.limit(ask, limit))
+    }
+
+    func answer(_ question: Data, most: Int, limit: Duration) throws(PDFTrouble) -> (
+        status: Int32, bytes: Data
+    ) {
         let before = processorTime
-        let sent = question.withUnsafeBytes { write(line, $0.baseAddress, $0.count) }
         do throws(Silence) {
-            guard sent == question.count else { throw .gone }
+            guard say(question) else { throw .gone }
             return try Self.hear(on: line, most: most, until: Self.now + limit)
         } catch {
             let worked = processorTime - before
@@ -134,6 +139,20 @@ final class PDFChild: Sendable {
         }
     }
 
+    /// Whether all of it was taken. A helper that takes nothing for ten seconds is as good as gone.
+    private func say(_ question: Data) -> Bool {
+        question.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let count = write(line, bytes.baseAddress! + sent, bytes.count - sent)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { return false }
+                sent += count
+            }
+            return true
+        }
+    }
+
     /// What its end says. Any signal but those a program brings on itself came from outside: from
     /// macOS, or a person. It catches its own, but not on every thread.
     private func trouble(_ status: Int32) -> PDFTrouble {
@@ -142,6 +161,10 @@ final class PDFChild: Sendable {
             return .noHelper("it was stopped (signal \(signal))")
         }
         if signal == 0, code == PDFWire.noFile { return .noHelper("it could not read the file") }
+        if signal == 0, code == SVGWire.tooSlow { return .tooSlow }
+        if signal == 0, code == SVGWire.starved {
+            return .noHelper("this Mac was too busy to draw it in time")
+        }
         return .ended(memory: signal == 0 && code == PDFWire.outOfMemory)
     }
 

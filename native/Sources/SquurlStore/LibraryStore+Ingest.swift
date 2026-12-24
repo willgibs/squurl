@@ -329,6 +329,22 @@ extension LibraryStore {
         }
     }
 
+    /// The SVGs that were kept as files without a picture, as they were before Squurl drew them.
+    public func undrawnSVGs() async throws -> [ItemID] {
+        try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM items WHERE mime = 'image/svg+xml' AND ingest_state = 'no_preview'
+                      AND original_path LIKE '%.svg'
+                      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
+                                      AND j.kind LIKE 'ingest.%')
+                    ORDER BY rid
+                    """
+            ).map(ItemID.init(unchecked:))
+        }
+    }
+
     /// Item ids that have a file, for regenerating derived data library-wide.
     public func itemIDsWithFiles(after: ItemID? = nil, limit: Int = 1000) async throws -> [ItemID] {
         try await pool.read { db in
