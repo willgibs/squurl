@@ -140,7 +140,7 @@ extension ShellSmoke {
         return (board, frame, item)
     }
 
-    private static func ask(_ app: Session, _ command: String, _ params: [String: Any]) async throws
+    static func ask(_ app: Session, _ command: String, _ params: [String: Any]) async throws
         -> [String: Any]
     {
         let body = try JSONSerialization.data(withJSONObject: [

@@ -18,6 +18,11 @@ export interface BoardPictureOptions {
   insets?: Insets;
   /** Frame titles and the hex on colors: in a picture of a board, too small to read on a cover. */
   words?: boolean;
+  /**
+   * As Present shows it: no titles, and nothing that is said to the board's owner alone, such as
+   * where an item was deleted.
+   */
+  presented?: boolean;
   /** A fixed view instead of one that shows everything. */
   viewport?: Viewport;
   /** Pixels in the picture for one of the page's px, where it becomes one (`still`). */
@@ -69,6 +74,7 @@ export class BoardPicture {
     this.root.setAttribute("aria-hidden", "true");
     this.root.inert = true;
     this.root.toggleAttribute("data-wordless", !opts.words);
+    if (opts.presented) this.root.dataset.presenting = "";
     // Nothing fades in where the first frame is the picture.
     this.root.toggleAttribute("data-at-once", opts.density !== undefined);
     this.#layer = new NodeLayer({
@@ -168,7 +174,7 @@ export class BoardPicture {
       true,
       true,
     );
-    if (!this.#opts.words) {
+    if (!this.#opts.words || this.#opts.presented) {
       this.#ink();
       return;
     }

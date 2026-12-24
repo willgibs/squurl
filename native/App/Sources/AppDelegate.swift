@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.sampleLibrary = choice == .sample
         if let library = self.library {
             configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
+            configuration.boardPDF = { try await library.value.core.pdfForApp($0, drawn: $1) }
             configuration.panelSession = { try await library.value.openAppSession() }
         }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)

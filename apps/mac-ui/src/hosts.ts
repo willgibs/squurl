@@ -5,6 +5,7 @@
 import type { ItemID } from "@squurl/api/types";
 import {
   type Appearance,
+  type BoardPDFOut,
   type BoardPictureOut,
   type HostAnyApp,
   type HostFiles,
@@ -163,6 +164,19 @@ export function macBoardPicture(bridge: SquurlBridge): BoardPictureOut {
       const { operation } = await ask("shell.dragBoardPicture", { picture, grab });
       return operation === "copy" ? "copy" : "none";
     },
+  };
+}
+
+/** A board's PDF out of the app (BRIDGE.md, "A board's PDF"). */
+export function macBoardPDF(bridge: SquurlBridge): BoardPDFOut {
+  const ask = async (command: string, payload: unknown) =>
+    JSON.parse(await bridge.request(command, JSON.stringify(payload)));
+  return {
+    ready: (pdf) => ask("shell.readyBoardPDF", pdf),
+    save: async (pdf) => (await ask("shell.saveBoardPDF", pdf))?.saved === true,
+    stop: () => ask("shell.stopBoardPDF", {}),
+    onDrawn: (listener) =>
+      bridge.subscribe("shell.boardPDFDrawn", (payload) => listener(JSON.parse(payload))),
   };
 }
 
@@ -402,6 +416,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
       return answer.operation === "copy" ? "copy" : "none";
     },
     boardPicture: macBoardPicture(bridge),
+    boardPDF: macBoardPDF(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
     ...macMenuBar(bridge),

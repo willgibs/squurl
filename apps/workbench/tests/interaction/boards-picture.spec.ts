@@ -8,7 +8,7 @@ import { openStory } from "../helpers/story.ts";
 
 const board = (page: Page) => page.locator(".sq-board-page:not([data-leaving])");
 const surface = (page: Page) => board(page).locator(".sq-board-host").getByRole("listbox");
-const button = (page: Page) => board(page).getByRole("button", { name: "Export Picture" });
+const button = (page: Page) => board(page).getByRole("button", { name: "Export" });
 const panel = (page: Page) => page.locator(".sq-board-export");
 const picture = (page: Page) => panel(page).locator(".sq-board-export-picture");
 const facts = (page: Page) => panel(page).locator(".sq-board-export-facts");

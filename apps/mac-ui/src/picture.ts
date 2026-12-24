@@ -1,5 +1,7 @@
-// The page a board's picture is drawn in (BRIDGE.md, "A board's picture"). It has no bridge and
-// asks for nothing: the shell hands it the board and takes the picture once it has answered.
+// The page a board's picture and its PDF are drawn in (BRIDGE.md, "A board's picture" and "A board's
+// PDF"). It has no bridge and asks for nothing: the shell hands it the board and takes the picture,
+// or page after page, once it has answered.
+import { layPages, type PagesBoard, type PagesOut } from "@squurl/app/board-pages";
 import { layStill, type StillBoard } from "@squurl/app/board-still";
 import { macMediaUrl } from "./media.ts";
 
@@ -10,4 +12,19 @@ export async function lay(board: string): Promise<string> {
   document.body.style.margin = "0";
   const laid = await layStill(document.body, JSON.parse(board) as StillBoard, macMediaUrl);
   return JSON.stringify(laid);
+}
+
+let pages: PagesOut | null = null;
+
+/** Gets the board given as JSON ready for its PDF; answers with its pages' titles as JSON. */
+export function pagesOf(board: string): string {
+  document.body.style.margin = "0";
+  pages = layPages(document.body, JSON.parse(board) as PagesBoard, macMediaUrl);
+  return JSON.stringify(pages.titles);
+}
+
+/** Lays out one of them in place of the one before; answers with its size and links as JSON. */
+export async function layPage(at: number): Promise<string> {
+  if (!pages) throw new Error("no board");
+  return JSON.stringify(await pages.lay(at));
 }

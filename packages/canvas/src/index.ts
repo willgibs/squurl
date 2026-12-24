@@ -35,6 +35,7 @@ export type { Kept } from "./keep.ts";
 export * from "./model.ts";
 export { pixelsFor } from "./nodes.ts";
 export { applied, type BoardOp, frontZ, MIN_SIDE, setOp } from "./ops.ts";
+export { type BoardPageOf, type BoardPages, pagesOf } from "./pages.ts";
 export { BoardPicture, type BoardPictureOptions, pictureViewport } from "./picture.ts";
 export type { Presenting, PresentingState, PresentStep } from "./present.ts";
 export * from "./snap.ts";

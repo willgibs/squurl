@@ -44,6 +44,38 @@
             return DrawnBoard(width: width, height: height, scale: scale)
         }
 
+        /// A page for each frame that holds something, by what names it or lies in it, else one of all.
+        func drawPages(
+            _ sheet: BoardSheet, title: String, to file: URL,
+            drawn: @escaping @Sendable (PagesDrawn) -> Void
+        ) async throws -> DrawnPages {
+            let things = sheet.nodes.filter { $0.frame == nil }
+            let frames = sheet.nodes.filter { frame in
+                frame.frame != nil
+                    && things.contains {
+                        guard $0.frameId == nil else { return $0.frameId == frame.id }
+                        let box = Self.box($0)
+                        return Self.box(frame).contains(CGPoint(x: box.midX, y: box.midY))
+                    }
+            }
+            let pages = frames.isEmpty ? [sheet.nodes.map(Self.box)] : frames.map { [Self.box($0)] }
+            guard pages.count <= API.Limits.boardPdfPagesMax else {
+                throw BoardArtistError.tooManyPages(pages.count)
+            }
+            guard let context = CGContext(file as CFURL, mediaBox: nil, nil) else {
+                throw BoardArtistError.failed("no room for the PDF")
+            }
+            for boxes in pages {
+                var page = boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
+                context.beginPage(mediaBox: &page)
+                context.fill(page.insetBy(dx: page.width / 4, dy: page.height / 4))
+                context.endPage()
+            }
+            context.closePDF()
+            let size = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int
+            return DrawnPages(pages: pages.count, bytes: size ?? 0)
+        }
+
         private static func box(_ node: API.BoardNode) -> CGRect {
             CGRect(x: node.x, y: node.y, width: node.w, height: node.h)
         }

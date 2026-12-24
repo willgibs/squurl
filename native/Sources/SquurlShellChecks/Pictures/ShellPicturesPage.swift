@@ -597,7 +597,7 @@ extension ShellPictures {
 
     /// The panel that hands a picture of the open board out, with every picture in it there.
     private static let export = """
-        document.querySelector('[aria-label="Export Picture"]')?.click();
+        document.querySelector('[aria-label="Export"]')?.click();
         const small = () => document.querySelector(".sq-board-export-picture");
         if (!(await P.until(small, 3000))) return P.done(false, "the panel did not open");
         const there = () => P.all(".sq-board-export-picture img").every((i) => i.complete);

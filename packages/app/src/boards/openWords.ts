@@ -58,6 +58,30 @@ export const missingInPicture = (count: number): string =>
 export const pictureSize = (width: number, height: number): string =>
   `PNG, ${width.toLocaleString("en-US")} × ${height.toLocaleString("en-US")}`;
 
+const MB = 1_000_000;
+
+/** What the panel says of a PDF: its pages, and how large the file is once it is made. */
+export function pdfSize(pages: number, bytes?: number): string {
+  const said = plural(pages, "page");
+  if (bytes === undefined) return `PDF, ${said}`;
+  const size =
+    bytes < MB ? "less than 1 MB" : `${(bytes / MB).toFixed(bytes < 10 * MB ? 1 : 0)} MB`;
+  return `PDF, ${said}, ${size}`;
+}
+
+/** While it is made: which page is being drawn. */
+export const makingPDF = (drawn: { done: number; of: number } | null): string =>
+  drawn && drawn.of > 1
+    ? `Making page ${Math.min(drawn.done + 1, drawn.of)} of ${drawn.of}…`
+    : "Making the PDF…";
+
+/** What is on no page. */
+export const outsideFrames = (count: number): string =>
+  `${plural(count, "thing")} outside the frames ${count === 1 ? "is" : "are"} not in the PDF.`;
+
+export const tooManyPages = (pages: number, most: number): string =>
+  `A PDF has ${most} pages at most, and this board has ${pages} frames.`;
+
 export const boardWait = (board: Board, now: number): string =>
   daysLeft(board.trashedAt, now) ?? "In the Trash";
 

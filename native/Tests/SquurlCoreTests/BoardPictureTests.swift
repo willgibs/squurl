@@ -21,6 +21,11 @@ import Testing
             return DrawnBoard(width: 300, height: 200, scale: 0.5)
         }
 
+        func drawPages(
+            _ sheet: BoardSheet, title: String, to file: URL,
+            drawn: @escaping @Sendable (PagesDrawn) -> Void
+        ) async throws -> DrawnPages { throw BoardArtistError.failed("makes no PDF") }
+
         var last: (sheet: BoardSheet, file: URL, person: Bool)? { asked.withLock { $0.last } }
     }
 

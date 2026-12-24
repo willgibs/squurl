@@ -6,8 +6,8 @@ import SquurlModels
 import UniformTypeIdentifiers
 import WebKit
 
-/// Draws boards as pictures (`boards.picture`) with the interface's own board code, in a web view of
-/// its own that belongs to no window: nothing shows, nothing takes the focus, and it works while the
+/// Draws boards as pictures (`boards.picture`) and as PDFs (`boards.pdf`, Easel+Pages.swift) with the
+/// interface's own board code, in a web view of its own that belongs to no window: nothing shows, nothing takes the focus, and it works while the
 /// main window is closed and while the displays sleep. One board at a time, a person's before a
 /// program's; the web view goes when its board is drawn. One that was given up may finish beside the
 /// next, so there are never more than two.
@@ -20,6 +20,9 @@ public final class BoardPainter: BoardArtist {
     /// and a person sees that it is being made and can close the panel.
     nonisolated public static let limit: Duration = .seconds(30)
     nonisolated public static let personLimit: Duration = .seconds(120)
+    /// The longest one page of a PDF may take. The whole of it has no limit but its pages: the person
+    /// sees how far it is and can stop it.
+    nonisolated static let pageLimit: Duration = .seconds(60)
     /// How many of a program's may wait for their turn. More would mostly wait in vain: a program
     /// stops listening after two minutes (`SocketCoreLink`), and its board is given up then.
     nonisolated static let mostWaiting = 2
@@ -65,6 +68,26 @@ public final class BoardPainter: BoardArtist {
     }
 
     public func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
+        let most = limit ?? (person ? Self.personLimit : Self.limit)
+        return try await atEasel(sheet, file, person: person, most: most) {
+            try await $0.paint(sheet, to: file)
+        }
+    }
+
+    public func drawPages(
+        _ sheet: BoardSheet, title: String, to file: URL,
+        drawn: @escaping @Sendable (PagesDrawn) -> Void
+    ) async throws -> DrawnPages {
+        try await atEasel(sheet, file, person: true, most: limit ?? Self.pageLimit) {
+            try await $0.printPages(sheet, title: title, to: file, drawn: drawn)
+        }
+    }
+
+    /// Does `work` once it is its turn, and gives it up when it shows no sign of going on for `most`.
+    private func atEasel<Drawn: Sendable>(
+        _ sheet: BoardSheet, _ file: URL, person: Bool, most: Duration,
+        _ work: @MainActor (Easel) async throws -> Drawn
+    ) async throws -> Drawn {
         try await takeTurn(person: person)
         // Without a window the app may be put to nap, and this with it. The Mac may still sleep.
         let activity = ProcessInfo.processInfo.beginActivity(
@@ -77,14 +100,15 @@ public final class BoardPainter: BoardArtist {
         prepare(easel.webView)
         self.easel = easel
         defer { leave(easel, file) }
-        let most = limit ?? (person ? Self.personLimit : Self.limit)
         let clock = Task {
-            try await Task.sleep(for: most)
+            while ContinuousClock.now < easel.wentOn + most {
+                try await Task.sleep(until: easel.wentOn + most, clock: .continuous)
+            }
             easel.fail(.tookTooLong)
         }
         defer { clock.cancel() }
         return try await withTaskCancellationHandler {
-            try await easel.paint(sheet, to: file)
+            try await work(easel)
         } onCancel: {
             Task { @MainActor in easel.fail(.failed("nobody waits for it any more")) }
         }
@@ -184,8 +208,14 @@ private struct BoardMedia: MediaResolver {
 final class Easel: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
-    /// The picture on its way into its file; nil before and after.
-    private var writing: Task<Bool, Never>?
+    /// When the last page of a PDF was done, or all of it began.
+    var wentOn = ContinuousClock.now
+    /// What is on its way into the file; nil before and after.
+    private var writing: Writing?
+    private struct Writing {
+        var end: @Sendable () async -> Void
+        var stop: @Sendable () -> Void
+    }
     /// What WebKit was asked and has yet to answer: scripts and snapshots.
     private var owed = 0
     private var atRest: [CheckedContinuation<Void, Never>] = []
@@ -227,10 +257,12 @@ final class Easel: NSObject, WKNavigationDelegate {
         if failure == nil { failure = reason }
         let all = waiting
         waiting = [:]
+        writing?.stop()
         for tell in all.values { tell(failure ?? reason) }
     }
 
-    func paint(_ sheet: BoardSheet, to file: URL) async throws -> DrawnBoard {
+    /// Loads the page that draws boards.
+    func open() async throws {
         var address = URLComponents(url: startURL, resolvingAgainstBaseURL: false)
         address?.fragment = BoardPainter.fragment
         guard let url = address?.url else { throw BoardArtistError.failed("no address") }
@@ -238,11 +270,14 @@ final class Easel: NSObject, WKNavigationDelegate {
             self.onLoad = { done(.success(true)) }
             self.webView.load(URLRequest(url: url))
         }
-        let json = String(decoding: try APICoders.encoder().encode(sheet), as: UTF8.self)
+    }
+
+    /// What the page answers to `script`, which is JSON.
+    func ask(_ script: String, _ arguments: [String: Any]) async throws -> Data {
         let answer: String = try await once { done in
             self.owed += 1
             self.webView.callAsyncJavaScript(
-                Self.lay, arguments: ["board": json, "parts": Self.parts], in: nil, in: .page
+                script, arguments: arguments, in: nil, in: .page
             ) { result in
                 self.answered()
                 done(
@@ -251,7 +286,46 @@ final class Easel: NSObject, WKNavigationDelegate {
                     })
             }
         }
-        guard let laid = try JSONDecoder().decode(Laid?.self, from: Data(answer.utf8)) else {
+        return Data(answer.utf8)
+    }
+
+    /// `rect` of the page as a PDF: its words as text, its lines as lines.
+    func printed(_ rect: CGRect) async throws -> Data {
+        let config = WKPDFConfiguration()
+        config.rect = rect
+        return try await once { done in
+            self.owed += 1
+            self.webView.createPDF(configuration: config) { result in
+                self.answered()
+                done(result.mapError { .failed($0.localizedDescription) })
+            }
+        }
+    }
+
+    /// Does what takes long without the page, never on the app's own thread. It is told to stop when
+    /// the board is given up, and `rest` waits for it.
+    func besides<Made: Sendable>(_ work: @escaping @Sendable () async throws -> Made) async throws
+        -> Made
+    {
+        let made: Result<Made, any Error> = try await once { done in
+            let task = Task.detached(priority: .userInitiated) { () -> Result<Made, any Error> in
+                do { return .success(try await work()) } catch { return .failure(error) }
+            }
+            self.writing = Writing(end: { _ = await task.value }, stop: { task.cancel() })
+            Task {
+                let made = await task.value
+                self.writing = nil
+                done(.success(made))
+            }
+        }
+        return try made.get()
+    }
+
+    func paint(_ sheet: BoardSheet, to file: URL) async throws -> DrawnBoard {
+        try await open()
+        let json = String(decoding: try APICoders.encoder().encode(sheet), as: UTF8.self)
+        let answer = try await ask(Self.lay, ["board": json, "parts": Self.parts])
+        guard let laid = try JSONDecoder().decode(Laid?.self, from: answer) else {
             throw BoardArtistError.failed("there was nothing to draw")
         }
         // Up to whole parts: what lies past the page is cut off with the rest.
@@ -282,15 +356,10 @@ final class Easel: NSObject, WKNavigationDelegate {
         // The page is a little larger than the picture, so that its last pixels are whole ones.
         let box = CGRect(x: 0, y: 0, width: laid.width, height: laid.height)
         let opaque = sheet.background != .none
-        let written: Bool = try await once { done in
-            let task = Task.detached(priority: .userInitiated) { [write] in
-                guard let cut = image.cropping(to: box) else { return false }
-                return write(opaque ? Self.withoutAlpha(cut) : cut, file)
-            }
-            self.writing = task
-            Task { done(.success(await task.value)) }
+        let written = try await besides { [write] in
+            guard let cut = image.cropping(to: box) else { return false }
+            return write(opaque ? Self.withoutAlpha(cut) : cut, file)
         }
-        writing = nil
         guard written else { throw BoardArtistError.failed("the file could not be written") }
         return DrawnBoard(width: laid.width, height: laid.height, scale: laid.scale)
     }
@@ -302,7 +371,7 @@ final class Easel: NSObject, WKNavigationDelegate {
 
     /// Waits until nothing runs and WebKit has answered everything.
     func rest() async {
-        _ = await writing?.value
+        await writing?.end()
         guard owed > 0 else { return }
         await withCheckedContinuation { atRest.append($0) }
     }
@@ -321,19 +390,23 @@ final class Easel: NSObject, WKNavigationDelegate {
     private static let parts = 64.0
 
     /// WebKit says that a page has loaded while its module script is still to run.
-    private static let lay = """
+    static let whenLoaded = """
         if (document.readyState !== "complete")
           await new Promise((loaded) => addEventListener("load", loaded, { once: true }));
-        const laid = JSON.parse(await (await window.squurlPicture).lay(board));
-        if (!laid) return "null";
-        const wanted = (laid.density / laid.ratio) * parts;
-        laid.steps = Math.ceil(wanted);
-        if (laid.steps !== wanted) {
-          document.body.style.transformOrigin = "0 0";
-          document.body.style.transform = `scale(${wanted / laid.steps})`;
-        }
-        return JSON.stringify(laid);
+
         """
+    private static let lay =
+        whenLoaded + """
+            const laid = JSON.parse(await (await window.squurlPicture).lay(board));
+            if (!laid) return "null";
+            const wanted = (laid.density / laid.ratio) * parts;
+            laid.steps = Math.ceil(wanted);
+            if (laid.steps !== wanted) {
+              document.body.style.transformOrigin = "0 0";
+              document.body.style.transform = `scale(${wanted / laid.steps})`;
+            }
+            return JSON.stringify(laid);
+            """
 
     private struct Laid: Decodable {
         struct Page: Decodable {

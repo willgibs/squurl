@@ -16,6 +16,11 @@ import Testing
         let go = AsyncStream.makeStream(of: Void.self)
         let wrote = Mutex<Bool?>(nil)
 
+        func drawPages(
+            _ sheet: BoardSheet, title: String, to file: URL,
+            drawn: @escaping @Sendable (PagesDrawn) -> Void
+        ) async throws -> DrawnPages { throw BoardArtistError.failed("makes no PDF") }
+
         func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
             begun.continuation.yield(file)
             var first = go.stream.makeAsyncIterator()

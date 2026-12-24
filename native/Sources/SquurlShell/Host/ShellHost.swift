@@ -106,6 +106,14 @@ public final class ShellHost: NSObject {
             webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
         native.core = configuration.commandHandler
         native.boardPictures.make = configuration.boardPicture
+        if let make = configuration.boardPDF {
+            native.boardPDFs.make = { [weak bridge] params in
+                try await make(params) { drawn in
+                    let payload = ShellPayload.encode(["done": drawn.done, "of": drawn.of])
+                    Task { @MainActor in bridge?.emit("shell.boardPDFDrawn", payload: payload) }
+                }
+            }
+        }
         native.applyAppearance = applyAppearance
         native.appearanceFile = configuration.appearanceFile
         native.register(on: bridge)

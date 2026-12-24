@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": ["moves.look", "moves.start", "moves.stop", "moves.list", "moves.files", "boards.pdf"]
+  "swift": ["moves.look", "moves.start", "moves.stop", "moves.list", "moves.files"]
 }

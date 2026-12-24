@@ -16,6 +16,8 @@ public struct ShellConfiguration: Sendable {
     public var commandHandler: BridgeCommandHandler
     /// Draws a board for the person who wants its picture out of the app; nil without a library.
     public var boardPicture: BoardPictureMaker?
+    /// The same for a PDF of one.
+    public var boardPDF: BoardPDFMaker?
     /// Opens a session of its own for Squurl from any app (`AnyAppController`); nil without a library,
     /// and then there is no such feature.
     public var panelSession: (@Sendable () async throws -> Session)?
