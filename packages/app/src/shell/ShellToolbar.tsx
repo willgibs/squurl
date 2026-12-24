@@ -15,7 +15,7 @@ import {
   ToolbarActions,
   Tooltip,
 } from "@squurl/ui";
-import { LayoutGrid, Plus } from "lucide-react";
+import { Plus, SlidersHorizontal } from "lucide-react";
 import {
   memo,
   type ReactElement,
@@ -89,7 +89,7 @@ function ViewMenu({ view }: { view: ViewChoices }): ReactElement {
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger render={<IconButton label="View" />}>
-        <Icon icon={LayoutGrid} />
+        <Icon icon={SlidersHorizontal} />
       </MenuTrigger>
       {Content ? <Content view={view} /> : null}
     </Menu>

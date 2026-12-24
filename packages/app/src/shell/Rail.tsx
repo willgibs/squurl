@@ -16,8 +16,8 @@ import {
   Ellipsis,
   EyeOff,
   GalleryVerticalEnd,
+  Images,
   Inbox,
-  LayoutGrid,
   type LucideIcon,
   Trash2,
 } from "lucide-react";
@@ -48,7 +48,7 @@ import {
 } from "./views.ts";
 
 const ICONS: Record<FixedView, LucideIcon> = {
-  all: LayoutGrid,
+  all: Images,
   inbox: Inbox,
   hidden: EyeOff,
   trash: Trash2,
