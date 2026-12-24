@@ -59,33 +59,56 @@ enum Palette {
         entries(colors.compactMap { StoredColor(hex: $0.hex, weight: $0.weight) })
     }
 
-    /// The same from colors already read (`StoredColor` keeps only the valid ones).
+    /// The same from colors already read (`StoredColor` keeps only the valid ones). `by_color` asks
+    /// for every picture's at once, so this makes no array but its answer and one to work in.
     static func entries(_ colors: [StoredColor]) -> [API.PaletteEntry] {
-        var weights: [(color: Int, weight: Double)] = []
+        // Heaviest first; equal weights keep ingest's order.
+        var kept: [(color: Int, weight: Double)] = []
+        kept.reserveCapacity(colors.count)
         for color in colors {
-            if let index = weights.firstIndex(where: { $0.color == color.color }) {
-                weights[index].weight += color.weight
+            if let index = kept.firstIndex(where: { $0.color == color.color }) {
+                kept[index].weight += color.weight
             } else {
-                weights.append((color.color, color.weight))
+                kept.append((color.color, color.weight))
             }
         }
-        // Stable: equal weights keep ingest's order.
-        let kept = weights.enumerated().sorted {
-            $0.element.weight != $1.element.weight
-                ? $0.element.weight > $1.element.weight : $0.offset < $1.offset
-        }.prefix(6).map(\.element)
+        sort(&kept) { $0.weight > $1.weight }
+        if kept.count > 6 { kept.removeLast(kept.count - 6) }
         let total = kept.reduce(0) { $0 + $1.weight }
         guard total > 0 else { return [] }
-        let exact = kept.map { $0.weight / total * 1000 }
-        var shares = exact.map { Int($0.rounded(.down)) }
-        let order = exact.indices.sorted {
-            let (a, b) = (exact[$0] - Double(shares[$0]), exact[$1] - Double(shares[$1]))
-            return a != b ? a > b : $0 < $1
+
+        var entries: [API.PaletteEntry] = []
+        entries.reserveCapacity(kept.count)
+        // From here `weight` is what the rounding down left of each share.
+        for index in kept.indices {
+            let exact = kept[index].weight / total * 1000
+            let share = exact.rounded(.down)
+            kept[index].weight = exact - share
+            entries.append(API.PaletteEntry(color: kept[index].color, share: Int(share)))
         }
-        for index in order.prefix(1000 - shares.reduce(0, +)) { shares[index] += 1 }
-        return zip(kept, shares).filter { $0.1 > 0 }.map {
-            API.PaletteEntry(color: $0.0.color, share: $0.1)
-        }.sorted { $0.share > $1.share }
+        // The thousandths still missing go to the largest of those, one each.
+        for _ in 0..<min(kept.count, 1000 - entries.reduce(0) { $0 + $1.share }) {
+            var largest = 0
+            for index in kept.indices where kept[index].weight > kept[largest].weight {
+                largest = index
+            }
+            entries[largest].share += 1
+            kept[largest].weight = -1
+        }
+        entries.removeAll { $0.share <= 0 }
+        sort(&entries) { $0.share > $1.share }
+        return entries
+    }
+
+    /// Sorts a handful of values in place; equal ones keep their order.
+    private static func sort<T>(_ values: inout [T], _ first: (T, T) -> Bool) {
+        for index in values.indices.dropFirst() {
+            var at = index
+            while at > 0, first(values[at], values[at - 1]) {
+                values.swapAt(at, at - 1)
+                at -= 1
+            }
+        }
     }
 }
 
@@ -173,20 +196,20 @@ extension ItemFilter {
 extension ItemSort {
     init(_ sort: API.ItemSort) {
         switch sort {
-        // By color is refused before it gets here (`Handlers.itemsQuery`).
-        case .newest, .byColor: self = .newest
+        case .newest: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
         case .nearestColor: self = .nearestColor
         case .bestMatch: self = .bestMatch
+        case .byColor: self = .byColor
         }
     }
 }
 
 /// Query cursors: `<epoch>.<core>.<query>.<sort keys>.<item id>`, the keys joined by `~`
 /// (`nearest_color` has three: the distance in tenths, the share and the added time, both
-/// negated; `best_match` two: how well the words fit and the added time negated; every other
-/// order one). The filter and sort stay in
+/// negated; `best_match` two: how well the words fit and the added time negated; `by_color` two: the
+/// palette's place and the added time negated; every other order one). The filter and sort stay in
 /// memory under the query number (a filter's text can be longer than a cursor may be), so a
 /// cursor from another process or another feed epoch expires.
 final class QueryCursors: Sendable {
@@ -237,9 +260,8 @@ final class QueryCursors: Sendable {
         let count =
             switch query.sort {
             case .nearestColor: 3
-            case .bestMatch: 2
-            // By color is refused before it has a cursor.
-            case .newest, .oldest, .mostViewed, .byColor: 1
+            case .bestMatch, .byColor: 2
+            case .newest, .oldest, .mostViewed: 1
             }
         guard keys.count == count, !keys.contains(nil) else { return nil }
         return (id, query, PageCursor(sortKeys: keys.compactMap(\.self), id: String(parts[4])))

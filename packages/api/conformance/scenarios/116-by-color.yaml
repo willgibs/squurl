@@ -6,7 +6,6 @@ description: >-
   sort is left out, and paging through it is exact. Every picture carries in a text chunk the palette
   the Swift core finds in its pixels, which the mock answers from.
 layer: core
-mockOnly: true
 covers: [items.query]
 steps:
   - call: items.add

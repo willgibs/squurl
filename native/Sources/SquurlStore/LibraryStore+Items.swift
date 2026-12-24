@@ -384,17 +384,24 @@ extension LibraryStore {
     /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
     /// changing count can shift an item between pages (see `ItemSort`). A filter with a color
     /// is measured in memory (`colorPage`), and `bestMatch` has a statement of its own
-    /// (`bestMatchPage`).
+    /// (`bestMatchPage`). So has `byColor` (`byColorPage`), which goes by `place`: a stored
+    /// palette's place among all, the smallest first.
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
-        after cursor: PageCursor? = nil,
+        place: (@Sendable ([StoredColor]) -> Int)? = nil, after cursor: PageCursor? = nil,
         limit: Int = 200
     ) async throws -> ItemPage {
         let limit = max(1, min(limit, 5000))
         if let color = filter.color {
             return try await pool.read { db in
                 try Self.colorPage(
-                    db, filter, color: color, sort: sort, after: cursor, limit: limit)
+                    db, filter, color: color, sort: sort, place: place, after: cursor,
+                    limit: limit)
+            }
+        }
+        if sort == .byColor, let place {
+            return try await pool.read { db in
+                try self.byColorPage(db, filter, place: place, after: cursor, limit: limit)
             }
         }
         if sort == .bestMatch, let text = filter.text {
@@ -408,8 +415,9 @@ extension LibraryStore {
         }
         let (keyColumn, descending) =
             switch sort {
-            // Without a color nothing is near, and without words nothing fits: as newest (`ItemSort`).
-            case .newest, .nearestColor, .bestMatch: ("added_at", true)
+            // Without a color nothing is near, without words nothing fits and without `place` nothing
+            // has one: as newest (`ItemSort`).
+            case .newest, .nearestColor, .bestMatch, .byColor: ("added_at", true)
             case .oldest: ("added_at", false)
             case .mostViewed: ("view_count", true)
             }
