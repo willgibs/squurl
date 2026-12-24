@@ -257,6 +257,33 @@ extension LibraryStore {
         }
     }
 
+    /// Every SVG that waits to be drawn, for a start: it was not to be had in an earlier run, or that
+    /// run ended before its turn. It has one try now, after all that is saved in this run
+    /// (`IngestPipeline.Payload.once`), so that one that never comes to an end costs little at a start.
+    public func drawWaitingOnce() async throws {
+        let now = clock().millis
+        try await pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET attempts = 0, run_after = 0, updated_at = ?,
+                        payload = json_set(payload, '$.once', json('true')),
+                        priority = iif(json_extract(payload, '$.again'), 0, 1)
+                    WHERE state = 'queued' AND kind = 'ingest.drawing'
+                    """, arguments: [now])
+        }
+    }
+
+    /// Puts an SVG that waits to be drawn before all others.
+    public func drawNext(_ id: ItemID) async throws {
+        try await pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET priority = 40, run_after = 0
+                    WHERE state = 'queued' AND kind = 'ingest.drawing' AND item_id = ?
+                    """, arguments: [id.rawValue])
+        }
+    }
+
     /// Whether this PDF was given up on for a reason that may have passed.
     public func isParkedPDF(_ id: ItemID) async throws -> Bool {
         try await pool.read { db in
