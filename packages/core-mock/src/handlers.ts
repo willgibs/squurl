@@ -266,11 +266,14 @@ function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
 
 /**
  * A row's place: numbers compared in turn, then the item id. For `nearest_color` the numbers are
- * the rounded distance in tenths, the matching entry's share negated and the added time negated,
- * for `best_match` how the words fit (`matchRank`) and for `by_color` the palette's place
+ * the rounded distance in tenths (VIVID_AFTER more for a picture found only by its vivid color), the
+ * matching entry's share negated and the added time negated, for `best_match` how the words fit (`matchRank`) and for `by_color` the palette's place
  * (`colorPlace`), each with the added time negated, all ascending; every other order has one number.
  */
 type Key = [number[], string];
+
+/** More than any distance that matches, in tenths. */
+const VIVID_AFTER = 1000;
 
 /** How many numbers are in the keys of the orders that have more than one. */
 const KEY_WIDTH: Partial<Record<ItemSort, number>> = {
@@ -287,7 +290,7 @@ function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): numb
   if (q.sort === "nearest_color") {
     const m = colorMatch(lib.analysis.fields(row).palette, q.filter.color as number);
     if (!m) throw new Error("a row past the color filter has a match");
-    return [Math.round(m.distance * 10), -m.share, -row.addedAt];
+    return [Math.round(m.distance * 10) + (m.vivid ? VIVID_AFTER : 0), -m.share, -row.addedAt];
   }
   return [q.sort === "most_viewed" ? row.viewCount : row.addedAt];
 }

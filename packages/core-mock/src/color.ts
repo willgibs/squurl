@@ -2,7 +2,7 @@
 // CIEDE2000 distance between two colors' CIELAB, worked out from the hex as the Swift extractor
 // converts (native/Sources/SquurlIngest/Palette.swift), and the fixed OKLab bins of
 // `library.colors`. Both cores give one answer from the same steps.
-import { channels, type Lab, oklab } from "@squurl/api/color-order";
+import { channels, type Lab, oklab, read } from "@squurl/api/color-order";
 import {
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
@@ -22,8 +22,8 @@ export function lab(rgb: number): Lab {
   return { l: 116 * f(y) - 16, a: 500 * (f(x) - f(y)), b: 200 * (f(y) - f(z)) };
 }
 
-/** CIEDE2000 with kL = kC = kH = 1 (Sharma, Wu and Dalal 2005). */
-export function ciede2000(p: Lab, q: Lab): number {
+/** CIEDE2000 with kC = kH = 1, and kL = 1 unless given (Sharma, Wu and Dalal 2005). */
+export function ciede2000(p: Lab, q: Lab, kL = 1): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const p7 = 25 ** 7;
   const cBar = (Math.hypot(p.a, p.b) + Math.hypot(q.a, q.b)) / 2;
@@ -68,25 +68,91 @@ export function ciede2000(p: Lab, q: Lab): number {
   const sc = 1 + 0.045 * cBarP;
   const sh = 1 + 0.015 * cBarP * t;
   const rt = -Math.sin(rad(2 * dTheta)) * rc;
-  const [x, y, z] = [dL / sl, dC / sc, dH / sh];
+  const [x, y, z] = [dL / (kL * sl), dC / sc, dH / sh];
   return Math.sqrt(x * x + y * y + z * z + rt * y * z);
 }
 
 /** The distance a color match reads: CIEDE2000 between the two hexes, rounded to one decimal. */
-export function colorDistance(picked: number, entry: number): number {
-  return Math.round(ciede2000(lab(picked), lab(entry)) * 10) / 10;
+export function colorDistance(picked: number, entry: number, kL = 1): number {
+  return Math.round(ciede2000(lab(picked), lab(entry), kL) * 10) / 10;
+}
+
+/**
+ * Where each name of a color begins, in degrees of hue, and the least strength a color of it has:
+ * red, orange, yellow, green, teal, blue, violet and pink, which goes on past 360 to red.
+ */
+const NAMES = [
+  [14, 100],
+  [34, 115],
+  [78, 120],
+  [110, 55],
+  [172, 50],
+  [235, 65],
+  [276, 70],
+  [340, 70],
+] as const;
+
+export interface NamedColor {
+  /** Its place in NAMES; null for a color too weak to have a name. */
+  name: number | null;
+  /** How much it is a color: its strength past gray, wood and skin, times its brightness. */
+  vivid: number;
+  hue: number;
+  strong: number;
+}
+
+/** What a person would call a color, in whole numbers, as the order by color reads one. */
+export function named(color: number): NamedColor {
+  const { hue, strong } = read(color);
+  const at = NAMES.findLastIndex(([from]) => from <= hue);
+  const name = at < 0 ? NAMES.length - 1 : at;
+  const least = (NAMES[name] as (typeof NAMES)[number])[1];
+  if (strong < least) return { name: null, vivid: 0, hue, strong };
+  const bright = Math.max(color >> 16, (color >> 8) & 255, color & 255);
+  return { name, vivid: Math.floor(((2 * strong - least) * bright) / 256), hue, strong };
+}
+
+/** A palette's vivid color: its most vivid entry, the first of equals; a gray palette has none. */
+export function vividEntry(palette: readonly PaletteEntry[] | undefined): PaletteEntry | undefined {
+  let most = 0;
+  let found: PaletteEntry | undefined;
+  for (const entry of palette ?? []) {
+    const { vivid } = named(entry.color);
+    if (vivid > most) [most, found] = [vivid, entry];
+  }
+  return found;
+}
+
+/** Hues this near to each other, in degrees, go for the same on either side of a name's beginning. */
+const SAME_HUE = 6;
+
+/** Whether somebody who asks for `picked` means a color like `entry`: by its name, not its shade. */
+export function sameName(picked: number, entry: number): boolean {
+  const [a, b] = [named(picked), named(entry)];
+  if (a.name === null || b.name === null || b.strong > 2 * a.strong) return false;
+  const apart = Math.abs(a.hue - b.hue);
+  return a.name === b.name || Math.min(apart, 360 - apart) <= SAME_HUE;
+}
+
+export interface ColorMatch {
+  distance: number;
+  share: number;
+  /** Found only by its vivid color: such pictures come after all the others. */
+  vivid?: true;
 }
 
 /**
  * The entry that makes a palette match the picked color: the nearest of those covering at least
- * COLOR_MATCH_MIN_SHARE, within COLOR_MATCH_DISTANCE; among equally near, the larger share.
- * Undefined when nothing matches (or there is no palette).
+ * COLOR_MATCH_MIN_SHARE, within COLOR_MATCH_DISTANCE; among equally near, the larger share. Without
+ * one, the palette's vivid color, whatever its share: when it goes by the picked color's name and is
+ * within the same distance with lightness counted half. Undefined when nothing matches (or there is
+ * no palette).
  */
 export function colorMatch(
   palette: readonly PaletteEntry[] | undefined,
   picked: number,
-): { distance: number; share: number } | undefined {
-  let best: { distance: number; share: number } | undefined;
+): ColorMatch | undefined {
+  let best: ColorMatch | undefined;
   for (const { color, share } of palette ?? []) {
     if (share < COLOR_MATCH_MIN_SHARE) continue;
     const distance = colorDistance(picked, color);
@@ -95,7 +161,12 @@ export function colorMatch(
       best = { distance, share };
     }
   }
-  return best;
+  if (best) return best;
+  const entry = vividEntry(palette);
+  if (!entry || !sameName(picked, entry.color)) return undefined;
+  const distance = colorDistance(picked, entry.color, 2);
+  if (distance > COLOR_MATCH_DISTANCE) return undefined;
+  return { distance, share: entry.share, vivid: true };
 }
 
 /** OKLab back to 0xRRGGBB, clamped in linear light. */
@@ -133,8 +204,9 @@ export function colorBin(rgb: number): number {
 /**
  * The library's most common colors from its pictures' palettes: every entry weighs its share in
  * its bin; a bin's color is its entries' share-weighted mean in OKLab; `items` counts the
- * pictures with an entry of COLOR_MATCH_MIN_SHARE or more in it. The heaviest bins with at least
- * one such picture, at most LIBRARY_COLORS_MAX, equal weights in bin order.
+ * pictures with an entry of COLOR_MATCH_MIN_SHARE or more in it, or their vivid color, however small.
+ * The heaviest bins with at least one such picture, at most LIBRARY_COLORS_MAX, equal weights in bin
+ * order.
  */
 export function libraryColors(
   palettes: Iterable<readonly PaletteEntry[]>,
@@ -149,7 +221,9 @@ export function libraryColors(
   }));
   for (const palette of palettes) {
     const counted = new Set<number>();
-    for (const { color, share } of palette) {
+    const vivid = vividEntry(palette);
+    for (const entry of palette) {
+      const { color, share } = entry;
       const bin = colorBin(color);
       const into = bins[bin] as (typeof bins)[number];
       const ok = oklab(color);
@@ -157,7 +231,7 @@ export function libraryColors(
       into.a += ok.a * share;
       into.b += ok.b * share;
       into.weight += share;
-      if (share >= COLOR_MATCH_MIN_SHARE && !counted.has(bin)) {
+      if ((share >= COLOR_MATCH_MIN_SHARE || entry === vivid) && !counted.has(bin)) {
         counted.add(bin);
         into.items++;
       }

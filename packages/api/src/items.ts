@@ -241,7 +241,8 @@ export const ItemFilter = named(
     picture: z.boolean().optional(),
     /**
      * Only items whose picture has this color: one of its main colors, covering at least a
-     * twentieth of the picture, is close to it. How close is fixed and cannot be set.
+     * twentieth of the picture, is close to it, or its one vivid color, however small, goes by the
+     * same name. How close is fixed and cannot be set.
      */
     color: RGB24.optional(),
   }),

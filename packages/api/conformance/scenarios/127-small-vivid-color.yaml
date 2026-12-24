@@ -1,0 +1,119 @@
+name: a small vivid color
+description: >-
+  A picture is found by the one vivid color of its palette, however small its share, when a person
+  would call that color and the one asked for the same. Such pictures come after all that hold enough
+  of the color, also when theirs is the nearer one, and paging goes over from the one kind to the
+  other. Another vivid color, or none, is not found. Every picture carries in a text chunk the palette
+  the Swift core finds in its pixels, which the mock answers from.
+layer: core
+covers: [items.query]
+steps:
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQBDQzZFMkEgMTAwMEMk+H4AAADOSURBVHja7dEBDQAACMOw60EcShGFj6fJFKy5HRUXCwALsAALsAALsAADFmABFmABFmABBizAAizAAizAAizAgAVYgAVYgAVYgAELsAALsAALsAADFmABFmABFmABFmDAAizAAizAAizAgAVYgAVYgAVYgAG7AFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNiF5h5CT1IZdQQH4QAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { full: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${full}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAJHRFWHRTcXV1cmwgcGFsZXR0ZQAxNzE5MUMgOTg5LCBCNzVFMUUgMTFy7dYoAAAA40lEQVR42u3RsQkAIAxE0WwhQnBKh3YMR7BIZXjw22vuxZipxoULAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACLMCABViABViABViAAQuwAAuwAAuwAAMWYAEWYAEWYAEWYMACLMACLMACLMCABViABViABViAARfGZ69nLgYswAIswIABAwYMGDBgARZgAQYMGDBgwIABC7AAC7AAAwYMGDBgwIAFWIAFGDBgwIABA+4ELMACLMACLMCABViABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYMACrA+7SjruChhFX8wAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { radio: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${radio}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAJHRFWHRTcXV1cmwgcGFsZXR0ZQAxNzE5MUMgOTg5LCBBNzJBMkIgMTHPIdQcAAAA5ElEQVR42u3RMQ0AIAxE0bogJPVQ/zowhAQGpjYv+est92Lt1ODCBYAFWIAFWIAFWIABC7AAC7AAC7AAAxZgARZgARZgARZgwAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AACzBgARZgARZgARZgwAIswAIswAIswIA/xqfqmYsBC7AACzBgwIABAwYMWIAFWIABAwYMGDBgwAIswAIswIABAwYMGDBgARZgAQYMGDBgwIAnAQuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAKthF3Nth2JUT9ssAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { lamp: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${lamp}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAxNzE5MUMgMTAwMPl2ZC4AAADOSURBVHja7dEBCQAADMOwuTiH+9d5HyNQBU1mT8XFAsACLMACLMACLMCABViABViABViAAQuwAAuwAAuwAAswYAEWYAEWYAEWYMACLMACLMACLMCABViABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYMAuABZgARZgARZgAQYswAIswAIswAIMWIAFWIAFWIAFWIABC7AAC7AAC7AAAxZgARZgARZgAQYswAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AAA3ahuQd2jEVL3Mki3AAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { plain: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${plain}" } } }
+  - call: items.query
+    note: the dark picture with a small thing of just this orange comes after the one full of another
+    params: { filter: { color: 12017182 }, sort: nearest_color }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${full}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${radio}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: a page at a time
+    params: { filter: { color: 12017182 }, sort: nearest_color, limit: 1 }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${full}", { $type: number }, { $type: number }, { $any: true }]
+        cursor: { $type: string }
+    save: { next: result.cursor }
+  - call: items.query
+    note: the next page goes on with it
+    params: { cursor: "${next}", limit: 1 }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${radio}", { $type: number }, { $type: number }, { $any: true }]
+        cursor: null
+  - call: items.query
+    note: in any other order it stands where it stands
+    params: { filter: { color: 12017182 }, sort: newest }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${radio}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${full}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: red is not orange
+    params: { filter: { color: 13840175 }, sort: nearest_color }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${lamp}", { $type: number }, { $type: number }, { $any: true }]

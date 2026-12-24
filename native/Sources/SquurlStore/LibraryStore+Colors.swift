@@ -62,11 +62,17 @@ public struct ColorMatch: Hashable, Sendable {
     public var tenths: Int
     /// The matching entry's share, in thousandths.
     public var share: Int
+    /// Only the picture's vivid color matches: it comes after those that are full of the color.
+    public var onlyVivid: Bool
 
-    public init(tenths: Int, share: Int) {
+    public init(tenths: Int, share: Int, onlyVivid: Bool = false) {
         self.tenths = tenths
         self.share = share
+        self.onlyVivid = onlyVivid
     }
+
+    /// What `nearestColor` goes by first: every distance is far below what is added.
+    var key: Int64 { Int64(onlyVivid ? tenths + 1000 : tenths) }
 }
 
 /// A filter's color: the picked color and the core's measure of a stored palette, nil when the
@@ -185,7 +191,7 @@ extension LibraryStore {
 
     /// `queryLayout`'s page when the filter has a color: every match measured in memory, ordered
     /// by `sort` and cut after the cursor. `nearestColor`'s keys are the rounded distance in
-    /// tenths, the share negated and the added time negated, ascending, then the id descending;
+    /// tenths (`ColorMatch.key`), the share negated and the added time negated, ascending, then the id descending;
     /// `bestMatch`'s and `byColor`'s are those of `bestMatchPage` and `byColorPage`, and the color
     /// only filters; the other orders key and break ties as their SQL does. The cursor holds every key, so equal
     /// keys at a page edge neither skip nor repeat a row while the library stays as it is.
@@ -201,7 +207,7 @@ extension LibraryStore {
             let keys: [Int64] =
                 switch sort {
                 case .nearestColor:
-                    [Int64(match.tenths), -Int64(match.share), -item.addedAt]
+                    [match.key, -Int64(match.share), -item.addedAt]
                 case .bestMatch: [fits[item.row.id.rawValue] ?? 0, -item.addedAt]
                 case .byColor: [Int64(place?(item.colors) ?? 0), -item.addedAt]
                 case .newest, .oldest: [item.addedAt]

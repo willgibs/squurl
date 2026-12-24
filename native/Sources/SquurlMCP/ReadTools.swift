@@ -120,7 +120,7 @@ enum ReadTools {
 
     /// The contract's sentence for `ItemFilter.color` (a doc comment, so not in its schema).
     static let colorDescription =
-        "Only items whose picture has this color: one of its main colors, covering at least a twentieth of the picture, is close to it. How close is fixed and cannot be set."
+        "Only items whose picture has this color: one of its main colors, covering at least a twentieth of the picture, is close to it, or its one vivid color, however small, goes by the same name. How close is fixed and cannot be set."
 
     /// The `ItemFilter` for the conditions given, or nil when a name given names no tag: `tag`
     /// and `tags` become `tagIds`, from one `tags.list`, and `collectionId` joins

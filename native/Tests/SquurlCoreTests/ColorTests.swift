@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SquurlIngest
 import SquurlModels
 import Testing
 
@@ -82,6 +83,60 @@ import Testing
         for bin in bins {
             #expect(Colors.bin(Colors.oklab(bin[0])) == bin[1], "\(bin)")
         }
+    }
+
+    @Test func theSharedListsNamesAndVividColors() throws {
+        let list = try Self.list()
+        let names = try #require(list["names"] as? [[Any]])
+        let vivid = try #require(list["vivid"] as? [[Any]])
+        #expect(names.count >= 60 && vivid.count >= 100)
+        for row in names {
+            let color = try #require(row[0] as? Int)
+            let named = NamedColor(color)
+            #expect(named.name == row[1] as? Int && named.vivid == row[2] as? Int, "\(row)")
+        }
+        for row in vivid {
+            let (picked, entry) = (try #require(row[0] as? Int), try #require(row[1] as? Int))
+            let distance =
+                Colors.sameName(NamedColor(picked), NamedColor(entry))
+                ? Double(Colors.tenths(Colors.lab(picked), Colors.lab(entry), lightness: 2)) / 10
+                : nil
+            #expect(distance == row[2] as? Double, "\(row)")
+        }
+    }
+
+    /// A picture is found by its one vivid color too, however small, after those full of the color,
+    /// and by a color of the same name only.
+    @Test func aSmallVividColorIsFoundLast() async throws {
+        let h = try Harness()
+        let (orange, handle, black, amber) = (0xF28C28, 0xCC501B, 0x0D0D0F, 0xF5A623)
+        let ids = try await Self.seed(
+            h.core.store,
+            [
+                [(black, 0.997), (handle, 0.003)],  // 0: a radio
+                [(black, 0.997), (0xBA3129, 0.003)],  // 1: a ruby, red to anybody
+                [(0x2A54E5, 0.96), (orange, 0.04)],  // 2: something more vivid
+                [(0x8A8A8A, 1)],  // 3: gray
+                [(black, 0.94), (amber, 0.06)],  // 4: full enough of it
+                [(0x101010, 0.951), (orange, 0.049)],  // 5: nearer than the radio
+            ])
+        let app = try await h.session()
+        let whole = try await app.send("items.query", ["filter": ["color": orange]])
+        #expect(Self.ids(whole) == [ids[4], ids[5], ids[0]])
+        var seen: [String] = []
+        var reply = try await app.send("items.query", ["filter": ["color": orange], "limit": 1])
+        while true {
+            #expect(reply.ok, "\(reply.json)")
+            seen += Self.ids(reply)
+            guard let cursor = reply.result["cursor"] as? String else { break }
+            reply = try await app.send("items.query", ["cursor": cursor, "limit": 1])
+        }
+        #expect(seen == [ids[4], ids[5], ids[0]])
+        let red = try await app.send("items.query", ["filter": ["color": 0xD32F2F]])
+        #expect(Self.ids(red) == [ids[1]])
+        // Too weak to have a name: it finds only what is close to it.
+        let brown = try await app.send("items.query", ["filter": ["color": 0x87573A]])
+        #expect(Self.ids(brown).isEmpty)
     }
 
     @Test func sharmasPairsToFourDecimals() {
@@ -242,9 +297,8 @@ import Testing
         #expect(try await app.send("items.trash", ["ids": [ids[3]]]).ok)
         let some = try await app.send("library.colors")
         let colors = some.result["colors"] as? [[String: Any]] ?? []
-        // The picked color weighs 1960 in two pictures; blue only 40, in none at 50 or more.
-        #expect(colors.count == 1)
-        #expect(colors.first?["items"] as? Int == 2)
+        // The picked color weighs 1960 in two pictures; blue only 40, as the vivid color of one.
+        #expect(colors.compactMap { $0["items"] as? Int } == [2, 1])
         let color = try #require(colors.first?["color"] as? Int)
         #expect(Colors.bin(Colors.oklab(color)) == Colors.bin(Colors.oklab(Self.picked)))
 
