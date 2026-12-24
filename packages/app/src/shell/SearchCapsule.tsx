@@ -1,6 +1,7 @@
 // Round 11, board 3 (A): a search is words plus conditions, each condition a chip inside the search
 // capsule. The typed forms, the list under the capsule and the recent searches come from
-// `@squurl/data` (conditions.ts); this file only shows them and takes the keys.
+// `@squurl/data` (conditions.ts); this file shows them and takes the keys, and SearchList.tsx draws
+// the list.
 import type { ItemKind, RGB24 } from "@squurl/api/types";
 import {
   addCondition,
@@ -9,23 +10,22 @@ import {
   choices,
   choose,
   colorBegun,
+  colorHex,
   colorOf,
   complete,
   type DateSpan,
-  FORM_LABELS,
   FORM_TEXT,
   FORMS,
-  type Form,
   removeCondition,
   removeLabel,
   type Search,
+  saidColor,
   spanOf,
   spanTip,
   typedForm,
 } from "@squurl/data";
 import {
   Icon,
-  Kbd,
   Menu,
   MenuContent,
   MenuItem,
@@ -34,22 +34,9 @@ import {
   Tag,
   Tooltip,
 } from "@squurl/ui";
-import {
-  CalendarDays,
-  Folder,
-  FolderOpen,
-  History,
-  LayoutGrid,
-  type LucideIcon,
-  Palette,
-  Search as SearchIcon,
-  TagIcon,
-  TagX,
-  X,
-} from "lucide-react";
+import { FolderOpen, Search as SearchIcon, X } from "lucide-react";
 import {
   type ReactElement,
-  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -60,12 +47,12 @@ import {
 import { usePart } from "../lazy.ts";
 import { onResize } from "../resize.ts";
 import { batchChipTip } from "./messages.ts";
-import { marked, usePickList } from "./PickList.tsx";
+import { usePickList } from "./PickList.tsx";
 import { smallPart } from "./parts.ts";
+import type { SearchRow } from "./SearchList.tsx";
 import {
   type ChipContext,
   chipIcon,
-  chipName,
   chipText,
   SearchChip,
   type ShownChip,
@@ -124,35 +111,10 @@ export interface SearchCapsuleProps extends SearchConditions {
 /** The typed words keep at least this much of the capsule (decision 1, c). */
 const WORDS_LEAST = 96;
 const PLUS_GUESS = 44;
-const FORM_ICONS: Record<Form, LucideIcon> = {
-  tag: TagIcon,
-  in: Folder,
-  kind: LayoutGrid,
-  added: CalendarDays,
-  color: Palette,
-  untagged: TagX,
-};
-// "Tags" and "Added" are the board's; "Collections" is the rail's; the kinds' list has no title.
-const TYPED_TITLES: Record<Form, string | undefined> = {
-  tag: "Tags",
-  in: "Collections",
-  kind: undefined,
-  added: "Added",
-  color: undefined,
-  untagged: "Untagged",
-};
-/** Names heard, never shown, for the lists that carry no title on screen. */
-const HEARD_TITLES: Record<Form, string> = {
-  tag: "Tags",
-  in: "Collections",
-  kind: "Kinds",
-  added: "Added",
-  color: "Colors",
-  untagged: "Untagged",
-};
-const CHOOSE = "Choose Dates…";
-const CHOOSE_COLOR = "Choose a Color…";
-const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+export const CHOOSE = "Choose Dates…";
+/** How long a color stands in the words before it is offered: "red" is also the way to "redesign". */
+const OFFER_AFTER_MS = 250;
+const DECLINED = -1;
 
 /** A "From" chip's tooltip, with the live count and time while its session is the line's. */
 function batchTip(c: Extract<Condition, { type: "batch" }>, p: SearchConditions): string {
@@ -165,6 +127,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const [focused, setFocused] = useState(false);
   const [emptyOpen, setEmptyOpen] = useState(false);
   const { dismissed, onDismissed: setDismissed } = p;
+  const List = usePart(smallPart, focused)?.SearchList;
   const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
   const list = usePickList();
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
@@ -201,10 +164,28 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // The list under the capsule: a typed form's values (w5, w6), or an empty search's (w4).
   const typed = focused ? typedForm(p.search) : null;
   const offered: Choice[] = typed && dismissed !== p.search ? choices(typed, p.catalog) : [];
+  // A color said in plain words is offered under them. "Orange" is a fruit as well, so the search stays
+  // one for words: the row waits a moment, and Return takes it only after an arrow key went to it. Six
+  // digits after "#" are nothing but a color: their row is there at once, and taken.
+  const said = focused && !typed ? saidColor(p.search, p.chips) : null;
+  const color = said?.color;
+  /** The color on offer; `DECLINED` when Escape or Return said no to the one in these words. */
+  const [offer, setOffer] = useState<RGB24 | null>(null);
+  /** What an arrow key last did in these words: went to the row, or left it. */
+  const [moved, setMoved] = useState<{ words: string; to: boolean } | null>(null);
+  const isHex = said !== null && said.name === colorHex(said.color);
+  useEffect(() => {
+    if (color === undefined) return;
+    const t = setTimeout(() => setOffer((o) => o ?? color), OFFER_AFTER_MS);
+    return () => {
+      clearTimeout(t);
+      setOffer(null);
+    };
+  }, [color]);
+  const offering = said !== null && (offer === said.color || (isHex && offer === null));
   const empty = focused && emptyOpen && p.search.trim() === "" && offered.length === 0;
   const recent = empty ? p.recent : [];
-  type Row = { key: string; choose(): void };
-  const rows: Row[] = offered.map((c, i) => ({
+  const rows: SearchRow[] = offered.map((c, i) => ({
     key: `c${i}`,
     choose: () => {
       if (!typed) return;
@@ -273,8 +254,17 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       });
     }
   }
-  const open = rows.length > 0 && dates === null && colors === null;
-  const at = Math.min(list.active, rows.length - 1);
+  if (offering)
+    rows.push({
+      key: "said",
+      choose: () => {
+        p.onSearch(said.words ? `${said.words} ` : "");
+        add({ type: "color", color: said.color });
+      },
+    });
+  const open = !!List && rows.length > 0 && dates === null && colors === null;
+  const taken = moved?.words === p.search ? moved.to : isHex;
+  const at = offering ? (taken ? 0 : -1) : Math.min(list.active, rows.length - 1);
   const onRecent = empty && at < recent.length;
   // After a remove the highlight goes to the next one, else the one before (round 13, w4).
   const forget = (j: number) => {
@@ -292,7 +282,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     set("role", open ? "combobox" : null);
     set("aria-expanded", open ? "true" : null);
     set("aria-controls", open ? `${list.id}-list` : null);
-    set("aria-activedescendant", open ? `${list.id}-${at}` : null);
+    set("aria-activedescendant", open && at >= 0 ? `${list.id}-${at}` : null);
   }, [open, at, list.id]);
 
   // The keys of the field and of the chips (a listener on the capsule runs before the field's own,
@@ -319,14 +309,18 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     }
     if (e.target === input.current) {
       const atStart = input.current.selectionStart === 0 && input.current.selectionEnd === 0;
-      if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      if (said && (e.key === "ArrowDown" || (e.key === "ArrowUp" && at === 0))) {
+        take();
+        setOffer(said.color);
+        setMoved({ words: p.search, to: e.key === "ArrowDown" });
+      } else if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         take();
         const step = e.key === "ArrowDown" ? 1 : -1;
         list.setActive((at + step + rows.length) % rows.length);
       } else if (open && onRecent && e.key === "Backspace" && e.metaKey) {
         take();
         if (!e.repeat) forget(at);
-      } else if (open && e.key === "Enter") {
+      } else if (open && at >= 0 && e.key === "Enter") {
         take();
         if (!e.repeat) rows[at]?.choose();
       } else if (open && e.key === "Tab" && !e.shiftKey && !e.altKey && typed && offered[at]) {
@@ -339,8 +333,10 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       } else if (open && e.key === "Escape") {
         take();
         setEmptyOpen(false);
+        setOffer(DECLINED);
         setDismissed(p.search);
       } else if (e.key === "Enter") {
+        setOffer(DECLINED);
         p.onRemember(all());
       } else if (e.key === "ArrowDown" && p.search.trim() === "") {
         take();
@@ -519,7 +515,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     }
     const rest = Number.parseFloat(style.getPropertyValue("--sq-search-width")) || 420;
     const need = fixed + chips.reduce((s, w) => s + w + gap, 0) + WORDS_LEAST;
-    const wide = chips.length > 0 ? need > rest || open : open;
+    // The row for a color comes while a person types: the field keeps its width under it.
+    const listed = open && !offering;
+    const wide = chips.length > 0 ? need > rest || listed : listed;
     const room = cap.clientWidth - fixed - WORDS_LEAST;
     let shown = chips.length;
     const used = (k: number) =>
@@ -724,233 +722,23 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           }}
         />
       ) : open ? (
-        <div
-          className="sq-glass sq-menu sq-shell-suggest"
-          data-material="overlay"
-          onPointerDown={(e) => e.preventDefault()}
-        >
-          <div
-            role="listbox"
-            id={`${list.id}-list`}
-            // The list's title names it; a list with no title on screen still has a name to hear.
-            aria-label={
-              typed ? (TYPED_TITLES[typed.form] ?? HEARD_TITLES[typed.form]) : "Suggestions"
-            }
-          >
-            {typed && (offered.length > 0 || choosing) && TYPED_TITLES[typed.form] ? (
-              <div className="sq-menu-group-label" role="presentation">
-                {TYPED_TITLES[typed.form]}
-              </div>
-            ) : null}
-            {offered.map((c, i) => (
-              <Option
-                key={rows[i]?.key}
-                id={`${list.id}-${i}`}
-                on={i === at}
-                row={rows[i]}
-                list={list}
-                i={i}
-              >
-                <span className="sq-shell-suggest-icon">{chipIcon(c.condition, p)}</span>
-                <bdi className="sq-menu-label">{marked(c.name, typed?.value ?? "")}</bdi>
-                {c.count === undefined ? null : (
-                  <span className="sq-menu-shortcut">{items(c.count)}</span>
-                )}
-              </Option>
-            ))}
-            {managing ? (
-              <>
-                <div className="sq-menu-separator" role="presentation" />
-                <Option
-                  id={`${list.id}-${offered.length}`}
-                  on={offered.length === at}
-                  row={rows[offered.length]}
-                  list={list}
-                  i={offered.length}
-                >
-                  {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
-                  <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
-                  <span className="sq-menu-label">Manage Tags…</span>
-                </Option>
-              </>
-            ) : null}
-            {choosing ? (
-              <Option
-                id={`${list.id}-${offered.length}`}
-                on={offered.length === at}
-                row={rows[offered.length]}
-                list={list}
-                i={offered.length}
-              >
-                <span className="sq-shell-suggest-icon">
-                  <Icon icon={CalendarDays} size={14} />
-                </span>
-                <span className="sq-menu-label">{CHOOSE}</span>
-              </Option>
-            ) : null}
-            {colorChoosing ? (
-              <Option
-                id={`${list.id}-${offered.length}`}
-                on={offered.length === at}
-                row={rows[offered.length]}
-                list={list}
-                i={offered.length}
-              >
-                <span className="sq-shell-suggest-icon">
-                  <Icon icon={Palette} size={14} />
-                </span>
-                <span className="sq-menu-label">{CHOOSE_COLOR}</span>
-              </Option>
-            ) : null}
-            {recent.length > 0 ? (
-              <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
-                Recent
-                <button
-                  type="button"
-                  className="sq-unbutton sq-shell-suggest-clear"
-                  aria-label="Clear Recent Searches"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    if (e.detail > 1) return;
-                    p.onForgetAll();
-                    list.setActive(0);
-                  }}
-                >
-                  Clear
-                </button>
-              </div>
-            ) : null}
-            {recent.map((s, j) => {
-              const i = offered.length + j;
-              return (
-                <Option
-                  key={rows[i]?.key}
-                  id={`${list.id}-${i}`}
-                  on={i === at}
-                  row={rows[i]}
-                  list={list}
-                  i={i}
-                >
-                  <Icon icon={History} />
-                  {s.conditions.map((c) => {
-                    const name = chipName(c, p);
-                    return (
-                      <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
-                        {chipIcon(c, p)}
-                        <bdi className="sq-shell-tag-token-text">
-                          {name === null ? null : chipText(c, name)}
-                        </bdi>
-                      </span>
-                    );
-                  })}
-                  <bdi className="sq-menu-label">{s.words}</bdi>
-                  <Tooltip content="Remove from Recent">
-                    <button
-                      type="button"
-                      className="sq-unbutton sq-shell-suggest-forget"
-                      aria-label="Remove from Recent"
-                      tabIndex={-1}
-                      onClick={(e) => {
-                        // Never runs the search; the second click of a double click is not a
-                        // second remove.
-                        e.stopPropagation();
-                        if (e.detail <= 1) forget(j);
-                      }}
-                    >
-                      <Icon icon={X} size={12} />
-                    </button>
-                  </Tooltip>
-                </Option>
-              );
-            })}
-            {empty ? (
-              <>
-                {recent.length > 0 ? (
-                  <div className="sq-menu-separator" role="presentation" />
-                ) : null}
-                <div className="sq-menu-group-label" role="presentation">
-                  Add a condition
-                </div>
-                <div className="sq-shell-suggest-forms" role="presentation">
-                  {FORMS.map((form, j) => {
-                    const i = recent.length + j;
-                    return (
-                      <Option
-                        key={form}
-                        id={`${list.id}-${i}`}
-                        on={i === at}
-                        row={rows[i]}
-                        list={list}
-                        i={i}
-                        button
-                      >
-                        <Icon icon={FORM_ICONS[form]} size={14} />
-                        {FORM_LABELS[form]}
-                      </Option>
-                    );
-                  })}
-                </div>
-              </>
-            ) : null}
-          </div>
-          <div className="sq-shell-suggest-foot" aria-hidden="true">
-            {onRecent ? (
-              <>
-                <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">⌘</Kbd>
-                <Kbd variant="key">⌫</Kbd> Remove from Recent <Kbd variant="key">esc</Kbd> Close
-              </>
-            ) : empty ? (
-              <>
-                Or type
-                {FORMS.map((f) => (
-                  <Kbd key={f} variant="key">
-                    {FORM_TEXT[f]}
-                  </Kbd>
-                ))}
-              </>
-            ) : typed?.form === "added" ? (
-              <>
-                <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">↑</Kbd>
-                <Kbd variant="key">↓</Kbd> Move
-              </>
-            ) : (
-              <>
-                <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">⇥</Kbd> Complete{" "}
-                <Kbd variant="key">esc</Kbd> Keep as words
-              </>
-            )}
-          </div>
-        </div>
+        <List
+          list={list}
+          at={at}
+          rows={rows}
+          ctx={p}
+          typed={typed}
+          offered={offered}
+          managing={managing}
+          choosing={choosing}
+          colorChoosing={colorChoosing}
+          said={offering ? said : null}
+          recent={recent}
+          empty={empty}
+          onForget={forget}
+          onForgetAll={p.onForgetAll}
+        />
       ) : null}
-    </div>
-  );
-}
-
-function Option(props: {
-  id: string;
-  on: boolean;
-  row: { choose(): void } | undefined;
-  list: ReturnType<typeof usePickList>;
-  i: number;
-  button?: boolean;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled by the field.
-    // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field.
-    <div
-      id={props.id}
-      role="option"
-      aria-selected={props.on}
-      className={props.button ? "sq-unbutton sq-button sq-shell-suggest-form" : "sq-menu-item"}
-      data-variant={props.button ? "neutral" : undefined}
-      data-size={props.button ? "sm" : undefined}
-      data-highlighted={props.on ? "" : undefined}
-      onPointerMove={() => !props.on && props.list.setActive(props.i)}
-      // The second click of a double click lands on the row that took this one's place.
-      onClick={(e) => e.detail <= 1 && props.row?.choose()}
-    >
-      {props.children}
     </div>
   );
 }

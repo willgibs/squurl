@@ -36,6 +36,8 @@ interface Setup {
   sampler?: boolean;
   /** A "Like" chip as well (the first picture): "Most Alike" rules the Order. */
   like?: boolean;
+  /** Some items have the tag "Orange", a color's name. */
+  orange?: boolean;
   drive?: Drive;
 }
 
@@ -118,6 +120,10 @@ function ColorStory(s: Setup): ReactElement {
         client.call("library.colors"),
         client.call("library.info"),
       ]);
+      if (s.orange) {
+        const q = await client.call("items.query", { filter: { kinds: ["image"] }, limit: 5 });
+        await client.call("tags.add", { itemIds: q.rows.map((r) => r[0]), name: "Orange" });
+      }
       const first = colors[0]?.color;
       const conditions: NonNullable<InitialState["conditions"]> = [];
       if (s.chip && first !== undefined) conditions.push({ type: "color", color: first });
@@ -184,6 +190,9 @@ export const NoColorsRead: Story = { args: { unread: true, drive: "add" } };
 
 /** The typed `color:` list: the color's row and "Choose a Color…". */
 export const Typed: Story = { args: { drive: "typed" } };
+
+/** Colors said in plain words, in a library with a tag of such a name (for the tests). */
+export const InWords: Story = { args: { orange: true }, tags: ["no-snap"] };
 
 /** The View menu with "Closest Color" first and checked. */
 export const ViewMenu: Story = { args: { chip: true, drive: "view" } };

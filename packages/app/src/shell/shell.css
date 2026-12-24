@@ -2313,6 +2313,10 @@ button.sq-focus-pages-sign:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Return leaves the row for a color said in plain words alone, so the pointer lights it by itself. */
+.sq-shell-suggest-said:hover {
+  background: var(--sq-fill-current);
+}
 .sq-shell-suggest-forms {
   display: flex;
   flex-wrap: wrap;
