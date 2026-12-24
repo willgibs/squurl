@@ -1,6 +1,6 @@
 // A color picked from the open picture. While Option is held, the pixel under the pointer is drawn
 // large in a lens with its value over it; a click copies the value, and with the key the lens goes.
-// "Pick a Color" (in the item's menu, a swatch's and the palette) starts the same lens without either:
+// "Pick a Color" (in a swatch's menu and the palette) starts the same lens without either:
 // the arrow keys move it, Return copies, Escape ends it.
 //
 // It reads what is drawn on the stage, in the page: the picture, the frame a video shows, the page of

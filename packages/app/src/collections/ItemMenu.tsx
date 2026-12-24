@@ -26,7 +26,6 @@ import type { GridHandle } from "../grid/index.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
-import { showsColors } from "../shell/showsColors.ts";
 import { hasFile, menuRows, type RowId } from "./itemMenuRows.ts";
 import { displayName } from "./names.ts";
 
@@ -81,8 +80,6 @@ export interface ItemMenuActions {
   defaultApp?(id: ItemID): Promise<string | null>;
   /** The pictures nearest to this one, as a search (More like this). */
   moreLike?(id: ItemID): void;
-  /** The focused view on this item, with the lens that picks a color from it. */
-  pickColor?(id: ItemID): void;
   /** The save's file is missing (lane MF1): the rows that need it are dimmed or leave it out. */
   isMissing?(id: ItemID): boolean;
 }
@@ -228,7 +225,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       reveal: !!actions?.reveal,
       openFile: !!actions?.openFile,
       similar: !!actions?.moreLike,
-      pick: !!actions?.pickColor && !!one && showsColors(one),
     },
     files: counts ? counts.files.length : null,
     shareable: counts ? counts.files.length + counts.links.length : null,
@@ -239,7 +235,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const run = (id: RowId) => {
     const item = one;
     const at = id === "share" ? rowPoint() : { x: 0, y: 0 };
-    if (id === "open" || id === "rename" || id === "pickColor") keepFocus.current = true;
+    if (id === "open" || id === "rename") keepFocus.current = true;
     close();
     switch (id) {
       case "open":
@@ -265,9 +261,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         return;
       case "moreLike":
         if (item) actions?.moreLike?.(item.id);
-        return;
-      case "pickColor":
-        if (item) actions?.pickColor?.(item.id);
         return;
       case "copy":
         actions?.copy?.(item ? [item.id] : (counts?.files ?? []));

@@ -83,11 +83,8 @@ const NOWHERE: MorphHost<ItemID> = {
   setHidden() {},
 };
 
-/** An opening puts the focus in the stage ("rename": in the title field, "pick": it is there for the
- * lens that picks a color); a step leaves it. */
-type How = "open" | "rename" | "pick" | "go";
-/** Where the focus goes as it opens. */
-type Landing = "layer" | "title" | "pick";
+/** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
+type How = "open" | "rename" | "go";
 
 /** The grid's order, its focus following along, so closing lands on the save shown last. */
 function throughGrid(grid: Grid): Way {
@@ -131,7 +128,7 @@ export interface Stage {
   /** What the core says of a PDF's pages, their sizes from page `from` on. */
   pagesOf(id: ItemID, from: number): Promise<ItemsPagesResult>;
   /** Opens on a save, from its card where it has one; `known` is its record, as for `show`. */
-  open(id: ItemID, on?: { way?: Way; for?: "rename" | "pick"; known?: Item }): void;
+  open(id: ItemID, on?: { way?: Way; rename?: boolean; known?: Item }): void;
   /**
    * Shows a save where the stage is open, else opens on it. `known` is its record, for a save that
    * may not be among the way's own.
@@ -145,7 +142,7 @@ export interface Stage {
   pictureFailed: ItemID | null;
   setPictureFailed(id: ItemID): void;
   /** Where the focus goes once the stage has been drawn; taken once per opening. */
-  takeLanding(): Landing | null;
+  takeLanding(): "layer" | "title" | null;
   /** Whether closing gives the focus back to the grid; taken once per closing. */
   takeReturn(): boolean;
   /** The picture's flight between its card and the stage, and the picture itself. */
@@ -177,7 +174,7 @@ export function useStage(o: {
   const showing = useRef<ItemID | null>(null);
   const stepping = useRef<Way>(behind);
   const drawn = useRef<Item | null>(null);
-  const landing = useRef<Landing | null>(null);
+  const landing = useRef<"layer" | "title" | null>(null);
   const giveBack = useRef(false);
   // An open or a step asked for before the save's record or the view's parts are here (a card
   // double-clicked as it arrives, an open in the first moment after launch): the stage waits for
@@ -209,7 +206,7 @@ export function useStage(o: {
       setItem(rec);
       // The focus moving into the dialog reads its name; a step is said.
       if (how === "go") announce((on.label ?? itemLabel)(rec));
-      else landing.current = how === "rename" ? "title" : how === "pick" ? "pick" : "layer";
+      else landing.current = how === "rename" ? "title" : "layer";
     },
     [grid, mediaOf, size, files, announce],
   );
@@ -248,10 +245,10 @@ export function useStage(o: {
       next: ItemID,
       {
         way: on = behind,
-        for: how,
+        rename = false,
         known,
-      }: { way?: Way; for?: "rename" | "pick"; known?: Item } = {},
-    ) => showWhenReady(next, how ?? "open", on, known),
+      }: { way?: Way; rename?: boolean; known?: Item } = {},
+    ) => showWhenReady(next, rename ? "rename" : "open", on, known),
     [behind, showWhenReady],
   );
   const show = useCallback(

@@ -262,7 +262,7 @@ features:
       - apps/workbench/tests/interaction/focus-video.spec.ts
   - id: view.pick-color
     area: view
-    does: "Hold Option over the open picture and a lens shows the pixel under the pointer with its value; a click copies it. Pick a Color in the item's menu, a swatch's menu and the palette starts the lens for the keys: the arrows move it by a pixel, Return copies, Escape ends it. It reads pictures, pages, SVGs and the frame a video shows."
+    does: "Hold Option over the open picture and a lens shows the pixel under the pointer with its value; a click copies it. Pick a Color in a swatch's menu and the palette starts the lens for the keys: the arrows move it by a pixel, Return copies, Escape ends it. It reads pictures, pages, SVGs and the frame a video shows."
     by_hand: "The value against the Mac's Digital Color Meter, and the lens with VoiceOver."
     tests:
       - packages/app/src/shell/pick.test.ts
