@@ -57,6 +57,24 @@ struct CLIBinaryTests {
         let links = try await rig.run(["search", "halle", "--kind", "url"])
         #expect(links.out == "\(linkID)\turl\tHalle\thttps://example.com/halle\n")
 
+        // A collection saved as a file is refused in words, alone and beside what is added; its
+        // bytes tell it once the ending is lost.
+        let head = Data([0x50, 0x4B, 3, 4]) + Data(count: 22) + Data([11, 0, 0, 0])
+        for (name, bytes) in [
+            ("Smart ring.squurl", Data("x".utf8)), ("ring.bin", head + Data("squurl.json".utf8)),
+        ] {
+            try bytes.write(to: URL(fileURLWithPath: rig.base + "/work/" + name))
+            let refused = try await rig.run(["add", name], in: rig.base + "/work")
+            #expect(refused.code != 0 && refused.out.isEmpty)
+            #expect(
+                refused.err
+                    == "failed \(name): a collection saved as a file, made by a newer Squurl; update Squurl to open it\n"
+            )
+        }
+        let mixed = try await rig.run(
+            ["add", "Smart ring.squurl", "poster.png"], in: rig.base + "/work")
+        #expect(mixed.code == 11 && mixed.out.hasPrefix("duplicate itm_"), "\(mixed)")
+
         // Revoked: every command, `pair` included, is refused as revoked (exit 4, the app's
         // message on stderr) and no new prompt reaches the app until the record is removed.
         let clientID = try #require(client["id"] as? String)
