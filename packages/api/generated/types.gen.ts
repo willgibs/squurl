@@ -582,8 +582,8 @@ export interface Change {
   at: Timestamp;
 }
 
-export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client";
-export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client"] as const;
+export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client" | "item_detail";
+export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client", "item_detail"] as const;
 
 export type ChangeOp = "upsert" | "delete";
 export const ChangeOpValues = ["upsert", "delete"] as const;
@@ -854,6 +854,59 @@ export const CommandLayerValues = ["core", "service"] as const;
 /** Opaque page cursor. Pass it back unchanged; never parse it. */
 export type Cursor = string;
 
+/** A detail of an item's picture: "det_" and a 26-character ULID. */
+export type DetailID = string & z.$brand<"DetailID">;
+
+export interface DetailMatch {
+  id: DetailID;
+  snippet: string;
+}
+
+/** Where a detail is: a frame on the picture as it is seen now (turned as it is shown, with its clear ground), in fractions of its width and height from the top left corner, kept to six decimals. When the item's file is replaced, the same fractions are of the new picture. */
+export interface DetailPlace {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  page?: number | undefined;
+  at?: number | undefined;
+}
+
+export interface DetailsAddParams {
+  itemId: ItemID;
+  place: DetailPlace;
+  words?: string | undefined;
+}
+
+export interface DetailsAddResult {
+  itemId: ItemID;
+  detail: ItemDetail;
+  activityId: ActivityID;
+}
+
+export interface DetailsRemoveParams {
+  id: DetailID;
+}
+
+export interface DetailsRemoveResult {
+  itemId: ItemID;
+  activityId: ActivityID;
+}
+
+/** A patch: a missing key keeps the value, a value sets it, and null clears the words. Empty words are stored as cleared. */
+export interface DetailsUpdateParams {
+  id: DetailID;
+  expectedRev?: number | undefined;
+  place?: DetailPlace | undefined;
+  words?: string | null | undefined;
+}
+
+export interface DetailsUpdateResult {
+  itemId: ItemID;
+  detail: ItemDetail;
+  activityId: ActivityID | null;
+}
+
 /** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client) or, with details.reason board_changes, has changed as many things on boards as it may for now; retry after details.retryAfterMs. INTERNAL: a bug. */
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
@@ -1039,6 +1092,18 @@ export interface Item {
   rev: number;
   tags: ItemTag[];
   collectionIds: CollectionID[];
+  details?: ItemDetail[] | undefined;
+}
+
+/** A part of an item's picture somebody pointed at, and what they said of it. */
+export interface ItemDetail {
+  id: DetailID;
+  place: DetailPlace;
+  words?: string | undefined;
+  madeBy: ClientStamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  rev: number;
 }
 
 export interface ItemFilter {
@@ -1070,6 +1135,7 @@ export interface ItemMatch {
   fields: MatchField[];
   imageTextSnippet?: string | undefined;
   page?: PageMatch | undefined;
+  detail?: DetailMatch | undefined;
 }
 
 /** library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed. */
@@ -1324,9 +1390,9 @@ export interface LinkPictureInput {
   base64: string;
 }
 
-/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0). */
-export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label" | "pageText";
-export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label", "pageText"] as const;
+/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0). */
+export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label" | "pageText" | "detail";
+export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label", "pageText", "detail"] as const;
 
 export interface MediaFile {
   id: ItemID;

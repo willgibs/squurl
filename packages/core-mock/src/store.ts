@@ -15,6 +15,7 @@ import type {
   TagOrigin,
 } from "@squurl/api/types";
 import { type BoardNodeRow, type BoardRow, isRelease, isUpkeep, linkGone } from "./board-rows.ts";
+import type { DetailRow } from "./details.ts";
 import type { Ingest } from "./media.ts";
 
 export interface ItemRow {
@@ -104,6 +105,7 @@ export interface Rows {
   collection_item: MembershipRow;
   tag: TagRow;
   item_tag: ItemTagRow;
+  item_detail: DetailRow;
   external_ref: ExternalRefRow;
   board: BoardRow;
   board_node: BoardNodeRow;
@@ -187,7 +189,7 @@ const sameRow = (a: AnyRow | undefined, b: AnyRow | undefined): boolean =>
   written(a) === written(b);
 
 /**
- * A link table (item to tag, collection to item) indexed by both ends. Every write goes through
+ * A table of what hangs off items (their tags, memberships and details) indexed by both ends. Every write goes through
  * `set`, `delete` or `clear` (transactions, rollback, undo, fixtures), so the indexes cannot drift.
  * `visited` counts link rows read through `forItem` and `forOwner`, so tests can check how much
  * work a command does without timing it.
@@ -275,6 +277,7 @@ export class Tables {
   readonly collection_item = new LinkMap<MembershipRow>((m) => m.collectionId);
   readonly tag = new Map<string, TagRow>();
   readonly item_tag = new LinkMap<ItemTagRow>((t) => t.tagId);
+  readonly item_detail = new LinkMap<DetailRow>((d) => d.itemId);
   readonly external_ref = new Map<string, ExternalRefRow>();
   readonly board = new Map<string, BoardRow>();
   readonly board_node = new Map<string, BoardNodeRow>();

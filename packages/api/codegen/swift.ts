@@ -20,6 +20,7 @@ export const HAND_WRITTEN_IDS: Record<string, string> = {
   TagID: "tag",
   BoardID: "brd",
   NodeID: "nod",
+  DetailID: "det",
   ClientID: "cli",
   ActivityID: "act",
   BatchID: "bat",
@@ -539,6 +540,8 @@ export class SwiftEmitter {
       boardPictureMaxSide: number;
       boardPdfPagesMax: number;
       linkPictureMaxSide: number;
+      detailsMax: number;
+      detailsWordsMax: number;
     },
     apiVersion: string,
   ): string {
@@ -628,6 +631,10 @@ export class SwiftEmitter {
       `    public static let boardPdfPagesMax = ${limits.boardPdfPagesMax}`,
       "    /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).",
       `    public static let linkPictureMaxSide = ${limits.linkPictureMaxSide}`,
+      "    /// The most details on one item (DETAILS_MAX).",
+      `    public static let detailsMax = ${limits.detailsMax}`,
+      "    /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).",
+      `    public static let detailsWordsMax = ${limits.detailsWordsMax}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

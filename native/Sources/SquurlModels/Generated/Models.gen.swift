@@ -3082,6 +3082,7 @@ extension API {
         case boardNode = "board_node"
         case externalRef = "external_ref"
         case client = "client"
+        case itemDetail = "item_detail"
     }
 
     public enum ChangeOp: String, Codable, Hashable, Sendable, CaseIterable {
@@ -4180,6 +4181,246 @@ extension API {
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
 
+    public struct DetailMatch: APIPayload {
+        public var id: DetailID
+        public var snippet: String
+
+        public init(id: DetailID, snippet: String) {
+            self.id = id
+            self.snippet = snippet
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.snippet, at: path + ".snippet", min: 1, max: 120, into: &issues)
+        }
+    }
+
+    /// Where a detail is: a frame on the picture as it is seen now (turned as it is shown, with its clear ground), in fractions of its width and height from the top left corner, kept to six decimals. When the item's file is replaced, the same fractions are of the new picture.
+    public struct DetailPlace: APIPayload {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        public var page: Int?
+        public var at: Double?
+
+        public init(x: Double, y: Double, width: Double, height: Double, page: Int? = nil, at: Double? = nil) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.page = page
+            self.at = at
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case x
+            case y
+            case width
+            case height
+            case page
+            case at
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.x = try c.decode(Double.self, forKey: .x)
+            self.y = try c.decode(Double.self, forKey: .y)
+            self.width = try c.decode(Double.self, forKey: .width)
+            self.height = try c.decode(Double.self, forKey: .height)
+            self.page = try c.decodeAbsentOrValue(Int.self, forKey: .page)
+            self.at = try c.decodeAbsentOrValue(Double.self, forKey: .at)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(x, forKey: .x)
+            try c.encode(y, forKey: .y)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encodeIfPresent(page, forKey: .page)
+            try c.encodeIfPresent(at, forKey: .at)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.x), at: path + ".x", min: 0, max: 1, into: &issues)
+            APICheck.number(Double(self.y), at: path + ".y", min: 0, max: 1, into: &issues)
+            APICheck.number(Double(self.width), at: path + ".width", min: 0.000001, max: 1, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 0.000001, max: 1, into: &issues)
+            if let v = self.page {
+                APICheck.number(Double(v), at: path + ".page", min: 1, max: 10000, into: &issues)
+            }
+            if let v = self.at {
+                APICheck.number(Double(v), at: path + ".at", min: 0, into: &issues)
+            }
+        }
+    }
+
+    public struct DetailsAddParams: APIPayload {
+        public var itemId: ItemID
+        public var place: DetailPlace
+        public var words: String?
+
+        public init(itemId: ItemID, place: DetailPlace, words: String? = nil) {
+            self.itemId = itemId
+            self.place = place
+            self.words = words
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemId
+            case place
+            case words
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemId = try c.decode(ItemID.self, forKey: .itemId)
+            self.place = try c.decode(DetailPlace.self, forKey: .place)
+            self.words = try c.decodeAbsentOrValue(String.self, forKey: .words)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(itemId, forKey: .itemId)
+            try c.encode(place, forKey: .place)
+            try c.encodeIfPresent(words, forKey: .words)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.place.validate(at: path + ".place", into: &issues)
+            if let v = self.words {
+                APICheck.string(v, at: path + ".words", max: 2000, into: &issues)
+            }
+        }
+    }
+
+    public struct DetailsAddResult: APIPayload {
+        public var itemId: ItemID
+        public var detail: ItemDetail
+        public var activityId: ActivityID
+
+        public init(itemId: ItemID, detail: ItemDetail, activityId: ActivityID) {
+            self.itemId = itemId
+            self.detail = detail
+            self.activityId = activityId
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.detail.validate(at: path + ".detail", into: &issues)
+        }
+    }
+
+    public struct DetailsRemoveParams: APIPayload {
+        public var id: DetailID
+
+        public init(id: DetailID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct DetailsRemoveResult: APIPayload {
+        public var itemId: ItemID
+        public var activityId: ActivityID
+
+        public init(itemId: ItemID, activityId: ActivityID) {
+            self.itemId = itemId
+            self.activityId = activityId
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// A patch: a missing key keeps the value, a value sets it, and null clears the words. Empty words are stored as cleared.
+    public struct DetailsUpdateParams: APIPayload {
+        public var id: DetailID
+        public var expectedRev: Int?
+        public var place: DetailPlace?
+        public var words: Patch<String>
+
+        public init(id: DetailID, expectedRev: Int? = nil, place: DetailPlace? = nil, words: Patch<String> = .keep) {
+            self.id = id
+            self.expectedRev = expectedRev
+            self.place = place
+            self.words = words
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case expectedRev
+            case place
+            case words
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(DetailID.self, forKey: .id)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
+            self.place = try c.decodeAbsentOrValue(DetailPlace.self, forKey: .place)
+            self.words = try c.decodePatch(String.self, forKey: .words)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(expectedRev, forKey: .expectedRev)
+            try c.encodeIfPresent(place, forKey: .place)
+            try c.encodePatch(words, forKey: .words)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.expectedRev {
+                APICheck.number(Double(v), at: path + ".expectedRev", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.place {
+                v.validate(at: path + ".place", into: &issues)
+            }
+            if case .set(let v) = self.words {
+                APICheck.string(v, at: path + ".words", max: 2000, into: &issues)
+            }
+        }
+    }
+
+    public struct DetailsUpdateResult: APIPayload {
+        public var itemId: ItemID
+        public var detail: ItemDetail
+        public var activityId: ActivityID?
+
+        public init(itemId: ItemID, detail: ItemDetail, activityId: ActivityID?) {
+            self.itemId = itemId
+            self.detail = detail
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemId
+            case detail
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemId = try c.decode(ItemID.self, forKey: .itemId)
+            self.detail = try c.decode(ItemDetail.self, forKey: .detail)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(itemId, forKey: .itemId)
+            try c.encode(detail, forKey: .detail)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.detail.validate(at: path + ".detail", into: &issues)
+        }
+    }
+
     /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client) or, with details.reason board_changes, has changed as many things on boards as it may for now; retry after details.retryAfterMs. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
@@ -4883,8 +5124,9 @@ extension API {
         public var rev: Int
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
+        public var details: [ItemDetail]?
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID], details: [ItemDetail]? = nil) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -4916,6 +5158,7 @@ extension API {
             self.rev = rev
             self.tags = tags
             self.collectionIds = collectionIds
+            self.details = details
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -4950,6 +5193,7 @@ extension API {
             case rev
             case tags
             case collectionIds
+            case details
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4985,6 +5229,7 @@ extension API {
             self.rev = try c.decode(Int.self, forKey: .rev)
             self.tags = try c.decode([ItemTag].self, forKey: .tags)
             self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
+            self.details = try c.decodeAbsentOrValue([ItemDetail].self, forKey: .details)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5020,6 +5265,7 @@ extension API {
             try c.encode(rev, forKey: .rev)
             try c.encode(tags, forKey: .tags)
             try c.encode(collectionIds, forKey: .collectionIds)
+            try c.encodeIfPresent(details, forKey: .details)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5087,6 +5333,74 @@ extension API {
             for (i0, e0) in self.tags.enumerated() {
                 e0.validate(at: path + ".tags" + "[\(i0)]", into: &issues)
             }
+            if let v = self.details {
+                APICheck.count(v.count, at: path + ".details", min: 1, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".details" + "[\(i0)]", into: &issues)
+                }
+            }
+        }
+    }
+
+    /// A part of an item's picture somebody pointed at, and what they said of it.
+    public struct ItemDetail: APIPayload {
+        public var id: DetailID
+        public var place: DetailPlace
+        public var words: String?
+        public var madeBy: ClientStamp
+        public var createdAt: Date
+        public var updatedAt: Date
+        public var rev: Int
+
+        public init(id: DetailID, place: DetailPlace, words: String? = nil, madeBy: ClientStamp, createdAt: Date, updatedAt: Date, rev: Int) {
+            self.id = id
+            self.place = place
+            self.words = words
+            self.madeBy = madeBy
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.rev = rev
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case place
+            case words
+            case madeBy
+            case createdAt
+            case updatedAt
+            case rev
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(DetailID.self, forKey: .id)
+            self.place = try c.decode(DetailPlace.self, forKey: .place)
+            self.words = try c.decodeAbsentOrValue(String.self, forKey: .words)
+            self.madeBy = try c.decode(ClientStamp.self, forKey: .madeBy)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(place, forKey: .place)
+            try c.encodeIfPresent(words, forKey: .words)
+            try c.encode(madeBy, forKey: .madeBy)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(rev, forKey: .rev)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.place.validate(at: path + ".place", into: &issues)
+            if let v = self.words {
+                APICheck.string(v, at: path + ".words", min: 1, into: &issues)
+            }
+            self.madeBy.validate(at: path + ".madeBy", into: &issues)
+            APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
         }
     }
 
@@ -5207,12 +5521,14 @@ extension API {
         public var fields: [MatchField]
         public var imageTextSnippet: String?
         public var page: PageMatch?
+        public var detail: DetailMatch?
 
-        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil, page: PageMatch? = nil) {
+        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil, page: PageMatch? = nil, detail: DetailMatch? = nil) {
             self.id = id
             self.fields = fields
             self.imageTextSnippet = imageTextSnippet
             self.page = page
+            self.detail = detail
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5220,6 +5536,7 @@ extension API {
             case fields
             case imageTextSnippet
             case page
+            case detail
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5228,6 +5545,7 @@ extension API {
             self.fields = try c.decode([MatchField].self, forKey: .fields)
             self.imageTextSnippet = try c.decodeAbsentOrValue(String.self, forKey: .imageTextSnippet)
             self.page = try c.decodeAbsentOrValue(PageMatch.self, forKey: .page)
+            self.detail = try c.decodeAbsentOrValue(DetailMatch.self, forKey: .detail)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5236,15 +5554,18 @@ extension API {
             try c.encode(fields, forKey: .fields)
             try c.encodeIfPresent(imageTextSnippet, forKey: .imageTextSnippet)
             try c.encodeIfPresent(page, forKey: .page)
+            try c.encodeIfPresent(detail, forKey: .detail)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.count(self.fields.count, at: path + ".fields", max: 10, into: &issues)
             if let v = self.imageTextSnippet {
                 APICheck.string(v, at: path + ".imageTextSnippet", min: 1, max: 120, into: &issues)
             }
             if let v = self.page {
                 v.validate(at: path + ".page", into: &issues)
+            }
+            if let v = self.detail {
+                v.validate(at: path + ".detail", into: &issues)
             }
         }
     }
@@ -6573,7 +6894,7 @@ extension API {
         }
     }
 
-    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).
+    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).
     public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
         case title = "title"
         case note = "note"
@@ -6585,6 +6906,7 @@ extension API {
         case imageText = "imageText"
         case label = "label"
         case pageText = "pageText"
+        case detail = "detail"
     }
 
     public struct MediaFile: APIPayload {
@@ -7603,7 +7925,7 @@ extension API {
                 APICheck.number(Double(v), at: path + ".limit", min: 1, max: 10000, into: &issues)
             }
             if let v = self.entities {
-                APICheck.count(v.count, at: path + ".entities", max: 12, into: &issues)
+                APICheck.count(v.count, at: path + ".entities", max: 13, into: &issues)
             }
         }
     }

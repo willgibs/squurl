@@ -58,6 +58,14 @@ import {
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
+  DetailsAddParams,
+  DetailsAddResult,
+  DetailsRemoveParams,
+  DetailsRemoveResult,
+  DetailsUpdateParams,
+  DetailsUpdateResult,
+} from "./details.ts";
+import {
   ExtensionBrowsersParams,
   ExtensionBrowsersResult,
   ExtensionSetBrowserParams,
@@ -119,7 +127,7 @@ import {
   LibraryStorageParams,
   LibraryStorageResult,
 } from "./library.ts";
-import { TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
+import { DETAILS_MAX, DETAILS_WORDS_MAX, TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
 import {
   MoveParams,
   MoveResult,
@@ -161,6 +169,7 @@ export const NAMESPACES = [
   "items",
   "collections",
   "tags",
+  "details",
   "boards",
   "moves",
   "history",
@@ -295,7 +304,7 @@ export const commands = [
   command({
     name: "items.matches",
     summary:
-      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages), with the place in the picture's text where a word matched, and the page of a PDF to open. Lists apart ids that do not exist.",
+      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
     params: ItemsMatchesParams,
     result: ItemsMatchesResult,
     scope: "read",
@@ -524,6 +533,36 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "details.add",
+    summary: `Point at a part of an item's picture, with words or none: a frame in fractions of the picture as it is seen, from its top left corner. An item holds at most ${DETAILS_MAX} details, with ${DETAILS_WORDS_MAX} characters of words in all of them together. items.get returns them with the item.`,
+    params: DetailsAddParams,
+    result: DetailsAddResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "details.update",
+    summary: "Change where a detail is or its words.",
+    params: DetailsUpdateParams,
+    result: DetailsUpdateResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "details.remove",
+    summary: "Remove a detail from its item. The picture is untouched; undoable.",
+    params: DetailsRemoveParams,
+    result: DetailsRemoveResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
     layer: "core",
   }),
   command({

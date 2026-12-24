@@ -96,6 +96,14 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "CollectionsReorderParams": return try body(API.CollectionsReorderParams.self)
     case "CollectionsReorderResult": return try body(API.CollectionsReorderResult.self)
     case "CollectionsUpdateParams": return try body(API.CollectionsUpdateParams.self)
+    case "DetailMatch": return try body(API.DetailMatch.self)
+    case "DetailPlace": return try body(API.DetailPlace.self)
+    case "DetailsAddParams": return try body(API.DetailsAddParams.self)
+    case "DetailsAddResult": return try body(API.DetailsAddResult.self)
+    case "DetailsRemoveParams": return try body(API.DetailsRemoveParams.self)
+    case "DetailsRemoveResult": return try body(API.DetailsRemoveResult.self)
+    case "DetailsUpdateParams": return try body(API.DetailsUpdateParams.self)
+    case "DetailsUpdateResult": return try body(API.DetailsUpdateResult.self)
     case "Event": return try body(API.Event.self)
     case "ExtensionBrowser": return try body(API.ExtensionBrowser.self)
     case "ExtensionBrowsersParams": return try body(API.ExtensionBrowsersParams.self)
@@ -121,6 +129,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "InboxRetryResult": return try body(API.InboxRetryResult.self)
     case "InboxUpdateFolderParams": return try body(API.InboxUpdateFolderParams.self)
     case "Item": return try body(API.Item.self)
+    case "ItemDetail": return try body(API.ItemDetail.self)
     case "ItemFilter": return try body(API.ItemFilter.self)
     case "ItemIDsParams": return try body(API.ItemIDsParams.self)
     case "ItemMatch": return try body(API.ItemMatch.self)
@@ -269,6 +278,12 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:tags.update": return try body(API.ResponseEnvelope<API.TagsUpdateResult>.self)
     case "request:tags.delete": return try body(API.RequestEnvelope<API.TagsDeleteParams>.self)
     case "response:tags.delete": return try body(API.ResponseEnvelope<API.TagsDeleteResult>.self)
+    case "request:details.add": return try body(API.RequestEnvelope<API.DetailsAddParams>.self)
+    case "response:details.add": return try body(API.ResponseEnvelope<API.DetailsAddResult>.self)
+    case "request:details.update": return try body(API.RequestEnvelope<API.DetailsUpdateParams>.self)
+    case "response:details.update": return try body(API.ResponseEnvelope<API.DetailsUpdateResult>.self)
+    case "request:details.remove": return try body(API.RequestEnvelope<API.DetailsRemoveParams>.self)
+    case "response:details.remove": return try body(API.ResponseEnvelope<API.DetailsRemoveResult>.self)
     case "request:boards.list": return try body(API.RequestEnvelope<API.BoardsListParams>.self)
     case "response:boards.list": return try body(API.ResponseEnvelope<API.BoardsListResult>.self)
     case "request:boards.get": return try body(API.RequestEnvelope<API.BoardsGetParams>.self)
@@ -366,6 +381,7 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (BoardID.prefix, "brd"),
     (ClientID.prefix, "cli"),
     (CollectionID.prefix, "col"),
+    (DetailID.prefix, "det"),
     (ItemID.prefix, "itm"),
     (LibraryID.prefix, "lib"),
     (API.MoveID.prefix, "mov"),

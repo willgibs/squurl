@@ -59,6 +59,12 @@ export const sentence = {
   },
   removedPicture: (): string => "Removed the picture from 1 link",
   edited: (): string => "Edited 1 item",
+  detail: (change: "add" | "update" | "remove"): string =>
+    ({
+      add: "Added a detail to 1 item",
+      update: "Edited a detail of 1 item",
+      remove: "Removed a detail from 1 item",
+    })[change],
   itemState: (command: string, n: number): string => {
     switch (command) {
       case "items.trash":
@@ -151,13 +157,17 @@ export const sentence = {
 
 /**
  * The items a change's row operations touched, as `touchedBy` counts them: an item's own row,
- * its tags and its memberships. The `batchId` filter reads the same rule.
+ * its tags, its memberships and its details. The `batchId` filter reads the same rule.
  */
 export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()): Set<string> {
   for (const op of ops) {
     const row = (op.after ?? op.before) as unknown as Record<string, string>;
     if (op.entity === "item") into.add(row.id as string);
-    else if (op.entity === "collection_item" || op.entity === "item_tag") {
+    else if (
+      op.entity === "collection_item" ||
+      op.entity === "item_tag" ||
+      op.entity === "item_detail"
+    ) {
       into.add(row.itemId as string);
     }
   }
@@ -165,8 +175,8 @@ export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()):
 }
 
 /**
- * What a change's row operations touched: items through their own rows, their tags and their
- * memberships; collections through their rows and memberships; tags through their rows and
+ * What a change's row operations touched: items through their own rows, their tags, their
+ * memberships and their details; collections through their rows and memberships; tags through their rows and
  * their items. Ids are sorted and cut at 20.
  */
 export function touchedBy(ops: readonly RowOp[]): ActivityTouched {

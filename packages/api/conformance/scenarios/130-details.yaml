@@ -1,0 +1,169 @@
+name: details
+description: >-
+  A part of a picture can be pointed at, with words or none, changed and removed. The item brings its
+  details in the order they were made; each change is one activity and one undo, and the item's own
+  revision stays as it was.
+covers: [details.add, details.update, details.remove, items.get, history.undo, sync.changes]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+  reader: { kind: agent, name: Reader, scopes: [read, add] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+            title: Risers,
+          }
+    save: { risers: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${risers}" }, variants: { $contains: large } } }
+  - call: items.get
+    params: { ids: ["${risers}"] }
+    expect: { result: { items: [{ details: { $absent: true } }] } }
+    save: { itemRev: result.items.0.rev, itemAt: result.items.0.updatedAt }
+  - call: details.add
+    note: white space around the words goes, and the numbers are kept to six decimals
+    params:
+      itemId: "${risers}"
+      place: { x: 0.24, y: 0.0461234567, width: 0.068, height: 0.054 }
+      words: "  The dot stands on the cap line \n"
+    expect:
+      result:
+        itemId: "${risers}"
+        activityId: { $type: string }
+        detail:
+          place: { $eq: { x: 0.24, y: 0.046123, width: 0.068, height: 0.054 } }
+          words: The dot stands on the cap line
+          madeBy: { clientKind: app }
+    save: { dot: result.detail.id, dotRev: result.detail.rev, added: result.activityId }
+  - call: details.add
+    as: helper
+    note: words are not needed, and empty ones are none
+    params: { itemId: "${risers}", place: { x: 0, y: 0, width: 1, height: 1 }, words: "  " }
+    expect:
+      result:
+        detail:
+          words: { $absent: true }
+          madeBy: { clientName: Helper, clientKind: agent }
+    save: { all: result.detail.id }
+  - call: items.get
+    as: reader
+    note: whoever may read the item reads its details, in the order they were made
+    params: { ids: ["${risers}"] }
+    expect:
+      result:
+        items:
+          - rev: "${itemRev}"
+            updatedAt: "${itemAt}"
+            details: [{ id: "${dot}" }, { id: "${all}" }]
+  - call: details.add
+    as: reader
+    note: but making, changing and removing one needs organize
+    params: { itemId: "${risers}", place: { x: 0, y: 0, width: 1, height: 1 } }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: details.update
+    as: reader
+    params: { id: "${dot}", words: mine }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: details.remove
+    as: reader
+    params: { id: "${dot}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: details.update
+    note: a key left out keeps its value, and somebody else's change leaves who made it
+    as: helper
+    params: { id: "${dot}", expectedRev: "${dotRev}", words: On the cap line }
+    expect:
+      result:
+        itemId: "${risers}"
+        activityId: { $type: string }
+        detail:
+          place: { x: 0.24, y: 0.046123 }
+          words: On the cap line
+          madeBy: { clientKind: app }
+    save: { reworded: result.activityId }
+  - call: details.update
+    params: { id: "${dot}", expectedRev: "${dotRev}", words: Late }
+    expect: { error: { code: CONFLICT, details: { reason: stale_rev } } }
+  - call: details.update
+    note: nothing changes, so there is nothing to undo
+    params:
+      id: "${dot}"
+      place: { x: 0.2400000001, y: 0.046123, width: 0.068, height: 0.054 }
+      words: " On the cap line"
+    expect: { result: { activityId: null, detail: { words: On the cap line } } }
+  - call: details.update
+    params: { id: "${dot}", place: { x: 0.5, y: 0.5, width: 0.25, height: 0.25 }, words: null }
+    expect:
+      result:
+        detail:
+          place: { x: 0.5, y: 0.5, width: 0.25, height: 0.25 }
+          words: { $absent: true }
+    save: { moved: result.activityId }
+  - call: history.undo
+    note: one undo brings back the place and the words
+    params: { target: { kind: activity, id: "${moved}" } }
+    save: { undone: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${risers}"] }
+    expect:
+      result:
+        items:
+          - details:
+              - { id: "${dot}", place: { x: 0.24, width: 0.068 }, words: On the cap line }
+              - { id: "${all}" }
+  - call: details.remove
+    params: { id: "${dot}" }
+    expect: { result: { itemId: "${risers}", activityId: { $type: string } } }
+    save: { removed: result.activityId }
+  - call: details.remove
+    params: { id: "${dot}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: details.update
+    params: { id: "${dot}", words: Gone }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.undo
+    note: it was changed since it was made, so its making cannot be undone while it is gone
+    params: { target: { kind: activity, id: "${added}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    note: put back it has its place among the others, and who made it
+    params: { target: { kind: activity, id: "${removed}" } }
+    save: { back: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${risers}"] }
+    expect:
+      result:
+        items:
+          - rev: "${itemRev}"
+            details:
+              - { id: "${dot}", words: On the cap line, madeBy: { clientKind: app } }
+              - { id: "${all}", madeBy: { clientName: Helper } }
+  - call: history.undo
+    note: and the undo undone removes it again
+    params: { target: { kind: activity, id: "${back}" } }
+  - call: items.get
+    params: { ids: ["${risers}"] }
+    expect: { result: { items: [{ details: [{ id: "${all}" }] }] } }
+  - call: history.list
+    note: the sentence never says the words
+    params: { limit: 6, changes: true }
+    expect:
+      result:
+        activities:
+          - { summary: "Undid: Undid: Removed a detail from 1 item" }
+          - { summary: "Undid: Removed a detail from 1 item" }
+          - summary: Removed a detail from 1 item
+            touched: { items: 1, collectionIds: [], tagIds: [], truncated: false }
+          - { summary: "Undid: Edited a detail of 1 item" }
+          - { summary: Edited a detail of 1 item, touched: { items: 1 } }
+          - { summary: Edited a detail of 1 item, clientName: Helper }
+  - call: sync.changes
+    params: { entities: [item_detail] }
+    expect:
+      result:
+        changes: { $contains: { entity: item_detail, key: "${risers}/${dot}", op: delete } }

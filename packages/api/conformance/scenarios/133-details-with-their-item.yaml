@@ -1,0 +1,97 @@
+name: details-with-their-item
+description: >-
+  A detail goes to the Trash and back with its item and is deleted forever with it. Undoing an add takes
+  its details along, unless another client made one since. A link that loses its picture keeps them.
+covers:
+  [
+    details.add,
+    details.update,
+    details.remove,
+    items.trash,
+    items.restore,
+    items.deleteForever,
+    items.update,
+    history.undo,
+  ]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    as: helper
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+    save: { mine: result.outcomes.0.id, brought: result.activityId }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${mine}" }, variants: { $contains: large } } }
+  - call: details.add
+    params: { itemId: "${mine}", place: { x: 0, y: 0, width: 0.5, height: 0.5 }, words: The corner }
+    save: { corner: result.detail.id, pointed: result.activityId }
+  - call: history.undo
+    as: helper
+    note: an agent does not take away what a person pointed at since
+    params: { target: { kind: activity, id: "${brought}" } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - call: items.trash
+    params: { ids: ["${mine}"] }
+  - call: items.get
+    params: { ids: ["${mine}"] }
+    expect:
+      { result: { items: [{ trashedAt: { $type: string }, details: [{ id: "${corner}" }] }] } }
+  - call: details.update
+    note: in the Trash as anywhere
+    params: { id: "${corner}", words: This corner }
+    expect: { result: { detail: { words: This corner } } }
+    save: { reworded: result.activityId }
+  - call: items.restore
+    params: { ids: ["${mine}"] }
+  - call: items.query
+    params: { filter: { text: this corner } }
+    expect: { result: { total: 1 } }
+  - call: items.trash
+    params: { ids: ["${mine}"] }
+  - call: items.deleteForever
+    params: { ids: ["${mine}"] }
+    expect: { result: { deleted: 1 } }
+  - call: details.update
+    params: { id: "${corner}", words: Gone }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${reworded}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_item } } }
+  - call: items.add
+    note: a link with a picture of its page
+    params:
+      inputs:
+        - {
+            kind: url,
+            url: "https://example.com/page",
+            picture:
+              {
+                base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+              },
+          }
+    save: { link: result.outcomes.0.id, linked: result.activityId }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${link}" }, variants: { $contains: large } } }
+  - call: details.add
+    params: { itemId: "${link}", place: { x: 0, y: 0, width: 1, height: 0.1 }, words: The head }
+    save: { head: result.detail.id }
+  - call: items.update
+    params: { id: "${link}", picture: null }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect: { result: { items: [{ width: 0, details: [{ id: "${head}", words: The head }] }] } }
+  - call: details.update
+    params: { id: "${head}", words: The head of the page }
+    expect: { result: { detail: { words: The head of the page } } }
+  - call: details.update
+    note: only its place cannot be said anew
+    params: { id: "${head}", place: { x: 0, y: 0, width: 1, height: 0.2 } }
+    expect: { error: { code: CONFLICT, details: { reason: no_picture } } }

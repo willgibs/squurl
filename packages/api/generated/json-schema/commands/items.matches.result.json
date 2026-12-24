@@ -1,5 +1,28 @@
 {
   "$defs": {
+    "DetailID": {
+      "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
+      "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "det"
+    },
+    "DetailMatch": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DetailID"
+        },
+        "snippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "snippet"
+      ],
+      "type": "object"
+    },
     "ItemID": {
       "description": "A saved item: \"itm_\" and a 26-character ULID.",
       "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -8,11 +31,13 @@
     },
     "ItemMatch": {
       "properties": {
+        "detail": {
+          "$ref": "#/$defs/DetailMatch"
+        },
         "fields": {
           "items": {
             "$ref": "#/$defs/MatchField"
           },
-          "maxItems": 10,
           "type": "array"
         },
         "id": {
@@ -34,7 +59,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages (contract 1.1.0).",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).",
       "enum": [
         "title",
         "note",
@@ -45,7 +70,8 @@
         "tag",
         "imageText",
         "label",
-        "pageText"
+        "pageText",
+        "detail"
       ],
       "type": "string"
     },

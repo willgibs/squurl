@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "DetailPlace": {
+      "description": "Where a detail is: a frame on the picture as it is seen now (turned as it is shown, with its clear ground), in fractions of its width and height from the top left corner, kept to six decimals. When the item's file is replaced, the same fractions are of the new picture.",
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "height": {
+          "maximum": 1,
+          "minimum": 0.000001,
+          "type": "number"
+        },
+        "page": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 1,
+          "minimum": 0.000001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Point at a part of an item's picture, with words or none: a frame in fractions of the picture as it is seen, from its top left corner. An item holds at most 50 details, with 20000 characters of words in all of them together. items.get returns them with the item.",
+  "properties": {
+    "itemId": {
+      "$ref": "#/$defs/ItemID"
+    },
+    "place": {
+      "$ref": "#/$defs/DetailPlace"
+    },
+    "words": {
+      "maxLength": 2000,
+      "type": "string"
+    }
+  },
+  "required": [
+    "itemId",
+    "place"
+  ],
+  "title": "details.add",
+  "type": "object"
+}

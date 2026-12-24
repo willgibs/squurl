@@ -238,7 +238,8 @@ enum ContractSchemas {
               "board",
               "board_node",
               "external_ref",
-              "client"
+              "client",
+              "item_detail"
             ],
             "type": "string"
           },

@@ -6,8 +6,8 @@ It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
-comes closest to a search that finds nothing (see "What comes closest"), and draws many items on one
-picture (see "Contact sheets").
+comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
+picture (see "Contact sheets") and points at parts of one (see "Details").
 
 ## Versions
 
@@ -124,7 +124,7 @@ under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
-`board_too_large` (see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
+`board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
@@ -279,9 +279,10 @@ does not: a fragment from inside a word never matches), and words typed together
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
 the text read from its picture, what its picture shows (its `labels`; see "Picture analysis";
-an item whose analysis is pending is not found by that text yet) and the words on a PDF's pages
-(see "The pages of a PDF"). Each word may stand in another of these texts, and on another page;
-words typed together stand together on one page.
+an item whose analysis is pending is not found by that text yet), the words on a PDF's pages
+(see "The pages of a PDF") and the words of its details (see "Details"). Each word may stand in
+another of these texts, on another page and in another detail; words typed together stand together
+on one page and in one detail.
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
 any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
 with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, and
@@ -332,7 +333,7 @@ place where the word stands:
 | Where it stands | A whole word there | The beginning of one |
 |---|---|---|
 | its title, its note, the names of its tags | 0 | 1 |
-| its author, file name, source title, source address, a link's own `url` | 2 | 3 |
+| its author, file name, source title, source address, a link's own `url`, the words of its details | 2 | 3 |
 | the text read from its picture, what its picture shows, the words on a PDF's pages | 4 | 5 |
 
 The numbers are added up over the words and the smallest sum comes first; equal sums follow
@@ -397,8 +398,8 @@ words the answer is empty and carries no `closest`.
 items too), and `missing`. Each match lists in `fields` the item's texts in which at least one of
 the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
 `source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names),
-`imageText` (the text read from its picture), `label` (what its picture shows) and `pageText`
-(the words on a PDF's pages, since 1.1.0). An item none
+`imageText` (the text read from its picture), `label` (what its picture shows), `pageText`
+(the words on a PDF's pages, since 1.1.0) and `detail` (the words of its details, since 1.1.0). An item none
 of whose texts match has empty `fields`, and so has every item when the text has no words (white
 space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
@@ -414,7 +415,8 @@ built with the index's tokenizer, with the same words the search asks; the mock 
 matcher over each text, so the two cores agree as the search does (`text-pairs.json`).
 With `pageText` comes `page`: the number of the page to open and a snippet of it, cut as above.
 It is the first page that holds every word of the text; when no page does, the first that holds
-any of them.
+any of them. With `detail` comes `detail`: the id of one of its details and a snippet of its words,
+chosen and cut in the same way.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -649,6 +651,45 @@ a file is `unreadable`, and only the app itself, asking for its pages, has it tr
 once again on every other build of macOS. A PDF saved before 1.1.0 is `pending` to
 other clients until it is read, when nobody works in Squurl; the app's asking opens it at once.
 
+**Details** (since 1.1.0). A detail is a part of an item's picture somebody pointed at, with a few
+words or none: what it was that the item was saved for. It belongs to its item, is no item of its
+own, has no file, and never changes the item's. `Item.details` holds an item's details in the order
+they were made (made in the same millisecond, by id) and is absent when there are none.
+
+- *Where it is.* `place` is a frame on the picture as it is seen: turned as it is shown, a clear
+  ground included, a PDF's page cropped and turned as its reader shows it. `x`, `y`, `width` and
+  `height` are fractions of the picture's width and height from its top left corner, so they hold
+  at every size. **They are of the picture as it is now:** when the file is replaced outside
+  Squurl, by a sharper copy or by one of another shape, or the picture of a link by another, the
+  same fractions are of the new one. Nothing looks for the old part in it.
+- *How it is kept.* Each number is rounded to six decimals (`floor(v × 1,000,000 + 0.5)`
+  millionths). An edge that only rounding pushes past the picture's, by one millionth, is brought in;
+  one further out is INVALID, with an issue at `$.params.place.width` or `.height`.
+- *Page and moment.* On a PDF `place` has a `page`, from 1; left out it is 1, and it is always
+  answered. A page past the last one, once they are counted, and any page on something else are
+  INVALID, with an issue at `$.params.place.page`. On a video `place` may have `at`, in seconds, kept
+  to the millisecond; without it the detail is of the still the library shows. A moment past the
+  video's end (its `duration`, up to the next millisecond), and any on something else, are INVALID,
+  with an issue at `$.params.place.at`.
+- *What can have one.* Every item with a still picture of its own, which is what `filter.picture`
+  admits; on any other a place is refused with CONFLICT `no_picture`. A link whose picture is taken
+  away keeps its details and their words; they can still be reworded and removed.
+- *How many.* At most `DETAILS_MAX` (50) on one item. The words of one hold up to `DETAIL_WORDS_MAX`
+  (2,000) characters and those of all on one item together up to `DETAILS_WORDS_MAX` (20,000), counted
+  in code points. What would go past fifty, or past all the words, is refused with CONFLICT
+  `details_full`, whose `of` is `details` or `words` and whose `limit` is the number; so is an undo
+  that would.
+- *Changing them.* `details.add`, `details.update` and `details.remove` need organize, and each is one
+  activity with one undo. White space around the words goes, and empty words are none. A `place` in an
+  update replaces the whole place, its page and moment included. A detail has a `rev` of its own
+  (`expectedRev`: CONFLICT `stale_rev`); the item's `rev` and `updatedAt` stay as they are, as with
+  a tag. `madeBy` names who made it, whoever changes it later.
+- *With its item.* A detail goes to the Trash and back with its item, can be made and changed there and
+  while the item is hidden, and is deleted forever with it. Undoing an add takes along the item's
+  details; one that another client made later refuses it (`depends_on_later`), as a tag does.
+- *In the feed* a detail is an `item_detail`, its key the item's id and its own, joined by "/". What a
+  change of one touched (`touched`, `filter.batchId`) is its item.
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -781,7 +822,7 @@ is kept with it as it was then: `clientName` is the name the client had and `cli
 when the activity was written, so a later rename does not rewrite the history and a removed
 client's activity still says what kind of client it was. `touched` says what the change touched,
 as ids (a client resolves the names it shows): `items`, how many items it added, edited, moved,
-tagged or took out of a collection; `collectionIds`, the collections it created, edited, deleted
+tagged, gave a detail or took out of a collection; `collectionIds`, the collections it created, edited, deleted
 or changed the membership of; `tagIds`, the tags it attached, detached, created, edited, renamed or
 deleted; `boardIds`, the boards it made, renamed, trashed, restored or changed anything on, absent
 when there are none. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
@@ -817,7 +858,8 @@ cannot be undone (see "Undo").
 American English; "item" or "items" with the number that really changed; a collection or a tag
 named as it was at that moment, each name cut to 60 characters (59 and "…", counted as a reader
 sees them: a joined emoji, a flag or a letter with its accent is one); at most three tag
-names, then "and 2 more"; never an item's title, address, note or file name.
+names, then "and 2 more"; never an item's title, address, note or file name, nor the words of a
+detail.
 
 | Command | `summary` |
 |---|---|
@@ -837,6 +879,9 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `tags.rename` | Renamed tag wayfinding to signage |
 | `tags.update` | Edited tag wayfinding |
 | `tags.delete` | Deleted tag wayfinding |
+| `details.add` | Added a detail to 1 item |
+| `details.update` | Edited a detail of 1 item |
+| `details.remove` | Removed a detail from 1 item |
 | `boards.create` | Created board Vessels; with items on it: Created board Vessels with 7 items |
 | `boards.update` | Renamed board Vessels to Urns |
 | `boards.applyOps` | Edited board Vessels |
@@ -935,6 +980,9 @@ older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 | `cannotUndo` | CONFLICT, `reason: "deleted_forever"`, `"needs_deleted_item"` or `"needs_deleted_board"` |
 | `boardInTrash` | CONFLICT, `reason: "in_trash"` |
 | `boardFull`, `boardFullOfWords` | CONFLICT, `reason: "board_full"` |
+| `noPicture` | CONFLICT, `reason: "no_picture"` |
+| `placeRefused` | INVALID, with its issues |
+| `detailsFull`, `detailsFullOfWords` | CONFLICT, `reason: "details_full"` |
 | `boardAllowanceSpent` | RATE_LIMITED, `reason: "board_changes"`, retryable |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
@@ -1252,9 +1300,9 @@ whole move back, the collections it made too, also of one that was cut short; on
 `moving` is stopped first. It is then `ended`, `taken_back`, and `back` counts what went.
 
 It is refused `changed_since` when anything it brought was changed since, and here also when somebody
-hung something on it: a tag or a place on a board given to one of its items, an item or a collection
-put into a collection it made (`depends_on_later` when another client did, as ever). `details` names
-the item or the collection.
+hung something on it: a tag, a detail or a place on a board given to one of its items, an item or a
+collection put into a collection it made (`depends_on_later` when another client did, as ever). The
+error's `details` name the item or the collection.
 
 A move that touched more than `MOVE_WHOLE_MAX` (300) items goes back in parts, so that other changes
 need not wait for it. All of it is looked through first, and a refusal changes nothing. Then it is
