@@ -542,38 +542,72 @@ export class MockService {
   /** Runs each waiting save as the active `extension` client; without one it fails. */
   private importWaiting(): void {
     for (const entry of this.waiting.splice(0)) {
-      const { id, at, save } = entry;
       const row = this.active(EXTENSION_CLIENT.label);
-      const reply = row
-        ? this.lib.dispatch(
-            {
-              id: row.id,
-              name: row.name,
-              kind: row.kind,
-              scopes: [...row.scopes],
-              label: row.label,
-              state: "paired",
-              allowedCommands: ["items.add"],
-            },
-            { v: 1, id: `inbox-${id}`, command: "items.add", params: save.params },
-          )
-        : null;
-      if (reply?.status === "ok") {
-        const browser = this.browsers.find((b) => b.id === save.browser);
-        if (browser) browser.lastSaveAt = at;
+      const failure =
+        row?.kind === "extension"
+          ? this.importSave(row, entry)
+          : {
+              reason: "not_paired",
+              message: "Turn on the browser extension in Squurl Settings.",
+              inputs: [],
+            };
+      if (failure) {
+        const { id, at } = entry;
+        const failedAt = this.lib.iso(this.lib.now());
+        this.fail({ id, source: "extension", createdAt: at, failedAt, ...failure });
+        this.failedSaves.set(id, entry);
         continue;
       }
-      this.fail({
-        id,
-        source: "extension",
-        createdAt: at,
-        failedAt: this.lib.iso(this.lib.now()),
-        reason: reply ? reply.error.code : "not_paired",
-        message: reply?.error.message ?? "Turn on the browser extension in Squurl Settings.",
-        inputs: [],
-      });
-      this.failedSaves.set(id, entry);
+      // Saves are not always found in the order they were made.
+      const browser = this.browsers.find((b) => b.id === entry.save.browser);
+      if (browser && !(Date.parse(browser.lastSaveAt ?? "") >= Date.parse(entry.at))) {
+        browser.lastSaveAt = entry.at;
+      }
     }
+  }
+
+  /**
+   * One queued save as the Mac's importer runs it: dated when it was made, without a collection
+   * that is gone meanwhile, in a session of its own that a pause does not hold. Null when all of it
+   * is in the library.
+   */
+  private importSave(
+    row: RecordRow,
+    { id, at, save }: WaitingSave,
+  ): Pick<InboxFailedEntry, "reason" | "message" | "inputs"> | null {
+    const { force: _, collectionId, inputs, ...rest } = save.params as Record<string, unknown>;
+    const gone = !this.lib.tables.collection.has(collectionId as never);
+    const params = {
+      ...rest,
+      ...(collectionId === undefined || gone ? {} : { collectionId }),
+      inputs: Array.isArray(inputs) ? inputs.map((i) => ({ capturedAt: at, ...i })) : inputs,
+    };
+    const reply = this.lib.dispatch(
+      {
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        scopes: [...row.scopes],
+        label: row.label,
+        state: "paired",
+        allowedCommands: ["items.add"],
+      },
+      { v: 1, id: `inbox-${id}`, command: "items.add", params },
+      true,
+    );
+    if (reply.status === "error") {
+      return { reason: reply.error.code, message: reply.error.message, inputs: [] };
+    }
+    const { outcomes } = reply.result as ResultOf<"items.add">;
+    const failed = outcomes.flatMap((o) =>
+      o.status === "failed" ? [{ index: o.index, error: o.error }] : [],
+    );
+    if (failed.length === 0) return null;
+    return {
+      reason: "inputs_failed",
+      message: `${failed.length} of ${outcomes.length} inputs failed`,
+      inputs: failed,
+    };
   }
 
   /**

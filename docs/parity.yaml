@@ -705,6 +705,7 @@ features:
       - packages/api/conformance/scenarios/23-inbox.yaml
       - packages/api/conformance/scenarios/120-extension-off-with-saves-waiting.yaml
       - packages/api/conformance/scenarios/122-inbox-save.yaml
+      - packages/api/conformance/scenarios/123-inbox-save-as-made.yaml
       - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
       - native/Tests/SquurlNativeHostTests/BrowserTests.swift
       - native/Tests/SquurlSpoolTests/BrowserFieldTests.swift
