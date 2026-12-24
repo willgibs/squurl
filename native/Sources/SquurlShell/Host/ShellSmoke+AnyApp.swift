@@ -156,6 +156,11 @@ extension ShellSmoke {
         check(
             "an item hidden meanwhile leaves the panel, and comes back when it is shown again",
             left && back, "left: \(left), back: \(back)")
+        // Once more, and without waiting: the page may not have heard of it, and Return, which comes
+        // next, is to copy all the same.
+        try await hide("items.hide")
+        _ = try await evaluate(page, reach, ["id": id])
+        try await hide("items.unhide")
         check(
             "the panel's page has no way to a hidden item",
             before["loads"] as? Bool == true && before["got"] as? Int == 1

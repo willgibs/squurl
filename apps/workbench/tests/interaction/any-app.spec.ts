@@ -111,6 +111,35 @@ test("Command-Return opens it in Squurl, a click copies, a refusal is said", asy
   await expect(field(page)).toBeFocused();
 });
 
+test("an item the app refuses is asked for anew, and copied if it is still to be had", async ({
+  page,
+}) => {
+  await openStory(page, story("found"));
+  const refuseOnce = () =>
+    page.evaluate(() => {
+      if (window.__anyApp) window.__anyApp.refuse = "once";
+    });
+  await refuseOnce();
+  await page.keyboard.press("Enter");
+  await expect(chosen(page)).toContainText("Copied");
+  expect((await names(page)).slice(-3)).toEqual(["copyPicture", "copyPicture", "copied"]);
+
+  // Hidden by now, and the panel has not heard of it yet: it is not copied, and the panel stays.
+  await openStory(page, story("found"));
+  await page.evaluate(async () => {
+    const test = window.__anyApp;
+    const id = document.querySelector(".sq-any-tile[data-state]")?.id.slice(7);
+    if (!test) return;
+    test.refuse = "once";
+    void test.client.call("items.hide", { ids: [id] } as never);
+    document
+      .querySelector(".sq-any-input")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await expect(page.locator(".sq-any-tile")).toHaveCount(8);
+  expect(await names(page)).not.toContain("copied");
+});
+
 test("a note is copied as its words and a link as its address", async ({ page }) => {
   await openStory(page, story("words-among-pictures"));
   await page.keyboard.press("Enter");

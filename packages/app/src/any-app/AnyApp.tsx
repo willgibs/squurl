@@ -139,11 +139,17 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   const copy = useCallback(
     async (item: Item | undefined) => {
       if (!item) return;
-      const ok = await copyOf(host, item);
+      let ok = await copyOf(host, item);
+      if (!ok) {
+        // The app can know more of the item than this list does, which hears of a change a moment
+        // later (hidden, and shown again): asked for anew, it is to be had or it is not.
+        const now = await search.itemNow(item.id);
+        ok = now !== undefined && (await copyOf(host, now));
+      }
       setSaid({ id: item.id, ok });
       if (ok) host.copied();
     },
-    [host],
+    [host, search],
   );
   useEffect(() => {
     const what = early.current;

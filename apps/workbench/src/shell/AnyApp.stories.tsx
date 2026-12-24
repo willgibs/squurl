@@ -19,8 +19,8 @@ declare global {
       client: CoreClient;
       asked: [what: string, detail?: unknown][];
       open(): void;
-      /** What `copyPicture` and `copyText` do: refuse when set. */
-      refuse: boolean;
+      /** What `copyPicture` and `copyText` do: refuse when set, or the next time only. */
+      refuse: boolean | "once";
     };
   }
 }
@@ -78,10 +78,18 @@ function make(s: Setup, setHeight: (height: number) => void) {
   const client = createCoreClient(inProcessTransport(library.connect()));
   const asked: [string, unknown?][] = [];
   let open = () => {};
-  const test = { library, client, asked, open: () => open(), refuse: false };
+  const test: NonNullable<Window["__anyApp"]> = {
+    library,
+    client,
+    asked,
+    open: () => open(),
+    refuse: false,
+  };
   const copy = (what: string) => async (detail: unknown) => {
     asked.push([what, detail]);
-    if (test.refuse) throw new Error("refused");
+    const { refuse } = test;
+    if (refuse === "once") test.refuse = false;
+    if (refuse) throw new Error("refused");
   };
   const key = `palette.recent:${library.id}`;
   const host: AnyAppHost = {

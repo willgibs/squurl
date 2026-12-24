@@ -95,6 +95,11 @@ export class PanelSearch {
     void this.ask();
   }
 
+  /** The item as it is now; undefined when it is no longer to be had here. */
+  async itemNow(id: ItemID): Promise<Item | undefined> {
+    return (await this.records([id]).catch(() => []))[0];
+  }
+
   private async ask(): Promise<void> {
     const n = ++this.seq;
     const text = this.wanted;
