@@ -124,7 +124,7 @@ import WebKit
         let root = FileManager.default.temporaryDirectory.appending(
             path: "squurl-drop-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
-        let intake = FileIntake(webView: webView, temporaryRoot: root)
+        let intake = FileIntake(webView: webView, temporaryRoot: root, onQuestion: {})
         let b = board()
         defer { b.releaseGlobally() }
         let item = picture()
@@ -149,7 +149,8 @@ import WebKit
         let intake = FileIntake(
             webView: webView,
             temporaryRoot: FileManager.default.temporaryDirectory.appending(
-                path: "squurl-drop-\(UUID().uuidString)"))
+                path: "squurl-drop-\(UUID().uuidString)"),
+            onQuestion: {})
         let b = board()
         defer { b.releaseGlobally() }
         b.writeObjects([link("https://example.com/a", "A")])

@@ -103,7 +103,9 @@ public final class ShellHost: NSObject {
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native
         FileIntake.removeStale()
-        let intake = FileIntake(webView: webView, temporaryRoot: FileIntake.defaultTemporaryRoot())
+        let intake = FileIntake(
+            webView: webView, temporaryRoot: FileIntake.defaultTemporaryRoot(),
+            onQuestion: { [weak self] in self?.showWindow() })
         intake.register(on: bridge)
         self.intake = intake
         registerShellCommands()

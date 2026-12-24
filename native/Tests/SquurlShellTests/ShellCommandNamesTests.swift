@@ -19,7 +19,7 @@ import WebKit
         let webView = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
         NativeCommands(webView: webView, resolver: NoMediaResolver(), effects: FakeHostEffects())
             .register(on: bridge)
-        FileIntake(webView: webView, temporaryRoot: root.appending(path: "intake"))
+        FileIntake(webView: webView, temporaryRoot: root.appending(path: "intake"), onQuestion: {})
             .register(on: bridge)
         PreferenceFile(url: PreferenceFile.file(in: root)).register(on: bridge)
         AppUpdates(current: "1.0", off: .notSetUp, engine: nil, file: nil).register(on: bridge)
