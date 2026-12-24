@@ -554,18 +554,20 @@ refused with LIBRARY_LOCKED (`details.reason: "busy"`, retryable). The file is k
 "A board's picture"), and `path` names it to `agent` and `cli` sessions only.
 
 **Picture analysis.** Squurl reads every item that has a still picture of its own, the one its
-thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a link or post with
-a preview picture. Notes, files and links without a picture are never analyzed. The reading runs
-on this Mac only: no network, no account, no cost. It gives the item two things, derived like
+thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a PDF's first page
+(since 1.1.0), a link or post with a preview picture. Notes, other files, a PDF behind a password
+and links without a picture are never analyzed. The reading runs on this Mac only: no network, no
+account, no cost. It gives the item two things, derived like
 `color` (not in the change feed; never changing `rev` or `updatedAt`): `palette`, up to 6
 `{ color, share }` entries, the largest share first, `share` in thousandths of the picture (1 to
 1000), never the same color twice (equal colors are merged and their shares added, so a pure
 black picture has one entry); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
 analyzed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
-with `done`. It also gives `labels`: what the picture shows, as up to 12 English words from the
-Mac's own classifier (confidence 0.5 or more, without eleven labels too general to help: art,
+with `done`. No text is read from a PDF's page: its words are the ones its pages hold (see "The
+pages of a PDF"), so its `imageTextLength` is 0 and `items.imageText` lists it under `none`. It also
+gives `labels`: what the picture shows, as up to 12 English words from the Mac's own classifier (confidence 0.5 or more, without eleven labels too general to help: art,
 container, material, outdoor, structure, document, machine, sky, cloudy, frame, decoration), the
-most confident first. Search reads them like the picture's text; they are not tags, and nothing
+most confident first. A PDF's never hold `printed page`, which says of a page only that it is one. Search reads them like the picture's text; they are not tags, and nothing
 attaches, changes or removes them. They are English in 1.0: a search in another language does not
 find them. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
@@ -576,8 +578,8 @@ knows the picture held more text than it returns: when the text was cut at 20,00
 and when the reading itself stopped early (the Swift core keeps that from its recognizer; the
 mock's only reason is the cut). `languages` is the core's best guess from the words it read, most likely first; for a few words the guess can be wrong, and the list may be empty. `analysis.ready` names items as they leave
 pending; refetch their records. `library.info` counts items still pending in
-`analysisPendingCount`. The Swift core reads images, GIFs and videos (it makes no link previews
-yet), newest first and one at a time, after their thumbnails; its palette is the one ingest
+`analysisPendingCount`. The Swift core reads images, GIFs, videos, the first pages of PDFs and the
+pictures links carry, newest first and one at a time, after their thumbnails; its palette is the one ingest
 works out for the thumbnail.
 
 **The pages of a PDF** (since 1.1.0). A PDF is opened on this Mac, its pages are counted
@@ -591,8 +593,8 @@ as its first 10,000. `textPages` says how far the words are read, and `textDone`
 be.
 `items.pageText` takes up to 20 page numbers and answers each page's words (at most 20,000 code
 points, cut as `items.imageText` cuts), and lists apart pages with no words of their own (`none`:
-words in a scan or a picture are not read), not read yet (`pending`), past what is kept (`beyond`)
-and not there (`missing`). Of one PDF the words are kept from its first page on for as long as
+words in a scan or a picture are not read, nor are those of a page macOS cannot read), not read yet
+(`pending`), past what is kept (`beyond`) and not there (`missing`). Of one PDF the words are kept from its first page on for as long as
 whole pages fit in 1,000,000 code points, and a search finds those. `media.ready` or
 `analysis.ready` names the item when its pages are counted, `analysis.ready` when all its words
 are read; refetch its record. The core never opens a PDF twice that ended it the first time: such
@@ -650,7 +652,7 @@ with every filter and changes no result; with `filter.color` the color only filt
 order when `sort` is left out. An item's place is a whole number worked out from its `palette`
 alone, the smallest first; equal places follow `newest` (added time, then id, both descending), and
 paging skips and repeats nothing while the library stays the same. An item with no palette, or an
-empty one (a note, a file, a link without a picture, a picture not read yet or not readable), has
+empty one (a note, a file or a link without a picture, a picture not read yet or not readable), has
 the place 10010, after every picture. Every number below is whole; `round` is `floor(x + 0.5)`.
 
 1. Each entry's color is read through OKLab, as `library.colors` reads it: `light` =
