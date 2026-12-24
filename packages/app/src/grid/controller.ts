@@ -252,6 +252,11 @@ export class GridController<Id, R> {
     domFocus: boolean;
     quiet?: boolean;
   } | null = null;
+  /** What the rows are searched for, and whether they came with it: they show from the first. */
+  private search = "";
+  private fromTop = false;
+  /** The focused card a new search left where it is: the rows after the search bring it back. */
+  private passedBy: Id | null = null;
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
@@ -403,9 +408,10 @@ export class GridController<Id, R> {
     if (this.focusIdx >= 0 && this.focusIdx < this.layout.count) {
       const y = this.layout.rects[this.focusIdx * 4 + 1] as number;
       const h = this.layout.rects[this.focusIdx * 4 + 3] as number;
+      const id = this.rows.idAt(this.focusIdx);
       this.refocus = {
-        id: this.rows.idAt(this.focusIdx),
-        scroll: y + h > this.viewTop && y < this.viewTop + this.viewportH,
+        id,
+        scroll: id === this.passedBy || (y + h > this.viewTop && y < this.viewTop + this.viewportH),
         domFocus,
       };
     }
@@ -430,6 +436,14 @@ export class GridController<Id, R> {
       this.refreshMapping();
       this.emit();
       return;
+    }
+    const search = source.search ?? "";
+    this.fromTop = search !== "" && search !== this.search;
+    this.search = search;
+    if (this.fromTop) {
+      this.scrollTop = 0;
+      this.lastScroll = { t: performance.now(), top: 0 };
+      this.pendingScroll = this.scroller ? 0 : null;
     }
     this.records = new RecordCache(
       source,
@@ -514,7 +528,9 @@ export class GridController<Id, R> {
     if (rf && idx >= 0) {
       this.refocus = null;
       if (rf.domFocus) this.focusScroller = false;
-      const scroll = rf.scroll === "unseen" ? !this.seen(idx) : rf.scroll;
+      const wanted = rf.scroll === "unseen" ? !this.seen(idx) : rf.scroll;
+      const scroll = wanted && !this.fromTop;
+      this.passedBy = wanted && this.fromTop ? rf.id : null;
       // The document takes its new height with a commit; a scroll before it would be cut short.
       if (scroll) this.updateWindow(true);
       this.quietFocus = rf.quiet ?? false;

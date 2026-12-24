@@ -218,3 +218,69 @@ test("while pictures are read in, the grid reads those saves and no page, and no
   });
   expect(differ).toBe(0);
 });
+
+test("words typed into the search show their results from the first row, and clearing them brings the chosen picture back", async ({
+  page,
+}) => {
+  // Enough saves with one word that the results scroll, and as many without it before them.
+  const before = (await place(page)).total;
+  await page.evaluate(async () => {
+    for (const word of ["cedar", "willow"]) {
+      const inputs = Array.from({ length: 80 }, (_, i) => ({
+        kind: "note" as const,
+        text: `${word} ${i}`,
+      }));
+      await window.__shellMock?.agent.call("items.add", { inputs });
+    }
+  });
+  const total = before + 160;
+  const loaded = (count: number) =>
+    page.waitForFunction((n) => {
+      const c = window.__squurlShell?.grid?.controller;
+      return !!c && c.total === n && c.rows.count === n;
+    }, count);
+  await loaded(total);
+  await still(page);
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const search = async (words: string, count: number) => {
+    await field.fill(words);
+    await loaded(count);
+    await still(page);
+  };
+
+  // One the search finds, far down in the library and among the results.
+  const idx = await page.evaluate(() => {
+    const c = window.__squurlShell?.grid?.controller;
+    const i = c ? c.rows.count - 60 : -1;
+    c?.scrollToIndex(i, "center");
+    return i;
+  });
+  const card = page.locator(`.sq-grid [role='option'][data-idx='${idx}']`);
+  await card.click();
+  await expect(card).toHaveAttribute("aria-selected", "true");
+  await still(page);
+  const id = await page.evaluate(
+    (i) => String(window.__squurlShell?.grid?.controller.rows.idAt(i)),
+    idx,
+  );
+  const inView = async () => {
+    const y = await yOf(page, id);
+    return y !== null && y > 0 && y < 800;
+  };
+  expect((await place(page)).top).toBeGreaterThan(500);
+  expect(await inView()).toBe(true);
+
+  await search("cedar", 80);
+  expect(await place(page)).toMatchObject({ top: 0, dom: 0 });
+  expect(await inView()).toBe(false);
+
+  await search("", total);
+  expect(await inView()).toBe(true);
+  await expect(field).toBeFocused();
+
+  // With nothing chosen, from as far down.
+  await page.evaluate(() => window.__squurlShell?.grid?.controller.setFocus(-1));
+  await scrollGrid(page, 2000);
+  await search("cedar", 80);
+  expect(await place(page)).toMatchObject({ top: 0, dom: 0 });
+});

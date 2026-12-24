@@ -32,6 +32,8 @@ export interface OrderedQuery {
   setLikeLimit(limit: number): void;
   /** What the core is asked: null while it is not `on`. */
   query: ViewQuery | null;
+  /** The words and conditions in it that a person searched for, as one string; "" with none. */
+  searched: string;
   /** The picture whose likes are asked for, or null. */
   like: LikeAsk | null;
 }
@@ -85,6 +87,8 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
     () => (on ? queryFor(view, text, sent, kinds, filter) : null),
     [on, view, text, sent, kinds, filter],
   );
+  const words = text.trim();
+  const searched = words || chips.length > 0 ? JSON.stringify([words, chips]) : "";
   return {
     order: like ? (like.sort ?? "alike") : sent,
     setOrder,
@@ -95,6 +99,7 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
     showColor,
     setLikeLimit,
     query,
+    searched,
     like,
   };
 }
