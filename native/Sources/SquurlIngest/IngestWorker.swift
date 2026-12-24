@@ -23,6 +23,10 @@ public struct IngestConfiguration: Sendable {
     /// The longest an add waits for the image header probe (`measure`). Past it the item is
     /// added unsized and the worker sizes it, so a slow or loaded machine only delays the size.
     public var headerProbeLimit: Duration
+    /// Reads the PDFs, in a process of its own.
+    public var pdfs = PDFTool.standard
+    /// Hears what a person never does, such as a helper that did not start.
+    public var log: @Sendable (String) -> Void = { _ in }
     /// Non-nil pauses all work. The default watches thermal state and Low Power Mode.
     public var pauseReason: @Sendable () -> IngestPauseReason?
     /// PDFs that were in the library before their pages were read are read only while this is so
@@ -91,6 +95,8 @@ public actor IngestWorker {
     private var starting = false
     private var stopping: Task<Void, Never>?
     private var pause: IngestPauseReason?
+    /// PDFs whose verdict was looked at again in this run (`readPDFOnceMore`).
+    private var triedAgain: Set<ItemID> = []
     /// PDFs a program asked for (`readPDFNext`), the first one first.
     private var asked: [ItemID] = []
 
@@ -98,7 +104,10 @@ public actor IngestWorker {
         self.store = store
         self.configuration = configuration
         self.pipeline = IngestPipeline(
-            store: store, limit: configuration.decodeLimit, isQuiet: configuration.isQuiet)
+            store: store,
+            reader: PDFReader(
+                configuration.pdfs, calm: true, rest: .seconds(5), log: configuration.log),
+            limit: configuration.decodeLimit, isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
     }
@@ -159,6 +168,24 @@ public actor IngestWorker {
         progress.wake()
     }
 
+    /// What was given up on for good, tried once more in each run when the person opens the PDF:
+    /// whether it is one at all, its first picture, or its words. Another version of Squurl or macOS
+    /// may do better, and nobody else can take such a verdict back.
+    public func readPDFOnceMore(_ id: ItemID, _ known: PDFPages) async throws {
+        let unread = known.state == .unreadable
+        let failed = try await store.ingestTarget(id)?.state == .failed
+        guard known.mayOpen, unread || failed || known.gaveUpOnWords,
+            triedAgain.insert(id).inserted
+        else { return }
+        if unread || failed { return try await readPDF(id) }
+        try await store.resumePageTexts(id)
+        var spec = IngestPipeline.spec(.pages, id)
+        spec.priority = 40
+        try await store.enqueue([spec], replacingQueued: true)
+        gate.wake()
+        progress.wake()
+    }
+
     /// Has a PDF a program asked for read before the others nothing is known of, no sooner and no
     /// faster than they would be: a program that asks for thousands keeps no Mac busy.
     public func readPDFNext(_ id: ItemID) {
@@ -176,7 +203,7 @@ public actor IngestWorker {
         let failed = try await store.ingestTarget(id)?.state == .failed
         let known = try await store.pdfPages(id)?.pages != nil
         guard failed || known else { return IngestPipeline.spec(.pages, id, payload: payload) }
-        return IngestPipeline.spec(.probe, id, payload: .init(force: failed))
+        return IngestPipeline.spec(.pdf, id, payload: .init(force: failed))
     }
 
     /// Rebuilds derived files and colours for the given items from their originals.
@@ -263,6 +290,7 @@ public actor IngestWorker {
         pipeline.layout.clearTemporaries()
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
+        try await store.retryParkedPDFs()
         let seen = written.count
         try await reconcile()
         guard generation == mine, stopping == nil else { return }
@@ -275,8 +303,9 @@ public actor IngestWorker {
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
     /// stays queued for the next start.
-    /// Decoders in flight are abandoned rather than waited for (see `IngestExecutor`), so this
-    /// returns promptly; their jobs go back in the queue uncounted.
+    /// Decoders in flight are abandoned rather than waited for (see `IngestExecutor`), and the
+    /// helper that reads PDFs is ended, so this returns promptly; their jobs go back in the queue
+    /// uncounted.
     public func stop() async {
         if let stopping {
             await stopping.value
@@ -285,9 +314,11 @@ public actor IngestWorker {
         generation += 1
         let running = tasks
         tasks = []
+        let reader = pipeline.reader
         let task = Task {
             for task in running { task.cancel() }
             for task in running { await task.value }
+            reader.close()
         }
         stopping = task
         await task.value
@@ -298,6 +329,9 @@ public actor IngestWorker {
     // MARK: Loops
 
     private func workLoop() async {
+        // One is left for pictures, which wait for nobody. Not more: to make a PDF's thumbnails takes as
+        // long as to read it, so fewer would leave the helper idle.
+        let pdfs = max(1, configuration.concurrency - 1)
         while !Task.isCancelled {
             let seen = gate.count
             do {
@@ -309,15 +343,19 @@ public actor IngestWorker {
                     continue
                 }
                 setPause(nil)
-                let claimed = try await store.claimJobs(prefix: SquurlIngest.jobPrefix, limit: 1)
+                let claimed = try await store.claimJobs(
+                    prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs)
                 guard let job = claimed.first else {
                     // Until the next delayed job is due, if there is one.
-                    let due = try await store.untilNextJob(prefix: SquurlIngest.jobPrefix)
+                    let due = try await store.untilNextJob(
+                        prefix: SquurlIngest.jobPrefix, pdfs: pdfs)
                     await gate.wait(
                         after: seen, atMost: due.map { .seconds(max(0, $0)) + .milliseconds(5) })
                     continue
                 }
                 await process(job)
+                // Another PDF may have waited for this one, and its worker sleeps.
+                if [.pdf, .pages].contains(IngestPipeline.Step(rawValue: job.kind)) { gate.wake() }
             } catch {
                 // The store is closing or busy; look again shortly.
                 await gate.wait(after: gate.count, atMost: configuration.errorWait)
@@ -434,7 +472,7 @@ public actor IngestWorker {
     /// `turn`: which content of the original the step was at work on.
     func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
         let permanent = (error as? IngestError)?.isPermanent ?? false
-        let message = String(describing: error)
+        let message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
         guard let id = job.itemID else {
             try? await store.failJob(job.id, error: message)
             return
@@ -452,8 +490,8 @@ public actor IngestWorker {
         // flagging, the 256 is enough to show it. Marked before the job is parked, so anything
         // waiting for the queue to drain sees the final state.
         if job.kind == IngestPipeline.Step.pages.rawValue {
-            // The pages can still be looked at; only their words end here.
-            try? await store.endPageTexts(id, turn: turn)
+            // The pages can still be looked at. That there are no more words to be had is said by the
+            // pipeline, which has made sure of it, and never by a job that failed.
             try? await store.failJob(job.id, error: message)
             hub.send(.pages(id))
             await announceIdleIfDrained()

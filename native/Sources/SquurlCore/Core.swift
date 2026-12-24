@@ -111,8 +111,10 @@ public final class Core: Sendable {
         self.lastExpiry = Mutex(expiryClock?())
         self.copyCheckInterval = copyCheckInterval
         self.lastCopyCheck = Mutex(expiryClock?())
+        var configuration = configuration
+        configuration.log = log
         self.ingest = IngestWorker(store: store, configuration: configuration)
-        self.pages = PageArtist(store: store)
+        self.pages = PageArtist(store: store, tool: configuration.pdfs, log: log)
         self.fetcher = fetcher
         self.pictures = BoardPictureFiles(package: store.package)
         self.log = log
@@ -424,6 +426,7 @@ public final class Core: Sendable {
         copyTask.withLock { $0?.cancel() }
         await analysis.stop()
         await ingest.stop()
+        await pages.close()
         mediaAnnouncer.flush()
         analysisAnnouncer.sendNow()
         await announcer.drain()

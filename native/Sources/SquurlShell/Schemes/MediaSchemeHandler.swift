@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIngest
 import WebKit
 
 /// Turns an item id plus a variant into a file on disk. The store implements this later; the
@@ -8,8 +9,8 @@ public protocol MediaResolver: Sendable {
     /// not own.
     func resolve(_ ref: MediaRef) async -> URL?
     /// The JPEG of a PDF's page for a variant that names one (`page.…`, BRIDGE.md), drawn now and in
-    /// no file; nil when there is none.
-    func page(_ ref: MediaRef) async -> Data?
+    /// no file.
+    func page(_ ref: MediaRef) async -> PagePicture
     /// The folder every file it returns lies in (the library), or nil when it has none. Checked
     /// again before a file is shown in Finder.
     func libraryFolder() async -> URL?
@@ -17,7 +18,7 @@ public protocol MediaResolver: Sendable {
 
 extension MediaResolver {
     public func libraryFolder() async -> URL? { nil }
-    public func page(_ ref: MediaRef) async -> Data? { nil }
+    public func page(_ ref: MediaRef) async -> PagePicture { .missing }
 }
 
 /// Resolves `<root>/<item id>/<variant>.<ext>`. For tests and the demo until the store lands.
@@ -63,7 +64,9 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
     /// Tasks that have neither finished nor been stopped. For tests and the smoke check.
     public var liveTaskCount: Int { registry.liveCount }
 
-    public func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+    public func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) { start(task) }
+
+    func start(_ task: any WKURLSchemeTask) {
         let token = registry.begin(task)
         guard let url = task.request.url, let ref = MediaRef.parse(url) else {
             registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
@@ -75,8 +78,12 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
         work[token] = Task {
             defer { work[token] = nil }
             if ref.variant.hasPrefix("page.") {
-                guard let page = await resolver.page(ref) else {
-                    registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+                let picture = await resolver.page(ref)
+                // Nothing at all is never a picture: the web view would take it for one.
+                guard case .drawn(let page) = picture, !page.isEmpty else {
+                    registry.complete(
+                        token, status: picture == .missing ? 404 : 503,
+                        headers: MediaResponseHead.commonHeaders)
                     return
                 }
                 let head = MediaResponseHead.make(

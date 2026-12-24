@@ -3,11 +3,12 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ImageIO
-import SquurlIngest
 import SquurlModels
 import SquurlStore
 import Synchronization
 import UniformTypeIdentifiers
+
+@testable import SquurlIngest
 
 /// A temporary folder removed when the value is released.
 final class Scratch: Sendable {
@@ -333,16 +334,19 @@ struct Harness {
 
     init(
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil }, concurrency: Int = 3,
-        maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20)
+        maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20),
+        pdfs: PDFTool = .standard, decodeLimit: Duration? = nil,
+        log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         scratch = try Scratch()
         store = try LibraryStore.create(at: scratch.libraryURL, name: "Test")
-        worker = IngestWorker(
-            store: store,
-            configuration: IngestConfiguration(
-                concurrency: concurrency, maxAttempts: maxAttempts, retryDelays: [0.01],
-                errorWait: .milliseconds(20), pausedPoll: pausedPoll,
-                reconcileInterval: .milliseconds(200), pauseReason: pause))
+        var configuration = IngestConfiguration(
+            concurrency: concurrency, maxAttempts: maxAttempts, retryDelays: [0.01],
+            errorWait: .milliseconds(20), pausedPoll: pausedPoll,
+            reconcileInterval: .milliseconds(200), pauseReason: pause)
+        (configuration.pdfs, configuration.log) = (pdfs, log)
+        if let decodeLimit { configuration.decodeLimit = decodeLimit }
+        worker = IngestWorker(store: store, configuration: configuration)
     }
 
     /// On a library that is open already.
@@ -354,6 +358,11 @@ struct Harness {
             configuration: IngestConfiguration(
                 retryDelays: [0.01], errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
                 reconcileInterval: .milliseconds(200), pauseReason: { nil }))
+    }
+
+    /// The steps, to be run one by one.
+    var pipeline: IngestPipeline {
+        IngestPipeline(store: store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)))
     }
 
     func finish() async {

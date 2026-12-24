@@ -5,6 +5,7 @@ SwiftPM package `SquurlKit` (Swift 6 language mode, macOS 26) plus the thin app 
 ## Layout
 
 - `Sources/Squurl*`: library targets (`SquurlICU` is a small C target over the system ICU).
+- `Sources/SquurlPDF` is the only code that opens a PDF. It runs in a process of its own, which is `squurl` started by Squurl (docs/adr/0015); nothing but `squurl` links it (`scripts/pdf-door.test.ts`).
 - `Sources/squurl` (CLI, `mcp`, `rpc`) and `Sources/SquurlNativeHost` (Chrome bridge): executables, copied into `Squurl.app/Contents/Helpers/`. `squurl-bench` serves `just bench`.
 - `Tests/<Target>Tests`: Swift Testing (`import Testing`, `@Test`, `#expect`), no XCTest. `Tests/Fixtures/libraries/` holds libraries made by earlier builds; a release that adds a migration adds one.
 - `App/project.yml`: XcodeGen spec. The `.xcodeproj` is generated and gitignored, so edits to it are lost.

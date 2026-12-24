@@ -157,8 +157,8 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         return await host.mediaResolver.resolve(ref)
     }
 
-    public func page(_ ref: MediaRef) async -> Data? {
-        guard let host = try? await library.value else { return nil }
+    public func page(_ ref: MediaRef) async -> PagePicture {
+        guard let host = try? await library.value else { return .missing }
         return await host.mediaResolver.page(ref)
     }
 
@@ -194,9 +194,10 @@ public struct LibraryMediaResolver: MediaResolver {
         return await locator.locate(item: ref.id, variant: ref.variant)
     }
 
-    public func page(_ ref: MediaRef) async -> Data? {
-        guard ref.isValid, let ask = PageAsk(item: ref.id, variant: ref.variant) else { return nil }
-        return await pages?.picture(ask)
+    public func page(_ ref: MediaRef) async -> PagePicture {
+        guard ref.isValid, let ask = PageAsk(item: ref.id, variant: ref.variant), let pages
+        else { return .missing }
+        return await pages.picture(ask)
     }
 }
 

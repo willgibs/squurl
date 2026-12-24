@@ -102,10 +102,21 @@ extension LibraryStore {
             (SELECT r.item_id FROM jobs r WHERE r.state = 'running' AND r.item_id IS NOT NULL))
         """
 
+    /// The jobs that wait for a helper to read a PDF, and that no more than so many of them run.
+    private static let pdfKinds = "('ingest.pdf', 'ingest.pages')"
+    private static let pdfIsFree = """
+        (kind NOT IN \(pdfKinds) OR (SELECT COUNT(*) FROM jobs p
+            WHERE p.state = 'running' AND p.kind IN \(pdfKinds)) < ?)
+        """
+
     /// Claims up to `limit` ready jobs of kinds starting with `prefix` (highest priority, then
     /// newest first, so what was just added is not stuck behind a backlog of thousands) and
     /// marks them running. Counts the run as an attempt. Never two of one item at a time.
-    public func claimJobs(prefix: String, limit: Int) async throws -> [JobRecord] {
+    ///
+    /// `pdfs`: none that reads a PDF while so many do. They stand in line for one helper, which one
+    /// PDF can keep for minutes, and pictures are not to wait behind them.
+    public func claimJobs(prefix: String, limit: Int, pdfs: Int = .max) async throws -> [JobRecord]
+    {
         let now = clock().millis
         return try await pool.write { db in
             let rows = try Row.fetchAll(
@@ -113,9 +124,9 @@ extension LibraryStore {
                 sql: """
                     SELECT id, kind, item_id, payload, attempts, priority FROM jobs
                     WHERE state = 'queued' AND run_after <= ? AND kind LIKE ? ESCAPE '\\'
-                        AND \(Self.itemIsFree)
+                        AND \(Self.itemIsFree) AND \(Self.pdfIsFree)
                     ORDER BY priority DESC, id DESC LIMIT ?
-                    """, arguments: [now, Self.likePrefix(prefix), max(1, limit)])
+                    """, arguments: [now, Self.likePrefix(prefix), pdfs, max(1, limit)])
             var items = Set<String>()
             let update = try db.cachedStatement(
                 sql: """
@@ -190,7 +201,7 @@ extension LibraryStore {
             let like = Self.likePrefix(prefix)
             try db.execute(
                 sql: """
-                    UPDATE jobs SET state = 'failed', last_error = 'stopped while running',
+                    UPDATE jobs SET state = 'failed', last_error = '\(Self.stopped)',
                         updated_at = ?
                     WHERE state = 'running' AND kind LIKE ? ESCAPE '\\' AND attempts >= ?
                     """, arguments: [now, like, maxAttempts])
@@ -215,6 +226,38 @@ extension LibraryStore {
                     WHERE state = 'failed' AND kind LIKE ? ESCAPE '\\'
                     """, arguments: [now, Self.likePrefix(prefix)])
             return db.changesCount
+        }
+    }
+
+    /// What the error of a parked job begins with when it says nothing of the file.
+    public static let passing = "passing: "
+    /// Squurl stopped while it ran says nothing of a PDF either: none can end more than its helper.
+    private static let parkedPDF = """
+        state = 'failed' AND kind IN \(pdfKinds)
+            AND (last_error LIKE '\(passing)%' OR last_error = '\(stopped)')
+        """
+    private static let stopped = "stopped while running"
+
+    /// Queues the PDFs again that were given up on for a reason that may have passed.
+    public func retryParkedPDFs() async throws {
+        let now = clock().millis
+        try await pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET state = 'queued', attempts = 0, last_error = NULL,
+                        run_after = 0, updated_at = ?
+                    WHERE \(Self.parkedPDF)
+                    """, arguments: [now])
+        }
+    }
+
+    /// Whether this PDF was given up on for a reason that may have passed.
+    public func isParkedPDF(_ id: ItemID) async throws -> Bool {
+        try await pool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS (SELECT 1 FROM jobs WHERE item_id = ? AND \(Self.parkedPDF))",
+                arguments: [id.rawValue]) ?? false
         }
     }
 
@@ -257,7 +300,7 @@ extension LibraryStore {
     /// Seconds until the earliest queued job is ready (below zero when one is ready now); nil
     /// when none is queued, or those that are wait for a running one, whose worker looks again when
     /// it ends. By the library's own clock, as `claimJobs` judges it.
-    public func untilNextJob(prefix: String) async throws -> TimeInterval? {
+    public func untilNextJob(prefix: String, pdfs: Int = .max) async throws -> TimeInterval? {
         let now = clock().millis
         return try await pool.read { db in
             try Int64.fetchOne(
@@ -265,7 +308,8 @@ extension LibraryStore {
                 sql: """
                     SELECT MIN(run_after) FROM jobs
                     WHERE state = 'queued' AND kind LIKE ? ESCAPE '\\' AND \(Self.itemIsFree)
-                    """, arguments: [Self.likePrefix(prefix)]
+                        AND \(Self.pdfIsFree)
+                    """, arguments: [Self.likePrefix(prefix), pdfs]
             ).map { TimeInterval($0 - now) / 1000 }
         }
     }

@@ -19,17 +19,21 @@ enum PDFHandlers {
         guard found.isPDF else { return nothing(.none) }
         var known = found.pages
         if call.caller.kind == .app {
-            // One that was open when Squurl ended is opened once more when the person asks for it (and
+            // One that brought its helper down is read once more when the person asks for it (and
             // again on another macOS), and never because a program does.
-            let again = known?.mayTryAgain == true
-            if again { known = try await call.store.tryPDFAgain(params.id) ?? known }
+            if known?.mayTryAgain == true, try await call.store.tryPDFAgain(params.id) {
+                known?.state = .again
+            }
             if known == nil || known?.state == .again {
                 // Saved before pages were read: counted now, for the person who opens it.
                 try await call.core.pages.count(params.id)
-                try await call.core.ingest.readPDF(params.id)
                 known = try await call.store.pdfPages(params.id)?.pages
-            } else if again {
+                if known?.mayOpen != false { try await call.core.ingest.readPDF(params.id) }
+            } else if known?.state == .ready, try await call.store.isParkedPDF(params.id) {
+                // Its pages are known, and its words or its first picture did not come at the time.
                 try await call.core.ingest.readPDF(params.id)
+            } else if let known {
+                try await call.core.ingest.readPDFOnceMore(params.id, known)
             }
         } else if known == nil {
             // One a program asks for has its turn when it is quiet.

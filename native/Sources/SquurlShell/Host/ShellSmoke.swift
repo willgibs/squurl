@@ -457,6 +457,7 @@ public enum ShellSmoke {
             check(
                 "a PDF's pages are drawn for the page", pdf["pdf"] as? String == "drawn",
                 text(pdf["pdf"]))
+            await checkWhoReadPDFs(library.core.pages, check)
             let impostor = media["impostor"] as? String
             check(
                 "HTML renamed .png refused or inert",

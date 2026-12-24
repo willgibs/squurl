@@ -10,8 +10,12 @@ import SquurlStore
 /// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. This
 ///    is what the grid needs.
 /// 3. `ingest.large`: the 768 and 1536 thumbnails (and a static poster for animated images).
-/// 4. `ingest.pages`, for a PDF: the words of its pages, `pagesAtOnce` at a time, each time from
-///    the back of the queue, so a catalog of a thousand pages holds nothing up.
+/// 4. `ingest.pdf`, for a PDF, in the place of 2 and 3: its pages counted, its pictures in every
+///    size and the words of its first pages, in one go. To start the helper that reads it is most of
+///    what a small one costs. After every picture's first thumbnail, since PDFs are read one at a
+///    time.
+/// 5. `ingest.pages`: the words of its other pages, `pagesAtOnce` at a time, each time from the back
+///    of the queue, so a catalog of a thousand pages holds nothing up.
 ///
 /// A step finishes by queueing the next in the same transaction, so a crash never loses the
 /// chain.
@@ -20,12 +24,14 @@ struct IngestPipeline: Sendable {
         case probe = "ingest.probe"
         case small = "ingest.small"
         case large = "ingest.large"
+        case pdf = "ingest.pdf"
         case pages = "ingest.pages"
 
         var priority: Int {
             switch self {
             case .probe: 30
             case .small: 20
+            case .pdf: 15
             case .large: 10
             case .pages: 5
             }
@@ -36,7 +42,7 @@ struct IngestPipeline: Sendable {
     struct Payload: Codable, Sendable {
         /// Rebuild files even if they exist.
         var force = false
-        /// `image`, `animated`, `video` or `pdf`, set by the probe.
+        /// `image`, `animated` or `video`, set by the probe.
         var media: String?
         var duration: Double?
         /// Taken up because it was there before pages were read: only while it is quiet.
@@ -66,14 +72,14 @@ struct IngestPipeline: Sendable {
     /// The longest any one decode may take.
     let limit: Duration
     let isQuiet: @Sendable () -> Bool
-    let door: PDFDoor
+    let reader: PDFReader
 
     init(
-        store: LibraryStore, limit: Duration = IngestExecutor.defaultLimit,
+        store: LibraryStore, reader: PDFReader, limit: Duration = IngestExecutor.defaultLimit,
         isQuiet: @escaping @Sendable () -> Bool = { true }
     ) {
         self.isQuiet = isQuiet
-        self.door = PDFDoor(store.openings)
+        self.reader = reader
         self.store = store
         self.layout = DerivedLayout(package: store.package)
         self.limit = limit
@@ -115,8 +121,12 @@ struct IngestPipeline: Sendable {
             let outcome =
                 switch step {
                 case .probe: try await probe(id, target, url, payload)
+                // Queued by a build that took a PDF through all of them.
+                case .small where payload.media == "pdf", .large where payload.media == "pdf":
+                    try await pdf(id, target, url, payload)
                 case .small: try await small(id, target, url, payload)
                 case .large: try await large(id, target, url, payload)
+                case .pdf: try await pdf(id, target, url, payload)
                 case .pages: try await pages(id, target, url, payload)
                 }
             if let outcome { return outcome }
@@ -165,13 +175,16 @@ struct IngestPipeline: Sendable {
     {
         // A link's picture is never a PDF.
         if target.kind != .url, target.kind != .post, MediaProbe.mayBePDF(url) {
-            let facts = try await facts(id, url)
-            // Something else that merely begins like one goes on as what it is.
-            if facts != .unreadable || MediaProbe.isNamedPDF(url) {
-                return try await record(facts, id, target, url, payload)
-            }
+            return Outcome(next: [Self.spec(.pdf, id, payload: payload)])
         }
-        let result = try await MediaProbe.probe(url, limit: limit, asPDF: false)
+        return try await measure(id, target, url, payload)
+    }
+
+    /// What a file that is no PDF is, and how large.
+    private func measure(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
+        let result = try await MediaProbe.probe(url, limit: limit)
         var next = payload
         var kind: ItemKind?
         var preview = true
@@ -187,7 +200,6 @@ struct IngestPipeline: Sendable {
         case .video:
             next.media = "video"
             kind = .video
-        case .pdf: next.media = "pdf"
         case .other: preview = false
         }
         next.duration = result.duration
@@ -214,36 +226,98 @@ struct IngestPipeline: Sendable {
 
     // MARK: PDFs
 
-    /// Opens the item's PDF through the door, unless it was set aside.
-    private func open<T: Sendable>(
-        _ id: ItemID, _ work: OpeningNotes.Work, _ body: @escaping @Sendable () throws -> T
-    ) async throws -> T {
-        if let known = try await store.pdfPages(id)?.pages, !known.mayOpen {
-            throw IngestError.unreadable("Squurl ended while this PDF was open")
+    /// One that brings its helper down, or keeps it for ever, is set aside, so that it does it once
+    /// and not at every start: then only a person has it read again.
+    private func facts(_ id: ItemID, _ target: IngestTarget, _ pdf: PDFReader.Held) async throws
+        -> PDFFacts
+    {
+        let known = try await store.pdfPages(id)?.pages
+        if let known, !known.mayOpen {
+            throw IngestError.unreadable("this PDF brought the program down that reads PDFs")
         }
-        return try await door.open(id, work, limit: limit, body)
+        do { return try await pdf.facts() } catch let trouble as PDFTrouble {
+            if case .noHelper = trouble { throw trouble }
+            // Counted already for a person who opened it: then it is this Mac that is slow.
+            if trouble == .tooSlow, known?.state == .ready { throw trouble }
+            if let path = target.originalPath {
+                try await store.setPDFAside(id, of: path, turn: target.turn)
+            }
+            throw IngestError.unreadable("this PDF brings the program down that reads PDFs")
+        }
     }
 
-    private func facts(_ id: ItemID, _ url: URL) async throws -> PDFFacts {
-        do { return try await open(id, .facts) { PDFFile.facts(of: url) } } catch IngestError
-            .timedOut
-        {
-            // It would hang the next time too.
-            return .unreadable
+    /// Nil for trouble that is the PDF's own, and would come back. Without a helper it is tried again.
+    private func unlessTrouble<T>(_ body: () async throws -> T) async throws -> T? {
+        do { return try await body() } catch let trouble as PDFTrouble {
+            if case .noHelper = trouble { throw trouble }
+            return nil
+        } catch is IngestError {
+            // Not to be had of this PDF. What else is known of it is kept.
+            return nil
         }
     }
 
-    private func record(
-        _ facts: PDFFacts, _ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload
-    ) async throws -> Outcome? {
-        guard try await store.recordPDF(id, facts, of: target.originalPath, turn: target.turn)
+    /// What one helper said of a PDF.
+    private struct Reading {
+        var facts: PDFFacts
+        /// Its first page; nil when it cannot be drawn.
+        var first: CGImage?
+        /// The words of its first pages; nil when they cannot be read.
+        var words: [PageWords]?
+        /// What kept the helper from the rest, for now. What it had said before that stands.
+        var trouble: PDFTrouble?
+    }
+
+    private func read(_ id: ItemID, _ target: IngestTarget, _ url: URL, picture: Bool)
+        async throws -> Reading
+    {
+        try await reader.holding(url, limit: limit) { pdf in
+            var reading = Reading(facts: try await facts(id, target, pdf))
+            guard case .ready(let count, _) = reading.facts else { return reading }
+            do {
+                if picture {
+                    reading.first = try await unlessTrouble {
+                        do {
+                            return try await pdf.sure(.firstPage(longEdge: 1536))
+                        } catch PDFTrouble
+                            .ended(memory: true)
+                        {
+                            return try await pdf.sure(.firstPage(longEdge: 768))
+                        }
+                    }
+                }
+                reading.words = try await unlessTrouble {
+                    try await pdf.sure(.words(1...min(count, Self.pagesAtOnce)))
+                }
+            } catch let trouble as PDFTrouble { reading.trouble = trouble }
+            return reading
+        }
+    }
+
+    private func pdf(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome?
+    {
+        // Brought back by an undo with its pictures and colors intact.
+        let layout = self.layout
+        let hasColors = try await !store.palette(of: id).isEmpty
+        let isPictured =
+            hasColors && !payload.force
+            && Self.pdfVariants.allSatisfy { layout.existing(id, $0) != nil }
+        let reading = try await read(id, target, url, picture: !isPictured)
+        // Something else that merely begins like one goes on as what it is.
+        guard reading.facts != .unreadable || MediaProbe.isNamedPDF(url) else {
+            return try await measure(id, target, url, payload)
+        }
+        guard
+            try await store.recordPDF(
+                id, reading.facts, of: target.originalPath, turn: target.turn)
         else { return nil }
         var media = MediaFacts(
             mime: "application/pdf",
             byteSize: Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0),
             width: 0, height: 0, duration: nil)
-        guard case .ready(_, let sizes) = facts, let first = sizes.first else {
-            guard facts == .locked else { throw IngestError.unreadable("not a valid PDF") }
+        guard case .ready(_, let sizes) = reading.facts, let size = sizes.first else {
+            guard reading.facts == .locked else { throw IngestError.unreadable("not a valid PDF") }
             // Whole, but closed to us: kept as a file is that has no preview.
             guard
                 try await store.recordMediaFacts(
@@ -252,17 +326,73 @@ struct IngestPipeline: Sendable {
             if target.turn > 0 { layout.remove(id) }
             return Outcome(events: [.metadata(id), .noPreview(id)])
         }
-        (media.width, media.height) = (Int(first.width.rounded()), Int(first.height.rounded()))
+        (media.width, media.height) = (Int(size.width.rounded()), Int(size.height.rounded()))
         guard
             try await store.recordMediaFacts(
                 id, media, of: target.originalPath, turn: target.turn)
         else { return nil }
-        var next = payload
-        next.media = "pdf"
-        next.duration = nil
-        return Outcome(
-            events: [.metadata(id)],
-            next: [Self.spec(.small, id, payload: next), Self.spec(.pages, id)])
+        var outcome = Outcome(events: [.metadata(id)])
+        if isPictured {
+            guard try await store.setIngestState(id, .ready, turn: target.turn) else { return nil }
+            outcome.events.append(.appearance(id))
+        } else if let first = reading.first {
+            guard try await keep(first, id, target, instead: payload.force) else { return nil }
+            outcome.events += Self.pdfVariants.map { .variant(id, $0) } + [.appearance(id)]
+        } else if let trouble = reading.trouble {
+            // Its pages can be looked at; the whole is tried again.
+            throw trouble
+        } else {
+            // A plain card; its other pages can be looked at, and its words are read.
+            guard try await store.setIngestState(id, .failed, turn: target.turn) else {
+                return nil
+            }
+            _ = await dropPreviews(ofUnreadable: id)
+            outcome.events.append(.failed(id, reason: "its first page cannot be drawn"))
+        }
+        // Words that were not to be had at the time are read by the step that reads the others.
+        let more =
+            if reading.trouble != nil { true } else {
+                try await keep(reading.words, from: 1, id, target)
+            }
+        outcome.next = more ? [Self.spec(.pages, id)] : []
+        if !more { outcome.events.append(.pages(id)) }
+        guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
+        return outcome
+    }
+
+    private static let pdfVariants: [MediaVariant] = [.thumb256, .thumb768, .thumb1536]
+
+    /// The first page in every size, and its colors. False when the item names another file by now,
+    /// or other content lies there. `instead`: of what may have been something else.
+    private func keep(
+        _ first: CGImage, _ id: ItemID, _ target: IngestTarget, instead: Bool
+    ) async throws -> Bool {
+        let layout = self.layout
+        let appearance = try await IngestExecutor.run(limit: limit) {
+            let thumb = try Rendering.scaled(first, longEdge: 256)
+            try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
+            let medium = try Rendering.scaled(first, longEdge: 768)
+            try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+            try Self.write(first, id, .thumb1536, layout: layout, quality: 0.78)
+            // Of a video or an animation that lay there before.
+            if instead { layout.remove(id, .poster) }
+            return AppearanceExtractor.extract(from: thumb)
+        }
+        return try await store.recordAppearance(
+            id, placeholder: appearance.placeholder, palette: appearance.palette,
+            of: target.originalPath, turn: target.turn)
+    }
+
+    /// The words of some pages. Whether there are more to read: not when these could not be.
+    private func keep(
+        _ words: [PageWords]?, from first: Int, _ id: ItemID, _ target: IngestTarget
+    ) async throws -> Bool {
+        guard let words else {
+            try await store.endPageTexts(id, turn: target.turn)
+            return false
+        }
+        return try await store.recordPageTexts(
+            id, from: first, words, of: target.originalPath, turn: target.turn)
     }
 
     /// Counts the pages of a PDF nothing is known of, then reads the next words.
@@ -276,28 +406,27 @@ struct IngestPipeline: Sendable {
         }
         guard let known = try await store.pdfPages(id), known.isPDF else { return Outcome() }
         guard let pages = known.pages else {
-            let facts = try await facts(id, url)
-            guard try await store.recordPDF(id, facts, of: target.originalPath, turn: target.turn)
+            let read: PDFFacts = try await reader.holding(url, limit: limit) { pdf in
+                try await self.facts(id, target, pdf)
+            }
+            guard try await store.recordPDF(id, read, of: target.originalPath, turn: target.turn)
             else { return nil }
-            guard case .ready = facts else { return Outcome(events: [.pages(id)]) }
+            guard case .ready = read else { return Outcome(events: [.pages(id)]) }
             return Outcome(events: [.pages(id)], next: [again])
         }
         guard pages.state == .ready, !pages.textDone else { return Outcome() }
         let first = pages.textPages + 1
         let last = min(pages.count, pages.textPages + Self.pagesAtOnce)
-        var words: [PageWords] = []
-        if first <= last {
-            do {
-                words = try await open(id, .words) {
-                    try PDFFile.words(of: url, pages: first...last)
+        let words =
+            first > last
+            ? []
+            : try await unlessTrouble {
+                try await reader.holding(url, limit: limit) {
+                    try await $0.sure(.words(first...last))
                 }
-            } catch IngestError.timedOut {
-                try await store.endPageTexts(id, turn: target.turn)
-                return Outcome(events: [.pages(id)])
             }
-        }
-        let more = try await store.recordPageTexts(
-            id, from: first, words, of: target.originalPath, turn: target.turn)
+        let more = try await keep(words, from: first, id, target)
+        guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
         return more ? Outcome(next: [again]) : Outcome(events: [.pages(id)])
     }
 
@@ -334,16 +463,14 @@ struct IngestPipeline: Sendable {
             }
         } else {
             thumb =
-                media == "pdf"
-                ? try await open(id, .page(1)) { try PDFFile.firstPage(of: url, longEdge: 256) }
-                : try await IngestExecutor.run(limit: limit) {
+                try await IngestExecutor.run(limit: limit) {
                     try Rendering.thumbnail(of: url, maxPixel: 256)
                 }
         }
         let appearance = try await IngestExecutor.run(limit: limit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
             // Of a video or an animation that lay there before.
-            if payload.force, media == "image" || media == "pdf" { layout.remove(id, .poster) }
+            if payload.force, media == "image" { layout.remove(id, .poster) }
             return AppearanceExtractor.extract(from: thumb)
         }
         events.append(.variant(id, .thumb256))
@@ -382,9 +509,7 @@ struct IngestPipeline: Sendable {
             }
         } else {
             big =
-                media == "pdf"
-                ? try await open(id, .page(1)) { try PDFFile.firstPage(of: url, longEdge: 1536) }
-                : try await IngestExecutor.run(limit: limit) {
+                try await IngestExecutor.run(limit: limit) {
                     try Rendering.thumbnail(of: url, maxPixel: 1536)
                 }
         }

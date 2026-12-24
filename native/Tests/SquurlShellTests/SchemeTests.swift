@@ -1,5 +1,7 @@
 import Foundation
+import SquurlIngest
 import Testing
+import WebKit
 
 @testable import SquurlShell
 
@@ -224,5 +226,61 @@ extension SchemeCSPTests {
 
     @Test func workersOnlyFromTheBundle() {
         #expect(ContentSecurityPolicy.bundledInterface.contains("worker-src 'self';"))
+    }
+}
+
+/// What the web view hears about a PDF's page.
+@MainActor @Suite struct PageAnswerTests {
+    private final class Asked: NSObject, WKURLSchemeTask {
+        let request: URLRequest
+        var status = 0
+        var length: String?
+        var body = Data()
+        var finished = false
+
+        init(_ url: String, method: String = "GET") {
+            var request = URLRequest(url: URL(string: url)!)
+            request.httpMethod = method
+            self.request = request
+        }
+
+        func didReceive(_ response: URLResponse) {
+            let response = response as? HTTPURLResponse
+            status = response?.statusCode ?? 0
+            length = response?.value(forHTTPHeaderField: "Content-Length")
+        }
+        func didReceive(_ data: Data) { body += data }
+        func didFinish() { finished = true }
+        func didFailWithError(_ error: any Error) { finished = true }
+    }
+
+    private struct Pages: MediaResolver {
+        let picture: PagePicture
+        func resolve(_ ref: MediaRef) async -> URL? { nil }
+        func page(_ ref: MediaRef) async -> PagePicture { picture }
+    }
+
+    private func answer(_ picture: PagePicture, method: String = "GET") async throws -> Asked {
+        let task = Asked("squurl-media://media/itm_1/page.1.w600", method: method)
+        let handler = MediaSchemeHandler(resolver: Pages(picture: picture))
+        handler.start(task)
+        let end = ContinuousClock.now + .seconds(30)
+        while !task.finished, ContinuousClock.now < end { await Task.yield() }
+        #expect(handler.liveTaskCount == 0)
+        return task
+    }
+
+    /// Only a picture is a success. A page there is none of and one that may come when it is asked
+    /// for again are told apart, and an empty answer is never taken for a picture.
+    @Test func onlyAPictureIsASuccess() async throws {
+        let data = Data("a picture".utf8)
+        let drawn = try await answer(.drawn(data))
+        #expect(drawn.status == 200 && drawn.body == data && drawn.length == "9")
+        let head = try await answer(.drawn(data), method: "HEAD")
+        #expect(head.status == 200 && head.body.isEmpty && head.length == "9")
+        #expect(try await answer(.missing).status == 404)
+        #expect(try await answer(.notNow).status == 503)
+        let empty = try await answer(.drawn(Data()))
+        #expect(empty.status == 503 && empty.length == "0")
     }
 }

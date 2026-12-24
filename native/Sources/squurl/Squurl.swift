@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import SquurlMCP
 import SquurlModels
+import SquurlPDF
 
 @main
 struct Squurl: AsyncParsableCommand {
@@ -18,6 +19,8 @@ struct Squurl: AsyncParsableCommand {
     /// ArgumentParser prints help to standard output. An agent app reads `squurl mcp`'s
     /// standard output as protocol, so for `mcp` help and usage errors go to standard error.
     static func main() async {
+        // Started by Squurl to read a PDF: then it is nothing else.
+        PDFHelper.runIfAsked()
         let arguments = Array(CommandLine.arguments.dropFirst())
         do {
             var command = try parseAsRoot(arguments)

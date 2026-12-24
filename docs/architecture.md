@@ -29,6 +29,7 @@ The contract is version 1 and only grows. A copy of 1.0.0 is kept in `packages/a
 | `SquurlModels` | The generated types, ids and limits |
 | `SquurlStore` | One open library: its database, its files, undo, snapshots, migrations |
 | `SquurlIngest` | Thumbnails, posters, palettes and media facts for what was added; the pages of PDFs and their words |
+| `SquurlPDF` | The only code that opens a PDF. It runs in a process of its own, behind a sandbox, since a PDF is a file from a stranger ([ADR 0015](adr/0015-pdfs-are-read-in-a-helper.md)) |
 | `SquurlIntelligence` | Text in pictures, what a picture shows and what looks like it, with Apple's Vision framework, on the Mac |
 | `SquurlCore` | The command bus: sessions, scopes, handlers, events, downloads, watched folders |
 | `SquurlIPC` | The local socket and the service in front of the core: pairing, permissions, pause |

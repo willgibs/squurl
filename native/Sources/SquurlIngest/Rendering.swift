@@ -194,7 +194,7 @@ enum DerivedEncoder {
 }
 
 /// Runs blocking image work on a utility-priority queue, so decoding never holds one of the few
-/// cooperative-pool threads, and bounds every decode in time: ImageIO, CGPDF and AVFoundation
+/// cooperative-pool threads, and bounds every decode in time: ImageIO and AVFoundation
 /// can stall on hostile input and a blocking call cannot be interrupted, so the caller is
 /// released on the deadline or on cancellation (`stop()`) and the stalled work is abandoned
 /// on its own thread. Its result, if it ever comes, is dropped.
@@ -286,6 +286,14 @@ final class Once<T: Sendable>: Sendable {
             return false
         }
         if finished { stop?() }
+    }
+
+    /// Whether the outcome is decided.
+    var isDone: Bool {
+        state.withLock { value in
+            if case .done = value.0 { return true }
+            return false
+        }
     }
 
     func resume(with result: Result<T, any Error>) {

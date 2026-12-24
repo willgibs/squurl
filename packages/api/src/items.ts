@@ -661,7 +661,7 @@ export const PagesState = named(
   z.enum(["ready", "pending", "locked", "unreadable", "none"]),
   {
     description:
-      "ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or Squurl ended unexpectedly while opening it and has set it aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF.",
+      "ready: the PDF opens and its pages are counted. pending: not opened yet; a media.ready or analysis.ready event names the item when it is. locked: it opens only with a password. unreadable: it is damaged, or it brought down the helper that reads PDFs or kept it too long, and was set aside: asked for by the app itself, one set aside is tried once more. none: the item is not a PDF.",
   },
 );
 

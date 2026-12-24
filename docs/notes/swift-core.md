@@ -20,7 +20,9 @@
 - APFS ignores case and Unicode composition: match files by device and inode, never by name.
 - A trailing slash makes `O_NOFOLLOW` follow a link. Open anything a client names with `O_NONBLOCK` (a planted FIFO blocks a plain open forever).
 - JSONSerialization overflows a non-main thread's stack at a few hundred nested levels and accepts UTF-16 without a BOM: run `JSONGuard` on outside bytes first.
-- PDFKit and CGPDF overflow a dispatch thread's stack (SIGBUS) on a page tree 100,000 levels deep or 20,000 filters on a stream, which makes a small file that really ends the process. ImageIO names a PDF's type without parsing it; asking it for the count of images parses it.
+- PDFKit and CGPDF overflow a dispatch thread's stack (SIGBUS) on a page tree 100,000 levels deep or 20,000 filters on a stream, which makes a small file that really ends the process. ImageIO names a PDF's type without parsing it; asking it for the count of images parses it. It takes a file for a PDF also with up to three bytes before `%PDF-`, so look at the first kilobyte, not at the first five bytes.
+- PDFKit keeps what it has read of a page for as long as its `PDFDocument` is open: 10 MB of a dense page and more. Whoever reads the words of many pages opens the document anew every few (`PDFFile.words`), and an autorelease pool alone does not help.
+- A word `sandbox-exec` does not know makes the whole profile fail, not the one rule. So the wall of the PDF helper uses only words Apple's own profiles in `/System/Library/Sandbox/Profiles` are full of.
 - ImageIO decodes truncated files without failing, and decodes BMP whole: check the declared pixel size before any decode.
 
 ## Concurrency and timing

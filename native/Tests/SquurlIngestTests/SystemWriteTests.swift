@@ -189,7 +189,7 @@ import Testing
             id, placeholder: 1, palette: [PaletteColor(hex: "#000000", l: 0, a: 0, b: 0, weight: 1)]
         )
         try await h.store.finishJob(job.id, enqueueing: [IngestPipeline.spec(.small, id)])
-        #expect(try await IngestPipeline(store: h.store).run(job).next.isEmpty)
+        #expect(try await h.pipeline.run(job).next.isEmpty)
         #expect(try await h.store.items([id]).isEmpty)
         #expect(try await h.store.palette(of: id).isEmpty)
         #expect(try await h.store.jobCounts(prefix: SquurlIngest.jobPrefix) == JobCounts())

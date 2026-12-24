@@ -1,19 +1,26 @@
 import Foundation
-import ImageIO
-import PDFKit
 import SquurlModels
 import SquurlStore
-import Synchronization
-import UniformTypeIdentifiers
 
 /// A picture of a PDF's page as the interface asks for it: the media address's last part.
 /// `page.<n>.w<px>` is page n, whole and that wide. `page.<n>.z<scale>.<x>.<y>.<w>.<h>` is what
 /// stands in a window of w by h pixels at x, y of that page, drawn `scale` thousandths of a pixel
 /// to the point: what is on screen of a page looked at closely, at the screen's own pixels.
 public struct PageAsk: Hashable, Sendable {
-    enum Shape: Hashable, Sendable {
+    package enum Shape: Hashable, Sendable {
         case whole(width: Int)
         case part(scale: Int, x: Int, y: Int, width: Int, height: Int)
+
+        /// The same at half the size, for a page that takes too much memory at the whole.
+        var smaller: Shape {
+            switch self {
+            case .whole(let width): .whole(width: max(1, width / 2))
+            case .part(let scale, let x, let y, let width, let height):
+                .part(
+                    scale: max(1, scale / 2), x: x / 2, y: y / 2, width: max(1, width / 2),
+                    height: max(1, height / 2))
+            }
+        }
     }
 
     let id: ItemID
@@ -22,8 +29,8 @@ public struct PageAsk: Hashable, Sendable {
 
     /// The longest side and the most pixels of one picture. A page that would be more is drawn
     /// smaller; a part that would be is refused.
-    static let sideMax = 8192
-    static let pixelsMax = 24_000_000
+    package static let sideMax = 8192
+    package static let pixelsMax = 24_000_000
 
     /// From the page's own request, so from outside: nil for anything but the two forms above.
     public init?(item: String, variant: String) {
@@ -59,78 +66,157 @@ public struct PageAsk: Hashable, Sendable {
     }
 }
 
-/// Counts and draws the pages of saved PDFs when they are looked at. Nothing is written to the disk: finished
-/// pictures are kept in memory up to `room`, and the PDF drawn last stays open for a moment, since
-/// the next page is most likely one of its own.
+/// What there is to show of a page.
+public enum PagePicture: Sendable, Equatable {
+    /// A whole JPEG.
+    case drawn(Data)
+    /// There is none: no such page, a PDF that is locked, unreadable or set aside, or a page that
+    /// cannot be drawn.
+    case missing
+    /// Not this time: the helper did not start or was too slow, the library did not answer, the file
+    /// is just being replaced. Asked again, it can come.
+    case notNow
+}
+
+/// Counts and draws the pages of saved PDFs when they are looked at. Nothing is written to the disk:
+/// finished pictures are kept in memory up to `room`, and the helper that drew the last one stays
+/// for a moment, since the next page is most likely of the same PDF.
 public actor PageArtist {
     private let store: LibraryStore
-    private let door: PDFDoor
+    private let reader: PDFReader
     private let limit: Duration
     private let room: Int
+    private let rest: Duration
     private var kept: [Key: (data: Data, used: Int)] = [:]
     private var bytes = 0
     private var uses = 0
-    private let last = LastPDF()
+    /// Pages that were not drawn, so that looking at one again costs nothing.
+    private var failed: [Page: Failure] = [:]
     private var closing: Task<Void, Never>?
 
     private struct Key: Hashable {
         let ask: PageAsk
-        let file: LastPDF.File
+        let file: PDFIdentity
     }
 
-    public init(store: LibraryStore, limit: Duration = .seconds(20), room: Int = 64_000_000) {
+    private struct Page: Hashable {
+        let number: Int
+        let file: PDFIdentity
+    }
+
+    private enum Failure {
+        /// It brought its helper down, or macOS cannot draw it.
+        case forGood
+        /// It took too long, which a busy Mac can make it: tried once more when it is asked for,
+        /// and after the second time not until nobody has looked for a while.
+        case slow(times: Int)
+
+        var isOver: Bool {
+            if case .slow(let times) = self { times > 1 } else { true }
+        }
+    }
+
+    public init(
+        store: LibraryStore, tool: PDFTool = .standard, limit: Duration = .seconds(20),
+        room: Int = 64_000_000, log: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
+        self.init(
+            store: store,
+            reader: PDFReader(tool, calm: false, rest: .seconds(30), log: log), limit: limit,
+            room: room)
+    }
+
+    init(
+        store: LibraryStore, reader: PDFReader, limit: Duration = .seconds(20),
+        room: Int = 64_000_000, rest: Duration = .seconds(30)
+    ) {
         self.store = store
-        self.door = PDFDoor(store.openings)
+        self.reader = reader
         self.limit = limit
         self.room = room
+        self.rest = rest
     }
 
-    /// The picture as a JPEG; nil when there is none to give: no such page, a PDF that is locked,
-    /// unreadable or set aside, or one that took too long.
-    public func picture(_ ask: PageAsk) async -> Data? {
-        guard let known = try? await store.pdfPages(ask.id), known.isPDF, let pages = known.pages,
-            pages.state == .ready, ask.page <= pages.count,
-            let original = try? await store.originalFileURL(for: ask.id),
-            let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL),
-            let file = LastPDF.File(url)
-        else { return nil }
+    /// The picture of a page or a part of it.
+    public func picture(_ ask: PageAsk) async -> PagePicture {
+        do { return try await found(ask) } catch { return .notNow }
+    }
+
+    /// Throws what passes: it says nothing of the page.
+    private func found(_ ask: PageAsk) async throws -> PagePicture {
+        guard let known = try await store.pdfPages(ask.id), known.isPDF else { return .missing }
+        guard let pages = known.pages, pages.state != .again else { return .notNow }
+        guard pages.state == .ready, ask.page <= pages.count,
+            let original = try await store.originalFileURL(for: ask.id),
+            let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL)
+        else { return .missing }
+        guard let file = PDFIdentity(url) else { return .notNow }
         let key = Key(ask: ask, file: file)
         uses += 1
         defer { closeSoon() }
         if let data = kept[key]?.data {
             kept[key]?.used = uses
-            return data
+            return .drawn(data)
         }
-        let last = self.last
+        let page = Page(number: ask.page, file: file)
+        if failed[page]?.isOver == true { return .missing }
         do {
-            let data = try await door.open(
-                ask.id, .page(ask.page), limit: limit, qos: .userInitiated
-            ) {
-                try last.draw(ask, in: file)
-            }
+            let data = try await drawn(ask, url)
             keep(data, key)
-            return data
-        } catch {
-            return nil
+            failed[page] = nil
+            return .drawn(data)
+        } catch PDFTrouble.tooSlow {
+            if case .slow(let times) = failed[page] {
+                failed[page] = .slow(times: times + 1)
+                return .missing
+            }
+            failed[page] = .slow(times: 1)
+            return .notNow
+        } catch PDFTrouble.ended {
+            failed[page] = .forGood
+            return .missing
+        } catch is IngestError {
+            failed[page] = .forGood
+            return .missing
+        }
+    }
+
+    /// Drawn as asked for or, when that takes more memory than a helper may have, half as large.
+    private func drawn(_ ask: PageAsk, _ url: URL) async throws -> Data {
+        do {
+            return try await reader.ask(.page(ask.page, ask.shape), of: url, limit: limit)
+        } catch PDFTrouble.ended(memory: true) {
+            return try await reader.ask(.page(ask.page, ask.shape.smaller), of: url, limit: limit)
         }
     }
 
     /// Counts the pages of a PDF nothing is known of yet, for the person who opened it: at once, and
     /// also while the queue stands still (Low Power Mode, heat). Its words wait for the queue.
+    /// Without a helper to ask, nothing is known of it still.
     public func count(_ id: ItemID) async throws {
         guard let target = try await store.ingestTarget(id), let path = target.originalPath,
             let original = try await store.originalFileURL(for: id),
             let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL)
         else { return }
-        let facts: PDFFacts
         do {
-            facts = try await door.open(id, .facts, limit: limit, qos: .userInitiated) {
-                PDFFile.facts(of: url)
-            }
-        } catch IngestError.timedOut {
-            facts = .unreadable
+            let facts = try await reader.facts(of: url, limit: limit)
+            try await store.recordPDF(
+                id, facts, of: path, unlessKnown: true, turn: target.turn)
+        } catch let trouble as PDFTrouble {
+            if case .noHelper = trouble { return }
+            try await store.setPDFAside(id, of: path, turn: target.turn)
         }
-        try await store.recordPDF(id, facts, of: path, unlessKnown: true)
+    }
+
+    /// The helper that has a PDF in hand now, for the smoke run: its process, and whether it stands
+    /// behind its wall.
+    public var helper: (pid: pid_t, walled: Bool)? { reader.helper.map { ($0.pid, $0.walled) } }
+
+    /// Lets go of everything, the helper too, for a library that closes.
+    public func close() {
+        closing?.cancel()
+        letGo()
+        reader.close()
     }
 
     private func keep(_ data: Data, _ key: Key) {
@@ -144,97 +230,16 @@ public actor PageArtist {
 
     private func closeSoon() {
         closing?.cancel()
-        closing = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(30))
+        closing = Task { [weak self, rest] in
+            try? await Task.sleep(for: rest)
             if !Task.isCancelled { await self?.letGo() }
         }
     }
 
-    /// Lets go of the open PDF and of every picture: nobody has looked at a page for a while.
+    /// Lets go of every picture: nobody has looked at a page for a while.
     private func letGo() {
-        last.close()
         kept = [:]
         bytes = 0
-    }
-}
-
-/// The PDF drawn last. A drawing takes it out and puts it back when it has ended, so no two ever
-/// have it in hand: what hangs keeps it, and the next opens the PDF anew.
-private final class LastPDF: Sendable {
-    private final class Opened: @unchecked Sendable {
-        let file: File
-        let document: PDFDocument
-
-        init?(_ file: File) {
-            guard let document = PDFDocument(url: file.url) else { return nil }
-            (self.file, self.document) = (file, document)
-        }
-    }
-
-    /// Which file, and which writing of it: one replaced outside Squurl is another.
-    struct File: Hashable, Sendable {
-        let url: URL
-        let size: Int
-        let changed: Date
-
-        init?(_ url: URL) {
-            guard
-                let values = try? url.resourceValues(forKeys: [
-                    .fileSizeKey, .contentModificationDateKey,
-                ]), let size = values.fileSize, let changed = values.contentModificationDate
-            else { return nil }
-            (self.url, self.size, self.changed) = (url, size, changed)
-        }
-    }
-
-    private let opened = Mutex<Opened?>(nil)
-
-    func close() { opened.withLock { $0 = nil } }
-
-    func draw(_ ask: PageAsk, in file: File) throws -> Data {
-        let taken = opened.withLock { opened in
-            defer { opened = nil }
-            return opened
-        }
-        guard let pdf = taken.flatMap({ $0.file == file ? $0 : nil }) ?? Opened(file) else {
-            throw IngestError.unreadable("not a valid PDF")
-        }
-        defer { opened.withLock { $0 = pdf } }
-        return try Self.draw(ask, of: pdf.document)
-    }
-
-    private static func draw(_ ask: PageAsk, of document: PDFDocument) throws -> Data {
-        guard !document.isLocked, let page = document.page(at: ask.page - 1),
-            let size = page.pageRef.map(PDFFile.size(of:))
-        else { throw IngestError.unreadable("no such page") }
-        let scale: Double
-        let part: CGRect
-        switch ask.shape {
-        case .whole(let width):
-            // Not more pixels than one picture may have, however long the page is.
-            let full = Double(width) / size.width
-            let most = min(
-                Double(PageAsk.sideMax) / max(size.width, size.height),
-                (Double(PageAsk.pixelsMax) / (size.width * size.height)).squareRoot())
-            scale = min(full, most)
-            part = CGRect(
-                x: 0, y: 0, width: max(1, (size.width * scale).rounded()),
-                height: max(1, (size.height * scale).rounded()))
-        case .part(let thousandths, let x, let y, let width, let height):
-            scale = Double(thousandths) / 1000
-            part = CGRect(x: x, y: y, width: width, height: height)
-        }
-        let image = try PDFFile.draw(page, size, scale: scale, part: part)
-        let data = NSMutableData()
-        guard
-            let jpeg = CGImageDestinationCreateWithData(
-                data, UTType.jpeg.identifier as CFString, 1, nil)
-        else { throw IngestError.encodeFailed("no jpeg encoder") }
-        CGImageDestinationAddImage(
-            jpeg, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
-        guard CGImageDestinationFinalize(jpeg) else {
-            throw IngestError.encodeFailed("jpeg encoding failed")
-        }
-        return data as Data
+        failed = failed.filter { if case .forGood = $0.value { true } else { false } }
     }
 }
