@@ -363,7 +363,11 @@ for (const scale of [2, 1]) {
         const { png } = await capture("rtl");
         // Every section is one color from edge to edge, so a seam shows as a row that is not.
         const rows = await strayRows(png, `zoom-${zoom}-${scale}x`);
+        // A new tab of the same site has the same zoom, so the browser's own picture has it too.
+        const compared = await compare(png, await truthOf("rtl"), `zoom-${zoom}-${scale}x`);
         await zoomTo(1);
+        // Playwright cuts that one at the page's size in points, so it reaches 80% of the way at 125%.
+        expect(compared.off).toBe(0);
         expect(rows.size[1]).toBeCloseTo((60 + 8 * 371) * scale * zoom, -1);
         expect(rows.borders).toHaveLength(8);
         for (const [i, at] of rows.borders.entries()) {
