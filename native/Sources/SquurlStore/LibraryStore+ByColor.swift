@@ -144,8 +144,8 @@ extension LibraryStore {
             db,
             sql: """
                 SELECT rid, id, \(Self.layoutSize), \(Self.textAmount), \(Self.isPage), placeholder
-                FROM items WHERE rid IN (\(page.map { String($0.rid) }.joined(separator: ",")))
-                """)
+                FROM items WHERE rid IN (SELECT value FROM json_each(?))
+                """, arguments: ["[\(page.map { String($0.rid) }.joined(separator: ","))]"])
         let layout = Dictionary(
             rows.map { ($0["rid"] as Int64, Self.layoutRow($0)) },
             uniquingKeysWith: { first, _ in first })

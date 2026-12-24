@@ -24,6 +24,10 @@ test("color-order.json: every palette's place, in every family", () => {
   const families = new Set(list.palettes.map(([, place]) => Math.floor(place / 1001)));
   expect(families.size).toBe(11);
   for (const [entries, place] of list.palettes) {
+    for (const [color, share] of entries) {
+      expect(Number.isInteger(color) && color >= 0 && color <= 0xffffff, `${color}`).toBe(true);
+      expect(Number.isInteger(share) && share >= 1 && share <= 1000, `${share}`).toBe(true);
+    }
     expect(colorPlace(palette(...entries)), JSON.stringify(entries)).toBe(place);
   }
 });
