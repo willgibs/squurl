@@ -22,7 +22,10 @@ export function shapesOf(files: readonly IngestFile[]): Promise<Shape[]> {
 
 function shapeOf(file: Blob): Promise<Shape> {
   const video = file.type.startsWith("video/");
-  if (!video && !file.type.startsWith("image/")) return Promise.resolve(UNKNOWN);
+  // An SVG is a program for a drawing: the window never runs one, not to measure it either. Its place
+  // takes its shape once the core has drawn it.
+  if ((!video && !file.type.startsWith("image/")) || file.type.startsWith("image/svg"))
+    return Promise.resolve(UNKNOWN);
   const url = URL.createObjectURL(file);
   return new Promise<Shape>((done) => {
     const late = setTimeout(() => done(UNKNOWN), WAIT_MS);
