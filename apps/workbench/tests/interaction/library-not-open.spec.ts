@@ -177,6 +177,7 @@ test("a file dropped or pasted adds nothing and shows nothing", async ({ page })
 });
 
 test("the grid's own failed query has the same title, and only Try Again", async ({ page }) => {
+  await page.clock.install();
   await openStory(page, "app-shell--populated");
   await expect(page.locator(".sq-grid [role='option']").first()).toBeVisible();
   await page.evaluate(() => {
@@ -186,7 +187,16 @@ test("the grid's own failed query has the same title, and only Try Again", async
   });
   await page.getByRole("searchbox", { name: "Search this view" }).fill("zz");
   const alert = page.getByRole("alert");
-  await expect(alert.getByText("The library could not be opened", { exact: true })).toBeVisible();
+  // It asks five times more, over half a minute, before it says so: the clock is moved over that.
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(1000);
+        return alert.getByText("The library could not be opened", { exact: true }).isVisible();
+      },
+      { intervals: [0] },
+    )
+    .toBe(true);
   expect(await actions(page)).toEqual(["Try Again"]);
 });
 
