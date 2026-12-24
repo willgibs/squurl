@@ -42,9 +42,9 @@ import Testing
 
     /// Run by hand (`just bench window`), to time frames on the screen.
     @Test func onlyTheBenchThatTimesFramesShowsItsWindow() throws {
-        let mode = try #require(mode("--bench", "--bench-window"))
-        #expect(window(mode) == (false, false))
-        #expect(mode.policy == .accessory)
+        let timed = try #require(mode("--bench", "--bench-window"))
+        #expect(window(timed) == (false, false))
+        #expect(timed.policy == .accessory)
     }
 
     @Test func theOnesThatServeTheirOwnFolderAreTheSmokeRunAndTheBench() throws {
