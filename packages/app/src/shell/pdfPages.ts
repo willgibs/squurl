@@ -92,7 +92,9 @@ export function stripOf(doc: PdfDoc, s: Stage, zoom: number | null): Strip {
     const px = zoom === null ? Math.round : (n: number) => n;
     const w = Math.max(1, px(size.w * k));
     const h = Math.max(1, px(size.h * k));
-    const edge = (y: number) => Math.round(clampView({ k, x: 0, y }, size, s).y);
+    // About the same middle as before its height was rounded, as that picture stands (`openingRect`).
+    const off = (size.h * k - h) / 2;
+    const edge = (y: number) => Math.round(clampView({ k, x: 0, y }, size, s).y + off);
     const hi = edge(Number.POSITIVE_INFINITY);
     const lo = edge(Number.NEGATIVE_INFINITY);
     const under = s.h - (lo + h) + CLEAR;
