@@ -155,6 +155,36 @@ import UniformTypeIdentifiers
         try? await h.store.close()
     }
 
+    @Test func aPreviewThatICloudTookIsNotBroughtBack() async throws {
+        let h = try Harness()
+        let away = try await h.worker.add(file: Self.file("logo-white")).itemID
+        let here = try await h.worker.add(file: Self.file("logo-black")).itemID
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        await h.worker.stop()
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE items SET placeholder = 0x808080;
+                    DELETE FROM settings WHERE key = 'pictures.tiles'
+                    """)
+        }
+        h.store.givenAway.withLock { $0 = { $0.contains("\(away.rawValue)/") } }
+        var configuration = IngestConfiguration(pauseReason: { nil })
+        configuration.tilesStart = .zero
+        let worker = IngestWorker(store: h.store, configuration: configuration)
+        try await worker.start()
+        let end = ContinuousClock.now + .seconds(30)
+        while try await h.store.tilesRule() == 0, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await worker.stop()
+        #expect(try await h.store.tilesRule() == IngestWorker.tilesRule)
+        #expect(try await Self.colors(h.store, away).0 == 0x808080, "it stays off this Mac")
+        #expect(try await Self.colors(h.store, here).0 == ClearGround.light.rgb)
+        try? await h.store.close()
+    }
+
     @Test func aColorGivenMeanwhileStays() async throws {
         let h = try Harness()
         let id = try await h.worker.add(file: Self.file("logo-black")).itemID
