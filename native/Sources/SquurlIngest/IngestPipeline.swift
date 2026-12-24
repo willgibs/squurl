@@ -486,7 +486,8 @@ struct IngestPipeline: Sendable {
 
     /// Whether more words are to be read of a PDF. The time its pages took beyond what so many may
     /// take is counted for the whole of it, and there is `limit` of that. One question more can go
-    /// past it, so whatever its pages do, they keep a helper for no more than two that get no answer.
+    /// past it, so whatever its pages do, they keep a helper for no more than two that get no answer,
+    /// and bring down no more than eleven.
     private func mayGoOn(_ payload: inout Payload, _ heard: PDFHeard) -> Bool {
         let beyond = (payload.beyond ?? 0) + heard.beyond / .seconds(1)
         payload.beyond = beyond
