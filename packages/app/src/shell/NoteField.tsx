@@ -4,6 +4,7 @@
 // keeps the person's text in the field (the shell says why). The text is only ever a value.
 import { type ReactElement, useRef } from "react";
 import { useDraft, useGrow } from "./draft.ts";
+import { leaveField } from "./focus.ts";
 
 /** The longest note the field takes, in UTF-16 units. */
 const NOTE_MAX = 20000;
@@ -59,12 +60,12 @@ export function NoteField(p: NoteFieldProps): ReactElement {
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
-          e.currentTarget.blur();
+          leaveField(e.currentTarget);
         } else if (e.key === "Escape") {
           e.stopPropagation();
           note.cancel();
           escaped.current = true;
-          e.currentTarget.blur();
+          leaveField(e.currentTarget);
         }
       }}
     />

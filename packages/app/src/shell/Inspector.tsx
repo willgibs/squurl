@@ -7,6 +7,7 @@ import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/
 import type { ImageTextStore } from "@squurl/data";
 import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDraft, useGrow } from "./draft.ts";
+import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { InspectorFacts } from "./InspectorFacts.tsx";
 import { type InspectorEdits, InspectorFiling } from "./InspectorFiling.tsx";
@@ -197,11 +198,11 @@ function Title({
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          e.currentTarget.blur();
+          leaveField(e.currentTarget);
         } else if (e.key === "Escape") {
           e.stopPropagation();
           title.cancel();
-          e.currentTarget.blur();
+          leaveField(e.currentTarget);
           if (!item?.title) onLeftEmpty(true);
         }
       }}
