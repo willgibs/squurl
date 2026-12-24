@@ -27,6 +27,13 @@ describe("the strip of pages", () => {
     expect(stripOf(small, s, null).rect(1).h).toBe(fitArea(s).h);
   });
 
+  it("takes the picture's place to the pixel, whatever the shape", () => {
+    for (let h = 40; h < 400; h += 7) {
+      const d = doc(1, [{ page: 1, width: 200, height: h }]);
+      expect(stripOf(d, s, null).rect(1)).toEqual(openingRect(sizeOf(d, 1), s));
+    }
+  });
+
   it("shows no neighbor while a page rests, whatever their sizes", () => {
     for (const zoom of [null, 0.9, 3]) {
       const strip = stripOf(mixed, s, zoom);
