@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "SquurlIPC", targets: ["SquurlIPC"]),
         .library(name: "SquurlMCP", targets: ["SquurlMCP"]),
         .library(name: "SquurlLink", targets: ["SquurlLink"]),
+        .library(name: "SquurlService", targets: ["SquurlService"]),
         .library(name: "SquurlShell", targets: ["SquurlShell"]),
         .executable(name: "squurl", targets: ["squurl"]),
         .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
@@ -101,13 +102,25 @@ let package = Package(
             name: "SquurlLinkTests",
             dependencies: [
                 "SquurlLink", "SquurlIPC", "SquurlMCP", "SquurlModels", "squurl", "SquurlCore",
-                "SquurlStore",
+                "SquurlService", "SquurlStore",
+            ]),
+        // The app-level service over one library, for the app and for `squurl rpc --service`,
+        // which the conformance scenarios play against.
+        .target(
+            name: "SquurlService",
+            dependencies: [
+                "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlSpool", "SquurlStore",
+            ]),
+        .testTarget(
+            name: "SquurlServiceTests",
+            dependencies: [
+                "SquurlService", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore",
             ]),
         .target(
             name: "SquurlShell",
             dependencies: [
-                "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore", "SquurlIngest",
-                "SquurlSpool", .product(name: "Sparkle", package: "Sparkle"),
+                "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlService", "SquurlStore",
+                "SquurlIngest", "SquurlSpool", .product(name: "Sparkle", package: "Sparkle"),
             ],
             exclude: ["BRIDGE.md"]),
         .testTarget(
@@ -122,7 +135,7 @@ let package = Package(
             name: "squurl",
             dependencies: [
                 "SquurlCore", "SquurlIPC", "SquurlLink", "SquurlMCP", "SquurlModels",
-                "SquurlStore", "SquurlIngest", "SquurlPDF", "SquurlSpool",
+                "SquurlService", "SquurlStore", "SquurlIngest", "SquurlPDF",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
         // The bench's library maker and report (`just bench`); never linked into the app.

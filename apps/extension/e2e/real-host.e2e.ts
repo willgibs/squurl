@@ -298,16 +298,13 @@ test.beforeAll(async () => {
     throw new Error("SQUURL_SUPPORT is not this run's folder; refusing to start the browser");
   }
 
+  // Chrome's data folder, where the service looks for the browsers on this Mac.
+  mkdirSync(join(support, "browsers", "Google", "Chrome"), { recursive: true, mode: 0o700 });
   service = await Service.start(base, support);
-  // As the app does when the extension is turned on: the `extension` client and its token, and
+  // As the person does in Settings: the extension turned on in one browser makes the `extension`
+  // client and its token, and keeps them when the service starts again. Then, as the app does,
   // the development origin on the list the host reads.
-  await service.app("clients.create", {
-    kind: "extension",
-    label: "extension",
-    name: "Browser extension",
-    scopes: ["read", "add"],
-    setup: "extension",
-  });
+  await service.app("extension.setBrowser", { id: "chrome", enabled: true });
   setOrigins([DEV_ID]);
   libraryId = (await service.app("library.info")).id;
 

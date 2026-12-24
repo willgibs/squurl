@@ -2,6 +2,7 @@ import Foundation
 import SquurlCore
 import SquurlIPC
 import SquurlModels
+import SquurlService
 import SquurlStore
 import Testing
 
@@ -20,9 +21,10 @@ import Testing
         let core = Core(
             store: store, fetcher: MediaFetcher(transport: FakeFetchTransport()))
         try await core.start()
-        let host = try ServiceHost(
-            folder: URL(fileURLWithPath: base + "/support"), core: core, extensionOrigin: nil)
-        defer { host.stop() }
+        let host = try await ServiceHost.start(
+            core, in: URL(fileURLWithPath: base + "/support"), extensionOrigin: nil,
+            interface: { _ in })
+        defer { host.stopServing() }
         let location = SocketLocation(supportFolder: base + "/support", fallbackFolder: nil)
 
         // Not paired yet: add is refused without a prompt.
