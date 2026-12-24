@@ -9,6 +9,7 @@ export { Shelves } from "../collections/shelves.ts";
 export { AgentsPanel } from "./AgentsPanel.tsx";
 export { offerAnyApp } from "./anyAppOffer.ts";
 export { ColorPopover } from "./ColorPopover.tsx";
+export { ColorStrip } from "./ColorStrip.tsx";
 export { DatePicker } from "./DatePicker.tsx";
 export { answerTrash } from "./deleting.ts";
 export { FirstDays } from "./FirstDays.tsx";

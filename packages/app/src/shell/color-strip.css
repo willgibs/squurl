@@ -1,0 +1,126 @@
+/* The grid's scroll bar in the order by color (ColorStrip.tsx), in the margin beside the cards. */
+.sq-color-strip {
+  position: absolute;
+  top: calc(var(--sq-toolbar-top) + 60px);
+  right: 0;
+  bottom: 12px;
+  z-index: 2;
+  width: 16px;
+  outline: none;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.sq-color-strip[hidden] {
+  display: none;
+}
+
+.sq-color-strip-track,
+.sq-color-strip > .sq-color-strip-ribbon {
+  position: absolute;
+  top: 0;
+  right: 5px;
+  width: 6px;
+  border-radius: 3px;
+  opacity: 0;
+  transition: opacity var(--sq-dur-bar-out) var(--sq-ease-standard);
+}
+.sq-color-strip-track {
+  bottom: 0;
+  background: var(--sq-fill-control);
+}
+
+/* A piece of the ribbon, which stands still behind it while the handle goes. Where the order has no
+   color it is the gray of any scroll bar. */
+.sq-color-strip-handle {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sq-text-primary) 42%, var(--sq-ground));
+  opacity: 0;
+  will-change: transform;
+  transition:
+    opacity var(--sq-dur-bar-out) var(--sq-ease-standard),
+    right var(--sq-dur-hover-in) var(--sq-ease-standard),
+    width var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+.sq-color-strip-handle > .sq-color-strip-ribbon {
+  width: 100%;
+  will-change: transform;
+}
+
+.sq-color-strip:is([data-scrolling], [data-always]) .sq-color-strip-handle,
+.sq-color-strip[data-always] .sq-color-strip-track {
+  opacity: 1;
+}
+
+.sq-color-strip:is(:hover, [data-held], :focus-visible) > * {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-color-strip:is(:hover, [data-held], :focus-visible) > .sq-color-strip-handle {
+  right: 2px;
+  width: 12px;
+  box-shadow: 0 0 0 2px var(--sq-ground);
+}
+.sq-color-strip:focus-visible > .sq-color-strip-handle {
+  box-shadow: var(--sq-focus-ring);
+}
+
+.sq-color-strip-word {
+  position: absolute;
+  top: -14px;
+  right: 24px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-glass-shadow);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  line-height: 28px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-color-strip-word:empty {
+  display: none;
+}
+
+/* What the system's own bars take of a scroller: nothing where they lie over it. */
+.sq-color-strip-probe {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sq-color-strip-probe > div {
+  height: 10px;
+}
+
+.sq-grid[data-own-bar] {
+  scrollbar-width: none;
+}
+.sq-grid[data-own-bar]::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-contrast: more) {
+  .sq-color-strip-handle {
+    outline: 1px solid var(--sq-text-primary);
+  }
+}
+/* It still fades, as short as the tokens have it, but does not grow. */
+@media (prefers-reduced-motion: reduce) {
+  .sq-color-strip-handle {
+    transition-property: opacity;
+  }
+}

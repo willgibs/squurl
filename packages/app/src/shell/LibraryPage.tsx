@@ -236,7 +236,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     at.like && likeAnswer && status.state === "ready" && !error
       ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
       : null;
+  const byColor = at.query?.sort === "by_color";
   const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
+  const ColorStrip = usePart(smallPart, byColor)?.ColorStrip;
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
@@ -246,6 +248,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
+  // A new grid for each form of what stands over it, and for each swap of the samples.
+  const gridKey = `${collection || withBoards ? "headed" : line ? "lined" : "plain"}:${p.generation}`;
   const says = deleting ? <span className="sq-shell-deleting">{deleting}</span> : line;
   const emptyTrash = deleting ? undefined : (
     <Button
@@ -316,8 +320,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         />
       ) : null}
       <MasonryGrid<ItemID, Item>
-        // A new grid for each form of what stands over it, and for each swap of the samples.
-        key={`${collection || withBoards ? "headed" : line ? "lined" : "plain"}:${p.generation}`}
+        key={gridKey}
         ref={grid}
         className="sq-shell-grid"
         source={rows.source}
@@ -353,6 +356,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         // Dragging is offered in every view but the Trash (an item is restored first).
         {...(inTrash ? {} : { onItemDragStart: p.onDragStart })}
       />
+      {byColor && ColorStrip ? (
+        <ColorStrip key={`strip:${gridKey}`} client={p.client} store={p.store} grid={grid} />
+      ) : null}
       {p.firstDays}
       {likeLine && LikeEndLine ? (
         <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} />
