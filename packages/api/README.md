@@ -123,8 +123,8 @@ under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
-`board_too_large` (see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room` and
-`folder_gone` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
+`board_too_large` (see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
+`folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
@@ -1218,6 +1218,11 @@ somebody changes meanwhile stays, with the collection it is in, and is counted i
 Squurl ends in the middle, the next start finishes it by itself. Meanwhile `moves.stop` of it is
 CONFLICT `taking_back`, and `moves.start` of another `move_running`. A move that is no longer listed
 is listed again while it is taken back.
+
+That answer can take tens of seconds, and minutes on a slow Mac. The undo goes on when its client goes
+away or gives up waiting; asked for the same batch meanwhile, `history.undo` starts no second one and
+answers with the first. When Squurl closes before it is through, the answer is CONFLICT
+`taking_back`: it is no failure, and the rest goes at the next start.
 
 A small move can be done again for a day, not for `ACTIVITY_KEEP_DAYS`: then its activities and the
 files it had copied go, to give the room back. One that went back in parts cannot be done again

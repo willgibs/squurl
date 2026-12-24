@@ -28,6 +28,8 @@ extension API {
         public static let moveFilesMax = 100000
         /// The most files moves.files names of a group (MOVE_NAMES_MAX).
         public static let moveNamesMax = 1000
+        /// A move that touched more items than this is taken back in parts (MOVE_WHOLE_MAX).
+        public static let moveWholeMax = 300
         /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).
         public static let colorMatchMinShare = 50
         /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).
