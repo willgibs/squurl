@@ -1,4 +1,5 @@
 import Foundation
+import SquurlShell
 
 /// An SVG that would keep WebKit busy for hours costs its own picture and nothing else: not the
 /// window, not the pictures saved after it.

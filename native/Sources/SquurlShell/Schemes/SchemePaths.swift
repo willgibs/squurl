@@ -89,7 +89,7 @@ public enum AppPath {
         url.lastPathComponent != "/" && url.pathExtension.isEmpty
     }
 
-    static func contains(_ file: URL, in root: URL) -> Bool {
+    package static func contains(_ file: URL, in root: URL) -> Bool {
         let rootPath = root.path(percentEncoded: false)
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
         return file.path(percentEncoded: false).hasPrefix(prefix)

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SquurlIPC
 import SquurlModels
+import SquurlShell
 import SquurlSpool
 
 /// The smoke check's service half, run by the app itself on its temporary support folder and
@@ -9,21 +10,21 @@ import SquurlSpool
 /// and an Inbox entry written as the native host writes one is imported. The `squurl` helper has
 /// no `status` or `add` yet, so the socket is driven here with `SocketClient`, the link's own
 /// transport.
-@MainActor public enum ServiceSmoke {
+@MainActor enum ServiceSmoke {
     /// The pairing waits (two clients), the two host-style handshakes, the import wait and the
     /// agent's read, each at its limit.
-    nonisolated public static let worstCaseSeconds =
+    nonisolated static let worstCaseSeconds =
         4 * pairSeconds + importSeconds + 2 * unseenSeconds + 4 * readSeconds + 40
     nonisolated static let pairSeconds = 30
     nonisolated static let importSeconds = 60
     nonisolated static let unseenSeconds = 30
 
-    public typealias Check = (name: String, ok: Bool, detail: String)
+    typealias Check = (name: String, ok: Bool, detail: String)
 
     /// Runs a script in the page and returns its JSON result.
-    public typealias Page = @MainActor (String, [String: Any]) async throws -> [String: Any]
+    typealias Page = @MainActor (String, [String: Any]) async throws -> [String: Any]
 
-    public static func run(_ app: AppService, page: Page, setStep: (String) -> Void) async
+    static func run(_ app: AppService, page: Page, setStep: (String) -> Void) async
         -> [Check]
     {
         var checks: [Check] = []

@@ -1,4 +1,5 @@
 import SquurlCore
+import SquurlShell
 import Synchronization
 import WebKit
 
@@ -6,7 +7,7 @@ import WebKit
 /// opens its library with it: whether the red picture has been read when its color is searched is
 /// then the check's choice, not a race the machine's load decides, and neither heat nor Low Power
 /// Mode, which pause the reading for a person, leaves the check waiting for the machine.
-public final class HeldReading: Sendable {
+final class HeldReading: Sendable {
     private let held = Mutex(true)
 
     var configuration: AnalysisConfiguration {
@@ -23,7 +24,7 @@ public final class HeldReading: Sendable {
 /// with nothing else happening, and both must show it. With every picture read, the Inbox it is
 /// searched in is laid out by color.
 extension ShellSmoke {
-    nonisolated public static let reading = HeldReading()
+    nonisolated static let reading = HeldReading()
 
     static func checkColorSearch(_ host: ShellHost, _ check: (String, Bool, String) -> Void)
         async throws

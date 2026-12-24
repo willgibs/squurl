@@ -1,5 +1,6 @@
 import AppKit
 import SquurlIPC
+import SquurlShell
 import Synchronization
 import WebKit
 
@@ -15,10 +16,10 @@ import WebKit
 /// bar's commands and the shell's events through the bridge's own delivery, DOM clicks and key
 /// events, never a posted event.
 @MainActor
-public enum ShellPictures {
+enum ShellPictures {
     /// Whether a debug build was given its support folder (SQUURL_SUPPORT): the run never opens
     /// the person's own. Always false in a release build.
-    nonisolated public static var supportNamed: Bool {
+    nonisolated static var supportNamed: Bool {
         #if DEBUG
             !(ProcessInfo.processInfo.environment[
                 DebugOverride.support.description] ?? "").isEmpty
@@ -53,14 +54,14 @@ public enum ShellPictures {
     /// What is not drawn by then is named in `MISSING.txt`, and the contact sheets are made of the rest.
     nonisolated static let walkSeconds = 2400
     /// The app's watchdog, for a run that hangs all the same; `pictures.sh` has a longer limit still.
-    nonisolated public static let watchdogSeconds = 3000
+    nonisolated static let watchdogSeconds = 3000
     nonisolated private static let step = Mutex("starting")
-    nonisolated public static var currentStep: String { step.withLock { $0 } }
+    nonisolated static var currentStep: String { step.withLock { $0 } }
     nonisolated static func begin(_ name: String) { step.withLock { $0 = name } }
 
     /// Runs the whole walk; false when the page never loaded or the seeding failed. A state that
     /// cannot be reached is named in `MISSING.txt`, never skipped in silence.
-    public static func run(
+    static func run(
         host: ShellHost, folder: URL, library: URL, ingestIdle: () async -> Bool
     ) async -> Bool {
         begin("loading the interface")
@@ -169,7 +170,7 @@ public enum ShellPictures {
     }
 
     /// The watchdog's last word, from its own thread: the main one may be what hangs.
-    nonisolated public static func gaveUp(in folder: URL) {
+    nonisolated static func gaveUp(in folder: URL) {
         let file = folder.appending(path: "MISSING.txt")
         let before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         let line = "the run hung at \(currentStep) and was ended: nothing after it was drawn\n"

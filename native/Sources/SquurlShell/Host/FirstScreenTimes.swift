@@ -19,6 +19,8 @@ public final class FirstScreenTimes {
     private(set) var requests: [Step] = []
     private var told = false
 
+    package init() {}
+
     func load() { loadAsked = .now }
 
     /// The page asked for a file; the returned call says it was handed over.
@@ -48,7 +50,7 @@ public final class FirstScreenTimes {
     }
 
     /// The page's side, read once it has drawn.
-    struct Page: Decodable, Sendable {
+    package struct Page: Decodable, Sendable {
         /// `performance.timeOrigin`, and moments counted from it, ms.
         var origin: Double
         var ran: Double
@@ -56,7 +58,7 @@ public final class FirstScreenTimes {
         var frame: Double?
     }
 
-    static let readPage = """
+    package static let readPage = """
         (() => {
           const at = (name) => performance.getEntriesByName(name, "mark")[0]?.startTime ?? null;
           return JSON.stringify({
@@ -68,7 +70,7 @@ public final class FirstScreenTimes {
         """
 
     /// Every step in order, ms from the page's own start.
-    func line(_ page: Page) -> String {
+    package func line(_ page: Page) -> String {
         func ms(_ date: Date?) -> Int? {
             date.map { Int(($0.timeIntervalSince1970 * 1000 - page.origin).rounded()) }
         }

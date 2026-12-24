@@ -247,7 +247,7 @@ final class Easel: NSObject, WKNavigationDelegate {
                 self.answered()
                 done(
                     result.map { $0 as? String ?? "null" }.mapError {
-                        BoardArtistError.failed(Self.reason($0))
+                        BoardArtistError.failed(thrownByPage($0))
                     })
             }
         }
@@ -351,12 +351,6 @@ final class Easel: NSObject, WKNavigationDelegate {
         var scale: Double
     }
 
-    /// What the page threw, which WebKit keeps apart from its own words.
-    static func reason(_ error: any Error) -> String {
-        let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
-        return thrown ?? error.localizedDescription
-    }
-
     /// The same pixels, said to be opaque: a picture with a ground has nothing to see through.
     nonisolated static func withoutAlpha(_ image: CGImage) -> CGImage {
         guard let space = image.colorSpace, let data = image.dataProvider else { return image }
@@ -442,4 +436,10 @@ final class Easel: NSObject, WKNavigationDelegate {
         else { return .cancel }
         return .allow
     }
+}
+
+/// What a page threw, which WebKit keeps apart from its own words.
+package func thrownByPage(_ error: any Error) -> String {
+    let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+    return thrown ?? error.localizedDescription
 }

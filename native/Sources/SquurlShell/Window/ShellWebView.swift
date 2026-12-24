@@ -137,7 +137,7 @@ public final class ShellWebView: WKWebView {
 
     /// Called with the drag pasteboard of each drop on the window before WebKit hands the drop
     /// to the page (`FileIntake.received`); the page asks for what it carried with `shell.takeDrop`.
-    var dropped: ((NSPasteboard) -> Void)?
+    package var dropped: ((NSPasteboard) -> Void)?
 
     public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         dropped?(sender.draggingPasteboard)

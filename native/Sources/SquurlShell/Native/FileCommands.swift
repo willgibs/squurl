@@ -37,14 +37,14 @@ extension SystemHostEffects {
 
 /// What a copy of originals puts on a pasteboard, apart from the pasteboard itself so a test
 /// writes to a private one.
-enum PictureCopy {
+package enum PictureCopy {
     /// Larger pictures go as their file only: the data would be read on the main thread.
     static let maxPictureBytes = 100 * 1024 * 1024
 
     /// The files' URLs; for one picture of a kind the system can read, its image data too (what
     /// Preview's New from Clipboard pastes from).
     @MainActor
-    static func write(_ files: [URL], to board: NSPasteboard) -> Bool {
+    package static func write(_ files: [URL], to board: NSPasteboard) -> Bool {
         guard !files.isEmpty else { return false }
         board.clearContents()
         guard board.writeObjects(files.map { $0 as NSURL }) else { return false }

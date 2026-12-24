@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 /// What takes a key from every other app and gives it to Squurl. Every test and every run nobody
 /// asked to see has a stand-in: the real one would take the key from the person at this Mac.
 @MainActor
-protocol ShortcutRegistrar: AnyObject {
+package protocol ShortcutRegistrar: AnyObject {
     /// Takes `shortcut`, in place of the one held; false when macOS did not give it, and then none
     /// is held. `pressed` is called on each press, wherever the person is.
     func take(_ shortcut: PanelShortcut, pressed: @escaping @MainActor () -> Void) -> Bool
@@ -16,27 +16,27 @@ protocol ShortcutRegistrar: AnyObject {
 
 /// Holds no key and knows of none.
 @MainActor
-final class NoShortcuts: ShortcutRegistrar {
-    private(set) var held: PanelShortcut?
+package final class NoShortcuts: ShortcutRegistrar {
+    package private(set) var held: PanelShortcut?
     private var pressed: (@MainActor () -> Void)?
     var gives = true
     var system: [SystemShortcut] = []
 
     init() {}
 
-    func take(_ shortcut: PanelShortcut, pressed: @escaping @MainActor () -> Void) -> Bool {
+    package func take(_ shortcut: PanelShortcut, pressed: @escaping @MainActor () -> Void) -> Bool {
         held = gives ? shortcut : nil
         self.pressed = gives ? pressed : nil
         return gives
     }
-    func release() {
+    package func release() {
         held = nil
         pressed = nil
     }
-    func systemShortcuts() -> [SystemShortcut] { system }
+    package func systemShortcuts() -> [SystemShortcut] { system }
 
     /// As the key would.
-    func press() { pressed?() }
+    package func press() { pressed?() }
 }
 
 /// Whether this process is a copy of Squurl that a person started: only it may take a key or show
@@ -71,9 +71,11 @@ enum PersonsCopy {
 /// The system's own way for an app to have a key of its own in every app (Carbon's hot keys). It asks
 /// the person for no permission, because it hears that one key and no other.
 @MainActor
-final class SystemShortcuts: ShortcutRegistrar {
+package final class SystemShortcuts: ShortcutRegistrar {
     /// Nil in anything but a person's copy: there is no other way to make one.
-    static func ofPersonsCopy() -> SystemShortcuts? { PersonsCopy.isThis ? SystemShortcuts() : nil }
+    package static func ofPersonsCopy() -> SystemShortcuts? {
+        PersonsCopy.isThis ? SystemShortcuts() : nil
+    }
 
     private var held: EventHotKeyRef?
     private var handler: EventHandlerRef?
@@ -83,7 +85,7 @@ final class SystemShortcuts: ShortcutRegistrar {
 
     private init() {}
 
-    func take(_ shortcut: PanelShortcut, pressed: @escaping @MainActor () -> Void) -> Bool {
+    package func take(_ shortcut: PanelShortcut, pressed: @escaping @MainActor () -> Void) -> Bool {
         release()
         guard PersonsCopy.isThis, let key = shortcut.keyCode, listen() else { return false }
         var ref: EventHotKeyRef?
@@ -96,7 +98,7 @@ final class SystemShortcuts: ShortcutRegistrar {
         return true
     }
 
-    func release() {
+    package func release() {
         if let held { UnregisterEventHotKey(held) }
         held = nil
         pressed = nil
@@ -120,7 +122,7 @@ final class SystemShortcuts: ShortcutRegistrar {
             }, 1, &kind, me, &handler) == noErr
     }
 
-    func systemShortcuts() -> [SystemShortcut] {
+    package func systemShortcuts() -> [SystemShortcut] {
         var list: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&list) == noErr,
             let entries = list?.takeRetainedValue() as? [[String: Any]]

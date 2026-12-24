@@ -4,7 +4,7 @@ import WebKit
 /// The panel's window: over whatever app the person is in, a full-screen one too, with the keyboard
 /// but without making Squurl the app in front. That app stays active, so the keys go back to it, to
 /// the very field they came from, the moment the panel is gone.
-final class AnyAppPanel: NSPanel {
+package final class AnyAppPanel: NSPanel {
     /// As the page is laid out (`PANEL` in packages/app/src/any-app). The window keeps this size; the
     /// glass in it is as tall as what it holds.
     nonisolated static let size = NSSize(width: 720, height: 440)
@@ -83,10 +83,10 @@ final class AnyAppPanel: NSPanel {
         convertToScreen(glass.convert(glass.bounds, to: nil))
     }
 
-    override var canBecomeKey: Bool { takesKeys }
-    override var canBecomeMain: Bool { false }
+    package override var canBecomeKey: Bool { takesKeys }
+    package override var canBecomeMain: Bool { false }
     /// An unseen run's panel stays where it is put, as `ShellWindow` does.
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    package override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         frameRect
     }
 
@@ -113,7 +113,7 @@ final class AnyAppPanel: NSPanel {
 
     func dropKeys() { held = nil }
 
-    override func sendEvent(_ event: NSEvent) {
+    package override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .keyDown:
             touched = .now
@@ -150,7 +150,7 @@ final class AnyAppPanel: NSPanel {
 
     /// The person sees another app's menu bar, so no key may reach Squurl's: ⌘Q here would quit it
     /// out of sight. The editing keys act on the field, the page gets the others, and there they end.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    package override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if flags.contains(.command), isShortcutStillDown(event) { return true }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
@@ -191,7 +191,7 @@ final class AnyAppPanel: NSPanel {
 
 /// Who sees the panel.
 @MainActor
-protocol PanelStage {
+package protocol PanelStage {
     /// Puts the panel up with the keyboard, clear and out of the mouse's way until the page has drawn.
     func raise(_ panel: AnyAppPanel)
     /// Gives the keyboard back to the app underneath; the panel is still seen.
@@ -206,12 +206,14 @@ protocol PanelStage {
 
 /// The person at this Mac.
 @MainActor
-struct PersonsStage: PanelStage {
+package struct PersonsStage: PanelStage {
     /// Nil in anything but a person's copy.
-    static func ofPersonsCopy() -> PersonsStage? { PersonsCopy.isThis ? PersonsStage() : nil }
+    package static func ofPersonsCopy() -> PersonsStage? {
+        PersonsCopy.isThis ? PersonsStage() : nil
+    }
     private init() {}
 
-    func raise(_ panel: AnyAppPanel) {
+    package func raise(_ panel: AnyAppPanel) {
         // The screen with the active app's menu bar, where the person's keys go.
         if let screen = NSScreen.main ?? NSScreen.screens.first {
             panel.setFrame(AnyAppPanel.place(on: screen.visibleFrame), display: false)
@@ -221,19 +223,19 @@ struct PersonsStage: PanelStage {
         panel.makeKey()
     }
 
-    func giveBackKeys(_ panel: AnyAppPanel) {
+    package func giveBackKeys(_ panel: AnyAppPanel) {
         // Only a window that goes away gives the keys back; put up again at once, before the screen is
         // next drawn, it never seems to have gone.
         panel.orderOut(nil)
         panel.orderFrontRegardless()
     }
 
-    func show(_ panel: AnyAppPanel) {
+    package func show(_ panel: AnyAppPanel) {
         panel.alphaValue = 1
         panel.ignoresMouseEvents = false
     }
 
-    func clear(_ panel: AnyAppPanel) {
+    package func clear(_ panel: AnyAppPanel) {
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
     }
@@ -242,7 +244,7 @@ struct PersonsStage: PanelStage {
     /// window loses the keyboard, not when it never got it.
     static let untouched: Duration = .seconds(5)
 
-    func isWithPerson(_ panel: AnyAppPanel) -> Bool {
+    package func isWithPerson(_ panel: AnyAppPanel) -> Bool {
         guard panel.isKeyWindow || ContinuousClock.now - panel.touched < Self.untouched,
             NSScreen.screens.contains(where: { $0.frame.intersects(panel.glassOnScreen) })
         else { return false }
@@ -255,13 +257,13 @@ struct PersonsStage: PanelStage {
 /// Nobody: every test, `just smoke` and `just pictures`. The panel is drawn as those runs' window is
 /// (`UnseenWindow`), clear and past the screens' edge, and never asks for the keyboard or the mouse.
 @MainActor
-struct UnseenStage: PanelStage {
-    func raise(_ panel: AnyAppPanel) {
+package struct UnseenStage: PanelStage {
+    package func raise(_ panel: AnyAppPanel) {
         panel.takesKeys = false
         UnseenWindow.orderIn(panel)
     }
-    func giveBackKeys(_ panel: AnyAppPanel) {}
-    func show(_ panel: AnyAppPanel) {}
-    func clear(_ panel: AnyAppPanel) {}
-    func isWithPerson(_ panel: AnyAppPanel) -> Bool { true }
+    package func giveBackKeys(_ panel: AnyAppPanel) {}
+    package func show(_ panel: AnyAppPanel) {}
+    package func clear(_ panel: AnyAppPanel) {}
+    package func isWithPerson(_ panel: AnyAppPanel) -> Bool { true }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import SquurlShell
 import WebKit
 
 /// The app's half of `just bench-boards` (native/App/scripts/bench-boards.sh): how large boards feel
@@ -62,14 +63,14 @@ import WebKit
                             say("boards\t\(board)\t\(round)\t\(load())\t\(figures)")
                         } catch {
                             // The other boards still have something to say.
-                            say("boards: FAIL \(Easel.reason(error))")
+                            say("boards: FAIL \(thrownByPage(error))")
                             _ = try await call(host, "rest", [:])
                         }
                     }
                 }
             }
         } catch {
-            say("boards: FAIL \(Easel.reason(error))")
+            say("boards: FAIL \(thrownByPage(error))")
         }
         // Put back at once or not: screens that change spoil the times of its frames.
         for move in UnseenWindow.moves { say("boards: FAIL \(move.line)") }

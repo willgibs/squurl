@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import SquurlShell
 import WebKit
 
 /// A PDF read in the focused view against the real core: opened, turned page by page, looked at

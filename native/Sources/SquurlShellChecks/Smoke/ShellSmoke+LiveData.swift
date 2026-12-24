@@ -1,3 +1,4 @@
+import SquurlShell
 import WebKit
 
 /// What the interface shows follows the real core: a tag renamed while an item that carries it is

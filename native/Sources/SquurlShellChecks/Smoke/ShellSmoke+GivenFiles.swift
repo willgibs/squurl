@@ -1,5 +1,6 @@
 import AppKit
 import SquurlModels
+import SquurlShell
 import WebKit
 
 /// Files given to the window by a person, each kind the way a drop gives it: by its path, from a

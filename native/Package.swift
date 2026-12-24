@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
+// Only SquurlShell, its checks and the executables may import AppKit; `just lint` enforces it.
 // A target names every module of ours that it imports, also one that comes along with another:
 // the build only knows by that name to build its files again when the module changes
 // (scripts/native-imports.test.ts).
@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "SquurlLink", targets: ["SquurlLink"]),
         .library(name: "SquurlService", targets: ["SquurlService"]),
         .library(name: "SquurlShell", targets: ["SquurlShell"]),
+        .library(name: "SquurlShellChecks", targets: ["SquurlShellChecks"]),
         .executable(name: "squurl", targets: ["squurl"]),
         .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
         .executable(name: "squurl-bench", targets: ["squurl-bench"]),
@@ -131,6 +132,16 @@ let package = Package(
                 "SquurlIntelligence", "SquurlSpool",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
+        // The app's checks, which the release app answers too: `--smoke`, `--bench…` and, in a debug
+        // build, `--pictures` and `--off-screen`. Nothing in SquurlShell knows of them.
+        .target(
+            name: "SquurlShellChecks",
+            dependencies: [
+                "SquurlShell", "SquurlCore", "SquurlIPC", "SquurlIngest", "SquurlModels",
+                "SquurlSpool",
+            ]),
+        .testTarget(
+            name: "SquurlShellChecksTests", dependencies: ["SquurlShellChecks", "SquurlShell"]),
         .executableTarget(
             name: "squurl",
             dependencies: [

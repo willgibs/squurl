@@ -85,7 +85,7 @@ public final class BrowserExtension: Sendable {
     }
 
     /// The list as the host reads it; empty when missing or not exactly the documented shape.
-    static func readList(_ file: URL) -> Set<String> {
+    package static func readList(_ file: URL) -> Set<String> {
         guard let data = try? Data(contentsOf: file), data.count <= 4096,
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
             object.count == 2, let v = object["v"] as? NSNumber,
@@ -106,7 +106,7 @@ public final class BrowserExtension: Sendable {
 
 extension ServicePaths {
     /// `credentials/extension-origins.json`, beside the extension's token.
-    var originsFile: URL {
+    package var originsFile: URL {
         supportFolder.appending(path: "credentials/extension-origins.json")
     }
 }

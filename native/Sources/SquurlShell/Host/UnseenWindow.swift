@@ -12,19 +12,19 @@ import AppKit
 /// ask: every menu action calls `ShellHost.showWindow` first, which does nothing here. Until it
 /// did, the smoke check's first menu action took the keyboard from the person for the whole run.
 @MainActor
-enum UnseenWindow {
+package enum UnseenWindow {
     /// The least that is above an opaque menu bar, whose own level is not (measured on macOS 26).
-    static let uncovered = NSWindow.Level.statusBar
+    package static let uncovered = NSWindow.Level.statusBar
 
     /// Hides the window and orders it in, and keeps it from being covered for as long as it lives.
-    static func orderIn(_ window: NSWindow, size: NSSize? = nil) {
+    package static func orderIn(_ window: NSWindow, size: NSSize? = nil) {
         hide(window, size: size)
         window.orderBack(nil)
     }
 
     /// The same past the edge of the fastest screen, for a run that times frames: a window gets the
     /// rate of the screen it touches. Says which screen that is.
-    static func orderInOnFastest(_ window: NSWindow, size: NSSize) -> String {
+    package static func orderInOnFastest(_ window: NSWindow, size: NSSize) -> String {
         hide(window, size: size, at: .fastest)
         window.orderBack(nil)
         let rate = fastest(size, among: Screen.all)?.rate ?? window.screen?.maximumFramesPerSecond
@@ -32,7 +32,7 @@ enum UnseenWindow {
     }
 
     /// A screen, as far as a place past it goes.
-    struct Screen: Equatable, Sendable {
+    package struct Screen: Equatable, Sendable {
         var frame: CGRect
         var rate = 60
 
@@ -42,7 +42,7 @@ enum UnseenWindow {
     }
 
     /// The one point an unseen window touches.
-    enum Spot {
+    package enum Spot {
         /// `corner(of:)`: past all of them.
         case outermost
         /// A corner of the fastest screen that has a free one, or else the outermost.
@@ -86,13 +86,15 @@ enum UnseenWindow {
     }
 
     /// What is so when it stays covered though it is past every screen and above the menu bar.
-    static let unseen =
+    package static let unseen =
         "the window was not on the screen (a locked screen, another Space or a full-screen app)"
 
-    static func isCovered(_ window: NSWindow) -> Bool { !window.occlusionState.contains(.visible) }
+    package static func isCovered(_ window: NSWindow) -> Bool {
+        !window.occlusionState.contains(.visible)
+    }
 
     /// Before the window is ordered in. From here on it stays where it is put (`UnseenKeeper`).
-    static func hide(
+    package static func hide(
         _ window: NSWindow, size: NSSize? = nil, at spot: Spot = .outermost,
         screens: @escaping @MainActor () -> [Screen] = { Screen.all }
     ) {
@@ -109,18 +111,18 @@ enum UnseenWindow {
     private static let keepers = NSMapTable<NSWindow, UnseenKeeper>.weakToStrongObjects()
 
     /// Each time a window was found out of its place and put back, for the run to say.
-    fileprivate(set) static var moves: [Move] = []
+    package fileprivate(set) static var moves: [Move] = []
 
-    struct Move {
+    package struct Move {
         var window: ObjectIdentifier
         /// Where the window was found.
         var frame: CGRect
         /// More of it than its corner was on a screen.
-        var onScreen: Bool
+        package var onScreen: Bool
         /// The window lay still and the screens did not.
         var byScreens: Bool
 
-        var line: String {
+        package var line: String {
             let at =
                 "(\(Int(frame.minX)), \(Int(frame.minY)), \(Int(frame.width)) x \(Int(frame.height)))"
             return
@@ -141,7 +143,7 @@ enum UnseenWindow {
 
     /// Why a person could notice the app now, or nil: it is or was in the Dock, it is active, or a
     /// window of its own is not clear, would take a click, or has more than its corner on a screen.
-    static func noticed(_ app: NSApplication = .shared) -> String? {
+    package static func noticed(_ app: NSApplication = .shared) -> String? {
         if QuietLaunch.recorded == .regular { return "the app started as one with a Dock icon" }
         if app.activationPolicy() == .regular { return "the app has a Dock icon" }
         if app.isActive { return "the app is active" }

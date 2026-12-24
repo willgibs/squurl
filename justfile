@@ -124,7 +124,7 @@ lint-js:
 
 lint-swift:
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources
-    @if grep -rlE '^[[:space:]]*import (AppKit|Cocoa)' native/Sources --include='*.swift' | grep -vE 'SquurlShell|/squurl/|SquurlNativeHost'; then echo "error: only SquurlShell and the executables may import AppKit"; exit 1; fi
+    @if grep -rlE '^[[:space:]]*import (AppKit|Cocoa)' native/Sources --include='*.swift' | grep -vE 'SquurlShell|/squurl/|SquurlNativeHost'; then echo "error: only SquurlShell, its checks and the executables may import AppKit"; exit 1; fi
 
 # The checks this branch's files need, each a recipe here: first what a landing waits for, then what runs on main afterwards.
 checks base="origin/main":

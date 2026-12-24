@@ -14,7 +14,7 @@ public final class ShellHost: NSObject {
     private(set) var windowController: ShellWindowController?
     private(set) var native: NativeCommands?
     /// What `shell.openExternal`, `shell.copyText` and `shell.reveal` do on the Mac. The smoke run
-    /// replaces it with a fake before the page can ask (`ShellSmoke.run`).
+    /// replaces it with a fake before the page can ask.
     public var hostEffects: any HostEffects = SystemHostEffects() {
         didSet { native?.effects = hostEffects }
     }
@@ -37,15 +37,15 @@ public final class ShellHost: NSObject {
     /// stand-in in tests.
     var applyAppearance: @MainActor (AppAppearance) -> Void = { $0.applyToApp() }
     /// Squurl from any app: its panel and its key; nil without a library.
-    var anyApp: AnyAppController?
-    var anyAppShortcut: AnyAppShortcut?
+    package var anyApp: AnyAppController?
+    package var anyAppShortcut: AnyAppShortcut?
     private var quitting = false
     private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
     /// Where the time to the first screen went: the smoke run's, set before `start`.
-    var times: FirstScreenTimes?
+    package var times: FirstScreenTimes?
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
-    private(set) var lastLoadError: String?
+    package private(set) var lastLoadError: String?
     /// Page loads committed so far (the first load and every reload). For the smoke check.
     public private(set) var navigationCount = 0
     private var firstLoad: Bool?
@@ -54,7 +54,7 @@ public final class ShellHost: NSObject {
     /// Told once, when the window appears (the Debug app's off-screen line for `just smoke`).
     public var onReveal: (@MainActor (WindowReveal.Shown) -> Void)?
     /// `WindowReveal.limit`; shorter in tests.
-    var revealLimitTime = WindowReveal.limit
+    package var revealLimitTime = WindowReveal.limit
     private var revealStarted: ContinuousClock.Instant?
     private var revealLimit: Task<Void, Never>?
     private var revealWaiters: [CheckedContinuation<WindowReveal.Shown, Never>] = []
@@ -320,7 +320,7 @@ public final class ShellHost: NSObject {
     }
 
     /// Waits for the first navigation to finish or fail. True when it finished.
-    func waitForLoad() async -> Bool {
+    package func waitForLoad() async -> Bool {
         if let firstLoad { return firstLoad }
         return await withCheckedContinuation { loadWaiters.append($0) }
     }

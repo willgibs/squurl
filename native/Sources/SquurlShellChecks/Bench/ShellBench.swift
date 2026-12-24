@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import SquurlIPC
+import SquurlShell
 import WebKit
 
 /// The app's half of `just bench` (native/App/scripts/bench.sh), run by a copy launched with
@@ -12,21 +13,21 @@ import WebKit
     public struct Options: Sendable {
         /// Only the launch figures (the 10k library); otherwise the searches, the scroll (with
         /// frames) and the memory too.
-        public var launchOnly = false
+        var launchOnly = false
         /// Time drawn frames: the first one and a 5 s scroll.
-        public var frames = false
+        var frames = false
         /// A folder of pictures to add through the socket, timing ingest and analysis.
-        public var ingest: URL?
+        var ingest: URL?
         /// Large boards, and nothing else (`ShellBoardsBench`).
         var boards: ShellBoardsBench.Options?
-        public init() {}
-        public var watchdogSeconds: Int {
+        init() {}
+        var watchdogSeconds: Int {
             boards == nil ? ShellBench.watchdogSeconds : ShellBench.boardsWatchdogSeconds
         }
 
         /// `--bench-boards <board,board…>`, with `--bench-rounds <n>`, `--bench-pictures` or
         /// `--bench-memory <folder>`.
-        public mutating func readBoards(_ arguments: [String]) {
+        mutating func readBoards(_ arguments: [String]) {
             func value(_ name: String) -> String? {
                 arguments.firstIndex(of: name).flatMap {
                     $0 + 1 < arguments.count ? arguments[$0 + 1] : nil
@@ -45,14 +46,14 @@ import WebKit
 
     /// Printed after the figures when the app has idled 60 seconds: bench.sh reads the memory of
     /// the app and its WebKit processes now, from outside, then quits the app.
-    public static let memoryNow = "bench: idle 60 s, measure the memory now"
+    static let memoryNow = "bench: idle 60 s, measure the memory now"
 
     /// The bench copy's whole run, longer than every wait below at its limit.
-    nonisolated public static let watchdogSeconds = 900
+    nonisolated static let watchdogSeconds = 900
     /// Large boards take longer: every kind at every size, three rounds of each.
-    nonisolated public static let boardsWatchdogSeconds = 3600
+    nonisolated static let boardsWatchdogSeconds = 3600
 
-    public static func run(host: ShellHost, service: AppService?, options: Options) async
+    static func run(host: ShellHost, service: AppService?, options: Options) async
         -> [String]
     {
         if let boards = options.boards {

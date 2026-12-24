@@ -158,7 +158,7 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// link). A test that sets `requestFrames` calls `deliverNextBatch()` as its frames.
     var deliver: Deliver?
     /// Whether the core's events gave way to the notice since the last batch (tests).
-    var hasMissedEvents: Bool { queue.missed }
+    package var hasMissedEvents: Bool { queue.missed }
     var requestFrames: (@MainActor () -> Void)?
 
     private func startFrames() {

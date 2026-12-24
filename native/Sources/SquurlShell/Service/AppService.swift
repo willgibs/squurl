@@ -227,7 +227,7 @@ public final class AppService: Sendable {
     }
 
     /// Runs `command` as the app and returns the result object, or nil on an error response.
-    func appCall(_ command: String, _ params: [String: Any]) async -> [String: Any]? {
+    package func appCall(_ command: String, _ params: [String: Any]) async -> [String: Any]? {
         let body: [String: Any] = ["v": 1, "id": "app-1", "command": command, "params": params]
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         let reply = await handleAppRequest(data)

@@ -16,8 +16,8 @@ public enum MainMenu {
     /// "Check for Updates…" is disabled while updates are off, and hidden in a build without the
     /// update feed; "Restart to Update" is shown only while an update is ready.
     @MainActor
-    final class Actions: NSObject, NSMenuItemValidation, NSMenuDelegate {
-        static let shared = Actions()
+    package final class Actions: NSObject, NSMenuItemValidation, NSMenuDelegate {
+        package static let shared = Actions()
         var openSettings: (@MainActor () -> Void)?
         /// Settings on one page: "about" (About Squurl), "whats-new" (Help › What's New).
         var openSettingsPage: (@MainActor (_ page: String) -> Void)?
@@ -38,7 +38,7 @@ public enum MainMenu {
         /// Full screen for the window in use, in and out.
         var toggleFullScreen: @MainActor () -> Void = Actions.keyWindowFullScreen
         /// The last `shell.setMenuItems`, by command id. An item not in it is disabled.
-        var pageStates: [String: PageItemState] = [:]
+        package var pageStates: [String: PageItemState] = [:]
         /// A text field in the page has focus: Undo, Redo and Select All are the field's own, and the
         /// items that act on saves are disabled.
         var editing = false
@@ -132,11 +132,11 @@ public enum MainMenu {
 
         /// A menu, before it opens: the items shown only sometimes (set here because a hidden
         /// item is not reliably validated) and the page items' titles and checks.
-        func menuNeedsUpdate(_ menu: NSMenu) {
+        package func menuNeedsUpdate(_ menu: NSMenu) {
             MainMenu.refresh(menu)
         }
 
-        func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        package func validateMenuItem(_ item: NSMenuItem) -> Bool {
             switch item.action {
             case #selector(pageCommand(_:)):
                 guard let id = item.representedObject as? String else { return false }
@@ -179,10 +179,10 @@ public enum MainMenu {
     static let helpAddress = "https://squurl.com/guides"
 
     /// A page item as the page last described it.
-    struct PageItemState: Equatable {
-        var title: String
-        var enabled: Bool
-        var checked = false
+    package struct PageItemState: Equatable {
+        package var title: String
+        package var enabled: Bool
+        package var checked = false
     }
 
     /// A menu bar item that runs a page command (the palette registry's id), with the title it
@@ -312,7 +312,7 @@ public enum MainMenu {
     }
 
     /// Every page item the menu bar has; `shell.setMenuItems` may describe only these.
-    static var pageCommands: Set<String> { Set(allPageItems.map(\.command)) }
+    package static var pageCommands: Set<String> { Set(allPageItems.map(\.command)) }
 
     static let maxTitle = 80
 
