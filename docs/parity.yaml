@@ -472,6 +472,16 @@ features:
       - native/Tests/SquurlMCPTests/FrozenToolsTests.swift
       - native/Tests/SquurlLinkTests/MCPBinaryTests.swift
       - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
+  - id: agents.sheet
+    area: agents
+    does: "An agent looks at up to 50 items at once on a contact sheet, each with a number, and asks for the colors of a collection or of what a search finds."
+    tests:
+      - packages/api/conformance/scenarios/115-contact-sheet.yaml
+      - packages/api/conformance/scenarios/78-library-colors.yaml
+      - native/Tests/SquurlIngestTests/SheetTests.swift
+      - native/Tests/SquurlCoreTests/SheetTests.swift
+      - native/Tests/SquurlMCPTests/SheetToolTests.swift
+      - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
   - id: agents.boards
     area: agents
     does: "An agent app at the Organize level lays out a board from what was saved and writes on it. Squurl works out the places, the agent can look at what it made, and one step takes it back."

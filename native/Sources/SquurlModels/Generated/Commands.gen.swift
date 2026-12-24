@@ -99,7 +99,7 @@ extension API {
         public enum ItemsSheet: APICommand {
             public typealias Params = API.ItemsSheetParams
             public typealias Result = API.ItemsSheetResult
-            public static let info = CommandInfo(name: "items.sheet", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "items.sheet", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Get the text read from the pictures of up to 20 items (at most 20,000 characters each, cut at a line end) and the languages it was read in. Read on this Mac; lists apart items still pending, items with no text and ids that do not exist.

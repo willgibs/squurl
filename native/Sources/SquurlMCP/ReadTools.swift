@@ -52,12 +52,13 @@ enum ReadTools {
     static let colorItemsDescription =
         "Pictures with a main color of this kind. A query by this color may find a few more or fewer."
 
-    /// `library.colors` as it is. No `dataNotice`: a list of colors carries nothing saved.
+    /// `library.colors` as it is, with tags by name. No `dataNotice`: a list of colors carries
+    /// nothing saved.
     static let libraryColors = Tool(
         name: "library_colors", title: "Library colors",
         description:
-            "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it.",
-        inputSchema: Schema.empty,
+            "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it. With conditions, as search_items takes them, the colors of the items they find, such as one collection’s palette.",
+        inputSchema: Schema.object(conditions),
         outputSchema: Schema.object(
             [
                 "colors": Schema.array(
@@ -69,15 +70,23 @@ enum ReadTools {
                         ], required: ["color", "items"]), max: 12)
             ], required: ["colors"]),
         annotations: .read, scope: .read
-    ) { context, _ in
-        let colors = try await context.call("library.colors")["colors"]?.array ?? []
+    ) { context, args in
+        guard let filter = try await filter(args, context) else {
+            return ToolOutput(summary: noSuchTag, structured: ["colors": []])
+        }
+        let colors =
+            try await context.call(
+                "library.colors", filter.isEmpty ? [:] : ["filter": .object(filter)])["colors"]?
+            .array ?? []
         let lines = colors.map { entry in
             let hex = String(format: "#%06x", entry["color"]?.int ?? 0)
             return "\(hex): \(counted(entry["items"]?.int ?? 0, "picture"))"
         }
         return ToolOutput(
             summary: lines.isEmpty
-                ? "The library has no colors yet." : lines.joined(separator: "\n"),
+                ? (filter.isEmpty
+                    ? "The library has no colors yet." : "Nothing found has colors yet.")
+                : lines.joined(separator: "\n"),
             structured: ["colors": .array(colors)])
     }
 
@@ -157,10 +166,17 @@ enum ReadTools {
     static let sortDescription =
         "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest."
 
+    /// The order asked for, or the one `sortDescription` gives where it is left out and the core
+    /// would answer another.
+    static func order(_ args: Arguments) -> JSON? {
+        if let sort = args["sort"] { return sort }
+        return asksForWords(args.string("text")) && !args.has("color") ? "best_match" : nil
+    }
+
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). All given conditions must hold: every tag named and every collection given. Returns one page of short summaries, sorted by nearest_color with a color, else best_match with text, else newest; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null. Use get_items for full records, view_sheet to look at them. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
                 "sort": Schema.described(Schema.contract("ItemSort"), sortDescription),
@@ -184,11 +200,7 @@ enum ReadTools {
                     summary: noSuchTag, structured: ["total": 0, "items": [], "cursor": .null])
             }
             params["filter"] = .object(filter)
-            if let sort = args["sort"] {
-                params["sort"] = sort
-            } else if asksForWords(args.string("text")), filter["color"] == nil {
-                params["sort"] = "best_match"
-            }
+            if let sort = order(args) { params["sort"] = sort }
         }
         let page = try await context.call("items.query", .object(params))
         let ids = (page["rows"]?.array ?? []).compactMap { $0.array?.first }
@@ -428,6 +440,17 @@ enum TagNames {
             let folded = name.lowercased()
             return tags.first(where: { $0["name"]?.string?.lowercased() == folded })?["id"]
         }
+    }
+}
+
+extension ItemNames {
+    /// The name of an item's record as the core answers it.
+    static func name(_ item: JSON) -> String {
+        name(
+            Facts(
+                kind: item["kind"]?.string, title: item["title"]?.string,
+                sourceTitle: item["sourceTitle"]?.string, fileName: item["fileName"]?.string,
+                url: item["url"]?.string, note: item["note"]?.string))
     }
 }
 

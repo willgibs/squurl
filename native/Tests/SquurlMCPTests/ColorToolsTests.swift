@@ -151,9 +151,11 @@ import Testing
         #expect(tool.title == "Library colors")
         #expect(
             tool.description
-                == "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it."
+                == "The library’s main colors, at most 12, ordered by how much of its pictures each fills. Each comes with the number of pictures that have it. With conditions, as search_items takes them, the colors of the items they find, such as one collection’s palette."
         )
-        #expect(tool.inputSchema == Schema.empty)
+        #expect(
+            tool.inputSchema["properties"]?.object?.keys.sorted()
+                == ReadTools.conditions.keys.sorted())
         #expect(
             tool.outputSchema["properties"]?["colors"]?["items"]?["properties"]?["items"]?[
                 "description"]

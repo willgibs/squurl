@@ -262,7 +262,8 @@ import Testing
         let tools = first["result"]?["tools"]?.array ?? []
         #expect(
             tools.compactMap { $0["name"]?.string } == [
-                "library_info", "library_colors", "search_items", "get_items", "view_image",
+                "library_info", "library_colors", "search_items", "get_items", "view_sheet",
+                "view_image",
                 "read_pdf",
                 "find_similar",
                 "list_collections",

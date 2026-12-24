@@ -1,13 +1,13 @@
-import SquurlModels
+import Foundation
 
 /// The name an item goes by, as a person sees it on the item's card: `itemName` in
-/// `packages/app/src/shell/labels.ts` (lane IN1), written again here because MCP is Swift. Its
+/// `packages/app/src/shell/labels.ts`, written again here for MCP and the core's contact sheets. Its
 /// title; else what its kind is known by (a link its short address, a file or a video its file
 /// name, a note its first line, a picture the page it came from, then its file name); else the page
 /// it came from. A file name that is a hash or a UUID names nothing. Empty when nothing names it.
 /// Both test suites run the cases in `packages/app/src/shell/item-names.json`, so the two rules
 /// stay one; what they may still read differently is said there.
-enum ItemNames {
+public enum ItemNames {
     /// Longer than any title (500) or file name (255) the contract allows.
     static let nameMax = 1000
     /// A note's first line, as a name.
@@ -15,22 +15,56 @@ enum ItemNames {
     /// A link's short address, in characters as the person sees them.
     static let addressMax = 80
 
-    static func name(_ item: JSON) -> String {
-        let title = clean(item["title"]?.string, max: nameMax)
+    /// What the name is made from, as the item's record has it.
+    public struct Facts: Sendable {
+        public var kind: String?
+        public var title: String?
+        public var sourceTitle: String?
+        public var fileName: String?
+        public var url: String?
+        public var note: String?
+
+        public init(
+            kind: String?, title: String?, sourceTitle: String?, fileName: String?, url: String?,
+            note: String?
+        ) {
+            self.kind = kind
+            self.title = title
+            self.sourceTitle = sourceTitle
+            self.fileName = fileName
+            self.url = url
+            self.note = note
+        }
+    }
+
+    public static func name(_ item: Facts) -> String {
+        let title = clean(item.title, max: nameMax)
         if !title.isEmpty { return title }
-        let page = clean(item["sourceTitle"]?.string, max: nameMax)
-        let fileName = clean(item["fileName"]?.string, max: nameMax)
+        let page = clean(item.sourceTitle, max: nameMax)
+        let fileName = clean(item.fileName, max: nameMax)
         let file = machineName(fileName) ? "" : fileName
         let known: String
-        switch item["kind"]?.string {
+        switch item.kind {
         case "url", "post":
-            let url = item["url"]?.string ?? ""
+            let url = item.url ?? ""
             known = url.isEmpty ? "" : clean(shortAddress(url), max: nameMax)
-        case "note": known = noteName(item["note"]?.string)
+        case "note": known = noteName(item.note)
         case "file", "video": known = file
         default: return page.isEmpty ? file : page
         }
         return known.isEmpty ? page : known
+    }
+
+    /// A name cut to `units` UTF-16 code units, "…" included, never inside a character.
+    public static func short(_ name: String, units: Int) -> String {
+        guard name.utf16.count > units else { return name }
+        var (kept, used) = ("", 1)
+        for character in name {
+            used += character.utf16.count
+            if used > units { break }
+            kept.append(character)
+        }
+        return kept + "…"
     }
 
     // MARK: Untrusted text as one line (`cleanUntrustedText` in `@squurl/ui`)
@@ -50,7 +84,7 @@ enum ItemNames {
     /// Breaks as spaces; unsafe and invisible characters removed; at most three combining marks
     /// on a letter; runs of white space as one space; trimmed; cut to `max` characters as the
     /// person sees them, with "…".
-    static func clean(_ text: String?, max: Int) -> String {
+    public static func clean(_ text: String?, max: Int) -> String {
         guard let text, !text.isEmpty else { return "" }
         var safe = String.UnicodeScalarView()
         for scalar in text.precomposedStringWithCanonicalMapping.unicodeScalars {

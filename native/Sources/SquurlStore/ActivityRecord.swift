@@ -118,6 +118,9 @@ enum ActivitySentence {
         case "sync.changes": return "Read changes to the library\(times)"
         case "items.get": return "Read \(items(read.items))"
         case "items.media": return "Looked at \(pictures)"
+        case "items.sheet":
+            let sheets = read.calls == 1 ? "a contact sheet" : "\(read.calls) contact sheets"
+            return "Looked at \(items(read.items)) on \(sheets)"
         case "items.pages":
             return read.calls == 1
                 ? "Looked up the pages of a PDF"

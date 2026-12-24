@@ -22,7 +22,7 @@ To the agent in the other project:
 
 > Use the Squurl collection "Smart ring site" for ideas.
 
-The first agent pages through the library with `search_items`, makes the collection with `edit_collection` and files items with `organize_items` (up to 500 per call). The second finds the collection by name with `list_collections`, then pages through `search_items` with that collection's id. Later you can say "add the dark dashboards too" or "take out the typography" to the first agent; the second sees the new set on its next search.
+The first agent looks over the library with `view_sheet`, up to 50 items on one picture, each with a number, and finds more by words with `search_items`. It makes the collection with `edit_collection` and files items with `organize_items` (up to 500 per call). The second finds the collection by name with `list_collections`, sees it at a glance with `view_sheet` and that collection's id, and asks for its palette with `library_colors`. For the few whose details matter, both use `view_image`. Later you can say "add the dark dashboards too" or "take out the typography" to the first agent; the second sees the new set on its next search.
 
 ## Seeing and taking back
 
@@ -32,18 +32,25 @@ The first agent pages through the library with `search_items`, makes the collect
 
 ## What the agent can go by
 
+- `view_sheet` shows how things look, many at once, so an agent can see what belongs together without a word for it. It takes the same conditions as `search_items`: a tag, a collection, a color, the Inbox. Headlines can be read on a sheet; the small text in an interface cannot.
 - `search_items` reads words: an item's title, note, author, file name, source, address and tags, the words Squurl has read in the picture, and up to 12 plain labels for what the picture shows. It looks for the words given and does not understand a description, so an agent does better with several short searches than with one long sentence.
 - `find_similar` goes by looks: it takes one item and returns the pictures most like it.
-- Both improve once Squurl has read a picture, which happens on this Mac a little after it is saved.
+- Words miss what nobody wrote down. Tried on a library of 125 items, 118 of them the sample pictures: nine searches for the words that come to mind (ring, watch, jewelry, wearable, health, sleep, metal, product, dark) found 8 of the 30 items that three sheets led to. Their titles alone would have passed over a ring of glass called “Dispersion, stacked glass”, the bright loops of “Forty thousand threads” and “Still Frequencies, festival banner”, and three dark finishes side by side in “Soot, three inks”. One agent judged, and it had seen the pictures before; another may choose differently.
+- Searching by words and by looks improves once Squurl has read a picture, which happens on this Mac a little after it is saved.
 
 ## The cost of looking
 
-Measured on 250 generated pictures from 1600 to 2400 px on the long edge (smooth gradients and shapes; real photos are larger):
+Measured on 250 generated pictures from 1600 to 2400 px on the long edge (smooth gradients and shapes; real photos are larger), with the real `squurl mcp`:
 
-| Size | Pictures per call | Calls for all 250 | What an agent receives per picture |
+| How | Pictures per call | Calls for all 250 | What an agent receives |
 |---|---|---|---|
-| `thumbnail` | 8 | 32 | a JPEG 256 px on the long edge: 8 to 13 KB of base64, 10 KB on average, 2.5 MB in all |
-| `large` | 8 | 32, more while previews are still being made | a JPEG 1536 px on the long edge: 68 to 126 KB of base64, 101 KB on average, 25 MB in all |
-| `original` | 1 | 250 | the full picture: 104 to 214 KB of base64, 152 KB on average, 38 MB in all |
+| `view_sheet` | 50 | 5, in 1 second | five JPEGs of at most 1568 px on the long edge, 480 to 500 KB of base64 each, 2.5 MB in all, and a list of 5 KB with each |
+| `view_image`, `thumbnail` | 8 | 32 | 250 JPEGs 256 px on the long edge: 8 to 13 KB of base64, 10 KB on average, 2.5 MB in all |
+| `view_image`, `large` | 8 | 32, more while previews are still being made | 250 JPEGs 1536 px on the long edge: 68 to 126 KB of base64, 101 KB on average, 25 MB in all |
+| `view_image`, `original` | 1 | 250 | the full pictures: 104 to 214 KB of base64, 152 KB on average, 38 MB in all |
 
-Squurl sends at most 1,568 px on the long edge for `thumbnail` and `large`, never enlarges a picture, and sends a picture that cannot be prepared as `unavailable` with the reason. Looking through all 250 at `thumbnail` or `large` stays well inside Squurl's limit of a burst of 120 calls, refilling at 10 a second: none of the 32 calls was turned away. Looking at all 250 originals one per call runs into it: in twenty-three runs between 72 and 121 of the 250 calls were turned away and had to wait (how many depends on how fast the calls come). For choosing, `thumbnail` is enough; ask for `large` to look closer. A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.
+A sheet weighs what its pictures weigh as thumbnails, and takes a sixth of the calls. It shows them side by side, each with its number, where 250 thumbnails come as 250 pictures; some models take no more than 100 pictures at once, and then thumbnails of a whole library do not fit. What a sheet loses is the small text in an interface: ask for `large` to read that.
+
+A sheet of real pictures is heavier: 700 to 740 KB of base64 for 50 of the sample pictures. Squurl keeps every sheet under 1 MB before it is written as base64, and draws one at a time for each agent app.
+
+Squurl sends at most 1,568 px on the long edge for a sheet, `thumbnail` and `large`, never enlarges a picture, and says so when one cannot be prepared: `unavailable`, with the reason in `view_image`. On a sheet such an item keeps its place and its number. Looking through all 250 in any of these ways but `original` stays well inside Squurl's limit of a burst of 120 calls, refilling at 10 a second: none of those calls was turned away. Looking at all 250 originals one per call runs into it: in twenty-five runs calls were turned away between 72 and 277 times and had to be made again (how often depends on how fast they come). A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.

@@ -244,7 +244,7 @@ export const commands = [
     result: ItemsSheetResult,
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
