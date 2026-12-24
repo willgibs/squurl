@@ -98,6 +98,30 @@ import Testing
         #expect(inbox.calls == ["active"])
     }
 
+    /// Whom a queued save runs as: the one active client the extension's browsers share.
+    @Test func theActiveExtensionIsTheOneClientAndOnlyWhileItStands() async throws {
+        let f = try Self.fixture()
+        #expect(f.service.activeExtension() == nil)
+        #expect(await Self.set(f, "chrome", true).ok)
+        let listed = try #require(await Self.extensionClients(f).first)
+        let found = try #require(f.service.activeExtension())
+        #expect(found.id.rawValue == listed["id"] as? String)
+        #expect(found.name == listed["name"] as? String)
+        #expect(found.kind == .extension)
+        #expect(found.scopes.map(\.rawValue) == listed["scopes"] as? [String])
+        #expect(await f.call("clients.revoke", ["id": found.id.rawValue]).ok)
+        #expect(f.service.activeExtension() == nil)
+        // An agent that took the label is not the extension.
+        let taken = await f.call(
+            "clients.create",
+            [
+                "kind": "agent", "label": "extension", "name": "Not it", "scopes": ["read"],
+                "setup": "manual",
+            ])
+        #expect(taken.ok, "\(taken.json)")
+        #expect(f.service.activeExtension() == nil)
+    }
+
     @Test func revokingTheExtensionClientTurnsEveryBrowserOffAfterImportingTheInbox() async throws {
         let f = try Self.fixture()
         let inbox = OrderedInbox(service: f.service, app: f.app)

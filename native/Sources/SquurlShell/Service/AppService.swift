@@ -171,8 +171,7 @@ public final class AppService: Sendable {
             place: { paths.judgesAppPlace ? AppPlace.transient(paths.helpers) : nil })
         let service = ClientService(configuration)
         self.service = service
-        let app = library.map { ClientIdentity.app(id: $0.store.appClientID) }
-        appIdentity = app
+        appIdentity = library.map { ClientIdentity.app(id: $0.store.appClientID) }
         let importer = library.map { library in
             InboxImporter(
                 core: library.core,
@@ -184,10 +183,7 @@ public final class AppService: Sendable {
                             service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
                         }
                     }),
-                clients: { source in
-                    guard let app else { return nil }
-                    return await Self.inboxClient(source, service: service, app: app)
-                },
+                clients: { Self.inboxClient($0, service: service) },
                 log: { Self.log.error("inbox: \($0, privacy: .public)") })
         }
         self.importer = importer
@@ -313,26 +309,12 @@ public final class AppService: Sendable {
         server.stop()
     }
 
-    /// The client an Inbox entry runs as: the active `extension` record for the extension; the
-    /// phone is not served yet. Nil fails the entry `not_paired`.
-    static func inboxClient(_ source: API.InboxSource, service: ClientService, app: ClientIdentity)
-        async -> InboxClient?
-    {
-        guard source == .extension else { return nil }
-        let body = Data(#"{"v":1,"id":"inbox-1","command":"clients.list","params":{}}"#.utf8)
-        let reply = await service.handle(body, caller: app)
-        guard let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
-            let result = object["result"] as? [String: Any],
-            let clients = result["clients"] as? [[String: Any]],
-            let record = clients.first(where: {
-                $0["label"] as? String == BrowserExtension.label
-                    && $0["kind"] as? String == "extension" && $0["state"] as? String == "active"
-            }),
-            let id = (record["id"] as? String).flatMap(ClientID.init),
-            let name = record["name"] as? String
-        else { return nil }
-        let scopes = (record["scopes"] as? [String] ?? []).compactMap(API.Scope.init(rawValue:))
-        return InboxClient(id: id, name: name, kind: .extension, scopes: scopes)
+    /// The client an Inbox entry runs as. The phone saves files into a watched folder, never
+    /// entries. Nil fails the entry `not_paired`.
+    static func inboxClient(_ source: API.InboxSource, service: ClientService) -> InboxClient? {
+        guard source == .extension, let client = service.activeExtension() else { return nil }
+        return InboxClient(
+            id: client.id, name: client.name, kind: client.kind, scopes: client.scopes)
     }
 }
 

@@ -147,7 +147,7 @@ import Testing
         await service.browser.launch(developmentExtension: true, service: service)
         try await revokeOnly()
         await service.browser.launch(developmentExtension: true, service: service)
-        #expect(await service.browser.isOn(service))
+        #expect(service.service.activeExtension() != nil)
         #expect(FileManager.default.fileExists(atPath: tokenFile.path))
         await service.stop()
         await library.close()
