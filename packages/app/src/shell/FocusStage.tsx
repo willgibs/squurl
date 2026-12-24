@@ -97,7 +97,7 @@ export const IDLE_MS = 2000;
 const TOLD_MS = 300;
 const PDF_SHUT = {
   locked: "This PDF opens with a password",
-  // Damaged, or set aside because Squurl ended while it was opening it.
+  // Damaged, or set aside after it brought down what was reading it.
   unreadable: "This PDF cannot be opened here",
 };
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */

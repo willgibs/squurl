@@ -517,6 +517,11 @@ interface Part {
   height: number;
 }
 
+/** A picture that does not come is asked for again after these: a busy Mac can be late with one. */
+const AGAIN_MS = [500, 2000];
+/** Said on a page that does not draw. */
+const NOT_SHOWN = "This page cannot be shown here";
+
 /** One page: its picture, and over it the part looked at closely. */
 function PdfPage(p: {
   page: number;
@@ -547,8 +552,17 @@ function PdfPage(p: {
     for (const side of ["left", "top", "width", "height"] as const)
       img.style[side] = `${part[side]}%`;
   });
-  // A page that does not draw counts as come: its neighbors are not to wait for it.
-  useArrival(whole, src, () => onLoaded(page, true));
+  // The first page still has the card's picture when it does not draw, any other the one before. A
+  // PDF that was just added has an address for its card's picture, and nothing there yet.
+  const [bare, setBare] = useState<string>();
+  const cover = p.cover === bare ? undefined : p.cover;
+  const [failed, setFailed] = useState(false);
+  const empty = failed && !cover;
+  useArrival(whole, src, (how) => {
+    if (how !== "late") setFailed(how === "failed" && !whole.current?.firstChild);
+    // One that is late counts as come: its neighbors are not to wait for it.
+    onLoaded(page, true);
+  });
   useArrival(close, p.part?.src, undefined, place);
   useEffect(() => () => onLoaded(page, false), [page, onLoaded]);
   return (
@@ -557,52 +571,76 @@ function PdfPage(p: {
       data-shown={p.label ? "" : undefined}
       data-page={page}
       style={{ left: p.at.x, top: p.at.y, width: p.at.w, height: p.at.h }}
-      {...(p.label ? { role: "img", "aria-label": p.label } : { "aria-hidden": true })}
+      {...(p.label
+        ? { role: "img", "aria-label": empty ? `${p.label}. ${NOT_SHOWN}` : p.label }
+        : { "aria-hidden": true })}
     >
-      {p.cover ? <img className="sq-pdf-picture" src={p.cover} alt="" draggable={false} /> : null}
+      {cover ? (
+        <img
+          className="sq-pdf-picture"
+          src={cover}
+          alt=""
+          draggable={false}
+          // The web view would put its question mark there.
+          onError={() => setBare(cover)}
+        />
+      ) : null}
       <div ref={whole} />
       <div ref={close} />
+      {empty ? <p className="sq-pdf-failed">{NOT_SHOWN}</p> : null}
     </div>
   );
 }
 
 /**
  * Puts the picture at `src` into `into` once it is ready to be drawn, in place of the one before it,
- * so nothing flashes. One no longer wanted is dropped, and the host stops drawing it.
+ * so nothing flashes. One that does not come is asked for again (`late`), and in the end given up
+ * (`failed`). One no longer wanted is dropped, and the host stops drawing it.
  */
 function useArrival(
   into: { readonly current: HTMLElement | null },
   src: string | undefined,
-  done?: () => void,
+  done?: (how: "drawn" | "late" | "failed") => void,
   place?: (img: HTMLImageElement) => void,
 ): void {
-  const said = useEffectEvent(() => done?.());
+  const said = useEffectEvent((how: "drawn" | "late" | "failed") => done?.(how));
   const placed = useEffectEvent((img: HTMLImageElement) => place?.(img));
   useEffect(() => {
     if (!src) {
       into.current?.replaceChildren();
       return;
     }
-    const img = new Image();
-    let here = false;
+    let coming: HTMLImageElement | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let gone = false;
-    img.className = "sq-pdf-picture";
-    img.alt = "";
-    img.draggable = false;
-    img.src = src;
-    placed(img);
-    img.decode().then(
-      () => {
-        if (gone) return;
-        here = true;
-        into.current?.replaceChildren(img);
-        said();
-      },
-      () => !gone && said(),
-    );
+    const ask = (waits: readonly number[]) => {
+      const img = new Image();
+      coming = img;
+      img.className = "sq-pdf-picture";
+      img.alt = "";
+      img.draggable = false;
+      img.src = src;
+      placed(img);
+      img.decode().then(
+        () => {
+          if (gone) return;
+          coming = null;
+          into.current?.replaceChildren(img);
+          said("drawn");
+        },
+        () => {
+          if (gone) return;
+          const [wait, ...rest] = waits;
+          if (wait !== undefined) timer = setTimeout(ask, wait, rest);
+          said(wait === undefined ? "failed" : "late");
+        },
+      );
+    };
+    ask(AGAIN_MS);
     return () => {
       gone = true;
-      if (!here) img.removeAttribute("src");
+      clearTimeout(timer);
+      coming?.removeAttribute("src");
     };
   }, [src, into]);
 }

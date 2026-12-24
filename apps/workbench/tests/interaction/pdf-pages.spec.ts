@@ -32,7 +32,7 @@ async function atRest(page: Page, n: number, of = 12) {
   await expect(sign(page)).toHaveText(`Page ${n} of ${of}`);
   await expect(shown(page)).toHaveAttribute("data-page", String(n));
   await expect.poll(async () => Math.round((await shown(page).boundingBox())?.y ?? 0)).toBe(64);
-  await expect(shown(page).locator("div:first-of-type > img")).toBeAttached();
+  await expect(shown(page).locator(":scope > div:first-of-type > img")).toBeAttached();
 }
 
 test("down goes deeper into a save, across goes to the next one", async ({ page }) => {
@@ -117,7 +117,7 @@ test("looked at closely, only the part on screen is asked for, once nothing move
         new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true }),
       );
   });
-  const part = shown(page).locator("div:nth-of-type(2) > img");
+  const part = shown(page).locator(":scope > div:nth-of-type(2) > img");
   await expect(part).toBeAttached();
   const close = (await asks(page)).filter((a) => a.includes(" z"));
   expect(close.length).toBeLessThanOrEqual(2);
@@ -425,6 +425,99 @@ test("Option Command G opens it from anywhere in the view, and the focus goes ba
   await page.keyboard.press("Escape");
   await expect(signButton(page)).toBeFocused();
   await atRest(page, 3);
+});
+
+test("Go to Page is in the menu bar and the palette while there are pages to go to", async ({
+  page,
+}) => {
+  const can = () => page.evaluate(() => window.__pdfMenu?.can("focus.page"));
+  const choose = () => page.evaluate(() => window.__pdfMenu?.choose("focus.page"));
+  await open(page, "Single sheet");
+  await expect(page.locator(".sq-focus-counter")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__pdfMenu?.can("focus.inspector"))).toBe(true);
+  expect(await can()).toBe(false);
+  await read(page);
+  await expect.poll(can).toBe(true);
+  await choose();
+  await expect(field(page)).toBeFocused();
+  // Chosen once more, it is still open, with its number there to be typed over.
+  await choose();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  await atRest(page, 5);
+  await expect(page.locator(".sq-morph")).toBeFocused();
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.type("go to page");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("8");
+  await page.keyboard.press("Enter");
+  await atRest(page, 8);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect.poll(can).toBe(false);
+});
+
+test("a page that does not draw says so, and the others are read", async ({ page }) => {
+  const failed = shown(page).locator(".sq-pdf-failed");
+  await read(page, "Torn pamphlet");
+  await atRest(page, 1, 4);
+  await expect(page.locator(".sq-pdf-failed")).toHaveCount(1);
+  await expect(failed).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(sign(page)).toHaveText("Page 2 of 4");
+  await expect(failed).toHaveText("This page cannot be shown here");
+  await expect(shown(page)).toHaveAccessibleName(
+    "Page 2 of 4, Torn pamphlet. This page cannot be shown here",
+  );
+  // Looked at closely it says the same at once, and the pages after it come.
+  await page.keyboard.press("Meta+=");
+  await expect(failed).toBeAttached();
+  await page.keyboard.press("Meta+0");
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 3, 4);
+  await expect(failed).toHaveCount(0);
+});
+
+test("a card without its picture yet leaves nothing broken under the first page", async ({
+  page,
+}) => {
+  const cover = shown(page).locator(":scope > img");
+  await read(page, "Bare pamphlet");
+  await expect(sign(page)).toHaveText("Page 1 of 3");
+  await expect(cover).toHaveCount(0);
+  // Nor does it stand for a page that does not draw.
+  await expect(shown(page).locator(".sq-pdf-failed")).toHaveText("This page cannot be shown here");
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 2, 3);
+  // A card's picture that is there stays, and the page needs no words.
+  await read(page);
+  await expect(cover).toHaveCount(1);
+});
+
+test("a page that is late is asked for again, and nothing is said of it", async ({ page }) => {
+  let asked = 0;
+  await page.route("**/torn/2.svg", async (route) => {
+    asked += 1;
+    if (asked < 3) return route.fulfill({ status: 503, body: "" });
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="612" height="792"/>',
+    });
+  });
+  const said: number[] = [];
+  await read(page, "Torn pamphlet");
+  await page.keyboard.press("ArrowDown");
+  await expect(sign(page)).toHaveText("Page 2 of 4");
+  await expect(async () => {
+    said.push(await shown(page).locator(".sq-pdf-failed").count());
+    await expect(shown(page).locator(":scope > div:first-of-type > img")).toBeAttached({
+      timeout: 1,
+    });
+  }).toPass({ intervals: [50] });
+  expect(asked).toBe(3);
+  expect(Math.max(...said)).toBe(0);
+  await expect(shown(page).locator(".sq-pdf-failed")).toHaveCount(0);
 });
 
 test("zoomed in, the page gone to is as large", async ({ page }) => {

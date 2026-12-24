@@ -1,6 +1,7 @@
 // Saved PDFs, read page by page in the focused view: a brand book, a deck of different sizes, one
-// page, a tall page, a catalog of 900, one that opens with a password and one the core has not
-// counted. The pages are drawn here as SVG, whole or in part, as the Mac app draws them.
+// page, a tall page, a catalog of 900, one that opens with a password, one with pages that do not
+// draw and one the core has not counted. The pages are drawn here as SVG, whole or in part, as the
+// Mac app draws them.
 import { App, type HostServices, type InitialState, type PageAsk } from "@squurl/app";
 import "@squurl/app/styles.css";
 import type { BoardID, Item, ItemID } from "@squurl/api/types";
@@ -20,6 +21,8 @@ declare global {
     __pdfOpened?: number;
     /** Test hook: every page picture asked of the host, in order ("3 w1032", "3 z6000.0.64.10.10"). */
     __pdfAsks?: string[];
+    /** Test hook: the Mac's menu bar, as the page described it last. */
+    __pdfMenu?: { can(command: string): boolean; choose(command: string): void };
   }
 }
 
@@ -31,6 +34,10 @@ interface Pdf {
   uncounted?: boolean;
   /** Damaged, or set aside after a crash. */
   broken?: boolean;
+  /** Pages that do not draw: nothing is at their address, unless a test puts something there. */
+  torn?: readonly number[];
+  /** Its card has no picture yet, though it has an address: nothing is there. */
+  bare?: boolean;
   /** Just added: it has no picture and no pages until `__pdfArrive`. */
   arriving?: boolean;
 }
@@ -53,6 +60,8 @@ const PDFS: Pdf[] = [
   { title: "Sealed contract", pages: many(1), locked: true },
   { title: "Arriving zine", pages: many(6), arriving: true },
   { title: "Broken leaflet", pages: many(1), broken: true },
+  { title: "Torn pamphlet", pages: many(4), torn: [2, 4] },
+  { title: "Bare pamphlet", pages: many(3), torn: [1], bare: true },
   { title: "Uncounted report", pages: many(1), uncounted: true },
 ];
 
@@ -100,6 +109,7 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
     const host: HostServices = {
       mediaUrl: (item) => {
         const pdf = pdfOf(item);
+        if (pdf?.bare) return "/bare/card.svg";
         return pdf && !pdf.locked && !(pdf.arriving && !item.pageCount)
           ? draw(pdf, 1, { width: 768 })
           : undefined;
@@ -111,8 +121,25 @@ function PdfStory({ items = 14, board = false }: Setup): ReactElement {
           "width" in ask ? `w${ask.width}` : `z${ask.scale}.${ask.x}.${ask.y}.${ask.w}.${ask.h}`;
         window.__pdfAsks ??= [];
         window.__pdfAsks.push(`${page} ${what}`);
-        return draw(pdf, page, ask);
+        return pdf.torn?.includes(page) ? `/torn/${page}.svg` : draw(pdf, page, ask);
       },
+      setMenuItems: (items) => {
+        menu.items = items;
+      },
+      onMenuCommand: (run) => {
+        menu.run = run;
+        return () => {
+          menu.run = undefined;
+        };
+      },
+    };
+    const menu: {
+      items: Parameters<NonNullable<HostServices["setMenuItems"]>>[0];
+      run?: ((command: string) => void) | undefined;
+    } = { items: [] };
+    window.__pdfMenu = {
+      can: (command) => menu.items.find((i) => i.command === command)?.enabled ?? false,
+      choose: (command) => menu.run?.(command),
     };
     const client = createCoreClient(inProcessTransport(library.connect()));
     window.__pdfOpened = 0;

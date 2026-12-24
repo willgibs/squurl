@@ -76,9 +76,9 @@ function registered(): Set<string> {
     kinds: () => [],
     setKinds: none,
   });
-  // The rail's toggle (useRail.ts), Sort (useSort.ts) and the palette (palette/index.tsx) register
-  // their own.
-  const own = ["rail.toggle", "inbox.sort", "palette.open"];
+  // The rail's toggle (useRail.ts), Sort (useSort.ts), the sign of a PDF's page (PageSign.tsx) and
+  // the palette (palette/index.tsx) register their own.
+  const own = ["rail.toggle", "inbox.sort", "focus.page", "palette.open"];
   return new Set([...shell, ...window].map((c) => c.id).concat(own));
 }
 
