@@ -170,7 +170,7 @@ extension Core {
     /// One save's original against what the library knows of it: gone, back after it was gone, or
     /// there. One that may hold something else is noted, to be read once it is still: its size or
     /// date is another, or it is newer than its thumbnail, as a file put in its place with an older
-    /// date is. So is one that took another's place and could not be read then.
+    /// date is.
     func originalOnDisk(_ id: ItemID) async -> OriginalOnDisk {
         guard let target = try? await store.ingestTarget(id), target.originalURL != nil else {
             // Deleted for good, or never kept as a file: nothing to say.
@@ -187,8 +187,7 @@ extension Core {
         var mayDiffer = (try? await store.mayHaveChanged(id)) ?? false
         if !mayDiffer, !isAway, let facts = Self.facts(file) {
             let thumbnail = await locator.locate(id, .thumb256).flatMap(Self.facts)
-            let isLeft = target.state == .failed && target.turn > 0
-            mayDiffer = wasGone || isLeft || thumbnail.map { facts.changed > $0.modified } ?? false
+            mayDiffer = wasGone || thumbnail.map { facts.changed > $0.modified } ?? false
         }
         if mayDiffer { settling.note(id, isBroken: target.state == .failed) }
         return wasGone ? .back : .unchanged

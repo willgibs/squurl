@@ -115,24 +115,28 @@ private final class WidthReader: PictureAnalyzing {
     @Test func manySavesInARowAreReadAFewTimesAndTheLastOneStays() async throws {
         let reader = WidthReader()
         var pace = OriginalsPace.test()
-        (pace.still, pace.apart) = (.milliseconds(150), .seconds(3))
+        // Far longer than a file stays half written here, which would be read again at once.
+        (pace.still, pace.apart) = (.milliseconds(500), .seconds(3))
         let h = try harness(reader, pace)
         try await h.core.start()
         let app = try await h.session()
         let id = try await add([64], h, app)[0]
         let file = try await OriginalsWatcherTests.original(id, h)
+        let began = ContinuousClock.now
         for width in 100..<110 {
             let bytes = picture(width)
             try bytes.prefix(bytes.count / 2).write(to: file)
             try await Task.sleep(for: .milliseconds(50))
             try bytes.write(to: file)
             // Still for long enough each time.
-            try await Task.sleep(for: .milliseconds(700))
+            try await Task.sleep(for: .seconds(1))
         }
         #expect(try await eventually { try await found("wide109", app) == [id] })
         #expect(await h.core.waitUntilIngestIdle())
         #expect(try await thumbnailWidth(id, app) == 109)
-        #expect(reader.read.count <= 5, "\(reader.read)")
+        // The first, one for each stretch of time it took, and one that was due at the end.
+        let most = 2 + Int((ContinuousClock.now - began) / pace.apart)
+        #expect(reader.read.count <= most, "\(reader.read)")
         await h.core.stop()
     }
 
@@ -418,7 +422,10 @@ private final class WidthReader: PictureAnalyzing {
 
         let paused = Sent<Bool>()
         paused.add(true)
-        let h = try pausable(WidthReader(), paused, reopening: before.dir)
+        // The folder's events can still tell of the edit, and are not what is asked about here.
+        var pace = OriginalsPace.test(launch: .milliseconds(50))
+        pace.still = .seconds(3600)
+        let h = try pausable(WidthReader(), paused, pace, reopening: before.dir)
         try await h.core.start()
         app = try await h.session()
         try await Task.sleep(for: .seconds(1))
@@ -431,15 +438,16 @@ private final class WidthReader: PictureAnalyzing {
     // MARK: At a bad moment
 
     /// Ingest and analysis that stand still while `paused`, as in Low Power Mode.
-    private func pausable(_ reader: WidthReader, _ paused: Sent<Bool>, reopening: TempDir? = nil)
-        throws -> Harness
-    {
+    private func pausable(
+        _ reader: WidthReader, _ paused: Sent<Bool>,
+        _ pace: OriginalsPace = .test(launch: .milliseconds(50)), reopening: TempDir? = nil
+    ) throws -> Harness {
         let reason: @Sendable () -> IngestPauseReason? = { paused.isEmpty ? nil : .lowPower }
         return try Harness(
             analysis: AnalysisConfiguration(
                 analyzer: reader, errorWait: .milliseconds(50), pausedPoll: .milliseconds(50),
                 pauseReason: reason),
-            pause: reason, originals: .test(launch: .milliseconds(50)), reopening: reopening)
+            pause: reason, originals: pace, reopening: reopening)
     }
 
     /// Waits until the change is noticed; nothing is read of it yet.

@@ -151,4 +151,26 @@ import Testing
         if end >= 0 { close(end) }
         await h.finish()
     }
+
+    /// Nothing can be made of what lies there now, and what is left of the earlier picture is not its.
+    @Test func whatNobodyCanReadShowsNothingOfTheEarlierPicture() async throws {
+        let h = try Harness()
+        try await h.worker.start()
+        guard
+            case .added(let id) = try await h.worker.add(
+                file: try picture(h, "a.png", width: 64, height: 48))
+        else { throw StoreError.invalid("not added") }
+        #expect(await h.worker.waitUntilIdle())
+        #expect(try await !h.store.palette(of: id).isEmpty)
+        let original = try #require(try await h.store.originalFileURL(for: id))
+        try Data("not a picture".utf8).write(to: original)
+        #expect(try await h.store.checkOriginal(id, .whileOpen) == .replaced)
+        #expect(try await !h.store.palette(of: id).isEmpty, "until somebody has tried")
+        try await h.worker.regenerate([id])
+        #expect(await h.worker.waitUntilIdle())
+        #expect(try await h.store.ingestTarget(id)?.state == .failed)
+        #expect(await width(h, id, .thumb256) == nil)
+        #expect(try await h.store.palette(of: id).isEmpty)
+        await h.finish()
+    }
 }
