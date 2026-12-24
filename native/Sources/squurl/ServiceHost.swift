@@ -30,11 +30,10 @@
             self.service = service
             var settings = InboxImporter.Configuration()
             settings.watch = false
-            let app = ClientIdentity.app(id: core.store.appClientID)
             importer = InboxImporter(
                 core: core, spool: Spool(root: folder.appending(path: "Inbox")),
                 configuration: settings,
-                clients: { source in await Self.inboxClient(source, service: service, app: app) },
+                clients: { Self.inboxClient($0, service: service) },
                 log: RPCHost.log)
             try importer.spool.prepare()
             watcher = FolderWatcher(
@@ -64,28 +63,11 @@
             }
         }
 
-        /// The Inbox's `extension` entries run as the active `extension` client, found on the
-        /// app's own `clients.list` as the app's AppService finds it; nothing else is imported.
-        static func inboxClient(
-            _ source: API.InboxSource, service: ClientService, app: ClientIdentity
-        )
-            async -> InboxClient?
-        {
-            guard source == .extension else { return nil }
-            let body = Data(#"{"v":1,"id":"inbox-1","command":"clients.list","params":{}}"#.utf8)
-            let reply = await service.handle(body, caller: app)
-            guard let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
-                let result = object["result"] as? [String: Any],
-                let clients = result["clients"] as? [[String: Any]],
-                let record = clients.first(where: {
-                    $0["label"] as? String == "extension" && $0["kind"] as? String == "extension"
-                        && $0["state"] as? String == "active"
-                }),
-                let id = (record["id"] as? String).flatMap(ClientID.init),
-                let name = record["name"] as? String
-            else { return nil }
-            let scopes = (record["scopes"] as? [String] ?? []).compactMap(API.Scope.init(rawValue:))
-            return InboxClient(id: id, name: name, kind: .extension, scopes: scopes)
+        /// The client an Inbox entry runs as, found as the app finds it.
+        static func inboxClient(_ source: API.InboxSource, service: ClientService) -> InboxClient? {
+            guard source == .extension, let client = service.activeExtension() else { return nil }
+            return InboxClient(
+                id: client.id, name: client.name, kind: client.kind, scopes: client.scopes)
         }
 
         /// Directives go to the socket's connections; pairing events to `host`'s app sessions

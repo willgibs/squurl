@@ -80,6 +80,19 @@ extension ClientService {
         removeExtensionRecords()
     }
 
+    /// The client every browser shares, as the registry has it now; nil when it is not set up,
+    /// was revoked, or the registry cannot be read. What its native host queued runs as it.
+    public func activeExtension() -> ClientIdentity? {
+        let found = try? locked { s, _ -> ClientIdentity? in
+            guard let record = s.registry?.active(label: Self.extensionClient.label),
+                record.kind == .extension
+            else { return nil }
+            return Self.identity(
+                record, state: record.paused == true ? .paused : .active, origin: nil)
+        }
+        return found ?? nil
+    }
+
     func importWaitingSaves() async {
         let inbox = host.withLock { $0.inbox }
         await inbox?.importWaiting()

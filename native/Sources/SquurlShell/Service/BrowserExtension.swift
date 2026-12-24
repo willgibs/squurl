@@ -60,12 +60,6 @@ public final class BrowserExtension: Sendable {
         }
     }
 
-    /// Whether the `extension` client is active.
-    func isOn(_ service: AppService) async -> Bool {
-        guard let app = service.appIdentity else { return false }
-        return await AppService.inboxClient(.extension, service: service.service, app: app) != nil
-    }
-
     /// How the log names each place the app runs from that will vanish (`AppPlace.transient`).
     static func words(_ place: API.TransientPlace) -> String {
         switch place {
