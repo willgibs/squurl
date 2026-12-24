@@ -124,10 +124,6 @@ let package = Package(
                 "SquurlCore", "SquurlIPC", "SquurlLink", "SquurlMCP", "SquurlModels",
                 "SquurlStore", "SquurlIngest", "SquurlPDF", "SquurlSpool",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
-            ],
-            // WebKit is for the helper that draws SVGs: no other call waits for it to be set up.
-            linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-delay_framework", "-Xlinker", "WebKit"])
             ]),
         // The bench's library maker and report (`just bench`); never linked into the app.
         .target(
