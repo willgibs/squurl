@@ -3,7 +3,8 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
 import { countWord, type RediscoverEnd, tileOf } from "@squurl/data";
-import { Button } from "@squurl/ui";
+import { Button, Icon } from "@squurl/ui";
+import { LayoutDashboard } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
@@ -13,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Origin } from "../boards/useBoards.ts";
 import { pictureOnPage } from "../grid/layout.ts";
 import type { MorphHost } from "../grid/morph.ts";
 import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
@@ -45,6 +47,8 @@ export interface RediscoverPageProps {
   covered: ItemID | null;
   mediaOf: MediaOf;
   isMissing(id: ItemID): boolean;
+  /** A new board of the saves that lie together at the end, which travel onto it from there. */
+  onMakeBoard(ids: readonly ItemID[], from: Origin): void;
 }
 
 export function RediscoverPage(p: RediscoverPageProps): ReactElement {
@@ -113,7 +117,7 @@ export function RediscoverPage(p: RediscoverPageProps): ReactElement {
             <p className="sq-shell-state-text">{young}</p>
           </div>
         ) : together ? (
-          <End {...p} end={together} />
+          <End {...p} end={together} onMakeBoard={(ids) => p.onMakeBoard(ids, fromTiles(page))} />
         ) : (
           wait
         )}
@@ -129,8 +133,29 @@ export function RediscoverPage(p: RediscoverPageProps): ReactElement {
   );
 }
 
+/** Where the end's saves lie: a board of them comes from there, and the page goes as it shows. */
+function fromTiles(page: RefObject<HTMLElement | null>): Origin {
+  return {
+    ground: true,
+    cards() {
+      const tiles = page.current?.querySelectorAll<HTMLElement>(".sq-rediscover-tile") ?? [];
+      return {
+        at: new Map(
+          [...tiles].map((el) => [el.dataset.id as ItemID, el.getBoundingClientRect()] as const),
+        ),
+        leave: () => () => {},
+      };
+    },
+  };
+}
+
 /** The day's saves together, each of which opens, and what comes tomorrow. */
-function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
+function End(
+  p: Omit<RediscoverPageProps, "onMakeBoard"> & {
+    end: RediscoverEnd;
+    onMakeBoard(ids: readonly ItemID[]): void;
+  },
+): ReactElement {
   const { end, place, mediaOf } = p;
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<Room>({ w: 1104, h: 484 });
@@ -208,11 +233,24 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
       <p id="sq-rediscover-next" className="sq-rediscover-next">
         {end.line}
       </p>
-      {end.another > 0 ? (
-        <Button variant="neutral" size="sm" onClick={place.another}>
-          Another {countWord(end.another)}
-        </Button>
-      ) : null}
+      <div className="sq-rediscover-onward">
+        {end.items.length > 1 ? (
+          <Button
+            variant="neutral"
+            size="sm"
+            icon={<Icon icon={LayoutDashboard} size={14} />}
+            // The second click of a double click would make another.
+            onClick={(e) => e.detail <= 1 && p.onMakeBoard(end.items.map((i) => i.id))}
+          >
+            Make a Board
+          </Button>
+        ) : null}
+        {end.another > 0 ? (
+          <Button variant="neutral" size="sm" onClick={place.another}>
+            Another {countWord(end.another)}
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

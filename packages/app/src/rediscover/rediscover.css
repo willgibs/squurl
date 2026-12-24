@@ -228,6 +228,10 @@
   font: var(--sq-type-body);
   color: var(--sq-text-secondary);
 }
+.sq-rediscover-onward {
+  display: flex;
+  gap: 8px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .sq-rediscover-from,

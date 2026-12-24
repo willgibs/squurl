@@ -171,6 +171,9 @@
   background: var(--sq-ground);
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
+.sq-board-page[data-ground] > .sq-board-ground {
+  animation: none;
+}
 .sq-board-host {
   position: absolute;
   inset: 0;

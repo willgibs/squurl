@@ -212,6 +212,30 @@ test("the seven together: each opens, closes onto its place, and goes back", asy
   await expect(page_(page)).toHaveCount(0);
 });
 
+test("the seven become a board in one press, which opens with its name to type, and one Undo takes it away", async ({
+  page,
+}) => {
+  await openStory(page, story("first"));
+  await toEnd(page);
+  const boards = () =>
+    page.evaluate(async () => {
+      const list = (await window.__rediscover?.client.call("boards.list", {}))?.boards ?? [];
+      return list.map((b) => b.name);
+    });
+  const were = await boards();
+  await page.getByRole("button", { name: "Make a Board" }).click();
+  await expect(page_(page)).toHaveCount(0);
+  const board = page.locator(".sq-board-page:not([data-leaving])");
+  await expect(board).toBeVisible();
+  // All seven are in view, and the name waits to be typed.
+  await expect(board.locator("[data-node-id]")).toHaveCount(7);
+  await expect(board.locator(".sq-board-name input")).toBeFocused();
+  await expect.poll(boards).toHaveLength(were.length + 1);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(boards).toEqual(were);
+  await expect(board).toHaveCount(0);
+});
+
 test("Command-Z at the end puts a save back in it, and moves nothing", async ({ page }) => {
   await openStory(page, story("first"));
   for (let i = 2; i <= 7; i++) await on(page, `${i} of 7`);

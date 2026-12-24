@@ -309,7 +309,7 @@ features:
       - native/Tests/SquurlLinkTests/CLITests.swift
   - id: view.rediscover
     area: view
-    does: "Rediscover: up to seven old items a day, one at a time and large, each like the one before it, with a line on when it was added and why it is here, and the day's items together at the end."
+    does: "Rediscover: up to seven old items a day, one at a time and large, each like the one before it, with a line on when it was added and why it is here, and the day's items together at the end, where one press makes a board of them."
     by_hand: "Whether a week of them is worth opening, in a real library."
     tests:
       - packages/data/src/chain.test.ts

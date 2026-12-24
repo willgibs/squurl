@@ -63,6 +63,8 @@ import {
 export interface Origin {
   /** Items' own cards. `leave` empties them and answers with what fills them again. */
   cards?(ids: readonly ItemID[]): { at: ReadonlyMap<ItemID, DOMRect>; leave(): () => void };
+  /** They lay on the window's own ground: the board's is there at once, not faded in over it. */
+  ground?: boolean;
 }
 
 /** What a new board starts from: some items, in their order, a whole collection, or nothing. */
