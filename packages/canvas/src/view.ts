@@ -1144,6 +1144,9 @@ export class BoardView {
     const m = this.#focused && this.#layer.mounted.get(this.#focused);
     if (m) root.setAttribute("aria-activedescendant", m.el.id);
     else root.removeAttribute("aria-activedescendant");
+    // High over many things the far drawing is enough, and the layer of elements, which WebKit draws
+    // again on so long a way, stays out of it: frames of 140 ms became 40 at the longest.
+    root.toggleAttribute("data-high", this.#isFar && this.#camera.high);
     root.toggleAttribute("data-empty", scene.doc.nodes.size === 0);
     const mounting = d.waiting || this.#far.loading;
     root.toggleAttribute("data-mounting", mounting);

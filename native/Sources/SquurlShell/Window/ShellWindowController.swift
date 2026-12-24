@@ -299,6 +299,9 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         positionTrafficLights()
     }
 
+    /// Not 0: a button that is not drawn at all is off for AppKit, and takes no press.
+    private static let outOfSight: CGFloat = 0.001
+
     struct HideWindowButtonsPayload: Decodable { var hidden: Bool }
 
     /// `shell.hideWindowButtons`: they fade out with the pointer while a board is presented, and
@@ -317,7 +320,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
     /// In full screen they come down with the menu bar, and are seen there whatever the page asked.
     private func fadeButtons(animated: Bool) {
-        let alpha: CGFloat = buttonsHidden && !inFullScreen ? 0 : 1
+        let alpha: CGFloat = buttonsHidden && !inFullScreen ? Self.outOfSight : 1
         guard animated else {
             for button in windowButtons { button.alphaValue = alpha }
             return

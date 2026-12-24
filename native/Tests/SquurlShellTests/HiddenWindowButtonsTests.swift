@@ -26,7 +26,7 @@ import WebKit
     func hide(_ controller: ShellWindowController) async throws {
         controller.hideWindowButtons(true)
         let limit = ContinuousClock.now + .seconds(10)
-        while buttons(controller.window).contains(where: { $0.alphaValue > 0 }) {
+        while buttons(controller.window).contains(where: { $0.alphaValue > 0.01 }) {
             try #require(ContinuousClock.now < limit, "they never faded")
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -37,19 +37,24 @@ import WebKit
         return all.count == 3 && all.allSatisfy { $0.alphaValue == 1 && !$0.isHidden }
     }
 
-    @Test func outOfSightTheyAreStillThere() async throws {
+    /// What a press at the middle of each button meets, and whether the button takes it.
+    func pressed(_ window: NSWindow) throws -> [String] {
+        let frame = try #require(window.contentView?.superview)
+        return buttons(window).map { button in
+            let middle = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+            let hit = frame.hitTest(button.convert(middle, to: frame.superview))
+            return "\(hit === button) \(button.isEnabled) \(button.isHidden)"
+        }
+    }
+
+    @Test func outOfSightTheyArePressedAsBefore() async throws {
         let controller = makeHost().makeWindow()
         defer { controller.window.close() }
         #expect(isSeen(controller))
+        let before = try pressed(controller.window)
+        #expect(before.count == 3 && before.allSatisfy { $0.hasPrefix("true") })
         try await hide(controller)
-        for button in buttons(controller.window) {
-            #expect(!button.isHidden && button.isEnabled)
-            let middle = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
-            let frame = try #require(controller.window.contentView?.superview)
-            let hit = frame.hitTest(
-                frame.superview?.convert(middle, from: button) ?? button.convert(middle, to: nil))
-            #expect(hit === button, "a press on it is its own")
-        }
+        #expect(try pressed(controller.window) == before)
     }
 
     @Test func aPageThatIsLoadedAgainBringsThemBack() async throws {

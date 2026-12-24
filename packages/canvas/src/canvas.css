@@ -89,12 +89,18 @@
    costs a repaint at each end of every pan. */
 .sq-board__world {
   will-change: transform;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
 }
 
 /* A picture of a board never moves. As a layer each cover would keep all of the ground around its
    things in memory, many times its own size. */
 .sq-board--still .sq-board__world {
   will-change: auto;
+}
+/* High over many things, on a flight from one place to another (view.ts). */
+.sq-board[data-high] .sq-board__world {
+  opacity: 0;
+  transition: none;
 }
 /* Other engines keep the scale a layer was first drawn at: there it is flat at rest. */
 .sq-board[data-flattens]:not([data-moving]) .sq-board__world {

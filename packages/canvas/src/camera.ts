@@ -31,6 +31,9 @@ const REVEAL_PAD = 16;
 const travel = easingFromToken(ease.travel);
 /** A flight sets off gently and takes its time to come down. */
 const fly = cubicBezier(0.45, 0, 0.12, 1);
+/** A flight is high over the board where its scale is under this share of the smaller of its ends. */
+const HIGH = 0.65;
+/** Where on its way a flight is looked at beforehand, as shares of it. */
 const PASSES = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** Sent elsewhere on its way, it turns within this long. */
 const TURN_MS = 320;
@@ -71,6 +74,8 @@ export class Camera {
   #share = 1;
   /** Some views a flight passes, so that how much of the board it sees is known as it sets off. */
   passes: readonly Viewport[] = [];
+  /** The smaller of the two scales a flight goes between. */
+  #ends = 0;
   #rest: ReturnType<typeof setTimeout> | undefined;
   #edgeSince = 0;
   /** Off for a drag that comes in over an edge, until it has been inside. */
@@ -97,6 +102,11 @@ export class Camera {
   /** How much of its way is behind it, from 0 to 1: 1 where it is not on one. */
   get share(): number {
     return this.#journey ? this.#share : 1;
+  }
+  /** On a flight, well above both its ends. */
+  get high(): boolean {
+    const ends = this.#journey && this.passes.length > 0 ? this.#ends : 0;
+    return this.#at.zoom < ends * HIGH;
   }
   /** The middle of the part of the board the controls leave clear. */
   get middle(): Point {
@@ -131,6 +141,7 @@ export class Camera {
     const before = was && was.t0 >= 0 ? { ...was, before: undefined } : undefined;
     this.#set({ to, t0: -1, ms, ease: fly, at: way.at, before });
     this.passes = PASSES.map(way.at);
+    this.#ends = Math.min(way.at(0).zoom, to.zoom);
   }
   #set(journey: Journey): void {
     this.#journey = journey;

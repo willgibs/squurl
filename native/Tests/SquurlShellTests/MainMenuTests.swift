@@ -480,7 +480,8 @@ import Testing
             "Undo": "arrow.uturn.backward", "Redo": "arrow.uturn.forward",
             "Select All": "checkmark.circle",
             "Find…": "magnifyingglass", "Show Inspector": "sidebar.right",
-            "Hide Sidebar": "sidebar.left", "Command Palette…": "command",
+            "Hide Sidebar": "sidebar.left", "Present": "play.rectangle",
+            "Command Palette…": "command",
             "Squurl Help": "questionmark.circle", "What’s New": "sparkles",
             "Sample Library": "photo.on.rectangle",
         ]
