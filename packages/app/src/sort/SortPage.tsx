@@ -18,6 +18,7 @@ import {
 import { roomOn } from "../grid/tile.ts";
 import { onResize } from "../resize.ts";
 import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
+import { focusIsFree } from "../shell/focus.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { EmptyState, LoadingState } from "../shell/States.tsx";
 import { MORE_WIDTH, ROW_HEIGHT, rowsOf } from "./rows.ts";
@@ -120,8 +121,7 @@ function End({ session, view, client, mediaOf, onRediscover }: SortPageProps): R
   const box = useRef<HTMLDivElement>(null);
   // The stage had the focus, and has gone.
   useEffect(() => {
-    const a = document.activeElement;
-    if (!a || a === document.body || a.closest(".sq-morph")) box.current?.focus();
+    if (focusIsFree(".sq-morph")) box.current?.focus();
   }, []);
   const { passed } = view;
   const left = view.left ?? passed.length;

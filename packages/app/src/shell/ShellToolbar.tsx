@@ -39,6 +39,7 @@ import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
 import { type CollectionsViewChoices, CollectionsViewMenu } from "./CollectionsViewMenu.tsx";
+import { focusIsFree } from "./focus.ts";
 import { KIND_ICONS } from "./kindIcons.ts";
 import { AGENTS_PAUSED, agentsConnected, agentsWorking } from "./messages.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
@@ -367,8 +368,7 @@ function AgentsEnd({
     const was = focused.current;
     if (!was || (was.isConnected && !was.closest("[inert]"))) return;
     focused.current = null;
-    const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[inert]")) agentsButton.current?.focus();
+    if (focusIsFree("[inert]")) agentsButton.current?.focus();
   });
   useEffect(() => {
     const el = end.current;

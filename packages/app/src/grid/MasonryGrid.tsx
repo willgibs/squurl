@@ -167,7 +167,8 @@ export interface GridHandle<Id, R> {
   morphHost(): MorphHost<Id>;
   /** The item's card shows its words, not a picture (KC1's rule, a failed load included). */
   showsWords(id: Id): boolean;
-  focus(): void;
+  /** To its Tab stop; with `inSight`, to a card that is in view, and nothing scrolls. */
+  focus(inSight?: boolean): void;
   /** Focus starts on this item, also while its page is on its way (a press on it opened the grid). */
   startAt(id: Id): void;
 }
@@ -486,7 +487,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       setHidden: (id) => ctl.setHidden(id),
       retry: () => ctl.retry(),
       startAt: (id) => ctl.startAt(id),
-      focus: () => ctl.focus(),
+      focus: (inSight) => ctl.focus(inSight),
       showsWords: (id) => {
         const rec = ctl.records?.get(id);
         const words = rec !== undefined ? propsRef.current.wordsOf?.(rec) : null;

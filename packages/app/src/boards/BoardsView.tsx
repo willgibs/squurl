@@ -23,6 +23,7 @@ import {
 } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
+import { focusIsFree } from "../shell/focus.ts";
 import { errorText } from "../shell/messages.ts";
 import { ErrorState, LoadingState } from "../shell/States.tsx";
 import type { BoardSort } from "../shell/views.ts";
@@ -109,8 +110,7 @@ function Covers(p: BoardsViewProps): ReactElement {
   const was = useRef(away);
   useLayoutEffect(() => {
     if (was.current && !away) {
-      const a = document.activeElement;
-      if (!a || a === document.body || a.closest(".sq-board-page")) {
+      if (focusIsFree(".sq-board-page")) {
         setActiveId(was.current);
         linkOf(was.current)?.focus({ preventScroll: true });
       }

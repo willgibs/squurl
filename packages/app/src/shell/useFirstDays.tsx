@@ -17,8 +17,6 @@ export function useFirstDays(o: {
   area: RefObject<HTMLElement | null>;
   onBrowser(): void;
   onFolder(): void;
-  /** Closed: focus goes back to the cards. */
-  onClosed(): void;
 }): ReactElement | null {
   const { id, itemCount = 0 } = o.library ?? {};
   const [over, setOver] = usePreference(
@@ -36,10 +34,7 @@ export function useFirstDays(o: {
       area={o.area}
       onBrowser={o.onBrowser}
       onFolder={o.onFolder}
-      onClose={() => {
-        setOver(true);
-        o.onClosed();
-      }}
+      onClose={() => setOver(true)}
     />
   );
 }

@@ -1,7 +1,6 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
 import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
-import { useFootFocus } from "./useFootFocus.ts";
 
 /**
  * The card at the foot of the rail while the app runs from a temporary place (board R11-4, w4):
@@ -10,9 +9,8 @@ import { useFootFocus } from "./useFootFocus.ts";
  */
 export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): ReactElement {
   const id = useId();
-  const { card, focused } = useFootFocus();
   return (
-    <div ref={card} className="sq-shell-place">
+    <div className="sq-shell-place">
       <p id={`${id}-title`} className="sq-shell-place-title">
         {PLACE_TITLE}
       </p>
@@ -23,12 +21,6 @@ export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): Re
         <Button
           size="sm"
           aria-describedby={`${id}-title ${id}-text`}
-          onFocus={() => {
-            focused.current = true;
-          }}
-          onBlur={(e) => {
-            if (e.relatedTarget) focused.current = false;
-          }}
           onClick={(e) => {
             // A double click shows the app once: its second click is not another.
             if (e.detail <= 1) onShow();

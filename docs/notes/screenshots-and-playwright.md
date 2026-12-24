@@ -38,6 +38,7 @@
 - Escape sent right after a click opens a menu can reach the dialog behind it before focus moves into the menu: wait for focus inside the menu first.
 - A short CSS animation can finish before the test looks: catch it with an `animationstart` listener installed before the action, and hold it there.
 - The grid ignores a click within 1 s of pointer input by event timestamp, which `page.clock` cannot move: record the last pointer timestamp and wait until `performance.now()` is past it.
+- Asked right after a key, "where is the focus" can name a control that is on its way out and takes the focus with it: ask `focusAtRest` (`tests/helpers/focus.ts`), which waits until nothing moves.
 - After the focused view closes (or the window is resized) the grid has scrolled to the item it showed last: a card position read before it lands on the grid or off the page; read positions again (`tests/bench/clicks.spec.ts` scrolls to the top first).
 - The palette's `role="dialog"` stays in the page once it has opened; "is the palette open" is `[data-palette][data-open]`.
 - Between a task and the frame that follows, the page can hold what nobody is shown: a board writes new places at once and fits its view in the frame after. To assert what is seen, read in a `ResizeObserver` on a probe whose size changes each frame; it runs after the frame's own callbacks (`drawn` in `boards-agent.spec.ts`).

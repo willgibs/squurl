@@ -19,6 +19,7 @@ import {
 import type { MorphHost } from "../grid/morph.ts";
 import { usePart } from "../lazy.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
+import { focusIsFree } from "../shell/focus.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { isMeta, isTextField } from "../shell/keys.ts";
 import { cleanName, itemLabel, itemName } from "../shell/labels.ts";
@@ -244,8 +245,7 @@ export function useRediscover(o: {
   const focusBack = useEvent(() => {
     const was = back.current;
     back.current = null;
-    const a = document.activeElement;
-    if (a && a !== document.body && !a.closest(".sq-morph, .sq-rediscover")) return;
+    if (!focusIsFree(".sq-morph, .sq-rediscover")) return;
     if (was instanceof HTMLElement && was !== document.body && was.isConnected)
       was.focus({ preventScroll: true });
     else o.focusGrid();

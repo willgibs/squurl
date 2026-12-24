@@ -35,6 +35,7 @@ export {
   type UpdatesGroupView,
 } from "./components/GeneralPage.tsx";
 export { Glass } from "./components/Glass.tsx";
+export { swallowHeldReturn } from "./components/heldReturn.ts";
 export { Kbd } from "./components/Kbd.tsx";
 export { LicensesPage, type LicenseView } from "./components/LicensesPage.tsx";
 export {
@@ -54,10 +55,8 @@ export { Popover, PopoverContent, PopoverTrigger } from "./components/Popover.ts
 export { useRenameField } from "./components/renameField.ts";
 export { SearchField } from "./components/SearchField.tsx";
 export { SegmentedControl } from "./components/SegmentedControl.tsx";
-
 export { type SettingsPage, SettingsSurface } from "./components/Settings.tsx";
 export { SwatchButton } from "./components/Swatch.tsx";
-
 export { Tag } from "./components/Tag.tsx";
 export { type TagsOrder, TagsPage } from "./components/TagsPage.tsx";
 export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
@@ -77,5 +76,5 @@ export {
 export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
 
 export { type LazyPart, lazyPart, usePart } from "./lazy.ts";
-export { closeMenus, modalOpen } from "./modal.ts";
+export { closeMenus, modalOpen, topModal } from "./modal.ts";
 export { popupPart } from "./popupPart.tsx";

@@ -19,6 +19,7 @@ import { isSvg } from "./details.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
+import { focusIsFree } from "./focus.ts";
 import { type FocusPage, pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf, PageMedia } from "./media.ts";
@@ -204,9 +205,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       // The card is hidden while its image flies, and a hidden card cannot take the focus.
       onSettled: (open) => {
         if (open || !takeReturn()) return;
-        const a = document.activeElement;
         // WebKit can leave the focus on the hidden layer (or a field in it), not the body.
-        if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
+        if (focusIsFree(".sq-morph")) grid.current?.focus();
       },
     }),
     [statedSize, framed, openingRoom, takeReturn, grid],
