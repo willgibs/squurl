@@ -131,7 +131,7 @@ export function PageSign(p: {
       {way("Previous Page", -1, page > 1)}
       <span>
         {open ? (
-          <span className="sq-focus-pages-sign">
+          <span className="sq-focus-pages-sign" data-open="">
             {words(
               <input
                 ref={field}

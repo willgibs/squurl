@@ -1490,29 +1490,30 @@ button.sq-focus-pages-sign:hover {
   background: var(--sq-fill-control-on-glass);
   transition-duration: var(--sq-dur-hover-in);
 }
-button.sq-focus-pages-sign:focus-visible {
+/* Around the whole sign, also while its number is typed: in it, a ring would crowd the words. */
+button.sq-focus-pages-sign:focus-visible,
+.sq-focus-pages-sign[data-open] {
   outline: none;
   box-shadow: var(--sq-focus-ring);
 }
-/* The number typed over: as wide as the last page's, and as high as the line it stands in. */
+/* The number typed over, from where it stood: as wide as the last page's, with room for the caret.
+   Its ground goes a little into the spaces beside it. */
 .sq-focus-pages-field,
 .sq-focus-pages[data-widest] .sq-focus-pages-number {
   display: inline-block;
   box-sizing: border-box;
-  width: calc(var(--sq-digits) * 1ch + 8px);
+  width: calc(var(--sq-digits) * 1ch + 7px);
+  margin: -2px -3px;
+  padding: 0 3px;
 }
 .sq-focus-pages-field {
   height: 20px;
-  margin: -2px 0;
-  padding: 0 4px;
   border: 0;
   border-radius: 6px;
   background: var(--sq-fill-control-on-glass);
   font: inherit;
   font-variant-numeric: inherit;
-  text-align: center;
   color: inherit;
-  /* The number chosen and the caret show the focus: a ring would crowd the words beside it. */
   outline: none;
   caret-color: var(--sq-accent);
 }
