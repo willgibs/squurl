@@ -345,6 +345,14 @@ extension ShellPictures {
             const itemIds = list.filter(Boolean);
             if (itemIds.length) await P.rpc("tags.add", { name, itemIds });
           }
+          // Logos on nothing, in a collection and on a board of their own.
+          const clear = await add(s.clear.map((path) => ({ kind: "file", path,
+            title: path.split("/").at(-1).replace(".png", "") })), "pictures with a clear ground");
+          ids.clear = Object.fromEntries(s.clear.map((path, i) =>
+            [path.split("/").at(-1).replace(".png", ""), clear[i]]));
+          for (const id of clear) if (id) days[id] = 20;
+          const { collection: marks } = await P.rpc("collections.create", { name: "Logos" });
+          await P.rpc("collections.addItems", { id: marks.id, itemIds: clear.filter(Boolean) });
           const made = {};
           for (const c of s.collections) {
             const r = await P.rpc("collections.create",
@@ -357,6 +365,9 @@ extension ShellPictures {
           ids.collections = s.collections.map((c) => c.name);
           // From the oldest pictures, so the grid's first rows stay as they are.
           const trash = restIds.filter(Boolean).slice(-3);
+
+          ids.boardClear = (await P.rpc("boards.create",
+            { name: "Logos", itemIds: clear.filter(Boolean) })).board.id;
 
           // Boards: a few pictures as New Board lays them out; what has no picture, and what is
           // gone; hundreds of things; the longest name; one in the Trash.
@@ -395,7 +406,7 @@ extension ShellPictures {
           const frameId = nodes[0].id;
           // The core reads a picture's colors after it is saved, in its own time.
           let picture;
-          for (const end = Date.now() + 30000; !picture?.palette?.length && Date.now() < end;) {
+          for (const end = Date.now() + 90000; !picture?.palette?.length && Date.now() < end;) {
             [picture] = (await P.rpc("items.get", { ids: [some[8]] })).items;
             await P.settle(250);
           }
@@ -818,6 +829,9 @@ extension ShellPictures {
             })()
             """),
         "focus-file": body("return P.focus(I.file);"),
+        // A logo on nothing stands on the tile it is seen on, whatever the window's ground.
+        "focus-clear-white": body(#"return P.focus(I.clear["logo-white"]);"#),
+        "focus-clear-black": body(#"return P.focus(I.clear["logo-black"]);"#),
         "focus-missing": body("return P.focus(I.removed);"),
         // A few old saves a day, one at a time: the first, one at rest (its buttons have left), the
         // note or the link among them, and the day's saves together.
@@ -830,6 +844,7 @@ extension ShellPictures {
         "search-none": search(#""qqzx nothing like this""#),
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),
         "collection": collection("I.collections[0]"),
+        "collection-clear": collection(#""Logos""#),
         "collection-nested": collection("I.collections[2]"),
         "boards": body(#"P.cmd("mode.boards"); return P.done();"#),
         "board": board("board"),
@@ -899,6 +914,8 @@ extension ShellPictures {
         "board-gone": board("boardGone"),
         "board-long-name": board("boardLong"),
         "board-many": board("boardMany"),
+        "board-clear": board("boardClear"),
+        "board-clear-export": board("boardClear", export),
         "board-item": board(
             "board",
             """
