@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 
 type Box = Element | null | undefined;
 
-const heard = new Set<{ boxes: Box[]; measure(): void }>();
+const heard = new Set<{ boxes: Box[]; measure(): void; first: boolean }>();
 let watch: ResizeObserver | undefined;
 
 /**
@@ -13,16 +13,21 @@ let watch: ResizeObserver | undefined;
  * one. One observer serves everyone, so that what a new size changes is one drawing. What `measure`
  * sets must leave the size of `boxes` alone: it could not be observed in the same frame. Returns
  * what ends it, for an effect to return.
+ *
+ * `first`: what it sets changes the room others measure, such as a sidebar that folds. It is drawn
+ * before they measure, or they would lay out for a room that is gone, and then again.
  */
-export function onResize(boxes: Box[], measure: () => void): () => void {
+export function onResize(boxes: Box[], measure: () => void, first = false): () => void {
   watch ??= new ResizeObserver((entries) => {
     const changed = entries.map((e) => e.target as Box);
-    flushSync(() => {
-      for (const one of heard) if (one.boxes.some((b) => changed.includes(b))) one.measure();
-    });
+    for (const first of [true, false])
+      flushSync(() => {
+        for (const one of heard)
+          if (one.first === first && one.boxes.some((b) => changed.includes(b))) one.measure();
+      });
   });
   measure();
-  const one = { boxes, measure };
+  const one = { boxes, measure, first };
   heard.add(one);
   for (const b of boxes) if (b) watch.observe(b);
   return () => {

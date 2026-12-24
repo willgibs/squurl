@@ -11,6 +11,17 @@ import {
 import { usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { focusIsFree } from "./focus.ts";
+import { type Over, useNarrow, useRailOver } from "./railOver.ts";
+
+export interface RailPlace {
+  /** The page has the window's whole width. */
+  hidden: boolean;
+  /** The rail is there all the same, over the page (railOver.ts). */
+  over: Over;
+  /** It can be seen, beside the page or over it. */
+  shown: boolean;
+  onToggle(): void;
+}
 
 /**
  * The rail, hidden or shown by its toggle, ⌃⌘S or the palette, and remembered. While the app runs
@@ -19,11 +30,25 @@ import { focusIsFree } from "./focus.ts";
  * `needed`: saves are being sorted onto it. While no library is open (`closed`) its views take no
  * click and no focus; the CSS draws them so. While the start stands in its place (`away`) there is
  * none to hide or show.
+ *
+ * In a narrow window it folds by itself and slides over the page when it is asked for, and what is
+ * remembered stays as it was. It does not fold while the samples show (`samples`), whose note in it
+ * is the way back.
  */
 export function useRail(
   shell: RefObject<HTMLElement | null>,
-  { temporary, needed, closed, away }: Record<"temporary" | "needed" | "closed" | "away", boolean>,
-): { hidden: boolean; onToggle(): void } {
+  {
+    temporary,
+    needed,
+    closed,
+    away,
+    samples,
+    dragging,
+    visits,
+  }: Record<"temporary" | "needed" | "closed" | "away" | "samples" | "dragging", boolean> & {
+    visits: number;
+  },
+): RailPlace {
   const [stored, store] = usePreference(PREFERENCES.railHidden);
   const [session, setSession] = useState<boolean | null>(null);
   // Hidden while it was needed, it is hidden for that only.
@@ -33,22 +58,30 @@ export function useRail(
     if (!temporary) setSession(null);
   }
   const shows = temporary || needed;
-  const hidden = session ?? (shows ? false : stored);
+  const besides = session ?? (shows ? false : stored);
+  const folds = useNarrow(shell) && !shows && !samples && !away;
+  const { over, ask } = useRailOver(shell, { folds, beside: !besides, dragging, visits });
+  const hidden = folds || besides;
+  const isOver = over === "in" || over === "stays";
+  const shown = !hidden || isOver;
   const toggle = useCallback(() => {
-    if (shows) setSession(!hidden);
-    else store(!hidden);
-  }, [shows, hidden, store]);
+    if (folds) ask(!isOver);
+    else if (shows) setSession(!besides);
+    else store(!besides);
+  }, [folds, isOver, ask, shows, besides, store]);
   // A toggle that was clicked is gone once the rail turns: the other one takes the focus.
   const onToggle = useCallback(() => {
     toggle();
+    // Over the page the keys go to its rows (railOver.ts).
+    if (folds && !shown) return;
     requestAnimationFrame(() => {
       if (!focusIsFree()) return;
       const other = shell.current?.querySelector<HTMLElement>(
-        hidden ? ".sq-shell-rail-hide" : ".sq-shell-rail-show",
+        shown ? ".sq-shell-rail-show" : ".sq-shell-rail-hide",
       );
       other?.focus({ preventScroll: true });
     });
-  }, [shell, toggle, hidden]);
+  }, [shell, toggle, folds, shown]);
   // Turned by a key or the palette, the same where the toggle had the focus. A row that had it went
   // with the rail, and the page takes it (focusKept.ts).
   const turn = useCallback(() => {
@@ -59,7 +92,7 @@ export function useRail(
   usePaletteCommands([
     {
       id: "rail.toggle",
-      label: hidden ? "Show Sidebar" : "Hide Sidebar",
+      label: shown ? "Hide Sidebar" : "Show Sidebar",
       keywords: ["rail"],
       shortcut: ["⌃", "⌘", "S"],
       icon: PanelLeft,
@@ -84,7 +117,7 @@ export function useRail(
   }, []);
   useLayoutEffect(() => {
     const nav = shell.current?.querySelector<HTMLElement>(":scope > .sq-shell-rail > .sq-rail-nav");
-    if (nav) nav.inert = closed;
-  }, [shell, closed]);
-  return { hidden, onToggle };
+    if (nav) nav.inert = closed || over === "out";
+  });
+  return { hidden, over, shown, onToggle };
 }

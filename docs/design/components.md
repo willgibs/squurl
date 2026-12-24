@@ -99,6 +99,8 @@ A collection's mark is one picture from it: its cover, or else the first with cl
 
 **Hidden** stands above Trash while something is hidden, and as items are dragged, since they can be dropped on it. In the same way Posts stands under Show only in a library with a post.
 
+**In a window narrower than 900 px** the sidebar folds, as beside it two columns would be left. The button in its place, ⌃⌘S, or items that are dragged bring it over the page, from the left edge in `--dur-bar-in`; the page under it does not move. It goes on a press beside it, on Escape, with a row that was chosen by key, and 400 ms after the pointer and the focus have left it, never from under either. Opened by key it takes the focus on the current row. In a wider window it stands as the person left it: folding by itself is not remembered. While the samples show it does not fold, since the way back is in it. Over the page it has the notes at its foot that it has in a wide window; folded away only one is said, that backups fail, at the foot of the page.
+
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
 
 ## 4. Card (saved item)

@@ -198,7 +198,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
         grab: info.grab,
         x: e.clientX,
         y: e.clientY,
-        labelFrom: 0,
+        labelFrom: () => 0,
       });
       let out = false;
       let last = e.clientX;

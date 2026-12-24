@@ -137,7 +137,7 @@ test.describe("at the default size", () => {
   test("a hostile collection name leaves the measures right and ends in an ellipsis", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 640, height: 420 });
+    await page.setViewportSize({ width: 900, height: 420 });
     await openStory(page, "app-rail-foot--place-and-reading");
     const name = `\u202Eevil\u202C\u200B\u2066${"Wide ".repeat(30)}\u2069\u200F`;
     await call(page, "collections.create", { name });
@@ -153,8 +153,8 @@ test.describe("at the default size", () => {
   });
 });
 
-test.describe("at the window's smallest size", () => {
-  test.use({ viewport: { width: 720, height: 500 } });
+test.describe("in the smallest window it stands in", () => {
+  test.use({ viewport: { width: 900, height: 500 } });
 
   test("each pair of notes leaves the list three rows, folded or not", { tag: "@mac" }, async ({
     page,
@@ -177,7 +177,7 @@ test.describe("at the window's smallest size", () => {
 });
 
 test.describe("shorter than the window goes", () => {
-  test.use({ viewport: { width: 640, height: 420 } });
+  test.use({ viewport: { width: 900, height: 420 } });
 
   test("the reading note folds, the list keeps its rows and reaches its last collection", {
     tag: "@mac",
@@ -187,7 +187,7 @@ test.describe("shorter than the window goes", () => {
     // The second line stays in the page for a screen reader.
     await expect(reading(page).locator(".sq-shell-reading-done")).toHaveText(/done\./);
     const rows = await rowsInView(page);
-    test.info().annotations.push({ type: "rows in view", description: `640 x 420: ${rows}` });
+    test.info().annotations.push({ type: "rows in view", description: `900 x 420: ${rows}` });
     expect(rows).toBeGreaterThanOrEqual(2);
     await list(page).evaluate((el) => {
       el.scrollTop = el.scrollHeight;
@@ -196,9 +196,9 @@ test.describe("shorter than the window goes", () => {
     await expect(foot(page)).not.toHaveAttribute("data-edge");
 
     // Taller, the note unfolds; shorter again, it folds.
-    await page.setViewportSize({ width: 640, height: 800 });
+    await page.setViewportSize({ width: 900, height: 800 });
     await expect(reading(page)).not.toHaveAttribute("data-folded");
-    await page.setViewportSize({ width: 640, height: 420 });
+    await page.setViewportSize({ width: 900, height: 420 });
     await expect(reading(page)).toHaveAttribute("data-folded", "");
   });
 
@@ -213,7 +213,7 @@ test.describe("shorter than the window goes", () => {
     });
     const seen: boolean[] = [];
     for (let h = 420; h <= 520; h += 2) {
-      await page.setViewportSize({ width: 640, height: h });
+      await page.setViewportSize({ width: 900, height: h });
       await page.evaluate(() => new Promise((r) => setTimeout(r, 120)));
       seen.push(await reading(page).evaluate((el) => el.hasAttribute("data-folded")));
     }

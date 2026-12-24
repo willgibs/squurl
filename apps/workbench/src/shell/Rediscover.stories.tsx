@@ -124,7 +124,9 @@ const loaded = () =>
 async function run(s: Setup): Promise<void> {
   await until(() => !document.querySelector(".sq-shell[data-settling]"));
   if (s.closed) return;
-  (await until(() => document.querySelector<HTMLElement>("a[href='#rediscover']"))).click();
+  // By its key: a narrow window has no sidebar to press it in.
+  const opens = { key: "R", code: "KeyR", metaKey: true, shiftKey: true, bubbles: true };
+  document.dispatchEvent(new KeyboardEvent("keydown", opens));
   const place = () =>
     document.querySelector(
       ".sq-rediscover-why, .sq-rediscover-end, .sq-rediscover[data-beside-rail]",

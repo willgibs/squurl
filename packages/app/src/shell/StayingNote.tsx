@@ -9,8 +9,8 @@ import type { Toasts } from "./useUndoLog.ts";
 export interface StayingNoteProps {
   /** The library's state while its backups fail, else null. */
   failing: LibraryInfoResult | null;
-  /** Set while the rail, where the notes have their place, is hidden: the one about backups is a
-   * toast then, and the others wait. */
+  /** Set while the rail, where the notes have their place, is not there, beside the page or over
+   * it: the one about backups is a toast then, and the others wait. */
   toasts: Toasts | null;
   /** The app runs from a temporary place: the card that asks to move it (R11-4, w4). */
   place: boolean;

@@ -128,7 +128,8 @@ const points = (page: Page) =>
 test("the search folds and Add drops its word at the toolbar's own fold points, the same both ways", async ({
   page,
 }) => {
-  await at(page, EMPTY, 1280);
+  // From where the sidebar has folded: beside it the toolbar never gets that narrow.
+  await at(page, EMPTY, 890);
   const p = await points(page);
   const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
   const sizes = (edge: number) => [Math.ceil(edge) + 1, Math.floor(edge) - 1];
@@ -260,16 +261,16 @@ test("the agents popover with twelve apps ends 24 px above the foot; its head an
 test("the selection bar folds its words from the right until it fits, and Hide and Trash stay in the window", async ({
   page,
 }) => {
-  await at(page, "app-boards--selected", 720);
+  await at(page, "app-boards--selected", 520);
   const bar = page.getByRole("toolbar", { name: "Selection" });
   const buttons = bar.getByRole("button");
   const words = () =>
     buttons.evaluateAll((all) => all.map((b) => b.textContent ?? "").filter((t) => t !== ""));
   const all = ["Add to Collection", "Add to Board", "Tag"];
   for (const [width, left] of [
-    [720, 1],
+    [520, 1],
     [1280, 3],
-    [720, 1],
+    [520, 1],
   ] as const) {
     await page.setViewportSize({ width, height: 600 });
     await expect.poll(words).toEqual(all.slice(0, left));
@@ -279,7 +280,7 @@ test("the selection bar folds its words from the right until it fits, and Hide a
     const last = await bar.getByRole("button", { name: "Move to Trash" }).boundingBox();
     expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThan(width - 6);
   }
-  await page.setViewportSize({ width: 720, height: 600 });
+  await page.setViewportSize({ width: 520, height: 600 });
   await expect.poll(words).toEqual(["Add to Collection"]);
   await bar.getByRole("button", { name: "Add to Board" }).click();
   await expect(page.getByRole("menuitem", { name: "New Board" })).toBeVisible();
