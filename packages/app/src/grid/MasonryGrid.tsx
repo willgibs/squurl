@@ -93,6 +93,8 @@ export interface MasonryGridProps<Id, R> {
   /** "12 pages" for a PDF of several: the card stands on the edges of two more, which take no room,
    * and says it on hover where it has no other caption. */
   pagesOf?(record: R): string | null;
+  /** What a card whose picture moves says of it, for alive.ts, which plays it (plays.ts). */
+  playsOf?(record: R): string | undefined;
   /** The ids of the mounted cards, after each change: what the core is asked about. */
   onVisibleIds?(ids: readonly Id[]): void;
   /**
@@ -204,6 +206,7 @@ interface CardProps<Id, R> {
   note: GridNote | null;
   /** The edges of the pages under it show. */
   paged: boolean;
+  plays: string | undefined;
   /** The query total, for aria-setsize. */
   setSize: number;
   /** Being dragged: the card stays as a faded place. */
@@ -248,6 +251,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       data-missing={p.missing ? "" : undefined}
       data-words={p.wordsCard ? "" : undefined}
       data-page={p.foot ? "" : undefined}
+      data-plays={p.plays}
       data-away={p.hidden && p.foot ? "" : undefined}
       className="sq-grid-card"
       style={{
@@ -840,6 +844,9 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 captionLeadIcon={props.captionLeadIcon}
                 note={note}
                 paged={!!pages}
+                plays={
+                  rec === undefined || face.words || missing ? undefined : props.playsOf?.(rec)
+                }
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
                 missing={missing}

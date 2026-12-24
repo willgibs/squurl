@@ -28,6 +28,7 @@ import {
   type ItemDragStart,
   MasonryGrid,
 } from "../grid/index.ts";
+import { playsOf } from "../plays.ts";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "../shell/cardWords.tsx";
 import { useEvent } from "../shell/hooks.ts";
 import { itemLabel } from "../shell/labels.ts";
@@ -150,6 +151,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
   // ------------------------------------------------------------- the cards
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", "small"), [mediaOf]);
+  const plays = useCallback((r: Item) => playsOf(r, mediaOf), [mediaOf]);
   const { missing } = files;
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
@@ -318,6 +320,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
             textHeight={words.note}
             pageRule={PAGE_RULE.small}
             noteOf={noteOf}
+            playsOf={plays}
             aria-label="Library"
             onProgress={rows.onProgress}
             onError={rows.onError}

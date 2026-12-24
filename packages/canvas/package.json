@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ink": "./src/ink.ts",
     "./canvas.css": "./src/canvas.css"
   },
   "dependencies": {

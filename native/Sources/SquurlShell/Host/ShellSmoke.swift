@@ -606,6 +606,9 @@ public enum ShellSmoke {
             begin("undoing a drop that took two calls")
             try await checkOneUndo(host, check)
 
+            begin("playing a saved video on its card")
+            try await checkMoving(host, check)
+
             begin("a board on the real core")
             try await checkBoards(host, check)
             await checkBoardPicture(host, library, check)

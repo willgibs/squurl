@@ -27,6 +27,9 @@ export const smallPart = lazyPart(() => import("./small.ts"));
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
+/** What plays a video on its card. Nothing else asks for it: it listens on the page by itself. */
+const alivePart = lazyPart(() => import("../alive.ts").then((m) => m.bringAlive()));
+
 /** All of them, what a person is likeliest to ask for first: the menus, popovers, hints and toasts. */
 export const SHELL_PARTS = [
   popupPart,
@@ -39,4 +42,5 @@ export const SHELL_PARTS = [
   sortPart,
   smallPart,
   boardPart,
+  alivePart,
 ] as const;

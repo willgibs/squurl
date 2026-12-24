@@ -370,7 +370,8 @@ export const TrackHovered: Story = {
 export const SoundSlider: Story = { args: { item: "Dusk over the bay", show: "sound" } };
 /** Over an hour, lengths read h:mm:ss (R10-2 w4). */
 export const OverAnHour: Story = {
-  args: { item: "Harbor, one long take", show: "track", at: 2892, hover: 0.8 },
+  // Just short of 52 minutes: at exactly that, the last digit of a division says which one it reads.
+  args: { item: "Harbor, one long take", show: "track", at: 2892, hover: 0.7999 },
 };
 /** An animated picture: one pause button in its corner (R10-2 w5). */
 export const Loop: Story = { args: { item: "Bounce", show: "loop" } };

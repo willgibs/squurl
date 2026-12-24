@@ -54,7 +54,7 @@ import {
   usePdf,
 } from "./PdfPages.tsx";
 import { sizeOf } from "./pdfPages.ts";
-import type { Player } from "./player.ts";
+import { playerOf } from "./player.ts";
 import type { Frame } from "./useStage.ts";
 import { movesWindow } from "./windowPress.ts";
 import {
@@ -144,8 +144,8 @@ export interface FocusStageProps {
   onStep(dir: 1 | -1): void;
   /** Close, and a click on the ground beside the picture; absent, neither is there. */
   onDismiss?: (() => void) | undefined;
-  /** A video or an animated picture: what plays over the poster, and from where. */
-  player?: Player | undefined;
+  /** The address of what plays, for a video or an animated picture. */
+  plays: string | undefined;
   /** The save's file is missing (lane MF1): one panel over the stage says so, and there is no
    * zoom (no full size to zoom into): the zoom capsule is not drawn. */
   missing?: { title: string; onTrash(): void } | undefined;
@@ -795,6 +795,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
+  const plays = item ? playerOf(item, props.plays, props.file) : undefined;
+
   const foot = footMargin(s);
   const ground = {
     onPointerDown,
@@ -806,13 +808,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   return (
     <>
-      {props.player ? (
+      {plays ? (
         <FocusPlayer
-          key={`${props.itemKey} ${props.player.src}`}
+          key={`${props.itemKey} ${plays.src}`}
           ref={player}
-          kind={props.player.kind}
-          src={props.player.src}
-          mime={props.player.mime}
+          kind={plays.kind}
+          src={plays.src}
+          mime={plays.mime}
           base={openingRect(n, s)}
           at={at}
           room={{
@@ -824,6 +826,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
           pixels={pixels}
           busy={() => props.picture()?.busy ?? false}
+          picture={() => props.picture()?.image ?? null}
           controls={controlsEl}
           hold={hold}
           onHold={(p) => {
@@ -831,7 +834,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
           wake={wake}
           announce={props.announce}
-          file={props.player.file}
+          file={plays.file}
         />
       ) : null}
       <div

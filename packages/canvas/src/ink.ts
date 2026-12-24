@@ -5,7 +5,7 @@
  */
 
 import { isPage, pageFoot } from "@squurl/api/page-card";
-import { labOf } from "./colors.ts";
+import { labOf, labOfRgb } from "./colors.ts";
 import { intersects } from "./geometry.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
 import { SIZES } from "./text.ts";
@@ -93,6 +93,14 @@ export function judge(
   };
   const { ink, soft } = said();
   return { ink, soft };
+}
+
+/** The ink for a small mark over these pixels (`ImageData.data`), as `judge` finds it. */
+export function inkOver(pixels: Uint8ClampedArray, own: Ink, poor: number) {
+  const places: number[] = [];
+  for (let i = 0; i < pixels.length; i += 4)
+    places.push(labOfRgb(pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0).light);
+  return judge(places, own, poor);
 }
 
 /** A part of the board words can lie on, and nothing shows through. */

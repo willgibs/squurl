@@ -77,6 +77,33 @@ test("a sample that is a video plays when it is opened, from the site's own file
   expect(refused).toEqual([]);
 });
 
+test("a sample that is a video plays on its card while the pointer rests on it", async ({
+  page,
+}) => {
+  const refused: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text());
+  });
+  const loop = samples.items.findLast((item) => "seconds" in item);
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto("/demo");
+  const search = page.locator("input[aria-label='Search this view']");
+  await search.fill(loop?.title ?? "");
+  await search.press("Enter");
+  const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
+  await expect(card.locator("> .sq-plays")).toBeVisible();
+  expect(asked.filter((path) => path.startsWith("/samples/play/"))).toEqual([]);
+  await card.hover({ position: { x: 40, y: 40 } });
+  await expect(card).toHaveAttribute("data-alive", "");
+  await expect
+    .poll(() => page.locator("video").evaluate((v) => (v as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(0.2);
+  await page.mouse.move(2, 2);
+  await expect(page.locator("video")).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
 test("the demo opens with small cards when it is asked to", async ({ page }) => {
   const wide = async (address: string) => {
     await page.goto(address);

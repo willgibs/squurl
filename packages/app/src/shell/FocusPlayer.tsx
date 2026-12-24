@@ -15,12 +15,14 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { takePlaying } from "../alive.ts";
 import { CANNOT_PLAY, openFileWords } from "./messages.ts";
-import { clock, clockOf, playbackKey, SEEK_STEP, seekTo } from "./playback.ts";
+import { clock, clockOf, playbackKey, repeats, SEEK_STEP, seekTo } from "./playback.ts";
 import type { PlayerFile, PlayerKind } from "./player.ts";
 import type { Rect } from "./zoom.ts";
 
@@ -42,6 +44,8 @@ export interface FocusPlayerProps {
   pixels: boolean;
   /** The morph is still flying: the media shows once it has landed. */
   busy(): boolean;
+  /** The picture that flies: a video taken from its card goes with it. */
+  picture(): HTMLElement | null;
   /** The element the controls go in (the stage's receding group). */
   controls: HTMLElement | null;
   /** Pointer handlers that keep the controls while the pointer is on them. */
@@ -75,6 +79,23 @@ const once = (act: () => void) => ({
   },
 });
 
+/** A short clip repeats, but only while it plays: held at its end, it would be taken to its start. */
+function goesRound(v: HTMLVideoElement): void {
+  const on = !v.paused && repeats(v.duration);
+  if (v.loop !== on) v.loop = on;
+}
+
+/** Moves `el` as the picture is moving now, and stops with it. */
+function goWith(el: HTMLElement, picture: HTMLElement | null): void {
+  for (const flight of picture?.getAnimations() ?? []) {
+    if (!(flight.effect instanceof KeyframeEffect)) continue;
+    const own = el.animate(flight.effect.getKeyframes(), flight.effect.getTiming());
+    own.currentTime = flight.currentTime;
+    const landed = () => own.cancel();
+    flight.finished.then(landed, landed);
+  }
+}
+
 interface State {
   shown: boolean;
   playing: boolean;
@@ -97,6 +118,9 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   });
   const [failed, setFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  /** It played on its card already, and is seen from the start. */
+  const taken = useRef(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -115,15 +139,29 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
 
   // ---------------------------------------------------------------- video
   // biome-ignore lint/correctness/useExhaustiveDependencies: one element per item and address.
-  useEffect(() => {
-    const v = video.current;
-    if (kind !== "video" || !v) return;
+  useLayoutEffect(() => {
+    if (kind !== "video") return;
+    const on = takePlaying(props.src);
+    const v = on ?? document.createElement("video");
+    video.current = v;
+    taken.current = on !== null;
+    v.className = "sq-focus-media";
+    v.playsInline = true;
+    v.preload = "auto";
+    // Moved within one task, a video that plays goes on playing.
+    layer.current?.append(v);
+    if (on) goWith(v, latest.current.picture());
+    const away = () => {
+      video.current = null;
+      v.remove();
+    };
     if (v.canPlayType(props.mime) === "") {
       setFailed(true);
-      return;
+      return away;
     }
     let gone = false;
-    const sync = () =>
+    const sync = () => {
+      goesRound(v);
       setS((was) => ({
         ...was,
         playing: !v.paused && !v.ended,
@@ -132,6 +170,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         second: Math.floor(v.currentTime),
         length: Number.isFinite(v.duration) ? v.duration : 0,
       }));
+    };
     // Opened and not playing: no "pause" says so, and the controls may have receded meanwhile.
     const atRest = () => {
       if (gone) return;
@@ -171,8 +210,13 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       ["error", onError],
     ];
     for (const [n, f] of listen) v.addEventListener(n, f);
-    v.muted = true;
-    v.src = props.src;
+    if (on) {
+      goesRound(v);
+      void show().then(() => gone || sync());
+    } else {
+      v.muted = true;
+      v.src = props.src;
+    }
     return () => {
       gone = true;
       for (const [n, f] of listen) v.removeEventListener(n, f);
@@ -180,6 +224,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       v.pause();
       v.removeAttribute("src");
       v.load();
+      away();
     };
   }, [kind, props.src, props.mime]);
 
@@ -293,6 +338,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     const v = video.current;
     if (!v) return null;
     const at = seekTo(to, 0, v.duration);
+    goesRound(v);
     v.currentTime = at;
     // The slider says the new time at once; an engine under load may be slow to send seeked.
     setS((was) => ({ ...was, second: Math.floor(at) }));
@@ -323,24 +369,20 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   // ---------------------------------------------------------------- render
 
   const { base, at } = props;
-  const media = {
-    className: "sq-focus-media",
-    "data-shown": (active && s.shown) || undefined,
-    "data-pixels": props.pixels || undefined,
-    style: {
-      left: base.x,
-      top: base.y,
-      width: base.w,
-      height: base.h,
+  // The video is no element of React's, which could not take over one that plays: it is placed here.
+  useLayoutEffect(() => {
+    const el = kind === "video" ? video.current : canvas.current;
+    if (!el) return;
+    el.toggleAttribute("data-shown", !failed && (s.shown || taken.current));
+    el.toggleAttribute("data-pixels", props.pixels);
+    Object.assign(el.style, {
+      left: `${base.x}px`,
+      top: `${base.y}px`,
+      width: `${base.w}px`,
+      height: `${base.h}px`,
       transform: transformFor(at, base),
-    },
-  };
-  const element =
-    kind === "video" ? (
-      <video ref={video} {...media} playsInline preload="auto" />
-    ) : (
-      <canvas ref={canvas} {...media} />
-    );
+    });
+  });
 
   const { room } = props;
   const left = Math.max(at.x, room.left);
@@ -402,8 +444,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
 
   return (
     <>
-      <div className="sq-focus-media-layer" aria-hidden="true">
-        {element}
+      <div ref={layer} className="sq-focus-media-layer" aria-hidden="true">
+        {kind === "video" ? null : <canvas ref={canvas} className="sq-focus-media" />}
       </div>
       {controls && props.controls ? createPortal(controls, props.controls) : null}
       {panel && props.controls ? createPortal(panel, props.controls) : null}

@@ -15,6 +15,7 @@ import {
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
+import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
 import { CollectionHead, HEAD_ROOM } from "./CollectionHead.tsx";
@@ -188,6 +189,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
 
   // The card size goes with the address: a host may serve Large a larger file (the samples).
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);
+  const plays = useCallback((r: Item) => playsOf(r, mediaOf), [mediaOf]);
   const { missing } = files;
   const { onFoundOn } = p;
   useEffect(() => {
@@ -332,6 +334,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           : {})}
         noteOf={notes.noteOf}
         pagesOf={pagesOf}
+        playsOf={plays}
         onVisibleIds={notes.onVisibleIds}
         aria-label={collectionOf(view) ? "Collection" : "Library"}
         onProgress={rows.onProgress}
