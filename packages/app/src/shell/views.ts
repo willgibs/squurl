@@ -94,9 +94,12 @@ export function searchOrder(
   text: string,
   chosen: ChosenSort | null,
 ): ItemSort | null {
-  const [first] = searchOrders(chips, text);
+  const orders = searchOrders(chips, text);
+  const [first] = orders;
   if (!first) return null;
-  return chosen && chosen.color === colorOf(chips) ? chosen.sort : first;
+  // Best Match chosen beside a color goes with the words: the core refuses it without them.
+  const stands = [...ORDERS, ...orders].some((o) => o === chosen?.sort);
+  return chosen && stands && chosen.color === colorOf(chips) ? chosen.sort : first;
 }
 
 /** The View menu's kinds, in its order: the menu's label and the word a sentence uses. */

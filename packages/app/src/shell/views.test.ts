@@ -143,6 +143,12 @@ describe("the order a search brings", () => {
     );
   });
 
+  it("goes back to the closest color when the words that brought the best match are gone", () => {
+    const chosen = { color: 0xf05a28, sort: "best_match" } as const;
+    expect(searchOrder([color], "poster", chosen)).toBe("best_match");
+    expect(searchOrder([color], "", chosen)).toBe("nearest_color");
+  });
+
   it("keeps another order chosen under that color, or while there are words, and no longer", () => {
     expect(searchOrder([color], "", { color: 0xf05a28, sort: "oldest" })).toBe("oldest");
     expect(searchOrder([color], "", { color: 0x2e3fa8, sort: "oldest" })).toBe("nearest_color");

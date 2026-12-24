@@ -47,9 +47,10 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
   const color = colorOf(chips);
   const orders = useMemo(() => searchOrders(chips, text), [chips, text]);
   const [chosen, setChosen] = useState<ChosenSort | null>(null);
-  // Once the search has none of its own, or another color, what was chosen under it is forgotten.
-  if (chosen !== null && (orders.length === 0 || chosen.color !== color)) setChosen(null);
-  const sent: ItemSort = searchOrder(chips, text, chosen) ?? stored;
+  const own = searchOrder(chips, text, chosen);
+  // Once the search has another color, or no longer the order chosen, that choice is forgotten.
+  if (chosen !== null && (own !== chosen.sort || chosen.color !== color)) setChosen(null);
+  const sent: ItemSort = own ?? stored;
   const [likeAsk, setLikeAsk] = useState<LikeAsk | null>(null);
   const like = useMemo<LikeAsk | null>(
     () =>

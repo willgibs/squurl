@@ -293,6 +293,55 @@ describe("a removal and the first load", () => {
   });
 });
 
+describe("an item that moves in the order between two pages", () => {
+  it("stands once in the first load and once in a read of every page", async () => {
+    const lib = new MockLibrary({
+      library: {
+        collections: [],
+        items: ["car", "car", "cars", "cars", "cars"].map((title, i) => ({
+          title,
+          age: i * 1000,
+          width: 100,
+          height: 100,
+        })),
+      },
+    });
+    const core = createCoreClient(inProcessTransport(lib.connect()));
+    const q = new ItemQuery(core, { filter: { text: "car" }, sort: "best_match" }, { pageSize: 2 });
+    const { signal } = new AbortController();
+    const rename = (id: ItemID | undefined, title: string) =>
+      core.call("items.update", { id: id as ItemID, title });
+    const first = await q.page(null, signal);
+    await rename(first.rows[0]?.[0], "cars");
+    const second = await q.page(first.nextCursor, signal);
+    const last = await q.page(second.nextCursor, signal);
+    const ids = [first, second, last].flatMap((p) => p.rows.map((r) => r[0]));
+    expect(last.nextCursor).toBeNull();
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(5);
+
+    // The next read of every page, with a change after its first one.
+    const said: number[] = [];
+    q.subscribe((rows) => said.push(rows.length - new Set(rows.map((r) => r[0])).size));
+    const call = core.call.bind(core);
+    let pages = 0;
+    core.call = (async (command: string, ...rest: unknown[]) => {
+      const answer = await (call as (...a: unknown[]) => Promise<unknown>)(command, ...rest);
+      if (command === "items.query" && ++pages === 1) {
+        const [top] = (answer as { rows: ViewRow[] }).rows;
+        await call("items.update", { id: top?.[0] as ItemID, title: "cars" });
+      }
+      return answer;
+    }) as typeof core.call;
+    await q.refresh();
+    expect(pages).toBeGreaterThan(2);
+    expect(said).toEqual([0]);
+    await q.refresh();
+    const { rows } = await call("items.query", { filter: { text: "car" }, sort: "best_match" });
+    expect(q.rows().map((r) => r[0])).toEqual(rows.map((r) => r[0]));
+  });
+});
+
 describe("how much text a note holds", () => {
   const answer = (textAmounts?: number[]) =>
     ({

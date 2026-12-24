@@ -101,4 +101,12 @@ test("with a Color chip too, Closest Color rules and Best Match stands after it"
   await order(page, "Best Match").click();
   await view(page).click();
   await expect(order(page, "Best Match")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+
+  // It goes with the words: the color's pictures are there, the closest first.
+  await input(page).fill("");
+  await expect.poll(async () => (await shown(page)).length).toBeGreaterThan(0);
+  await view(page).click();
+  await expect(orders(page)).toHaveText(["Closest Color", "Newest First", "Oldest First"]);
+  await expect(order(page, "Closest Color")).toHaveAttribute("aria-checked", "true");
 });
