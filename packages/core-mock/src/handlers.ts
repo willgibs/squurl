@@ -53,6 +53,7 @@ import {
 } from "./board-rows.ts";
 import { boardHandlers, checkRoom } from "./boards.ts";
 import { colorMatch, libraryColors } from "./color.ts";
+import { colorPlace } from "./color-order.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
@@ -265,16 +266,23 @@ function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
 /**
  * A row's place: numbers compared in turn, then the item id. For `nearest_color` the numbers are
  * the rounded distance in tenths, the matching entry's share negated and the added time negated,
- * for `best_match` how the words fit (`matchRank`) and the added time negated, all ascending;
- * every other order has one number.
+ * for `best_match` how the words fit (`matchRank`) and for `by_color` the palette's place
+ * (`colorPlace`), each with the added time negated, all ascending; every other order has one number.
  */
 type Key = [number[], string];
 
 /** How many numbers are in the keys of the orders that have more than one. */
-const KEY_WIDTH: Partial<Record<ItemSort, number>> = { nearest_color: 3, best_match: 2 };
+const KEY_WIDTH: Partial<Record<ItemSort, number>> = {
+  nearest_color: 3,
+  best_match: 2,
+  by_color: 2,
+};
 
 function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): number[] {
   if (q.sort === "best_match") return [matchRank(text, searchTexts(lib, row)), -row.addedAt];
+  if (q.sort === "by_color") {
+    return [colorPlace(lib.analysis.fields(row).palette), -row.addedAt];
+  }
   if (q.sort === "nearest_color") {
     const m = colorMatch(lib.analysis.fields(row).palette, q.filter.color as number);
     if (!m) throw new Error("a row past the color filter has a match");

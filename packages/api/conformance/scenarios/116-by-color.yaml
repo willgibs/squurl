@@ -1,0 +1,324 @@
+name: by color
+description: >-
+  The order by_color puts pictures by the color that stands out in each, pinks and reds first and
+  violets last, then browns to creams, then whites to blacks; what has no picture comes last. Equal
+  colors, and items without one, follow newest. It goes with any filter, is never the order when
+  sort is left out, and paging through it is exact. Every picture carries in a text chunk the palette
+  the Swift core finds in its pixels, which the mock answers from.
+layer: core
+mockOnly: true
+covers: [items.query]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: No picture. }] }
+    save: { note: result.outcomes.0.id }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AGJsdWURKJ9RAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAyMzQ4QjAgMTAwML90Ul0AAAAkSURBVHicY1D22EA2YhjVPKp5VPOo5lHNo5pHNY9qHtVMLgIA4UN0jttO1+gAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { blue: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${blue}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AGdyYXkK4WoDAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQA4QThBOEEgMTAwMHIqd9IAAAAhSURBVHic7csxAQAADAIg85vaDtsLP+lDZFmWZVmW5asB+dIODFKX0zAAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { gray: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${gray}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGNoYWlydexMJwAAACV0RVh0U3F1dXJsIHBhbGV0dGUAMTQxNDE0IDkwMCwgRDA2QTI4IDEwMPCxd9gAAAAoSURBVHicYxChADCMah7VPKp5VPOo5lHNo5pHNVNJ84UsDbLRENUMAMuvF3BPE7J7AAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { chair: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${chair}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGJyb3duvfac9gAAABp0RVh0U3F1dXJsIHBhbGV0dGUANTc0MzM0IDEwMDATQGJ7AAAAJElEQVR4nGMIdzYhGzGMah7VPKp5VPOo5lHNo5pHNY9qJhcBAAm7g99fmiaKAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { brown: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${brown}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AHBpbmujfSQzAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQBGMkEwQjggMTAwMJvPB1AAAAAkSURBVHicY/i0YAfZiGFU86jmUc2jmkc1j2oe1TyqeVQzuQgAyz8nqllWF84AAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { pink: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${pink}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGdyYXkyg9YO3QAAABp0RVh0U3F1dXJsIHBhbGV0dGUAOEE4QThBIDEwMDByKnfSAAAAIUlEQVR4nO3LMQEAAAwCIPOb2g7bCz/pQ2RZlmVZluWrAfnSDgxSl9MwAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { gray2: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${gray2}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGdyZWVuAHXmgwAAABp0RVh0U3F1dXJsIHBhbGV0dGUAMkY3RDQzIDEwMDBkSjMkAAAAJElEQVR4nGPQr3UmGzGMah7VPKp5VPOo5lHNo5pHNY9qJhcBAO8R6v8jzKzSAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { green: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${green}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAAD3RFWHRDb21tZW50AHRvdWNoZWTiM4cWAAAAJHRFWHRTcXV1cmwgcGFsZXR0ZQBGN0Y3RjcgOTUwLCBDMDIwMjAgNTAGMmVCAAAAKElEQVR4nGP4TgFgGNU8qnlU86jmUc2jmkc1j2oe8poPKCiQjSjSDAAAFMBRrV5UogAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { touched: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${touched}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAAC3RFWHRDb21tZW50AHJlZIGqRVMAAAAadEVYdFNxdXVybCBwYWxldHRlAEIzMjAyQSAxMDAwzb9s3gAAACRJREFUeJxj2KygRTZiGNU8qnlU86jmUc2jmkc1j2oe1UwuAgBlDhbOG/NPsQAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { red: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${red}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADnRFWHRDb21tZW50AHZpb2xldK35iFkAAAAadEVYdFNxdXVybCBwYWxldHRlADcwNDBDMCAxMDAwUIZVHQAAACRJREFUeJxjKHA4QDZiGNU8qnlU86jmUc2jmkc1j2oe1UwuAgDIoH49vHDnTQAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { violet: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${violet}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGJsYWNrWWqyigAAABp0RVh0U3F1dXJsIHBhbGV0dGUAMTAxMDEwIDEwMDCJUxsTAAAAIklEQVR4nGMQoAAwjGoe1TyqeVTzqOZRzaOaRzWPaiYXAAALbZYB+p9e8QAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { black: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${black}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADnRFWHRDb21tZW50AGtldHRsZfkezfAAAAAldEVYdFNxdXVybCBwYWxldHRlAEYyRjBFQSA2NTAsIEUwQjAyMCAzNTAOKM8yAAAAKklEQVR4nGP49OEV2YhhVPOo5lHNo5pHNY8gzQ82KJCNRjWPah7VjAUBADeEh0qmeJiSAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { kettle: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${kettle}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADXRFWHRDb21tZW50AGNyZWFtCJDU/QAAABp0RVh0U3F1dXJsIHBhbGV0dGUARUZFNkQyIDEwMDCkRwpkAAAAJElEQVR4nGN4/+wS2YhhVPOo5lHNo5pHNY9qHtU8qnlUM7kIAMRGSllm7qDzAAAAAElFTkSuQmCC,
+            },
+          ],
+      }
+    save: { cream: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${cream}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAoCAIAAABxU02MAAAADHRFWHRDb21tZW50AHRlYWw8+cNsAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAxNDdDODAgMTAwMETlEUMAAAAkSURBVHicYxCpaSAbMYxqHtU8qnlU86jmUc2jmkc1j2omFwEAbVZSLgdxupkAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { teal: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${teal}" } } }
+  - call: items.add
+    note: a link without a picture, the newest of all
+    params: { inputs: [{ kind: url, url: "https://example.com/plain" }] }
+    save: { link: result.outcomes.0.id }
+  - call: items.get
+    note: the picture's own colors, as both cores read them
+    params: { ids: ["${chair}"] }
+    expect:
+      {
+        result:
+          {
+            items: [{ palette: [{ color: 1315860, share: 900 }, { color: 13658664, share: 100 }] }],
+          },
+      }
+  - call: items.query
+    note: the chair on black is orange and the kettle on white yellow, the white page with a little red is white, and of the two equal grays the newer is first
+    params: { sort: by_color }
+    expect:
+      result:
+        total: 16
+        cursor: null
+        rows:
+          - ["${pink}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${red}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${chair}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${kettle}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${green}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${teal}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${blue}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${violet}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${brown}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${cream}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${touched}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${gray2}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${gray}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${black}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: without a sort it is the newest first, as ever
+    params: { limit: 1 }
+    expect:
+      result:
+        rows:
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: a page may end between two equal colors
+    params: { sort: by_color, limit: 12 }
+    expect: { result: { total: 16, cursor: { $type: string } } }
+    save: { next: result.cursor }
+  - call: items.query
+    note: and between two items without a color
+    params: { cursor: "${next}", limit: 3 }
+    expect:
+      result:
+        total: 16
+        cursor: { $type: string }
+        rows:
+          - ["${gray}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${black}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${link}", { $type: number }, { $type: number }, { $any: true }]
+    save: { last: result.cursor }
+  - call: items.query
+    params: { cursor: "${last}" }
+    expect:
+      result:
+        cursor: null
+        rows:
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: under a color the color only filters
+    params: { filter: { color: 9079434 }, sort: by_color }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${gray2}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${gray}", { $type: number }, { $type: number }, { $any: true }]
+  - call: items.query
+    note: and it goes with words
+    params: { filter: { text: picture }, sort: by_color }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${note}", { $type: number }, { $type: number }, { $any: true }]

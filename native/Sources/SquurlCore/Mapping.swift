@@ -173,7 +173,8 @@ extension ItemFilter {
 extension ItemSort {
     init(_ sort: API.ItemSort) {
         switch sort {
-        case .newest: self = .newest
+        // By color is refused before it gets here (`Handlers.itemsQuery`).
+        case .newest, .byColor: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
         case .nearestColor: self = .nearestColor
@@ -237,7 +238,8 @@ final class QueryCursors: Sendable {
             switch query.sort {
             case .nearestColor: 3
             case .bestMatch: 2
-            case .newest, .oldest, .mostViewed: 1
+            // By color is refused before it has a cursor.
+            case .newest, .oldest, .mostViewed, .byColor: 1
             }
         guard keys.count == count, !keys.contains(nil) else { return nil }
         return (id, query, PageCursor(sortKeys: keys.compactMap(\.self), id: String(parts[4])))
