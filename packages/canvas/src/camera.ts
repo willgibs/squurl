@@ -31,6 +31,7 @@ const REVEAL_PAD = 16;
 const travel = easingFromToken(ease.travel);
 /** A flight sets off gently and takes its time to come down. */
 const fly = cubicBezier(0.45, 0, 0.12, 1);
+const PASSES = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** Sent elsewhere on its way, it turns within this long. */
 const TURN_MS = 320;
 
@@ -68,6 +69,8 @@ export class Camera {
   #journey: Journey | null = null;
   /** How far on its way it is, from 0 to 1. */
   #share = 1;
+  /** Some views a flight passes, so that how much of the board it sees is known as it sets off. */
+  passes: readonly Viewport[] = [];
   #rest: ReturnType<typeof setTimeout> | undefined;
   #edgeSince = 0;
   /** Off for a drag that comes in over an edge, until it has been inside. */
@@ -117,6 +120,7 @@ export class Camera {
       return;
     }
     this.#journey = null;
+    this.passes = [];
     this.#at = { ...to };
     this.#changed();
   }
@@ -126,9 +130,11 @@ export class Camera {
     const was = this.#journey;
     const before = was && was.t0 >= 0 ? { ...was, before: undefined } : undefined;
     this.#set({ to, t0: -1, ms, ease: fly, at: way.at, before });
+    this.passes = PASSES.map(way.at);
   }
   #set(journey: Journey): void {
     this.#journey = journey;
+    this.passes = [];
     this.#share = 0;
     this.#host.moved();
   }
@@ -160,6 +166,7 @@ export class Camera {
   /** A hand came down on the board: it stays where it is. */
   stop(): void {
     this.#journey = null;
+    this.passes = [];
     this.#fitted = false;
   }
 
@@ -196,6 +203,7 @@ export class Camera {
     this.#share = j.ease(Math.min(1, (now - j.t0) / j.ms));
     if (this.#share >= 1) {
       this.#journey = null;
+      this.passes = [];
       this.#at = j.to;
       this.#changed();
       return;

@@ -834,11 +834,20 @@ export class BoardView {
 
   /** Chooses between elements and the far drawing by how many things are in view. */
   #chooseFar(now: number): void {
-    const view = visible(this.#camera.at, this.#camera.size);
-    let count = 0;
-    for (const n of this.#engine.doc.nodes.values()) if (intersects(n, view)) count += 1;
+    const { at, size, passes } = this.#camera;
     const still = this.root.dataset.moving === undefined;
-    if (this.#isFar ? count >= NEAR || !still : count <= FAR) return;
+    const inView = (v: Viewport): number => {
+      const view = visible(v, size);
+      let count = 0;
+      for (const n of this.#engine.doc.nodes.values()) if (intersects(n, view)) count += 1;
+      return count;
+    };
+    if (this.#isFar) {
+      if (!still || inView(at) >= NEAR) return;
+    } else if (inView(at) <= FAR) {
+      // On a flight that will see many it is from far as it sets off, not in the middle of it.
+      if (still || !passes.some((v) => inView(v) > FAR)) return;
+    }
     this.#isFar = !this.#isFar;
     // Its pictures stay under the elements until those have theirs.
     if (!this.#isFar) this.#underUntil = now + 1500;
@@ -1079,6 +1088,7 @@ export class BoardView {
     return {
       under: this.#underUntil > 0,
       moving: this.#camera.moving,
+      flying: this.#camera.passes.length > 0,
       zoomOf: ahead?.zoomOf,
       far: this.#isFar ? (n) => this.#far.has(n, doc) : null,
       doc,

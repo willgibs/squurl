@@ -98,6 +98,11 @@ export interface NodeScene {
   under?: boolean;
   /** The view is on its way: elements come several at once and none goes (`cull`). */
   moving?: boolean;
+  /**
+   * On a flight over many things: what is an element stays, and only what is pinned comes. The rest
+   * is drawn from far, but for words, which nobody could read as they pass.
+   */
+  flying?: boolean;
   /** The zoom a thing will be seen at next, where that is known: its picture is as sharp already. */
   zoomOf?: ((id: NodeID) => number | undefined) | undefined;
 }
@@ -253,7 +258,8 @@ export class NodeLayer {
     const { doc, viewport, size, pinned, lift, far } = scene;
     const view = visible(viewport, size);
     const near = widened(view, AROUND);
-    const stays = scene.moving && !far && this.mounted.size <= MOVING_MOST;
+    const flying = scene.flying && far;
+    const stays = flying || (scene.moving && !far && this.mounted.size <= MOVING_MOST);
     this.#layGround(union(doc.nodes.values()), view, far !== null);
     const waiting: BoardNode[] = [];
     let kept = 0;
@@ -270,7 +276,7 @@ export class NodeLayer {
         if (still) this.#sharpen(n, m, zoomFor(n, scene));
       } else {
         if (m) this.#unmount(n.id, m);
-        waiting.push(n);
+        if (!flying || m || pinned.has(n.id)) waiting.push(n);
       }
     }
     // Things taken off the board since.

@@ -125,6 +125,8 @@ export class Presenting {
   /** The camera moves about one stop, and the mat stays as it is. */
   #steady = false;
   #ahead: Ahead | null = null;
+  /** The stop the camera comes from, which is in sight for the first of its way. */
+  #leaving: Stop | null = null;
 
   constructor(host: PresentHost) {
     this.#host = host;
@@ -183,6 +185,8 @@ export class Presenting {
   end(): void {
     if (!this.on) return;
     const { camera, root } = this.#host;
+    this.#leaving = this.#stop ?? null;
+    this.#ahead = null;
     this.#at = -1;
     this.#stops = [];
     this.#setState(null);
@@ -288,6 +292,7 @@ export class Presenting {
 
   #go(to: number): void {
     const { camera } = this.#host;
+    this.#leaving = this.#stop ?? null;
     this.#at = to;
     this.#ahead = null;
     const stop = this.#stop as Stop;
@@ -380,6 +385,10 @@ export class Presenting {
     if (!opening) this.#clear();
     if (share < 1 || this.#cut) return;
     this.#steady = false;
+    if (this.#leaving) {
+      this.#leaving = null;
+      this.#ahead = null;
+    }
     if (this.#to && this.#laid && !this.#laid.sharp) this.#lay(this.#to, true);
     if (this.on) this.#landed();
     else this.#home();
@@ -462,13 +471,16 @@ export class Presenting {
     this.#host.wake();
   }
 
-  /** What this stop and the next hold, to be in the page and sharp before the next step. */
+  /**
+   * What this stop and the next hold, to be in the page and sharp before the next step, and what
+   * the one that is left held, for as long as it can be seen.
+   */
   get ahead(): Ahead | null {
     const stop = this.#stop;
-    if (!stop) return null;
+    if (!stop && !this.#leaving) return null;
     if (this.#ahead) return this.#ahead;
     const zooms = new Map<NodeID, number>();
-    for (const s of [stop, this.#stops[this.#at + 1]]) {
+    for (const s of [stop, stop && this.#stops[this.#at + 1], this.#leaving]) {
       if (!s || s.things.length > AHEAD_MOST) continue;
       const { zoom } = this.#fit(s);
       for (const id of s.things) zooms.set(id, Math.max(zoom, zooms.get(id) ?? 0));
