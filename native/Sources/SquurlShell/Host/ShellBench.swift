@@ -213,7 +213,8 @@ import WebKit
             if i >= 100 { try? await Task.sleep(for: .milliseconds(105)) }
             let request: [String: Any] = [
                 "v": 1, "id": "bench-\(i)", "command": "items.query",
-                "params": ["filter": ["text": text]],
+                // As the app's own searches ask.
+                "params": ["filter": ["text": text], "sort": "best_match"],
             ]
             guard let data = try? JSONSerialization.data(withJSONObject: request) else { continue }
             let start = ContinuousClock.now

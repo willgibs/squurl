@@ -108,7 +108,8 @@ const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color
  * - `kinds`: a save's kind is taken from its name until its file is read.
  * - `picture`: so is whether it has a picture of its own.
  * - `color`: found by the palette, and ordered by it (`nearest_color` exists only beside a color).
- * - `text`: finds the words in a picture and what it shows, which come with `item_text` alone.
+ * - `text`: finds the words in a picture and what it shows, and orders by them (`best_match`, which
+ *   exists only beside words); they come with `item_text` alone.
  * Everything else is a person's or an app's doing and in the change feed: where a save is filed, its
  * tags, its batch, and what the other orders go by (`addedAt`, `viewCount`). The size, which changes
  * how a row is laid out, orders and filters nothing.

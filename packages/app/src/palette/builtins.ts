@@ -17,10 +17,11 @@ import type { Appearance } from "../host.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
-  CLOSEST_LABEL,
   KINDS,
   ORDER_LABELS,
   ORDERS,
+  SEARCH_ORDERS,
+  type SearchOrder,
   type ViewOrder,
 } from "../shell/views.ts";
 import type { PaletteCommand } from "./registry.ts";
@@ -51,8 +52,8 @@ export interface WindowCommandActions {
   order(): ViewOrder;
   /** A "Like" chip is on: the Order holds "Most Alike". */
   alike(): boolean;
-  /** A Color chip and no "Like" chip: the Order holds "Closest Color". */
-  closest(): boolean;
+  /** The orders the search brings: "Closest Color" under a Color chip, "Best Match" with words. */
+  searchOrders(): readonly SearchOrder[];
   setOrder(order: ViewOrder): void;
   kinds(): readonly ItemKind[];
   setKinds(kinds: readonly ItemKind[]): void;
@@ -61,15 +62,11 @@ export interface WindowCommandActions {
 /** The window's commands, built from its actions. Pure, for tests. */
 export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
   const some = () => a.inLibrary() && a.selected() > 0;
-  const orders: ViewOrder[] = ["alike", "nearest_color", ...ORDERS];
-  const orderLabel = (o: ViewOrder) =>
+  const orders = ["alike", ...SEARCH_ORDERS, ...ORDERS] as const;
+  const offered = (o: (typeof orders)[number]) =>
     o === "alike"
-      ? ALIKE_LABEL
-      : o === "nearest_color"
-        ? CLOSEST_LABEL
-        : ORDER_LABELS[o as (typeof ORDERS)[number]];
-  const orderAvailable = (o: ViewOrder) =>
-    o === "alike" ? a.alike() : o === "nearest_color" ? a.closest() : true;
+      ? a.alike()
+      : ORDERS.some((s) => s === o) || a.searchOrders().some((s) => s === o);
   const app = cleanName(a.openFile?.app ?? undefined);
   return [
     {
@@ -140,10 +137,10 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     ...orders.map(
       (o, i): PaletteCommand => ({
         id: `order.${o}`,
-        label: `Order: ${orderLabel(o)}`,
+        label: `Order: ${o === "alike" ? ALIKE_LABEL : ORDER_LABELS[o]}`,
         keywords: ["order", "sort"],
         icon: ArrowDownUp,
-        available: () => a.inLibrary() && orderAvailable(o),
+        available: () => a.inLibrary() && offered(o),
         run: () => a.setOrder(o),
         order: 100 + i,
       }),

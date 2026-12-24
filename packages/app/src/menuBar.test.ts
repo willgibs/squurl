@@ -71,7 +71,7 @@ function registered(): Set<string> {
     toggleInspector: none,
     order: () => "newest",
     alike: no,
-    closest: no,
+    searchOrders: () => [],
     setOrder: none,
     kinds: () => [],
     setKinds: none,
@@ -111,7 +111,7 @@ it("checks the View menu's choices as the window's View menu does", () => {
     "mode.library",
     "view.all",
   ]);
-  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3 + 3 + 5);
+  expect(Object.keys(checks)).toHaveLength(5 + 8 + 3 + 3 + 5);
   expect(viewChecks("alike", [], "small", "library", "all")).toMatchObject({
     "order.alike": { checked: true },
     "kinds.all": { checked: true },

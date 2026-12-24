@@ -5,15 +5,26 @@ import { colorOf, LIKE_FIRST, type LikeAsk, likeOf, type ViewQuery } from "@squu
 import { useCallback, useMemo, useState } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import type { SearchState } from "./useSearchConditions.tsx";
-import { type ColorSort, colorOrder, queryFor, type ViewId, type ViewOrder } from "./views.ts";
+import {
+  type ChosenSort,
+  queryFor,
+  type SearchOrder,
+  searchOrder,
+  searchOrders,
+  type ViewId,
+  type ViewOrder,
+} from "./views.ts";
 
 export interface OrderedQuery {
-  /** The order as the View menu shows it: under a "Like" or a Color chip, that chip's own. */
+  /** The order as the View menu shows it: under a search that brings its own, that one. */
   order: ViewOrder;
   setOrder(order: ViewOrder): void;
-  /** A "Like" chip rules the order ("Most Alike" is offered); else a Color chip ("Closest Color"). */
+  /** The window's own order, which a search leaves alone. */
+  stored: ItemSort;
+  /** A "Like" chip rules the order ("Most Alike" is offered). */
   alike: boolean;
-  closest: boolean;
+  /** Else the orders the search brings: "Closest Color", "Best Match". */
+  orders: readonly SearchOrder[];
   /** Shows the pictures most like this one, as a search. */
   showLike(id: ItemID): void;
   showColor(color: RGB24): void;
@@ -26,17 +37,19 @@ export interface OrderedQuery {
 }
 
 export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean): OrderedQuery {
-  // One order for every view of the library, remembered. A "Like" and a Color chip each bring one
-  // of their own: another order chosen under a chip re-sorts that chip's set and leaves the
-  // remembered order alone, and a new picture or color starts nearest first again.
+  // One order for every view of the library, remembered. A "Like" chip, a Color chip and words each
+  // bring one of their own: another order chosen under a search re-sorts what it found and leaves
+  // the remembered order alone, and a new picture or color, or the next words after none, start in
+  // their own again.
   const [stored, setStored] = usePreference(PREFERENCES.order);
   const likeId = likeOf(search.chips);
-  const color = colorOf(search.chips);
-  const [colorSort, setColorSort] = useState<ColorSort | null>(null);
-  // Removing the chip forgets its order: the same color again starts nearest first.
-  if (color === null && colorSort !== null) setColorSort(null);
-  const chipOrder = colorOrder(search.chips, colorSort);
-  const sent: ItemSort = chipOrder ?? stored;
+  const { add, chips, text, kinds, filter } = search;
+  const color = colorOf(chips);
+  const orders = useMemo(() => searchOrders(chips, text), [chips, text]);
+  const [chosen, setChosen] = useState<ChosenSort | null>(null);
+  // Once the search has none of its own, or another color, what was chosen under it is forgotten.
+  if (chosen !== null && (orders.length === 0 || chosen.color !== color)) setChosen(null);
+  const sent: ItemSort = searchOrder(chips, text, chosen) ?? stored;
   const [likeAsk, setLikeAsk] = useState<LikeAsk | null>(null);
   const like = useMemo<LikeAsk | null>(
     () =>
@@ -50,15 +63,14 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
   const setOrder = useCallback(
     (order: ViewOrder) => {
       if (like) setLikeAsk({ ...like, sort: order === "alike" ? null : order });
-      else if (color !== null)
-        setColorSort({ color, sort: order === "alike" ? "nearest_color" : order });
-      else if (order !== "alike") setStored(order);
+      else if (order === "alike") return;
+      else if (orders.length > 0) setChosen({ color, sort: order });
+      else setStored(order);
     },
-    [like, color, setStored],
+    [like, orders, color, setStored],
   );
   const setLikeLimit = (limit: number) => like && setLikeAsk({ ...like, limit });
 
-  const { add } = search;
   const showLike = useCallback(
     (id: ItemID) => {
       setLikeAsk({ id, limit: LIKE_FIRST, sort: null });
@@ -68,7 +80,6 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
   );
   const showColor = useCallback((color: RGB24) => add({ type: "color", color }), [add]);
 
-  const { text, kinds, filter } = search;
   const query = useMemo(
     () => (on ? queryFor(view, text, sent, kinds, filter) : null),
     [on, view, text, sent, kinds, filter],
@@ -76,8 +87,9 @@ export function useOrderedQuery(search: SearchState, view: ViewId, on: boolean):
   return {
     order: like ? (like.sort ?? "alike") : sent,
     setOrder,
+    stored,
     alike: like !== null,
-    closest: chipOrder !== null,
+    orders,
     showLike,
     showColor,
     setLikeLimit,

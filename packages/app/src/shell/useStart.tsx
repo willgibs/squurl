@@ -145,7 +145,7 @@ export function useStart(o: {
   const [pictures, setPictures] = useState<FirstPictures | null>();
   const { prepare, letGo, offered } = samples;
   const wanted = offered && drawn && now === "here";
-  const sort = view.query?.sort ?? "newest";
+  const sort = view.stored;
   useEffect(() => {
     if (!wanted) return;
     let live = true;

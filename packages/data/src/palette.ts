@@ -42,6 +42,9 @@ export function paletteText(raw: string): string {
   return Array.from(text).slice(0, TEXT_MAX).join("");
 }
 
+/** Whether a text is a filter to the core: white space alone, by Unicode, is none. */
+export const holdsWords = (text: string): boolean => /\P{White_Space}/u.test(text);
+
 /**
  * One palette's search for saves. `setText` on every keystroke; `getSnapshot` is the answer the
  * palette should show (for `useSyncExternalStore`). Results for a text are shown all at once, so
@@ -116,7 +119,8 @@ export class PaletteSearch {
     try {
       const res = await this.client.call("items.query", {
         filter: { text },
-        sort: "newest",
+        // White space the field's trim leaves is no filter to the core, and has no best match.
+        sort: holdsWords(text) ? "best_match" : "newest",
         limit: this.limit,
       });
       if (!this.current(n, text)) return;

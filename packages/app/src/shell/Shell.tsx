@@ -907,7 +907,7 @@ export function Shell({
       toggleInspector: label.toggle,
       order: () => at.order,
       alike: () => at.alike,
-      closest: () => at.closest,
+      searchOrders: () => at.orders,
       setOrder: at.setOrder,
       kinds: () => kinds,
       setKinds,
@@ -1193,7 +1193,7 @@ export function Shell({
             order={at.order}
             onOrder={at.setOrder}
             alike={at.alike}
-            closest={at.closest}
+            searchOrders={at.orders}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}

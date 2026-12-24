@@ -254,6 +254,7 @@ public enum MainMenu {
                 PageItem(command: "order.alike", title: "Most Alike", hiddenWhenOff: true),
                 PageItem(
                     command: "order.nearest_color", title: "Closest Color", hiddenWhenOff: true),
+                PageItem(command: "order.best_match", title: "Best Match", hiddenWhenOff: true),
                 page("order.newest", "Newest First"), page("order.oldest", "Oldest First"),
             ]
         ),

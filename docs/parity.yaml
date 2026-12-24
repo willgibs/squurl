@@ -336,6 +336,17 @@ features:
       - packages/data/src/conditions.test.ts
       - apps/workbench/tests/interaction/search-chips.spec.ts
       - apps/workbench/tests/interaction/color-chip.spec.ts
+  - id: search.best-match
+    area: search
+    does: "A search with words starts with the best match: whole words before beginnings, what a person wrote before what was read in a picture or a PDF. Newest First is in the View menu."
+    tests:
+      - packages/api/conformance/scenarios/114-best-match.yaml
+      - packages/core-mock/src/best-match.test.ts
+      - native/Tests/SquurlStoreTests/BestMatchTests.swift
+      - native/Tests/SquurlCoreTests/TextSearchTests.swift
+      - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
+      - packages/app/src/shell/views.test.ts
+      - apps/workbench/tests/interaction/best-match.spec.ts
   - id: search.color
     area: search
     does: "Pick a color and find the pictures that hold it, the closest first."

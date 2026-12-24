@@ -35,6 +35,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   // View
   "order.alike": one("Most Alike"),
   "order.nearest_color": one("Closest Color"),
+  "order.best_match": one("Best Match"),
   "order.newest": one("Newest First"),
   "order.oldest": one("Oldest First"),
   "kinds.all": one("All Kinds"),
