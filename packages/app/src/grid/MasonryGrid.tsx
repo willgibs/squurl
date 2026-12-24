@@ -95,6 +95,8 @@ export interface MasonryGridProps<Id, R> {
   /** "12 pages" for a PDF of several: the card stands on the edges of two more, which take no room,
    * and says it on hover where it has no other caption. */
   pagesOf?(record: R): string | null;
+  /** Where a save is from, said after its name to whoever hears the card instead of seeing it. */
+  aboutOf?: ((record: R) => string) | undefined;
   /** What a card whose picture moves says of it, for alive.ts, which plays it (plays.ts). */
   playsOf?(record: R): string | undefined;
   /** The ids of the mounted cards, after each change: what the core is asked about. */
@@ -207,6 +209,7 @@ interface CardProps<Id, R> {
   captionLead: string | null | undefined;
   captionLeadIcon: ReactNode;
   note: GridNote | null;
+  about: string | undefined;
   /** The edges of the pages under it show. */
   paged: boolean;
   plays: string | undefined;
@@ -247,7 +250,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       aria-setsize={p.setSize}
       aria-selected={p.selected}
       aria-label={p.label}
-      aria-description={p.note?.label}
+      aria-description={p.note?.label ?? p.about}
       tabIndex={p.tabStop ? 0 : -1}
       data-idx={idx}
       data-held={p.held ? "" : undefined}
@@ -852,6 +855,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 captionLead={rec !== undefined ? captionLeadOf?.(rec) : null}
                 captionLeadIcon={props.captionLeadIcon}
                 note={note}
+                about={(rec !== undefined && props.aboutOf?.(rec)) || undefined}
                 paged={!!pages}
                 plays={
                   rec === undefined || face.words || missing ? undefined : props.playsOf?.(rec)

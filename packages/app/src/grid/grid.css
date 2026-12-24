@@ -312,6 +312,89 @@
 }
 
 /*
+ * What a picture is (CardNames.tsx): its title and where it is from, on what lies at the picture's
+ * own foot, out of focus (nameGround.ts). In the picture's place it is part of the picture: no
+ * glass, no edge.
+ */
+.sq-grid-name {
+  position: absolute;
+  inset: auto 0 0;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 12px 10px;
+  overflow: hidden;
+  border-radius: 0 0 var(--sq-radius-card) var(--sq-radius-card);
+  color: var(--sq-ref-grey-dark-text);
+  font: var(--sq-type-caption);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: sq-grid-name-in var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+/* A few cells drawn large: the page's own smoothing is the blur. */
+.sq-grid-name > canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(
+    to top,
+    #000 50%,
+    rgb(0 0 0 / 0.86) 60%,
+    rgb(0 0 0 / 0.36) 80%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to top,
+    #000 50%,
+    rgb(0 0 0 / 0.86) 60%,
+    rgb(0 0 0 / 0.36) 80%,
+    transparent
+  );
+}
+.sq-grid-name[data-ink="dark"] {
+  color: var(--sq-ref-grey-900);
+}
+.sq-grid-name[data-gone] {
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+@keyframes sq-grid-name-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-grid-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-grid-name-title {
+  font-weight: var(--sq-weight-medium);
+}
+/* The site stands at the end of the line and gives way last: it is short, and says whose it is. */
+.sq-grid-name-from {
+  flex: none;
+  max-width: 50%;
+  margin-left: auto;
+  opacity: 0.85;
+}
+.sq-grid-name-from:first-child {
+  max-width: none;
+  margin-left: 0;
+}
+/* The sign of what moves keeps its corner. */
+.sq-grid-card[data-plays]:not([data-alive]) > .sq-grid-name {
+  padding-right: 28px;
+}
+.sq-grid-name ~ .sq-grid-caption {
+  bottom: 36px;
+}
+
+/*
  * A card's hover caption (the Trash's days left, board R11-1 w1): the source chip above,
  * shown on hover or keyboard focus and never at rest. Its blur is off while it
  * is hidden (every backdrop-filter is a layer, and a grid holds hundreds of cards).

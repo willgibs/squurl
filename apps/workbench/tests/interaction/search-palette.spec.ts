@@ -43,7 +43,8 @@ test("the caption is on the card found only by its picture's text, and goes with
   await expect(paletteInput(page)).toHaveValue("harbor");
   await paletteInput(page).press("Escape");
   await toolbar(page).fill("");
-  await expect(captioned(page)).toHaveCount(0);
+  // Without a search a card may say its site there instead.
+  await expect(page.locator("[aria-description^='Text in the picture']")).toHaveCount(0);
   await expect(page.locator(".sq-grid-card .sq-card-source:not(.sq-grid-caption)")).toHaveCount(0);
 });
 
