@@ -381,7 +381,16 @@ export function Shell({
   // The rail is the place things go while the Inbox is sorted, so Sort needs it and it needs Sort.
   const [sorting, setSorting] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const rail = useRail(shell, { temporary: !!place, needed: sorting, closed, away: start.whole });
+  const [filesOver, setFilesOver] = useState(false);
+  const rail = useRail(shell, {
+    temporary: !!place,
+    needed: sorting,
+    closed,
+    away: start.whole,
+    samples: samples.session !== null,
+    dragging: dragging || filesOver,
+    visits: at.visits,
+  });
   const sort = useSort({
     client,
     library: store,
@@ -410,7 +419,7 @@ export function Shell({
     shell,
     open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null,
     besideRail: sorting || (rediscover.on && !rediscover.whole),
-    railHidden: rail.hidden,
+    railHidden: !rail.shown,
     setWindowButtons: host.setWindowButtons,
   });
   // While searching, or with some kinds hidden, the grid's total is not the Trash's.
@@ -739,6 +748,8 @@ export function Shell({
     bringIn,
   });
   chooseFolders.current = intake.chooseFolders;
+  const receiving = intake.dragging !== null && !samples.session;
+  if (filesOver !== receiving) setFilesOver(receiving);
 
   // The samples opened or left: All at its top on a new grid, with nothing open or selected.
   const [generation, setGeneration] = useState(0);
@@ -983,7 +994,7 @@ export function Shell({
         rediscover.on ? "library" : mode,
         rediscover.on ? "rediscover" : view,
       ),
-      "rail.toggle": { on: rail.hidden },
+      "rail.toggle": { on: !rail.shown },
       "board.new": {
         on: mode === "library" && !at.board && !rediscover.on && selection.count > 0,
       },
@@ -1037,12 +1048,14 @@ export function Shell({
   // Any of these can be wanted at any time: they are here just after the first screen.
   const StayingNote = usePart(settingsPart, partsHere)?.StayingNote;
   const failing = snap?.info?.backup?.failing ? snap.info : null;
+  // Over the page the rail is the same rail, and has its notes.
+  const railHere = !rail.hidden || rail.over !== null;
   const staying = useMemo(
     () =>
       StayingNote ? (
         <StayingNote
           failing={failing}
-          toasts={rail.hidden ? toasts : null}
+          toasts={railHere ? null : toasts}
           place={!!place}
           onShowApp={onShowApp}
           update={updateNote}
@@ -1050,17 +1063,7 @@ export function Shell({
           announce={announce}
         />
       ) : null,
-    [
-      StayingNote,
-      failing,
-      rail.hidden,
-      toasts,
-      place,
-      onShowApp,
-      updateNote,
-      openSettings,
-      announce,
-    ],
+    [StayingNote, failing, railHere, toasts, place, onShowApp, updateNote, openSettings, announce],
   );
   const saveEdits = useSaveEdits({
     client,
@@ -1186,7 +1189,7 @@ export function Shell({
           size={size}
           hiddenCount={snap?.info?.hiddenCount}
           // The samples' collections take nothing.
-          receiving={intake.dragging !== null && !samples.session}
+          receiving={receiving}
           marks={changed.marks}
           mediaOf={mediaOf}
           onNewBoard={(collectionId) => createBoard({ collectionId })}
@@ -1258,11 +1261,13 @@ export function Shell({
           <div className="sq-shell-rail-hidden">
             {/* The rail's drag strip went with it: the window drags by its top left. */}
             <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />
-            <RailToggle hidden onToggle={rail.onToggle} />
-            {staying}
+            {rail.shown ? null : <RailToggle hidden onToggle={rail.onToggle} />}
+            {railHere ? null : staying}
           </div>
-        ) : (
+        ) : null}
+        {railHere ? (
           <Rail
+            over={rail.over}
             onHide={rail.onToggle}
             view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
             onView={showRow}
@@ -1284,7 +1289,7 @@ export function Shell({
             onBoard={showBoard}
             onAllBoards={showBoards}
           />
-        )}
+        ) : null}
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar
             mode={mode}

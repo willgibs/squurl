@@ -174,8 +174,8 @@ test("a note's card fits its words whole at every size, and only a longer one fa
         expect(n.room - n.box - n.title, says).toBeLessThanOrEqual(n.line + 1);
       }
     }
-    // The one of seven hundred characters; in the narrowest column two more pass twelve lines.
-    expect(faded).toBe(width === 720 ? 3 : 1);
+    // The one of seven hundred characters; in a narrower column one more passes twelve lines.
+    expect(faded).toBe(width === 720 ? 2 : 1);
   }
 });
 

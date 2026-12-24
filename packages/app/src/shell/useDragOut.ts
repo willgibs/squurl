@@ -107,9 +107,12 @@ export function useDragOut(o: {
     (dragged: Dragged, e: PointerEvent): ItemDragSession => {
       const { id, count, ids, records: recordsOf, pictures, grab, targets } = dragged;
       // Over the rail what travels is drawn small, and its words start clear of the rail.
-      const rail = document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
-      const inRail = (x: number, y: number) =>
-        !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
+      // It is looked for at each move: in a narrow window it comes with the drag.
+      const railAt = () => document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
+      const inRail = (x: number, y: number) => {
+        const rail = railAt();
+        return !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
+      };
       let saidTooMany = false;
       let saidMissing = false;
       // A read of the records that failed (then nothing may leave the window), said once.
@@ -137,7 +140,7 @@ export function useDragOut(o: {
         grab,
         x: e.clientX,
         y: e.clientY,
-        labelFrom: (rail?.right ?? 0) + 10,
+        labelFrom: () => (railAt()?.right ?? 0) + 10,
       });
       return followDrop(document, {
         move(x, y, target) {

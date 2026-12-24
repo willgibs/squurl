@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // A collection inside another starts one step (25 px) in from its parent's row in the rail, with
-// its row's fill, at the widest window and at the smallest; a long name still ends in "…".
+// its row's fill, in a wide window and in the narrowest it stands in; a long name still ends in "…".
 
 const LONG = "A collection inside another with a name far too long for the rail to show whole";
 
@@ -36,7 +36,7 @@ const rows = (page: Page) =>
 
 for (const size of [
   { width: 1280, height: 800 },
-  { width: 720, height: 500 },
+  { width: 900, height: 500 },
 ]) {
   test(`at ${size.width} x ${size.height}, a nested row starts one step in from its parent's`, async ({
     page,
@@ -64,7 +64,7 @@ for (const size of [
 test("a long name in a nested row ends in “…”, and the current row's fill starts at the indent", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 720, height: 500 });
+  await page.setViewportSize({ width: 900, height: 500 });
   await openStory(page, "app-rail-foot--none");
   const list = await call(page, "collections.list", {});
   const first = list[0];

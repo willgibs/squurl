@@ -39,7 +39,8 @@ async function firstRow(page: Page): Promise<number[]> {
   });
 }
 
-async function open(page: Page, story: string, height = 800, width = 720) {
+/** Wide enough that the rail stands beside the page (rail-over.spec.ts has the narrow window). */
+async function open(page: Page, story: string, height = 800, width = 960) {
   await page.setViewportSize({ width, height });
   await openStory(page, story);
   await expect(page.locator(".sq-grid [aria-setsize]").first()).toBeVisible();

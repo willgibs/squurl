@@ -348,6 +348,12 @@ test("a 200-character collection name is cut inside the smallest window, by the 
     await window.__captureMock?.client.call("collections.create", { name: n });
   }, name);
   const row = page.locator(ROW, { hasText: "Longnnn" });
+  // The sidebar has folded there, and comes with what is dragged in.
+  await carry(page, {
+    over: ".sq-shell-grid",
+    seeds: [21],
+    steps: ["dragenter", "dragover", "dragover"],
+  });
   await expect(row).toBeVisible();
   const inside = (selector: string) =>
     page.evaluate((s) => {
@@ -363,9 +369,11 @@ test("a 200-character collection name is cut inside the smallest window, by the 
         range.getBoundingClientRect().width > el.clientWidth;
       return r.left >= 0 && r.right <= window.innerWidth && cut ? "inside, cut" : "outside";
     }, selector);
-  await carry(page, { over: ROW, text: "Longnnn", seeds: [21], steps: ["dragenter", "dragover"] });
+  await carry(page, { over: ROW, text: "Longnnn", seeds: [21], steps: ["dragover"] });
   await expect.poll(() => inside(".sq-shell-drop-pointer .sq-drag-label")).toBe("inside, cut");
   await carry(page, { over: ROW, text: "Longnnn", seeds: [21], steps: ["dragleave"] });
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Show Sidebar" }).click();
   await row.click();
   await carry(page, { over: ".sq-shell-grid", seeds: [22], steps: ["dragenter", "dragover"] });
   await expect(page.locator(".sq-shell-drop-label")).toContainText("Drop to add to Longnnn");

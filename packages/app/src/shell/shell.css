@@ -75,6 +75,40 @@
   outline: none;
   box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
 }
+/* In a narrow window it lies over the page (railOver.ts), on the ground: the pictures under it do
+   not show through its words. */
+.sq-shell-rail.sq-shell-rail-over {
+  z-index: 4;
+  background: linear-gradient(var(--sq-glass-rail-tint) 0 100%) var(--sq-ground);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--sq-overlay-shadow);
+}
+.sq-shell-rail.sq-shell-rail-in {
+  animation: sq-rail-in var(--sq-dur-bar-in) var(--sq-ease-travel);
+}
+.sq-shell-rail.sq-shell-rail-out {
+  pointer-events: none;
+  animation: sq-rail-out var(--sq-dur-bar-out) var(--sq-ease-travel) forwards;
+}
+@keyframes sq-rail-in {
+  from {
+    transform: translateX(calc(-100% - 2 * var(--sq-window-inset)));
+  }
+}
+@keyframes sq-rail-out {
+  to {
+    transform: translateX(calc(-100% - 2 * var(--sq-window-inset)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-shell-rail.sq-shell-rail-in {
+    animation-name: sq-fade-in;
+  }
+  .sq-shell-rail.sq-shell-rail-out {
+    animation-name: sq-fade-out;
+  }
+}
 /* Board R11-2: the list scrolls when collections are many and Hidden and Trash stay at the foot.
    The list keeps 4 px of room on each side for a row's focus halo. */
 .sq-shell-rail > .sq-rail-nav {

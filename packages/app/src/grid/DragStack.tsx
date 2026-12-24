@@ -22,7 +22,7 @@ export interface DragStackStart {
   x: number;
   y: number;
   /** The words never start left of this (viewport px). */
-  labelFrom: number;
+  labelFrom(): number;
 }
 
 export interface DragStackHandle {
@@ -104,7 +104,7 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
   const up = !small ? -shown.grab.y * top.h : below ? CLEAR : -CLEAR - top.h;
   const lift = 2 * (pics.length - 1);
   const badge = shown.count > 1;
-  const from = Math.max(shown.labelFrom - x, left + top.w + (badge ? 10 : 0) + GAP);
+  const from = Math.max(shown.labelFrom() - x, left + top.w + (badge ? 10 : 0) + GAP);
   return (
     <div ref={root} className="sq-drag" aria-hidden="true">
       {pics.map((p, i) => {

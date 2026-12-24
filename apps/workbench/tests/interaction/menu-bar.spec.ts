@@ -257,11 +257,14 @@ test("Command Palette… chosen while a menu of the window is open opens the pal
   await expect(field).toBeFocused();
 });
 
-test("the window at its smallest, 720 by 500, describes the same items", async ({ page }) => {
+test("the window at its smallest, 720 by 500, describes the same items, with the sidebar folded", async ({
+  page,
+}) => {
   await open(page);
   const wide = await described(page);
+  expect(wide["rail.toggle"]).toBe("Hide Sidebar:true");
   await page.setViewportSize({ width: 720, height: 500 });
-  await expect.poll(() => described(page)).toEqual(wide);
+  await expect.poll(() => described(page)).toEqual({ ...wide, "rail.toggle": "Show Sidebar:true" });
 });
 
 test("Move to Trash chosen twice at once acts once: one save moved, one change to undo", async ({

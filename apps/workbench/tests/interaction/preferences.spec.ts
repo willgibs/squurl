@@ -132,16 +132,16 @@ test("a story shown after one that changed the size starts at the default", asyn
   expect(await chosenSize(page)).toBe("Medium");
 });
 
-test("at the narrowest window each card size has its own columns: Small 3, Medium 2, Large 1 (looks pass, fault 6)", async ({
+test("at the narrowest window each card size has its own columns: Small 4, Medium 3, Large 2", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 720, height: 800 });
   await openStory(page, STORY);
   const grid = page.locator(".sq-grid").first();
   for (const [size, columns] of [
-    ["Large", "1"],
-    ["Medium", "2"],
-    ["Small", "3"],
+    ["Large", "2"],
+    ["Medium", "3"],
+    ["Small", "4"],
   ] as const) {
     await choose(page, size);
     await expect(grid).toHaveAttribute("data-columns", columns);

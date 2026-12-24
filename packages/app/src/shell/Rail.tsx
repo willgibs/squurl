@@ -36,6 +36,7 @@ import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
+import type { Over } from "./railOver.ts";
 import { SampleNote } from "./SampleNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
 import {
@@ -57,6 +58,8 @@ const ICONS: Record<FixedView, LucideIcon> = {
 export interface RailProps {
   /** Hides the rail (round 15, R15-1): its toggle sits at the right of the rail's top row. */
   onHide?(): void;
+  /** It lies over the page, or slides away from there. */
+  over: Over;
   view: ViewId;
   onView(view: ViewId): void;
   /** Rediscover, which lies over the views: whether it is open, and what opens it. */
@@ -268,7 +271,13 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       </RailLink>
     );
   return (
-    <SidebarRail className="sq-shell-rail">
+    <SidebarRail
+      className={
+        props.over === null
+          ? "sq-shell-rail"
+          : `sq-shell-rail sq-shell-rail-over sq-shell-rail-${props.over}`
+      }
+    >
       {/* The window's own controls sit here in the Mac app; the strip drags the window. */}
       <RailHeader>
         <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />

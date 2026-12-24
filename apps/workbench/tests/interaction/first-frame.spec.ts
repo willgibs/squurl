@@ -97,7 +97,8 @@ async function seen(page: Page, what: string, change: () => Promise<void>) {
   return page.evaluate(() => (window as unknown as { __seen: Promise<Seen> }).__seen);
 }
 
-const narrower = (page: Page) => () => page.setViewportSize({ width: 860, height: 800 });
+/** Where the sidebar folds, too. */
+const narrower = (page: Page) => () => page.setViewportSize({ width: 860, height: 1000 });
 const wider = (page: Page) => () => page.setViewportSize({ width: 1600, height: 900 });
 
 function holds({ before, first, settled }: Seen) {
