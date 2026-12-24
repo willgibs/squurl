@@ -14,6 +14,8 @@ export interface PaletteSaves {
   items: readonly Item[] | null;
   /** Matching saves across the library. */
   total: number;
+  /** The core has not answered yet: this is what there is without it, and its items may still come. */
+  coming?: true;
 }
 
 export interface PaletteSearchOptions {
@@ -114,7 +116,7 @@ export class PaletteSearch {
     const n = ++this.seq;
     this.patience = setTimeout(() => {
       if (this.current(n, text) && this.snap.text !== text)
-        this.show({ text, items: null, total: 0 });
+        this.show({ text, items: null, total: 0, coming: true });
     }, this.patienceMs);
     try {
       const res = await this.client.call("items.query", {

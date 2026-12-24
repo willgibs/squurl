@@ -297,6 +297,9 @@ test("Return before the answer: the save opens and focus lands on its card, not 
   await page.evaluate(() => window.__paletteMock?.hold("harbour"));
   await page.keyboard.type("harbour");
   await page.keyboard.press("Enter");
+  // A slow core: past its patience the palette shows what it has without items, which is nothing
+  // here, and the Return still waits for them.
+  await expect(palette(page).getByRole("option")).toHaveCount(0);
   await expect(palette(page)).toBeVisible();
   await page.evaluate(() => window.__paletteMock?.release("harbour"));
   await expect(palette(page)).toBeHidden();
@@ -310,6 +313,28 @@ test("Return before the answer: the save opens and focus lands on its card, not 
   }));
   expect(where).toEqual({ search: false, palette: false });
   expect(errors.filter((e) => /flushSync/.test(e))).toEqual([]);
+});
+
+test("a Return that waits for a slow answer is taken back by the arrows and by Escape", async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => window.__paletteMock?.hold("collections"));
+  await page.keyboard.type("collections");
+  await page.keyboard.press("Enter");
+  // What needs no core shows meanwhile, and the Return pressed before it was there chooses none of it.
+  const waiting = group(page, "Commands").getByRole("option");
+  await expect(waiting.first()).toBeVisible();
+  await expect(group(page, "Items")).toHaveCount(0);
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.evaluate(() => window.__paletteMock?.release("collections"));
+  // Guard: the answer must open nothing now; only its absence can be checked.
+  await page.waitForTimeout(400);
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette(page)).toBeHidden();
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });
 
 test("Cmd+K over the focused view, then Escape twice: palette, then the view", async ({ page }) => {
