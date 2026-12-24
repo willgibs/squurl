@@ -720,16 +720,21 @@ test.describe("A very large board", () => {
     await openStory(page, "canvas-board--very-large");
     const pictures = Object.values(await board(page)).filter((t) => t.item);
     const { x, y } = pictures[0] as Thing;
+    const from = await viewport(page);
     await elsewhere(page, [
       {
         op: "add",
         node: { id: "words", x, y: y - 900, w: 900, h: 100, text: { text: "Up here" } },
       },
     ]);
-    // Come to rest: it is brought in under the cursor of whoever adds it.
+    // Come to rest: it is brought in under the cursor of whoever adds it, and a moment later the
+    // board, which showed everything, moves its view to do so again. Words this small are gone from
+    // under a pointer that aims at them on the way.
     const comes = () => node(page, "words").evaluate((el) => el.getAnimations().length);
     await expect(node(page, "words")).toBeVisible();
     await expect.poll(comes).toBe(0);
+    await expect.poll(async () => (await viewport(page)).y).not.toBe(from.y);
+    await expect(root(page)).not.toHaveAttribute("data-moving");
     await root(page).focus();
     await page.keyboard.press("Meta+a");
     const before = await center(node(page, "words"));
