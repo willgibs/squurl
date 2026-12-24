@@ -20,6 +20,9 @@ public final class PDFTool: Sendable {
     /// A helper that is too slow was kept by its PDF when it had a processor for this part of its
     /// time or more.
     let ownShare: Double
+    /// How much of the time a question is given it has, so that a test can say which one takes too
+    /// long, however fast the Mac is.
+    let limit: @Sendable (PDFAsk, Duration) -> Duration
     static let late = "the program that reads PDFs did not start in time"
     /// Whether the wall stands, once that is known.
     private let judged = Mutex<Bool?>(nil)
@@ -27,9 +30,10 @@ public final class PDFTool: Sendable {
     /// All but `helper`: only tests name others.
     init(
         helper: URL? = PDFTool.find(), fence: String = "/usr/bin/sandbox-exec",
-        startLimit: Duration = .seconds(30), ownShare: Double = 0.5
+        startLimit: Duration = .seconds(30), ownShare: Double = 0.5,
+        limit: @escaping @Sendable (PDFAsk, Duration) -> Duration = { $1 }
     ) {
-        (self.startLimit, self.ownShare) = (startLimit, ownShare)
+        (self.startLimit, self.ownShare, self.limit) = (startLimit, ownShare, limit)
         // As the wall knows it: Foundation would leave the "/private" off that macOS runs a
         // downloaded app from.
         self.helper = helper.flatMap { helper in
