@@ -79,6 +79,67 @@ import Testing
         #expect(found.count == Set(found).count, "twice")
     }
 
+    /// Most of a library is read in one pass and a part of it item by item. Whatever stands in the
+    /// tables, both go by the palette `items.get` shows.
+    @Test func bothWaysOfReadingGoByThePaletteShown() async throws {
+        let h = try Harness()
+        let hexes = [
+            "#B3202A", "D06A28", "#2348b0", "#8A8A8A", "#F4F1EA", "#101010", "#B3202A#", "+D81B60",
+            "#GG0000", "", "#", "#1234567", "-10", "#00000",
+        ]
+        let weights = [0.5, 0.5, 0.25, 1.0 / 3, 0.0001, 0, -1, 1e300]
+        let ids = try await ColorTests.seed(
+            h.core.store, Array(repeating: nil, count: 300), sameTime: true)
+        let part = "col_01K70000000000000000000001"
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO collections (id, name, created_at, updated_at, rev)
+                    VALUES (?, 'Part', 0, 0, 0)
+                    """, arguments: [part])
+            for (n, id) in ids.enumerated() {
+                if n % 7 > 0 {
+                    try db.execute(
+                        sql:
+                            "INSERT INTO item_analysis (item_id, state, analyzed_at) VALUES (?, ?, 0)",
+                        arguments: [id, n % 7 == 1 ? "failed" : "done"])
+                }
+                for index in 0..<(n % 9) {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                            VALUES (?, ?, ?, 0, 0, 0, ?, 0)
+                            """,
+                        arguments: [
+                            id, index, hexes[(n * 5 + index * index) % hexes.count],
+                            weights[(n * 3 + index * 7) % weights.count],
+                        ])
+                }
+                if n % 3 == 0 {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO collection_items (collection_id, item_id, added_at, rev)
+                            VALUES (?, ?, 0, 0)
+                            """, arguments: [part, id])
+                }
+            }
+        }
+        let records = try await h.core.store.items(ids.map { ItemID(unchecked: $0) })
+        let places = Dictionary(
+            uniqueKeysWithValues: records.map {
+                ($0.id.rawValue, ColorOrder.place(Palette.entries($0.analysis?.palette ?? [])))
+            })
+        #expect(Set(places.values).count > 20)
+        let wanted = ids.sorted { (places[$0]!, $1) < (places[$1]!, $0) }
+        let app = try await h.session()
+        let whole = try await app.send("items.query", ["sort": "by_color"])
+        #expect(ColorTests.ids(whole) == wanted)
+        let few = try await app.send(
+            "items.query", ["filter": ["collectionIds": [part]], "sort": "by_color"])
+        let filed = Set(ids.enumerated().filter { $0.offset % 3 == 0 }.map(\.element))
+        #expect(ColorTests.ids(few) == wanted.filter(filed.contains))
+    }
+
     /// An answer that was lost on its way is asked for again.
     @Test func aCursorUsedTwiceGivesTheSamePage() async throws {
         let h = try Harness()
