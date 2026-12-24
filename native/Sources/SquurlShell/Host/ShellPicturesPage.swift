@@ -6,7 +6,8 @@ import Foundation
 extension ShellPictures {
     /// `window.__pics`: the bridge, the menu bar's commands and the shell's events delivered as
     /// the shell delivers them, DOM lookups, and `settle`, which waits for the page to stop
-    /// moving (no running animation, every picture decoded, no change for 400 ms) or 10 s.
+    /// moving (no running animation, every picture decoded, no change for 400 ms) or 10 s. On the way
+    /// to a state, where nothing is drawn yet, less quiet is enough.
     static let helpers = #"""
         const bridge = window.squurlBridge;
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +57,7 @@ extension ShellPictures {
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
           input.dispatchEvent(new Event("input", { bubbles: true }));
         };
-        const settle = async (ceiling = 10000) => {
+        const settle = async (ceiling = 10000, quiet = 400) => {
           const end = Date.now() + ceiling;
           let last = Date.now();
           const seen = new MutationObserver(() => { last = Date.now(); });
@@ -66,7 +67,7 @@ extension ShellPictures {
             document.getAnimations().some((a) => a.playState === "running"
               && a.effect?.getTiming?.().iterations !== Infinity)
             || all("img").some((i) => !i.complete);
-          while (Date.now() < end && (busy() || Date.now() - last < 400)) await sleep(50);
+          while (Date.now() < end && (busy() || Date.now() - last < quiet)) await sleep(50);
           seen.disconnect();
           await frame();
           await frame();
@@ -162,13 +163,13 @@ extension ShellPictures {
           for (let i = 0; i < 6 && overlaid(); i++) {
             key("Escape", all("[role=dialog], [role=menu]").at(-1));
             key("Escape");
-            await settle(2000);
+            await settle(2000, 150);
           }
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
           input?.blur();
           for (const c of ["mode.library", "view.all", "selection.none", "cards.medium"]) cmd(c);
-          await settle(4000);
+          await settle(4000, 150);
           if (window.__picsRealPlace) await place(false);
           // Show in Squurl (focus, below) scrolls to its save: only a scroll the walk did not ask
           // for is noted.
@@ -215,7 +216,8 @@ extension ShellPictures {
             const was = nth();
             key(k);
             await until(() => nth() !== was, 4000);
-            await settle(3000);
+            // The count goes on before the save is drawn, and `there` looks at what is drawn.
+            await settle(1500, 150);
           };
           for (let i = 0; i < 9 && nth() !== 1; i++) await step("ArrowLeft");
           for (let i = 0; i < 8 && !there(); i++) await step("ArrowRight");
@@ -225,7 +227,29 @@ extension ShellPictures {
           await sleep(400);
           return r;
         };
-        window.__pics = { stir, emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
+        // For Sort's states: just these saves in the Inbox, the others where they belong.
+        const every = async (filter) =>
+          (await rpc("items.query", { filter, limit: 5000 })).rows.map((r) => r[0]);
+        const records = async (ids) => {
+          const out = [];
+          for (let n = 0; n < ids.length; n += 500)
+            out.push(...(await rpc("items.get", { ids: ids.slice(n, n + 500) })).items);
+          return out;
+        };
+        const inbox = async (ids) => {
+          const { home, print } = window.__picsIds.sort;
+          const there = await every({ scope: "unsorted" });
+          const wanted = new Set(ids);
+          const sorted = new Set(there);
+          const put = {};
+          for (const id of there) if (!wanted.has(id)) (put[home[id] ?? print] ??= []).push(id);
+          for (const [id, itemIds] of Object.entries(put)) await rpc("collections.addItems", { id, itemIds });
+          const out = {};
+          for (const item of await records(ids.filter((id) => !sorted.has(id))))
+            for (const id of item.collectionIds) (out[id] ??= []).push(item.id);
+          for (const [id, itemIds] of Object.entries(out)) await rpc("collections.removeItems", { id, itemIds });
+        };
+        window.__pics = { every, records, inbox, stir, emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
           done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover };
         return "{}";
         """#
@@ -600,48 +624,107 @@ extension ShellPictures {
             """)
     }
 
-    /// Sort, at a save for which `found` holds, passing over those before it; then `after`. The first
-    /// of these states files two in three of the pictures that belong in a collection the seed does
-    /// not make, and waits until every picture is read, so that what is offered is the core's own
-    /// answer.
-    private static func sort(until found: String = "true", then after: String = "") -> String {
+    /// Before Sort's states: everything is filed, a picture where the samples have it and the rest in
+    /// Print, and `I.sort` says which saves each state puts back into the Inbox. No state looks for a
+    /// save that suits it by walking: `sure` is the picture whose collection stands nearest beside the
+    /// others, `unsure` the one between two that stand as near, by the core's own distances.
+    static let sortReady = body(
+        #"""
+        const { records, every } = P;
+        const at = {};
+        for (const c of (await P.rpc("collections.list", {})).collections) at[c.name] = c.id;
+        const homes = I.homes.filter(([id, name]) => id && name);
+        for (const name of [...homes.map(([, name]) => name), "Print"])
+          at[name] ??= (await P.rpc("collections.create", { name })).collection.id;
+        const home = new Map(homes.map(([id, name]) => [id, at[name]]));
+        // The core reads each picture after it is saved, in its own time.
+        for (const end = Date.now() + 120000; Date.now() < end; await new Promise((r) => setTimeout(r, 500)))
+          if (!(await records([...home.keys()])).some((i) => i.analysis === "pending")) break;
+
+        I.sort = { home: Object.fromEntries(home), print: at.Print };
+        const words = await records(await every({ scope: "unsorted", picture: false }));
+        const kind = (...kinds) => words.filter((i) => kinds.includes(i.kind)).map((i) => i.id);
+        const [links, notes, files] = [kind("url", "post"), kind("note"), kind("file")];
+        await P.inbox([]);
+
+        // Where each collection stands from a picture: as far as its two nearest pictures do.
+        const pictures = await records(await every({ picture: true }));
+        const filed = new Map(pictures.map((i) => [i.id, i.collectionIds]));
+        const stands = [];
+        for (const { id, addedAt } of pictures.filter((i) => home.has(i.id))) {
+          const { rows, distances } = await P.rpc("items.similar", { id, filter: { picture: true }, limit: 200 });
+          const near = new Map();
+          rows.forEach(([other], i) => {
+            for (const c of filed.get(other) ?? []) {
+              const own = near.get(c) ?? [];
+              if (own.length < 2) near.set(c, [...own, distances[i]]);
+            }
+          });
+          const [first, second] = [...near].filter(([, own]) => own.length === 2)
+            .map(([c, own]) => ({ c, far: (own[0] + own[1]) / 2 })).sort((a, b) => a.far - b.far);
+          if (second) stands.push({ id, addedAt, by: [first.c, second.c], far: first.far, apart: second.far / first.far });
+        }
+        stands.sort((a, b) => b.apart - a.apart);
+        const sure = stands.find((s) => s.far < 0.3);
+        const unsure = stands.findLast((s) => s.far < 0.4 && s.id !== sure?.id);
+        if (!sure || !unsure) return P.done(false, "no two sample pictures are near enough to file one by the other");
+        const rest = stands.filter((s) => s !== sure && s !== unsure)
+          .sort((a, b) => (a.addedAt < b.addedAt ? 1 : -1));
+        // Passed over until none is left, so they are none of those behind another state's save.
+        const passed = rest.slice(-9).map((s) => s.id);
+        // What waits behind it: older, as the newest comes first, and of collections it is not near.
+        const behind = (s) => [s.id, ...rest.filter((o) => o.addedAt < s.addedAt && !passed.includes(o.id)
+          && !s.by.includes(home.get(o.id))).slice(0, 8).map((o) => o.id)];
+        Object.assign(I.sort, {
+          links, notes, files,
+          sure: [...behind(sure), ...links, ...notes, ...files],
+          unsure: [...behind(unsure), ...links, ...notes, ...files],
+          passed: [...passed, links.at(-1), notes.at(-1)],
+          pictures: stands.map((s) => s.id),
+        });
+        return { ok: true };
+        """#)
+
+    /// Sort with just the saves `inbox` in the Inbox (JavaScript over `S`, what `sortReady` left), at
+    /// the first of them; then `after`.
+    private static func sort(_ inbox: String, then after: String = "") -> String {
         body(
             """
-            if (!window.__picsSortable) {
-              window.__picsSortable = true;
-              const homes = {};
-              for (const [id, home] of I.homes) if (id && home && !I.collections.includes(home)) (homes[home] ??= []).push(id);
-              for (const [name, list] of Object.entries(homes)) {
-                const made = await P.rpc("collections.create", { name });
-                const itemIds = list.filter((_, i) => i % 3 > 0);
-                if (itemIds.length) await P.rpc("collections.addItems", { id: made.collection.id, itemIds });
-              }
-              const all = I.homes.map(([id]) => id).filter(Boolean);
-              for (const end = Date.now() + 120000; Date.now() < end;) {
-                const read = await P.rpc("items.get", { ids: all });
-                if (!read.items.some((i) => i.analysis === "pending")) break;
-                await new Promise((r) => setTimeout(r, 500));
-              }
-            }
-            // The thousands of another round (sort-thousands) are not what these states are about.
-            const notes = window.__picsThousands ?? [];
-            window.__picsThousands = null;
-            for (let n = 0; n < notes.length; n += 500) await P.rpc("items.trash", { ids: notes.slice(n, n + 500) });
+            const S = I.sort;
+            if (!S?.sure) return P.done(false, "the saves for Sort were not made");
+            await P.inbox(\(inbox));
             const at = () => document.querySelector(".sq-shell")?.dataset.sort;
-            P.cmd("inbox.sort");
-            if (!(await P.until(() => at() === "save"))) return P.done(false, "Sort did not open");
-            await P.settle(3000);
-            const bar = () => P.all(".sq-sort-bar")[0];
-            for (let i = 0; i < 80 && at() === "save" && !(\(found)); i++) {
-              P.key("ArrowRight");
-              await P.until(() => at() !== "save" || bar(), 2000);
-              await P.settle(1200);
-            }
-            if (!(\(found))) return P.done(false, "no save in the Inbox is one for this state");
+            const shows = () => document.querySelector(".sq-morph")?.getAttribute("aria-label");
+            const offered = () => P.all(".sq-sort-offer").length > 0;
+            const open = async () => {
+              P.cmd("inbox.sort");
+              const opened = await P.until(() => at() === "save");
+              await P.settle(3000);
+              return opened;
+            };
+            if (!(await open())) return P.done(false, "Sort did not open");
             \(after)
             return P.done();
             """)
     }
+
+    /// The first save is of this kind.
+    private static func first(a kind: String) -> String {
+        """
+        if (!(await P.until(() => P.all(".sq-focus-page[data-kind=\(kind)]").length, 3000)))
+          return P.done(false, `${shows()} came, not a \(kind)`);
+        """
+    }
+
+    /// An offer that comes late is not put in the bar, as on a busy Mac: Sort is opened once more.
+    private static let anOffer = """
+        if (!(await P.until(offered, 1000))) {
+          await P.home();
+          await open();
+        }
+        if (!(await P.until(offered, 1000)))
+          return P.done(false, `nothing was offered for ${shows()}, whose collection stands nearest of all`);
+        """
 
     private static func collection(_ which: String) -> String {
         body(
@@ -743,18 +826,6 @@ extension ShellPictures {
         "rediscover-words": body(
             #"return P.rediscover(() => P.all(".sq-focus-page").length > 0);"#),
         "rediscover-end": body("return P.rediscover(() => P.nth() === 0);"),
-        // Before anything here was old: the page's day is put back three years and then set right.
-        "rediscover-young": body(
-            """
-            const Real = window.Date;
-            window.Date = class extends Real {
-              constructor(...given) { if (given.length) super(...given); else super(Real.now() - 3 * 365 * 864e5); }
-            };
-            P.cmd("view.rediscover");
-            const young = await P.until(() => P.named("h2", "Nothing to rediscover yet"), 8000);
-            window.Date = Real;
-            return P.done(young, "Rediscover did not say that nothing is old yet");
-            """),
         "search-results": search("I.search"),
         "search-none": search(#""qqzx nothing like this""#),
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),
@@ -907,16 +978,40 @@ extension ShellPictures {
             link.click();
             return P.done(await P.until(() => P.named("*", "Move Squurl to Applications"), 4000), "the Browser page showed no Move Squurl to Applications row");
             """),
-        // Last, as these make collections and fill the Inbox.
-        "sort-offer": sort(until: #"P.all(".sq-sort-offer").length"#),
+    ]
+
+    /// Before anything here was old: the page's day is put back three years and then set right. After
+    /// that Rediscover holds other saves than before, so this comes once the others are drawn at every
+    /// size: they show one and the same day.
+    static let youngStates: KeyValuePairs<String, String> = [
+        "rediscover-young": body(
+            """
+            const Real = window.Date;
+            window.Date = class extends Real {
+              constructor(...given) { if (given.length) super(...given); else super(Real.now() - 3 * 365 * 864e5); }
+            };
+            P.cmd("view.rediscover");
+            const young = await P.until(() => P.named("h2", "Nothing to rediscover yet"), 8000);
+            window.Date = Real;
+            return P.done(young, "Rediscover did not say that nothing is old yet");
+            """)
+    ]
+
+    /// Sort's states, after `sortReady`.
+    static let sortStates: KeyValuePairs<String, String> = [
+        "sort-offer": sort("S.sure", then: anOffer),
         "sort-filed": sort(
-            until: #"P.all(".sq-sort-offer").length"#,
-            then: #"P.key("Enter"); await P.settle(2000);"#),
+            "S.sure", then: anOffer + #"P.key("Enter"); await P.settle(2000);"#),
         // The nearest filed pictures do not agree: no offer, and the list says where they are.
         "sort-declined": sort(
-            until: #"!P.all(".sq-sort-offer").length"#,
-            then: #"P.key("c"); await P.until(() => P.all(".sq-sort-list").length, 2000);"#),
+            "S.unsure",
+            then: #"""
+                if (offered()) return P.done(false, `a collection was offered for ${shows()}, which stands between two`);
+                P.key("c");
+                if (!(await P.until(() => P.all(".sq-sort-list").length, 2000))) return P.done(false, "C drew no list");
+                """#),
         "sort-two": sort(
+            "S.sure",
             then: #"""
                 for (const n of ["1", "2"]) {
                   document.body.dispatchEvent(new KeyboardEvent("keydown",
@@ -925,57 +1020,87 @@ extension ShellPictures {
                 }
                 """#),
         "sort-inspector": sort(
+            "S.sure",
             then: #"""
                 P.cmd("focus.inspector");
                 await P.until(() => P.all(".sq-shell-inspector").length, 4000);
                 """#),
-        "sort-note": sort(until: #"P.all(".sq-focus-page[data-kind=note]").length"#),
-        "sort-link": sort(until: #"P.all(".sq-focus-page[data-kind=link]").length"#),
-        "sort-file": sort(until: #"P.all(".sq-focus-page[data-kind=file]").length"#),
-        "sort-passed": sort(until: #"P.all(".sq-sort-end").length"#),
-        // An Inbox of thousands: notes behind the pictures, which come first. The note says how long
-        // after a key the next picture was drawn.
-        "sort-thousands": body(
-            #"""
-            if (!window.__picsThousands) {
-              window.__picsThousands = [];
-              const round = (window.__picsRounds = (window.__picsRounds ?? 0) + 1);
-              // The states before this one passed over every picture that waited, and those come
-              // last. So others come back to the Inbox, and the last round's are filed again.
-              const { collections } = await P.rpc("collections.list", {});
-              for (const { id, name } of collections) {
-                const own = I.homes.filter(([item, home]) => item && home === name).map(([item]) => item);
-                const set = (n) => own.filter((_, i) => i % 3 === 1 + (n % 2));
-                if (set(round).length) await P.rpc("collections.removeItems", { id, itemIds: set(round) });
-                if (set(round + 1).length) await P.rpc("collections.addItems", { id, itemIds: set(round + 1) });
-              }
-              // Words of their own each round: the core knows a note it has, in the Trash too.
-              for (let n = 0; n < 3000; n += 100) {
-                const added = await P.rpc("items.add", { inputs: Array.from({ length: 100 }, (_, i) =>
-                  ({ kind: "note", text: `Sheet ${n + i + 1} of set ${round}: a note from the print room.` })) });
-                window.__picsThousands.push(...added.outcomes.map((o) => o.id).filter(Boolean));
-              }
-            }
-            P.cmd("inbox.sort");
-            const at = () => document.querySelector(".sq-shell")?.dataset.sort;
-            if (!(await P.until(() => at() === "save"))) return P.done(false, "Sort did not open");
-            await P.settle(3000);
-            const row = document.querySelector('.sq-shell-rail [aria-current="page"]')?.textContent ?? "";
-            const shown = Number(row.replace(/\D/g, ""));
-            if (shown < 3000) return P.done(false, `the Inbox holds ${shown}, not thousands`);
-            const took = [];
-            for (let i = 0; i < 8; i++) {
-              const image = document.querySelector(".sq-morph-image");
-              const before = image.getAttribute("src");
-              const t0 = performance.now();
-              P.key("ArrowRight");
-              await P.until(() => at() === "save" && image.getAttribute("src") !== before && image.complete, 5000);
-              took.push(Math.round(performance.now() - t0));
-              await P.settle(1500);
-            }
-            const r = await P.done();
-            r.note = `the next picture, in ms after each of eight keys (looked for every 50 ms): ${took.join(", ")}`;
-            return r;
-            """#),
+        // Pictures come first, then links, notes and files: these wait with none before them.
+        "sort-link": sort(
+            "[...S.links, ...S.notes, ...S.files]",
+            then: first(a: "link")),
+        "sort-note": sort(
+            "[...S.notes, ...S.files]",
+            then: first(a: "note")),
+        "sort-file": sort(
+            "S.files",
+            then: first(a: "file")),
+        "sort-passed": sort(
+            "S.passed",
+            then: #"""
+                for (let i = 0; i < S.passed.length && at() === "save"; i++) {
+                  const was = shows();
+                  P.key("ArrowRight");
+                  if (!(await P.until(() => at() !== "save" || shows() !== was, 3000)))
+                    return P.done(false, `the right arrow does not go on from ${was}`);
+                }
+                if (!(await P.until(() => P.all(".sq-sort-end").length, 3000))) return P.done(false, "Sort did not come to its end");
+                """#),
+    ]
+
+    /// 3,000 notes, for an Inbox of thousands: behind the pictures, which come first.
+    static let thousandsReady = body(
+        #"""
+        const S = I.sort;
+        if (!S?.sure) return P.done(false, "the saves for Sort were not made");
+        S.thousands = [];
+        for (let n = 0; n < 3000; n += 100) {
+          const added = await P.rpc("items.add", { inputs: Array.from({ length: 100 }, (_, i) =>
+            ({ kind: "note", text: `Sheet ${n + i + 1}: a note from the print room.` })) });
+          S.thousands.push(...added.outcomes.map((o) => o.id).filter(Boolean));
+        }
+        return { ok: true };
+        """#)
+    /// Gone again and the pictures filed, for the library that is opened after a restart.
+    static let thousandsGone = body(
+        #"""
+        const ids = I.sort?.thousands ?? [];
+        await P.home();
+        if (ids.length) {
+          await P.rpc("items.trash", { ids });
+          await P.rpc("items.deleteForever", { ids });
+        }
+        if (I.sort?.sure) await P.inbox(I.sort.sure);
+        return { ok: true };
+        """#)
+
+    static let thousandsStates: KeyValuePairs<String, String> = [
+        // The note says how long after a key the next picture was drawn. Then back to the first: what
+        // stays passed over comes last the next time.
+        "sort-thousands": sort(
+            "[...S.pictures, ...S.thousands]",
+            then: #"""
+                const row = document.querySelector('.sq-shell-rail [aria-current="page"]')?.textContent ?? "";
+                const count = Number(row.replace(/\D/g, ""));
+                if (count < 3000) return P.done(false, `the Inbox holds ${count}, not thousands`);
+                const step = async (key) => {
+                  const image = document.querySelector(".sq-morph-image");
+                  const before = image.getAttribute("src");
+                  const t0 = performance.now();
+                  P.key(key);
+                  const went = await P.until(() => at() === "save" && image.getAttribute("src") !== before && image.complete, 5000);
+                  return went ? Math.round(performance.now() - t0) : null;
+                };
+                const took = [];
+                for (let i = 0; i < 8 && !took.includes(null); i++) {
+                  took.push(await step("ArrowRight"));
+                  await P.settle(1500);
+                }
+                if (took.includes(null)) return P.done(false, `the right arrow does not go on from ${shows()}`);
+                for (let i = 0; i < 8; i++) await step("ArrowLeft");
+                const r = await P.done();
+                r.note = `the next picture, in ms after each of eight keys (looked for every 50 ms): ${took.join(", ")}`;
+                return r;
+                """#)
     ]
 }

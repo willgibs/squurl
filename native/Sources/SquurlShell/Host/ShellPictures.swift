@@ -45,8 +45,14 @@ public enum ShellPictures {
         ("light", .aqua), ("dark", .darkAqua),
     ]
 
-    /// The app's watchdog: generous, since about two hundred pictures each wait for the page to
-    /// settle; `pictures.sh` has a longer outer limit still.
+    /// The most one state may take, so that one nobody can reach costs the run a minute.
+    nonisolated static let stateSeconds = 60
+    /// How long, in the whole run, a window that is on no screen or covered is waited for: WebKit
+    /// stops its page then, as while the screen is locked. The display is never woken for it.
+    nonisolated static let unseenSeconds = 300
+    /// What is not drawn by then is named in `MISSING.txt`, and the contact sheets are made of the rest.
+    nonisolated static let walkSeconds = 2400
+    /// The app's watchdog, for a run that hangs all the same; `pictures.sh` has a longer limit still.
     nonisolated public static let watchdogSeconds = 3000
     nonisolated private static let step = Mutex("starting")
     nonisolated public static var currentStep: String { step.withLock { $0 } }
@@ -79,67 +85,94 @@ public enum ShellPictures {
         if let only = ProcessInfo.processInfo.environment["SQUURL_PICTURES_ONLY"] {
             walk.missing.append("only the pictures matching \(only) were asked for")
         }
+        var failed: String?
         do {
-            begin("starting the page")
-            _ = try await walk.page(helpers)
-
-            // The first launch, before anything is added.
-            let samples =
-                (try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any])
-                .flatMap { $0["samples"] as? [[String: Any]] }
-            let first = samples?.first?["path"] as? String ?? ""
-            await walk.everywhere(firstLaunch(picture: first))
-            _ = try await walk.page(empty)
-            await walk.everywhere(["empty-boards": emptyBoards])
-            // The seeding watches the grid.
-            _ = try await walk.page(toLibrary)
-
-            begin("seeding the library")
-            let ids = try await walk.page(seeding, ["seed": seed])
-            if let error = ids["error"] as? String {
-                print("pictures: FAIL seeding: \(error)")
-                return false
-            }
-            for line in ids["findings"] as? [String] ?? [] {
-                walk.missing.append("seeding: \(line)")
-            }
-            if let source = ids["removedSource"] as? String {
-                if !removeOriginal(matching: URL(filePath: source), in: library) {
-                    walk.missing.append(
-                        "focus-missing: the removed save’s original was not found to remove")
-                }
-            }
-            if let json = try? await walk.page("return JSON.stringify(window.__picsIds ?? {});") {
-                walk.ids =
-                    String(
-                        data: (try? JSONSerialization.data(withJSONObject: json))
-                            ?? Data("{}".utf8),
-                        encoding: .utf8) ?? "{}"
-            }
-            try? walk.ids.write(to: idsFile(folder), atomically: true, encoding: .utf8)
-            begin("waiting for ingest")
-            if !(await ingestIdle()) { walk.missing.append("seeding: ingest never went idle") }
-            if let days = ids["days"] as? [String: Double] {
-                try age(days, in: library)
-                try await walk.reload()
-            }
-            _ = try await walk.page("await window.__pics.settle(); return '{}';")
-            await walk.everywhere(states)
+            try await everything(&walk, seed: seed, library: library, ingestIdle: ingestIdle)
         } catch {
+            // What was drawn until then is still worth its sheets.
+            failed = "\(currentStep): \(error)"
+            walk.missing.append("the run ended at \(currentStep): \(error)")
             print("pictures: FAIL \(currentStep): \(error)")
-            return false
         }
         begin("writing the contact sheets")
         let sheets = ContactSheets.write(walk.taken, to: folder)
-        let missing =
-            walk.missing.isEmpty
-            ? "Every state was reached.\n" : walk.missing.joined(separator: "\n") + "\n"
-        try? missing.write(
-            to: folder.appending(path: "MISSING.txt"), atomically: true, encoding: .utf8)
+        walk.writeMissing()
         print(
             "pictures: wrote \(walk.taken.count) pictures and \(sheets) contact sheets;"
                 + " \(walk.missing.count) lines in MISSING.txt")
-        return !walk.taken.isEmpty
+        print("pictures: \(walk.times)")
+        if walk.undrawn > 0 { print("pictures: FAIL \(walk.undrawn) pictures were not drawn") }
+        return failed == nil && walk.undrawn == 0 && !walk.taken.isEmpty
+    }
+
+    /// The walk from the first launch to the last state of Sort.
+    private static func everything(
+        _ walk: inout Walk, seed: String, library: URL, ingestIdle: () async -> Bool
+    ) async throws {
+        begin("starting the page")
+        _ = try await walk.page(helpers)
+
+        // The first launch, before anything is added.
+        let samples =
+            (try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any])
+            .flatMap { $0["samples"] as? [[String: Any]] }
+        let first = samples?.first?["path"] as? String ?? ""
+        await walk.everywhere(firstLaunch(picture: first))
+        _ = try await walk.page(empty)
+        await walk.everywhere(["empty-boards": emptyBoards])
+        // The seeding watches the grid.
+        _ = try await walk.page(toLibrary)
+
+        begin("seeding the library")
+        let ids = try await walk.page(seeding, ["seed": seed])
+        if let error = ids["error"] as? String { throw Unready(message: error) }
+        for line in ids["findings"] as? [String] ?? [] {
+            walk.missing.append("seeding: \(line)")
+        }
+        if let source = ids["removedSource"] as? String {
+            if !removeOriginal(matching: URL(filePath: source), in: library) {
+                walk.missing.append(
+                    "focus-missing: the removed save’s original was not found to remove")
+            }
+        }
+        await walk.keepIDs()
+        try? walk.ids.write(to: idsFile(walk.folder), atomically: true, encoding: .utf8)
+        begin("waiting for ingest")
+        if !(await ingestIdle()) { walk.missing.append("seeding: ingest never went idle") }
+        if let days = ids["days"] as? [String: Double] {
+            try age(days, in: library)
+            try await walk.reload()
+        }
+        _ = try await walk.page("await window.__pics.settle(); return '{}';")
+        await walk.everywhere(states)
+        await walk.everywhere(youngStates)
+        // Sort files what the other states show, and comes after them; the thousands come last.
+        guard walk.wants(sortStates) || walk.wants(thousandsStates) else { return }
+        for (made, list) in [(sortReady, sortStates), (thousandsReady, thousandsStates)]
+        where made == sortReady || walk.wants(list) {
+            begin("making the saves for \(list[0].key)")
+            let ready = try await walk.page(made)
+            if ready["ok"] as? Bool != true {
+                walk.missing.append("\(currentStep): \(ready["reason"] as? String ?? "failed")")
+            }
+            await walk.keepIDs()
+            await walk.everywhere(list)
+        }
+        begin("deleting the thousands")
+        _ = try await walk.page(thousandsGone)
+    }
+
+    struct Unready: LocalizedError {
+        var message: String
+        var errorDescription: String? { message }
+    }
+
+    /// The watchdog's last word, from its own thread: the main one may be what hangs.
+    nonisolated public static func gaveUp(in folder: URL) {
+        let file = folder.appending(path: "MISSING.txt")
+        let before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let line = "the run hung at \(currentStep) and was ended: nothing after it was drawn\n"
+        try? (before + line).write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// The seed's ids, for the launch after this one.
@@ -156,6 +189,8 @@ public enum ShellPictures {
         }
         UnseenWindow.orderIn(window, size: NSSize(width: 1200, height: 800))
         var walk = Walk(webView: webView, window: window, folder: folder)
+        let said = try? String(contentsOf: folder.appending(path: "MISSING.txt"), encoding: .utf8)
+        walk.before = said == Walk.allReached ? "" : said ?? ""
         walk.ids = ids
         do {
             begin("starting the page again")
@@ -167,11 +202,7 @@ public enum ShellPictures {
             print("pictures: FAIL \(currentStep): \(error)")
             return false
         }
-        let file = folder.appending(path: "MISSING.txt")
-        if !walk.missing.isEmpty, let before = try? String(contentsOf: file, encoding: .utf8) {
-            try? (before + walk.missing.joined(separator: "\n") + "\n")
-                .write(to: file, atomically: true, encoding: .utf8)
-        }
+        walk.writeMissing()
         print(
             "pictures: wrote \(walk.taken.count) pictures after a second launch;"
                 + " \(walk.missing.count) lines in MISSING.txt")
@@ -198,19 +229,55 @@ public enum ShellPictures {
         let folder: URL
         var taken: [(name: String, file: URL)] = []
         var missing: [String] = []
+        /// Pictures that are missing because the run had no time or no window for them.
+        var undrawn = 0
+        /// What `MISSING.txt` said before this launch.
+        var before = ""
         /// `SQUURL_PICTURES_ONLY` (`just pictures <pattern>`): only the pictures whose names match.
         let only = ProcessInfo.processInfo.environment["SQUURL_PICTURES_ONLY"].flatMap {
             try? Regex($0)
         }
+        private let began = ContinuousClock.now
+        /// What is left of `unseenSeconds`.
+        private var patience = Duration.seconds(unseenSeconds)
+        /// How long each state took, all its pictures together.
+        private var took: [String: Duration] = [:]
 
-        func page(_ body: String, _ arguments: [String: Any] = [:]) async throws -> [String: Any] {
-            let value = try await webView.callAsyncJavaScript(
-                body, arguments: arguments, in: nil, contentWorld: .page)
-            guard let json = value as? String,
+        init(webView: WKWebView, window: NSWindow, folder: URL) {
+            self.webView = webView
+            self.window = window
+            self.folder = folder
+        }
+
+        /// Runs `body` in the page. It cannot be stopped from here: past `end` the page is still at
+        /// it, and only loading the page again ends that.
+        func page(
+            _ body: String, _ arguments: [String: String] = [:],
+            until end: ContinuousClock.Instant = .now + .seconds(240)
+        ) async throws -> [String: Any] {
+            let webView = webView
+            let json = try await inTime(end) {
+                try await webView.callAsyncJavaScript(
+                    body, arguments: arguments, in: nil, contentWorld: .page) as? String
+            }
+            guard let json,
                 let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
                     as? [String: Any]
             else { return [:] }
             return object
+        }
+
+        func wants(_ name: String) -> Bool {
+            only.map { name.firstMatch(of: $0) != nil } ?? true
+        }
+
+        /// Whether any picture of these states is asked for.
+        func wants(_ list: KeyValuePairs<String, String>) -> Bool {
+            list.contains { state, _ in
+                appearances.contains { look in
+                    widths.contains { wants("\(state)-\(look.name)-\($0.name)") }
+                }
+            }
         }
 
         /// Each state in `list`, in each appearance at each width.
@@ -224,69 +291,176 @@ public enum ShellPictures {
                     UnseenWindow.hide(window, size: frame.size)
                     for (state, body) in list {
                         let name = "\(state)-\(look)-\(width.name)"
-                        if let only, name.firstMatch(of: only) == nil { continue }
+                        guard wants(name) else { continue }
+                        let from = ContinuousClock.now
+                        let known = missing.count
                         await take(name, body)
+                        took[state, default: .zero] += .now - from
+                        // Written as it goes: a run that is ended from outside leaves it too.
+                        if missing.count > known { writeMissing() }
                     }
                 }
             }
         }
 
         /// Loads the page again and puts the helpers and the seed's ids back.
-        func reload() async throws {
+        mutating func reload() async throws {
+            whole = false
             webView.reload()
-            let end = ContinuousClock.now + .seconds(120)
+            let end = ContinuousClock.now + .seconds(stateSeconds)
             while ContinuousClock.now < end {
                 try await Task.sleep(for: .milliseconds(200))
                 let ready = try? await page(
-                    "return JSON.stringify({ ready: !window.__pics && !!window.__squurlBoot });")
+                    "return JSON.stringify({ ready: !window.__pics && !!window.__squurlBoot });",
+                    until: end)
                 if ready?["ready"] as? Bool == true { break }
             }
-            _ = try await page(helpers)
+            _ = try await page(helpers, until: end)
             _ = try await page(
-                "window.__picsIds = JSON.parse(ids); return '{}';", ["ids": ids])
+                "window.__picsIds = JSON.parse(ids); return '{}';", ["ids": ids], until: end)
+            whole = true
         }
+
+        /// The page has its helpers and the ids: not after a load that was cut short.
+        private var whole = true
 
         /// The seed's ids as JSON, for a page loaded again.
         var ids = "{}"
 
+        mutating func keepIDs() async {
+            guard let now = try? await page("return JSON.stringify(window.__picsIds ?? {});"),
+                let json = try? JSONSerialization.data(withJSONObject: now)
+            else { return }
+            ids = String(decoding: json, as: UTF8.self)
+        }
+
+        /// Draws one state, or says why not: past the run's limit, with no window to draw, not
+        /// reached, or not in its time.
         mutating func take(_ name: String, _ body: String) async {
             begin(name)
-            do {
-                let back = try await page("return JSON.stringify(await window.__pics.home());")
-                if let note = back["note"] as? String { missing.append("\(name): \(note)") }
-                var result = try await page(body)
-                if result["retry"] as? Bool == true {
-                    // A state the page could not show after what came before: noted, then drawn
-                    // again on a fresh page, so the picture shows the state itself.
-                    if let note = result["note"] as? String { missing.append("\(name): \(note)") }
-                    try await reload()
-                    _ = try await page("await window.__pics.home(); return '{}';")
-                    result = try await page(body)
-                    if let note = result["note"] as? String {
-                        result["note"] = "\(note), on a fresh page too"
-                    } else {
-                        missing.append("\(name): shown after a reload of the page")
-                    }
-                }
-                if result["ok"] as? Bool != true {
-                    missing.append("\(name): \(result["reason"] as? String ?? "not reached")")
+            guard ContinuousClock.now < began + .seconds(walkSeconds) else {
+                undrawn += 1
+                missing.append("\(name): not drawn, as the run’s \(walkSeconds) s were up")
+                return
+            }
+            for again in [false, true] {
+                guard await onScreen() else {
+                    undrawn += 1
+                    missing.append("\(name): not drawn, as \(UnseenWindow.unseen)")
                     return
                 }
-                if let note = result["note"] as? String { missing.append("\(name): \(note)") }
-                if result["settled"] as? Bool == false {
-                    missing.append(
-                        "\(name): drawn before the page settled (still moving after 10 s)")
+                do {
+                    if !whole { try await reload() }
+                    try await draw(name, body, until: .now + .seconds(stateSeconds))
+                    return
+                } catch is Late {
+                    let covered = UnseenWindow.isCovered(window)
+                    // The page may still be at it.
+                    try? await reload()
+                    // Its window went while it was drawn: that is not the state's fault.
+                    if covered, !again { continue }
+                    missing.append("\(name): not reached in \(stateSeconds) s")
+                    return
+                } catch {
+                    let thrown = (error as NSError).userInfo["WKJavaScriptExceptionMessage"]
+                    missing.append("\(name): \(thrown as? String ?? error.localizedDescription)")
+                    return
                 }
-                let config = WKSnapshotConfiguration()
-                config.afterScreenUpdates = true
-                let image = try await webView.takeSnapshot(configuration: config)
-                let file = folder.appending(path: "\(name).png")
-                try ContactSheets.png(of: image, size: webView.bounds.size, ground: window)
-                    .write(to: file)
-                taken.append((name, file))
-            } catch {
-                missing.append("\(name): \(error.localizedDescription)")
             }
         }
+
+        /// Whether the window is where its page runs, waiting for that while the run has patience.
+        private mutating func onScreen() async -> Bool {
+            // The screens may have changed since it was put past them.
+            if window.frame.origin != UnseenWindow.corner(of: NSScreen.screens.map(\.frame)) {
+                UnseenWindow.hide(window)
+            }
+            let from = ContinuousClock.now
+            while UnseenWindow.isCovered(window) {
+                let waited = ContinuousClock.now - from
+                if waited > .seconds(1) { window.level = UnseenWindow.uncovered }
+                if waited > patience { break }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            patience = max(.zero, patience - (.now - from))
+            return !UnseenWindow.isCovered(window)
+        }
+
+        private mutating func draw(
+            _ name: String, _ body: String, until end: ContinuousClock.Instant
+        ) async throws {
+            let back = try await page(
+                "return JSON.stringify(await window.__pics.home());", until: end)
+            if let note = back["note"] as? String { missing.append("\(name): \(note)") }
+            var result = try await page(body, until: end)
+            if result["retry"] as? Bool == true {
+                // A state the page could not show after what came before: noted, then drawn
+                // again on a fresh page, so the picture shows the state itself.
+                if let note = result["note"] as? String { missing.append("\(name): \(note)") }
+                try await reload()
+                _ = try await page("await window.__pics.home(); return '{}';", until: end)
+                result = try await page(body, until: end)
+                if let note = result["note"] as? String {
+                    result["note"] = "\(note), on a fresh page too"
+                } else {
+                    missing.append("\(name): shown after a reload of the page")
+                }
+            }
+            if result["ok"] as? Bool != true {
+                missing.append("\(name): \(result["reason"] as? String ?? "not reached")")
+                return
+            }
+            if let note = result["note"] as? String { missing.append("\(name): \(note)") }
+            if result["settled"] as? Bool == false {
+                missing.append("\(name): drawn before the page settled (still moving after 10 s)")
+            }
+            let config = WKSnapshotConfiguration()
+            config.afterScreenUpdates = true
+            let webView = webView
+            let image = try await inTime(end) {
+                try await webView.takeSnapshot(configuration: config)
+            }
+            let file = folder.appending(path: "\(name).png")
+            try ContactSheets.png(of: image, size: webView.bounds.size, ground: window)
+                .write(to: file)
+            taken.append((name, file))
+        }
+
+        static let allReached = "Every state was reached.\n"
+
+        func writeMissing() {
+            let lines = missing.joined(separator: "\n") + (missing.isEmpty ? "" : "\n")
+            let text = before + lines
+            try? (text.isEmpty ? Self.allReached : text).write(
+                to: folder.appending(path: "MISSING.txt"), atomically: true, encoding: .utf8)
+        }
+
+        /// How long the run took, and what took longest.
+        var times: String {
+            func seconds(_ d: Duration) -> Int { Int((d / .seconds(1)).rounded()) }
+            let longest = took.sorted { $0.value > $1.value }.prefix(12)
+                .map { "\($0.key) \(seconds($0.value))" }
+            return "\(seconds(.now - began)) s; the longest states, in s for all their pictures: "
+                + longest.joined(separator: ", ")
+        }
+    }
+
+    /// Something in the page took longer than it was given.
+    struct Late: Error {}
+
+    /// What `work` answers, or `Late` once `end` has come: `work` is left to itself then.
+    static func inTime<T>(
+        _ end: ContinuousClock.Instant, _ work: @escaping @MainActor () async throws -> T
+    ) async throws -> T {
+        let answer = Answer<T>()
+        let ended = await endsWithin(max(.zero, end - .now)) { @MainActor in
+            do { answer.is = .success(try await work()) } catch { answer.is = .failure(error) }
+        }
+        guard ended, let got = answer.is else { throw Late() }
+        return try got.get()
+    }
+
+    @MainActor private final class Answer<T> {
+        var `is`: Result<T, any Error>?
     }
 }

@@ -65,6 +65,10 @@ enum UnseenWindow {
         return nil
     }
 
+    /// What is so when it stays covered though it is past every screen and above the menu bar.
+    static let unseen =
+        "the window was not on the screen (a locked screen, another Space or a full-screen app)"
+
     static func isCovered(_ window: NSWindow) -> Bool { !window.occlusionState.contains(.visible) }
 
     /// Before the window is ordered in.
