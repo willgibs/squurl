@@ -95,9 +95,9 @@ export function pieceLines(a: Arrow, p: Piece, origin: Point): { d: string; roun
 /** The soft shade under a line, from its edge inward: how wide it is, and how strong. */
 export const SHADE = [
   { width: 13, alpha: 0.08 },
-  { width: 10, alpha: 0.1 },
-  { width: 7.5, alpha: 0.14 },
-  { width: 5, alpha: 0.24 },
+  { width: 10, alpha: 0.12 },
+  { width: 7, alpha: 0.18 },
+  { width: 4.5, alpha: 0.4 },
 ] as const;
 export const shadeOf = (ink: "light" | "dark" | null): string =>
   ink === "dark" ? "#ffffff" : "#000000";
