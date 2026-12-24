@@ -81,8 +81,10 @@ extension ClientService {
     }
 
     /// The client every browser shares, as the registry has it now; nil when it is not set up,
-    /// was revoked, or the registry cannot be read. What its native host queued runs as it.
-    public func activeExtension() -> ClientIdentity? {
+    /// was revoked, or the registry cannot be read. What its native host queued runs as it. Nobody
+    /// is asked who wants to know, so it stays inside this package and answers no request; and it
+    /// names no origin, so `handle` and `checkAccess` refuse whoever would call as it.
+    package func activeExtension() -> ClientIdentity? {
         let found = try? locked { s, _ -> ClientIdentity? in
             guard let record = s.registry?.active(label: Self.extensionClient.label),
                 record.kind == .extension
