@@ -375,6 +375,12 @@ export class Tx {
 /** Bookkeeping fields: never a reason to refuse an undo (as the store's volatile columns). */
 const VOLATILE = new Set(["rev", "updatedAt", "stamp"]);
 
+/**
+ * Where a thing is kept, which is no edit of it: an add is undone also when what it added was put
+ * in the Trash or hidden since. A redo of an add brings a thing back where it was, and says so.
+ */
+const PLACED = new Set(["trashedAt", "trashedBy", "hiddenAt"]);
+
 const same = (a: unknown, b: unknown): boolean => written(a) === written(b);
 
 /** What one activity did to each row: its first `before` and last `after`, newest row last. */
@@ -440,9 +446,11 @@ export function undoConflicts(tables: Tables, activity: ActivityRow): string[] {
     const fields = op.before
       ? changedFields(op.before, op.after)
       : [...new Set([...Object.keys(op.after), ...Object.keys(current)])];
+    const added = !op.before && !activity.undoes;
     const moved = fields.some(
       (k) =>
         !VOLATILE.has(k) &&
+        !(added && PLACED.has(k) && (op.after as never)[k] === undefined) &&
         !same((current as never)[k], (op.after as never)[k]) &&
         !linkGone(tables, op, activity, current, k) &&
         !(k === "trashedAt" && onlyRenewed(tables, op, current)),

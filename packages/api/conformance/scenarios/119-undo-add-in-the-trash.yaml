@@ -1,0 +1,100 @@
+name: undo-add-in-the-trash
+description: >-
+  An add is undone also when what it added was put in the Trash or hidden since: neither is an edit
+  of it. A redo brings it back as it was when it went, in the Trash or hidden.
+covers: [history.undo, items.trash, items.hide, boards.trash]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a vase }, { kind: note, text: a lamp }] }
+    save: { vase: result.outcomes.0.id, lamp: result.outcomes.1.id, add: result.activityId }
+  - call: items.trash
+    as: agent
+    note: one of the two, and not by who added it
+    params: { ids: ["${vase}"] }
+    save: { trash: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { result: { undone: ["${add}"] } }
+    save: { undo: result.activityIds.0 }
+  - call: items.get
+    note: both are gone, from the Trash too
+    params: { ids: ["${vase}", "${lamp}"] }
+    expect: { result: { items: [], missing: ["${vase}", "${lamp}"] } }
+  - call: history.undo
+    note: what is gone is not taken out of the Trash
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    note: the redo loses nothing, not even where the one was
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+    save: { redo: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${vase}", "${lamp}"] }
+    expect:
+      result:
+        items:
+          - {
+              id: "${vase}",
+              note: a vase,
+              trashedAt: { $type: string },
+              trashedBy: { clientKind: agent },
+            }
+          - { id: "${lamp}", note: a lamp, trashedAt: { $absent: true } }
+        missing: []
+  - call: items.restore
+    params: { ids: ["${vase}"] }
+  - call: history.undo
+    note: the redo put it in the Trash, and it is there no longer
+    params: { target: { kind: activity, id: "${redo}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: history.undo
+    note: the add did not
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { result: { undone: ["${add}"] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a chair }] }
+    save: { chair: result.outcomes.0.id, addChair: result.activityId }
+  - call: items.hide
+    params: { ids: ["${chair}"] }
+  - call: history.undo
+    note: the same of one that is hidden
+    params: { target: { kind: activity, id: "${addChair}" } }
+    expect: { result: { undone: ["${addChair}"] } }
+    save: { undoChair: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undoChair}" } }
+  - call: items.get
+    params: { ids: ["${chair}"] }
+    expect: { result: { items: [{ hiddenAt: { $type: string } }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: a stool }] }
+    save: { stool: result.outcomes.0.id, addStool: result.activityId }
+  - call: items.update
+    params: { id: "${stool}", title: Oak }
+  - call: items.trash
+    params: { ids: ["${stool}"] }
+  - call: history.undo
+    note: an edit before it went there is still one
+    params: { target: { kind: activity, id: "${addStool}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: boards.create
+    params: { name: Wall }
+    save: { wall: result.board.id, create: result.activityId }
+  - call: boards.trash
+    params: { ids: ["${wall}"] }
+  - call: history.undo
+    note: and of a board
+    params: { target: { kind: activity, id: "${create}" } }
+    expect: { result: { undone: ["${create}"] } }
+    save: { undoCreate: result.activityIds.0 }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undoCreate}" } }
+  - call: boards.list
+    params: { trashed: true }
+    expect: { result: { boards: [{ id: "${wall}", trashedAt: { $type: string } }] } }
