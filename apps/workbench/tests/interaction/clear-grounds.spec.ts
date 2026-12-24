@@ -115,6 +115,22 @@ for (const scheme of ["light", "dark"] satisfies Scheme[]) {
       await expect(thumb.locator("img")).toHaveCSS("object-fit", "contain");
     });
 
+    test("in the panel over another app, in its rows and looked at large", async ({ page }) => {
+      await open(page, "panel");
+      const tile = (name: string) => page.locator(`.sq-any-tile[aria-label^="${name}"]`);
+      for (const name of LOGOS) await isSeen(page, tile(name), `${name}, its row`);
+      await expect(tile("logo-white").locator("img")).toHaveCSS("object-fit", "contain");
+      // They were saved last, so they come first, and the arrows go from one to the next.
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press(" ");
+      for (const name of LOGOS) {
+        const large = page.locator(".sq-any-picture");
+        await expect(large.locator(`img[alt^="${name}"]`)).toBeVisible();
+        await isSeen(page, large, `${name}, large`);
+        await page.keyboard.press("ArrowRight");
+      }
+    });
+
     test("in Sort and at the end of Rediscover", async ({ page }) => {
       await open(page, "inbox");
       await page.keyboard.press("Meta+Shift+i");
@@ -135,6 +151,11 @@ for (const scheme of ["light", "dark"] satisfies Scheme[]) {
 }
 
 test("what covers its place is drawn as ever", async ({ page }) => {
+  await openStory(page, "app-clear-grounds--panel");
+  await page.keyboard.type("photo");
+  const photo = page.locator(".sq-any-tile[aria-label^='photo-hair-edge']").locator("img");
+  await expect(photo).toHaveCSS("object-fit", "cover");
+  await expect(photo).toHaveCSS("scale", "none");
   await openStory(page, "app-clear-grounds--library");
   for (const name of ["photo-round-corners", "photo-hair-edge", "app-icon"]) {
     const img = card(page, name).locator("img");
