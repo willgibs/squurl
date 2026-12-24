@@ -1,5 +1,6 @@
 import { Check, Search, X } from "lucide-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -479,13 +480,18 @@ export function PaletteHint({
 export function PaletteThumb({
   color,
   src,
+  pictureStyle,
 }: {
   color?: string | undefined;
   src?: string | undefined;
+  /** How the picture lies on its color, where it does not cover it. */
+  pictureStyle?: CSSProperties | undefined;
 }): ReactElement {
   return (
     <span className="sq-palette-thumb" style={color ? { background: color } : undefined}>
-      {src ? <img src={src} alt="" decoding="async" draggable={false} /> : null}
+      {src ? (
+        <img src={src} alt="" decoding="async" draggable={false} style={pictureStyle} />
+      ) : null}
     </span>
   );
 }

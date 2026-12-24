@@ -19,6 +19,7 @@ import {
 } from "react";
 import { cardFace } from "../grid/face.ts";
 import { cssColor } from "../grid/rows.ts";
+import { roomOn } from "../grid/tile.ts";
 import { playsOf } from "../plays.ts";
 import { cardWordsOf, pageTile, pageWidthAt, WORDS_MEDIUM } from "../shell/cardWords.tsx";
 import type { MediaOf } from "../shell/media.ts";
@@ -373,7 +374,7 @@ const Picture = memo(function Picture(p: PictureProps): ReactElement {
           alt=""
           decoding="async"
           draggable={false}
-          style={page.page ? { backgroundColor: tileOf(record?.color) } : undefined}
+          style={page.page ? { backgroundColor: tileOf(record?.color) } : roomOn(p.color)}
           data-loaded={shelves.wasDrawn(src) ? "" : undefined}
           onLoad={(e) => {
             shelves.markDrawn(src);

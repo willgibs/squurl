@@ -16,6 +16,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { roomOn } from "../grid/tile.ts";
 import type { MediaUse } from "../host.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 
@@ -124,6 +125,7 @@ export function CollectionPicture({
       className={className}
       src={picture ? mediaOf(picture, "mark") : undefined}
       color={color === undefined ? undefined : hex(color)}
+      pictureStyle={roomOn(color)}
       words={known === "words"}
       icon={known === "empty" ? EMPTY : undefined}
     />

@@ -82,6 +82,9 @@ function copyOf(from: HTMLElement, rect: DOMRect): HTMLElement {
 function pictureOf(from: HTMLImageElement): HTMLImageElement {
   const copy = new Image();
   copy.src = from.currentSrc || from.src;
+  // On its tile, with the room it has there.
+  const { backgroundColor, padding } = getComputedStyle(from);
+  Object.assign(copy.style, { backgroundColor, padding, boxSizing: "border-box" });
   copy.decoding = "sync";
   return copy;
 }
@@ -100,6 +103,7 @@ function drawn(from: HTMLElement): HTMLElement | null {
     canvas.width = Math.max(1, Math.round(w * k));
     canvas.height = Math.max(1, Math.round(h * k));
     canvas.getContext("2d")?.drawImage(from, 0, 0, canvas.width, canvas.height);
+    canvas.style.backgroundColor = from.style.backgroundColor;
     return canvas;
   }
   const copy = from.cloneNode(true) as HTMLElement;
