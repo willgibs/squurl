@@ -87,9 +87,15 @@ extension ShellSmoke {
           new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
         const sign = () => document.querySelector(".sq-focus-pages > span")?.textContent.trim();
         const shown = (n) => document.querySelector(`.sq-pdf-page[data-shown][data-page="${n}"]`);
-        const drawn = (n) => shown(n)?.querySelector("div:first-of-type > img");
+        // The page's own picture. Without `:scope` the card's picture under page 1 fits as well: the
+        // page is itself the first div where it lies. A PDF just added has none of that yet.
+        const drawn = (n) => shown(n)?.querySelector(":scope > div:first-of-type > img");
         const gray = async (img) => {
-          const bitmap = await createImageBitmap(await (await fetch(img.src)).blob());
+          const again = await fetch(img.src);
+          const data = await again.blob();
+          if (again.status !== 200 || !data.size)
+            throw new Error(`${img.src} was drawn, and asked again it is ${again.status} with ${data.size} bytes`);
+          const bitmap = await createImageBitmap(data);
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = 1;
           const pen = canvas.getContext("2d");
@@ -144,7 +150,7 @@ extension ShellSmoke {
         await turn(() => key("ArrowDown"), 2);
 
         for (const k of ["1", "=", "=", "="]) key(k, { metaKey: true });
-        const part = () => shown(2)?.querySelector("div:nth-of-type(2) > img");
+        const part = () => shown(2)?.querySelector(":scope > div:nth-of-type(2) > img");
         const ratio = () => part() && part().naturalWidth
           / devicePixelRatio / part().getBoundingClientRect().width;
         await until(() => Math.abs((ratio() ?? 0) - 1) < 0.01, "the part looked at closely");
