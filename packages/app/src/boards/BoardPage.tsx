@@ -397,6 +397,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       className="sq-board-page"
       aria-label={`Board ${fullName(board)}`}
       data-leaving={leaving || undefined}
+      data-ground={p.open.origin?.ground || undefined}
       data-tabbed={tabbed || undefined}
       data-library={(library && !leaving) || undefined}
       data-beside={beside || undefined}

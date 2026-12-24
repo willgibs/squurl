@@ -1356,6 +1356,7 @@ export function Shell({
             covered={stage.id}
             mediaOf={mediaOf}
             isMissing={files.isMissing}
+            onMakeBoard={(itemIds, from) => createBoard({ itemIds }, from)}
           />
         ) : null}
         {boards.open && boards.drawing && BoardPart ? (
