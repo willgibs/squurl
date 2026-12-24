@@ -89,7 +89,7 @@ public struct ColorCondition: Hashable, Sendable {
 }
 
 extension PageCursor {
-    /// A cursor at several sort keys (`ItemSort.nearestColor` has three) and an id.
+    /// A cursor at several sort keys (`ItemSort.nearestColor` has three, `bestMatch` two) and an id.
     public init(sortKeys: [Int64], id: String) {
         self.init(key: sortKeys.first ?? 0, rest: Array(sortKeys.dropFirst()), id: id)
     }
@@ -185,30 +185,36 @@ extension LibraryStore {
     /// `queryLayout`'s page when the filter has a color: every match measured in memory, ordered
     /// by `sort` and cut after the cursor. `nearestColor`'s keys are the rounded distance in
     /// tenths, the share negated and the added time negated, ascending, then the id descending;
-    /// the other orders key and break ties as their SQL does. The cursor holds every key, so equal
+    /// `bestMatch`'s are those of `bestMatchPage`, and the color only filters; the other orders key
+    /// and break ties as their SQL does. The cursor holds every key, so equal
     /// keys at a page edge neither skip nor repeat a row while the library stays as it is.
     static func colorPage(
         _ db: Database, _ filter: ItemFilter, color: ColorCondition, sort: ItemSort,
         after cursor: PageCursor?, limit: Int
     ) throws -> ItemPage {
         typealias Keyed = (keys: [Int64], row: LayoutRow)
+        let phrases = sort == .bestMatch ? SearchWords.phrases(filter.text ?? "") : []
+        let fits = phrases.isEmpty ? [:] : try fits(db, filter, phrases: phrases)
         let hits: [Keyed] = try paletteItems(db, filter).compactMap { item in
             guard let match = color.measure(item.colors) else { return nil }
             let keys: [Int64] =
                 switch sort {
                 case .nearestColor:
                     [Int64(match.tenths), -Int64(match.share), -item.addedAt]
+                case .bestMatch: [fits[item.row.id.rawValue] ?? 0, -item.addedAt]
                 case .newest, .oldest: [item.addedAt]
                 case .mostViewed: [item.viewCount]
                 }
             return (keys, item.row)
         }
         let ascending = sort == .oldest
+        // Their keys are negated where the larger comes first, and the larger id still does.
+        let negated = sort == .nearestColor || sort == .bestMatch
         func first(_ keys: [Int64], _ id: String, before other: [Int64], _ otherID: String)
             -> Bool
         {
             if keys != other {
-                return sort == .nearestColor || ascending
+                return negated || ascending
                     ? keys.lexicographicallyPrecedes(other)
                     : other.lexicographicallyPrecedes(keys)
             }

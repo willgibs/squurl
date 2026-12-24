@@ -114,21 +114,17 @@ enum Handlers {
             (queryID, query, after) = (id, known, position)
         } else {
             let filter = params.filter ?? API.ItemFilter()
-            if params.sort == .nearestColor, filter.color == nil {
+            let missing: String? =
+                switch params.sort {
+                case .nearestColor where filter.color == nil: "nearest_color needs filter.color"
+                case .bestMatch where !ItemFilter(filter).asksForWords:
+                    "best_match needs filter.text"
+                default: nil
+                }
+            if let missing {
                 throw CoreError.invalid(
                     "items.query: invalid request",
-                    issues: [
-                        API.ValidationIssue(
-                            path: "$.params.sort", message: "nearest_color needs filter.color")
-                    ])
-            }
-            if params.sort == .bestMatch {
-                throw CoreError.invalid(
-                    "items.query: invalid request",
-                    issues: [
-                        API.ValidationIssue(
-                            path: "$.params.sort", message: "best_match is not answered yet")
-                    ])
+                    issues: [API.ValidationIssue(path: "$.params.sort", message: missing)])
             }
             // A color without a sort is ordered nearest first.
             query = QueryCursors.Query(

@@ -70,6 +70,13 @@ import Testing
             let page = try await $0.queryLayout(ItemFilter(text: "quokka"))
             #expect(page.total == Library.few)
         },
+        Work("the same, the best match first") {
+            let filter = ItemFilter(text: "quokka")
+            let page = try await $0.queryLayout(filter, sort: .bestMatch, limit: 8)
+            let next = try await $0.queryLayout(
+                filter, sort: .bestMatch, after: page.next, limit: 8)
+            #expect(page.total == Library.few && next.total == Library.few)
+        },
         Work("the records of a screenful") { _ = try await $0.items(Library.ids(1...60)) },
         Work("the texts in a picture") { _ = try await $0.imageTexts(Library.ids(1...3)) },
         Work("why a search matched") {
@@ -267,6 +274,7 @@ import Testing
                 ("newest", { try await $0.queryLayout($1).total }),
                 ("oldest", { try await $0.queryLayout($1, sort: .oldest).total }),
                 ("most viewed", { try await $0.queryLayout($1, sort: .mostViewed).total }),
+                ("the best match", { try await $0.queryLayout($1, sort: .bestMatch).total }),
                 (
                     "alike",
                     {

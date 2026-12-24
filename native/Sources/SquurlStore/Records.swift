@@ -241,14 +241,17 @@ extension ItemFilter {
 ///
 /// `nearestColor` orders by the filter's color match: the smallest rounded distance first, then
 /// the larger share, then as `newest`. Without a color in the filter it orders as `newest`.
+///
+/// `bestMatch` orders by how well an item fits the words of the filter's text
+/// (`LibraryStore.fit`), then as `newest`. Without words it orders as `newest`.
 public enum ItemSort: String, Hashable, Sendable, Codable {
-    case newest, oldest, mostViewed, nearestColor
+    case newest, oldest, mostViewed, nearestColor, bestMatch
 }
 
 /// Where the next page starts. Opaque to clients; `token` is safe to send over the wire.
 public struct PageCursor: Hashable, Sendable, Codable {
     var key: Int64
-    /// The keys after the first, for an order with more than one (`nearestColor`).
+    /// The keys after the first, for an order with more than one (`nearestColor`, `bestMatch`).
     var rest: [Int64] = []
     var id: String
 

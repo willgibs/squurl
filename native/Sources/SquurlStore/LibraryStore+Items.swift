@@ -383,7 +383,8 @@ extension LibraryStore {
     /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
     /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
     /// changing count can shift an item between pages (see `ItemSort`). A filter with a color
-    /// is measured in memory (`colorPage`).
+    /// is measured in memory (`colorPage`), and `bestMatch` has a statement of its own
+    /// (`bestMatchPage`).
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
         after cursor: PageCursor? = nil,
@@ -396,10 +397,19 @@ extension LibraryStore {
                     db, filter, color: color, sort: sort, after: cursor, limit: limit)
             }
         }
+        if sort == .bestMatch, let text = filter.text {
+            let phrases = SearchWords.phrases(text)
+            if !phrases.isEmpty {
+                return try await pool.read { db in
+                    try Self.bestMatchPage(
+                        db, filter, phrases: phrases, after: cursor, limit: limit)
+                }
+            }
+        }
         let (keyColumn, descending) =
             switch sort {
-            // Without a color nothing is near: as newest (`ItemSort`).
-            case .newest, .nearestColor: ("added_at", true)
+            // Without a color nothing is near, and without words nothing fits: as newest (`ItemSort`).
+            case .newest, .nearestColor, .bestMatch: ("added_at", true)
             case .oldest: ("added_at", false)
             case .mostViewed: ("view_count", true)
             }
@@ -437,18 +447,19 @@ extension LibraryStore {
                     arguments: every.arguments)
                 ?? 0
             let page = rows.prefix(limit)
-            let layout = page.map {
-                LayoutRow(
-                    id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"],
-                    placeholder: ($0["placeholder"] as Int64?).map {
-                        UInt32(truncatingIfNeeded: $0)
-                    }, textAmount: $0["text_amount"], isPage: $0["is_page"])
-            }
             let next =
                 rows.count > limit
                 ? page.last.map { PageCursor(key: $0["sort_key"], id: $0["id"]) } : nil
-            return ItemPage(rows: layout, total: total, next: next)
+            return ItemPage(rows: page.map(Self.layoutRow), total: total, next: next)
         }
+    }
+
+    /// A page's row as the layout takes it, from the columns every such statement names alike.
+    static func layoutRow(_ row: Row) -> LayoutRow {
+        LayoutRow(
+            id: ItemID(unchecked: row["id"]), width: row["width"], height: row["height"],
+            placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) },
+            textAmount: row["text_amount"], isPage: row["is_page"])
     }
 
     /// The items a batch's changes added or changed, read from each activity's `forward`
