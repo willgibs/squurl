@@ -517,6 +517,9 @@ interface Part {
   height: number;
 }
 
+/** Said on a page that does not draw. */
+const NOT_SHOWN = "This page cannot be shown here";
+
 /** One page: its picture, and over it the part looked at closely. */
 function PdfPage(p: {
   page: number;
@@ -547,8 +550,14 @@ function PdfPage(p: {
     for (const side of ["left", "top", "width", "height"] as const)
       img.style[side] = `${part[side]}%`;
   });
+  // The first page still has the card's picture when it does not draw, any other the one before.
+  const [failed, setFailed] = useState(false);
+  const empty = failed && !p.cover;
   // A page that does not draw counts as come: its neighbors are not to wait for it.
-  useArrival(whole, src, () => onLoaded(page, true));
+  useArrival(whole, src, (drawn) => {
+    setFailed(!drawn && !whole.current?.firstChild);
+    onLoaded(page, true);
+  });
   useArrival(close, p.part?.src, undefined, place);
   useEffect(() => () => onLoaded(page, false), [page, onLoaded]);
   return (
@@ -557,11 +566,14 @@ function PdfPage(p: {
       data-shown={p.label ? "" : undefined}
       data-page={page}
       style={{ left: p.at.x, top: p.at.y, width: p.at.w, height: p.at.h }}
-      {...(p.label ? { role: "img", "aria-label": p.label } : { "aria-hidden": true })}
+      {...(p.label
+        ? { role: "img", "aria-label": empty ? `${p.label}. ${NOT_SHOWN}` : p.label }
+        : { "aria-hidden": true })}
     >
       {p.cover ? <img className="sq-pdf-picture" src={p.cover} alt="" draggable={false} /> : null}
       <div ref={whole} />
       <div ref={close} />
+      {empty ? <p className="sq-pdf-failed">{NOT_SHOWN}</p> : null}
     </div>
   );
 }
@@ -573,10 +585,10 @@ function PdfPage(p: {
 function useArrival(
   into: { readonly current: HTMLElement | null },
   src: string | undefined,
-  done?: () => void,
+  done?: (drawn: boolean) => void,
   place?: (img: HTMLImageElement) => void,
 ): void {
-  const said = useEffectEvent(() => done?.());
+  const said = useEffectEvent((drawn: boolean) => done?.(drawn));
   const placed = useEffectEvent((img: HTMLImageElement) => place?.(img));
   useEffect(() => {
     if (!src) {
@@ -596,9 +608,9 @@ function useArrival(
         if (gone) return;
         here = true;
         into.current?.replaceChildren(img);
-        said();
+        said(true);
       },
-      () => !gone && said(),
+      () => !gone && said(false),
     );
     return () => {
       gone = true;

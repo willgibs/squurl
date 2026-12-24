@@ -427,6 +427,58 @@ test("Option Command G opens it from anywhere in the view, and the focus goes ba
   await atRest(page, 3);
 });
 
+test("Go to Page is in the menu bar and the palette while there are pages to go to", async ({
+  page,
+}) => {
+  const can = () => page.evaluate(() => window.__pdfMenu?.can("focus.page"));
+  const choose = () => page.evaluate(() => window.__pdfMenu?.choose("focus.page"));
+  await open(page, "Single sheet");
+  await expect(page.locator(".sq-focus-counter")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__pdfMenu?.can("focus.inspector"))).toBe(true);
+  expect(await can()).toBe(false);
+  await read(page);
+  await expect.poll(can).toBe(true);
+  await choose();
+  await expect(field(page)).toBeFocused();
+  // Chosen once more, it is still open, with its number there to be typed over.
+  await choose();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  await atRest(page, 5);
+  await expect(page.locator(".sq-morph")).toBeFocused();
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.type("go to page");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("8");
+  await page.keyboard.press("Enter");
+  await atRest(page, 8);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect.poll(can).toBe(false);
+});
+
+test("a page that does not draw says so, and the others are read", async ({ page }) => {
+  const failed = shown(page).locator(".sq-pdf-failed");
+  await read(page, "Torn pamphlet");
+  await atRest(page, 1, 4);
+  await expect(page.locator(".sq-pdf-failed")).toHaveCount(1);
+  await expect(failed).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(sign(page)).toHaveText("Page 2 of 4");
+  await expect(failed).toHaveText("This page cannot be shown here");
+  await expect(shown(page)).toHaveAccessibleName(
+    "Page 2 of 4, Torn pamphlet. This page cannot be shown here",
+  );
+  // Looked at closely it says the same, and the pages after it come.
+  await page.keyboard.press("Meta+=");
+  await expect(failed).toBeAttached();
+  await page.keyboard.press("Meta+0");
+  await page.keyboard.press("ArrowDown");
+  await atRest(page, 3, 4);
+  await expect(failed).toHaveCount(0);
+});
+
 test("zoomed in, the page gone to is as large", async ({ page }) => {
   await read(page);
   await page.keyboard.press("Meta+=");

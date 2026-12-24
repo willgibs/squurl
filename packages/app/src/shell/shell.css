@@ -1457,6 +1457,18 @@ button.sq-first-days-way:hover {
   height: 100%;
   image-rendering: optimizeQuality;
 }
+.sq-pdf-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: var(--sq-space-2);
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  text-align: center;
+  text-wrap: balance;
+}
 /* A white page keeps its edge on the light ground. */
 .sq-pdf-page::after {
   content: "";
