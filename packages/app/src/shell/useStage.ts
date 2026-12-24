@@ -4,7 +4,7 @@
 // is the way unless `open` is given another.
 import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import type { LibraryStore } from "@squurl/data";
+import { followItem, type LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
 import type { MorphHost } from "../grid/morph.ts";
@@ -178,15 +178,6 @@ export function useStage(o: {
   const take = useCallback((of: ItemID, next: Item | null) => {
     if (showing.current === of) setItem(next);
   }, []);
-  const read = useCallback(
-    (of: ItemID) =>
-      void client.call("items.get", { ids: [of] }).then(
-        (r) => take(of, r.items[0] ?? null),
-        () => {},
-      ),
-    [client, take],
-  );
-
   const showNow = useCallback(
     (next: ItemID, how: How, rec: Item, on: Way) => {
       // The card's image stands in if the focus image cannot be shown.
@@ -210,9 +201,8 @@ export function useStage(o: {
       // The focus moving into the dialog reads its name; a step is said.
       if (how === "go") announce((on.label ?? itemLabel)(rec));
       else landing.current = how === "rename" ? "title" : "layer";
-      read(next);
     },
-    [grid, mediaOf, size, files, announce, read],
+    [grid, mediaOf, size, files, announce],
   );
   const showWhenReady = useCallback(
     (next: ItemID, how: How, on: Way, known?: Item) => {
@@ -282,13 +272,10 @@ export function useStage(o: {
     if (open) stepping.current.closed?.();
   }, []);
 
-  // The save shown is read again when a change may have touched it.
-  useEffect(() => {
-    if (!store || !id) return;
-    return store.onItemsChanged((c) => {
-      if (c.truncated || c.itemIds.includes(id)) read(id);
-    });
-  }, [store, id, read]);
+  useEffect(
+    () => (id ? followItem(client, store, id, (now) => take(id, now)) : undefined),
+    [client, store, id, take],
+  );
 
   const verbs = useMemo(
     () => ({

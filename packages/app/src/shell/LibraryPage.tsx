@@ -1,6 +1,12 @@
 import type { Collection, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { batchOf, type LibrarySnapshot, likeEnd, unreadColor } from "@squurl/data";
+import {
+  batchOf,
+  type LibrarySnapshot,
+  type LibraryStore,
+  likeEnd,
+  unreadColor,
+} from "@squurl/data";
 import { AgentMark, Button, Icon } from "@squurl/ui";
 import { FileQuestion } from "lucide-react";
 import {
@@ -135,6 +141,8 @@ export interface LibraryPageProps {
   /** What stands after the last card of a library that is nearly empty. */
   firstDays: ReactNode;
   client: CoreClient;
+  /** Says what changed, here or elsewhere. */
+  store: LibraryStore | null;
   snap: LibrarySnapshot | null;
   view: LibraryView;
   rows: LibraryRows;
@@ -185,7 +193,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const words = at.query?.filter.text ?? "";
   // A text search may show a picture-text chip at rest, and the Trash its captions, on a card.
   const captioned = inTrash || words !== "";
-  const notes = usePictureCaptions(p.client, words);
+  const notes = usePictureCaptions(p.client, words, p.store);
 
   // The card size goes with the address: a host may serve Large a larger file (the samples).
   const imageOf = useCallback((r: Item) => mediaOf(r, "card", size), [mediaOf, size]);

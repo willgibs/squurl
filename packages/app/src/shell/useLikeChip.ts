@@ -1,6 +1,6 @@
 import type { Item, ItemID } from "@squurl/api/types";
-import { type CoreClient, CoreError } from "@squurl/core-client";
-import type { LibraryStore } from "@squurl/data";
+import type { CoreClient } from "@squurl/core-client";
+import { followItem, type LibraryStore } from "@squurl/data";
 import { useEffect, useMemo, useState } from "react";
 import { cleanName, itemName } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -24,30 +24,10 @@ export function useLikeChip(o: {
   useEffect(() => {
     setItem(null);
     if (id === null) return;
-    let live = true;
-    const gone = () => {
-      if (live) remove({ type: "like", id });
-    };
-    const read = () =>
-      void client.call("items.get", { ids: [id] }).then(
-        (r) => {
-          const found = r.items[0];
-          if (!live) return;
-          if (!found || found.trashedAt) gone();
-          else setItem(found);
-        },
-        (e) => {
-          if (e instanceof CoreError && e.code === "NOT_FOUND") gone();
-        },
-      );
-    read();
-    const off = store?.onItemsChanged((c) => {
-      if (c.truncated || c.itemIds.includes(id)) read();
+    return followItem(client, store, id, (now) => {
+      if (!now || now.trashedAt) remove({ type: "like", id });
+      else setItem(now);
     });
-    return () => {
-      live = false;
-      off?.();
-    };
   }, [client, store, id, remove]);
   return useMemo(
     () =>

@@ -46,7 +46,7 @@ import type {
 import type { CoreClient } from "@squurl/core-client";
 import { undo } from "./actions.ts";
 import { isAgentClient } from "./clients.ts";
-import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
+import { retryWait } from "./retry.ts";
 import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */
@@ -235,11 +235,13 @@ export class ActivityStore {
   /** Tries again later what a failed read owes. A read that something asks for does not wait. */
   private retryLater(): void {
     if (this.retryDue !== null) return;
-    const wait = Math.min(REFRESH_RETRY_MS * 2 ** this.retries++, REFRESH_RETRY_MOST_MS);
-    this.retryDue = this.clock.setTimeout(() => {
-      this.retryDue = null;
-      void this.readNew();
-    }, wait);
+    this.retryDue = this.clock.setTimeout(
+      () => {
+        this.retryDue = null;
+        void this.readNew();
+      },
+      retryWait(this.retries++),
+    );
   }
 
   private retryDone(): void {

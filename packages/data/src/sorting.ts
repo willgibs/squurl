@@ -29,8 +29,8 @@ import {
 import type { ItemChange, LibraryStore } from "./library.ts";
 import { chunk } from "./limits.ts";
 import { ByLook, NO_SUGGESTION, OFFER, type Suggestion, suggestBySite } from "./offers.ts";
-import { REFRESH_RETRY_MOST_MS, REFRESH_RETRY_MS } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
+import { retryWait } from "./retry.ts";
 
 /** How many saves are kept ready behind the one on the stage. */
 const AHEAD = 2;
@@ -374,7 +374,7 @@ export class Sorting {
         }
       } catch {
         // What is shown stays; the core is asked again later, twice as long after each failure.
-        const wait = Math.min(REFRESH_RETRY_MS * 2 ** this.failures++, REFRESH_RETRY_MOST_MS);
+        const wait = retryWait(this.failures++);
         if (this.disposed) return;
         this.cancelRetry = this.clock.after(wait, () => {
           this.cancelRetry = null;

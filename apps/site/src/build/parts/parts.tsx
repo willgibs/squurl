@@ -150,7 +150,7 @@ function search(f: Facts, words: string, chips: Condition[]): ReactElement {
 }
 
 function Caption({ f }: { f: Facts }): ReactElement | null {
-  const { noteOf, onVisibleIds } = usePictureCaptions(f.core, f.word);
+  const { noteOf, onVisibleIds } = usePictureCaptions(f.core, f.word, null);
   onVisibleIds([f.readIn.id]);
   const note = noteOf(f.readIn.id);
   // The grid's own frame for a card's note (MasonryGrid).

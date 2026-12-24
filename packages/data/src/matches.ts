@@ -1,11 +1,18 @@
 // Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
 // A card whose match came only from the text read in its picture, or from a PDF's own pages, carries a
-// caption quoting it.
-import type { ItemID, ItemMatch } from "@squurl/api/types";
+// caption quoting it. A new title or tag can be a better reason, or an old one gone: after a change
+// the cards it touched are asked about again.
+import type { ChangeEntity, ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { Calm } from "./calm.ts";
+import type { ItemChange } from "./library.ts";
+import { type Clock, systemClock } from "./reading.ts";
+import { Retry } from "./retry.ts";
 
 /** The most ids one `items.matches` call takes. */
 export const MATCHES_MAX_IDS = 200;
+/** What holds the words an item is found by. */
+const WORDS: ReadonlySet<ChangeEntity> = new Set(["item", "item_tag", "item_text", "tag"]);
 
 /**
  * The snippet of a match found ONLY in the picture's text, or null. "Only" means `fields` names
@@ -39,18 +46,33 @@ export function foundWords(
 
 /**
  * The snippets of the cards on screen for one search's words. `setText` when the words change;
- * `want` with the ids on screen (asked once each, in groups of at most 200). An answer for words
- * that have changed since is dropped. `getSnapshot` changes identity on every new answer.
+ * `want` with the ids on screen (asked once each, in groups of at most 200); `follow` with every
+ * change to items. A caption stands until the answer that takes it away. An answer for words that
+ * have changed since is dropped, and one to an older question. `getSnapshot` changes identity on
+ * every new answer.
  */
 export class PictureTextMatches {
   private text = "";
-  private asked = new Set<ItemID>();
+  /** The ids asked about, each with the number of its last question. */
+  private asked = new Map<ItemID, number>();
+  private questions = 0;
+  private onScreen: readonly ItemID[] = [];
+  /** When the cards on screen are asked about again: after a change, and after a refusal. */
+  private readonly calm: Calm;
+  private readonly retry: Retry;
   private snippets = new Map<ItemID, FoundWords>();
   private snap: ReadonlyMap<ItemID, FoundWords> = this.snippets;
   private readonly listeners = new Set<() => void>();
   private disposed = false;
 
-  constructor(readonly client: CoreClient) {}
+  constructor(
+    readonly client: CoreClient,
+    clock: Clock = systemClock,
+  ) {
+    const again = () => this.want(this.onScreen);
+    this.calm = new Calm(clock, again);
+    this.retry = new Retry(clock, again);
+  }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -69,7 +91,7 @@ export class PictureTextMatches {
   setText(text: string): void {
     if (text === this.text) return;
     this.text = text;
-    this.asked = new Set();
+    this.asked = new Map();
     const had = this.snippets.size > 0;
     this.snippets = new Map();
     if (had) this.changed();
@@ -78,37 +100,59 @@ export class PictureTextMatches {
   /** The ids on screen: those not yet asked for these words are asked now. */
   want(ids: readonly ItemID[]): void {
     const text = this.text;
+    this.onScreen = ids;
     if (text === "" || this.disposed) return;
     const fresh = [...new Set(ids)].filter((id) => !this.asked.has(id));
-    for (const id of fresh) this.asked.add(id);
+    const question = ++this.questions;
+    for (const id of fresh) this.asked.set(id, question);
     for (let i = 0; i < fresh.length; i += MATCHES_MAX_IDS) {
-      void this.ask(text, fresh.slice(i, i + MATCHES_MAX_IDS));
+      void this.ask(text, fresh.slice(i, i + MATCHES_MAX_IDS), question);
     }
   }
 
-  private async ask(text: string, ids: ItemID[]): Promise<void> {
+  /** Items changed: why those among them were found is asked again, once they are on screen. */
+  follow(c: Pick<ItemChange, "itemIds" | "truncated" | "entities" | "atOnce">): void {
+    if (this.asked.size === 0 || !c.entities.some((e) => WORDS.has(e))) return;
+    let any = false;
+    for (const id of c.truncated ? [...this.asked.keys()] : c.itemIds)
+      any = this.asked.delete(id) || any;
+    if (any) this.calm[c.atOnce ? "soon" : "ask"](0);
+  }
+
+  private async ask(text: string, ids: ItemID[], question: number): Promise<void> {
     let found: ItemMatch[];
+    const ended = this.calm.begin();
+    this.retry.stop();
     try {
       found = (await this.client.call("items.matches", { text, ids })).matches;
     } catch {
-      // No caption is the honest answer; these ids may be asked again with the next words.
-      if (text === this.text) for (const id of ids) this.asked.delete(id);
+      if (text !== this.text || this.disposed) return;
+      for (const id of ids) if (this.asked.get(id) === question) this.asked.delete(id);
+      this.retry.later();
       return;
+    } finally {
+      ended();
     }
     if (text !== this.text) return;
+    this.retry.done();
+    const words = new Map(found.map((m) => [m.id, foundWords(m)]));
     let any = false;
-    for (const m of found) {
-      const found = foundWords(m);
-      if (found !== null) {
-        this.snippets.set(m.id, found);
-        any = true;
-      }
+    for (const id of ids) {
+      if (this.asked.get(id) !== question) continue;
+      const now = words.get(id) ?? undefined;
+      const was = this.snippets.get(id);
+      if (now?.snippet === was?.snippet && now?.page === was?.page) continue;
+      if (now) this.snippets.set(id, now);
+      else this.snippets.delete(id);
+      any = true;
     }
     if (any) this.changed();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.calm.stop();
+    this.retry.stop();
     this.listeners.clear();
   }
 }

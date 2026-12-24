@@ -3,7 +3,7 @@
 // carries the caption at rest. The grid never waits for it.
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type FoundWords, PictureTextMatches } from "@squurl/data";
+import { type FoundWords, type LibraryStore, PictureTextMatches } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -18,6 +18,7 @@ export function usePictureCaptions(
   client: CoreClient,
   /** The words of the grid's query (`filter.text`), "" without words. */
   text: string,
+  library: LibraryStore | null,
 ): {
   noteOf(id: ItemID): GridNote | null;
   onVisibleIds(ids: readonly ItemID[]): void;
@@ -44,6 +45,7 @@ export function usePictureCaptions(
   useEffect(() => {
     store?.want(onScreen.current);
   }, [store]);
+  useEffect(() => library?.onItemsChanged((c) => store?.follow(c)), [library, store]);
   const onVisibleIds = useCallback(
     (ids: readonly ItemID[]) => {
       onScreen.current = ids.filter(Boolean);
