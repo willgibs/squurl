@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactElement, useRef } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ActivityPage,
   type ActivitySessionView,
+  type ActivityUndo,
   RecentActivity,
 } from "../components/ActivityFeed.tsx";
 import { type AgentAppView, AgentsPage } from "../components/AgentsPage.tsx";
@@ -11,6 +13,13 @@ import { SettingsSurface } from "../components/Settings.tsx";
 // What agents did (board R8-6), in states the mock cannot hold still: an undo on its way, a
 // refused undo (UNDRAWN: the page's own notice), a long and hostile summary, and the Activity page
 // filtered by app. The clock and time zone are pinned.
+
+declare global {
+  interface Window {
+    /** Test hook of the long list: `n` more changes, in the newest session or in one of their own. */
+    __longActivity?: ((n: number, session: "newest" | "new") => void) | undefined;
+  }
+}
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -263,6 +272,7 @@ interface Args {
   paired?: AgentAppView[];
   /** A row's menu or the Rename dialog, open. */
   open?: { menu?: string; rename?: string };
+  onUndo?: (target: ActivityUndo) => void;
 }
 
 function Story({
@@ -275,12 +285,13 @@ function Story({
   unreadable = false,
   paired = apps,
   open,
+  onUndo = noop,
 }: Args): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const feed = {
     sessions,
     undoing: new Set(undoing),
-    onUndo: noop,
+    onUndo,
     now: NOW,
     timeZone: "UTC",
     kept: KEPT,
@@ -448,3 +459,78 @@ export const PageRemovedApp: S = {
     ],
   },
 };
+
+const APPS = ["Claude Desktop", "Cursor", "Zed"];
+/** One session of the long list, its newest change first, ending with number `first`. */
+function longSession(first: number, n: number): ActivitySessionView {
+  const time = (i: number) => new Date(NOW - 40 * 86_400_000 + i * 60_000).toISOString();
+  const app = Math.floor(first / 7) % APPS.length;
+  return {
+    batchId: `long_${first}`,
+    clientId: `cli_${app + 1}`,
+    clientName: APPS[app] as string,
+    clientKind: "agent",
+    startedAt: time(first),
+    changes: Array.from({ length: n }, (_, k) => {
+      const i = first + n - 1 - k;
+      // One session only read for a while.
+      const read = first === LONG_READS && k > 4 && k < 65;
+      return {
+        id: `long_change_${i}`,
+        command: read ? "items.get" : "tags.add",
+        summary: read ? `Read ${i} items` : `Tagged item ${i} with wayfinding`,
+        at: time(i),
+        ...(read ? { read: { calls: 1, items: i } } : {}),
+      };
+    }),
+  };
+}
+/** Where the session with sixty reads in a row begins. */
+const LONG_READS = 4510;
+/** 5,000 changes: sessions of 1, 9, 90 and 400, over and over. */
+function longHistory(): ActivitySessionView[] {
+  const sessions: ActivitySessionView[] = [];
+  for (let from = 0; from < 5000; )
+    for (const n of [1, 9, 90, 400]) {
+      sessions.unshift(longSession(from, n));
+      from += n;
+    }
+  return sessions;
+}
+
+function LongStory(): ReactElement {
+  const [sessions, setSessions] = useState(longHistory);
+  const next = useRef(sessions.reduce((n, s) => n + s.changes.length, 0));
+  useEffect(() => {
+    window.__longActivity = (n, session) => {
+      const more = longSession(next.current, n);
+      next.current += n;
+      flushSync(() =>
+        setSessions((was) => {
+          const [first, ...rest] = was;
+          if (session === "new" || !first) return [more, ...was];
+          return [{ ...first, changes: [...more.changes, ...first.changes] }, ...rest];
+        }),
+      );
+    };
+    return () => {
+      window.__longActivity = undefined;
+    };
+  }, []);
+  const undo = (t: ActivityUndo) =>
+    setSessions((was) =>
+      was.map((s) =>
+        (t.kind === "batch" ? s.batchId === t.id : s.changes.some((c) => c.id === t.id))
+          ? {
+              ...s,
+              changes: s.changes.map((c) =>
+                !c.read && (t.kind === "batch" || c.id === t.id) ? { ...c, undone: "you" } : c,
+              ),
+            }
+          : s,
+      ),
+    );
+  return <Story sessions={sessions} page onUndo={undo} />;
+}
+/** 5,000 changes, of which only those in view are drawn. */
+export const Long: S = { render: () => <LongStory />, args: { sessions: [] }, tags: ["no-snap"] };
