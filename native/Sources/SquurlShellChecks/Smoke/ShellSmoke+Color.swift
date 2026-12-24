@@ -40,7 +40,7 @@ extension ShellSmoke {
             in: host, colorScript + searchUnread, ["ceiling": ceilingMilliseconds])
         check(
             "the palette's color:red makes a Color chip; a picture not read yet is not found",
-            unread["chip"] as? String == "Color D32F2F" && unread["grid"] as? Int == 0
+            unread["chip"] as? String == "Red" && unread["grid"] as? Int == 0
                 && text(unread["row"]).hasPrefix("Show 0 items in "),
             "chip \(text(unread["chip"])), grid \(text(unread["grid"])), \(text(unread["row"]))"
                 + late(unread))

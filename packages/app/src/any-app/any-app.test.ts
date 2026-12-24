@@ -26,6 +26,7 @@ describe("what typed words ask for", () => {
   it("finds a color among plain words, and what is left without it", () => {
     expect(read("green packaging").color).toEqual({
       color: 0x43a047,
+      word: "green",
       name: "Green",
       words: "packaging",
     });
@@ -39,7 +40,7 @@ describe("what typed words ask for", () => {
     expect(both.words).toBe("box poster wide");
     expect(both.conditions).toEqual([
       { type: "tag", id: "tag_2" },
-      { type: "color", color: 0x128c84 },
+      { type: "color", color: 0x128c84, word: "teal" },
     ]);
     // A color was asked for: no second one is taken from the words.
     expect(read("red color:teal").color).toBeNull();

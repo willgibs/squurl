@@ -106,8 +106,14 @@ describe("the table", () => {
     const colored = [
       { words: "red", conditions: [{ type: "color", color: 0xf05a28 }] },
       { words: "", conditions: [{ type: "tag", id: "tag_1" }] },
+      { words: "", conditions: [{ type: "color", color: 0xf28c28, word: "orange" }] },
     ];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(colored))).toEqual(colored);
+    // A word that does not name the color is not taken for its name.
+    const named = [{ words: "", conditions: [{ type: "color", color: 1, word: "orange" }] }];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(named))).toEqual([
+      { words: "", conditions: [{ type: "color", color: 1 }] },
+    ]);
     // A search this build does not know (a later chip, a damaged one) is left out alone.
     const later = [
       colored[0],
@@ -116,6 +122,7 @@ describe("the table", () => {
       { words: "", conditions: [{ type: "color", color: "#F05A28" }] },
       "plain",
       colored[1],
+      colored[2],
     ];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(later))).toEqual(colored);
     // More than five (a later build's limit) keeps the newest five.

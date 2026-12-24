@@ -6,6 +6,7 @@
 import { isPage } from "@squurl/api/page-card";
 import type {
   ChangeEntity,
+  ClosestAnswer,
   Item,
   ItemFilter,
   ItemID,
@@ -16,6 +17,7 @@ import type {
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { PartialChangeError } from "./actions.ts";
 import { Calm } from "./calm.ts";
+import { typedForm } from "./conditions.ts";
 import type { ItemChange } from "./library.ts";
 import { chunk, LIMITS } from "./limits.ts";
 import { type Clock, systemClock } from "./reading.ts";
@@ -173,6 +175,12 @@ export function affectsQuery(
   return false;
 }
 
+/**
+ * Where no save has every word, what comes closest is shown, and said to be that. Not for a typed
+ * form that names nothing ("color:reddish"): it was not meant as words, and the page says so.
+ */
+const asksForClosest = ({ text }: ItemFilter): boolean => !!text && typedForm(text) === null;
+
 /** The core does not know a cursor any more: the query has to start again. */
 const expired = (error: unknown): boolean =>
   error instanceof CoreError && error.code === "CURSOR_EXPIRED";
@@ -197,6 +205,9 @@ export class ItemQuery {
   /** Counts refreshes started, so a confirmed removal is dropped only by a later refresh. */
   private refreshSeq = 0;
   private readonly listeners = new Set<RowsListener>();
+  private readonly closestListeners = new Set<() => void>();
+  /** Undefined until the first answer, which is always told. */
+  private nearest: ClosestAnswer | null | undefined;
   private disposed = false;
   /** Saves named by an event whose rows wait to be read. */
   private readonly due = new Set<ItemID>();
@@ -268,6 +279,7 @@ export class ItemQuery {
       if (cursor === null || !expired(error)) throw error;
       const fresh = await this.fetchAll();
       signal.throwIfAborted();
+      this.say(fresh.closest);
       const had = this.base;
       // The pages the grid has came from the core before: it gets every row again if they differ.
       if (!sameRows(fresh.rows.slice(0, had.length), had)) this.unsaid = true;
@@ -277,6 +289,7 @@ export class ItemQuery {
     }
     signal.throwIfAborted();
     if (cursor === null) {
+      this.say((res as ItemsQueryResult).closest);
       this.base = [];
       this.unsaid = false;
     }
@@ -337,9 +350,31 @@ export class ItemQuery {
     return this.client.call(
       "items.query",
       cursor === null
-        ? { filter: this.query.filter, sort: this.query.sort, limit: this.pageSize }
+        ? {
+            filter: this.query.filter,
+            sort: this.query.sort,
+            limit: this.pageSize,
+            ...(asksForClosest(this.query.filter) ? { closest: true } : {}),
+          }
         : { cursor, limit: this.pageSize },
     );
+  }
+
+  /** How the words were taken where no save has them all as they are; null for matches. */
+  get closest(): ClosestAnswer | null {
+    return this.nearest ?? null;
+  }
+
+  /** Called with the first answer and when `closest` is another, before its rows are handed over. */
+  subscribeClosest(listener: () => void): () => void {
+    this.closestListeners.add(listener);
+    return () => this.closestListeners.delete(listener);
+  }
+
+  private say(closest: ClosestAnswer | null = null): void {
+    if (JSON.stringify(closest) === JSON.stringify(this.nearest)) return;
+    this.nearest = closest;
+    for (const l of this.closestListeners) l();
   }
 
   /** Whether a change of these entities can alter the rows. */
@@ -514,7 +549,7 @@ export class ItemQuery {
     const answered = [...this.due];
     this.due.clear();
     const { sort } = this.query;
-    let fresh: { rows: ViewRow[]; total: number };
+    let fresh: Awaited<ReturnType<ItemQuery["fetchAll"]>>;
     try {
       fresh = await this.fetchAll();
     } catch {
@@ -544,24 +579,31 @@ export class ItemQuery {
     this.baseTotal = fresh.total;
     const reordered = sort !== this.inOrder;
     this.inOrder = sort;
+    this.say(fresh.closest);
     if (changed || dropped) this.emit(undefined, reordered);
     return true;
   }
 
-  private async fetchAll(): Promise<{ rows: ViewRow[]; total: number }> {
+  private async fetchAll(): Promise<{
+    rows: ViewRow[];
+    total: number;
+    closest: ClosestAnswer | undefined;
+  }> {
     for (let attempt = 0; ; attempt++) {
       try {
         const rows: ViewRow[] = [];
         const had = new Set<ItemID>();
         let total = 0;
+        let closest: ClosestAnswer | undefined;
         let cursor: string | null = null;
         do {
           const res: ItemsQueryResult = await this.fetchPage(cursor);
           for (const row of notHad(rowsOf(res), had)) rows.push(row);
           total = res.total;
+          closest = res.closest;
           cursor = res.cursor;
         } while (cursor !== null && !this.disposed);
-        return { rows, total };
+        return { rows, total, closest };
       } catch (error) {
         // The feed restarted under us: start the query again, once.
         if (expired(error) && attempt === 0) continue;

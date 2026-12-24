@@ -28,14 +28,16 @@ import {
   type ItemDragStart,
   MasonryGrid,
 } from "../grid/index.ts";
+import { usePart } from "../lazy.ts";
 import { playsOf } from "../plays.ts";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "../shell/cardWords.tsx";
 import { useEvent } from "../shell/hooks.ts";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText, missingLabel } from "../shell/messages.ts";
+import { smallPart } from "../shell/parts.ts";
 import { SearchCapsule } from "../shell/SearchCapsule.tsx";
-import { ErrorState, Message, NoResults } from "../shell/States.tsx";
+import { ErrorState, Message, NoResults, ViewLine } from "../shell/States.tsx";
 import { useLibraryRows } from "../shell/useLibraryRows.ts";
 import type { FileCheck } from "../shell/useMissingFiles.ts";
 import { useOrderedQuery } from "../shell/useOrderedQuery.ts";
@@ -95,6 +97,8 @@ export interface BoardLibraryProps {
 }
 
 const GRID = { gap: 8, padding: 16, paddingTop: 68 };
+/** Under a line that says what the cards are, which may take two rows here. */
+const LINED_GRID = { ...GRID, paddingTop: GRID.paddingTop + 44 };
 const ON_BOARD: GridNote = {
   label: "On this board",
   content: <Icon icon={LayoutDashboard} size={14} />,
@@ -246,7 +250,10 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
   // The grid is made once the panel has been open, and kept: it comes back where it was.
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
-  const { status, error } = rows;
+  const { status, error, closest } = rows;
+  const closestLine = usePart(smallPart, closest !== null)?.closestLine;
+  const here = search.chips.length > 0 || search.kinds.length > 0;
+  const nearLine = closest && closestLine ? closestLine(closest, here) : null;
   const nothing = status.state !== "loading" && status.total === 0 && !error;
   const { text } = search;
   useEffect(() => {
@@ -301,13 +308,14 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
             </IconButton>
           </Tooltip>
         </div>
+        {nearLine ? <ViewLine text={<span role="status">{nearLine}</span>} area={root} /> : null}
         {seen ? (
           <MasonryGrid<ItemID, Item>
             ref={grid}
             className="sq-board-library-grid"
             source={rows.source}
             columns={p.beside ? 3 : 2}
-            options={GRID}
+            options={nearLine ? LINED_GRID : GRID}
             imageOf={imageOf}
             labelOf={labelOf}
             wordsOf={wordsOf}

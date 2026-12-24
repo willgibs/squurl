@@ -2,6 +2,7 @@
 // (HostServices.preferences): one table of every preference the interface knows, and one hook.
 // Nothing in the interface reads or writes a preference any other way.
 
+import { COLOR_WORDS } from "@squurl/api/search-words";
 import { type ItemID, ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
 import {
   DATE_RANGES,
@@ -106,7 +107,9 @@ function condition(v: unknown): Condition | undefined {
     // A color (round 14, R14-1 A).
     case "color": {
       const c = color(v.color);
-      return c === undefined ? undefined : { type: "color", color: c };
+      if (c === undefined) return undefined;
+      const said = COLOR_WORDS.some(([word, color]) => word === v.word && color === c);
+      return { type: "color", color: c, ...(said ? { word: v.word as string } : {}) };
     }
     default:
       return undefined;

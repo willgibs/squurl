@@ -549,6 +549,10 @@ body:has(.sq-board-show) .sq-toast-viewport {
   flex: 1;
   min-width: 0;
 }
+.sq-board-library > .sq-shell-view-line {
+  right: 16px;
+  left: 20px;
+}
 .sq-board-library-grid {
   position: absolute;
   inset: 0;

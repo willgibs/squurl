@@ -49,8 +49,11 @@ export type Condition =
   | { type: "added"; range: DateRange }
   | ({ type: "added" } & DateSpan)
   | { type: "untagged" }
-  /** A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. */
-  | { type: "color"; color: RGB24 }
+  /**
+   * A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. `word` is
+   * the one of `COLOR_WORDS` it was asked for by; absent for a color picked or typed as a number.
+   */
+  | { type: "color"; color: RGB24; word?: string }
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
   | { type: "like"; id: ItemID }
   /**
@@ -176,8 +179,8 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
         ? COLOR_WORDS.filter(([word]) => word.startsWith(t))
             .slice(0, MAX_CHOICES)
             .map(([word, color]) => ({
-              condition: { type: "color", color },
-              name: word.charAt(0).toUpperCase() + word.slice(1),
+              condition: { type: "color", color, word },
+              name: colorName(color, word),
             }))
         : [];
     }
@@ -200,9 +203,16 @@ export function parseColor(text: string): RGB24 | null {
   return parseHex(text) ?? COLOR_WORDS.find(([w]) => w === word)?.[1] ?? null;
 }
 
+/** A color as a chip names it: by its word ("Teal"), or by its number. */
+function colorName(color: RGB24, word?: string): string {
+  return word ? word.charAt(0).toUpperCase() + word.slice(1) : colorHex(color);
+}
+
 /** A color said in plain words, and the words that are left without it. */
 export interface SaidColor {
   color: RGB24;
+  /** The one of `COLOR_WORDS` it was said by; absent for digits. */
+  word?: string;
   /** As it was said: "Teal", or six hex digits. */
   name: string;
   words: string;
@@ -224,7 +234,8 @@ export function saidColor(words: string, conditions: readonly Condition[]): Said
     const left = `${words.slice(0, m.index)} ${words.slice(m.index + m[0].length)}`;
     return {
       color,
-      name: isHex ? colorHex(color) : word.charAt(0).toUpperCase() + word.slice(1),
+      ...(isHex ? {} : { word }),
+      name: colorName(color, isHex ? undefined : word),
       words: left.replace(/\s+/g, " ").trim(),
     };
   }
@@ -376,7 +387,7 @@ export function conditionName(
     case "added":
       return "range" in c ? DATE_LABELS[c.range] : spanWords(c, clock);
     case "color":
-      return colorHex(c.color);
+      return colorName(c.color, c.word);
     case "untagged":
       return FORM_LABELS.untagged;
     case "like":

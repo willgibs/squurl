@@ -10,6 +10,7 @@ export { AgentsPanel } from "./AgentsPanel.tsx";
 export { offerAnyApp } from "./anyAppOffer.ts";
 export { ColorPopover } from "./ColorPopover.tsx";
 export { ColorStrip } from "./ColorStrip.tsx";
+export { closestLine } from "./closestWords.ts";
 export { DatePicker } from "./DatePicker.tsx";
 export { answerTrash } from "./deleting.ts";
 export { FirstDays } from "./FirstDays.tsx";
