@@ -2650,6 +2650,40 @@
       ],
       "type": "object"
     },
+    "ClosestAnswer": {
+      "description": "How the words were taken in an answer where no item has every one of them.",
+      "properties": {
+        "colors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "most": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "words": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "words",
+        "most",
+        "missing",
+        "colors"
+      ],
+      "type": "object"
+    },
     "Collection": {
       "properties": {
         "color": {
@@ -4256,6 +4290,9 @@
     },
     "ItemsQueryParams": {
       "properties": {
+        "closest": {
+          "type": "boolean"
+        },
         "cursor": {
           "$ref": "#/$defs/Cursor"
         },
@@ -4275,6 +4312,9 @@
     },
     "ItemsQueryResult": {
       "properties": {
+        "closest": {
+          "$ref": "#/$defs/ClosestAnswer"
+        },
         "cursor": {
           "anyOf": [
             {

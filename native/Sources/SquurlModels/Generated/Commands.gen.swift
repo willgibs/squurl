@@ -36,6 +36,47 @@ extension API {
         public static let colorMatchDistance: Double = 14.4
         /// The most colors library.colors returns (LIBRARY_COLORS_MAX).
         public static let libraryColorsMax = 12
+        /// The most items listed as the closest (CLOSEST_MAX).
+        public static let closestMax = 60
+        /// How many of them with at least half of the words are enough (CLOSEST_ENOUGH).
+        public static let closestEnough = 12
+        /// The words that name a color, each with the color a search takes for it (COLOR_WORDS).
+        public static let colorWords: [String: Int] = [
+            "red": 0xD32F2F,
+            "orange": 0xF28C28,
+            "yellow": 0xF2C230,
+            "green": 0x43A047,
+            "blue": 0x1E6FD9,
+            "purple": 0x7E3FA6,
+            "pink": 0xF08CB0,
+            "brown": 0x87573A,
+            "black": 0x141414,
+            "white": 0xF5F5F5,
+            "grey": 0x8A8A8A,
+            "gray": 0x8A8A8A,
+            "teal": 0x128C84,
+            "cyan": 0x22B8CF,
+            "navy": 0x1C2E5C,
+            "beige": 0xE3D5B8,
+            "cream": 0xF4ECD6,
+            "tan": 0xC9A47A,
+            "gold": 0xD4A72C,
+            "magenta": 0xC2268F,
+            "violet": 0x8A5CD6,
+            "lavender": 0xB8A6E0,
+            "indigo": 0x3F3FA8,
+            "turquoise": 0x2EC4B6,
+            "mint": 0x9ED9BF,
+            "lime": 0xA6D63A,
+            "olive": 0x7F7F2A,
+            "maroon": 0x7A1F2B,
+            "coral": 0xF2766B,
+            "salmon": 0xF59A85,
+            "peach": 0xF7C2A0,
+            "silver": 0xC0C0C0,
+        ]
+        /// Words that say nothing of what is looked for (FILLER_WORDS).
+        public static let fillerWords: Set<String> = ["a", "an", "and", "are", "as", "at", "by", "for", "from", "in", "into", "is", "it", "its", "my", "of", "on", "or", "some", "that", "the", "their", "these", "this", "those", "to", "with"]
         /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).
         public static let sheetItemsMax = 50
         /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).

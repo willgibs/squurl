@@ -14,6 +14,7 @@ export * from "./library.ts";
 export * from "./moves.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";
+export * from "./search-words.ts";
 export * from "./sync.ts";
 export * from "./tags.ts";
 

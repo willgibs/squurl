@@ -200,6 +200,14 @@ export const SIMILAR_LIMIT_MAX = 200;
  */
 export const COLOR_MATCH_MIN_SHARE = 50;
 export const COLOR_MATCH_DISTANCE = 14.4;
+
+/**
+ * What comes closest (`items.query` with `closest`), when no item has every word: the most items
+ * listed, and how many with at least half of the words are enough not to go on with fewer of them.
+ * See the API README, "What comes closest".
+ */
+export const CLOSEST_MAX = 60;
+export const CLOSEST_ENOUGH = 12;
 /** The most colors `library.colors` returns. */
 export const LIBRARY_COLORS_MAX = 12;
 

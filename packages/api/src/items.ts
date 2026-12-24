@@ -16,6 +16,8 @@ import {
 } from "./limits.ts";
 
 export {
+  CLOSEST_ENOUGH,
+  CLOSEST_MAX,
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
   LINK_PICTURE_MAX_BASE64,
@@ -272,6 +274,14 @@ export const ItemsQueryParams = named(
     limit: z.int().min(1).max(LAYOUT_PAGE_MAX).optional(),
     /** Continue a query. The cursor carries the filter and sort, so leave those out. */
     cursor: Cursor.optional(),
+    /**
+     * What to do when no item has every word of filter.text. true: read the color words as colors,
+     * and if an item has every word that way, list those that do; otherwise list the items that
+     * come closest, those with most of the words. The answer then carries `closest`, which says
+     * which of the two it is. Every other condition still holds. Without it, or without words,
+     * nothing found is an empty answer. (Contract 1.1.0.)
+     */
+    closest: z.boolean().optional(),
   }),
 );
 
@@ -286,10 +296,29 @@ export const LayoutRow = named(
   },
 );
 
+export const ClosestAnswer = named(
+  "ClosestAnswer",
+  z.object({
+    /** How many words were looked for, each once; filler words ("the", "with") are not. */
+    words: z.int().min(1),
+    /**
+     * How many of them the first row has. The same as `words`: every row has them all, once the
+     * words in `colors` are read as colors. Fewer: no item has them all, and the rows only come
+     * closest.
+     */
+    most: z.int().min(1),
+    /** The words that no item has, among those the other conditions admit, as they were typed. */
+    missing: z.array(z.string()),
+    /** The color words that some row has by its picture's color alone, as they were typed. */
+    colors: z.array(z.string()),
+  }),
+  { description: "How the words were taken in an answer where no item has every one of them." },
+);
+
 export const ItemsQueryResult = named(
   "ItemsQueryResult",
   z.object({
-    /** Items matching the filter, across all pages. */
+    /** Items matching the filter, across all pages; with `closest`, the items listed instead. */
     total: z.int().nonnegative(),
     rows: z.array(LayoutRow),
     textAmounts: z
@@ -301,6 +330,9 @@ export const ItemsQueryResult = named(
     pages: pagesBesideRows,
     /** Pass back to get the next page; null on the last page. */
     cursor: Cursor.nullable(),
+    closest: ClosestAnswer.optional().describe(
+      "Present only when closest was asked for, no item has every word, and there are rows all the same: what they are. They come in an order of their own, whatever sort says, and that order may change between versions. (Contract 1.1.0.)",
+    ),
   }),
 );
 

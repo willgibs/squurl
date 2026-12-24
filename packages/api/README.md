@@ -5,8 +5,9 @@ generated from them or tested against them. The contract's version is `API_VERSI
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
-a search by how well it fits (see "Best match") and any query by color (see "By color"), and draws
-many items on one picture (see "Contact sheets").
+a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
+comes closest to a search that finds nothing (see "What comes closest"), and draws many items on one
+picture (see "Contact sheets").
 
 ## Versions
 
@@ -346,6 +347,50 @@ is left out. Without `filter.text`, or with one that is no filter (empty or only
 it is INVALID with one issue at `$.params.sort`, "best_match needs filter.text". A text with no
 word at all (`!!!`) finds nothing, in this order as in any other, and is no error. Beside
 `filter.color` the color only filters.
+
+**What comes closest.** A search finds only items that have every word, and one whose words nothing
+has together finds nothing. `items.query` with `closest: true` (since 1.1.0) goes on from there, and
+only from there: as soon as one item has every word, only such items are listed and the answer is the
+usual one. The other conditions are never loosened: an item outside the collection, the time or
+`filter.color` is not listed, and what is said of the words is said of the items they admit.
+
+First the color words are read as colors. When an item then has every word, all that do are listed
+("orange lamp" finds the lamp whose picture is orange). Otherwise the items that come closest are,
+those with most of the words. The answer's `closest` says which it is: `words` is how many words were
+looked for, `most` how many of them the first row has, so the rows have them all when the two are the
+same. `missing` are the words that no item has, `colors` those that some row has by its picture's
+color alone, both as they were typed. An answer without `closest` holds matches, or nothing.
+
+What a client may rely on: `closest` and its four fields; that when `most` is `words` every item that
+has all the words is listed; and that otherwise at most `CLOSEST_MAX` (60) are. The order of the items,
+which words are fillers and how near a color is to another are not promised and may get better in any
+version. `conformance/closest-pairs.json` holds the two cores to each other, not to what they did
+before. The rule today:
+
+- A filler word (`FILLER_WORDS`: "the", "with") is not looked for, and neither is a single letter from
+  a to z or digit. Words typed together are one, and a repeated word counts once.
+- An item has a word where the search would find it. A color word (`COLOR_WORDS`) is different: only
+  the whole word counts (`red` is not `redwood`), and the item also has it when its picture has
+  that color, by the rule of `filter.color`.
+- A word that no item has and that ends in one "s" after at least three letters from a to z is looked
+  for once more without it, as a whole word: `posters` finds `poster`.
+- Items with more of the words come first; then those with more words that are not color words; then by
+  where the words stand, the smallest sum first: the places of "Best match", 6 for a color the picture
+  has and 7 for one that only its vivid color is; then the item one of whose words the fewest items
+  have; then the item whose picture is nearest to the colors asked for; then `newest`.
+- How near a picture is to a color has no limit here, so of four chairs the teal ones are nearest to
+  "green chair". It is the smallest CIEDE2000 distance, in tenths, between the color asked for and the
+  picture's main colors (a share of `COLOR_MATCH_MIN_SHARE` or more) and its vivid color. When the color
+  asked for goes by a name ("The vivid color"), lightness is counted half, and a color of the picture
+  that has none, such as the gray of a wall, is 100 further. Without a palette it is 10,000. Several
+  colors are added up.
+- When no item has every word, those with at least half of the words looked for are listed. While they
+  are fewer than `CLOSEST_ENOUGH` (12), those with one word less follow, all of them, and so on down to
+  one word.
+
+`total` is how many are listed, on all pages, and a cursor goes on through them as through any other
+answer. `sort` does not apply, since the order says why they are there. When no item has any of the
+words the answer is empty and carries no `closest`.
 
 **Why an item matched.** `items.matches` takes `text` (as `filter.text` takes it) and up to 200
 `ids`, and answers `matches`, one for each id that exists, in the order asked (trashed and hidden

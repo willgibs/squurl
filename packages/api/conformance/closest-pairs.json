@@ -1,0 +1,263 @@
+{
+  "about": "What a search finds with closest: true (packages/api/README.md, \"What comes closest\"), on a small library. items: the newest first, a second apart; text is what was read in the picture, palette its colors as [0xRRGGBB, thousandths]. searches: closest is what the answer says of the words, absent where every item found has them all or nothing was found; finds lists the titles in order. Both cores' unit tests read this list.",
+  "items": [
+    {
+      "title": "Shell seat",
+      "tags": ["chair", "teal"],
+      "palette": [[12176587, 859], [1600628, 88], [11516327, 53]]
+    },
+    {
+      "title": "Sling seat",
+      "tags": ["chair", "oak"],
+      "palette": [[8224634, 550], [11774102, 184], [11628109, 65]]
+    },
+    { "title": "Bench by the wall", "note": "a chair for two" },
+    { "title": "Chairlift", "sourceUrl": "https://example.com/alps" },
+    { "title": "Seats, a survey", "sourceUrl": "https://example.com/chair/9" },
+    { "title": "Shop window", "text": "CHAIR SALE", "palette": [[15850085, 900], [2892564, 100]] },
+    { "title": "Cactus from above", "palette": [[4168261, 700], [1520923, 300]] },
+    { "title": "Green Room", "note": "the band’s" },
+    { "title": "Greenhouse", "palette": [[13751504, 1000]] },
+    { "title": "Moss on slate", "palette": [[4869456, 970], [3120705, 30]] },
+    {
+      "title": "Glow",
+      "tags": ["lamp"],
+      "palette": [[2502491, 600], [262917, 380], [14709788, 20]]
+    },
+    { "title": "Reading lamp", "palette": [[1448479, 900], [9754544, 100]] },
+    {
+      "title": "Exhibition poster",
+      "tags": ["poster"],
+      "palette": [[15987178, 800], [14037549, 200]]
+    },
+    { "title": "Poster, one ink", "palette": [[15987178, 800], [2311052, 200]] },
+    { "title": "Redwood poster", "palette": [[15131352, 1000]] },
+    { "title": "Kitchen", "tags": ["interior", "oak"], "palette": [[14273976, 1000]] },
+    { "title": "Reading room", "tags": ["interior"], "text": "WARM" },
+    { "title": "Widgets", "tags": ["light"], "text": "warm" },
+    { "title": "Lemons", "tags": ["light"] },
+    { "title": "Café, after rain", "tags": ["night"] },
+    { "title": "東京、夜", "tags": ["street"] },
+    { "title": "Wax", "tags": ["seal"], "palette": [[15722972, 930], [8134444, 70]] },
+    { "title": "Mill", "author": "Glass & Sons" },
+    { "title": "Vase", "tags": ["glass"] },
+    { "title": "Hallway", "labels": ["lamp", "interior design"] }
+  ],
+  "searches": [
+    {
+      "text": "chair",
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window"
+      ]
+    },
+    {
+      "text": "green chair",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": ["green"] },
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window",
+        "Green Room",
+        "Cactus from above",
+        "Moss on slate",
+        "Reading lamp"
+      ]
+    },
+    {
+      "text": "Green, CHAIR!",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": ["Green"] },
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window",
+        "Green Room",
+        "Cactus from above",
+        "Moss on slate",
+        "Reading lamp"
+      ]
+    },
+    {
+      "text": "orange lamp",
+      "closest": { "words": 2, "most": 2, "missing": [], "colors": ["orange"] },
+      "finds": ["Glow"]
+    },
+    {
+      "text": "the orange lamp",
+      "closest": { "words": 2, "most": 2, "missing": [], "colors": ["orange"] },
+      "finds": ["Glow"]
+    },
+    { "text": "red poster", "finds": ["Redwood poster"] },
+    {
+      "text": "red posters",
+      "closest": { "words": 2, "most": 2, "missing": [], "colors": ["red"] },
+      "finds": ["Exhibition poster"]
+    },
+    {
+      "text": "chairs",
+      "closest": { "words": 1, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Shell seat", "Sling seat", "Bench by the wall", "Seats, a survey", "Shop window"]
+    },
+    {
+      "text": "maroon",
+      "closest": { "words": 1, "most": 1, "missing": [], "colors": ["maroon"] },
+      "finds": ["Wax"]
+    },
+    {
+      "text": "warm light interior",
+      "closest": { "words": 3, "most": 2, "missing": [], "colors": [] },
+      "finds": ["Reading room", "Widgets", "Lemons", "Kitchen", "Hallway"]
+    },
+    {
+      "text": "oak interior light warm",
+      "closest": { "words": 4, "most": 2, "missing": [], "colors": [] },
+      "finds": ["Kitchen", "Reading room", "Widgets", "Sling seat", "Lemons", "Hallway"]
+    },
+    {
+      "text": "poster with oak",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Sling seat", "Kitchen", "Exhibition poster", "Poster, one ink", "Redwood poster"]
+    },
+    {
+      "text": "with the oak lamp x",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Sling seat", "Kitchen", "Glow", "Reading lamp", "Hallway"]
+    },
+    { "text": "the with", "finds": [] },
+    { "text": "brutalist", "finds": [] },
+    {
+      "text": "Brutalist café",
+      "closest": { "words": 2, "most": 1, "missing": ["Brutalist"], "colors": [] },
+      "finds": ["Café, after rain"]
+    },
+    {
+      "text": "東京 poster",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["東京、夜", "Exhibition poster", "Poster, one ink", "Redwood poster"]
+    },
+    {
+      "text": "京都 poster",
+      "closest": { "words": 2, "most": 1, "missing": ["京都"], "colors": [] },
+      "finds": ["Exhibition poster", "Poster, one ink", "Redwood poster"]
+    },
+    {
+      "text": "glass lamps",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Vase", "Glow", "Reading lamp", "Mill", "Hallway"]
+    },
+    {
+      "text": "glasss lamp",
+      "closest": { "words": 2, "most": 1, "missing": ["glasss"], "colors": [] },
+      "finds": ["Glow", "Reading lamp", "Hallway"]
+    },
+    {
+      "text": "teal green",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": ["green"] },
+      "finds": ["Shell seat", "Green Room", "Cactus from above", "Moss on slate", "Reading lamp"]
+    },
+    {
+      "text": "black white portrait",
+      "closest": { "words": 3, "most": 1, "missing": ["portrait"], "colors": ["black", "white"] },
+      "finds": [
+        "Reading lamp",
+        "Shop window",
+        "Glow",
+        "Poster, one ink",
+        "Wax",
+        "Shell seat",
+        "Exhibition poster",
+        "Greenhouse",
+        "Kitchen",
+        "Redwood poster"
+      ]
+    },
+    {
+      "text": "white portrait",
+      "closest": { "words": 2, "most": 1, "missing": ["portrait"], "colors": ["white"] },
+      "finds": [
+        "Exhibition poster",
+        "Poster, one ink",
+        "Redwood poster",
+        "Wax",
+        "Greenhouse",
+        "Kitchen",
+        "Shell seat"
+      ]
+    },
+    {
+      "text": "\"green\" -chair",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": ["green"] },
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window",
+        "Green Room",
+        "Cactus from above",
+        "Moss on slate",
+        "Reading lamp"
+      ]
+    },
+    {
+      "text": "chair chair night",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": [
+        "Café, after rain",
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window"
+      ]
+    },
+    {
+      "text": "poster with mill",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Mill", "Exhibition poster", "Poster, one ink", "Redwood poster"]
+    },
+    {
+      "text": "poster mill",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Mill", "Exhibition poster", "Poster, one ink", "Redwood poster"]
+    },
+    {
+      "text": "lamp poster",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": [
+        "Glow",
+        "Reading lamp",
+        "Exhibition poster",
+        "Poster, one ink",
+        "Redwood poster",
+        "Hallway"
+      ]
+    },
+    { "text": "?!", "finds": [] },
+    { "text": "sans", "finds": [] },
+    {
+      "text": "mid-century chair",
+      "closest": { "words": 3, "most": 1, "missing": ["mid", "century"], "colors": [] },
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Chairlift",
+        "Seats, a survey",
+        "Shop window"
+      ]
+    }
+  ]
+}

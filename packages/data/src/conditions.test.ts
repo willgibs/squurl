@@ -1,3 +1,4 @@
+import { COLOR_WORDS } from "@squurl/api/search-words";
 import type { BatchID, CollectionID, ItemID, TagID } from "@squurl/api/types";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
@@ -6,7 +7,6 @@ import {
   addCondition,
   batchOf,
   type Catalog,
-  COLOR_WORDS,
   type Condition,
   choices,
   choose,

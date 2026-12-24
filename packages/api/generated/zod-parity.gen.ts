@@ -104,6 +104,7 @@ export type ClientsSetPausedParamsOk = Assert<Same<T.ClientsSetPausedParams, z.i
 export type ClientsSetupTextParamsOk = Assert<Same<T.ClientsSetupTextParams, z.infer<typeof S.ClientsSetupTextParams>>>;
 export type ClientsSetupTextResultOk = Assert<Same<T.ClientsSetupTextResult, z.infer<typeof S.ClientsSetupTextResult>>>;
 export type ClientsUpdateParamsOk = Assert<Same<T.ClientsUpdateParams, z.infer<typeof S.ClientsUpdateParams>>>;
+export type ClosestAnswerOk = Assert<Same<T.ClosestAnswer, z.infer<typeof S.ClosestAnswer>>>;
 export type CollectionOk = Assert<Same<T.Collection, z.infer<typeof S.Collection>>>;
 export type CollectionIDOk = Assert<Same<T.CollectionID, z.infer<typeof S.CollectionID>>>;
 export type CollectionResultOk = Assert<Same<T.CollectionResult, z.infer<typeof S.CollectionResult>>>;

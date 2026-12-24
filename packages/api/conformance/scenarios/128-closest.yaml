@@ -1,0 +1,198 @@
+name: what comes closest
+description: >-
+  A search whose words no item has together answers with `closest: true` instead of nothing. First the
+  color words are read as colors, and when an item then has every word only such items are listed. Else
+  the items with most of the words are, plain words before colors, the nearer color first, a page at a
+  time. The answer says which of the two it is, which words nothing has and which were read as colors.
+  As soon as one item has every word the search is the usual one, and what a person set is never
+  loosened. The two pictures carry in a text chunk the palette the Swift core finds in their pixels,
+  which the mock answers from.
+layer: core
+covers: [items.query]
+steps:
+  - call: collections.create
+    params: { name: Filed }
+    save: { filed: result.collection.id }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: one, title: Reading lamp }
+        - { kind: note, text: two, title: Exhibition poster }
+        - { kind: note, text: three, title: Sling chair }
+        - { kind: note, text: four, title: Orangery with a view }
+    save:
+      lamp: result.outcomes.0.id
+      poster: result.outcomes.1.id
+      chair: result.outcomes.2.id
+      orangery: result.outcomes.3.id
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            title: Glowing lamp,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQBDQzZFMkEgMTAwMEMk+H4AAADOSURBVHja7dEBDQAACMOw60EcShGFj6fJFKy5HRUXCwALsAALsAALsAADFmABFmABFmABBizAAizAAizAAizAgAVYgAVYgAVYgAELsAALsAALsAADFmABFmABFmABFmDAAizAAizAAizAgAVYgAVYgAVYgAG7AFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNiF5h5CT1IZdQQH4QAAAABJRU5ErkJggg==,
+          }
+    save: { glow: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${glow}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            title: Dark lamp,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAxNzE5MUMgMTAwMPl2ZC4AAADOSURBVHja7dEBCQAADMOwuTiH+9d5HyNQBU1mT8XFAsACLMACLMACLMCABViABViABViAAQuwAAuwAAuwAAswYAEWYAEWYAEWYMACLMACLMACLMCABViABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYMAuABZgARZgARZgAQYswAIswAIswAIMWIAFWIAFWIAFWIABC7AAC7AAC7AAAxZgARZgARZgAQYswAIswAIswAIswIAFWIAFWIAFWIABC7AAC7AAC7AAA3ahuQd2jEVL3Mki3AAAAABJRU5ErkJggg==,
+          }
+    save: { dark: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${dark}" } } }
+  - call: collections.addItems
+    params: { id: "${filed}", itemIds: ["${chair}", "${poster}"] }
+  - call: items.query
+    note: without closest nothing is still nothing
+    params: { filter: { text: orange lamp } }
+    expect:
+      result:
+        total: 0
+        rows: []
+        closest: { $absent: true }
+  - call: items.query
+    note: the color word read as a color completes the search, so only the orange lamp is listed; orangery is another word
+    params: { filter: { text: orange lamp }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${glow}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 2, missing: [], colors: [orange] }
+  - call: items.query
+    note: no chair is orange, so the chair comes before what is orange
+    params: { filter: { text: Orange CHAIR }, closest: true }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${chair}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${glow}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 1, missing: [], colors: [Orange] }
+  - call: items.query
+    note: no green lamp either; the orange lamp is further from green than the dark one, and a note has no color
+    params: { filter: { text: "green lamp" }, closest: true }
+    expect:
+      result:
+        total: 3
+        rows:
+          - ["${dark}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${glow}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${lamp}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 1, missing: ["green"], colors: [] }
+  - call: items.query
+    note: sort does not apply
+    params: { filter: { text: green lamp }, sort: oldest, closest: true }
+    expect:
+      result:
+        total: 3
+        rows:
+          - ["${dark}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${glow}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${lamp}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 1, missing: ["green"], colors: [] }
+  - call: items.query
+    note: a page at a time
+    params: { filter: { text: green lamp }, closest: true, limit: 2 }
+    expect:
+      result:
+        total: 3
+        rows:
+          - ["${dark}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${glow}", { $type: number }, { $type: number }, { $any: true }]
+        cursor: { $type: string }
+        closest: { words: 2, most: 1, missing: ["green"], colors: [] }
+    save: { next: result.cursor }
+  - call: items.query
+    note: the next page goes on and says the same
+    params: { cursor: "${next}", limit: 2 }
+    expect:
+      result:
+        total: 3
+        rows:
+          - ["${lamp}", { $type: number }, { $type: number }, { $any: true }]
+        cursor: null
+        closest: { words: 2, most: 1, missing: ["green"], colors: [] }
+  - call: items.query
+    note: a filler word is not looked for, and a word nothing has is named as it was typed
+    params: { filter: { text: "the Poster with a Görvelt" }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${poster}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 1, missing: ["Görvelt"], colors: [] }
+  - call: items.query
+    note: a word that ends in one s is looked for once more without it
+    params: { filter: { text: posters }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${poster}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 1, most: 1, missing: [], colors: [] }
+  - call: items.query
+    note: the collection holds, and what is said is said of what is in it
+    params: { filter: { text: chair lamp, collectionIds: ["${filed}"] }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${chair}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { words: 2, most: 1, missing: [lamp], colors: [] }
+  - call: items.query
+    note: nothing has any of the words
+    params: { filter: { text: brutalist website }, closest: true }
+    expect:
+      result:
+        total: 0
+        rows: []
+        cursor: null
+        closest: { $absent: true }
+  - call: items.query
+    note: a filler word alone finds what begins with it and nothing comes close to it
+    params: { filter: { text: into }, closest: true }
+    expect:
+      result:
+        total: 0
+        rows: []
+        closest: { $absent: true }
+  - call: items.query
+    note: one item has every word, so it alone is listed, a match like any other
+    params: { filter: { text: "lamp reading" }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${lamp}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { $absent: true }
+  - call: items.update
+    params: { id: "${chair}", title: Sling chair in orange }
+  - call: items.query
+    note: and once a chair has the word in its title the search is the usual one
+    params: { filter: { text: orange chair }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows:
+          - ["${chair}", { $type: number }, { $type: number }, { $any: true }]
+        closest: { $absent: true }
+  - call: items.query
+    note: without words there is nothing to come close to
+    params: { filter: { kinds: [video] }, closest: true }
+    expect:
+      result:
+        total: 0
+        rows: []
+        closest: { $absent: true }
