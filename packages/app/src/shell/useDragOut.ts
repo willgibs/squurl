@@ -20,9 +20,34 @@ import type { Toast } from "./useUndoLog.ts";
 /** The row a drag brought stays so long after it: a drop that hides something keeps the row. */
 const AFTER_MS = 800;
 
+/** The save on the stage starts to be dragged: its picture, and where the pointer holds it. */
+export type StageDrag = (
+  item: Item,
+  held: Pick<ItemDragStart<ItemID>, "pictures" | "grab">,
+  e: PointerEvent,
+) => ItemDragSession;
+
+/** What is dragged, from the grid or from the stage. */
+interface Dragged extends Pick<ItemDragStart<ItemID>, "id" | "pictures" | "grab"> {
+  count: number;
+  /** The pressed save goes last and is named, so it stays on top of the system's picture. */
+  ids(): ItemID[];
+  records(
+    ids: readonly ItemID[],
+    failed: (error: unknown) => void,
+  ): Promise<ReadonlyMap<ItemID, Item>>;
+  /** What in the window can take it. */
+  targets: boolean;
+}
+
 export interface DragOut {
   /** The grid's drag starts. */
   onStart(info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined;
+  /**
+   * The save on the stage is dragged, to another app only: nothing in the window takes it there.
+   * Absent where the host cannot carry it.
+   */
+  onStageDrag: StageDrag | undefined;
   /** What travels with the pointer (DragStack). */
   stack: RefObject<DragStackHandle | null>;
   /**
@@ -35,8 +60,9 @@ export interface DragOut {
 }
 
 /**
- * Dragging saves from the grid: onto the rail (a collection, a board, Hidden or Trash), where the drop is
- * the built action with its toast, or out of the window through the host.
+ * Dragging saves from the grid: onto the rail (a collection, a board, Hidden or Trash), where the
+ * drop is the built action with its toast, or out of the window through the host. The save on the
+ * stage goes out of the window alone.
  */
 export function useDragOut(o: {
   grid: RefObject<GridHandle<ItemID, Item> | null>;
@@ -77,14 +103,13 @@ export function useDragOut(o: {
     el ? railDrop(el.dataset.drop, o.collections, o.boards) : null,
   );
 
-  const onStart = useCallback<DragOut["onStart"]>(
-    (info, e) => {
-      const count = info.selection.size(grid.current?.controller.total ?? 0);
+  const begin = useCallback(
+    (dragged: Dragged, e: PointerEvent): ItemDragSession => {
+      const { id, count, ids, records: recordsOf, pictures, grab, targets } = dragged;
       // Over the rail what travels is drawn small, and its words start clear of the rail.
       const rail = document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
       const inRail = (x: number, y: number) =>
         !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
-      const { pictures, grab } = info;
       let saidTooMany = false;
       let saidMissing = false;
       // A read of the records that failed (then nothing may leave the window), said once.
@@ -93,17 +118,18 @@ export function useDragOut(o: {
       const readFailed = (error: unknown) => {
         unread = { error };
       };
-      // The pressed save goes last and is named, so it stays on top of the system's picture.
-      const ids = () => [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
       // What a drag out would carry is read now, while the pointer is still in the window: a
       // save whose record the grid has not loaded (off screen) is fetched, so a link goes as a
       // link and a note as its text, never as a missing original.
       const known = dragOut && count <= DRAG_OUT_MAX ? recordsOf(ids(), readFailed) : undefined;
-      clearTimeout(after.current);
-      onDragging(true);
+      // What nothing in the window can take brings no sidebar.
+      if (targets) {
+        clearTimeout(after.current);
+        onDragging(true);
+      }
       const over = () => {
         stack.current?.end();
-        after.current = setTimeout(() => onDragging(false), AFTER_MS);
+        if (targets) after.current = setTimeout(() => onDragging(false), AFTER_MS);
       };
       stack.current?.start({
         pictures,
@@ -115,17 +141,16 @@ export function useDragOut(o: {
       });
       return followDrop(document, {
         move(x, y, target) {
-          const d = dropOn(target);
+          const d = targets ? dropOn(target) : null;
           stack.current?.move(x, y, d ? dropLabel(d, count) : null, inRail(x, y));
         },
         drop(target) {
           over();
-          const d = dropOn(target);
+          const d = targets ? dropOn(target) : null;
           // A consent panel that appeared mid-drag owns the window: the drop does nothing.
           if (!d || modalOpen()) return;
-          const ids = idsIn(info.selection);
-          if (d.kind === "board") addToBoard(d.id, ids);
-          else void act(d, ids);
+          if (d.kind === "board") addToBoard(d.id, ids());
+          else void act(d, ids());
         },
         cancel: over,
         out() {
@@ -146,9 +171,7 @@ export function useDragOut(o: {
           const records = known ?? recordsOf(order, readFailed);
           return () => {
             carry(() =>
-              records.then((r) =>
-                dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }),
-              ),
+              records.then((r) => dragOut({ ...dragOutSaves(order, (of) => r.get(of), id), grab })),
             ).catch(() => {
               // The records could not be read and nothing left the window: say so, once.
               const why = unread;
@@ -159,8 +182,39 @@ export function useDragOut(o: {
         },
       });
     },
-    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing, carry, onDragging],
+    [dropOn, act, addToBoard, dragOut, toast, isMissing, carry, onDragging],
+  );
+  const onStart = useCallback<DragOut["onStart"]>(
+    (info, e) =>
+      begin(
+        {
+          id: info.id,
+          count: info.selection.size(grid.current?.controller.total ?? 0),
+          ids: () => [...idsIn(info.selection).filter((id) => id !== info.id), info.id],
+          records: recordsOf,
+          pictures: info.pictures,
+          grab: info.grab,
+          targets: true,
+        },
+        e,
+      ),
+    [begin, grid, idsIn, recordsOf],
+  );
+  const onStageDrag = useCallback<StageDrag>(
+    (item, held, e) =>
+      begin(
+        {
+          ...held,
+          id: item.id,
+          count: 1,
+          ids: () => [item.id],
+          records: async () => new Map([[item.id, item]]),
+          targets: false,
+        },
+        e,
+      ),
+    [begin],
   );
   const isOut = useCallback(() => out.current, []);
-  return { onStart, stack, isOut, carry };
+  return { onStart, onStageDrag: dragOut && onStageDrag, stack, isOut, carry };
 }

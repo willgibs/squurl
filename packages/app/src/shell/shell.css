@@ -1375,6 +1375,14 @@ button.sq-first-days-way:hover {
   opacity: 0.65;
   pointer-events: none;
 }
+/* The opened picture on its way into another app: its place stays, as faded. */
+.sq-shell .sq-morph[data-carried] > :is(.sq-morph-image, .sq-focus-media-layer, .sq-pdf) {
+  opacity: 0.35;
+}
+/* It travels over the stage. */
+.sq-shell:has(.sq-morph[data-carried]) .sq-drag {
+  z-index: calc(var(--sq-layer-modal) + 2);
+}
 /* w4, w8: the row under the pointer takes the current row's fill and a 1.5 px ink edge. */
 .sq-shell-rail .sq-rail-row[data-drop-target] {
   background: var(--sq-fill-current);
