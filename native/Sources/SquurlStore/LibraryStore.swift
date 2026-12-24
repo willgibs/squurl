@@ -432,7 +432,8 @@ public final class LibraryStore: Sendable {
     /// each board for the core to announce. A write that changed nothing records nothing.
     func record(
         _ db: Database, _ tx: inout WriteTx, kind: String, context: MutationContext,
-        undoes: ActivityID? = nil, deletedForever: DeletedForever? = nil
+        undoes: ActivityID? = nil, deletedForever: DeletedForever? = nil,
+        cannotUndo: String? = nil
     ) throws {
         guard !tx.isEmpty else { return }
         try tx.settleBoards()
@@ -449,8 +450,9 @@ public final class LibraryStore: Sendable {
         encoder.outputFormatting = .sortedKeys
         // A deletion forever keeps no journal: it cannot be undone, and the rows it removed
         // (titles, addresses, file names) must not outlive them. Its sentence holds a count only.
+        let cannotUndo = deletedForever == nil ? cannotUndo : "deleted_forever"
         let (forward, inverse) =
-            deletedForever == nil
+            cannotUndo == nil
             ? (
                 try encoder.encode(tx.forward.packed(expecting: false)),
                 try encoder.encode(tx.inverse.packed(expecting: true))
@@ -475,7 +477,7 @@ public final class LibraryStore: Sendable {
                 tx.activityID.rawValue, context.batch.rawValue, context.client.rawValue, kind,
                 context.summary ?? tx.summary, tx.now, String(decoding: forward, as: UTF8.self),
                 String(decoding: inverse, as: UTF8.self), undoes?.rawValue, tx.lastSeq,
-                deleted.items, deleted.boards, deletedForever == nil ? nil : "deleted_forever",
+                deleted.items, deleted.boards, cannotUndo,
                 writer.kind, writer.name,
                 try Self.encodeTouched(Self.touched(tx.forward, boards: tx.boards.ids)),
             ])

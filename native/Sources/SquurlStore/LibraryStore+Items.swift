@@ -144,6 +144,11 @@ extension LibraryStore {
         return .file
     }
 
+    /// Whether a file with this ending is a video.
+    public static func isVideo(ext: String) -> Bool {
+        kind(for: UTType(filenameExtension: ext), ext: ext) == .video
+    }
+
     static func mime(for type: UTType?, ext: String) -> String? {
         VideoContainers.mime(forExtension: ext, type: type)
     }
@@ -267,6 +272,21 @@ extension LibraryStore {
             return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
         }
 
+        /// Opens the file at a path found by walking down a folder: no part of the path may be a
+        /// link, so what was swapped for one since is not followed, wherever it leads.
+        static func openFound(_ path: String) -> Result<SourceFile, StoreError> {
+            let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK)
+            guard fd >= 0 else { return .failure(.invalid("the file cannot be read")) }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                !FileLook(info).isAway
+            else {
+                Darwin.close(fd)
+                return .failure(.invalid("the file cannot be read"))
+            }
+            return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
+        }
+
         /// Whether this and `other` are one file, by one name or by two (a hard link), or it cannot
         /// be told. Which name a path stands for cannot be told either, so moving one away might
         /// take the other.
@@ -290,6 +310,24 @@ extension LibraryStore {
                     Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec),
                 ]
             }
+        }
+
+        /// How large the open file is and when it was last written, to the nanosecond.
+        struct Contents: Equatable {
+            private var size: off_t
+            private var seconds: Int
+            private var nanoseconds: Int
+
+            fileprivate init(_ info: stat) {
+                size = info.st_size
+                seconds = info.st_mtimespec.tv_sec
+                nanoseconds = info.st_mtimespec.tv_nsec
+            }
+        }
+
+        var contents: Contents? {
+            var info = stat()
+            return fstat(descriptor, &info) == 0 ? Contents(info) : nil
         }
 
         var state: State? {
@@ -345,7 +383,7 @@ extension LibraryStore {
 
         /// Writes the open file's bytes to `temporary` (an APFS clone when the volume supports
         /// it). The caller removes `temporary` when this throws.
-        func write(to temporary: URL) throws {
+        func write(to temporary: URL, isStopped: () -> Bool = { false }) throws {
             let files = FileManager.default
             let cloned = temporary.withUnsafeFileSystemRepresentation { to in
                 guard let to else { return false }
@@ -358,8 +396,21 @@ extension LibraryStore {
                 }
                 let output = try FileHandle(forWritingTo: temporary)
                 defer { try? output.close() }
-                try read { try output.write(contentsOf: Data($0)) }
+                try read {
+                    if isStopped() { throw CancellationError() }
+                    try output.write(contentsOf: Data($0))
+                }
             }
+            Self.unlock(temporary)
+        }
+
+        /// A clone is locked when its file is ("Locked" in Finder's Get Info), and then it can be
+        /// neither renamed nor removed; and hidden when its file is.
+        private static func unlock(_ file: URL) {
+            var info = stat()
+            let flags = UInt32(UF_IMMUTABLE | UF_APPEND | UF_HIDDEN)
+            guard lstat(file.path, &info) == 0, info.st_flags & flags != 0 else { return }
+            _ = lchflags(file.path, info.st_flags & ~flags)
         }
     }
 

@@ -155,12 +155,28 @@ public enum MediaProbe {
     /// applied, so an add can lay the item out at once. Nil for anything that is not an image
     /// ImageIO knows, a damaged header, a size past the pixel budget or a read that outlasts
     /// `limit`; the worker's full probe fills those in later.
-    public static func imageHeaderSize(_ url: URL, limit: Duration = .seconds(2)) async -> (
-        width: Int, height: Int
-    )? {
+    /// `qos`: higher for what must not wait behind the previews.
+    public static func imageHeaderSize(
+        _ url: URL, limit: Duration = .seconds(2), qos: DispatchQoS = .utility
+    ) async -> (width: Int, height: Int)? {
         guard
-            let result = try? await IngestExecutor.run(limit: limit, { try image(url, size: 0) }),
+            let result = try? await IngestExecutor.run(
+                limit: limit, qos: qos, { try image(url, size: 0) }),
             case .image = result.mediaClass
+        else { return nil }
+        return (result.width, result.height)
+    }
+
+    /// The size of a video as it is played, from its tracks alone. Nil for what does not play here, or
+    /// does not answer within `limit`.
+    static func videoSize(_ url: URL, limit: Duration) async -> (width: Int, height: Int)? {
+        let type = UTType(filenameExtension: url.pathExtension)
+        guard
+            type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
+                || VideoContainers.names(url.pathExtension),
+            let result = try? await IngestExecutor.deadline(
+                limit: limit, { try await video(url, size: 0) }),
+            result.mediaClass == .video
         else { return nil }
         return (result.width, result.height)
     }

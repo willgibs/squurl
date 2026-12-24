@@ -65,7 +65,8 @@ public enum GivenFile: Sendable, Hashable {
 
     private static let atOnce = 8
 
-    static func named(_ name: String) -> GivenFile {
+    /// By the name alone, for a file that is not opened.
+    public static func named(_ name: String) -> GivenFile {
         if CollectionFile.isOne(name: name, head: Data()) { return .collection }
         let ext = (name as NSString).pathExtension.lowercased()
         guard let type = UTType(filenameExtension: ext) else { return .other }

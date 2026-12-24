@@ -11,7 +11,8 @@ struct Squurl: AsyncParsableCommand {
         abstract: "Squurl’s command-line tool.",
         version: "squurl \(AppVersion.current) (api \(API.version))",
         subcommands: [
-            Status.self, Colors.self, Pair.self, Add.self, Search.self, Similar.self, Show.self,
+            Status.self, Colors.self, Pair.self, Add.self, BringIn.self, Search.self, Similar.self,
+            Show.self,
             Tag.self,
             Trash.self, Restore.self, History.self, Undo.self, MCP.self, RPC.self,
         ])

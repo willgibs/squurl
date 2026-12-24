@@ -217,15 +217,16 @@ extension LibraryStore {
     }
 
     /// Inserts a prepared item (and its collection membership) through the write path.
-    static func insert(_ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?) throws
-    {
+    static func insert(
+        _ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?, addedAt: Int64? = nil
+    ) throws {
         var row = item.row
         var file = item.file
         if case .written(item.id, let picture, let columns)? = item.picture {
             row.merge(columns) { _, picture in picture }
             file = picture
         }
-        row["added_at"] = .int(tx.now)
+        row["added_at"] = .int(addedAt ?? tx.now)
         row["updated_at"] = .int(tx.now)
         try tx.insert("items", row)
         if let file { try named(tx.db, file, by: item.id) }
@@ -255,7 +256,8 @@ extension LibraryStore {
     /// Reads and hashes one input, and writes its file beside its place (`placeFiles`). Never
     /// throws: a bad input fails on its own.
     func prepare(
-        _ item: NewItem, links: [String: ItemID] = [:]
+        _ item: NewItem, links: [String: ItemID] = [:],
+        isStopped: @escaping @Sendable () -> Bool = { false }
     ) async -> Result<PreparedItem, StoreError> {
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -338,19 +340,28 @@ extension LibraryStore {
             case .file(let url):
                 // Opened once: the root check, the hash and the copy all use this descriptor.
                 let file: SourceFile
-                switch SourceFile.open(url) {
+                /// What a folder that is brought in holds is never downloaded for it.
+                @Sendable func reading<T>(_ body: () throws -> T) rethrows -> T {
+                    try item.isFound ? withoutDownloading(body) : body()
+                }
+                switch item.isFound
+                    ? reading({ SourceFile.openFound(url.path) }) : SourceFile.open(url)
+                {
                 case .success(let opened): file = opened
                 case .failure(let error): return .failure(error)
                 }
                 if let roots = item.fileRoots, !file.isInside(roots) {
                     return .failure(.outsideFileRoots(url.lastPathComponent))
                 }
-                let head = CollectionFile.head(of: file.descriptor)
+                let contents = file.contents
+                let head = reading { CollectionFile.head(of: file.descriptor) }
                 if CollectionFile.isOne(name: file.path, head: head) {
                     return .failure(.collectionFile)
                 }
                 let source = URL(fileURLWithPath: file.path)
-                let digest = try await Self.fileWork { try file.sha256() }
+                let digest = try await Self.fileWork {
+                    try reading { try file.sha256(isStopped: isStopped) }
+                }
                 let ext = source.pathExtension.lowercased()
                 let type = UTType(filenameExtension: ext)
                 row["kind"] = .text(Self.kind(for: type, ext: ext).rawValue)
@@ -371,7 +382,12 @@ extension LibraryStore {
                     for: id, slug: Self.slug(details.title ?? stem),
                     ext: Self.diskExtension(ext), date: now)
                 let incoming = try await bring(path, sha256: digest, byteSize: file.size) {
-                    try file.write(to: $0)
+                    let copy = $0
+                    try reading { try file.write(to: copy, isStopped: isStopped) }
+                    // Written since it was hashed: the copy holds something else, or half of it.
+                    guard contents != nil, file.contents == contents else {
+                        throw StoreError.invalid("the file changed while it was read")
+                    }
                 }
                 row["original_path"] = .text(path)
                 return .success(
@@ -381,10 +397,26 @@ extension LibraryStore {
             }
         } catch let error as StoreError {
             return .failure(error)
+        } catch is CancellationError {
+            return .failure(.stopped)
         } catch let error as CocoaError where error.code == .fileReadNoPermission {
             return .failure(.invalid("the file cannot be read"))
+        } catch  where Self.isDiskFull(error) {
+            return .failure(.diskFull)
         } catch {
             return .failure(.invalid("the input could not be read"))
+        }
+    }
+
+    private static func isDiskFull(_ error: any Error) -> Bool {
+        let error = error as NSError
+        let under = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        return [error, under].contains {
+            switch $0?.domain {
+            case NSCocoaErrorDomain?: $0?.code == CocoaError.fileWriteOutOfSpace.rawValue
+            case NSPOSIXErrorDomain?: $0?.code == Int(ENOSPC) || $0?.code == Int(EDQUOT)
+            default: false
+            }
         }
     }
 

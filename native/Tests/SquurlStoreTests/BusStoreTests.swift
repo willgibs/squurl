@@ -343,7 +343,9 @@ import Testing
         let (outcomes, add) = try await store.addItems([NewItem(.note("edit me"))])
         guard case .added(let id) = outcomes.first else { return }
         _ = try await store.updateItemDetails(id, ItemDetailsPatch(title: .set("Edited")))
-        await #expect(throws: StoreError.undoConflict("items.title changed since")) {
+        await #expect(
+            throws: StoreError.undoChanged(table: "items", id: id.rawValue, column: "title")
+        ) {
             try await store.undo(.activity(try #require(add)), force: true)
         }
         #expect(try await store.items([id]).count == 1)

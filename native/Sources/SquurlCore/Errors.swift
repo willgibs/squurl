@@ -83,6 +83,7 @@ extension Core {
                 details: ["missing": .array(ids.map(API.JSONValue.string))]
             ).error
         case .invalid(let message): return CoreError(.invalid, message).error
+        case .stopped: return CoreError(.invalid, "stopped before this input was read").error
         case .batchOfAnotherClient(let batch):
             return CoreError.scopeDenied(
                 "batch \(batch) belongs to another client; use a batch id of your own",
@@ -108,6 +109,8 @@ extension Core {
                 case "deleted_forever": "\(id) deleted something forever; it cannot be undone"
                 case "needs_deleted_board":
                     "\(id) changed a board that has since been deleted forever"
+                case "bring_in_again":
+                    "\(id) took back folders that were brought in; bring them in again instead"
                 case "nothing_to_undo":
                     "\(id) is a read; it changed nothing, so there is nothing to undo"
                 default: "\(id) changed an item that has since been deleted forever"
@@ -115,6 +118,12 @@ extension Core {
             return conflict(reason, message)
         case .undoConflict(let what):
             return conflict("changed_since", "the records were edited since: \(what)")
+        case .undoChanged(let table, let id, let column):
+            let noun = ["items": "itemId", "collections": "collectionId"][table] ?? "boardId"
+            return CoreError(
+                .conflict, "the records were edited since: \(table).\(column) changed since",
+                details: ["reason": .string("changed_since"), noun: .string(id)]
+            ).error
         case .undoDependsOnLater(let what):
             return conflict(
                 "depends_on_later", "another client added to what the undo removes: \(what)")

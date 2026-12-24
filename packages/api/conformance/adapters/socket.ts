@@ -217,7 +217,7 @@ class Client {
         token: bare ? undefined : this.token(),
         origin: kind === "extension" ? EXTENSION_ORIGIN : undefined,
       },
-      events: ["changes", "job.progress", "media.ready", "analysis.ready"],
+      events: ["changes", "job.progress", "media.ready", "analysis.ready", "move.changed"],
     });
     await connection.until(
       () => connection.handshake.length > 0 || connection.ended !== undefined,

@@ -198,29 +198,36 @@ extension LibraryStore {
     /// and every row they changed.
     struct UndoJournals: Sendable {
         let target: UndoTarget
-        fileprivate var decoded: [String: Journals] = [:]
+        fileprivate var decoded: [String: ActivityJournals] = [:]
     }
 
-    fileprivate struct Journals: Sendable {
+    struct ActivityJournals: Sendable {
         /// The rows the activity inserted, as it left them.
         let inserted: [InsertedRow]
         let inverse: [RowOp]
 
         /// `row` holds an activity's `forward` and `inverse`.
         init(_ row: Row) throws {
-            func ops(_ column: String) throws -> [RowOp] {
-                let json = Data((row[column] as String).utf8)
-                return try JSONDecoder().decode([RowOp].self, from: json).unpacked()
-            }
-            inserted = try LibraryStore.insertedRows(ops("forward"))
-            inverse = try ops("inverse")
+            inserted = try LibraryStore.insertedRows(Self.ops(row["forward"]))
+            inverse = try Self.ops(row["inverse"])
         }
 
-        static func read(_ db: Database, of activity: String) throws -> Journals? {
+        private static func ops(_ json: String) throws -> [RowOp] {
+            try JSONDecoder().decode([RowOp].self, from: Data(json.utf8)).unpacked()
+        }
+
+        /// Only the rows it inserted, for a look that undoes nothing.
+        static func inserted(_ db: Database, by activity: String) throws -> [InsertedRow]? {
+            try String.fetchOne(
+                db, sql: "SELECT forward FROM activity WHERE id = ?", arguments: [activity]
+            ).map { try LibraryStore.insertedRows(ops($0)) }
+        }
+
+        static func read(_ db: Database, of activity: String) throws -> ActivityJournals? {
             try Row.fetchOne(
                 db, sql: "SELECT forward, inverse FROM activity WHERE id = ?",
                 arguments: [activity]
-            ).map(Journals.init)
+            ).map(ActivityJournals.init)
         }
     }
 
@@ -233,13 +240,14 @@ extension LibraryStore {
                 .map { $0["id"] as String }
         }
         for id in ids {
-            journals.decoded[id] = try await pool.read { db in try Journals.read(db, of: id) }
+            journals.decoded[id] = try await pool.read { db in try ActivityJournals.read(db, of: id)
+            }
         }
         return journals
     }
 
     /// What an undo needs of each activity it takes back, but for its journals.
-    private static let undoColumns =
+    static let undoColumns =
         "id, batch_id, client_id, kind, summary, undoes, undone_by, cannot_undo, read_calls"
 
     /// The activities to undo for `target`, in the order to undo them.
@@ -274,7 +282,7 @@ extension LibraryStore {
         try await undo(.batch(batch), context: context, force: force).map(\.activity)
     }
 
-    private static func batchToUndo(_ db: Database, _ batch: BatchID) throws -> [Row] {
+    static func batchToUndo(_ db: Database, _ batch: BatchID) throws -> [Row] {
         let rows = try Row.fetchAll(
             db,
             sql: """
@@ -304,12 +312,8 @@ extension LibraryStore {
     ) async throws -> [UndoStep] {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
-        let package = self.package
         do {
             let (steps, left) = try await pool.write { [self] db -> ([UndoStep], Bool) in
-                var created: [UndoStep] = []
-                var left = false
-                var grown: [String: BoardGrowth] = [:]
                 let rows = try Self.toUndo(db, journals.target)
                 // One that is no longer kept cannot be undone, nor then the rest without it.
                 for id in journals.decoded.keys where !rows.contains(where: { $0["id"] == id }) {
@@ -321,65 +325,13 @@ extension LibraryStore {
                 for row in rows where row["read_calls"] as Int? == nil {
                     if let command = try Self.commandUndone(db, row) { try allows(command) }
                 }
-                for row in rows {
-                    let target = ActivityID(unchecked: row["id"])
-                    if let reason = row["cannot_undo"] as String? {
-                        throw StoreError.cannotUndo(activity: target.rawValue, reason: reason)
-                    }
-                    if row["read_calls"] as Int? != nil {
-                        throw StoreError.cannotUndo(
-                            activity: target.rawValue, reason: Self.nothingToUndo)
-                    }
-                    if let missing = try Self.removedInUndoChain(db, row) {
-                        throw StoreError.notFound(missing)
-                    }
-                    // One that joined the batch since is read here.
-                    guard
-                        let journal = try journals.decoded[target.rawValue]
-                            ?? Journals.read(db, of: target.rawValue)
-                    else { throw StoreError.notFound(target.rawValue) }
-                    try Self.checkUnchanged(db, journal.inserted, of: target)
-                    let inverse = journal.inverse
-                    var tx = WriteTx(
-                        db: db, activityID: .generate(at: now), client: context.client,
-                        now: now.millis)
-                    tx.checkExpectations = true
-                    tx.trashDates = TrashDates(undoing: target)
-                    if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
-                    for op in inverse.reversed() {
-                        try tx.apply(Self.withDigestOfItsFile(op, db, package))
-                    }
-                    guard !tx.isEmpty else { continue }
-                    left = left || inverse.contains(where: \.takesPicture)
-                    for track in tx.boards.all {
-                        grown[track.id, default: BoardGrowth()] += track.grown
-                    }
-                    try Self.requeueRestoredItems(db, inverse: inverse)
-                    // Marked through the write path, so the flip is in the feed and in this
-                    // undo's inverse: undoing the undo (a redo) clears it again, and the
-                    // original's state follows along any undo, redo, undo chain.
-                    try tx.update(
-                        "activity", key: ["id": .text(target.rawValue)],
-                        set: ["undone_by": .text(tx.activityID.rawValue)])
-                    tx.summary = ActivitySentence.undid(row["summary"])
-                    try self.record(
-                        db, &tx, kind: "history.undo", context: context, undoes: target)
-                    // What it reversed, copied now so it stays after that activity is removed
-                    // (contract 0.16.0).
-                    try db.execute(
-                        sql:
-                            "UPDATE activity SET undoes_command = ?, undoes_summary = ? WHERE id = ?",
-                        arguments: [
-                            row["kind"] as String, row["summary"] as String?,
-                            tx.activityID.rawValue,
-                        ])
-                    created.append(UndoStep(undone: target, activity: tx.activityID))
+                let undone = try undo(db, rows, journals.decoded, context, force: force, at: now)
+                if case .batch(let batch) = journals.target,
+                    rows.contains(where: { $0["kind"] == Self.moveKind })
+                {
+                    try Self.forgetMove(db, of: batch)
                 }
-                // Once all of a batch is undone: what one step adds, the next may take away.
-                for (board, grown) in grown {
-                    try Self.checkRoom(db, grown, on: board)
-                }
-                return (created, left)
+                return undone
             }
             if left { await removeWhatLeft() }
             return steps
@@ -388,9 +340,88 @@ extension LibraryStore {
         }
     }
 
+    /// Undoes `rows` (`undoColumns`), in their order, each as an activity of its own; and whether a
+    /// link's picture went with one.
+    func undo(
+        _ db: Database, _ rows: [Row], _ journals: [String: ActivityJournals],
+        _ context: MutationContext, force: Bool, at now: Date
+    ) throws -> ([UndoStep], Bool) {
+        var created: [UndoStep] = []
+        var left = false
+        var grown: [String: BoardGrowth] = [:]
+        for row in rows {
+            let target = ActivityID(unchecked: row["id"])
+            if let missing = try Self.undoRefusal(db, row) { throw missing }
+            // One that joined the batch since is read here.
+            guard
+                let journal = try journals[target.rawValue]
+                    ?? ActivityJournals.read(db, of: target.rawValue)
+            else { throw StoreError.notFound(target.rawValue) }
+            try Self.checkUnchanged(db, journal.inserted, of: target)
+            if row["kind"] == Self.moveKind {
+                try MovedThings(row, journal.inserted, force: force).check(db)
+            }
+            let inverse = journal.inverse
+            var tx = WriteTx(
+                db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
+            tx.checkExpectations = true
+            tx.trashDates = TrashDates(undoing: target)
+            if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
+            for op in inverse.reversed() {
+                try tx.apply(Self.withDigestOfItsFile(op, db, package))
+            }
+            guard !tx.isEmpty else { continue }
+            left = left || inverse.contains(where: \.takesPicture)
+            for track in tx.boards.all { grown[track.id, default: BoardGrowth()] += track.grown }
+            try Self.requeueRestoredItems(db, inverse: inverse)
+            created.append(try recordUndo(db, &tx, of: row, context))
+        }
+        // Once all of a batch is undone: what one step adds, the next may take away.
+        for (board, grown) in grown { try Self.checkRoom(db, grown, on: board) }
+        return (created, left)
+    }
+
+    /// Why an activity (`undoColumns`) cannot be undone, whatever became of what it changed.
+    static func undoRefusal(_ db: Database, _ row: Row) throws -> StoreError? {
+        let id: String = row["id"]
+        if let reason = row["cannot_undo"] as String? {
+            return .cannotUndo(activity: id, reason: reason)
+        }
+        if row["read_calls"] as Int? != nil {
+            return .cannotUndo(activity: id, reason: nothingToUndo)
+        }
+        return try removedInUndoChain(db, row).map(StoreError.notFound)
+    }
+
+    /// Ends the undo of an activity (`undoColumns`): marks it undone and records what `tx` did. One
+    /// that `cannotUndo` itself keeps no journal.
+    func recordUndo(
+        _ db: Database, _ tx: inout WriteTx, of row: Row, _ context: MutationContext,
+        cannotUndo: String? = nil
+    ) throws -> UndoStep {
+        let target = ActivityID(unchecked: row["id"])
+        // Marked through the write path, so the flip is in the feed and in this undo's inverse:
+        // undoing the undo (a redo) clears it again, and the original's state follows along any
+        // undo, redo, undo chain.
+        try tx.update(
+            "activity", key: ["id": .text(target.rawValue)],
+            set: ["undone_by": .text(tx.activityID.rawValue)])
+        tx.summary = ActivitySentence.undid(row["summary"])
+        try record(
+            db, &tx, kind: "history.undo", context: context, undoes: target,
+            cannotUndo: cannotUndo)
+        // What it reversed, copied now so it stays after that activity is removed (contract 0.16.0).
+        try db.execute(
+            sql: "UPDATE activity SET undoes_command = ?, undoes_summary = ? WHERE id = ?",
+            arguments: [
+                row["kind"] as String, row["summary"] as String?, tx.activityID.rawValue,
+            ])
+        return UndoStep(undone: target, activity: tx.activityID)
+    }
+
     /// The command whose work undoing this activity takes back or, for an undo of an undo, does
     /// again. Nil when that activity is no longer kept: such an undo is refused as missing.
-    private static func commandUndone(_ db: Database, _ row: Row) throws -> String? {
+    static func commandUndone(_ db: Database, _ row: Row) throws -> String? {
         var (kind, undoes) = (row["kind"] as String, row["undoes"] as String?)
         while kind == "history.undo" {
             guard let id = undoes,
@@ -417,14 +448,14 @@ extension LibraryStore {
     }
 
     /// A row an activity inserted, with what the activity left in it.
-    fileprivate struct InsertedRow: Sendable {
+    struct InsertedRow: Sendable {
         let table: String
         let key: SQLRow
         var row: SQLRow
     }
 
     /// The rows an activity inserted and did not delete again, from its `forward`.
-    fileprivate static func insertedRows(_ forward: [RowOp]) throws -> [InsertedRow] {
+    static func insertedRows(_ forward: [RowOp]) throws -> [InsertedRow] {
         var inserted: [String: InsertedRow] = [:]
         func id(_ table: String, _ key: SQLRow) -> String {
             table + "\u{0}" + key.keys.sorted().map { "\($0)=\(key[$0]!)" }.joined(separator: ",")
@@ -460,7 +491,7 @@ extension LibraryStore {
     /// Undoing an insert deletes the row, which must not throw away edits made since: every
     /// row the activity inserted must still hold what the activity left in it (bookkeeping
     /// columns, and what ingest owns, aside). Otherwise `undoConflict`, force or not.
-    fileprivate static func checkUnchanged(
+    static func checkUnchanged(
         _ db: Database, _ inserted: [InsertedRow], of activity: ActivityID
     ) throws {
         var trashDates = TrashDates(undoing: activity)
@@ -491,6 +522,11 @@ extension LibraryStore {
                 // A place that emptied, or a thing whose frame went, was not edited.
                 if try WriteTx.wasCleared(db, table, column, of: now, from: value) { continue }
                 if try trashDates.onlyRenewed(db, table, column, of: now, from: value) { continue }
+                if ["items", "collections", "boards"].contains(table),
+                    case .text(let id)? = key["id"]
+                {
+                    throw StoreError.undoChanged(table: table, id: id, column: column)
+                }
                 throw StoreError.undoConflict("\(table).\(column) changed since")
             }
         }

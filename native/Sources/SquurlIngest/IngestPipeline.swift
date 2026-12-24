@@ -40,6 +40,16 @@ struct IngestPipeline: Sendable {
             }
         }
 
+        /// In a move: each picture's first thumbnail before the large ones of any.
+        func priority(behind group: Int) -> Int {
+            switch self {
+            case .small: -2 * group - 1
+            case .probe: -2 * group - 2
+            case .drawing, .pdf, .large: -100_000 - group
+            case .pages: -200_000 - group
+            }
+        }
+
         /// Of a PDF or an SVG that has one try in this run: after all that is saved in it, and among
         /// themselves in the same order (`LibraryStore.tryWaitingOnce`).
         var waitingPriority: Int { self == .pdf ? 2 : 1 }
@@ -67,6 +77,9 @@ struct IngestPipeline: Sendable {
         /// A PDF or an SVG that has this one try in this run: it was there before, or the person who
         /// opened it had it tried again. One that is saved in this run has `maxAttempts`.
         var once: Bool?
+        /// Which group of a move brought it in, from 0. The first is the top of the grid, so its
+        /// pictures come first; all of them come after what a person adds by hand.
+        var behind: Int?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
@@ -113,6 +126,7 @@ struct IngestPipeline: Sendable {
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
         let priority =
             switch (payload.again, payload.once) {
+            case _ where payload.behind != nil: step.priority(behind: payload.behind ?? 0)
             case (true, _): 0
             case (_, true): step.waitingPriority
             default: step.priority

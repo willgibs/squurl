@@ -228,7 +228,7 @@ extension CLI {
             }
             var params: [String: Any] = ["target": named]
             if force { params["force"] = true }
-            let result = try await call("history.undo", params)
+            let result = try await undone(params, named)
             if output.json {
                 printJSON(result)
             } else {
@@ -236,6 +236,20 @@ extension CLI {
                 say("undone \(count) \(count == 1 ? "activity" : "activities")")
             }
             return 0
+        }
+    }
+
+    private func undone(_ params: [String: Any], _ target: [String: Any]) async throws(Failure)
+        -> [String: Any]
+    {
+        do {
+            return try await call("history.undo", params)
+        } catch let failure {
+            // Waited for long enough, but it may be under way.
+            guard failure.isTimeout, target["kind"] as? String == "batch",
+                let batch = target["id"] as? String, let result = try await takenBack(batch)
+            else { throw failure }
+            return result
         }
     }
 

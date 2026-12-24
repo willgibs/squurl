@@ -1,0 +1,505 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+// Taking back what a move brought in (packages/api README, "Bringing in folders"). A small move is
+// undone as any batch is, in one piece. A large one would hold every other write for seconds, so it
+// is looked through first, while others may write, and then goes back an activity at a time, each in a
+// transaction of its own that also says in the move's note how far it is. An end in the middle leaves
+// a library that is whole, and a note by which the rest goes at the next start.
+
+/// A batch that is to be taken back in parts, as the look through it found it.
+public struct MoveLook: Sendable {
+    /// The activities that brought files in, in the order they are undone.
+    public var parts: [ActivityID]
+    /// What else is in the batch: undone before them, in one piece.
+    var others: [ActivityID]
+    /// The items they brought.
+    public var items: Int
+}
+
+/// What one activity of a move made, and what others hung on it since: a tag or a place on a board
+/// given to an item, an item or a collection put into a collection. Its columns are compared as those
+/// of every undo are (`checkUnchanged`), which says nothing of rows beside it: the undo of an add takes
+/// what its own client hung on it along, since a redo brings that back. A move cannot always be done
+/// again.
+struct MovedThings {
+    private let batch: String
+    private let client: String
+    private let force: Bool
+    /// The rows of `collection_items` it wrote, as the change feed names them.
+    private let filings: Set<String>
+    private let inserted: [LibraryStore.InsertedRow]
+
+    /// `row` holds the activity's `client_id` and `batch_id`.
+    init(_ row: Row, _ inserted: [LibraryStore.InsertedRow], force: Bool) {
+        batch = row["batch_id"]
+        client = row["client_id"]
+        self.force = force
+        self.inserted = inserted
+        filings = Set(
+            inserted.compactMap { row in
+                Self.filing(row).map { "\($0.collection)/\($0.item)" }
+            })
+    }
+
+    static func filing(_ row: LibraryStore.InsertedRow) -> (collection: String, item: String)? {
+        guard row.table == "collection_items",
+            case .text(let collection)? = row.key["collection_id"],
+            case .text(let item)? = row.key["item_id"]
+        else { return nil }
+        return (collection, item)
+    }
+
+    static func id(_ row: LibraryStore.InsertedRow) -> String? {
+        if case .text(let id)? = row.key["id"] { id } else { nil }
+    }
+
+    /// Throws what keeps the activity from being undone.
+    func check(_ db: Database) throws {
+        let covers = try Self.covers(db)
+        for row in inserted { try check(db, row, covers) }
+    }
+
+    /// Which items are the cover of a collection, and the `rev` of that.
+    static func covers(_ db: Database) throws -> [String: (collection: String, rev: Int64)] {
+        let rows = try Row.fetchAll(
+            db.cachedStatement(
+                sql:
+                    "SELECT id, cover_item_id, rev FROM collections WHERE cover_item_id IS NOT NULL"
+            ))
+        return Dictionary(
+            rows.map { ($0["cover_item_id"], ($0["id"], $0["rev"])) },
+            uniquingKeysWith: { a, _ in a })
+    }
+
+    func check(
+        _ db: Database, _ row: LibraryStore.InsertedRow,
+        _ covers: [String: (collection: String, rev: Int64)]
+    ) throws {
+        if let (collection, item) = Self.filing(row) {
+            guard try !Self.isThere(db, filing: item, in: collection) else { return }
+            // Somebody took it out of the collection.
+            if try Self.isThere(db, "items", item) {
+                throw StoreError.undoChanged(table: "items", id: item, column: "collection")
+            }
+            throw StoreError.undoConflict("items row is gone")
+        }
+        guard let id = Self.id(row) else { return }
+        guard try Self.isThere(db, row.table, id) else {
+            throw StoreError.undoConflict("\(row.table) row is gone")
+        }
+        switch row.table {
+        case "items":
+            let hung = try Row.fetchAll(
+                db.cachedStatement(
+                    sql: """
+                        SELECT 'collection_items' AS place, collection_id || '/' || item_id AS id, rev
+                            FROM collection_items WHERE item_id = ?1
+                        UNION ALL SELECT 'item_tags', item_id || '/' || tag_id, rev
+                            FROM item_tags WHERE item_id = ?1
+                        UNION ALL SELECT 'board_nodes', id, rev FROM board_nodes WHERE item_id = ?1
+                        UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
+                            FROM external_refs WHERE entity = 'items' AND entity_id = ?1
+                        """), arguments: [id])
+            for one in hung {
+                try check(db, one["place"], one["id"], rev: one["rev"], on: "items", id)
+            }
+            if let (collection, rev) = covers[id] {
+                try check(db, "cover", collection, rev: rev, on: "collections", collection)
+            }
+        case "collections":
+            // What the batch itself put there is most of it, and is passed over at once.
+            let hung = try Row.fetchAll(
+                db.cachedStatement(
+                    sql: """
+                        SELECT place, id, rev FROM (
+                            SELECT 'collection_items' AS place,
+                                collection_id || '/' || item_id AS id, rev
+                                FROM collection_items WHERE collection_id = ?1
+                            UNION ALL SELECT 'collections', id, rev FROM collections WHERE parent_id = ?1
+                            UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
+                                FROM external_refs WHERE entity = 'collections' AND entity_id = ?1) hung
+                        WHERE (SELECT a.batch_id FROM changes c JOIN activity a ON a.id = c.activity_id
+                               WHERE c.seq = hung.rev) IS NOT ?2
+                        """), arguments: [id, batch])
+            for one in hung {
+                try check(db, one["place"], one["id"], rev: one["rev"], on: "collections", id)
+            }
+        default: break
+        }
+    }
+
+    /// Throws when a row that hangs on one of the things is somebody's.
+    private func check(
+        _ db: Database, _ place: String, _ id: String, rev: Int64, on table: String, _ thing: String
+    ) throws {
+        // Without a `rev` it is the library's own bookkeeping.
+        guard rev > 0, !(place == "collection_items" && filings.contains(id)) else { return }
+        let writer = try Row.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT c.client_id, a.batch_id FROM changes c
+                    LEFT JOIN activity a ON a.id = c.activity_id WHERE c.seq = ?
+                    """), arguments: [rev])
+        if writer?["batch_id"] as String? == batch { return }
+        // Its own, which an undo brought back since.
+        if ["collection_items", "collections"].contains(place),
+            try LibraryStore.wasWritten(db, by: batch, place, id)
+        {
+            return
+        }
+        guard let other = writer?["client_id"] as String?, other != client else {
+            throw StoreError.undoChanged(table: table, id: thing, column: place)
+        }
+        if !force {
+            throw StoreError.undoDependsOnLater("\(place) \(id) was added later by another client")
+        }
+    }
+
+    static func isThere(_ db: Database, _ table: String, _ id: String) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql:
+                    "SELECT EXISTS (SELECT 1 FROM \(table.quotedDatabaseIdentifier) WHERE id = ?)"),
+            arguments: [id]) ?? false
+    }
+
+    static func isThere(_ db: Database, filing item: String, in collection: String) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT EXISTS (
+                        SELECT 1 FROM collection_items WHERE collection_id = ? AND item_id = ?)
+                    """), arguments: [collection, item]) ?? false
+    }
+
+    static func isEmpty(_ db: Database, collection id: String) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT NOT EXISTS (SELECT 1 FROM collection_items WHERE collection_id = ?1)
+                        AND NOT EXISTS (SELECT 1 FROM collections WHERE parent_id = ?1)
+                    """), arguments: [id]) ?? false
+    }
+}
+
+extension LibraryStore {
+    /// How many items a batch's moves touched, and how many of those they brought, leaving out what
+    /// was undone; nil when no folder was brought in with it. It counts no further than past `most`
+    /// touched.
+    public func movedSize(of batch: BatchID, upTo most: Int) async throws -> (
+        touched: Int, items: Int
+    )? {
+        try await pool.read { db in
+            var size: (touched: Int, items: Int)?
+            let parts = try String.fetchCursor(
+                db,
+                sql: """
+                    SELECT id FROM activity WHERE batch_id = ? AND kind = ? AND undone_by IS NULL
+                    """, arguments: [batch.rawValue, Self.moveKind])
+            while size?.touched ?? 0 <= most, let part = try parts.next() {
+                let row = try Row.fetchOne(
+                    db.cachedStatement(
+                        sql: """
+                            SELECT COUNT(DISTINCT iif(entity = 'items', entity_id,
+                                    substr(entity_id, instr(entity_id, '/') + 1))) AS touched,
+                                COUNT(iif(entity = 'items', 1, NULL)) AS items
+                            FROM changes
+                            WHERE activity_id = ? AND entity IN ('items', 'collection_items')
+                            """), arguments: [part])
+                let (touched, items): (Int, Int) =
+                    row.map { ($0["touched"], $0["items"]) } ?? (0, 0)
+                size = ((size?.touched ?? 0) + touched, (size?.items ?? 0) + items)
+            }
+            return size
+        }
+    }
+
+    /// The batches of the moves an undo of `target` would do again.
+    public func movesDoneAgain(by target: UndoTarget) async throws -> [BatchID] {
+        let (column, id) =
+            switch target {
+            case .activity(let id): ("id", id.rawValue)
+            case .batch(let id): ("batch_id", id.rawValue)
+            }
+        return try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT DISTINCT a.batch_id FROM activity u JOIN activity a ON a.id = u.undoes
+                    WHERE u.\(column) = ? AND a.kind = ?
+                    """, arguments: [id, Self.moveKind]
+            ).map(BatchID.init(unchecked:))
+        }
+    }
+
+    /// Looks through a whole batch of a move, changing nothing, and throws what an undo of it would:
+    /// the first thing that was changed since. Others may write meanwhile: it reads an activity at a
+    /// time, and holds nobody.
+    public func lookThroughMove(
+        _ batch: BatchID, force: Bool,
+        allows: @escaping @Sendable (_ command: String) throws -> Void = { _ in }
+    ) async throws -> MoveLook {
+        var look = try await pool.read { db in
+            var look = MoveLook(parts: [], others: [], items: 0)
+            for row in try Self.batchToUndo(db, batch) {
+                if let command = try Self.commandUndone(db, row) { try allows(command) }
+                if let refusal = try Self.undoRefusal(db, row) { throw refusal }
+                let id = ActivityID(unchecked: row["id"])
+                if row["kind"] == Self.moveKind {
+                    look.parts.append(id)
+                } else {
+                    look.others.append(id)
+                }
+            }
+            return look
+        }
+        for part in look.parts {
+            look.items += try await pool.read { db in
+                guard let row = try Self.toUndo(db, part),
+                    let inserted = try ActivityJournals.inserted(db, by: part.rawValue)
+                else { return 0 }
+                try Self.checkUnchanged(db, inserted, of: part)
+                try MovedThings(row, inserted, force: force).check(db)
+                return inserted.count { $0.table == "items" }
+            }
+        }
+        return look
+    }
+
+    /// What is left to take back of a move that was being taken back.
+    public func partsLeft(of batch: BatchID) async throws -> [ActivityID] {
+        try await pool.read { db in
+            do {
+                return try Self.batchToUndo(db, batch).filter { $0["kind"] == Self.moveKind }
+                    .map { ActivityID(unchecked: $0["id"]) }
+            } catch StoreError.notFound {
+                return []
+            }
+        }
+    }
+
+    private static func toUndo(_ db: Database, _ activity: ActivityID) throws -> Row? {
+        try Row.fetchOne(
+            db.cachedStatement(
+                sql: "SELECT \(undoColumns) FROM activity WHERE id = ? AND undone_by IS NULL"),
+            arguments: [activity.rawValue])
+    }
+
+    /// From here on the move goes back, whatever happens: `note` says so, and by whom.
+    public func beginTakingBack(_ note: MoveNote, _ look: MoveLook) async throws -> [UndoStep] {
+        let now = clock()
+        let others = look.others
+        guard let back = note.back else { return [] }
+        return try await pool.write { [self] db in
+            let rows = try others.compactMap { try Self.toUndo(db, $0) }
+            let (steps, _) = try undo(db, rows, [:], back.context, force: back.force, at: now)
+            try Self.keep(db, note)
+            return steps
+        }
+    }
+
+    /// Takes one activity of a move back. What somebody changed since the look stays, with the
+    /// collection it is in, and is counted. After the last one the note goes.
+    /// `leaving`: all of it stays.
+    public func takeBack(
+        _ part: ActivityID, of note: MoveNote, isLast: Bool, leaving: Bool = false
+    ) async throws -> (step: UndoStep?, note: MoveNote) {
+        let now = clock()
+        // Read before the writer is taken: it is a good part of the work.
+        let journal = try await pool.read { db in try ActivityJournals.read(db, of: part.rawValue) }
+        return try await pool.write { [self] db in
+            var note = note
+            guard var back = note.back else { return (nil, note) }
+            var step: UndoStep?
+            if let row = try Self.toUndo(db, part) {
+                if let journal, try Self.undoRefusal(db, row) == nil {
+                    var tx = WriteTx(
+                        db: db, activityID: .generate(at: now), client: back.client,
+                        now: now.millis)
+                    let went = try Self.takeBack(
+                        &tx, row, journal, force: back.force, leaving: leaving)
+                    back.done += went.items
+                    back.stayed += went.stayed
+                    step = try recordUndo(
+                        db, &tx, of: row, back.context, cannotUndo: Self.bringInAgain)
+                } else {
+                    // Something of it was deleted forever since, and its journal with that.
+                    back.stayed += try Self.itemsLeft(db, of: part)
+                }
+            }
+            if isLast { back.done = back.total }
+            note.back = back
+            if isLast { try Self.forgetMove(db, note.id) } else { try Self.keep(db, note) }
+            addStep(.inserted)
+            return (step, note)
+        }
+    }
+
+    /// Why the undo of a large move cannot be undone.
+    static let bringInAgain = "bring_in_again"
+
+    private static func takeBack(
+        _ tx: inout WriteTx, _ row: Row, _ journal: ActivityJournals, force: Bool, leaving: Bool
+    ) throws -> (items: Int, stayed: Int) {
+        let db = tx.db
+        let part = ActivityID(unchecked: row["id"])
+        let things = MovedThings(row, journal.inserted, force: force)
+        let covers = try MovedThings.covers(db)
+        var (items, collections) = (Set<String>(), Set<String>())
+        for one in journal.inserted {
+            let filing = MovedThings.filing(one)
+            do {
+                if leaving { throw StoreError.undoConflict("left") }
+                try checkUnchanged(db, [one], of: part)
+                // What was put into a collection keeps it, and is seen when its turn comes.
+                if one.table != "collections" { try things.check(db, one, covers) }
+            } catch let error as StoreError where error.isUndoConflict {
+                if one.table == "collections" {
+                    MovedThings.id(one).map { _ = collections.insert($0) }
+                } else {
+                    (filing?.item ?? MovedThings.id(one)).map { _ = items.insert($0) }
+                }
+            }
+        }
+        tx.checkExpectations = true
+        if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
+        for op in journal.inverse.reversed() {
+            guard case .delete(let table, let key) = op else { continue }
+            func text(_ column: String) -> String {
+                if case .text(let text)? = key[column] { text } else { "" }
+            }
+            switch table {
+            case "collection_items":
+                let item = text("item_id")
+                guard !items.contains(item),
+                    try MovedThings.isThere(db, filing: item, in: text("collection_id"))
+                else { continue }
+            case "items":
+                guard !items.contains(text("id")), try MovedThings.isThere(db, table, text("id"))
+                else { continue }
+            case "collections":
+                let id = text("id")
+                guard !collections.contains(id), try MovedThings.isThere(db, table, id),
+                    try MovedThings.isEmpty(db, collection: id)
+                else { continue }
+            default: break
+            }
+            try tx.apply(op)
+        }
+        let stayed =
+            try items.count { try MovedThings.isThere(db, "items", $0) }
+            + collections.count { try MovedThings.isThere(db, "collections", $0) }
+        return (journal.inserted.count { $0.table == "items" }, stayed)
+    }
+
+    /// The items an activity brought that are there, by the change feed.
+    private static func itemsLeft(_ db: Database, of part: ActivityID) throws -> Int {
+        try Int.fetchOne(
+            db,
+            sql: """
+                SELECT COUNT(DISTINCT entity_id) FROM changes WHERE activity_id = ? AND entity = 'items'
+                    AND EXISTS (SELECT 1 FROM items WHERE id = entity_id)
+                """, arguments: [part.rawValue]) ?? 0
+    }
+
+    // MARK: Room after an undone move
+
+    /// How long an undone move can be done again. Thirty days are right for a picture and wrong for
+    /// a disk full of them.
+    static let undoneMoveKept: Int64 = dayMillis
+
+    /// Gives back the room of moves that were undone and will not be done again: a large one at once,
+    /// a small one after a day, which cannot be done again from then on. Their activities stay in the
+    /// log without the journals, which only a redo would need, as it would the files. A move that a
+    /// copy of the database may still show keeps both as every other undone add does. Returns how many
+    /// activities were done with.
+    @discardableResult
+    public func giveBackUndoneMoves() async throws -> Int {
+        let now = clock().millis
+        let cutoff = now - Self.undoneMoveKept
+        try await forgetOldMoves()
+        let undone = try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT a.id, a.at AS moved, u.id AS undo, u.at AS undone
+                    FROM activity a JOIN activity u ON u.id = a.undone_by
+                    WHERE a.kind = ? AND a.forward != '[]' AND (u.cannot_undo = ? OR u.at < ?)
+                    """, arguments: [Self.moveKind, Self.bringInAgain, cutoff]
+            ).map {
+                (
+                    part: $0["id"] as String, undo: $0["undo"] as String,
+                    moved: $0["moved"] as Int64,
+                    undone: $0["undone"] as Int64
+                )
+            }
+        }
+        guard !undone.isEmpty else { return 0 }
+        // One made between the move and its undo, for whatever reason.
+        let copies = try snapshots().map(\.date.millis)
+        let minute: Int64 = 60_000
+        var brought: [String: [UndoneAdd]] = [:]
+        for part in undone
+        where !copies.contains(where: { $0 >= part.moved - minute && $0 <= part.undone + minute }) {
+            brought[part.part] = try await pool.read { db in
+                try Self.undoneAdds(db, in: "id = ?", [part.part])
+            }
+        }
+        // Or made by a restore, of a library in which the move had been done again.
+        let all = brought.values.flatMap(\.self)
+        let free = try await Self.fileWork { Set(self.neededByNoCopy(all).map(\.id)) }
+        var gone = 0
+        for part in undone {
+            guard let adds = brought[part.part], adds.allSatisfy({ free.contains($0.id) }) else {
+                continue
+            }
+            gone += try await pool.write { db in
+                // Done again since it was looked at: it stays.
+                try db.cachedStatement(
+                    sql: """
+                        UPDATE activity SET forward = '[]', inverse = '[]' WHERE id = ? AND undone_by = ?
+                        """
+                ).execute(arguments: [part.part, part.undo])
+                guard db.changesCount == 1 else { return 0 }
+                try db.cachedStatement(
+                    sql: """
+                        UPDATE activity SET forward = '[]', inverse = '[]',
+                            cannot_undo = coalesce(cannot_undo, ?) WHERE id = ?
+                        """
+                ).execute(arguments: [Self.bringInAgain, part.undo])
+                for add in adds where !(try MovedThings.isThere(db, "items", add.id)) {
+                    try Self.queueFiles(
+                        db, ofItem: add.id, originalPath: add.originalPath, since: now)
+                }
+                return 1
+            }
+        }
+        if gone > 0 { _ = try await Self.fileWork { self.removalPass() } }
+        return gone
+    }
+
+    /// The names of moves whose activities are no longer kept.
+    private func forgetOldMoves() async throws {
+        let old = try await pool.read { db in
+            try Self.moveNotes(db).filter { note in
+                guard note.state == .cameIn else { return false }
+                return try Bool.fetchOne(
+                    db, sql: "SELECT NOT EXISTS (SELECT 1 FROM activity WHERE batch_id = ?)",
+                    arguments: [note.batch.rawValue]) ?? false
+            }
+        }
+        for note in old { try await forgetMove(note.id) }
+    }
+}
+
+extension StoreError {
+    /// What an undo is refused with when something was changed or added since.
+    var isUndoConflict: Bool {
+        switch self {
+        case .undoConflict, .undoChanged, .undoDependsOnLater: true
+        default: false
+        }
+    }
+}

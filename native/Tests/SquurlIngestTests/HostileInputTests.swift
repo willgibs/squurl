@@ -109,6 +109,18 @@ import UniformTypeIdentifiers
         await #expect(throws: IngestError.self) { try await MediaProbe.probe(text) }
     }
 
+    /// What a move brings has its shape in the grid from the first on, a video too.
+    @Test func aMoveMeasuresItsVideosAhead() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let video = try await Fixtures.video(to: scratch.file("clip.mp4"), width: 200, height: 96)
+        let size = try #require(await h.worker.measureAhead(video))
+        #expect(size == (200, 96))
+        let text = scratch.file("fake.mp4")
+        try Data("<html></html>".utf8).write(to: text)
+        #expect(await h.worker.measureAhead(text) == nil)
+    }
+
     @Test func aStalledDecoderIsAbandonedAtTheDeadline() async throws {
         let release = Mutex(false)
         await #expect(throws: IngestError.timedOut(.milliseconds(50))) {

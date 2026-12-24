@@ -47,6 +47,8 @@ enum ActivitySentence {
         guard let collection else { return "Added \(items(n))" }
         return "Added \(items(n)) to \(name(collection))"
     }
+    /// A part of a move: the new items, and those that were there and are in a collection now.
+    static func broughtIn(_ n: Int) -> String { "Brought in \(items(n))" }
     /// An add that also, or only, gave pictures to links that were there.
     static func added(_ n: Int, pictures: Int, to collection: String?) -> String {
         guard pictures > 0 else { return added(n, to: collection) }

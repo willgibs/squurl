@@ -52,7 +52,7 @@ struct FileLook: Sendable {
 
 /// Runs `body` so that nothing it opens or reads on this thread is brought back from iCloud: that
 /// fails instead (`EDEADLK`).
-func withoutDownloading<T>(_ body: () throws -> T) rethrows -> T {
+public func withoutDownloading<T>(_ body: () throws -> T) rethrows -> T {
     let kind = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
     let before = getiopolicy_np(kind, IOPOL_SCOPE_THREAD)
     _ = setiopolicy_np(kind, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)

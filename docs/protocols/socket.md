@@ -68,7 +68,7 @@ The client's first line must be `hello`; anything else gets `bye` reason `hello_
 | `client.token` | Optional. Absent or unknown starts the unpaired path. |
 | `client.origin` | Extension only: Chrome's caller origin (`native-host.md`). |
 | `client.browser` | Extension only, optional: the browser that started the native host, one of the ids in `native-host.md` ("Host manifest"); absent when the host cannot tell. An id not on that list counts as absent, and any other kind's is ignored (contract 0.13.0). |
-| `events` | Event names wanted: `changes`, `job.progress`, `media.ready`, `analysis.ready` (contract 0.7.0). The service drops any other name from the list without an error. `agent.activity` and `client.presence` are for the interface only. Default none. |
+| `events` | Event names wanted: `changes`, `job.progress`, `media.ready`, `analysis.ready` (contract 0.7.0), and `move.changed` (contract 1.1.0), which only the app and the command line are ever sent. The service drops any other name from the list without an error. `agent.activity` and `client.presence` are for the interface only. Default none. |
 | `library` | Optional library id the client expects. |
 
 Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the host-only session options (below).

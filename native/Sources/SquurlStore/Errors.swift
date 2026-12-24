@@ -22,6 +22,10 @@ public enum StoreError: Error, Hashable, Sendable {
     case nestingTooDeep
     /// The rows an undo would restore were changed since; nothing was applied.
     case undoConflict(String)
+    /// The same, of a record that has a name of its own: what to tell the person was changed.
+    case undoChanged(table: String, id: String, column: String)
+    /// The work was stopped before this input was read.
+    case stopped
     /// Another client added rows on top of what the undo would remove; `force` removes them too.
     case undoDependsOnLater(String)
     /// An update named a revision the record has moved past (the current one is attached).
@@ -83,6 +87,7 @@ extension StoreError: CustomStringConvertible {
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
         case .snapshotNotWhole: return "snapshotNotWhole"
         case .diskFull: return "diskFull"
+        case .stopped: return "stopped"
         case .noRoomForCopy(let bytes): return "noRoomForCopy(\(bytes))"
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"

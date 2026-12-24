@@ -79,6 +79,20 @@ features:
       - packages/app/src/shell/opened.test.ts
       - apps/mac-ui/src/hosts.test.ts
       - native/App/scripts/smoke-debug.sh
+  - id: capture.bring-in
+    area: capture
+    does: "Whole folders come into the library and become collections, from `squurl bring-in`. They are counted first and only read: nothing in them changes, no link in them is followed, and nothing comes down from iCloud. A move that Squurl's end cut short goes on in the same batch. One undo takes all of it back, a large one in parts, and what somebody changed or added stays theirs."
+    by_hand: "A folder on another disk that is pulled out in the middle, a disk that fills up, and a folder of files that are only in iCloud."
+    tests:
+      - packages/api/conformance/scenarios/124-bring-in-folders.yaml
+      - packages/api/conformance/scenarios/125-bring-in-to-a-collection.yaml
+      - packages/api/conformance/scenarios/126-folders-not-brought-in.yaml
+      - packages/core-mock/src/moves.test.ts
+      - native/Tests/SquurlCoreTests/FolderMovesTests.swift
+      - native/Tests/SquurlCoreTests/MoveBackTests.swift
+      - native/Tests/SquurlStoreTests/EndedMoveTests.swift
+      - native/Tests/SquurlStoreTests/UndoneMoveTests.swift
+      - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.folders
     area: capture
     does: "Squurl adds what appears in the folders it is told to watch, and what an iPhone's shortcut leaves in iCloud Drive."

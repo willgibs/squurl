@@ -1,0 +1,174 @@
+import Foundation
+import SquurlIPC
+import SquurlLink
+import SquurlMCP
+import SquurlModels
+import SquurlService
+import SquurlStore
+import Synchronization
+import Testing
+
+@testable import SquurlCore
+@testable import squurl
+
+/// `squurl bring-in` and the undo of what it brought, against the real service and socket server, in
+/// a temporary folder.
+@Suite struct CLIBringInTests {
+    /// A library with its service, and the command line allowed in.
+    private final class Rig: Sendable {
+        let base: String
+        let core: Core
+        let location: SocketLocation
+        private let host: ServiceComposition
+
+        init() async throws {
+            base = "/private/tmp/sqb-" + String(UInt32.random(in: 0...UInt32.max), radix: 36)
+            try FileManager.default.createDirectory(
+                atPath: base + "/support", withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            let store = try LibraryStore.create(
+                at: URL(fileURLWithPath: base + "/Test.squurllibrary"), name: "Test")
+            core = Core(store: store, fetcher: MediaFetcher(transport: FakeFetchTransport()))
+            host = try await ServiceHost.start(
+                core, in: URL(fileURLWithPath: base + "/support"), extensionOrigin: nil,
+                interface: { _ in })
+            location = SocketLocation(supportFolder: base + "/support", fallbackFolder: nil)
+            try await allow()
+        }
+
+        private func allow() async throws {
+            let pairing = CLI(link: cliLink(location), output: Printed().output())
+            let paired = Task { await pairing.pair(timeout: .seconds(30)) }
+            let app = ClientIdentity.app(id: ClientID(unchecked: "cli_01JD3S000000000000000000AP"))
+            var request: String?
+            for _ in 0..<600 where request == nil {
+                let list = await host.service.handle(
+                    Data(#"{"v":1,"id":"l","command":"clients.list","params":{}}"#.utf8),
+                    caller: app)
+                let result = object(list)["result"] as? [String: Any]
+                request = (result?["pending"] as? [[String: Any]])?.first?["requestId"] as? String
+                if request == nil { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            let id = try #require(request)
+            _ = await host.service.handle(
+                Data(
+                    #"{"v":1,"id":"a","command":"clients.answerPairing","params":{"requestId":"\#(id)","allow":true}}"#
+                        .utf8), caller: app)
+            #expect(await paired.value == 0)
+        }
+
+        /// Pictures of one pixel, each another, in folders by sevens.
+        func fill(_ folder: String, _ count: Int) throws {
+            for n in 0..<count {
+                let within = base + "/\(folder)/\(n % 7)"
+                try FileManager.default.createDirectory(
+                    atPath: within, withIntermediateDirectories: true)
+                var bytes: [UInt8] = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0]
+                bytes += [UInt8(n >> 8 & 255), UInt8(n & 255), 9, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0]
+                bytes += [1, 0, 0, 2, 2, 0x44, 1, 0, 0x3B]
+                try Data(bytes).write(to: URL(fileURLWithPath: within + "/\(n).gif"))
+            }
+        }
+
+        func bringIn(
+            _ paths: [String], collection: String? = nil, yes: Bool = false, json: Bool = false
+        ) async -> (code: Int32, printed: Printed) {
+            let printed = Printed()
+            var request = CLI.BringInRequest(paths: paths, collection: collection, starts: yes)
+            request.folder = base
+            let cli = CLI(link: cliLink(location), output: printed.output(json: json))
+            return (await cli.bringIn(request), printed)
+        }
+
+        func stop() async {
+            host.stopServing()
+            await core.stop()
+            try? await core.store.close()
+            try? FileManager.default.removeItem(atPath: base)
+        }
+    }
+
+    @Test func itCountsAndWithYesItBringsThemIn() async throws {
+        let rig = try await Rig()
+        try rig.fill("Inspiration", 20)
+        try Data("words".utf8).write(to: URL(fileURLWithPath: rig.base + "/Inspiration/a.txt"))
+
+        let counted = await rig.bringIn(["Inspiration"])
+        #expect(counted.code == 0)
+        #expect(counted.printed.out.count == 2)
+        #expect(counted.printed.out[0].hasPrefix("20 pictures in 7 folders, "))
+        #expect(counted.printed.out[1] == "Left out: 1 other file.")
+        #expect(try await rig.core.store.counts().library == 0)
+        #expect(try await rig.core.moves.list().isEmpty, "nobody is to start it later")
+
+        let brought = await rig.bringIn(["Inspiration"], yes: true)
+        #expect(brought.code == 0)
+        #expect(brought.printed.out.last == "added 20, already there 0, failed 0")
+        #expect(try await rig.core.store.counts().library == 20)
+        #expect(try await rig.core.store.collections().count == 7)
+
+        // Again, into a collection by its name, for a program to read.
+        let again = await rig.bringIn(["Inspiration/3"], collection: "3", yes: true, json: true)
+        #expect(again.code == 0)
+        let text = try #require(again.printed.out.first)
+        #expect(!text.contains(rig.base), "no path comes out")
+        let move = try #require(object(Data(text.utf8))["move"] as? [String: Any])
+        #expect(move["end"] as? String == "done")
+        #expect((move["progress"] as? [String: Any])?["there"] as? Int == 3)
+
+        let undone = Printed()
+        let cli = CLI(link: cliLink(rig.location), output: undone.output())
+        #expect(await cli.undo(.last, force: false) == 0)
+        await rig.stop()
+    }
+
+    @Test func whatCannotStartSaysWhy() async throws {
+        let rig = try await Rig()
+        try FileManager.default.createDirectory(
+            atPath: rig.base + "/Empty", withIntermediateDirectories: true)
+        let looked = await rig.bringIn(["Empty"])
+        #expect(looked.code == 0)
+        #expect(looked.printed.out == ["No pictures, videos or PDFs."])
+        #expect(await rig.bringIn(["Empty"], yes: true).code == 7)
+        let gone = await rig.bringIn(["Nowhere"], yes: true)
+        #expect(gone.code == 8)
+        #expect(!gone.printed.err.joined().contains(rig.base))
+        #expect(await rig.bringIn(["Empty"], collection: "None", yes: true).code == 6)
+        #expect(try await rig.core.moves.list().isEmpty)
+        await rig.stop()
+    }
+
+    /// The command line gives up waiting for the answer. The undo goes on, and the command with it: it
+    /// starts no second one, and does not say that it failed.
+    @Test func anUndoThatOutlastsTheWaitIsFollowedToItsEnd() async throws {
+        let rig = try await Rig()
+        try rig.fill("Inspiration", 330)
+        #expect(await rig.bringIn(["Inspiration"], yes: true).code == 0)
+        let batch = try #require(try await rig.core.moves.list().first).batchId.rawValue
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        rig.core.moves.atPart.withLock { $0 = { at in if at == 1 { for await _ in gate {} } } }
+        let given = Mutex(false)
+        let link = SocketCoreLink(
+            identity: LinkIdentity(label: "cli", name: "Command line"),
+            options: .init(
+                location: rig.location, kind: .cli, credentialsFolder: nil,
+                handshakeTimeout: .seconds(10), requestTimeout: .seconds(1), events: [],
+                log: { _ in given.withLock { $0 = true } }))
+        let printed = Printed()
+        let undo = Task {
+            await CLI(link: link, output: printed.output()).undo(.batch(batch), force: false)
+        }
+        while !given.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await rig.core.moves.goingBack.count == 1)
+        open.finish()
+        #expect(await undo.value == 0)
+        #expect(printed.out == ["undone 4 activities"])
+        #expect(printed.err.isEmpty)
+        #expect(try await rig.core.store.counts().library == 0)
+        let undos = try await rig.core.store.activity(limit: 100).filter {
+            $0.kind == "history.undo"
+        }
+        #expect(undos.count == 4)
+        await rig.stop()
+    }
+}
