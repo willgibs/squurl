@@ -128,7 +128,13 @@ test("pictures of a color: library.colors is a core read agents may call; the co
     mutates: false,
     mcp: true,
   });
-  expect(ItemSort.options).toEqual(["newest", "oldest", "most_viewed", "nearest_color"]);
+  expect(ItemSort.options).toEqual([
+    "newest",
+    "oldest",
+    "most_viewed",
+    "nearest_color",
+    "best_match",
+  ]);
   expect([COLOR_MATCH_MIN_SHARE, COLOR_MATCH_DISTANCE, LIBRARY_COLORS_MAX]).toEqual([50, 14.4, 12]);
   const swift = readFileSync(
     join(ROOT, "native/Sources/SquurlModels/Generated/Commands.gen.swift"),

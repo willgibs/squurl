@@ -174,10 +174,10 @@ export const ItemScope = named(
 
 export const ItemSort = named(
   "ItemSort",
-  z.enum(["newest", "oldest", "most_viewed", "nearest_color"]),
+  z.enum(["newest", "oldest", "most_viewed", "nearest_color", "best_match"]),
   {
     description:
-      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
+      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out.",
   },
 );
 

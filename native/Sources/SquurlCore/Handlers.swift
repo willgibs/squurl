@@ -122,6 +122,14 @@ enum Handlers {
                             path: "$.params.sort", message: "nearest_color needs filter.color")
                     ])
             }
+            if params.sort == .bestMatch {
+                throw CoreError.invalid(
+                    "items.query: invalid request",
+                    issues: [
+                        API.ValidationIssue(
+                            path: "$.params.sort", message: "best_match is not answered yet")
+                    ])
+            }
             // A color without a sort is ordered nearest first.
             query = QueryCursors.Query(
                 filter: filter, sort: params.sort ?? (filter.color == nil ? .newest : .nearestColor)

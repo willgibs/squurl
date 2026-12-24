@@ -173,7 +173,8 @@ extension ItemFilter {
 extension ItemSort {
     init(_ sort: API.ItemSort) {
         switch sort {
-        case .newest: self = .newest
+        // Best match is refused before it gets here (`Handlers.itemsQuery`).
+        case .newest, .bestMatch: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
         case .nearestColor: self = .nearestColor
