@@ -1,7 +1,7 @@
 // Color as a search condition (design round 14, R14-1 A): the Color chip, the popover behind it
-// (the library's colors, Recent and "Pick a Color on Screen…"), the typed `color:` list and
-// "Closest Color" in the View menu. "Pick a Color on Screen…" is the fake host's; nothing here
-// starts the Mac's sampler.
+// (the library's colors, Recent and "Pick a Color on Screen…"), the typed `color:` list, the row
+// that offers a color's plain name, and "Closest Color" in the View menu. "Pick a Color on Screen…"
+// is the fake host's; nothing here starts the Mac's sampler.
 import type { AddInput, RGB24 } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -24,7 +24,7 @@ const STRIPES =
 const CHECK =
   "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAJElEQVR42mOQszkBRx8uycERLnGGQaiBGEXI4oNRw2g8DAoNAMGTgRCtQlhfAAAAAElFTkSuQmCC";
 
-type Drive = "popover" | "add" | "typed" | "view";
+type Drive = "popover" | "add" | "typed" | "words" | "view";
 interface Setup {
   /** No picture read yet: the library has no colors. */
   unread?: boolean;
@@ -77,9 +77,9 @@ async function run(drive: Drive): Promise<void> {
       ),
     );
     color.click();
-  } else if (drive === "typed") {
+  } else if (drive === "typed" || drive === "words") {
     field.focus();
-    type(field, "color:F05A28");
+    type(field, drive === "typed" ? "color:F05A28" : "orange");
     await find(".sq-shell-suggest [role='option']");
   } else {
     (await find("button[aria-label='View']")).click();
@@ -190,6 +190,9 @@ export const NoColorsRead: Story = { args: { unread: true, drive: "add" } };
 
 /** The typed `color:` list: the color's row and "Choose a Color…". */
 export const Typed: Story = { args: { drive: "typed" } };
+
+/** A color's plain name: the word finds what has it as a tag, and one row offers the color. */
+export const Offered: Story = { args: { orange: true, drive: "words" } };
 
 /** Colors said in plain words, in a library with a tag of such a name (for the tests). */
 export const InWords: Story = { args: { orange: true }, tags: ["no-snap"] };
