@@ -229,6 +229,8 @@ final class SVGDrawer: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
         let config = WKSnapshotConfiguration()
         config.rect = NSRect(origin: .zero, size: box)
         config.snapshotWidth = NSNumber(value: box.width)
+        // Not at the next turn of a display: there is none while the displays sleep.
+        config.afterScreenUpdates = false
         guard let picture = try? await view.takeSnapshot(configuration: config),
             let image = picture.cgImage(forProposedRect: nil, context: nil, hints: nil),
             image.width >= size.width, image.height >= size.height
