@@ -135,7 +135,7 @@ public final class Core: Sendable {
         ingest.observe { [weak self] event in
             guard let self else { return }
             switch event {
-            // Of one that took another's place only the last says that all of it is there.
+            // Some are read only once all of their previews are there, which the last says.
             case .appearance(let id), .failed(let id, _), .variant(let id, .thumb1536):
                 self.analysis.arrived([id])
             case .pages(let id): self.analysisAnnouncer.note(id)
