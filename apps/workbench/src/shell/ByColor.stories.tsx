@@ -83,7 +83,7 @@ export default {
   title: "App/By Color",
   component: ByColorStory,
   parameters: { layout: "fullscreen" },
-  tags: ["snap-wide"],
+  tags: ["snap-wide", "snap-width-900"],
 } satisfies Meta<typeof ByColorStory>;
 type Story = StoryObj<typeof ByColorStory>;
 
