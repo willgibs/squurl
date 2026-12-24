@@ -38,6 +38,7 @@ NSImage draws SVGs without WebKit, but 16 of 52 ordinary ones come out wrong (CS
 ## Consequences
 
 - An SVG has a size, a color, a palette and previews like any picture, for every client. One that names no size is drawn 512 long, and that is its size.
+- Opened it fills the stage, as a PDF's page does, and goes out to its own size (100 percent), which for an icon is smaller.
 - A saved SVG that is broken, empty, too heavy or over 20 MB stands as the file it is, and says that it cannot be drawn.
 - The helper stands behind no wall of ours: `sandbox-exec` would keep it from WebKit's processes. The one that reads the file has macOS's own.
 - SVGs from earlier versions are drawn once, a few seconds after the first start.

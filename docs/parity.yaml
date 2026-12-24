@@ -22,6 +22,8 @@ features:
     by_hand: "On a new macOS: `squurl` with an SVG that keeps it busy leaves no WebKit process behind."
     tests:
       - native/Tests/SquurlIngestTests/SVGTests.swift
+      - native/Tests/SquurlIngestTests/SVGQueueTests.swift
+      - native/Tests/SquurlCoreTests/SVGLifeTests.swift
       - native/Tests/SquurlShellTests/SVGDoorTests.swift
       - apps/mac-ui/src/media.test.ts
       - packages/app/src/shell/focusPage.test.ts
