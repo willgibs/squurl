@@ -5,7 +5,8 @@ import WebKit
 @testable import SquurlShell
 
 /// `shell.hideWindowButtons`: out of sight while a board is presented, and never for good. The
-/// windows here are never shown.
+/// windows here are never shown, and their buttons go without the fade they have in the app: what is
+/// held here is what is true once it is over.
 @MainActor @Suite struct HiddenWindowButtonsTests {
     func makeHost() -> ShellHost {
         var configuration = ShellConfiguration(
@@ -22,14 +23,11 @@ import WebKit
         }
     }
 
-    /// Hidden as the page asks, once the fade is over.
-    func hide(_ controller: ShellWindowController) async throws {
+    /// Hidden as the page asks.
+    func hide(_ controller: ShellWindowController) throws {
+        controller.buttonsFade = 0
         controller.hideWindowButtons(true)
-        let limit = ContinuousClock.now + .seconds(10)
-        while buttons(controller.window).contains(where: { $0.alphaValue > 0.01 }) {
-            try #require(ContinuousClock.now < limit, "they never faded")
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try #require(buttons(controller.window).allSatisfy { $0.alphaValue <= 0.01 })
     }
 
     func isSeen(_ controller: ShellWindowController) -> Bool {
@@ -47,47 +45,47 @@ import WebKit
         }
     }
 
-    @Test func outOfSightTheyArePressedAsBefore() async throws {
+    @Test func outOfSightTheyArePressedAsBefore() throws {
         let controller = makeHost().makeWindow()
         defer { controller.window.close() }
         #expect(isSeen(controller))
         let before = try pressed(controller.window)
         #expect(before.count == 3 && before.allSatisfy { $0.hasPrefix("true") })
-        try await hide(controller)
+        try hide(controller)
         #expect(try pressed(controller.window) == before)
     }
 
-    @Test func aPageThatIsLoadedAgainBringsThemBack() async throws {
+    @Test func aPageThatIsLoadedAgainBringsThemBack() throws {
         let host = makeHost()
         let controller = host.makeWindow()
         defer { controller.window.close() }
-        try await hide(controller)
+        try hide(controller)
         host.webView(controller.webView, didCommit: nil)
         #expect(isSeen(controller) && !controller.buttonsHidden)
     }
 
-    @Test func aPageWhoseProcessEndsBringsThemBack() async throws {
+    @Test func aPageWhoseProcessEndsBringsThemBack() throws {
         let host = makeHost()
         let controller = host.makeWindow()
         defer { controller.window.close() }
-        try await hide(controller)
+        try hide(controller)
         host.webViewWebContentProcessDidTerminate(controller.webView)
         #expect(isSeen(controller) && !controller.buttonsHidden)
     }
 
-    @Test func aWindowThatClosesHasThemWhenItOpensAgain() async throws {
+    @Test func aWindowThatClosesHasThemWhenItOpensAgain() throws {
         let controller = makeHost().makeWindow()
-        try await hide(controller)
+        try hide(controller)
         controller.window.close()
         #expect(isSeen(controller) && !controller.buttonsHidden)
     }
 
     /// They come down with the menu bar there, and nobody would see that they do.
-    @Test func inFullScreenTheyAreSeenWhateverThePageAsks() async throws {
+    @Test func inFullScreenTheyAreSeenWhateverThePageAsks() throws {
         let controller = makeHost().makeWindow()
         let window = controller.window
         defer { window.close() }
-        try await hide(controller)
+        try hide(controller)
         window.delegate?.windowWillEnterFullScreen?(
             Notification(name: NSWindow.willEnterFullScreenNotification, object: window))
         #expect(isSeen(controller))
