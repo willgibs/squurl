@@ -8,6 +8,8 @@ export interface AnyAppHost
   preferences(): Promise<Readonly<Record<string, string>>>;
   /** The panel was asked for: calls `listener` each time; returns the unsubscribe. */
   onOpen(listener: () => void): () => void;
+  /** The field is empty and has the caret: the keys pressed since the shortcut come now. */
+  takesKeys(): void;
   /**
    * The glass is this tall from here on, its top where it was (the page is always as tall as the
    * tallest). Resolves once it is, so what needs the room is drawn after there is room.

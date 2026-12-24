@@ -100,16 +100,15 @@ export function AnyAppRow(props: AnyAppRowProps): ReactElement {
         </>
       ) : (
         <>
+          <Button ref={change} size="sm" variant="quiet" onClick={() => onRecord(true)}>
+            Choose Shortcut…
+          </Button>
           <Button
             size="sm"
-            variant="quiet"
             aria-label={`Use ${spoken(props.suggestion.keys)}`}
             onClick={props.suggestion.onUse}
           >
             Use {props.suggestion.keys.join(" ")}
-          </Button>
-          <Button ref={change} size="sm" onClick={() => onRecord(true)}>
-            Choose Shortcut…
           </Button>
         </>
       )}

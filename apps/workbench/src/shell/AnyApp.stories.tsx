@@ -107,6 +107,7 @@ function make(s: Setup, setHeight: (height: number) => void) {
       open = listener;
       return () => {};
     },
+    takesKeys: () => asked.push(["takesKeys"]),
     setHeight: async (height) => setHeight(height),
     drawn: () => asked.push(["drawn"]),
     close: () => asked.push(["close"]),

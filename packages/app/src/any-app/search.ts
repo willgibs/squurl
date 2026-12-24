@@ -49,6 +49,7 @@ export class PanelSearch {
   /** Counts asks; only the latest may write. */
   private seq = 0;
   private due: ReturnType<typeof setTimeout> | undefined;
+  private waiting: (() => void)[] = [];
 
   constructor(private readonly o: SearchOptions) {}
 
@@ -57,6 +58,10 @@ export class PanelSearch {
     return () => this.listeners.delete(fn);
   };
   getSnapshot = (): Shown => this.snap;
+  /** The text asked for last; `getSnapshot().text` is the one answered last. */
+  get asked(): string {
+    return this.wanted;
+  }
 
   /** The text in the field: asked for once typing pauses; none answers at once. */
   setText(raw: string): void {
@@ -69,11 +74,19 @@ export class PanelSearch {
     else this.due = setTimeout(() => void this.ask(), this.o.debounceMs ?? DEBOUNCE_MS);
   }
 
-  /** The panel opened: an empty field, and what was saved and opened since. */
+  /**
+   * The panel opened: an empty field, and what was saved and opened since. Resolves once that is
+   * there, or what was typed meanwhile is.
+   */
   start(): Promise<void> {
     clearTimeout(this.due);
     this.wanted = "";
-    return this.ask();
+    // What was found the last time is not shown under what is typed now.
+    if (this.snap.text !== "") this.put(EMPTY);
+    return new Promise((done) => {
+      this.waiting.push(done);
+      void this.ask();
+    });
   }
 
   /** Something in the library changed: the same question again. */
@@ -89,6 +102,11 @@ export class PanelSearch {
       (): Shown => ({ ...EMPTY, text, state: "failed" }),
     );
     if (n !== this.seq) return;
+    this.put(next);
+    for (const done of this.waiting.splice(0)) done();
+  }
+
+  private put(next: Shown): void {
     this.snap = next;
     for (const l of this.listeners) l();
   }

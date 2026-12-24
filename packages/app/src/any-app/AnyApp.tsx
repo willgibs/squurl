@@ -18,6 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { fullName } from "../collections/names.ts";
 import { dragOutSaves } from "../grid/drop.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
@@ -77,6 +78,8 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   const [said, setSaid] = useState<{ id: string; ok: boolean } | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  /** Return was pressed before the words in the field were answered: it is for what they find. */
+  const early = useRef<"copy" | "show" | null>(null);
   const [width, body] = useWidth();
 
   const items = useMemo(() => [...shown.items, ...shown.opened], [shown]);
@@ -106,13 +109,18 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   useEffect(
     () =>
       host.onOpen(() => {
-        setText("");
-        setAt(0);
-        setAmong(false);
-        setLooking(false);
-        setSaid(null);
-        setDragged(null);
+        early.current = null;
+        // Done before the first of the keys that waited is typed into the field.
+        flushSync(() => {
+          setText("");
+          setAt(0);
+          setAmong(false);
+          setLooking(false);
+          setSaid(null);
+          setDragged(null);
+        });
         field.current?.focus();
+        host.takesKeys();
         void search.start().then(() => setOpening(true));
       }),
     [host, search],
@@ -137,6 +145,14 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
     },
     [host],
   );
+  useEffect(() => {
+    const what = early.current;
+    if (what === null || shown.text !== search.asked) return;
+    early.current = null;
+    if (!active) return;
+    if (what === "show") host.show(active.id);
+    else void copy(active);
+  }, [shown, search, host, active, copy]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // The keys an input method is still composing with are its own.
@@ -149,9 +165,12 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
       else host.close();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.repeat || !active) return;
-      if (e.metaKey) host.show(active.id);
-      else if (plain) void copy(active);
+      const what = e.metaKey ? "show" : plain ? "copy" : null;
+      if (e.repeat || what === null) return;
+      if (search.asked !== shown.text) early.current = what;
+      else if (!active) return;
+      else if (what === "show") host.show(active.id);
+      else void copy(active);
     } else if (e.key === "Tab") {
       e.preventDefault();
     } else if ((e.key === " " && among && plain) || (e.key === "y" && e.metaKey)) {
@@ -209,6 +228,7 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
           spellCheck={false}
           value={text}
           onChange={(e) => {
+            early.current = null;
             setText(e.target.value);
             setAmong(false);
             setLooking(false);

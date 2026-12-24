@@ -18,6 +18,49 @@ test("opened: the keyboard is in the field, and Return copies what is first", as
   expect((await names(page)).slice(-2)).toEqual(["copyPicture", "copied"]);
 });
 
+test("Return right after the words copies what they find, not what was there before", async ({
+  page,
+}) => {
+  await openStory(page, story("opened"));
+  await page.evaluate(() =>
+    window.__anyApp?.library.setLatency((command) => (command === "items.query" ? 400 : 0)),
+  );
+  await page.keyboard.type("vase");
+  await page.keyboard.press("Enter");
+  expect(await names(page)).not.toContain("copyPicture");
+  await expect(page.locator(".sq-any-tile")).toHaveCount(9);
+  const first = (await page.locator(".sq-any-tile").first().getAttribute("id"))?.slice(7);
+  await expect.poll(async () => (await asked(page)).at(-2)).toEqual(["copyPicture", [first]]);
+  // Another letter after Return takes it back.
+  const before = (await names(page)).filter((n) => n === "copyPicture").length;
+  await page.keyboard.type("s");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("x");
+  await expect(page.getByText("No results")).toBeVisible();
+  expect((await names(page)).filter((n) => n === "copyPicture")).toHaveLength(before);
+});
+
+test("the field is empty and has the caret before the first keys come, however late the pictures", async ({
+  page,
+}) => {
+  await openStory(page, story("found"));
+  await page.evaluate(() => {
+    const test = window.__anyApp;
+    test?.library.setLatency(300);
+    test?.asked.splice(0);
+    test?.open();
+  });
+  expect(await names(page)).toEqual(["takesKeys"]);
+  await expect(field(page)).toHaveValue("");
+  await expect(field(page)).toBeFocused();
+  // Nothing of the last search stands there while the new words are looked for.
+  await page.keyboard.type("amphora");
+  await expect(page.locator(".sq-any-tile")).toHaveCount(0);
+  await expect(page.locator(".sq-any-tile")).not.toHaveCount(0);
+  await expect.poll(() => names(page)).toEqual(["takesKeys", "drawn"]);
+  await expect(field(page)).toHaveValue("amphora");
+});
+
 test("a space is typed until an arrow goes among the pictures; there it looks", async ({
   page,
 }) => {

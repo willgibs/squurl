@@ -23,6 +23,7 @@ export function panelHost(bridge: SquurlBridge): AnyAppHost {
       tell("shell.anyAppReady");
       return off;
     },
+    takesKeys: () => tell("shell.anyAppTakesKeys"),
     setHeight: (height) => send("shell.anyAppHeight", { height }),
     drawn: () => tell("shell.anyAppDrawn"),
     close: () => tell("shell.anyAppClose"),
