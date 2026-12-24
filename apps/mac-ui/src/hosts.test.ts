@@ -121,6 +121,18 @@ test("a drop passes on how many promised files never arrived, only when some did
   expect("missing" in (await intake.drop())).toBe(false);
 });
 
+test("every way in passes on which files the shell says are not taken, only when there are some", async () => {
+  const answer = { paths: ["/a/b.pdf", "/a/c.zip"], release: null, unsupported: ["/a/c.zip"] };
+  const { bridge } = fakeBridge(async () => JSON.stringify(answer));
+  const intake = macIntake(bridge);
+  for (const ask of [intake.drop, intake.paste, intake.choose, intake.opened])
+    expect((await ask?.())?.unsupported).toEqual(["/a/c.zip"]);
+  const { bridge: other } = fakeBridge(async () =>
+    JSON.stringify({ paths: ["/a/b.pdf"], release: null }),
+  );
+  expect("unsupported" in (await macIntake(other).drop())).toBe(false);
+});
+
 test("opened files are taken with shell.takeOpened when shell.filesOpened is heard", async () => {
   const { bridge, emit, listeners, seen } = fakeBridge(async (command) =>
     JSON.stringify(

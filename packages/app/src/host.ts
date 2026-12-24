@@ -428,6 +428,11 @@ export interface HostFiles {
    * bytes when a name does not say so. The browser never sets it.
    */
   readonly collections?: readonly string[];
+  /**
+   * Those of `paths` that show as no picture, video or PDF, which the host tells by their bytes: they
+   * are not added. The browser never sets it.
+   */
+  readonly unsupported?: readonly string[];
   /** Called once the files are added (or failed), so the host can remove temporary copies. */
   done?(): void;
 }

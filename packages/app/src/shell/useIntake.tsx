@@ -9,6 +9,7 @@ import {
   addPaths,
   type IngestFile,
   type IngestLink,
+  MEDIA_TYPES,
   type MissingFiles,
 } from "@squurl/data";
 import { modalOpen, usePart } from "@squurl/ui";
@@ -165,8 +166,8 @@ export function useIntake(o: {
         const batchId = newBatchId();
         if (named && named.paths.length > 0) {
           try {
-            const { paths, source, collections } = named;
-            const options = { collectionId, source, batchId, collections };
+            const { paths, source, collections, unsupported } = named;
+            const options = { collectionId, source, batchId, collections, unsupported };
             fromFiles = await addPaths(real, paths, options);
           } finally {
             named.done?.();
@@ -442,7 +443,7 @@ export function IntakeLayer({
         ref={input}
         type="file"
         multiple
-        accept="image/*,video/*"
+        accept={MEDIA_TYPES}
         className="sq-visually-hidden"
         tabIndex={-1}
         aria-hidden="true"

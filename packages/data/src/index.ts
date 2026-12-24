@@ -104,6 +104,7 @@ export {
   addPaths,
   type IngestFile,
   type IngestLink,
+  MEDIA_TYPES,
   mediaType,
   toBase64,
 } from "./ingest.ts";

@@ -17,7 +17,8 @@ public enum CollectionFile {
     /// `reason` in what `items.add` and `sync.upsert` answer for one.
     public static let reason = "collection_file"
 
-    static func isOne(name: String?, head: Data) -> Bool {
+    /// `head`: its first bytes, none when they are not known.
+    public static func isOne(name: String?, head: Data) -> Bool {
         named(name ?? "") || begins(head)
     }
 
@@ -31,32 +32,6 @@ public enum CollectionFile {
             && head.starts(with: [0x50, 0x4B, 0x03, 0x04])
             && Int(head[26]) | Int(head[27]) << 8 == firstEntry.count
             && Array(head[nameAt...]) == firstEntry
-    }
-
-    /// Those of `files` that are one, for whoever has only their paths. A file is opened only when
-    /// its name does not say what it is (`unclear`), at most `most` of them, and never one that a
-    /// service such as iCloud would have to bring down first.
-    public static func found(
-        in files: [URL], most: Int = 100, unclear: (String) -> Bool
-    ) -> [URL] {
-        var opened = 0
-        return files.filter { file in
-            if named(file.lastPathComponent) { return true }
-            guard unclear(file.lastPathComponent), opened < most else { return false }
-            opened += 1
-            return begins(head(of: file.path(percentEncoded: false)))
-        }
-    }
-
-    private static func head(of path: String) -> Data {
-        let file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
-        guard file >= 0 else { return Data() }
-        defer { close(file) }
-        var facts = stat()
-        guard fstat(file, &facts) == 0, facts.st_mode & S_IFMT == S_IFREG,
-            facts.st_flags & UInt32(SF_DATALESS) == 0
-        else { return Data() }
-        return head(of: file)
     }
 
     static func head(of descriptor: Int32) -> Data {

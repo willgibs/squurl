@@ -64,6 +64,16 @@ describe("failureMessage", () => {
     ).toBe("Could not add x.png: the image is damaged");
   });
 
+  it("says what can be added when something else was given", () => {
+    const zip = { name: "Fonts.zip", reason: "unsupported" as const };
+    expect(failureMessage([zip])).toBe(
+      "Could not add Fonts.zip: only pictures, videos and PDFs can be added",
+    );
+    expect(failureMessage([zip, { ...zip, name: "Letter.docx" }])).toBe(
+      "Could not add 2 files: only pictures, videos and PDFs can be added",
+    );
+  });
+
   it("gives the shared reason for several files, and a count per reason otherwise", () => {
     const big = { name: "a.mov", reason: "too_large" as const };
     expect(failureMessage([big, { ...big, name: "b.mov" }])).toBe(
@@ -71,7 +81,7 @@ describe("failureMessage", () => {
     );
     expect(
       failureMessage([big, { ...big, name: "b.mov" }, { name: "c.txt", reason: "unsupported" }]),
-    ).toBe("Could not add 3 files (2 too large, 1 not an image or video)");
+    ).toBe("Could not add 3 files (2 too large, 1 not a picture, video or PDF)");
   });
 });
 

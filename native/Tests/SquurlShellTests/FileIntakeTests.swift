@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SquurlIngest
 import Testing
 import WebKit
 
@@ -113,37 +115,79 @@ import WebKit
         return stream
     }
 
-    /// A collection saved as a file is said beside the paths, also when only its bytes tell; what the
-    /// page adds anyway is not opened for it.
-    @Test func aCollectionSavedAsAFileIsSaid() async throws {
+    /// Every way in says of its files which the window does not take, by their bytes: a drop, a paste
+    /// and files opened with the app. (The open panel's answer is made by the same function.)
+    @Test func eachWayInSaysWhatIsNotTaken() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
-            path: "squurl-collections-\(UUID().uuidString)", directoryHint: .isDirectory)
+            path: "squurl-given-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let head =
-            Data([0x50, 0x4B, 3, 4]) + Data(count: 22) + Data([11, 0, 0, 0])
-            + Data("squurl.json".utf8)
+        let zip = Data([0x50, 0x4B, 3, 4]) + Data(count: 22) + Data([11, 0, 0, 0])
         func put(_ name: String, _ bytes: Data) throws -> URL {
             let file = folder.appending(path: name)
             try bytes.write(to: file)
             return file
         }
-        let named = try put("Smart ring.SQUURL", Data())
-        let renamed = try put("Smart ring.squurl.zip", head)
-        let bare = try put("attachment", head)
-        let zip = try put("Fonts.zip", Data([0x50, 0x4B, 3, 4]) + Data(count: 60))
-        let short = try put("short.zip", head.dropLast())
-        let picture = try put("ring.png", head)
-        let fifo = folder.appending(path: "pipe")
-        mkfifo(fifo.path, 0o600)
-        let files = [named, renamed, bare, zip, short, picture, fifo, folder]
-        #expect(await FileIntake.collections(in: files) == [named, renamed, bare])
-        let reply = try json(await FileIntake.answer(files))
-        #expect((reply["paths"] as? [String])?.count == files.count)
-        #expect(
-            reply["collections"] as? [String]
-                == [named, renamed, bare].map { $0.path(percentEncoded: false) })
-        #expect(try json(await FileIntake.answer([zip]))["collections"] == nil)
+        let picture = try #require(
+            NSImage(size: NSSize(width: 4, height: 4), flipped: false) {
+                NSColor.red.setFill()
+                $0.fill()
+                return true
+            }.tiffRepresentation)
+        let shown = [
+            try put("Catalog.pdf", Data("%PDF-1.7".utf8)), try put("Scan.tiff", picture),
+            try put("Named wrong.zip", picture),
+        ]
+        let others = [try put("Fonts.zip", zip), try put("Archive.png", zip), folder]
+        let collections = [
+            try put("Smart ring.SQUURL", Data()),
+            try put("Smart ring.squurl.zip", zip + Data("squurl.json".utf8)),
+            try put("attachment", zip + Data("squurl.json".utf8)),
+        ]
+        let files = shown + others + collections
+        func names(_ files: [URL]) -> [String] { files.map { $0.path(percentEncoded: false) } }
+        func expectSaid(_ reply: [String: Any], _ way: String) {
+            #expect(reply["paths"] as? [String] == names(files), "\(way)")
+            #expect(reply["unsupported"] as? [String] == names(others), "\(way)")
+            #expect(reply["collections"] as? [String] == names(collections), "\(way)")
+        }
+
+        let (intake, webView, root) = makeIntake()
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects(files.map { $0 as NSURL })
+        webView.dropped?(board)
+        expectSaid(try json(await intake.takeDrop()), "a drop")
+        intake.pasteboard = board
+        expectSaid(try json(try await intake.pasteFiles()), "a paste")
+        let opened = OpenedFiles(temporaryRoot: root)
+        opened.libraryOpened()
+        opened.receive(files)
+        expectSaid(try json(await opened.take()), "opened files")
+
+        // Nothing is said beside files that are all taken.
+        #expect(Set(try json(await FileIntake.answer(shown)).keys) == ["paths", "release"])
+    }
+
+    /// AppKit writes a picture to the clipboard as TIFF data alone.
+    @Test func aPictureCopiedAsTIFFIsTaken() async throws {
+        let (intake, _, root) = makeIntake()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        intake.pasteboard = board
+        board.clearContents()
+        let image = NSImage(size: NSSize(width: 4, height: 4), flipped: false) {
+            NSColor.red.setFill()
+            $0.fill()
+            return true
+        }
+        board.setData(try #require(image.tiffRepresentation), forType: .tiff)
+        let reply = try json(try await intake.pasteFiles())
+        let path = try #require((reply["paths"] as? [String])?.first)
+        #expect(path.hasSuffix(".tiff") && reply["unsupported"] == nil)
+        #expect(GivenFile.look(at: URL(filePath: path)) == .shown)
     }
 
     @Test func aDropCountsThePromisedFilesThatDidNotArrive() async throws {

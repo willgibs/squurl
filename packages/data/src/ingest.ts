@@ -29,7 +29,7 @@ export interface AddReport {
   added: ItemID[];
   duplicates: { id: ItemID; name: string; trashed: boolean; hidden: boolean }[];
   /**
-   * Refused before sending (too large, not an image or video, could not be read: a folder, or a
+   * Refused before sending (too large, no picture, video or PDF, could not be read: a folder, or a
    * file that moved) or by the core.
    */
   failed: {
@@ -70,6 +70,7 @@ const newReport = (given: number): AddReport => ({
   activityIds: [],
 });
 
+/** For the endings that a browser may have no type for. */
 const EXT_MIME: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -82,13 +83,21 @@ const EXT_MIME: Record<string, string> = {
   mp4: "video/mp4",
   mov: "video/quicktime",
   webm: "video/webm",
+  pdf: "application/pdf",
 };
 
-/** The file's media type, from the browser or its extension; null when it is not media. */
+/** What a browser's file picker offers: what `mediaType` lets through. */
+export const MEDIA_TYPES = "image/*,video/*,application/pdf";
+
+/**
+ * The media type of a file that a browser read, as it names it, or by the ending where it names
+ * none; null for one that is no picture, video or PDF. The Mac app never asks: there the shell looks
+ * at the bytes (`addPaths`).
+ */
 export function mediaType(file: Pick<IngestFile, "name" | "type">): string | null {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const mime = file.type || EXT_MIME[ext] || "";
-  return mime.startsWith("image/") || mime.startsWith("video/") ? mime : null;
+  return /^(image|video)\/|^application\/pdf$/.test(mime) ? mime : null;
 }
 
 /** Base64 of bytes, in slices so a 20 MB file does not overflow the argument list. */
@@ -126,14 +135,17 @@ export interface AddFilesOptions extends AddOptions {
 export interface AddPathsOptions extends AddOptions {
   /** Those of the paths that the host found to be collections saved as a file. */
   collections?: readonly string[] | undefined;
+  /** Those that the host found to be no picture, video or PDF. */
+  unsupported?: readonly string[] | undefined;
 }
 
 const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * Adds media files by absolute path (`items.add` file inputs), for a host that knows where the
- * files are (the Mac app): the core copies them, so no bytes pass through the page. Only the app
- * and the CLI may add by path. Never throws for one bad file; see the report.
+ * Adds files by absolute path (`items.add` file inputs), for a host that knows where the files are
+ * (the Mac app): the core copies them, so no bytes pass through the page. The host has looked at
+ * them and says which the window does not take; no name is judged here. Only the app and the CLI may
+ * add by path. Never throws for one bad file; see the report.
  */
 export async function addPaths(
   client: CoreClient,
@@ -143,11 +155,14 @@ export async function addPaths(
   const report = newReport(paths.length);
   const batchId = options.batchId ?? newBatchId();
   const media: { path: string; at: number }[] = [];
+  const collections = new Set(options.collections);
+  const unsupported = new Set(options.unsupported);
   for (const [at, path] of paths.entries()) {
-    if (namesCollection(path) || options.collections?.includes(path))
+    if (namesCollection(path) || collections.has(path))
       report.failed.push({ name: baseName(path), reason: "collection" });
-    else if (mediaType({ name: baseName(path), type: "" })) media.push({ path, at });
-    else report.failed.push({ name: baseName(path), reason: "unsupported" });
+    else if (unsupported.has(path))
+      report.failed.push({ name: baseName(path), reason: "unsupported" });
+    else media.push({ path, at });
   }
   for (const group of chunk(media, LIMITS.addInputs)) {
     try {
