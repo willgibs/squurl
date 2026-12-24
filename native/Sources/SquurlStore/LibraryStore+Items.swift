@@ -385,10 +385,12 @@ extension LibraryStore {
     /// changing count can shift an item between pages (see `ItemSort`). A filter with a color
     /// is measured in memory (`colorPage`), and `bestMatch` has a statement of its own
     /// (`bestMatchPage`). So has `byColor` (`byColorPage`), which goes by `place`: a stored
-    /// palette's place among all, the smallest first.
+    /// palette's place among all, the smallest first. `run` is one number for all the pages that
+    /// continue one first page, whose items keep their places in that order until the last.
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
-        place: (@Sendable ([StoredColor]) -> Int)? = nil, after cursor: PageCursor? = nil,
+        place: (@Sendable ([StoredColor]) -> Int)? = nil, run: Int? = nil,
+        after cursor: PageCursor? = nil,
         limit: Int = 200
     ) async throws -> ItemPage {
         let limit = max(1, min(limit, 5000))
@@ -401,7 +403,8 @@ extension LibraryStore {
         }
         if sort == .byColor, let place {
             return try await pool.read { db in
-                try self.byColorPage(db, filter, place: place, after: cursor, limit: limit)
+                try self.byColorPage(
+                    db, filter, place: place, run: run, after: cursor, limit: limit)
             }
         }
         if sort == .bestMatch, let text = filter.text {

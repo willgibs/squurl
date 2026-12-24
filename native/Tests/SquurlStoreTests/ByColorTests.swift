@@ -174,17 +174,18 @@ import Testing
         var dice = Dice(state: 9)
         let facts = try await Self.fill(store, 60, &dice).filter { !$0.isTrashed }
         let wanted = Self.sorted(facts)
-        func page(_ cursor: PageCursor?, _ filter: ItemFilter = ItemFilter()) async throws
-            -> ItemPage
+        func page(_ cursor: PageCursor?, _ filter: ItemFilter = ItemFilter(), run: Int = 1)
+            async throws -> ItemPage
         {
             try await store.queryLayout(
-                filter, sort: .byColor, place: Self.place, after: cursor, limit: 10)
+                filter, sort: .byColor, place: Self.place, run: run, after: cursor, limit: 10)
         }
         let first = try await page(nil)
         #expect(first.rows.map(\.id) == Array(wanted[..<10]))
 
         // Another list asked for between them, and the same page twice.
-        _ = try await page(nil, ItemFilter(collections: [Self.few]))
+        let few = ItemFilter(collections: [Self.few])
+        _ = try await page(nil, few, run: 2)
         #expect(try await page(first.next).rows.map(\.id) == Array(wanted[10..<20]))
         #expect(try await page(first.next).rows.map(\.id) == Array(wanted[10..<20]))
 
@@ -208,8 +209,8 @@ import Testing
             cursor = page.next
         }
         #expect(rest == wanted)
-        // Nothing is kept once the last page was given out.
-        #expect(store.placedOrder.withLock { $0 == nil })
+        // Nothing is kept of a run once its last page was given out.
+        #expect(store.placedOrders.withLock { $0.allSatisfy { $0.run != 1 } })
         let moved = try #require(facts.first { $0.id == last })
         let before = facts.filter {
             $0.place == 0 && $0.id != last
@@ -224,6 +225,42 @@ import Testing
         let after = try await page(begun.next)
         #expect(after.rows.map(\.id) == Array(order[10..<12] + order[13..<21]))
         #expect(after.total == wanted.count - 1)
+    }
+
+    /// A client that stops half way says nothing, so what is kept has a bound.
+    @Test func theRunsThatWaitedLongestGo() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let count = LibraryStore.placesKept / 100
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+                    INSERT INTO items (id, kind, width, height, added_at, updated_at, rev)
+                    SELECT printf('itm_%026d', i), 'note', 0, 0, i, 0, 0 FROM n
+                    """, arguments: [count])
+        }
+        // Each asks for something else, and all find the same items.
+        func page(_ run: Int, _ cursor: PageCursor? = nil) async throws -> ItemPage {
+            try await store.queryLayout(
+                ItemFilter(addedAfter: Date(timeIntervalSince1970: Double(-1 - run))),
+                sort: .byColor, place: Self.place, run: run, after: cursor, limit: 1)
+        }
+        let first = try await page(0)
+        for run in 1..<110 {
+            _ = try await page(run)
+            if run == 50 { _ = try await page(0, first.next) }
+        }
+        let kept = store.placedOrders.withLock { $0.map(\.run) }
+        #expect(kept == Array(11...50) + [0] + Array(51..<110))
+
+        // One that asks for the same over and over leaves the others where they are.
+        for run in 200..<300 {
+            _ = try await store.queryLayout(sort: .byColor, place: Self.place, run: run, limit: 1)
+        }
+        let after = store.placedOrders.withLock { $0.map(\.run) }
+        #expect(after.suffix(4) == [296, 297, 298, 299])
+        #expect(after.contains(0) && after.count == 100)
     }
 
     @Test func aPagePastTheEndStillCounts() async throws {
