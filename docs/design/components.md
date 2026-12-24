@@ -124,6 +124,14 @@ The grid runs under the toolbar. Cards have no caption at rest.
 - **Opened while it plays**, the same video flies to the stage and goes on. A clip under 16 seconds repeats there; a longer one stops at its end.
 - What cannot be played stays a still, and says nothing until it is opened.
 
+**A picture with a clear ground**, a logo above all, stands on a tile, or a white one would be lost on white and a blue one on its own blue. The tile is neutral and the same everywhere, in Light and in Dark: it belongs to the picture, not to the window.
+- **Which:** light, `#F0F0EE`; dark, `#2C2C2E`, where light would swallow the picture; gray, `#808080`, for the few that are partly white and partly black. The core chooses it from the picture alone (`ClearGround.swift`): the first on which most of its outline has a contrast of 1.6 or better. There is no checkerboard: it says "clear" and shouts.
+- **A window with its shadow,** as macOS cuts one out, and a thing cut out of a photograph go on light. They are broad, so what is on them is seen too, and their own shadow or shading is outline enough. A white sheet without a shadow goes on dark.
+- **Not a tile:** a photograph with round corners, an app's icon, or a picture with a hair of nothing at its edges. They cover their place.
+- **Room:** on a card, a shelf and in the small rows the picture takes 88 of 100 of the width and the height, since most logos are cut to their last pixel. In a mark or a thumbnail it is seen whole, never cropped. Opened it keeps its true size and the tile reaches 24 px past it, 12 where it fills the stage, with no hairline round it.
+- **On a board** it fills its place on its tile, as a person arranged it, and an exported picture shows the same.
+- The tile is the item's `color` in the API, so whatever draws that behind a picture has it already; `tileOf` (`@squurl/data`) tells it from an average. The picture's own colors are in its palette, by which a search for white finds a white logo.
+
 **A saved page** (a link with a picture of its page) is the page's picture over a foot on the raised surface. The picture shows its top: never lower than 0.36 of its width, never taller than 1.25, and what is past that is cut at the bottom, or evenly at the sides. The foot says the title on one line and the site under it in gray, with the arrow of a link; with no title, the site over the rest of its address. One hairline runs around the card and between the two, so a white page has an edge on the white of the foot. The foot is 45, 50 and 59 px high at the three sizes.
 - **On a board** the foot follows the root of the card's area, so pages of one area say their names in one size, and it grows and shrinks with the card. A page is not cropped there.
 - **As a tile of a given height** (a shelf, the ends of Sort and Rediscover) it is as wide as its picture is whole. Under 130 px high the picture stands alone.
@@ -346,7 +354,7 @@ The agent cursor travels on a curve so the user can follow it, and it stops the 
 
 ## 12. How a picture loads
 
-A card is drawn first in its picture's own color, at its final size, since the proportions are stored when the item is saved. The picture then fades in over the color while a 16 px blur clears, in 240 ms. So the grid never reflows while pictures arrive. Under Reduce Motion it is a short fade.
+A card is drawn first in its picture's own color, or on its tile (§4), at its final size, since the proportions are stored when the item is saved. The picture then fades in over the color while a 16 px blur clears, in 240 ms. So the grid never reflows while pictures arrive. Under Reduce Motion it is a short fade.
 
 ## 13. Not used
 
