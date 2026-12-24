@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardPageBackground": {
+      "description": "The scheme the pages of a board are drawn in. A page always has a ground.",
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Draw a board as a PDF, a page for each frame in the order Present shows them, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.",
+  "properties": {
+    "background": {
+      "$ref": "#/$defs/BoardPageBackground"
+    },
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "boards.pdf",
+  "type": "object"
+}

@@ -3,6 +3,7 @@
 import {
   BOARD_COORD_MAX,
   BOARD_NODES_MAX,
+  BOARD_PDF_PAGES_MAX,
   BOARD_PICTURE_MAX_SIDE,
   BOARD_WORDS_MAX,
 } from "@squurl/api";
@@ -883,5 +884,31 @@ export const boardHandlers: {
         ? { path: `${lib.root}/tmp/pictures/${p.id}.png` }
         : {}),
     };
+  },
+
+  "boards.pdf": ({ lib, client }, p) => {
+    if (client.kind !== "app") {
+      throw new MockError("SCOPE_DENIED", "only the app makes a PDF of a board", {
+        reason: "app_only",
+      });
+    }
+    const nodes = nodesOf(lib, board(lib, p.id).id);
+    if (nodes.length === 0) {
+      throw new MockError("CONFLICT", "nothing on this board to draw", { reason: "board_empty" });
+    }
+    const holds = (f: BoardNodeRow) => (n: BoardNodeRow) => {
+      const [x, y] = [n.x + n.w / 2, n.y + n.h / 2];
+      const within = x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h;
+      return !n.frame && (n.frameId ? n.frameId === f.id : within);
+    };
+    const pages = Math.max(1, nodes.filter((f) => f.frame && nodes.some(holds(f))).length);
+    if (pages > BOARD_PDF_PAGES_MAX) {
+      throw new MockError("CONFLICT", `a PDF has ${BOARD_PDF_PAGES_MAX} pages at most`, {
+        reason: "board_too_large",
+        pages,
+        most: BOARD_PDF_PAGES_MAX,
+      });
+    }
+    return { pages, bytes: 1 };
   },
 };

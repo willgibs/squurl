@@ -1405,6 +1405,14 @@
       ],
       "type": "object"
     },
+    "BoardPageBackground": {
+      "description": "The scheme the pages of a board are drawn in. A page always has a ground.",
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
     "BoardPoint": {
       "properties": {
         "x": {
@@ -1826,6 +1834,39 @@
       "required": [
         "boards",
         "items"
+      ],
+      "type": "object"
+    },
+    "BoardsPdfParams": {
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/BoardPageBackground"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsPdfResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "pages": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pages",
+        "bytes"
       ],
       "type": "object"
     },

@@ -17,6 +17,7 @@ import { icuPattern } from "../codegen/swift.ts";
 import { commandTable } from "../generated/commands.gen.ts";
 import {
   API_VERSION,
+  BoardsPdfParams,
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
   commands,
@@ -103,6 +104,14 @@ test("bringing in folders reads the person's disk: a core command, never MCP, ne
   for (const c of moves) expect([c.mcp, c.layer], c.name).toEqual([false, "core"]);
 });
 
+test("a board's PDF is the app's alone: it has a ground, and MCP does not name it", () => {
+  const { mcp, mutates } = commandTable["boards.pdf"];
+  expect([mcp, mutates]).toEqual([false, false]);
+  const id = "brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+  expect(BoardsPdfParams.safeParse({ id, background: "dark" }).success).toBe(true);
+  expect(BoardsPdfParams.safeParse({ id, background: "none" }).success).toBe(false);
+});
+
 test("the folders Squurl watches are the app's alone: service, settings, never MCP or the activity", () => {
   const names = [
     "inbox.folders",
@@ -163,7 +172,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(52);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(53);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

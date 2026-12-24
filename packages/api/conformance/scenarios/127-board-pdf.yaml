@@ -1,0 +1,70 @@
+name: board-pdf
+description: >-
+  boards.pdf has a page for each frame with something in it, or one for a board without any; only the
+  app may ask for it, and nothing is written down of it.
+covers: [boards.create, boards.applyOps, boards.pdf, history.list]
+clients:
+  agent: { kind: agent, name: Looker, scopes: [read, canvas, organize] }
+  line: { kind: cli, name: Terminal, scopes: [read, canvas, organize] }
+steps:
+  - call: boards.create
+    params: { name: Indigo }
+    save: { board: result.board.id }
+  - call: boards.pdf
+    note: there is nothing to draw
+    params: { id: "${board}" }
+    expect: { error: { code: CONFLICT, details: { reason: board_empty } } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 0, w: 100, h: 100, color: { color: "#1b3c6e" } } }
+  - call: boards.pdf
+    note: without frames all of it is one page
+    params: { id: "${board}" }
+    expect: { result: { pages: 1, bytes: { $gte: 1 } } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+            x: 1000
+            y: 0
+            w: 400
+            h: 200
+            frame: { title: Cover }
+        - op: add
+          node:
+            frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+            x: 1020
+            y: 20
+            w: 100
+            h: 100
+            color: { color: "#e8d9b0" }
+        - op: add
+          node: { x: 1000, y: 600, w: 400, h: 200, frame: { title: Names no one in it } }
+        - op: add
+          node: { x: 1100, y: 650, w: 50, h: 50, color: { color: "#e8d9b0" } }
+        - op: add
+          node: { x: 1000, y: 1200, w: 400, h: 200, frame: { title: Nothing in it } }
+  - call: boards.pdf
+    note: two frames show something, one of them a thing that only lies there
+    params: { id: "${board}", background: dark }
+    expect: { result: { pages: 2 } }
+  - call: boards.pdf
+    as: agent
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: boards.pdf
+    as: line
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: boards.pdf
+    params: { id: "${board}", background: none }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.background }] } }
+  - call: history.list
+    note: the last thing written down is what was put on the board
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: boards.applyOps }] } }

@@ -404,6 +404,10 @@ export interface BoardOpSet {
   expect?: BoardNodePatch | undefined;
 }
 
+/** The scheme the pages of a board are drawn in. A page always has a ground. */
+export type BoardPageBackground = "light" | "dark";
+export const BoardPageBackgroundValues = ["light", "dark"] as const;
+
 export interface BoardPoint {
   x: number;
   y: number;
@@ -510,6 +514,16 @@ export interface BoardsListParams {
 export interface BoardsListResult {
   boards: Board[];
   items: BoardItem[];
+}
+
+export interface BoardsPdfParams {
+  id: BoardID;
+  background?: BoardPageBackground | undefined;
+}
+
+export interface BoardsPdfResult {
+  pages: number;
+  bytes: number;
 }
 
 export interface BoardsPictureParams {

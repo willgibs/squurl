@@ -2189,6 +2189,12 @@ extension API {
         }
     }
 
+    /// The scheme the pages of a board are drawn in. A page always has a ground.
+    public enum BoardPageBackground: String, Codable, Hashable, Sendable, CaseIterable {
+        case light = "light"
+        case dark = "dark"
+    }
+
     public struct BoardPoint: APIPayload {
         public var x: Double
         public var y: Double
@@ -2750,6 +2756,51 @@ extension API {
             for (i0, e0) in self.items.enumerated() {
                 e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
             }
+        }
+    }
+
+    public struct BoardsPdfParams: APIPayload {
+        public var id: BoardID
+        public var background: BoardPageBackground?
+
+        public init(id: BoardID, background: BoardPageBackground? = nil) {
+            self.id = id
+            self.background = background
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case background
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.background = try c.decodeAbsentOrValue(BoardPageBackground.self, forKey: .background)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(background, forKey: .background)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct BoardsPdfResult: APIPayload {
+        public var pages: Int
+        public var bytes: Int
+
+        public init(pages: Int, bytes: Int) {
+            self.pages = pages
+            self.bytes = bytes
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.pages), at: path + ".pages", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 1, max: 9007199254740991, into: &issues)
         }
     }
 

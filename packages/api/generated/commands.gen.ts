@@ -59,6 +59,7 @@ export const commandNames = [
   "boards.addItems",
   "boards.arrange",
   "boards.picture",
+  "boards.pdf",
   "moves.look",
   "moves.start",
   "moves.stop",
@@ -438,6 +439,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "boards.pdf": {
+    name: "boards.pdf",
+    summary: "Draw a board as a PDF, a page for each frame in the order Present shows them, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
   "moves.look": {
     name: "moves.look",
     summary: "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.",
@@ -735,6 +744,7 @@ export interface CommandMap {
   "boards.addItems": { params: T.BoardsAddItemsParams; result: T.BoardsAddItemsResult };
   "boards.arrange": { params: T.BoardsArrangeParams; result: T.BoardChangeResult };
   "boards.picture": { params: T.BoardsPictureParams; result: T.BoardsPictureResult };
+  "boards.pdf": { params: T.BoardsPdfParams; result: T.BoardsPdfResult };
   "moves.look": { params: T.MovesLookParams; result: T.MoveResult };
   "moves.start": { params: T.MoveParams; result: T.MoveResult };
   "moves.stop": { params: T.MoveParams; result: T.MoveResult };
