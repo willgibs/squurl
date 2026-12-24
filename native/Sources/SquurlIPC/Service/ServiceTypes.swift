@@ -282,11 +282,7 @@ public protocol InboxCommands: Sendable {
     func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult
     func discard(_ params: API.InboxEntryParams) async throws -> API.InboxDiscardResult
     /// Imports what is waiting now, before the extension's client goes. An entry waiting to be
-    /// retried is not run early.
+    /// retried is not run early. There is no default: an Inbox that left it out would lose the
+    /// person's saves without a word when the extension is turned off.
     func importWaiting() async
-}
-
-extension InboxCommands {
-    /// A host whose Inbox has no importer to run now imports nothing early.
-    public func importWaiting() async {}
 }
