@@ -587,20 +587,27 @@ export class GridController<Id, R> {
     // 2. Anchor: none at the top of the grid, so it stays at its top and new saves show there
     // (lane GS1). Otherwise the focused card if on screen, else the first card in view that
     // stays: what the person is looking at does not move, and new saves wait above.
-    const next = new Set<Id>();
-    for (const row of rows) next.add(row[0]);
+    const next = new Map<Id, number>();
+    for (const [i, row] of rows.entries()) next.set(row[0], i);
     const focusId = this.focusIdx >= 0 && this.focusIdx < old.count ? idAt(this.focusIdx) : null;
     const onFocus =
       focusId !== null && next.has(focusId) && this.inView(old, oldViewTop, this.focusIdx);
     let anchor: Anchor<Id> | null = null;
     if (this.scrollTop > 0) {
+      // How far most of the cards here went in the order: one that a change sent elsewhere in it
+      // does not take the view along.
+      const moved = (i: number) => (next.get(idAt(i)) ?? Number.NaN) - i;
+      const all = this.visible.map(moved).filter((n) => !Number.isNaN(n));
+      const usual = all.sort((a, b) => a - b)[all.length >> 1] ?? 0;
       anchor = onFocus
         ? this.anchorAt(old, oldViewTop, this.focusIdx)
-        : this.anchorIn(old, oldViewTop, (i) => next.has(idAt(i)));
+        : this.anchorIn(old, oldViewTop, (i) => Math.abs(moved(i) - usual) <= old.cols);
     }
     const active = typeof document === "undefined" ? null : document.activeElement;
     const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
     const oldFocusIdx = this.focusIdx;
+    const began = this.sel.anchor;
+    const rangeId = began >= 0 && began < this.rows.count ? idAt(began) : null;
     this.cancelFlights();
     // Select all covers the items that were there: items another client adds meanwhile are not
     // selected, so a Delete never takes something the person has not seen.
@@ -625,12 +632,13 @@ export class GridController<Id, R> {
     // The focus says for itself which card the next change holds.
     if (onFocus) this.held = null;
 
-    // 4. Selection and focus follow ids; a removed focus moves to the item now in its place.
+    // 4. Selection, where a range began and focus follow ids; a removed focus moves to the item
+    // now in its place.
     const sel = this.sel.selection;
     let retained = sel.retain((id) => next.has(id));
     if (newcomers.length > 0) retained = retained.exclude(newcomers);
     if (retained !== sel) this.setSel({ selection: retained, anchor: -1 });
-    else if (this.sel.anchor >= this.rows.count) this.sel = { selection: sel, anchor: -1 };
+    else if (rangeId !== null) this.sel = { selection: sel, anchor: this.rows.indexOf(rangeId) };
     let focus = focusId === null ? -1 : this.rows.indexOf(focusId);
     if (focus < 0 && oldFocusIdx >= 0 && this.rows.count > 0) {
       focus = Math.min(oldFocusIdx, this.rows.count - 1);
