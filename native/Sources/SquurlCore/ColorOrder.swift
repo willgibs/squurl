@@ -56,11 +56,13 @@ enum ColorOrder {
     /// `round(10 × share^0.7)` for every share.
     private static let weights = (0...1000).map { round(10 * pow(Double($0), 0.7)) }
 
+    static func weight(_ share: Int) -> Int { weights[min(max(share, 0), 1000)] }
+
     /// How much an entry draws the eye: its strength past plain, less when nearly black, by its
     /// share.
     private static func pull(_ color: Read, share: Int) -> Int {
         max(0, color.strong - plainStrength(color)) * min(200, max(0, color.light - 120))
-            * weights[min(max(share, 0), 1000)]
+            * weight(share)
     }
 
     private static func apart(_ a: Int, _ b: Int) -> Int { min(abs(a - b), 360 - abs(a - b)) }

@@ -77,6 +77,19 @@ import Testing
                 filter, sort: .bestMatch, after: page.next, limit: 8)
             #expect(page.total == Library.few && next.total == Library.few)
         },
+        Work(
+            "the library by color",
+            grows: ["ORDER BY items.id": "a place is known only once the colors are read"]
+        ) {
+            let first = try await $0.queryLayout(sort: .byColor, place: { $0.count }, limit: 50)
+            _ = try await $0.queryLayout(
+                sort: .byColor, place: { $0.count }, after: first.next, limit: 50)
+        },
+        Work("a small collection by color") {
+            let page = try await $0.queryLayout(
+                ItemFilter(collections: [Library.small]), sort: .byColor, place: { $0.count })
+            #expect(page.total == Library.few)
+        },
         Work("the records of a screenful") { _ = try await $0.items(Library.ids(1...60)) },
         Work("the texts in a picture") { _ = try await $0.imageTexts(Library.ids(1...3)) },
         Work("why a search matched") {
@@ -275,6 +288,12 @@ import Testing
                 ("oldest", { try await $0.queryLayout($1, sort: .oldest).total }),
                 ("most viewed", { try await $0.queryLayout($1, sort: .mostViewed).total }),
                 ("the best match", { try await $0.queryLayout($1, sort: .bestMatch).total }),
+                (
+                    "by color",
+                    {
+                        try await $0.queryLayout($1, sort: .byColor, place: { $0.count }).total
+                    }
+                ),
                 (
                     "alike",
                     {
