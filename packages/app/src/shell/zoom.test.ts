@@ -231,3 +231,37 @@ describe("room for what stands around the picture", () => {
     expect(openingRect(POSTER, { ...S, left: 0, margin: {} })).toEqual(openingRect(POSTER, S));
   });
 });
+
+describe("an SVG", () => {
+  const LOGO: Size = { w: 200, h: 80, paper: { most: MAX_ZOOM, pages: 1, least: 1 } };
+  const POSTER_SVG: Size = { ...POSTER, paper: { most: MAX_ZOOM, pages: 1, least: 1 } };
+  const fit = fitScale(LOGO, S);
+
+  it("fills the stage, and goes out to its own size", () => {
+    expect(fit).toBeGreaterThan(4);
+    expect(openingView(LOGO, S).k).toBe(fit);
+    const own = zoomAbout(fitView(LOGO, S), 1, { x: 0, y: 0 }, LOGO, S);
+    expect(own.k).toBe(1);
+    expect(readout(own.k, LOGO, S)).toEqual({ on: "100" });
+    // In the middle of the room between the Inspector and the edge.
+    expect(own.x + 100).toBeCloseTo((S.w - S.inspector) / 2, 0);
+    expect(zoomAbout(own, 0.2, { x: 0, y: 0 }, LOGO, S).k).toBe(1);
+  });
+
+  it("steps from its own size over Fit to 800 percent and back", () => {
+    const steps = [1];
+    for (let i = 0; i < 12; i++) steps.push(zoomStep(steps.at(-1) ?? 1, 1, LOGO, S));
+    expect(steps).toContain(fit);
+    expect(steps.at(-1)).toBe(MAX_ZOOM);
+    for (let i = 0; i < 12; i++) steps.push(zoomStep(steps.at(-1) ?? 1, -1, LOGO, S));
+    expect(steps.at(-1)).toBe(1);
+  });
+
+  it("goes no farther out than Fit where that is smaller, nor does a page of a PDF", () => {
+    expect(zoomAbout(fitView(POSTER_SVG, S), 0.01, { x: 0, y: 0 }, POSTER_SVG, S).k).toBe(
+      fitScale(POSTER_SVG, S),
+    );
+    const page: Size = { w: 200, h: 80, paper: { most: MAX_ZOOM, pages: 3 } };
+    expect(zoomAbout(fitView(page, S), 1, { x: 0, y: 0 }, page, S).k).toBe(fitScale(page, S));
+  });
+});

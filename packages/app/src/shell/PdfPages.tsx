@@ -112,7 +112,7 @@ export function usePdf(item: Item | null, source: PagesSource | undefined): PdfK
   const svg = source && item && isSvg(item) ? item : null;
   const { width = 0, height = 0 } = svg ?? {};
   const sheet = useMemo(
-    () => pdfDoc(1, width && height ? [{ page: 1, width, height }] : []),
+    () => pdfDoc(1, width && height ? [{ page: 1, width, height }] : [], 1),
     [width, height],
   );
   const undrawn = !!svg && isUndrawn(svg);

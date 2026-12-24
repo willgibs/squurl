@@ -6,9 +6,12 @@ export interface Size {
   readonly h: number;
   /**
    * A page of a PDF, in points: it has no pixels of its own, so Fit fills the stage also above
-   * 100%. `most` is the closest zoom; `pages`, how many the PDF has.
+   * 100%. `most` is the closest zoom; `pages`, how many the PDF has. `least`: how far out it goes
+   * where that is less than Fit, as an SVG does to its own size.
    */
-  readonly paper?: { readonly most: number; readonly pages: number } | undefined;
+  readonly paper?:
+    | { readonly most: number; readonly pages: number; readonly least?: number | undefined }
+    | undefined;
 }
 export interface Point {
   readonly x: number;
@@ -111,9 +114,14 @@ export function maxZoom(n: Size, s: Stage): number {
   return n.paper ? Math.max(n.paper.most, fitScale(n, s)) : MAX_ZOOM;
 }
 
+/** The farthest zoom: Fit, or the own size of one that Fit shows larger. */
+export function minZoom(n: Size, s: Stage): number {
+  return Math.min(fitScale(n, s), n.paper?.least ?? Number.POSITIVE_INFINITY);
+}
+
 export function clampZoom(k: number, n: Size, s: Stage): number {
-  const lo = fitScale(n, s);
-  return Number.isFinite(k) ? Math.min(maxZoom(n, s), Math.max(lo, k)) : lo;
+  if (!Number.isFinite(k)) return fitScale(n, s);
+  return Math.min(maxZoom(n, s), Math.max(minZoom(n, s), k));
 }
 
 // An axis that fits the stage less its margins is centered; a larger one moves until its edge is

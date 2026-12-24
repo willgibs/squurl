@@ -68,6 +68,7 @@ import {
   MARGIN,
   MARGIN_SIDE,
   maxZoom,
+  minZoom,
   openingRect,
   openingView,
   type Point,
@@ -572,7 +573,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (!atFit()) return toFit();
     const fit = fitScale(L.n, L.s);
     const o = openingView(L.n, L.s);
-    zoomTo(fit < 1 ? 1 : Math.max(o.k, fit), p);
+    zoomTo(fit < 1 || minZoom(L.n, L.s) < fit ? 1 : Math.max(o.k, fit), p);
   };
 
   // ------------------------------------------------------------------ the page
@@ -671,7 +672,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // ----------------------------------------------------------------- render
 
   const r = readout(v.k, n, s);
-  const fit = fitScale(n, s);
   const stage = stageRect(s);
   const capsule = useRef<HTMLDivElement>(null);
   const over = (!doc || held !== null) && overflows(v, n, s);
@@ -966,7 +966,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               <IconButton
                 label="Zoom Out"
                 tone="on-glass"
-                aria-disabled={near(v.k, fit) || undefined}
+                aria-disabled={v.k <= minZoom(n, s) * (1 + 1e-3) || undefined}
                 onClick={said(() => step(-1))}
               >
                 <Icon icon={Minus} />
