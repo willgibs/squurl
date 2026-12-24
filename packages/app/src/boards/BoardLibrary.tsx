@@ -118,8 +118,8 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
     focusSearch,
     clock: library.clock,
   });
-  const { query, like } = useOrderedQuery(search, "all", true);
-  const rows = useLibraryRows({ client, store, grid, query, like, files: files.files });
+  const { query, searched, like } = useOrderedQuery(search, "all", true);
+  const rows = useLibraryRows({ client, store, grid, query, searched, like, files: files.files });
   const selection = useSelection(grid, client);
 
   const { onSearch } = p;

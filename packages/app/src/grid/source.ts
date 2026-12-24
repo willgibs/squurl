@@ -11,6 +11,11 @@ export interface LayoutPage<Id> {
 }
 
 export interface GridSource<Id, R> {
+  /**
+   * What these rows were searched for, "" or absent with nothing. Another search shows from its
+   * first row; any other new source brings the focused card back into view, if it was in view.
+   */
+  search?: string;
   /** One page of layout rows. `cursor` is null for the first page. */
   page(cursor: string | null, signal: AbortSignal): Promise<LayoutPage<Id>>;
   /** Full records for ids; ids missing from the result are treated as gone. */

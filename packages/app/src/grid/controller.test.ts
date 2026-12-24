@@ -450,6 +450,71 @@ describe("GridController re-query focus", () => {
   });
 });
 
+describe("GridController under a search", () => {
+  const TALL = 7;
+  /** Two columns, the window 400 px high; one card is taller than that. */
+  const setup = async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 400);
+    const row = (id: number): LayoutRow<number> => [id, 100, id === TALL ? 480 : 100, 0];
+    const show = async (ids: number[], search?: string, emptied = false) => {
+      const s = manualSource(ids.length);
+      ctl.setSource({ ...s.source, ...(search === undefined ? {} : { search }) });
+      // The browser draws the empty grid before the rows are here, and has nothing to scroll.
+      if (emptied) ctl.handleScroll(0);
+      await s.deliver(ids.map(row), null);
+    };
+    const all = Array.from({ length: 300 }, (_, i) => i);
+    await show(all);
+    ctl.handleScroll(300);
+    ctl.click(TALL, { toggle: false, shift: false });
+    /** The focused card shows, all of it or as much as there is room for. */
+    const inView = () => {
+      const r = ctl.viewportRect(ctl.focusIdx);
+      return !!r && r.y < ctl.viewportH && r.y + r.h > 0;
+    };
+    return { ctl, show, all, inView };
+  };
+
+  it("shows another search from its first row, with the focused card among the results", async () => {
+    const { ctl, show } = await setup();
+    await show([1, TALL, 2, 3, 4, 5], "book", true);
+    expect(ctl.scrollTop).toBe(0);
+    expect(ctl.rows.idAt(ctl.focusIdx)).toBe(TALL);
+    // Far down among them, and with the next word typed.
+    await show([...Array.from({ length: 100 }, (_, i) => 100 + i), TALL], "book c");
+    expect(ctl.scrollTop).toBe(0);
+    expect(ctl.rows.idAt(ctl.focusIdx)).toBe(TALL);
+  });
+
+  it("starts at the top with nothing focused, however many results there are", async () => {
+    const { ctl, show, all } = await setup();
+    ctl.setFocus(-1);
+    ctl.handleScroll(5000);
+    await show(all, "b");
+    expect(ctl.scrollTop).toBe(0);
+  });
+
+  it("brings the focused card back into view once the search is cleared", async () => {
+    const { ctl, show, all, inView } = await setup();
+    // Out of view among the results.
+    await show([...Array.from({ length: 100 }, (_, i) => 100 + i), TALL], "book");
+    expect(inView()).toBe(false);
+    await show([...all].reverse());
+    expect(ctl.rows.idAt(ctl.focusIdx)).toBe(TALL);
+    expect(ctl.scrollTop).toBeGreaterThan(0);
+    expect(inView()).toBe(true);
+  });
+
+  it("keeps the focused card in view when only the view or the kinds change under the same words", async () => {
+    const { ctl, show, inView } = await setup();
+    await show([1, TALL, 2, 3], "book");
+    await show([...Array.from({ length: 100 }, (_, i) => 100 + i), TALL], "book");
+    expect(ctl.scrollTop).toBeGreaterThan(0);
+    expect(inView()).toBe(true);
+  });
+});
+
 describe("replaceRows", () => {
   it("keeps selection, focus and the top item by id when rows change in place", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });

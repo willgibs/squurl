@@ -256,6 +256,7 @@ export function Shell({
     store,
     grid,
     query: at.query,
+    searched: at.searched,
     like: at.like,
     files: files.files,
   });

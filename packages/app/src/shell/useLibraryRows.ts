@@ -37,13 +37,19 @@ export function useLibraryRows(o: {
   store: LibraryStore | null;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   query: ViewQuery | null;
+  /** What of it was searched for (`OrderedQuery.searched`). */
+  searched: string;
   like: LikeAsk | null;
   /** What asks whether the files of loaded saves are there; read at each page. */
   files: () => MissingFiles | null;
 }): LibraryRows {
   const { client, store, grid, like, files } = o;
   const items = useItemQuery(client, o.query, like);
-  const source = useMemo(() => items && checkedSource(items, files), [items, files]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read as the query changes, which is a render after the search did.
+  const source = useMemo<LibraryRows["source"]>(
+    () => items && { ...checkedSource(items, files), search: o.searched },
+    [items, files],
+  );
 
   // The loading belongs to one query: another starts from nothing, in the same render.
   const [load, setLoad] = useState<Load>(() => starting(items));
