@@ -78,6 +78,8 @@ export interface BoardPageProps {
   picture?: BoardPictureOut | undefined;
   /** Fades the window's own buttons out while the board is presented; absent where there are none. */
   hideWindowButtons?: HostServices["hideWindowButtons"];
+  /** Hears of the board being presented, and of the end of it. */
+  presentingBoard?: HostServices["presentingBoard"];
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
@@ -482,6 +484,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           name={fullName(board)}
           ready={!leaving && !covered}
           hideWindowButtons={p.hideWindowButtons}
+          presentingBoard={p.presentingBoard}
         />
       ) : null}
     </section>

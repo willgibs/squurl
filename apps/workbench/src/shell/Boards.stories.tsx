@@ -49,6 +49,8 @@ declare global {
       released: number;
       /** Whether the window's own buttons are out of sight, each time this was said. */
       buttonsHidden: boolean[];
+      /** Whether a board is presented, each time this was said. */
+      presenting: boolean[];
       /** With the Mac's way out: what was asked of a board's picture, in its order. */
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
@@ -234,6 +236,7 @@ function BoardsStory({
             windowControls: true,
             hideWindowButtons: (hidden: boolean) =>
               void window.__boards?.buttonsHidden.push(hidden),
+            presentingBoard: (on: boolean) => void window.__boards?.presenting.push(on),
             // Which files are missing is asked only where files can be shown.
             ...(lost > 0 ? { reveal: async () => {} } : {}),
           }
@@ -265,6 +268,7 @@ function BoardsStory({
       released: 0,
       pictures: [],
       buttonsHidden: [],
+      presenting: [],
     };
     void (async () => {
       if (moving) clip = URL.createObjectURL(await (await fetch(clipUrl)).blob());

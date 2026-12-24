@@ -588,6 +588,7 @@ test("the menu bar's channel: a chosen item's command reaches the page; titles a
   menu.setWindowButtons(32);
   menu.setWindowButtons(null);
   menu.hideWindowButtons(true);
+  menu.presentingBoard(true);
   expect(seen).toEqual([
     [
       "shell.setMenuItems",
@@ -600,6 +601,7 @@ test("the menu bar's channel: a chosen item's command reaches the page; titles a
     ["shell.setWindowButtons", '{"centerY":32}'],
     ["shell.setWindowButtons", '{"centerY":null}'],
     ["shell.hideWindowButtons", '{"hidden":true}'],
+    ["shell.presentingBoard", '{"on":true}'],
   ]);
   const host = macHost(bridge);
   expect(host.onMenuCommand && host.setMenuItems && host.setWindowButtons).toBeDefined();
