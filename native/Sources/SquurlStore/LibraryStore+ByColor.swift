@@ -21,13 +21,16 @@ extension LibraryStore {
         }
     }
 
-    /// Every item `filter` admits (its color aside), with its place.
+    /// Every item `filter` admits (its color aside), with its place: the one it has in `given`, or
+    /// that of its palette.
     static func placed(
-        _ db: Database, _ filter: ItemFilter, place: ([StoredColor]) -> Int
+        _ db: Database, _ filter: ItemFilter, given: [PlacedOrder.Entry] = [],
+        place: ([StoredColor]) -> Int
     ) throws -> [Placed] {
+        let given = Dictionary(given.map { ($0.rid, $0) }, uniquingKeysWith: { first, _ in first })
         let matching = try matching(db, filter)
         var items: [Placed] = []
-        // Where each item with a read palette stands in `items`, in the order of the ids.
+        // Where each item whose palette is asked for stands in `items`, in the order of the ids.
         var read: [Int] = []
         let none = place([])
         try eachRow(
@@ -39,12 +42,17 @@ extension LibraryStore {
             FROM \(matching.source) WHERE \(matching.clause) ORDER BY items.id
             """, matching.arguments
         ) { row in
-            if sqlite3_column_int64(row, 3) != 0 { read.append(items.count) }
-            items.append(
-                Placed(
-                    rid: sqlite3_column_int64(row, 0),
-                    id: String(decoding: bytes(row, 1), as: UTF8.self),
-                    addedAt: sqlite3_column_int64(row, 2), place: none))
+            var item = Placed(
+                rid: sqlite3_column_int64(row, 0),
+                id: String(decoding: bytes(row, 1), as: UTF8.self),
+                addedAt: sqlite3_column_int64(row, 2), place: none)
+            // A row's number can go to another item once its own has been deleted.
+            if let had = given[item.rid], had.addedAt == item.addedAt {
+                item.place = had.place
+            } else if sqlite3_column_int64(row, 3) != 0 {
+                read.append(items.count)
+            }
+            items.append(item)
         }
 
         var colors: [StoredColor] = []
@@ -90,8 +98,11 @@ extension LibraryStore {
         return items
     }
 
-    /// An order as it was worked out for a page, for the page after it: a large library is laid out
-    /// from many, and every one would read all its colors again.
+    /// An order as it was worked out for a page, for the pages after it. From the first page of a
+    /// run to its last an item keeps the place it was given, so that none comes twice and none is
+    /// left out: a picture that is read meanwhile belongs elsewhere, and goes there when the order is
+    /// next asked for from the start. And a large library is laid out from many pages, each of which
+    /// would read all its colors again.
     struct PlacedOrder: Sendable {
         /// What the store keeps of an item: 24 bytes, for there may be a great many.
         struct Entry: Sendable {
@@ -99,10 +110,10 @@ extension LibraryStore {
             var place: Int
             var addedAt: Int64
         }
+        /// Whose pages these are (`queryLayout`).
+        var run: Int
         var filter: ItemFilter
-        /// The change feed's position. While it stands no item was added, filed or taken away, so
-        /// at most a picture was read since, and that one keeps its place until the order is asked
-        /// for from the start.
+        /// The change feed's position. While it stands no item was added, filed or taken away.
         var seq: Int64
         var entries: [Entry]
         /// The cursor given out with the page before, and where the next one starts.
@@ -110,21 +121,28 @@ extension LibraryStore {
         var start: Int
     }
 
+    /// How many entries are kept for all runs together, and how many runs of one filter. The run
+    /// asked for last always stays, and those that have waited longest go: a client that stops half
+    /// way says nothing, and a shelf asks for its first page again and again and for no other.
+    static let placesKept = 250_000
+    static let runsKept = 4
+
     /// `queryLayout`'s page in the order `byColor`: keyed by the place and the added time negated,
     /// ascending, then the id descending. Places are worked out when they are asked for; the order
-    /// is kept from one page to the next (`PlacedOrder`), one at a time, until the last.
+    /// of a run is kept from one page to the next (`PlacedOrder`) until its last.
     func byColorPage(
-        _ db: Database, _ filter: ItemFilter, place: ([StoredColor]) -> Int,
+        _ db: Database, _ filter: ItemFilter, place: ([StoredColor]) -> Int, run: Int?,
         after cursor: PageCursor?, limit: Int
     ) throws -> ItemPage {
         let seq = try Self.latestSeq(db)
         let entries: [PlacedOrder.Entry]
         let start: Int
-        let kept = cursor == nil ? nil : placedOrder.withLock { $0 }
-        if let kept, kept.cursor == cursor, kept.filter == filter, kept.seq == seq {
+        let kept: PlacedOrder? =
+            cursor == nil ? nil : placedOrders.withLock { $0.first { $0.run == run } }
+        if let kept, kept.cursor == cursor, kept.seq == seq {
             (entries, start) = (kept.entries, kept.start)
         } else {
-            let items = try Self.placed(db, filter, place: place)
+            let items = try Self.placed(db, filter, given: kept?.entries ?? [], place: place)
                 .sorted { $0.comes(before: $1) }
             entries = items.map {
                 PlacedOrder.Entry(rid: $0.rid, place: $0.place, addedAt: $0.addedAt)
@@ -158,14 +176,31 @@ extension LibraryStore {
             next = PageCursor(
                 sortKeys: [Int64(last.place), -last.addedAt], id: row.id.rawValue)
         }
-        placedOrder.withLock {
-            $0 = next.map {
-                PlacedOrder(
-                    filter: filter, seq: seq, entries: entries, cursor: $0, start: page.endIndex)
-            }
+        if let run {
+            keep(
+                next.map {
+                    PlacedOrder(
+                        run: run, filter: filter, seq: seq, entries: entries, cursor: $0,
+                        start: page.endIndex)
+                }, for: run)
         }
         return ItemPage(
             rows: page.compactMap { layout[$0.rid] }, total: entries.count, next: next)
+    }
+
+    /// Keeps a run's order for its next page, in place of the one before; nil after its last.
+    private func keep(_ order: PlacedOrder?, for run: Int) {
+        placedOrders.withLock { orders in
+            orders.removeAll { $0.run == run }
+            guard let order else { return }
+            orders.append(order)
+            let same = orders.indices.filter { orders[$0].filter == order.filter }
+            if same.count > Self.runsKept { orders.remove(at: same[0]) }
+            var count = orders.reduce(0) { $0 + $1.entries.count }
+            while count > Self.placesKept, orders.count > 1 {
+                count -= orders.removeFirst().entries.count
+            }
+        }
     }
 
     // MARK: Stepping with SQLite's own calls, which read a text where SQLite holds it

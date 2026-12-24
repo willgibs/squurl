@@ -81,9 +81,10 @@ import Testing
             "the library by color",
             grows: ["ORDER BY items.id": "a place is known only once the colors are read"]
         ) {
-            let first = try await $0.queryLayout(sort: .byColor, place: { $0.count }, limit: 50)
+            let first = try await $0.queryLayout(
+                sort: .byColor, place: { $0.count }, run: 1, limit: 50)
             _ = try await $0.queryLayout(
-                sort: .byColor, place: { $0.count }, after: first.next, limit: 50)
+                sort: .byColor, place: { $0.count }, run: 1, after: first.next, limit: 50)
         },
         Work("a small collection by color") {
             let page = try await $0.queryLayout(

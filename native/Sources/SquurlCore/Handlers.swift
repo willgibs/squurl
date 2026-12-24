@@ -139,7 +139,7 @@ enum Handlers {
         }
         let page = try await call.store.queryLayout(
             ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
-            after: after,
+            run: queryID, after: after,
             limit: params.limit ?? defaultPage)
         // One amount per row, and none at all on a page without a note.
         let holdsNote = page.rows.contains { $0.textAmount != nil }
