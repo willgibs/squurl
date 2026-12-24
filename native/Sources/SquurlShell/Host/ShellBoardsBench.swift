@@ -71,6 +71,8 @@ import WebKit
         } catch {
             say("boards: FAIL \(Easel.reason(error))")
         }
+        // Put back at once or not: screens that change spoil the times of its frames.
+        for move in UnseenWindow.moves { say("boards: FAIL \(move.line)") }
         if let why = UnseenWindow.noticed() { say("boards: FAIL a person could notice it: \(why)") }
     }
 
