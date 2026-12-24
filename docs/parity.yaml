@@ -203,6 +203,16 @@ features:
       - packages/app/src/grid/window.test.ts
       - packages/app/src/grid/controller.test.ts
       - packages/app/src/grid/source.test.ts
+  - id: view.clear
+    area: view
+    does: "A logo or another picture with a clear ground stands on a neutral tile it can be seen on, light, dark or gray, the same everywhere and in both appearances. Pictures saved before get theirs once, in the background."
+    tests:
+      - native/Tests/SquurlModelsTests/ClearGroundTests.swift
+      - native/Tests/SquurlIngestTests/ClearPicturesTests.swift
+      - native/Tests/SquurlShellTests/DragPictureTests.swift
+      - apps/workbench/tests/interaction/clear-grounds.spec.ts
+      - packages/data/src/clearGround.test.ts
+      - packages/app/src/grid/tile.test.ts
   - id: view.moving
     area: view
     does: "A video or an animated picture has a small sign on its card and plays there, without sound, while the pointer rests on it."
