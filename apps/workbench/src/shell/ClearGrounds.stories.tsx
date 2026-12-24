@@ -2,6 +2,7 @@
 // and half clear, of two inks, with holes, with a shadow. Beside them what only has round corners or a
 // hair of nothing at its edge, which is a photograph, and a few pictures of the museum's.
 import { App, type HostServices, type InitialState } from "@squurl/app";
+import { AnyApp, type AnyAppHost, PANEL } from "@squurl/app/any-app";
 import "@squurl/app/styles.css";
 import { samplePicture } from "@squurl/app/sample";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -145,6 +146,36 @@ function ClearGroundsStory({ initial, old = false }: Setup): ReactElement {
   return <App client={env.client} host={env.host} {...(initial ? { initial } : {})} />;
 }
 
+/** The panel over another app, on a plain ground of its own: here the window is not behind it. */
+function PanelStory(): ReactElement {
+  const [env] = useState(() => {
+    const nothing = async () => {};
+    const host: AnyAppHost = {
+      mediaUrl,
+      copyText: nothing,
+      copyPicture: nothing,
+      dragOut: async () => "copy",
+      preferences: async () => ({}),
+      onOpen: (open) => {
+        const soon = requestAnimationFrame(open);
+        return () => cancelAnimationFrame(soon);
+      },
+      takesKeys: () => {},
+      setHeight: nothing,
+      drawn: () => {},
+      close: () => {},
+      copied: () => {},
+      show: () => {},
+    };
+    return { client: createCoreClient(inProcessTransport(libraryOf(false).connect())), host };
+  });
+  return (
+    <div style={{ ...PANEL, position: "relative", background: "var(--sq-surface-raised)" }}>
+      <AnyApp client={env.client} host={env.host} />
+    </div>
+  );
+}
+
 export default {
   title: "App/Clear grounds",
   component: ClearGroundsStory,
@@ -154,3 +185,4 @@ export default {
 export const Library = { args: {} };
 export const Inbox = { args: { initial: { view: "inbox" as const } } };
 export const Old = { args: { old: true } };
+export const Panel = { render: () => <PanelStory /> };

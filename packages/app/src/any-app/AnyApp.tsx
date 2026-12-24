@@ -3,10 +3,11 @@
 // whole time; the arrows only say which picture Return copies.
 import type { Item } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type Catalog, colorHex, LibraryStore } from "@squurl/data";
+import { type Catalog, colorHex, LibraryStore, tileOf } from "@squurl/data";
 import { Icon, Kbd } from "@squurl/ui";
 import { Check, Search } from "lucide-react";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
@@ -21,6 +22,7 @@ import {
 import { flushSync } from "react-dom";
 import { fullName } from "../collections/names.ts";
 import { dragOutSaves } from "../grid/drop.ts";
+import { roomOn } from "../grid/tile.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
 import { cleanName, itemLabel, itemName, tagName } from "../shell/labels.ts";
@@ -468,7 +470,14 @@ function Picture(p: {
       {asWords ? (
         <div className="sq-any-text">{words.render(tile.w, tile.h, false)}</div>
       ) : src ? (
-        <img src={src} alt="" draggable={false} decoding="async" onError={() => setFailed(src)} />
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          decoding="async"
+          onError={() => setFailed(src)}
+          style={onTile(item)}
+        />
       ) : null}
       {p.said ? <Copied /> : null}
     </div>
@@ -515,14 +524,31 @@ function Large(p: {
           )}
         </div>
       ) : (
-        <div className="sq-any-picture" style={fitted(p.item)}>
-          {p.near ? <img src={p.near} alt="" draggable={false} /> : null}
-          {p.src ? <img key={p.src} src={p.src} alt={itemLabel(p.item)} draggable={false} /> : null}
+        <div
+          className="sq-any-picture"
+          style={{ ...fitted(p.item), background: tileOf(p.item.color) }}
+        >
+          {p.near ? <img src={p.near} alt="" draggable={false} style={onTile(p.item)} /> : null}
+          {p.src ? (
+            <img
+              key={p.src}
+              src={p.src}
+              alt={itemLabel(p.item)}
+              draggable={false}
+              style={onTile(p.item)}
+            />
+          ) : null}
         </div>
       )}
       {p.said ? <Copied /> : null}
     </div>
   );
+}
+
+/** A logo has some room around it on its tile, as on its card, and lies in the middle. */
+function onTile(item: Item): CSSProperties | undefined {
+  const room = roomOn(item.color);
+  return room && { ...room, objectPosition: "center" };
 }
 
 /** The size of the whole picture in the panel, so that its own corners are the rounded ones. */
