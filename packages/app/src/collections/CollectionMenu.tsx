@@ -149,10 +149,12 @@ export function CollectionMenu({
 export function ColorPicker({
   c,
   anchor,
+  finalFocus,
   onPick,
 }: {
   c: Collection;
   anchor: Element | null;
+  finalFocus(): HTMLElement | null;
   onPick(hex: HexColor | null): void;
 }): ReactElement {
   return (
@@ -161,7 +163,7 @@ export function ColorPicker({
       anchor={anchor}
       align="start"
       className="sq-collections-colors"
-      finalFocus={false}
+      finalFocus={finalFocus}
     >
       <div className="sq-collections-swatches">
         {COLLECTION_COLORS.map((k) => (
