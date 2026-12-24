@@ -4,7 +4,9 @@ import Foundation
 /// The tile behind a picture whose own ground is clear, a logo above all: neutral, and the same wherever
 /// the picture is shown, in Light and in Dark. It is chosen from the picture alone, so that its outline
 /// is seen: light, dark where light would swallow it, and gray for the few that are partly white and
-/// partly black. The one rule for it, for whatever draws a picture.
+/// partly black. A logo is nothing but its outline. A broad thing, such as a window with its shadow or
+/// a vase cut out of a photograph, is seen by what is on it too, so little of an outline is enough.
+/// The one rule for it, for whatever draws a picture.
 public enum ClearGround: String, Sendable, CaseIterable {
     /// In the order they are tried.
     case light, dark, gray
@@ -31,6 +33,7 @@ public enum ClearGround: String, Sendable, CaseIterable {
         default: break
         }
         guard let sample = Sample(image), sample.clearShare >= clearLeast else { return nil }
+        let (contrast, lostMost) = sample.isBroad ? broad : thin
         let tiles = allCases.map { ($0, $0.parts) }
         var (outline, lost) = (0.0, [Double](repeating: 0, count: tiles.count))
         sample.eachEdge { one, other in
@@ -39,7 +42,7 @@ public enum ClearGround: String, Sendable, CaseIterable {
             outline += step
             for (index, (_, tile)) in tiles.enumerated() {
                 let (above, below) = one.a > other.a ? (one, other) : (other, one)
-                if !above.isSeen(beside: below, on: tile) { lost[index] += step }
+                if above.contrast(beside: below, on: tile) < contrast { lost[index] += step }
             }
         }
         let least = lost.min() ?? 0
@@ -52,10 +55,12 @@ public enum ClearGround: String, Sendable, CaseIterable {
     /// Between two neighbors, how much more one has to cover than the other to be an edge: little, for
     /// a soft shadow is all small steps.
     static let stepLeast = 0.03
-    /// The contrast an edge needs to be seen (1 is none, 21 black on white).
-    static let contrastLeast = 1.6
-    /// The part of the outline that may be lost on a tile.
-    static let lostMost = 0.3
+    /// The contrast an edge needs to be seen (1 is none, 21 black on white), and the part of the
+    /// outline that may be lost on a tile.
+    static let thin = (contrast: 1.6, lostMost: 0.3)
+    /// The same for a broad shape. White alone on the light tile has 1.14: with the least of a shadow
+    /// round it a white window has more, and one without any goes on dark.
+    static let broad = (contrast: 1.15, lostMost: 0.7)
 
     fileprivate typealias RGB = (r: Double, g: Double, b: Double)
 
@@ -67,9 +72,9 @@ public enum ClearGround: String, Sendable, CaseIterable {
     fileprivate struct Pixel {
         var (r, g, b, a): (Double, Double, Double, Double)
 
-        /// Whether the edge between this pixel and one that covers less is seen on a tile. An edge made
+        /// The contrast of the edge between this pixel and one that covers less, on a tile. An edge made
         /// soft by scaling counts as the full one it was.
-        func isSeen(beside other: Pixel, on tile: RGB) -> Bool {
+        func contrast(beside other: Pixel, on tile: RGB) -> Double {
             let step = a - other.a
             func ends(_ mine: Double, _ its: Double, _ tile: Double) -> (Double, Double) {
                 let base = its + (1 - other.a) * tile
@@ -81,7 +86,7 @@ public enum ClearGround: String, Sendable, CaseIterable {
             )
             let one = ClearGround.luminance((red.0, green.0, blue.0)) + 0.05
             let two = ClearGround.luminance((red.1, green.1, blue.1)) + 0.05
-            return max(one, two) / min(one, two) >= contrastLeast
+            return max(one, two) / min(one, two)
         }
     }
 
@@ -160,6 +165,27 @@ public enum ClearGround: String, Sendable, CaseIterable {
                 }
             }
             return clear / Double(width * height)
+        }
+
+        /// Whether most of what covers lies well inside its shape, at least a twentieth of the picture
+        /// from where that ends. Of a word or a mark hardly anything does.
+        var isBroad: Bool {
+            let deep = max(1, Int(min(Self.edge, Double(max(width, height))) * 0.045))
+            func covers(_ x: Int, _ y: Int) -> Bool {
+                x >= 0 && y >= 0 && x < width && y < height && bytes[(y * width + x) * 4 + 3] >= 128
+            }
+            var (all, inside) = (0, 0)
+            for y in 0..<height {
+                for x in 0..<width where covers(x, y) {
+                    all += 1
+                    if covers(x - deep, y), covers(x + deep, y), covers(x, y - deep),
+                        covers(x, y + deep)
+                    {
+                        inside += 1
+                    }
+                }
+            }
+            return inside * 2 > all
         }
 
         /// Every two pixels that stand side by side or one above the other.
