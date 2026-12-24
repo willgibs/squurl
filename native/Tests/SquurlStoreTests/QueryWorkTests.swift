@@ -105,7 +105,7 @@ import Testing
         },
         Work(
             "how many pictures wait to be read",
-            grows: ["SELECT count(*) FROM items WHERE kind IN": everyPicture]
+            grows: ["SELECT count(*) FROM items WHERE (kind IN": everyPicture]
         ) { _ = try await $0.analysisPendingCount() },
         Work("the end of the change feed") { _ = try await $0.feedCursor() },
         Work("the changes just made") {

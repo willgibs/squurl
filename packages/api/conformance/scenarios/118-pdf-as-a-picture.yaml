@@ -1,0 +1,119 @@
+name: a PDF as a picture
+description: >-
+  A saved PDF has the colors and the likeness of its first page: it is found by a color, stands by
+  color among the pictures and is compared with them. Its words are those of its pages alone: none
+  are read from the picture of the page, and a search finds it once for each. A picture that is
+  called a PDF is a picture.
+layer: core
+covers: [items.add, items.get, items.imageText, items.query, items.matches, items.similar]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        # One orange page with the word "lantern" on it.
+        - kind: data
+          mime: application/pdf
+          fileName: poster.pdf
+          title: Poster
+          base64: JVBERi0xLjQKJVNxdXVybCBwYWxldHRlOiBDQzY2MDAgMTAwMAoxIDAgb2JqPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj5lbmRvYmoKMiAwIG9iajw8L1R5cGUvUGFnZXMvS2lkc1szIDAgUl0vQ291bnQgMT4+ZW5kb2JqCjMgMCBvYmo8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAyMDAgMTAwXS9SZXNvdXJjZXM8PC9Gb250PDwvRiA1IDAgUj4+Pj4vQ29udGVudHMgNCAwIFI+PmVuZG9iago0IDAgb2JqPDwvTGVuZ3RoIDc0Pj5zdHJlYW0KMC44IDAuNCAwIHJnIDAgMCAyMDAgMTAwIHJlIGYKMCAwIDAgcmcgQlQgL0YgMSBUZiAxMCAxMCBUZCAobGFudGVybikgVGogRVQKZW5kc3RyZWFtZW5kb2JqCjUgMCBvYmo8PC9UeXBlL0ZvbnQvU3VidHlwZS9UeXBlMS9CYXNlRm9udC9IZWx2ZXRpY2E+PmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMzggMDAwMDAgbiAKMDAwMDAwMDA4MSAwMDAwMCBuIAowMDAwMDAwMTMwIDAwMDAwIG4gCjAwMDAwMDAyMzkgMDAwMDAgbiAKMDAwMDAwMDM1OCAwMDAwMCBuIAp0cmFpbGVyPDwvU2l6ZSA2L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKNDE5CiUlRU9GCg==
+    save: { pdf: result.outcomes.0.id }
+  - call: items.get
+    note: its words are read and its picture is, each named by an event of its own
+    within: 120000
+    params: { ids: ["${pdf}"] }
+    expect:
+      result:
+        items:
+          - {
+              kind: file,
+              mime: application/pdf,
+              pageCount: 1,
+              analysis: done,
+              palette: [{ color: 13395456, share: 1000 }],
+              imageTextLength: 0,
+              labels: { $any: true },
+            }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAyMzQ4QjAgMTAwML90Ul0AAAAaSURBVHicY1D22EA2YhjVPKp5VPOo5oHVDAAMh7pA4yKZ+AAAAABJRU5ErkJggg==
+    save: { blue: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${blue}" } } }
+  - call: items.add
+    params:
+      inputs:
+        # A green picture, 20 by 24.
+        - kind: data
+          mime: application/pdf
+          fileName: a picture.pdf
+          base64: iVBORw0KGgoAAAANSUhEUgAAABQAAAAYCAIAAAB1KUohAAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQAxRThBM0MgMTAwME9DHNwAAAAcSURBVHicY5DrsiEbMYxqHtU8qnlU86hmemsGAHcSq5DX+kW+AAAAAElFTkSuQmCC
+        - { kind: note, text: No picture. }
+    save: { green: result.outcomes.0.id, note: result.outcomes.1.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${green}" } } }
+  - call: items.get
+    params: { ids: ["${green}"] }
+    expect:
+      result:
+        items:
+          - {
+              kind: image,
+              mime: image/png,
+              width: 20,
+              height: 24,
+              fileName: a picture.pdf,
+              pageCount: { $absent: true },
+              analysis: done,
+            }
+  - call: items.query
+    note: found by its color
+    params: { filter: { color: 13395456 } }
+    expect: { result: { total: 1, rows: [["${pdf}", 200, 100, { $any: true }]] } }
+  - call: items.query
+    note: orange, green, blue, and what has no picture last
+    params: { sort: by_color }
+    expect:
+      result:
+        total: 4
+        rows:
+          - ["${pdf}", 200, 100, { $any: true }]
+          - ["${green}", 20, 24, { $any: true }]
+          - ["${blue}", 20, 20, { $any: true }]
+          - ["${note}", 0, 0, { $any: true }]
+  - call: items.query
+    params: { filter: { picture: false } }
+    expect: { result: { total: 1, rows: [["${note}", 0, 0, { $any: true }]] } }
+  - call: items.similar
+    note: it is compared with the pictures
+    params: { id: "${pdf}" }
+    expect: { result: { rows: { $len: 2 }, distances: { $len: 2 }, state: ready } }
+  - call: items.similar
+    note: and they with it
+    params: { id: "${blue}" }
+    expect:
+      result:
+        rows: { $len: 2, $contains: ["${pdf}", 200, 100, { $any: true }] }
+        state: ready
+  - call: items.imageText
+    params: { ids: ["${pdf}"] }
+    expect: { result: { texts: [], pending: [], none: ["${pdf}"], missing: [] } }
+  - call: items.query
+    params: { filter: { text: lantern }, sort: best_match }
+    expect: { result: { total: 1, rows: [["${pdf}", 200, 100, { $any: true }]] } }
+  - call: items.matches
+    note: by its page, and not by its picture as well
+    params: { text: lantern, ids: ["${pdf}"] }
+    expect:
+      result:
+        matches:
+          - {
+              id: "${pdf}",
+              fields: [pageText],
+              page: { page: 1, snippet: lantern },
+              imageTextSnippet: { $absent: true },
+            }

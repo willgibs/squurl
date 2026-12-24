@@ -104,6 +104,15 @@ public enum PictureLabels {
         "cloudy", "frame", "decoration",
     ]
 
+    /// What a page of text gets whatever is on it. On a picture it says something; on the first page of
+    /// a PDF it says that it is one, and a search for "page" would find every letter and report.
+    public static let ofAnyPage: Set<String> = ["printed page"]
+
+    /// The labels that say something of the first page of a PDF.
+    public static func ofPage(_ words: [String]) -> [String] {
+        words.filter { !ofAnyPage.contains($0) }
+    }
+
     public static func words(from labels: [ClassifierLabel]) -> [String] {
         var strongest: [String: Float] = [:]
         for label in labels

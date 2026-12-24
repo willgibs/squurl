@@ -343,9 +343,12 @@ export class MockLibrary {
     if (!this.backup.failing) this.backup = { lastAt: this.iso(now) };
   }
 
-  /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
+  /**
+   * Finishes every pending picture analysis and reads the words of every PDF now (and emits
+   * analysis.ready for each); returns the ids.
+   */
   finishAnalysis(): ItemID[] {
-    return [...this.analysis.finish(), ...this.pages.finish()];
+    return [...new Set([...this.analysis.finish(), ...this.pages.finish()])];
   }
 
   /** Sends media.ready for these items (the first 1000 named), as the real core's announcer does. */

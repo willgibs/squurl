@@ -56,8 +56,8 @@ function fingerprint(lib: MockLibrary): string {
 
 test("without the option the seeded library is unchanged", () => {
   // Recorded from the seed before the option existed, again when links took the real core's size
-  // and the newest became files (lane MK1), and when links lost that size (lane LS1); any change
-  // to the default seed fails here.
+  // and the newest became files, when links lost that size, and when PDFs got the colors of their
+  // first page; any change to the default seed fails here.
   expect(fingerprint(new MockLibrary())).toBe(DEFAULT_FINGERPRINT);
   expect(fingerprint(new MockLibrary({ seed: 3, items: 40 }))).toBe(SMALL_FINGERPRINT);
 });
@@ -99,5 +99,5 @@ test("a given library keeps its ages, collections, nesting, tags, palettes and t
   expect(await ids({ text: "tiler" })).toEqual(["A tile"]);
 });
 
-const DEFAULT_FINGERPRINT = "af3d2772ec7a8f74";
-const SMALL_FINGERPRINT = "ee1d369ab69949b8";
+const DEFAULT_FINGERPRINT = "15bd1e20a40323b8";
+const SMALL_FINGERPRINT = "1ba6128030329b44";

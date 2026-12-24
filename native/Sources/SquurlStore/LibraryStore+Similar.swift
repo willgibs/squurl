@@ -32,7 +32,7 @@ extension LibraryStore {
                 let row = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT items.kind, items.original_path, items.ingest_state, a.state,
+                        SELECT items.kind, items.mime, items.original_path, items.ingest_state, a.state,
                                a.vector_method, e.vector
                         FROM items
                         LEFT JOIN item_analysis a ON a.item_id = items.id
