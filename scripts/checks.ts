@@ -157,6 +157,7 @@ const RULES: readonly Rule[] = [
 
   // Files read from outside their own folder.
   [/^apps\/workbench\/museum\//, WORKBENCH], // the stories' own pictures
+  [/^apps\/workbench\/src\/shell\/media\/clear\//, ["swift", ...WORKBENCH]], // and the tile each gets
   [/^apps\/site\/src\/static\/samples\//, ["site-test"]], // the sample pictures, which the app copies
   [/^release\/changes\.json$/, [...WORKBENCH, "site-test"]], // What's New
   [/^release\//, ["site-test"]],
