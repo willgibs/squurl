@@ -35,6 +35,8 @@ interface Setup {
   drive?: () => Promise<void>;
   /** The Mac app's way in and its updates: what was opened with the app before the window came. */
   opened?: HostFiles;
+  /** The same way in: what each drop, paste and choice carries, by path. */
+  given?: HostFiles;
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -87,7 +89,7 @@ const card = (name: string) =>
     ),
   );
 
-function CaptureStory({ initial, folders, seen, drive, opened }: Setup): ReactElement {
+function CaptureStory({ initial, folders, seen, drive, opened, given }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
     if (folders) library.service.folders.set([...MOCK_WATCHED_FOLDERS, MOCK_PHONE_FOLDER]);
@@ -99,10 +101,11 @@ function CaptureStory({ initial, folders, seen, drive, opened }: Setup): ReactEl
         seen ? { [`inbox.arrivalsSeen:${library.id}`]: JSON.stringify(seen) } : {},
       ),
     };
-    if (!opened) return { client, host };
-    // The Mac app's: files opened with it, and updates of its own.
-    const none = async () => ({ paths: [] });
-    const intake = { drop: none, paste: none, choose: none, opened: async () => opened };
+    if (!opened && !given) return { client, host };
+    // The Mac app's: files by path, those opened with it, and updates of its own.
+    const files = async () => given ?? { paths: [] };
+    const early = async () => opened ?? { paths: [] };
+    const intake = { drop: files, paste: files, choose: files, opened: early };
     return { client, host: { ...withFakeHost(host, UP_TO_DATE), intake } };
   });
   const [driving, setDriving] = useState(!!drive);
@@ -247,6 +250,20 @@ export const Playground: Story = { args: { folders: true }, tags: ["no-snap"] };
 export const OpenedCollection: Story = {
   args: {
     opened: { paths: ["/tmp/scratch/Smart ring"], collections: ["/tmp/scratch/Smart ring"] },
+  },
+  tags: ["no-snap"],
+};
+
+/**
+ * The Mac app's way in, for whatever is dropped: a picture, a PDF, a TIFF and a ZIP, which
+ * the app, having looked at the bytes, says it does not take.
+ */
+export const GivenByPath: Story = {
+  args: {
+    given: {
+      paths: ["Harbor.png", "Catalog.pdf", "Scan 004.tiff", "Fonts.zip"].map((n) => `/tmp/${n}`),
+      unsupported: ["/tmp/Fonts.zip"],
+    },
   },
   tags: ["no-snap"],
 };

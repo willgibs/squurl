@@ -615,6 +615,8 @@ public enum ShellSmoke {
 
             begin("a board on the real core")
             try await checkBoards(host, check)
+            begin("files given to the window by their paths")
+            try await checkGivenFiles(host, library, check)
             await checkBoardPicture(host, library, check)
 
             // MF1: a file removed from the library while the page runs. The core notices it and

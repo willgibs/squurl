@@ -158,7 +158,7 @@ extension ShellSmoke {
     }
 
     /// A picture's pixels, its file taken away.
-    private struct Sample {
+    struct Sample {
         var width = 0
         var height = 0
         var bytes: [UInt8] = []
@@ -169,7 +169,7 @@ extension ShellSmoke {
         }
     }
 
-    private static func sample(_ library: LibraryHost, _ params: API.BoardsPictureParams)
+    static func sample(_ library: LibraryHost, _ params: API.BoardsPictureParams)
         async throws -> Sample
     {
         let made = Mutex<Swift.Result<(drawn: DrawnBoard, file: URL), any Error>?>(nil)
@@ -199,7 +199,7 @@ extension ShellSmoke {
         return sample
     }
 
-    private static func near(_ pixel: [UInt8], _ color: [UInt8]) -> Bool {
+    static func near(_ pixel: [UInt8], _ color: [UInt8]) -> Bool {
         pixel.count == 4 && zip(pixel, color).allSatisfy { abs(Int($0) - Int($1)) <= 6 }
     }
 }
