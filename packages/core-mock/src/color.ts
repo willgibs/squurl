@@ -2,6 +2,7 @@
 // CIEDE2000 distance between two colors' CIELAB, worked out from the hex as the Swift extractor
 // converts (native/Sources/SquurlIngest/Palette.swift), and the fixed OKLab bins of
 // `library.colors`. Both cores give one answer from the same steps.
+import { channels, type Lab, oklab } from "@squurl/api/color-order";
 import {
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
@@ -9,21 +10,7 @@ import {
 } from "@squurl/api/limits";
 import type { PaletteEntry } from "@squurl/api/types";
 
-export interface Lab {
-  l: number;
-  a: number;
-  b: number;
-}
-
-const linear = (v: number): number => {
-  const c = v / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-const channels = (rgb: number): [number, number, number] => [
-  linear((rgb >> 16) & 255),
-  linear((rgb >> 8) & 255),
-  linear(rgb & 255),
-];
+export type { Lab };
 
 /** CIELAB (D65) from 0xRRGGBB, exactly as the extractor converts. */
 export function lab(rgb: number): Lab {
@@ -109,19 +96,6 @@ export function colorMatch(
     }
   }
   return best;
-}
-
-/** OKLab (Björn Ottosson) from 0xRRGGBB. */
-export function oklab(rgb: number): Lab {
-  const [r, g, b] = channels(rgb);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return {
-    l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  };
 }
 
 /** OKLab back to 0xRRGGBB, clamped in linear light. */

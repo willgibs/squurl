@@ -224,6 +224,16 @@ Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and aft
 - **The bar** is one capsule at the foot (Previous, "3 of 6", Next, Stop Presenting), there while the pointer moves and gone after two seconds. A step past an end brings it, and the camera leans 28 px and comes back: it never goes round.
 - **Reduce Motion:** a curtain in the ground's color falls and rises, 120 ms each way. Nothing travels, no video plays.
 
+### The color strip
+
+In By Color the grid's own scroll bar stands in for the system's (`packages/app/src/shell/ColorStrip.tsx`), in the 16 px beside the cards.
+
+- **At rest** nothing shows. While the page scrolls there is the handle alone, 8 px wide, in the color of its place; it goes 900 ms after the last move.
+- **With the pointer at the edge** the whole order stands there as a ribbon, 6 px wide, the handle grows to 12 px, and one word says the color under the pointer ("Blue"). A press goes there, a drag goes on from it, and an arrow key goes to the next color.
+- **Where the system always shows its bars** the handle stays, on a quiet track, in the room they take. The ribbon still waits for the pointer.
+- **Its colors** are those the pictures are ordered by, read from at most 200 palettes spread over the order. What has no palette has no color: the ribbon ends there and the handle is gray.
+- **A page that does not scroll** has none.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

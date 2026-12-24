@@ -387,6 +387,12 @@ features:
       - packages/data/src/byColor.test.ts
       - packages/app/src/shell/views.test.ts
       - apps/workbench/tests/interaction/by-color.spec.ts
+  - id: library.color-strip
+    area: library
+    does: "In By Color the grid's scroll bar has the library's colors: the handle that of its place, and with the pointer at the edge the whole order as a ribbon, where a press, a drag or an arrow key goes to a color."
+    tests:
+      - packages/app/src/shell/colorStrip.test.ts
+      - apps/workbench/tests/interaction/color-strip.spec.ts
   - id: search.color
     area: search
     does: "Pick a color and find the pictures that hold it, the closest first."

@@ -1,6 +1,7 @@
 // Every version 0 command against the in-memory tables.
 
 import { commandsByName } from "@squurl/api";
+import { colorPlace } from "@squurl/api/color-order";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import {
   PAGE_SIZES_MAX,
@@ -53,7 +54,6 @@ import {
 } from "./board-rows.ts";
 import { boardHandlers, checkRoom } from "./boards.ts";
 import { colorMatch, libraryColors } from "./color.ts";
-import { colorPlace } from "./color-order.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";

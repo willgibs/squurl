@@ -4,6 +4,7 @@
 @import "./alive.css";
 @import "./shell/shell.css";
 @import "./shell/inspector.css";
+@import "./shell/color-strip.css";
 @import "./shell/start.css";
 @import "./collections/collections.css";
 @import "@squurl/canvas/canvas.css";

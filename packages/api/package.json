@@ -9,6 +9,7 @@
     "./commands": "./generated/commands.gen.ts",
     "./limits": "./src/limits.ts",
     "./board-layout": "./src/board-layout.ts",
+    "./color-order": "./src/color-order.ts",
     "./page-card": "./src/page-card.ts",
     "./invisible": "./src/invisible.ts",
     "./text-search": "./src/text-search.ts",
