@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import SquurlModels
 import Synchronization
 import Testing
@@ -206,6 +207,145 @@ import Testing
             try await Self.listed(h, move.id)?.back
                 == API.MoveBack(total: 420, done: 420, stayed: 2))
         #expect(try await h.core.store.moveNotes().isEmpty)
+    }
+
+    /// Every row of what a person keeps, but for bookkeeping.
+    private static func kept(_ store: LibraryStore) async throws -> [String] {
+        try await store.pool.read { db in
+            try [
+                "items", "collections", "collection_items", "tags", "item_tags", "item_details",
+                "boards",
+                "board_nodes", "external_refs",
+            ].flatMap { table in
+                try Row.fetchAll(db, sql: "SELECT * FROM \(table)").map { row in
+                    let columns = row.filter { !["rid", "ingest_state"].contains($0.0) }
+                    return "\(table) \(columns.map { "\($0.0)=\($0.1)" }.joined(separator: " "))"
+                }.sorted()
+            }
+        }
+    }
+
+    /// What the folder holds as well was there before: in a collection, in the Trash, hidden, on a
+    /// board, as a cover.
+    @Test func afterItEverythingIsAsItWasBefore() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let root = try Given.fill(h.dir, Given.many(420))
+        let mine = try await app.send(
+            "items.add",
+            [
+                "inputs": [5, 105, 205, 305, 405].map { n in
+                    ["kind": "file", "path": root.appending(path: "Years/\(n % 7)/\(n).gif").path]
+                }
+            ])
+        let ids = (mine.result["outcomes"] as? [[String: Any]] ?? []).compactMap {
+            $0["id"] as? String
+        }
+        #expect(ids.count == 5)
+        let there = try await h.core.store.createCollection(named: "3", parent: nil, color: nil).0
+        let board = try await app.send("boards.create", ["name": "Wall"])
+        let wall = try #require((board.result["board"] as? [String: Any])?["id"] as? String)
+        let ways: [(String, [String: Any])] = [
+            ("collections.addItems", ["id": there.rawValue, "itemIds": [ids[0]]]),
+            ("collections.update", ["id": there.rawValue, "coverItemId": ids[0]]),
+            ("tags.add", ["name": "teal", "itemIds": ids]),
+            ("items.update", ["id": ids[1], "title": "Teal chair", "note": "Mine"]),
+            ("items.trash", ["ids": [ids[2]]]),
+            ("items.hide", ["ids": [ids[3]]]),
+            ("boards.addItems", ["id": wall, "itemIds": [ids[4]]]),
+        ]
+        for (command, params) in ways {
+            #expect(try await app.send(command, params).ok, "\(command)")
+        }
+
+        let before = try await Self.kept(h.core.store)
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        #expect(move.progress.there == 5)
+        #expect(try await Self.undo(app, move.batchId).ok)
+        #expect(try await Self.kept(h.core.store) == before)
+        _ = try await h.core.store.giveBackUndoneMoves()
+        let files = try Self.pictures(in: h.core.store.package.originalsURL)
+        #expect(files == 5)
+    }
+
+    /// Whoever hangs something on it meanwhile, and wherever.
+    @Test func whatIsHungOnItMeanwhileKeepsItByWhomeverItIs() async throws {
+        let h = try Harness()
+        let (app, agent) = (try await h.session(), try await h.session(.agent))
+        let root = try Given.fill(h.dir, Given.many(420))
+        let own = try await h.core.store.createCollection(named: "Mine", parent: nil, color: nil).0
+        let board = try await app.send("boards.create", ["name": "Wall"])
+        let wall = try #require((board.result["board"] as? [String: Any])?["id"] as? String)
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        let last = Array(try await Self.items(h).prefix(6))
+        h.core.moves.atPart.withLock {
+            $0 = { at in
+                guard at == 1 else { return }
+                let changes: [(Session, String, [String: Any])] = [
+                    (agent, "tags.add", ["name": "mid-century", "itemIds": [last[0]]]),
+                    (agent, "collections.addItems", ["id": own.rawValue, "itemIds": [last[1]]]),
+                    (app, "boards.addItems", ["id": wall, "itemIds": [last[2]]]),
+                    (app, "collections.update", ["id": own.rawValue, "coverItemId": last[3]]),
+                    (agent, "items.update", ["id": last[4], "note": "A chair"]),
+                ]
+                for (who, command, params) in changes {
+                    let reply = try await who.send(command, params)
+                    #expect(reply.ok, "\(command)")
+                }
+            }
+        }
+        #expect(try await Self.undo(app, move.batchId).ok)
+        #expect(Set(try await Self.items(h)) == Set(last.prefix(5)))
+        #expect(try await Self.items(h, in: own.rawValue) == [last[1]])
+        #expect(try await Self.listed(h, move.id)?.back?.stayed == 5)
+        _ = try await h.core.store.giveBackUndoneMoves()
+        let files = try Self.pictures(in: h.core.store.package.originalsURL)
+        #expect(files == 5)
+    }
+
+    /// Squurl ends in the middle, and a version that knows nothing of moves opens the library before
+    /// this one does again.
+    @Test func whatWasDoneBetweenTwoStartsStays() async throws {
+        var h = try Harness()
+        let dir = h.dir
+        let app = try await h.session()
+        let root = try Given.fill(dir, Given.many(550))
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        let core = h.core
+        let last = Array(try await Self.items(h).prefix(200))
+        core.moves.atPart.withLock {
+            $0 = { at in
+                guard at == 2 else { return }
+                Task { await core.moves.close() }
+                while await !core.moves.isClosing { try await Task.sleep(for: .milliseconds(1)) }
+            }
+        }
+        #expect(try await Self.undo(app, move.batchId).reason == "taking_back")
+        await core.stop()
+        try await core.store.close()
+
+        // The store alone does nothing by itself, as that version does.
+        let library = dir.url.appending(path: "Test.squurllibrary")
+        let store = try LibraryStore.open(at: library)
+        let ids = last.map(ItemID.init(unchecked:))
+        _ = try await store.updateItemDetails(ids[0], ItemDetailsPatch(title: .set("Teal chair")))
+        _ = try await store.tagItems(named: "teal", [ids[1]])
+        try await store.trash([ids[2]])
+        let made = try #require(try await store.collections().first).id
+        let (added, _) = try await store.addItems(
+            [NewItem(.note("mine"))], collection: made)
+        guard case .added(let note)? = added.first else { throw CancellationError() }
+        try await store.close()
+
+        h = try Harness(reopening: dir)
+        try await h.core.start()
+        let ended = try await Given.until(h.core.moves, move.id, [.ended])
+        #expect(ended.end == .takenBack)
+        #expect(ended.back == API.MoveBack(total: 550, done: 550, stayed: 2))
+        #expect(Set(try await Self.items(h)) == Set([ids[0], ids[1], note].map(\.rawValue)))
+        #expect(try await Self.items(h, in: made.rawValue).contains(note.rawValue))
+        #expect(try await h.core.store.moveNotes().isEmpty)
+        await h.core.stop()
     }
 
     /// Previews are made of it, and the palettes of older pictures anew, all the while it goes.
