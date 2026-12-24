@@ -1,0 +1,31 @@
+name: extension is never paused
+description: The browser extension is switched on and off in Settings › Browser, where a paused one would look on and save nothing. So its client cannot be paused alone, and a pause of every agent does not hold it.
+layer: service
+covers: [clients.setPaused]
+clients:
+  agent: { kind: agent }
+  ext: { kind: extension }
+steps:
+  - call: clients.list
+    expect:
+      { result: { clients: [{ label: agent }, { label: ext, kind: extension, paused: false }] } }
+    save: { extension: result.clients.1.id }
+  - call: clients.setPaused
+    params: { id: "${extension}", paused: true }
+    expect: { error: { code: INVALID, details: { reason: kind_not_allowed } } }
+  - call: clients.setPaused
+    params: { id: "${extension}", paused: false }
+    note: there is nothing to resume either
+    expect: { error: { code: INVALID, details: { reason: kind_not_allowed } } }
+  - call: clients.setAccess
+    params: { agentsPaused: true }
+  - call: library.info
+    as: agent
+    expect: { error: { code: ACCESS_DENIED, details: { reason: paused } } }
+  - call: items.add
+    as: ext
+    params: { inputs: [{ kind: note, text: saved while the agents are paused }] }
+    expect: { result: { outcomes: [{ status: added }] } }
+  - call: clients.list
+    expect:
+      { result: { clients: [{ label: agent }, { label: ext, state: active, paused: false }] } }

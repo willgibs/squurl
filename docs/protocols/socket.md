@@ -237,7 +237,7 @@ All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings sco
 | `clients.revoke` | Revokes a client: deletes its credential file and closes its sessions. |
 | `clients.answerPairing` | Allows or declines a pending request. The result counts the connection that is still waiting in the client's `sessions`, as it gets `welcome` at once. |
 | `clients.setAccess` | Agent access on or off, pause or resume agents and the CLI, clear declined labels. |
-| `clients.setPaused` | Pauses or resumes one client. |
+| `clients.setPaused` | Pauses or resumes one client, never the extension's: INVALID, `details.reason: "kind_not_allowed"` (`native-host.md`). |
 | `clients.remove` | Deletes a revoked client's record. |
 | `clients.resetRegistry` | Starts a new, empty registry; every client pairs again. |
 | `clients.setupText` | The text that Connect an app's Copy button copies for an agent app. |

@@ -193,7 +193,7 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         defer { rig.finish() }
         let cursor = try await rig.paired("cursor", events: ["changes"])
         let other = try await rig.paired("other", events: ["changes"])
-        // The extension is not pausable: it hears every change, even paused alone.
+        // The extension is not pausable: it hears every change.
         let browser = try await rig.paired(
             "extension", kind: .extension, origin: try #require(f.origins.first),
             events: ["changes"])
@@ -206,7 +206,8 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         let id = try #require(ids["cursor"])
         let extensionId = try #require(ids["extension"])
         #expect((await f.call("clients.setPaused", ["id": id, "paused": true])).ok)
-        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": true])).ok)
+        let refused = await f.call("clients.setPaused", ["id": extensionId, "paused": true])
+        #expect(refused.code == "INVALID" && refused.reason == "kind_not_allowed")
         #expect((try await line(cursor))["state"] as? String == "paused")
         try change(rig, "cursor", 1)
         try change(rig, "other", 1)
@@ -214,7 +215,6 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect(try await heard(other) == 1)
         #expect(try await heard(browser) == 1)
         try await until { held(rig, "cursor") == 1 }
-        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": false])).ok)
         #expect((await f.call("clients.setPaused", ["id": id, "paused": false])).ok)
         #expect((try await line(cursor))["state"] as? String == "active")
         try change(rig, "cursor", 2)

@@ -584,11 +584,13 @@ test("a paused connection hears no event, and none is replayed after a resume", 
   const id = await idOf("One");
   const chrome = await idOf("Chrome");
   await app.clients.setPaused({ id, paused: true });
-  await app.clients.setPaused({ id: chrome, paused: true });
+  await expect(app.clients.setPaused({ id: chrome, paused: true })).rejects.toMatchObject({
+    code: "INVALID",
+    error: { details: { reason: "kind_not_allowed" } },
+  });
   await note();
   expect(counts()).toEqual({ One: 1, Two: 2, Chrome: 2, iPhone: 2 });
   await app.clients.setPaused({ id, paused: false });
-  await app.clients.setPaused({ id: chrome, paused: false });
   expect(counts()).toEqual({ One: 1, Two: 2, Chrome: 2, iPhone: 2 });
   await note();
   expect(counts()).toEqual({ One: 2, Two: 3, Chrome: 3, iPhone: 3 });
