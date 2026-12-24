@@ -130,10 +130,14 @@ extension LibraryStore {
                 PlacedOrder.Entry(rid: $0.rid, place: $0.place, addedAt: $0.addedAt)
             }
             if let cursor, cursor.sortKeys.count == 2 {
-                let last = Placed(
-                    rid: 0, id: cursor.id, addedAt: -cursor.sortKeys[1],
-                    place: Int(cursor.sortKeys[0]))
-                start = items.firstIndex { last.comes(before: $0) } ?? items.count
+                // The keys as they were sent: a client can write any number there, also the one
+                // that cannot be negated.
+                let last = (cursor.sortKeys[0], cursor.sortKeys[1])
+                start =
+                    items.firstIndex { item in
+                        let keys = (Int64(item.place), -item.addedAt)
+                        return keys == last ? item.id < cursor.id : keys > last
+                    } ?? items.count
             } else {
                 start = 0
             }
