@@ -16,6 +16,17 @@ features:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/capture-by-hand.spec.ts
       - apps/workbench/tests/interaction/files-given.spec.ts
+  - id: capture.svg
+    area: capture
+    does: "A saved SVG is a picture like any other: its size, colors, tile and previews, sharp at any zoom. It is drawn by a helper process, so a harmful one costs its own picture and nothing else, and stands as a file that says so. One that moves stands still."
+    by_hand: "On a new macOS: `squurl` with an SVG that keeps it busy leaves no WebKit process behind."
+    tests:
+      - native/Tests/SquurlIngestTests/SVGTests.swift
+      - native/Tests/SquurlShellTests/SVGDoorTests.swift
+      - apps/mac-ui/src/media.test.ts
+      - packages/app/src/shell/focusPage.test.ts
+      - scripts/pdf-door.test.ts
+      - apps/workbench/tests/interaction/svg.spec.ts
   - id: capture.paste
     area: capture
     does: "Paste a picture, a picture, video or PDF file, or a web address to add it, anywhere but a text field."
