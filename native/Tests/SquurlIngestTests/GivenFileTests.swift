@@ -38,6 +38,8 @@ import UniformTypeIdentifiers
             try picture("a.bmp", .bmp, seed: 5), try picture("a.psd", psd, seed: 6),
             try picture("a.jp2", jp2, seed: 7), try picture("no ending", .png, seed: 8),
             try picture("a.txt", .png, seed: 9), try picture("a.docx", .tiff, seed: 10),
+            try picture("a picture.pdf", .png, seed: 11),
+            try picture("A PHOTO.PDF", .jpeg, seed: 12),
             try Fixtures.webp(to: scratch.file("a.webp")),
             try Fixtures.animatedGIF(to: scratch.file("a.gif")),
             try Fixtures.pdf(to: scratch.file("a.pdf")),
@@ -58,15 +60,12 @@ import UniformTypeIdentifiers
 
     /// What the window refuses has no picture in the library either, for whoever does add it.
     @Test func whatHasNoPictureIsRefused() async throws {
-        let png = try Data(contentsOf: try picture("whole.png", .png, seed: 1))
         let files = [
             try put("Fonts.zip", Self.zip), try put("Letter.docx", Self.zip + Data([1])),
             try put("Archive.png", Self.zip + Data([2])), try put("archive", Self.zip + Data([3])),
             try put("notes.txt", Data("words".utf8)), try put("page.html", Data("<p>x".utf8)),
             try put("drawing.png", Data("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".utf8)),
             try put("words.pdf", Data("no PDF".utf8)), try put("empty.png", Data()),
-            // Named as one, and the library reads it as that.
-            try put("a picture.pdf", png),
             // TypeScript, whose ending is a video's too.
             try put("index.ts", Data("export const a = 1;\n".utf8)),
             try put("words.mkv", Data("no video".utf8)),

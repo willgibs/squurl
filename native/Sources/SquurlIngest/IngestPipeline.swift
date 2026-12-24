@@ -47,6 +47,11 @@ struct IngestPipeline: Sendable {
         var duration: Double?
         /// Taken up because it was there before pages were read: only while it is quiet.
         var calm: Bool?
+        /// Pages of a PDF whose words could not be read and are to be asked for once more; nil while
+        /// there are others left.
+        var unread: [Int]?
+        /// The seconds that the words of a PDF took beyond what so many pages may (`mayGoOn`).
+        var beyond: Double?
         /// How often other content had taken the original's place when the step that queued this one
         /// ran: what it handed on is of that content.
         var turn: Int?
@@ -262,9 +267,9 @@ struct IngestPipeline: Sendable {
         var facts: PDFFacts
         /// Its first page; nil when it cannot be drawn.
         var first: CGImage?
-        /// The words of its first pages; nil when they cannot be read.
-        var words: [PageWords]?
-        /// What kept the helper from the rest, for now. What it had said before that stands.
+        /// The words of its first pages; nil when they were not asked for.
+        var words: PDFHeard?
+        /// What kept the helper from drawing it, for now. What it had said before that stands.
         var trouble: PDFTrouble?
     }
 
@@ -286,9 +291,7 @@ struct IngestPipeline: Sendable {
                         }
                     }
                 }
-                reading.words = try await unlessTrouble {
-                    try await pdf.sure(.words(1...min(count, Self.pagesAtOnce)))
-                }
+                reading.words = try await pdf.words(1...min(count, Self.pagesAtOnce))
             } catch let trouble as PDFTrouble { reading.trouble = trouble }
             return reading
         }
@@ -305,7 +308,7 @@ struct IngestPipeline: Sendable {
             && Self.pdfVariants.allSatisfy { layout.existing(id, $0) != nil }
         let reading = try await read(id, target, url, picture: !isPictured)
         // Something else that merely begins like one goes on as what it is.
-        guard reading.facts != .unreadable || MediaProbe.isNamedPDF(url) else {
+        guard reading.facts != .unreadable || MediaProbe.isPDFByNameAlone(url) else {
             return try await measure(id, target, url, payload)
         }
         guard
@@ -350,12 +353,12 @@ struct IngestPipeline: Sendable {
             outcome.events.append(.failed(id, reason: "its first page cannot be drawn"))
         }
         // Words that were not to be had at the time are read by the step that reads the others.
-        let more =
-            if reading.trouble != nil { true } else {
-                try await keep(reading.words, from: 1, id, target)
-            }
-        outcome.next = more ? [Self.spec(.pages, id)] : []
-        if !more { outcome.events.append(.pages(id)) }
+        var left: Payload? = Payload()
+        if let words = reading.words {
+            left = try await keep(words, from: 1, id, target, Payload())
+        }
+        outcome.next = left.map { [Self.spec(.pages, id, payload: $0)] } ?? []
+        if left == nil { outcome.events.append(.pages(id)) }
         guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
         return outcome
     }
@@ -383,16 +386,38 @@ struct IngestPipeline: Sendable {
             of: target.originalPath, turn: target.turn)
     }
 
-    /// The words of some pages. Whether there are more to read: not when these could not be.
+    /// Keeps the words of some pages. Answers how the next are to be asked for; nil when there are no
+    /// more to read.
+    ///
+    /// A page that brings its helper down, or keeps it for too long, costs its own words and no
+    /// others: it is passed over, and asked for once more when all the rest were read.
     private func keep(
-        _ words: [PageWords]?, from first: Int, _ id: ItemID, _ target: IngestTarget
-    ) async throws -> Bool {
-        guard let words else {
-            try await store.endPageTexts(id, turn: target.turn)
-            return false
+        _ heard: PDFHeard, from first: Int, _ id: ItemID, _ target: IngestTarget, _ payload: Payload
+    ) async throws -> Payload? {
+        var words: [PageWords?] = heard.words
+        switch heard.trouble {
+        case .ended, .tooSlow: words.append(nil)
+        case .noHelper, nil: break
         }
-        return try await store.recordPageTexts(
-            id, from: first, words, of: target.originalPath, turn: target.turn)
+        if !words.isEmpty {
+            guard
+                try await store.recordPageTexts(
+                    id, from: first, words, of: target.originalPath, turn: target.turn)
+            else { return nil }
+        }
+        var payload = payload
+        if mayGoOn(&payload, heard) { return payload }
+        try await store.endPageTexts(id, turn: target.turn)
+        return nil
+    }
+
+    /// Whether more words are to be read of a PDF. The time its pages took beyond what so many may
+    /// take is counted for the whole of it, and there is `limit` of that. One question more can go
+    /// past it, so whatever its pages do, they keep a helper for no more than two that get no answer.
+    private func mayGoOn(_ payload: inout Payload, _ heard: PDFHeard) -> Bool {
+        let beyond = (payload.beyond ?? 0) + heard.beyond / .seconds(1)
+        payload.beyond = beyond
+        return !heard.isClosed && beyond <= limit / .seconds(1)
     }
 
     /// Counts the pages of a PDF nothing is known of, then reads the next words.
@@ -416,18 +441,53 @@ struct IngestPipeline: Sendable {
         }
         guard pages.state == .ready, !pages.textDone else { return Outcome() }
         let first = pages.textPages + 1
-        let last = min(pages.count, pages.textPages + Self.pagesAtOnce)
-        let words =
-            first > last
-            ? []
-            : try await unlessTrouble {
-                try await reader.holding(url, limit: limit) {
-                    try await $0.sure(.words(first...last))
-                }
+        let left: Payload?
+        if first <= pages.count {
+            let last = min(pages.count, pages.textPages + Self.pagesAtOnce)
+            let heard = try await reader.holding(url, limit: limit) {
+                try await $0.words(first...last)
             }
-        let more = try await keep(words, from: first, id, target)
+            // What was heard before a helper was gone or this Mac too busy is kept, and the rest is
+            // asked for as if it had not been yet. With nothing heard it is tried again later.
+            if heard.words.isEmpty, let trouble = heard.trouble, case .noHelper = trouble {
+                throw trouble
+            }
+            left = try await keep(heard, from: first, id, target, payload)
+        } else {
+            left = try await onceMore(id, target, url, payload)
+        }
         guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
-        return more ? Outcome(next: [again]) : Outcome(events: [.pages(id)])
+        guard let left else { return Outcome(events: [.pages(id)]) }
+        return Outcome(next: [Self.spec(.pages, id, payload: left)])
+    }
+
+    /// Asks a fresh helper for the words of the next page that could not be read. What that one cannot
+    /// say either is the page's own fault. Nil after the last.
+    private func onceMore(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Payload?
+    {
+        var payload = payload
+        var unread: [Int] = []
+        if let known = payload.unread {
+            unread = known
+        } else {
+            unread = try await store.unreadPages(id)
+        }
+        if let page = unread.first {
+            let heard = try await reader.holding(url, limit: limit) {
+                try await $0.wordsOnceMore(page)
+            }
+            if let trouble = heard.trouble, case .noHelper = trouble { throw trouble }
+            if let words = heard.words.first {
+                try await store.recordPageText(
+                    id, page, words, of: target.originalPath, turn: target.turn)
+            }
+            unread.removeFirst()
+            payload.unread = unread
+            if !unread.isEmpty, mayGoOn(&payload, heard) { return payload }
+        }
+        try await store.endPageTexts(id, turn: target.turn)
+        return nil
     }
 
     // MARK: Small: poster, 256, colours
