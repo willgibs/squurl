@@ -8,7 +8,7 @@ import Testing
 
 /// Paging through the order `by_color` while pictures are being read, which is when an item's place
 /// changes though it was in the answer all the time: from first page to last a run holds each such
-/// item once, whoever else asks or writes in between.
+/// item once, whoever else asks or writes in between. So does a run of contact sheets.
 @Suite struct ByColorRunTests {
     enum Between: String, CaseIterable, Sendable {
         case nothing = "nothing else"
@@ -40,8 +40,16 @@ import Testing
         }
     }
 
-    @Test(arguments: Between.allCases)
-    func aRunHoldsEachItemOnce(_ between: Between) async throws {
+    /// The items on a page of either command.
+    private static func ids(_ page: Reply) -> [String] {
+        guard let entries = page.result["entries"] as? [[String: Any]] else {
+            return ColorTests.ids(page)
+        }
+        return entries.compactMap { $0["id"] as? String }
+    }
+
+    @Test(arguments: Between.allCases, ["items.query", "items.sheet"])
+    func aRunHoldsEachItemOnce(_ between: Between, _ command: String) async throws {
         let h = try Harness()
         let (red, orange, blue, gray) = (Self.red, Self.orange, Self.blue, Self.gray)
         let palettes = [red, red, red, orange, orange, blue, blue, gray, gray, nil, nil, nil]
@@ -49,9 +57,10 @@ import Testing
         let agent = try await h.session(.agent, name: "One")
         let other = try await h.session()
 
-        let first = try await agent.send("items.query", ["sort": "by_color", "limit": 2])
+        let first = try await agent.send(command, ["sort": "by_color", "limit": 2])
         #expect(first.ok, "\(first.json)")
-        var found = ColorTests.ids(first)
+        var found = Self.ids(first)
+        #expect(found.count == 2)
         var cursor = first.result["cursor"] as? String
         // On no page yet, and now it belongs before all that was given out.
         try await Self.read(h.core.store, ids[9], 0xD81B60)
@@ -69,10 +78,10 @@ import Testing
                 let made = try await other.send("collections.create", ["name": "Posters"])
                 #expect(made.ok, "\(made.json)")
             }
-            let page = try await agent.send("items.query", ["cursor": next, "limit": 2])
+            let page = try await agent.send(command, ["cursor": next, "limit": 2])
             #expect(page.ok, "\(page.json)")
             #expect(page.result["total"] as? Int == ids.count)
-            found += ColorTests.ids(page)
+            found += Self.ids(page)
             cursor = page.result["cursor"] as? String
         }
         #expect(Set(ids).subtracting(found) == [], "left out")
