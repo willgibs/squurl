@@ -97,6 +97,7 @@ enum Schema {
         migrator.registerMigration("v17_link_pictures", migrate: v17LinkPictures)
         migrator.registerMigration("v18_incoming", migrate: v18Incoming)
         migrator.registerMigration("v19_pdf_pages", migrate: v19PDFPages)
+        migrator.registerMigration("v20_original_reads", migrate: v20OriginalReads)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

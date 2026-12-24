@@ -220,14 +220,15 @@ extension LibraryStore {
     static func insert(_ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?) throws
     {
         var row = item.row
-        if case .written(item.id, let file, let columns)? = item.picture {
+        var file = item.file
+        if case .written(item.id, let picture, let columns)? = item.picture {
             row.merge(columns) { _, picture in picture }
-            try strikeOut(tx.db, file.path)
+            file = picture
         }
-        if let file = item.file { try strikeOut(tx.db, file.path) }
         row["added_at"] = .int(tx.now)
         row["updated_at"] = .int(tx.now)
         try tx.insert("items", row)
+        if let file { try named(tx.db, file, by: item.id) }
         if let collection { _ = try collect(&tx, item.id, into: collection) }
     }
 

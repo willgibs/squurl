@@ -41,6 +41,9 @@ struct IngestPipeline: Sendable {
         var duration: Double?
         /// Taken up because it was there before pages were read: only while it is quiet.
         var calm: Bool?
+        /// How often other content had taken the original's place when the step that queued this one
+        /// ran: what it handed on is of that content.
+        var turn: Int?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
@@ -50,6 +53,12 @@ struct IngestPipeline: Sendable {
     struct Outcome: Sendable {
         var events: [IngestEvent] = []
         var next: [JobSpec] = []
+    }
+
+    /// A step failed with what its item's original held at `turn`.
+    struct Failure: Error {
+        var error: any Error
+        var turn: Int
     }
 
     let store: LibraryStore
@@ -80,13 +89,17 @@ struct IngestPipeline: Sendable {
 
     func run(_ job: JobRecord) async throws -> Outcome {
         guard let step = Step(rawValue: job.kind), let id = job.itemID else { return Outcome() }
-        let payload =
+        var payload =
             job.payload.flatMap { try? JSONDecoder().decode(Payload.self, from: Data($0.utf8)) }
             ?? Payload()
         // The item may have been deleted since the job was queued.
         guard let target = try await store.ingestTarget(id) else { return Outcome() }
         // Taken up at a start after the link's picture was taken away.
-        guard target.originalPath != nil else { return try await startAgain(id) }
+        guard target.originalPath != nil else { return try await startAgain(id, nil) }
+        // Queued by a step that was at work on what lay there before.
+        if let turn = payload.turn, turn != target.turn { return try await startAgain(id, target) }
+        payload.turn = target.turn
+        if target.mayShowEarlier { payload.force = true }
         // The row names a file, but not one inside the library: failing marks the item, so
         // the reconciler does not queue it again every few seconds.
         guard let url = target.originalURL else {
@@ -94,6 +107,9 @@ struct IngestPipeline: Sendable {
         }
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw IngestError.unreadable("the stored original is missing")
+        }
+        guard DerivedLayout.resolvedInside(url, root: store.package.originalsURL) != nil else {
+            throw IngestError.unreadable("the stored original is not a file")
         }
         do {
             let outcome =
@@ -105,23 +121,40 @@ struct IngestPipeline: Sendable {
                 }
             if let outcome { return outcome }
         } catch {
-            // A failure with a picture the link no longer carries says nothing about the link.
-            guard target.kind == .url || target.kind == .post,
-                try await store.ingestTarget(id)?.originalPath != target.originalPath
-            else { throw error }
+            // A failure with a picture the link no longer carries says nothing about the link, nor one
+            // with content that others have taken the place of about the item.
+            guard let now = try await store.ingestTarget(id), !now.isStill(target) else {
+                throw Failure(error: error, turn: target.turn)
+            }
         }
-        return try await startAgain(id)
+        return try await startAgain(id, target)
     }
 
     /// The item names another file than the one just worked on, or none: a link's picture was taken
     /// away or given meanwhile. What was written of the old one goes, and the new one is made
-    /// ready.
-    private func startAgain(_ id: ItemID) async throws -> Outcome {
-        layout.remove(id)
-        guard let target = try await store.ingestTarget(id), target.originalPath != nil else {
-            return Outcome()
-        }
+    /// ready. When it is the same file with other content, the new previews replace the old ones.
+    private func startAgain(_ id: ItemID, _ old: IngestTarget?) async throws -> Outcome {
+        let path = try await store.ingestTarget(id)?.originalPath
+        if path == nil || path != old?.originalPath { layout.remove(id) }
+        guard path != nil else { return Outcome() }
         return Outcome(next: [Self.spec(.probe, id, payload: Payload(force: true))])
+    }
+
+    /// Whether the previews of an item went, since they show what its file held before and nobody can
+    /// tell what it holds now. A file that only cannot be read keeps them.
+    func dropPreviews(ofUnreadable id: ItemID) async -> Bool {
+        guard let target = try? await store.ingestTarget(id), target.turn > 0,
+            let url = target.originalURL, access(url.path, R_OK) == 0
+        else { return false }
+        layout.remove(id)
+        try? await store.forgetColors(id)
+        return true
+    }
+
+    /// The large previews could not be made. Those of an earlier picture go: what they show is wrong.
+    func dropLargePreviews(ofReplaced id: ItemID) async {
+        guard let target = try? await store.ingestTarget(id), target.turn > 0 else { return }
+        for variant in [MediaVariant.thumb768, .thumb1536] { layout.remove(id, variant) }
     }
 
     // MARK: Probe
@@ -145,7 +178,12 @@ struct IngestPipeline: Sendable {
         switch result.mediaClass {
         case .image(let animated):
             next.media = animated ? "animated" : "image"
-            if animated { kind = .gif } else if target.kind == .file { kind = .image }
+            // In place of something else it is no longer that.
+            if animated {
+                kind = .gif
+            } else if target.kind == .file || target.turn > 0 {
+                kind = .image
+            }
         case .video:
             next.media = "video"
             kind = .video
@@ -164,9 +202,13 @@ struct IngestPipeline: Sendable {
             height: result.height, duration: result.duration)
         guard
             try await store.recordMediaFacts(
-                id, facts, state: preview ? nil : .noPreview, of: target.originalPath)
+                id, facts, state: preview ? nil : .noPreview, of: target.originalPath,
+                turn: target.turn)
         else { return nil }
-        guard preview else { return Outcome(events: [.metadata(id), .noPreview(id)]) }
+        guard preview else {
+            if target.turn > 0 { layout.remove(id) }
+            return Outcome(events: [.metadata(id), .noPreview(id)])
+        }
         return Outcome(events: [.metadata(id)], next: [Self.spec(.small, id, payload: next)])
     }
 
@@ -194,7 +236,8 @@ struct IngestPipeline: Sendable {
     private func record(
         _ facts: PDFFacts, _ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload
     ) async throws -> Outcome? {
-        guard try await store.recordPDF(id, facts, of: target.originalPath) else { return nil }
+        guard try await store.recordPDF(id, facts, of: target.originalPath, turn: target.turn)
+        else { return nil }
         var media = MediaFacts(
             mime: "application/pdf",
             byteSize: Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0),
@@ -204,14 +247,16 @@ struct IngestPipeline: Sendable {
             // Whole, but closed to us: kept as a file is that has no preview.
             guard
                 try await store.recordMediaFacts(
-                    id, media, state: .noPreview, of: target.originalPath)
+                    id, media, state: .noPreview, of: target.originalPath, turn: target.turn)
             else { return nil }
+            if target.turn > 0 { layout.remove(id) }
             return Outcome(events: [.metadata(id), .noPreview(id)])
         }
         (media.width, media.height) = (Int(first.width.rounded()), Int(first.height.rounded()))
-        guard try await store.recordMediaFacts(id, media, of: target.originalPath) else {
-            return nil
-        }
+        guard
+            try await store.recordMediaFacts(
+                id, media, of: target.originalPath, turn: target.turn)
+        else { return nil }
         var next = payload
         next.media = "pdf"
         next.duration = nil
@@ -232,7 +277,8 @@ struct IngestPipeline: Sendable {
         guard let known = try await store.pdfPages(id), known.isPDF else { return Outcome() }
         guard let pages = known.pages else {
             let facts = try await facts(id, url)
-            guard try await store.recordPDF(id, facts, of: target.originalPath) else { return nil }
+            guard try await store.recordPDF(id, facts, of: target.originalPath, turn: target.turn)
+            else { return nil }
             guard case .ready = facts else { return Outcome(events: [.pages(id)]) }
             return Outcome(events: [.pages(id)], next: [again])
         }
@@ -246,11 +292,12 @@ struct IngestPipeline: Sendable {
                     try PDFFile.words(of: url, pages: first...last)
                 }
             } catch IngestError.timedOut {
-                try await store.endPageTexts(id)
+                try await store.endPageTexts(id, turn: target.turn)
                 return Outcome(events: [.pages(id)])
             }
         }
-        let more = try await store.recordPageTexts(id, from: first, words, of: target.originalPath)
+        let more = try await store.recordPageTexts(
+            id, from: first, words, of: target.originalPath, turn: target.turn)
         return more ? Outcome(next: [again]) : Outcome(events: [.pages(id)])
     }
 
@@ -268,7 +315,7 @@ struct IngestPipeline: Sendable {
             media != "video" || layout.existing(id, .poster) != nil,
             try await !store.palette(of: id).isEmpty
         {
-            try await store.setIngestState(id, .ready)
+            guard try await store.setIngestState(id, .ready, turn: target.turn) else { return nil }
             return Outcome(
                 events: [.appearance(id)], next: [Self.spec(.large, id, payload: payload)])
         }
@@ -295,13 +342,15 @@ struct IngestPipeline: Sendable {
         }
         let appearance = try await IngestExecutor.run(limit: limit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
+            // Of a video or an animation that lay there before.
+            if payload.force, media == "image" || media == "pdf" { layout.remove(id, .poster) }
             return AppearanceExtractor.extract(from: thumb)
         }
         events.append(.variant(id, .thumb256))
         guard
             try await store.recordAppearance(
                 id, placeholder: appearance.placeholder, palette: appearance.palette,
-                of: target.originalPath)
+                of: target.originalPath, turn: target.turn)
         else { return nil }
         events.append(.appearance(id))
         return Outcome(events: events, next: [Self.spec(.large, id, payload: payload)])
@@ -348,9 +397,7 @@ struct IngestPipeline: Sendable {
             // A still frame for animated images, so a poster can be asked for any item.
             if animated { try Self.write(medium, id, .poster, layout: layout, quality: 0.78) }
         }
-        guard try await store.ingestTarget(id)?.originalPath == target.originalPath else {
-            return nil
-        }
+        guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
         events.append(.variant(id, .thumb768))
         events.append(.variant(id, .thumb1536))
         if animated { events.append(.variant(id, .poster)) }

@@ -117,6 +117,26 @@ private struct FixedLabels: ImageClassifying {
         }
     }
 
+    /// ImageIO opens PDFs too, whatever they are called, and a saved one is a stranger's: only ingest
+    /// opens those, behind its door. A picture can be replaced by one at any time.
+    @Test func aPDFNamedAsAPictureIsNotOpened() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "squurl-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var box = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let context = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        context.fill(box)
+        context.endPDFPage()
+        context.closePDF()
+        // ImageIO takes one with a little before it as well.
+        let pdf = try Data(contentsOf: url)
+        for before in ["", "\n", "\u{FEFF}"] {
+            try (Data(before.utf8) + pdf).write(to: url)
+            #expect(throws: AnalysisFailure(.unreadableImage, "a PDF")) { try ImageInput.load(url) }
+        }
+    }
+
     @Test func boundedDownscalesLargeImages() throws {
         let big = Fixtures.canvas(4_000, 1_000) { _ in }
         let scaled = try ImageInput.bounded(big)

@@ -69,7 +69,7 @@ extension LibraryStore {
             let existing = try await write("items.add", context) { tx -> AddItemResult? in
                 if let existing = try Self.duplicate(tx.db, ofSHA256: digest) { return existing }
                 try tx.insert("items", row)
-                try Self.strikeOut(tx.db, incoming.path)
+                try Self.named(tx.db, incoming, by: id)
                 return nil
             }
             guard let existing else { return .added(id) }
@@ -297,6 +297,11 @@ extension LibraryStore {
             return fstat(descriptor, &info) == 0 ? State(info) : nil
         }
 
+        var look: FileLook? {
+            var info = stat()
+            return fstat(descriptor, &info) == 0 ? FileLook(info) : nil
+        }
+
         /// The state of what lies at `path` itself: a link there is not followed.
         static func state(at path: String) -> State? {
             var info = stat()
@@ -311,9 +316,12 @@ extension LibraryStore {
             }
         }
 
-        func sha256() throws -> String {
+        func sha256(isStopped: () -> Bool = { false }) throws -> String {
             var hasher = SHA256()
-            try read { hasher.update(bufferPointer: $0) }
+            try read {
+                if isStopped() { throw CancellationError() }
+                hasher.update(bufferPointer: $0)
+            }
             return hasher.finalize().map { String(format: "%02x", $0) }.joined()
         }
 

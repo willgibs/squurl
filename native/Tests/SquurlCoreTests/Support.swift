@@ -33,22 +33,28 @@ struct Harness {
         analysis: AnalysisConfiguration = AnalysisConfiguration(
             analyzer: StubAnalyzer(), errorWait: .milliseconds(50), pauseReason: { nil }),
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil },
+        quiet: @escaping @Sendable () -> Bool = { true },
+        originals: OriginalsPace = .test(), reopening: TempDir? = nil,
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
-        dir = try TempDir()
-        let store = try LibraryStore.create(
-            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
+        dir = try reopening ?? TempDir()
+        let library = dir.url.appending(path: "Test.squurllibrary")
+        let store =
+            reopening == nil
+            ? try LibraryStore.create(at: library, name: "Test")
+            : try LibraryStore.open(at: library)
         // Never paused by the machine's thermal state, and quick to retry. The header probe's
         // limit is a bound on a stalled read, not a speed check: under load a 2-pixel PNG has
         // outlasted the 2 s default, so tests that expect an add to be sized give it minutes.
         // The unsized path is tested on its own (SystemWriteTests).
+        var ingest = IngestConfiguration(
+            concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
+            pausedPoll: .milliseconds(50), reconcileInterval: .milliseconds(200),
+            headerProbeLimit: .seconds(300), pauseReason: pause)
+        ingest.isQuiet = quiet
         core = Core(
-            store: store,
-            ingest: IngestConfiguration(
-                concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
-                reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
-                pauseReason: pause),
-            analysis: analysis, fetcher: fetcher, log: log)
+            store: store, ingest: ingest,
+            analysis: analysis, fetcher: fetcher, originals: originals, log: log)
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]
@@ -103,6 +109,18 @@ extension Session {
     }
 }
 
+extension OriginalsPace {
+    /// Quick, and with no look at every original unless a test asks for one.
+    static func test(launch: Duration = .seconds(3600)) -> OriginalsPace {
+        var pace = OriginalsPace()
+        (pace.still, pace.apart, pace.launchDelay) = (
+            .milliseconds(300), .milliseconds(300), launch
+        )
+        (pace.stepPause, pace.quietPoll) = (.zero, .milliseconds(20))
+        return pace
+    }
+}
+
 /// Reads no picture: every item is done with no text, at once.
 struct StubAnalyzer: PictureAnalyzing {
     var method: String { "stub/v1" }
@@ -115,6 +133,7 @@ struct StubAnalyzer: PictureAnalyzing {
 final class Sent<Event: Sendable>: Sendable {
     private let events = Mutex<[Event]>([])
     func add(_ event: Event) { events.withLock { $0.append(event) } }
+    var isEmpty: Bool { events.withLock { $0.isEmpty } }
 
     /// What was sent since the last take.
     func take() -> [Event] {

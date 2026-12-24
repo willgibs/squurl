@@ -19,6 +19,8 @@ struct IncomingFile: Sendable, Hashable {
     /// The name it has beside its place until `place` gives it its own. Opening the library
     /// sweeps files of such names (`PartialFiles`).
     var partial: String
+    /// Its size and date once it was written, which its place keeps.
+    var mark: FileMark?
 
     func url(_ package: LibraryPackage) -> URL { package.url(forRelativePath: path) }
 
@@ -83,11 +85,12 @@ extension LibraryStore {
         _ path: String, sha256: String, byteSize: Int64,
         _ write: @escaping @Sendable (URL) throws -> Void
     ) async throws -> IncomingFile {
-        let file = IncomingFile(
+        var file = IncomingFile(
             path: path, sha256: sha256, byteSize: byteSize, partial: PartialFiles.begin())
-        let package = self.package
+        let (package, incoming) = (self.package, file)
         do {
-            try await Self.fileWork {
+            file.mark = try await Self.fileWork {
+                let file = incoming
                 let temporary = file.partialURL(package)
                 try FileManager.default.createDirectory(
                     at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -96,6 +99,7 @@ extension LibraryStore {
                     unlink(temporary.path)
                     throw error
                 }
+                return FileLook.at(temporary.path)?.mark
             }
         } catch {
             PartialFiles.finished(file.partial)
@@ -162,6 +166,12 @@ extension LibraryStore {
     /// Strikes notes out. One that stays is looked at when the library opens next.
     private func strikeOut(_ paths: [String]) async {
         _ = try? await pool.write { db in for path in paths { try Self.strikeOut(db, path) } }
+    }
+
+    /// The row of `id` names `file` now, in this transaction: its note goes, and what it is stays.
+    static func named(_ db: Database, _ file: IncomingFile, by id: ItemID) throws {
+        try strikeOut(db, file.path)
+        try keep(db, id, file)
     }
 
     /// Strikes the note of a file out, in the transaction that names it.

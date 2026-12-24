@@ -8,6 +8,9 @@
 - Apple's SQLite does not rewrite a table's reference to itself when the table is renamed: a table built again under a temporary name must name itself by its final name in `REFERENCES`.
 - A query plan that says `SEARCH … (rowid<?)`, or walks an index in order under a condition few rows meet, reads the whole table all the same. `QueryWorkTests` counts the steps instead; a statement that grows with the library names its reason there, and none may while it holds the writer.
 - FTS5 asked for one row of a word (`MATCH ? AND rowid = ?`) reads all that is written of the word, each time. To mark words in many rows, put their texts into the scratch table (`matchedPages`): 0.2 s instead of 15 s for 200 PDFs.
+- An original can change at any time. Whatever new is read from it is stored only while its `turn` is still the one the reading began with, or an edit in another app leaves it describing a picture that is gone. What was read before stays until the new is stored (hours, in Low Power Mode), so storing has to replace all of it, also with nothing, and a reading that fails has to drop it (`forgetWords`).
+- Ask a file's `st_mtime`, not its `st_ctime`, whether it was written to: a rename, a tag in Finder, a copy to another disk and iCloud all move the second. FAT keeps the first to two seconds, exFAT to a hundredth, HFS+ to a second, each rounded down (`FileMark.isStill`).
+- Reading one byte of a file iCloud has taken off the Mac brings all of it back. `lstat` does not; `withoutDownloading` makes anything else on that thread fail instead.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
 
 ## Text, paths and JSON

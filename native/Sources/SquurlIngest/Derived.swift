@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SquurlModels
 import SquurlStore
@@ -69,6 +70,11 @@ struct DerivedLayout: Sendable {
         }
     }
 
+    /// Removes one variant of an item, whatever its extension.
+    func remove(_ id: ItemID, _ variant: MediaVariant) {
+        removeStale(id, variant, keeping: "")
+    }
+
     /// Removes every derived file of an item (the folder itself, never following a link).
     func remove(_ id: ItemID) {
         guard let folder = folder(for: id), Self.isBelow(folder, root: root) else { return }
@@ -84,10 +90,9 @@ struct DerivedLayout: Sendable {
     static func resolvedInside(_ url: URL, root: URL) -> URL? {
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
         guard isBelow(resolved, root: root) else { return nil }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory),
-            !isDirectory.boolValue
-        else { return nil }
+        // Opening a pipe, for one, waits for whoever writes to it.
+        var info = stat()
+        guard stat(resolved.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
         return resolved
     }
 

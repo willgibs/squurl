@@ -31,6 +31,8 @@ import Testing
         var unfinished: [String]?
         /// Its PDFs, with the pages each has; no pages for one behind a password.
         var pdfs: [PDF]?
+        /// Pictures whose originals were edited after they were saved, with their size since.
+        var replaced: [Page]?
         struct Page: Decodable {
             var id: ItemID
             /// The width and height of its picture.
@@ -69,7 +71,7 @@ import Testing
 
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
-        "pdfs-unread-2026-12", "pdfs-2026-12",
+        "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
@@ -239,6 +241,31 @@ import Testing
             #expect(try await store.queryLayout(ItemFilter(text: word)).rows.map(\.id) == [pdf.id])
             #expect(
                 try await store.textMatches(word, ids: [pdf.id])[pdf.id]?.page?.page == pdf.page)
+        }
+        // Every file here has the date of the copy, and holds what its row says: the look that follows a
+        // start notes the dates and nothing else, whether something was noted of the files before or not.
+        let words = {
+            try await store.pool.read { db in
+                try String.fetchAll(
+                    db,
+                    sql: "SELECT item_id || source || text FROM item_text ORDER BY item_id, source")
+            }
+        }
+        let (before, state) = (try await words(), try await store.itemsAwaitingIngest())
+        let looked = try await store.lookAtOriginals(after: nil)
+        #expect(looked.resized.isEmpty && looked.last == nil)
+        #expect((looked.unknown == 0) == expected.migrations.contains("v20_original_reads"))
+        for id in looked.redated + looked.laterThanWords {
+            #expect(try await store.checkOriginal(id, .afterStart(doubtsWords: false)) == .same)
+        }
+        let again = try await store.lookAtOriginals(after: nil)
+        #expect(again.redated.isEmpty && again.laterThanWords.isEmpty && again.resized.isEmpty)
+        #expect(try await words() == before)
+        #expect(try await store.itemsAwaitingIngest() == state)
+        for picture in expected.replaced ?? [] {
+            let item = try #require(try await store.items([picture.id]).first)
+            #expect(item.width == picture.side && item.analysis?.state == .done)
+            #expect(try await store.ingestTarget(picture.id)?.turn == 1)
         }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {

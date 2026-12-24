@@ -10,15 +10,17 @@ import Synchronization
 /// outside Squurl (in Finder, by another program), and says so the way clients already listen:
 /// `media.ready` naming the save. Gone: no variant (clients ask `items.media`, which looks at
 /// the disk on every call, and find it missing). Back with the same bytes: `original`, as a
-/// put-back says it. Other bytes in its place: the save is matched by them from then on
-/// (`LibraryStore.readOriginal`), its previews are made again from the new file, and ingest's own
-/// `media.ready` follows. So the app, agents and the command line see one truth, from the same
-/// command.
+/// put-back says it. Written to: once it has been still for a while it is read
+/// (`SettlingOriginals`), and when it holds other bytes than before the save is matched by them from
+/// then on (`LibraryStore.checkOriginal`), and its previews are made and its picture read as of a new
+/// save. So the app, agents and the command line see one
+/// truth, from the same command. What changes while Squurl is closed is found by the look that
+/// follows a start (`Core.lookForChangedOriginals`).
 ///
 /// FSEvents on `originals/` only, file events coalesced over `latency`: nothing runs while the
 /// folder does not change. The core's own writes there (adds, put-backs, deletes for good) come
-/// through too and are told apart by the item's row: a pending item is ingest's own, a deleted
-/// row has nothing to say, and a file older than its thumbnail is the one the previews show.
+/// through too and are told apart by what the library noted of the file as it wrote it: a file that
+/// still has that size and date, and is older than its thumbnail, is the one the previews show.
 final class OriginalsWatcher: Sendable {
     typealias Change = FolderEvents.Change
 
@@ -113,11 +115,10 @@ extension Core {
         case unchanged
         case left
         case back
-        case replaced
     }
 
     /// Looks at every save a batch of changes under `originals/` may touch and says what it
-    /// found: gone and back in `media.ready`, other bytes by making the previews again.
+    /// found: gone and back in `media.ready`. One that was written to is read once it is still.
     func originalsChanged(_ batch: [OriginalsWatcher.Change], root: String) async {
         var ids: [ItemID] = []
         switch OriginalsWatcher.named(batch, root: root) {
@@ -141,14 +142,12 @@ extension Core {
         }
         var left: [ItemID] = []
         var back: [ItemID] = []
-        var replaced: [ItemID] = []
         for id in ids {
             if Task.isCancelled { return }
             switch await originalOnDisk(id) {
             case .unchanged: break
             case .left: left.append(id)
             case .back: back.append(id)
-            case .replaced: replaced.append(id)
             }
         }
         // Well under the event's 1000, with room for ingest's own ids gathered alongside.
@@ -158,7 +157,6 @@ extension Core {
         for start in stride(from: 0, to: back.count, by: 500) {
             mediaAnnouncer.restored(Array(back[start..<min(start + 500, back.count)]))
         }
-        await remakePreviews(ofReplaced: replaced)
     }
 
     /// Makes the previews of saves whose original holds other bytes now again, from the file.
@@ -169,13 +167,12 @@ extension Core {
         }
     }
 
-    /// One save's original against what was saved: gone, back after it was gone, other bytes in
-    /// its place, or as it was. Reads the whole file only when its size matches and it is newer
-    /// than its thumbnail, or was gone.
+    /// One save's original against what the library knows of it: gone, back after it was gone, or
+    /// there. One that may hold something else is noted, to be read once it is still: its size or
+    /// date is another, or it is newer than its thumbnail, as a file put in its place with an older
+    /// date is.
     func originalOnDisk(_ id: ItemID) async -> OriginalOnDisk {
-        guard let target = try? await store.ingestTarget(id), target.originalURL != nil,
-            let stored = try? await store.storedOriginal(id)
-        else {
+        guard let target = try? await store.ingestTarget(id), target.originalURL != nil else {
             // Deleted for good, or never kept as a file: nothing to say.
             _ = originals.markThere(id)
             return .unchanged
@@ -186,23 +183,17 @@ extension Core {
             return originals.markGone(id) ? .left : .unchanged
         }
         let wasGone = originals.markThere(id)
-        // Still being read by ingest, which says so itself when it is done.
-        if target.state == .pending { return wasGone ? .back : .unchanged }
-        guard let facts = Self.facts(file) else { return .unchanged }
-        if let size = stored.byteSize, facts.size != size {
-            _ = try? await store.readOriginal(id)
-            return .replaced
+        let isAway = store.isAway(file)
+        var mayDiffer = (try? await store.mayHaveChanged(id)) ?? false
+        if !mayDiffer, !isAway, let facts = Self.facts(file) {
+            let thumbnail = await locator.locate(id, .thumb256).flatMap(Self.facts)
+            mayDiffer = wasGone || thumbnail.map { facts.changed > $0.modified } ?? false
         }
-        let thumbnail = await locator.locate(id, .thumb256).flatMap(Self.facts)
-        let newer = thumbnail.map { facts.changed > $0.modified } ?? false
-        guard wasGone || newer else { return .unchanged }
-        guard case .holds(let now)? = try? await store.readOriginal(id) else { return .unchanged }
-        // A save without a SHA-256 holds what another one does: what it held is not known.
-        return now == stored.sha256 ? .back : .replaced
+        if mayDiffer { settling.note(id, isBroken: target.state == .failed) }
+        return wasGone ? .back : .unchanged
     }
 
     private struct FileFacts {
-        var size: Int64
         /// When the file's name or contents last changed (`st_ctime`): a file renamed or
         /// copied into place is newer than the previews made before.
         var changed: timespec
@@ -212,8 +203,7 @@ extension Core {
     private static func facts(_ url: URL) -> FileFacts? {
         var info = Darwin.stat()
         guard stat(url.path, &info) == 0 else { return nil }
-        return FileFacts(
-            size: info.st_size, changed: info.st_ctimespec, modified: info.st_mtimespec)
+        return FileFacts(changed: info.st_ctimespec, modified: info.st_mtimespec)
     }
 }
 

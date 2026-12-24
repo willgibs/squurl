@@ -73,6 +73,8 @@ public final class LibraryStore: Sendable {
     let verdicts = Mutex<[String: Snapshots.Verdict]>([:])
     /// How the daily copies are doing.
     let backup: Mutex<BackupRecord>
+    /// Test seam: which files iCloud has taken off the Mac, by path.
+    let givenAway = Mutex<(@Sendable (String) -> Bool)?>(nil)
     /// Test seam: the room on the library's volume.
     let givenRoom = Mutex<Room?>(nil)
     /// What each write did to the boards, kept until the core has announced it.

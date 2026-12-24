@@ -46,6 +46,8 @@ extension LibraryStore {
         for _ in 0..<3 {
             guard let save = try await duplicate(ofSHA256: digest) else { return ContentMatch() }
             let id = save.itemID
+            // Of one in iCloud its size and date answer: reading it would bring all of it back.
+            if try await holdsUnread(id, digest) { return ContentMatch(save: save) }
             switch try await readOriginal(id) {
             case .holds(digest): return ContentMatch(save: save)
             case .holds: return ContentMatch(putBack: (id, .replaced))
@@ -57,7 +59,7 @@ extension LibraryStore {
             case .unreadable:
                 let line = "The original of \(id.rawValue) cannot be read."
                 return ContentMatch(save: save, putBack: (id, .failed(line)))
-            case nil: last = save
+            case .changing, nil: last = save
             }
         }
         return ContentMatch(
@@ -91,7 +93,7 @@ extension LibraryStore {
         guard lstat(destination.path, &info) != 0, errno == ENOENT else { return nil }
         if let hook = putBackWillRename.withLock({ $0 }) { await hook() }
         do {
-            let placed = try await Self.fileWork { () throws -> PutBack? in
+            let placed = try await Self.fileWork { () throws -> FileMark? in
                 let folder = destination.deletingLastPathComponent()
                 try FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true)
@@ -106,17 +108,22 @@ extension LibraryStore {
                 guard try Self.sha256(of: temporary) == digest else {
                     throw CocoaError(.fileWriteUnknown)
                 }
-                return try Self.renameExclusively(temporary, to: destination) ? .restored : nil
+                let mark = FileLook.at(temporary.path)?.mark
+                return try Self.renameExclusively(temporary, to: destination) ? mark : nil
             }
-            guard placed == .restored, let path else { return placed }
+            guard let mark = placed, let path else { return nil }
             // Delete forever may have committed, and its pass found nothing, between the read
             // and the rename. Under the one writer its commit takes: a row still there means
             // its commit comes after and its own pass removes the file; a row gone means the
             // file placed here is removed now.
             let kept = try await pool.write { db in
-                try Bool.fetchOne(
-                    db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)",
-                    arguments: [id.rawValue]) ?? false
+                guard let known = try KnownOriginal.of(id, db) else { return false }
+                // It holds what it was last known to, under a new date.
+                if known.path == path, var read = known.read, known.held == digest {
+                    read.mark = mark
+                    try Self.keep(db, id, read)
+                }
+                return true
             }
             if kept { return .restored }
             _ = Self.removeInsideLibrary(path, package, accepts: .original(id: id.rawValue))

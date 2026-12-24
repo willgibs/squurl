@@ -25,6 +25,19 @@ public struct IngestTarget: Sendable, Hashable {
     public var originalPath: String?
     public var fileExtension: String?
     public var state: IngestState
+    /// How often other content had taken the original's place: a result is stored only while it is
+    /// still so.
+    public var turn: Int
+    /// Whether a first preview was made of what the original holds.
+    public var isShown: Bool
+
+    /// Whether previews that are there may be of something the original held before.
+    public var mayShowEarlier: Bool { turn > 0 || !isShown }
+
+    /// Whether the item names the same file as in `earlier`, with the same content.
+    public func isStill(_ earlier: IngestTarget) -> Bool {
+        originalPath == earlier.originalPath && turn == earlier.turn
+    }
 }
 
 /// Facts read from the file itself.
@@ -74,14 +87,19 @@ extension LibraryStore {
             guard
                 let row = try Row.fetchOne(
                     db,
-                    sql: "SELECT kind, original_path, ext, ingest_state FROM items WHERE id = ?",
+                    sql: """
+                        SELECT kind, original_path, ext, ingest_state, \(Self.turn) AS turn,
+                               placeholder IS NOT NULL AS shown
+                        FROM items WHERE id = ?
+                        """,
                     arguments: [id.rawValue])
             else { return nil }
             return IngestTarget(
                 id: id, kind: ItemKind(rawValue: row["kind"]) ?? .file,
                 originalURL: Self.insidePackage(row["original_path"], package),
                 originalPath: row["original_path"], fileExtension: row["ext"],
-                state: IngestState(rawValue: row["ingest_state"]) ?? .pending)
+                state: IngestState(rawValue: row["ingest_state"]) ?? .pending, turn: row["turn"],
+                isShown: row["shown"])
         }
     }
 
@@ -118,7 +136,7 @@ extension LibraryStore {
     /// The `items` columns ingest owns: an add writes its first guess (the header probe's size,
     /// which can run out of time, the extension's type) and ingest the truth. They are facts of
     /// the stored file, never edits, so undoing the add must not refuse because ingest has
-    /// filled them in (`checkUnchanged`). `sha256` is one too: `readOriginal` writes
+    /// filled them in (`checkUnchanged`). `sha256` is one too: `takeAnew` writes
     /// it when the file was replaced outside Squurl. Keep in step with the system writes: a new
     /// `items` column written that way is added here, or undoing an add refuses with a conflict.
     static let ingestOwnedItemColumns: Set<String> = [
@@ -176,11 +194,12 @@ extension LibraryStore {
     ]
 
     /// Records what the file turned out to be. A system write (see `systemWrite`). False, and nothing
-    /// stored, when the item names another file than `path` by now, or none; so for every result
-    /// below.
+    /// stored, when the item names another file than `path` by now, or none, or other content has
+    /// taken its place since `turn`; so for every result below.
     @discardableResult
     public func recordMediaFacts(
-        _ id: ItemID, _ facts: MediaFacts, state: IngestState? = nil, of path: String? = nil
+        _ id: ItemID, _ facts: MediaFacts, state: IngestState? = nil, of path: String? = nil,
+        turn: Int? = nil
     ) async throws -> Bool {
         try await systemWrite { db in
             try db.execute(
@@ -188,10 +207,11 @@ extension LibraryStore {
                     UPDATE items SET width = ?1, height = ?2, mime = ?3, byte_size = ?4, duration = ?5,
                         kind = COALESCE(?6, kind), ingest_state = COALESCE(?7, ingest_state)
                     WHERE id = ?8 AND (?9 IS NULL OR original_path = ?9)
+                      AND (?10 IS NULL OR \(Self.turn) = ?10)
                     """,
                 arguments: [
                     facts.width, facts.height, facts.mime, facts.byteSize, facts.duration,
-                    facts.kind?.rawValue, state?.rawValue, id.rawValue, path,
+                    facts.kind?.rawValue, state?.rawValue, id.rawValue, path, turn,
                 ])
             guard db.changesCount > 0 else { return false }
             // Another file may stand in a PDF's place by now: its pages are not to be found any more.
@@ -201,16 +221,27 @@ extension LibraryStore {
                         sql: "DELETE FROM \(table) WHERE item_id = ?", arguments: [id.rawValue])
                 }
             }
+            // Nothing will be read of it that could take the place of the earlier words.
+            if state == .noPreview, try Self.wasReplaced(db, id) {
+                try Self.forgetWhatWasRead(db, id.rawValue)
+            }
             return true
         }
     }
 
     /// A system write (see `systemWrite`).
-    public func setIngestState(_ id: ItemID, _ state: IngestState) async throws {
+    @discardableResult
+    public func setIngestState(_ id: ItemID, _ state: IngestState, turn: Int? = nil) async throws
+        -> Bool
+    {
         try await systemWrite { db in
             try db.execute(
-                sql: "UPDATE items SET ingest_state = ? WHERE id = ?",
-                arguments: [state.rawValue, id.rawValue])
+                sql: """
+                    UPDATE items SET ingest_state = ?1
+                    WHERE id = ?2 AND (?3 IS NULL OR \(Self.turn) = ?3)
+                    """,
+                arguments: [state.rawValue, id.rawValue, turn])
+            return db.changesCount > 0
         }
     }
 
@@ -218,18 +249,32 @@ extension LibraryStore {
     /// item ready. A system write (see `systemWrite`).
     @discardableResult
     public func recordAppearance(
-        _ id: ItemID, placeholder: UInt32, palette: [PaletteColor], of path: String? = nil
+        _ id: ItemID, placeholder: UInt32, palette: [PaletteColor], of path: String? = nil,
+        turn: Int? = nil
     ) async throws -> Bool {
         let colors = Array(palette.prefix(8))
         return try await systemWrite { db in
+            let failed =
+                try Bool.fetchOne(
+                    db, sql: "SELECT ingest_state = 'failed' FROM items WHERE id = ?",
+                    arguments: [id.rawValue]) ?? false
             try db.execute(
                 sql: """
                     UPDATE items SET placeholder = ?1, ingest_state = ?2
                     WHERE id = ?3 AND (?4 IS NULL OR original_path = ?4)
+                      AND (?5 IS NULL OR \(Self.turn) = ?5)
                     """,
-                arguments: [Int64(placeholder), IngestState.ready.rawValue, id.rawValue, path])
+                arguments: [
+                    Int64(placeholder), IngestState.ready.rawValue, id.rawValue, path, turn,
+                ])
             // The item may have gone meanwhile; colours of a missing item would break the FK.
             guard db.changesCount > 0 else { return false }
+            // What could not be read while nothing could be made of the file can be now.
+            if failed {
+                try db.execute(
+                    sql: "DELETE FROM item_analysis WHERE item_id = ? AND state = 'failed'",
+                    arguments: [id.rawValue])
+            }
             try db.execute(
                 sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
             for (index, color) in colors.enumerated() {

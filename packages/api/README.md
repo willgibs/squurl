@@ -418,7 +418,9 @@ finds a link by the words of its own `url` and any item by the words of its `sou
 item is trashed or hidden (restore it with `items.restore`). For a file the Mac core reads the
 item's original before it says so: one that is gone is put back from the input, one edited or
 replaced outside Squurl is no duplicate (the input is `added`, and the replaced item is matched by
-what it holds now), and where neither can be done the input is `failed`. `sync.upsert` is idempotent by
+what it holds now), and where neither can be done the input is `failed`. An original whose contents
+are only in iCloud is not downloaded for this while it has the size and date it had when it was
+last read. `sync.upsert` is idempotent by
 `(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
 `edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites, and needs the organize scope as well as add: without it the whole request
 fails with SCOPE_DENIED before anything is applied), and

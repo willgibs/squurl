@@ -32,6 +32,14 @@ public final class Core: Sendable {
     let analysisAnnouncer: Gathering<Never>
     /// Notices originals removed, put back or replaced outside Squurl while the core runs.
     let originals = OriginalsWatcher()
+    /// Those that were written to, until they are still.
+    let settling: SettlingOriginals
+    let pace: OriginalsPace
+    /// Whether nobody works in the app, and whether the Mac is to be spared (Low Power Mode, heat).
+    let isQuiet: @Sendable () -> Bool
+    let isSparing: @Sendable () -> Bool
+    /// The look at every original that follows a start; cancelled by `stop()`.
+    private let originalsTask = Mutex<Task<Void, Never>?>(nil)
     /// Who draws boards (`boards.picture`): the app's host, once it is there.
     let artist = Mutex<(any BoardArtist)?>(nil)
     /// The pictures drawn, each until its reader has had time to read it.
@@ -87,12 +95,17 @@ public final class Core: Sendable {
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
         analysis: AnalysisConfiguration = AnalysisConfiguration(),
         fetcher: MediaFetcher = MediaFetcher(),
+        originals pace: OriginalsPace = OriginalsPace(),
         expiryInterval: Duration = .seconds(86_400),
         copyCheckInterval: Duration = .seconds(3_600),
         log: @escaping @Sendable (String) -> Void = { _ in },
         expiryClock: (@Sendable () -> Date)? = nil
     ) {
         self.store = store
+        self.pace = pace
+        self.settling = SettlingOriginals(pace)
+        self.isQuiet = configuration.isQuiet
+        self.isSparing = { configuration.pauseReason() != nil }
         self.expiryInterval = expiryInterval
         self.expiryClock = expiryClock
         self.lastExpiry = Mutex(expiryClock?())
@@ -120,7 +133,9 @@ public final class Core: Sendable {
         ingest.observe { [weak self] event in
             guard let self else { return }
             switch event {
-            case .appearance(let id), .failed(let id, _): self.analysis.arrived([id])
+            // Of one that took another's place only the last says that all of it is there.
+            case .appearance(let id), .failed(let id, _), .variant(let id, .thumb1536):
+                self.analysis.arrived([id])
             case .pages(let id): self.analysisAnnouncer.note(id)
             default: break
             }
@@ -141,9 +156,14 @@ public final class Core: Sendable {
         pictures.removeAll(closing: false)
         try await ingest.start()
         analysis.start()
+        settling.start { [weak self] id in await self?.readChanged(id) ?? .missing }
         originals.start(store.package.originalsURL) { [weak self] batch, root in
             await self?.originalsChanged(batch, root: root)
         }
+        let look = Task(priority: .utility) { [weak self] () -> Void in
+            await self?.lookForChangedOriginals()
+        }
+        originalsTask.withLock { $0 = look }
         // Opening the library ran the thirty-day rules once; from now on, once a day.
         let interval = expiryInterval
         let task = Task { [weak self] in
@@ -390,6 +410,10 @@ public final class Core: Sendable {
         // watcher before ingest, which it may give work.
         await services.stopAll()
         await originals.stop()
+        await settling.stop()
+        let look = originalsTask.withLock { $0 }
+        look?.cancel()
+        await look?.value
         let tasks = downloads.withLock { d in
             d.stopped = true
             defer { d.running.removeAll() }
