@@ -3,8 +3,11 @@
 import { createHash } from "node:crypto";
 import { APP_VERSION_PATTERN } from "./state.ts";
 
-/** Exactly the permissions right-click save needs, sorted. */
+/** Exactly the permissions the extension is installed with, sorted. */
 export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging", "storage"];
+
+/** The one the extension may ask for, inside the press on Capture Whole Page, and gives back. */
+export const OPTIONAL_PERMISSIONS = ["scripting"];
 
 /** The icon sizes the manifest lists, for the store and the toolbar button (made by `just icons`). */
 export const ICON_SIZES = ["16", "32", "48", "128"];
@@ -14,7 +17,6 @@ export const TEST_ONLY_NAMES = ["__squurlTest"];
 
 const FORBIDDEN_KEYS = [
   "host_permissions",
-  "optional_permissions",
   "optional_host_permissions",
   "content_scripts",
   "externally_connectable",
@@ -34,6 +36,21 @@ const KEPT_CALLS = [
   /\bchrome\.storage\.local\.get\((["'`])pagePicture\1\)/g,
   /\bchrome\.storage\.local\.set\(\{\s*pagePicture:\s*[\w$]+\s*===\s*(?:true|!0)\s*\}\)/g,
 ];
+
+/** The one source file that may name the optional permission. */
+export const ASKER = "scripting.ts";
+
+/**
+ * All that may be done with it, as it is written and as the build writes it: ask, look, give back,
+ * and run one function with two numbers in the top frame of one tab, in the extension's own world.
+ */
+const PAGE_CALLS = [
+  /\bchrome\.permissions\.(?:request|contains|remove)\(\{\s*permissions:\s*\[(["'`])scripting\1\],?\s*\}\)/g,
+  /\bchrome\.scripting\.executeScript\(\{\s*target:\s*\{\s*tabId(?::\s*[\w$]+)?\s*\},\s*func:\s*[\w$]+,\s*args:\s*\[\s*[\w$]+,\s*[\w$]+\s*\],?\s*\}\)/g,
+];
+/** Words that reach a page, or ask for more, in any other way. */
+const PAGE_WORDS =
+  /\bscripting\b|\b(?:executeScript|insertCSS|removeCSS|registerContentScripts|updateContentScripts|userScripts|allFrames|permissions\s*[.[]\s*["'`]?(?:request|remove|addHostAccessRequest))\b/;
 
 /** Where the build puts those calls: in the worker and in the popup's script. */
 const KEPT_IN = /^(?:background\.js|chunks\/popup-[\w-]+\.js)$/;
@@ -155,7 +172,11 @@ function checkRelease(manifest: Record<string, unknown>, release: Release): stri
   if (manifest["version"] !== release.version) {
     problems.push(`version must be ${release.version}, the app's version as three numbers`);
   }
-  const permissions = JSON.stringify(manifest["permissions"] ?? []);
+  const optional = manifest["optional_permissions"];
+  const permissions = JSON.stringify([
+    ...((manifest["permissions"] as unknown[] | undefined) ?? []),
+    ...(Array.isArray(optional) ? optional : []),
+  ]);
   if (permissions !== JSON.stringify(listingPermissions(release.listing))) {
     problems.push("permissions must be the headings of store/listing.md's permissions, in order");
   }
@@ -189,11 +210,26 @@ function storageProblems(path: string, text: string): string[] {
   return problems;
 }
 
-/** The sources, by their path in src/: only `KEEPER` may name storage that stays. */
+/** Whether `text` runs something in a page, or asks to, in a way other than the ones allowed. */
+function reachesPages(text: string): boolean {
+  return PAGE_WORDS.test(PAGE_CALLS.reduce((left, call) => left.replace(call, ""), text));
+}
+
+const withoutComments = (text: string) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+/** The sources, by their path in src/: only `KEEPER` may name storage that stays, and only `ASKER`
+ * the permission to run something in a page. */
 export function checkSources(files: Record<string, string>): string[] {
-  return Object.entries(files).flatMap(([path, text]) =>
-    areasIn(text, path === KEEPER).areas.map((area) => `src/${path} uses ${area}`),
-  );
+  return Object.entries(files).flatMap(([path, text]) => {
+    const problems = areasIn(text, path === KEEPER).areas.map((area) => `src/${path} uses ${area}`);
+    // The import of that file names it, and nothing else may.
+    const code = withoutComments(text).replace(/from "(?:\.{1,2}\/)+scripting\.ts"/g, "");
+    if (path === ASKER ? reachesPages(code) : PAGE_WORDS.test(code)) {
+      problems.push(`src/${path} reaches into pages`);
+    }
+    return problems;
+  });
 }
 
 /**
@@ -209,6 +245,9 @@ export function checkProductionBuild(
   const permissions = Array.isArray(manifest["permissions"]) ? manifest["permissions"] : [];
   if (JSON.stringify([...permissions].sort()) !== JSON.stringify(PERMISSIONS)) {
     problems.push(`permissions must be exactly ${PERMISSIONS.join(", ")}`);
+  }
+  if (JSON.stringify(manifest["optional_permissions"]) !== JSON.stringify(OPTIONAL_PERMISSIONS)) {
+    problems.push(`optional_permissions must be exactly ${OPTIONAL_PERMISSIONS.join(", ")}`);
   }
   for (const key of FORBIDDEN_KEYS) {
     if (key in manifest) problems.push(`manifest must not have "${key}"`);
@@ -228,6 +267,9 @@ export function checkProductionBuild(
   }
   for (const [path, text] of Object.entries(files)) {
     problems.push(...storageProblems(path, text));
+    if (path !== "manifest.json" && !PICTURES.test(path) && reachesPages(text)) {
+      problems.push(`${path} reaches into pages in a way this check does not know`);
+    }
     // The extension talks only to the app, through native messaging: no local server either.
     for (const local of ["localhost", "127.0.0.1"]) {
       if (text.includes(local)) problems.push(`${path} contains ${local}`);

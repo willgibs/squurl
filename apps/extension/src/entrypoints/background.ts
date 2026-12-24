@@ -1,10 +1,11 @@
-// Service worker: three context-menu items, the popup's two rows, the action's badge and the last
+// Service worker: three context-menu items, the popup's three rows, the action's badge and the last
 // save the popup explains. There are no content scripts and no `externally_connectable`; the one
 // message listener takes only this extension's own popup page. So nothing a page does reaches this
 // code; requests are built only here, from the browser's own context-menu event or a click in the
-// popup (Save this page, Capture visible page, Try again, Show in Squurl, Open Squurl).
+// popup (Save this page, Capture visible page, Capture whole page, Stop, Try again, Show in Squurl,
+// Open Squurl). The one that runs something in a page is Capture whole page (scripting.ts).
 
-import { type CaptureFn, makeThumb } from "../capture.ts";
+import { type CaptureFn, fromDataUrl, makeThumb } from "../capture.ts";
 import { Indicator } from "../indicator.ts";
 import { addsPicture, beginWithPictures } from "../kept.ts";
 import {
@@ -12,11 +13,12 @@ import {
   finished,
   isOver,
   type LastSave,
+  type Reading,
   readSession,
   SESSION,
 } from "../last-save.ts";
 import type { PageCamera } from "../page-picture.ts";
-import type { ClickInfo, Picture, SaveKind } from "../request.ts";
+import { type ClickInfo, cleanTitle, type Picture, type SaveKind } from "../request.ts";
 import {
   askHost,
   askStatus,
@@ -26,9 +28,12 @@ import {
   save,
   saveCapture,
   savePage,
+  saveWhole,
   withExtensionVersion,
 } from "../save.ts";
+import { giveBackPage, mayReadPage, runInPage } from "../scripting.ts";
 import { BADGE_COLOR, BADGE_TEXT_COLOR, type State } from "../state.ts";
+import { Ended, type Extent, join, readPage, topThumb } from "../whole-page.ts";
 
 /** Only web addresses are offered: no menu item for data:, blob:, file: or chrome: targets. */
 const WEB = ["http://*/*", "https://*/*"];
@@ -116,7 +121,13 @@ async function saveAndRemember(
   kind: SaveKind,
   info: ClickInfo,
   title: string | undefined,
-  { timeoutMs, tab, pictured = false, incognito = tab?.incognito === true }: SaveOptions = {},
+  {
+    timeoutMs,
+    tab,
+    pictured = false,
+    incognito = tab?.incognito === true,
+    whole,
+  }: SaveOptions = {},
 ): Promise<void> {
   begun = true;
   const clicked: ClickInfo = { srcUrl: info.srcUrl, linkUrl: info.linkUrl, pageUrl: info.pageUrl };
@@ -128,6 +139,7 @@ async function saveAndRemember(
     at: Date.now(),
     retry: title === undefined ? { info: clicked } : { info: clicked, title },
     ...(incognito && { incognito }),
+    ...(whole?.thumb !== undefined && { thumb: whole.thumb }),
   };
   await session.set({ [SESSION.last]: record }).catch(() => undefined);
   const current = async () => (await readLast().catch(() => undefined))?.id === record.id;
@@ -140,7 +152,13 @@ async function saveAndRemember(
   };
   await run(async () => {
     let state: State;
-    if (kind === "capture") {
+    if (kind === "whole") {
+      const made = await whole?.make();
+      if (made !== undefined && "extent" in made) {
+        if (Object.keys(made.extent).length > 0) record.extent = made.extent;
+        state = await saveWhole(send, made.picture, clicked, title, new Date(), timeoutMs);
+      } else state = made ?? { kind: "problem", reason: "capture_refused" };
+    } else if (kind === "capture") {
       const capture = captureOf(tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT);
       state = await saveCapture(send, capture, clicked, title, keepThumb, timeoutMs);
     } else if (kind === "page" && tab !== undefined && pictured && (await addsPicture())) {
@@ -162,6 +180,112 @@ interface SaveOptions {
   pictured?: boolean;
   /** As the tab says, unless Try Again repeats a save from an incognito window elsewhere. */
   incognito?: boolean;
+  /** The picture of a whole page, once it is read, or why there is none. */
+  whole?: { make(): Promise<Whole | State>; thumb?: string | undefined };
+}
+
+interface Whole {
+  picture: Picture;
+  extent: Extent;
+}
+
+/** The page that is being read from top to bottom; one at a time. */
+let reading: AbortController | undefined;
+
+/**
+ * The permission to run something in a page is given back whenever no page is being read: a browser
+ * that closed meanwhile keeps it. The second look is for a press whose message is on its way.
+ */
+async function giveBackIfIdle(): Promise<void> {
+  if (reading !== undefined || !(await mayReadPage())) return;
+  await new Promise((done) => setTimeout(done, 1000));
+  if (reading === undefined) await giveBackPage();
+}
+
+/** What a step in the page or a picture may take before the page counts as not answering. */
+const STEP_MS = 8_000;
+function within<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("no answer")), STEP_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Capture Whole Page, after the press has asked for the permission. The panel may close meanwhile;
+ * Stop ends it with nothing left behind, and the last save as it was.
+ */
+async function captureWhole(): Promise<void> {
+  if (reading !== undefined) return;
+  const own = new AbortController();
+  reading = own;
+  const ticket = indicator.begin(true);
+  let tab: chrome.tabs.Tab | undefined;
+  let thumb: string | undefined;
+  let take: (() => Promise<Whole | State>) | undefined;
+  try {
+    tab = await activeTab();
+    const { id, windowId, incognito } = tab ?? {};
+    if (tab === undefined || id === undefined || windowId === undefined) return;
+    const now: Reading = { name: cleanTitle(tab.title) ?? "", done: 0, of: 0 };
+    const show = async () => {
+      if (reading === own) await session.set({ [SESSION.reading]: now });
+    };
+    await Promise.all([show(), indicator.reading(ticket)]);
+    const read = await readPage({
+      signal: own.signal,
+      run: (step, at) => within(runInPage(id, step, at)),
+      capture: async () => {
+        const url = await within(captureOf(windowId)({ format: "png" }));
+        const base64 = fromDataUrl(url, "image/png");
+        if (base64 === undefined) throw new Error("no picture");
+        return new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], {
+          type: "image/png",
+        });
+      },
+      inFront: async () => {
+        const at = await chrome.tabs.get(id).catch(() => undefined);
+        return at?.active === true && at.windowId === windowId;
+      },
+      progress: (done, of, first, box) => {
+        Object.assign(now, { done, of });
+        void show().catch(() => undefined);
+        if (done > 1 || incognito) return;
+        void topThumb(first, box).then((small) => {
+          if (small === undefined) return;
+          thumb = small;
+          now.thumb = small;
+          return show();
+        });
+      },
+    });
+    take = () => join(read);
+  } catch (error) {
+    const why = error instanceof Ended ? error.why : "capture_refused";
+    if (why !== "stopped") take = async () => ({ kind: "problem", reason: why });
+  } finally {
+    // The page is as it was by now, so nothing more is to run in it.
+    await giveBackPage().catch(() => undefined);
+    reading = undefined;
+    await session.remove(SESSION.reading).catch(() => undefined);
+    await indicator.show(ticket, { kind: "idle" });
+  }
+  if (take === undefined || tab === undefined) return;
+  const make = take;
+  const title = typeof tab.title === "string" ? tab.title : undefined;
+  await saveAndRemember("whole", { pageUrl: tab.url }, title, {
+    tab,
+    whole: {
+      thumb,
+      make: () =>
+        make().catch((error) => ({
+          kind: "problem",
+          reason:
+            error instanceof Ended && error.why !== "stopped" ? error.why : "capture_too_large",
+        })),
+    },
+  });
 }
 
 /** What was saved from an incognito window is forgotten when the last of them has closed. */
@@ -196,13 +320,14 @@ async function onPopupMessage(message: unknown): Promise<void> {
   if (typeof message !== "object" || message === null) return;
   const { type, id, pictured } = message as { type?: unknown; id?: unknown; pictured?: unknown };
   if (type === "opened") {
+    void giveBackIfIdle().catch(() => undefined);
     await indicator.acknowledge(await chrome.action.getBadgeText({}));
     await refreshStatus(false);
   } else if (type === "retry" && typeof id === "string" && !retried.has(id)) {
     // Reserved before the first await, so a second message for the same save sends nothing.
     retried.add(id);
     const last = await readLast();
-    if (last?.id !== id || last.phase !== "failed") return;
+    if (last?.id !== id || last.phase !== "failed" || last.kind === "whole") return;
     if (last.kind === "capture") await fromPanel("capture");
     else {
       // A page gets a new picture only when it is still the one in front.
@@ -216,6 +341,10 @@ async function onPopupMessage(message: unknown): Promise<void> {
     await fromPanel("page", pictured === true);
   } else if (type === "capture") {
     await fromPanel("capture");
+  } else if (type === "whole") {
+    await captureWhole();
+  } else if (type === "stop") {
+    reading?.abort();
   } else if (type === "show" && typeof id === "string") {
     const last = await readLast();
     if (last?.id === id && last.item !== undefined) {
@@ -267,6 +396,13 @@ export default defineBackground(() => {
       }
     })
     .catch(() => undefined);
+
+  // A page that was being read by a worker that stopped is not being read any more.
+  setTimeout(() => {
+    if (reading === undefined) void session.remove(SESSION.reading).catch(() => undefined);
+    void giveBackIfIdle().catch(() => undefined);
+  }, 500);
+  chrome.permissions.onAdded.addListener(() => void giveBackIfIdle().catch(() => undefined));
 
   chrome.runtime.onInstalled.addListener(({ reason }) => {
     // Pictures are on at first. Should this fail they begin as off, and the panel says so.

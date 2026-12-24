@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { checkProductionBuild, ICON_SIZES, PERMISSIONS } from "./build-check.ts";
+import {
+  checkProductionBuild,
+  ICON_SIZES,
+  OPTIONAL_PERMISSIONS,
+  PERMISSIONS,
+} from "./build-check.ts";
 import { CHECK_MS, Indicator, SAVING_AFTER_MS } from "./indicator.ts";
 import {
   describeTarget,
@@ -129,6 +134,8 @@ describe("the reason table", () => {
         "not_fetchable",
         "not_installed",
         "not_paired",
+        "page_left",
+        "page_moved",
         "refused",
         "revoked",
         "spool_full",
@@ -329,7 +336,12 @@ describe("the build", () => {
   const icons = Object.fromEntries(ICON_SIZES.map((s) => [s, `icon/${s}.png`]));
   const png = Object.fromEntries(ICON_SIZES.map((s) => [`icon/${s}.png`, "PNG"]));
   const action = { default_popup: "popup.html", default_icon: icons };
-  const prod = { permissions: [...PERMISSIONS], icons, action };
+  const prod = {
+    permissions: [...PERMISSIONS],
+    optional_permissions: [...OPTIONAL_PERMISSIONS],
+    icons,
+    action,
+  };
   test("no popup, or local or sync storage, fails it", () => {
     expect(checkProductionBuild({ ...prod, action: { default_icon: icons } }, png)).toHaveLength(1);
     expect(

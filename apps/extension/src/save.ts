@@ -107,7 +107,7 @@ function fromError(error: unknown): State {
 /** Never rejects: every outcome, including a missing, crashed or silent host, is a State. */
 export function save(
   send: Send,
-  kind: Exclude<SaveKind, "capture">,
+  kind: Exclude<SaveKind, "capture" | "whole">,
   info: ClickInfo,
   tabTitle: unknown,
   timeoutMs: number = REPLY_TIMEOUT_MS,
@@ -162,6 +162,18 @@ export async function saveCapture(
   const built = buildCapture(taken.picture, info, tabTitle, now());
   await picture(taken.picture).catch(() => undefined);
   return sendBuilt(send, built, timeoutMs);
+}
+
+/** Sends the joined picture of a whole page, as any capture is sent. Never rejects. */
+export function saveWhole(
+  send: Send,
+  taken: Picture,
+  info: ClickInfo,
+  tabTitle: unknown,
+  at: Date,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<State> {
+  return sendBuilt(send, buildCapture(taken, info, tabTitle, at), timeoutMs);
 }
 
 async function sendBuilt(send: Send, built: BuildResult, timeoutMs: number): Promise<State> {

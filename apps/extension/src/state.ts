@@ -21,6 +21,8 @@ export type FailReason =
   | "extension_too_old"
   | "capture_refused" // the browser gave no picture of the tab
   | "capture_too_large" // the picture is over the contract's limit, even as JPEG
+  | "page_left" // the tab showed something else before its page was read to the end
+  | "page_moved" // the page never stood still for a picture of all of it
   | "unknown";
 
 /**
@@ -58,6 +60,7 @@ export const TITLES = {
   saved: "Saved to Squurl",
   queued: "Saved. Squurl will add it when it next opens.",
   saving: "Still saving…",
+  reading: "Capturing the whole page",
   notInstalled: "Squurl is not installed, or has not been opened yet",
   notPaired: "Turn on the browser extension in Squurl Settings.",
   inboxFull: "Could not save. Open Squurl and try again.",
@@ -82,6 +85,8 @@ const PROBLEM_TITLES: Record<FailReason, string> = {
   extension_too_old: TITLES.failed,
   capture_refused: TITLES.failed,
   capture_too_large: TITLES.failed,
+  page_left: TITLES.failed,
+  page_moved: TITLES.failed,
   unknown: TITLES.failed,
 };
 

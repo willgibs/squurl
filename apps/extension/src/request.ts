@@ -6,8 +6,9 @@ import type { AddDataInput, AddUrlInput, ItemsAddParams, RequestEnvelope } from 
 export const MAX_URL_LENGTH = 4096;
 export const MAX_TITLE_CODE_POINTS = 500;
 
-/** What a save is of; `capture` is a picture of what the tab shows (the popup's second row). */
-export type SaveKind = "image" | "link" | "page" | "capture";
+/** What a save is of; `capture` is a picture of what the tab shows and `whole` one of the page from
+ * top to bottom (the popup's second and third rows). */
+export type SaveKind = "image" | "link" | "page" | "capture" | "whole";
 
 /** What a context-menu click gives us, narrowed to the fields we read. */
 export interface ClickInfo {

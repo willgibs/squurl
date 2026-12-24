@@ -57,6 +57,18 @@ export class Indicator {
     await this.#set(SAVING, TITLES.saving).catch(() => undefined);
   }
 
+  /** A page is being read from top to bottom, which the badge says at once. */
+  async reading(ticket: number): Promise<void> {
+    if (!this.#saving.has(ticket)) return;
+    clearTimeout(this.#saving.get(ticket));
+    this.#saving.delete(ticket);
+    this.#lastShownTicket = Math.max(this.#lastShownTicket, ticket);
+    this.#shown += 1;
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    await this.#set(SAVING, TITLES.reading).catch(() => undefined);
+  }
+
   async show(ticket: number, state: State): Promise<void> {
     clearTimeout(this.#saving.get(ticket));
     this.#saving.delete(ticket);

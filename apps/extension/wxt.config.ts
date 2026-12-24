@@ -47,9 +47,13 @@ export default defineConfig({
     // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the address, title
     // and picture of the tab where the menu was just used or the popup opened, and nothing else.
     // storage: `storage.session`, the last save the popup explains (gone when the browser closes),
-    // and the one choice src/kept.ts keeps; no install warning. No host permissions or scripting:
-    // the extension runs nothing in a page, and the app fetches what is saved.
+    // and the one choice src/kept.ts keeps; no install warning. No host permissions: the app fetches
+    // what is saved.
     permissions: ["activeTab", "contextMenus", "nativeMessaging", "storage"],
+    // The extension runs nothing in a page, except when a person presses Capture Whole Page: then it
+    // scrolls that page to its end and back. It does not have this permission until that press, and
+    // gives it back when the page is done, stopped or failed (src/scripting.ts).
+    optional_permissions: ["scripting"],
     ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
   }),
 });

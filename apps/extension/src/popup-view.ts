@@ -1,11 +1,12 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
 // The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
 // two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
-import { type LastSave, plain, type Session } from "./last-save.ts";
+import { isPicture, type LastSave, plain, type Reading, type Session } from "./last-save.ts";
 import type { SaveKind } from "./request.ts";
 import type { Connection, FailReason } from "./state.ts";
+import type { Extent } from "./whole-page.ts";
 
-export type Action = "retry" | "copy" | "show" | "open";
+export type Action = "retry" | "copy" | "show" | "open" | "stop";
 
 /** The tab the popup was opened over: a web page, or one Squurl cannot save (dims the rows). */
 export type TabKind = "web" | "other";
@@ -17,10 +18,12 @@ export interface View {
   title: string;
   lines: string[];
   steps: string[];
-  /** "Save This Page", its switch and "Capture Visible Page": shown, dimmed, or absent (not
+  /** "Save This Page", its switch and the two captures: shown, dimmed, or absent (not
    * connected). */
   rows: "on" | "off" | undefined;
   row: { name: string; detail: string; thumb?: string | undefined } | undefined;
+  /** How much of a whole page is read, from 0 to 1. */
+  progress?: number;
   actions: Action[];
   foot: string;
 }
@@ -34,6 +37,8 @@ export const REASON_LINES = {
   updateExtension: "Update the Squurl extension to keep saving.",
   captureRefused: "The browser did not allow a picture of this page.",
   captureTooLarge: "This page is too large to capture.",
+  pageLeft: "The tab showed something else before the end of the page. Nothing was saved.",
+  pageMoved: "The page kept moving. Nothing was saved.",
 } as const;
 
 /**
@@ -58,6 +63,8 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
   extension_too_old: "updateExtension", // the app serves only newer extensions
   capture_refused: "captureRefused", // the browser gave no picture of the tab
   capture_too_large: "captureTooLarge", // over the contract's limit, even as JPEG
+  page_left: "pageLeft",
+  page_moved: "pageMoved",
   unknown: "time", // GENERAL: any other error from Squurl
 };
 
@@ -77,6 +84,7 @@ const DETAIL: Record<SaveKind, string> = {
   link: "link",
   page: "page",
   capture: "picture of the page",
+  whole: "picture of the page",
 };
 const NAME_MAX = 44;
 const DETAIL_MAX = 40;
@@ -96,7 +104,7 @@ function row(last: LastSave): View["row"] {
   const what = DETAIL[last.kind];
   const detail = site === "" ? what : `${shortenMiddle(site, DETAIL_MAX)} · ${what}`;
   const shown = { name: shortenMiddle(name, NAME_MAX), detail };
-  return (last.kind === "capture" || last.kind === "page") && last.thumb !== undefined
+  return (isPicture(last.kind) || last.kind === "page") && last.thumb !== undefined
     ? { ...shown, thumb: last.thumb }
     : shown;
 }
@@ -118,7 +126,7 @@ function base(status: View["status"], title: string, lines: string[]): View {
   return { status, title, lines, steps: [], rows: "on", row: undefined, actions: [], foot: FOOT };
 }
 
-function noun(kind: Exclude<SaveKind, "capture">): string {
+function noun(kind: Exclude<SaveKind, "capture" | "whole">): string {
   return `this ${kind}`;
 }
 
@@ -127,13 +135,44 @@ export function waitingTitle(count: number): string {
   return count === 1 ? "1 item waiting" : `${count} items waiting`;
 }
 
+/** What a picture of a whole page leaves out; nothing where it holds all of it. */
+function heldBy({ screens, only, wide }: Extent = {}): string[] {
+  if (only === "window") {
+    return ["This page does not scroll as one. The picture holds what the tab shows."];
+  }
+  const lines: string[] = [];
+  if (only === "part") lines.push("The picture holds the part of the page that scrolls.");
+  if (screens !== undefined) {
+    const first = screens === 1 ? "screen" : `${screens} screens`;
+    lines.push(`Saved the first ${first}. The page goes on.`);
+  }
+  if (wide) lines.push("The page is wider than the window. What is beside it was left out.");
+  return lines;
+}
+
+function readingView(status: View["status"], { name, done, of, thumb }: Reading): View {
+  return {
+    ...base(status, "Capturing the whole page", ["The page scrolls while this runs."]),
+    rows: "off",
+    row: {
+      name: shortenMiddle(plain(name), NAME_MAX),
+      detail: done === 0 ? "" : `Screen ${done} of ${of}`,
+      thumb,
+    },
+    progress: of === 0 ? 0 : done / of,
+    actions: ["stop"],
+  };
+}
+
 export function viewFor({
   last,
   connection = "unknown",
   waiting = 0,
   tab = "web",
+  reading,
 }: Session & { tab?: TabKind | undefined }): View {
   const status = STATUS[connection];
+  if (reading !== undefined) return readingView(status, reading);
   if (connection === "not_connected") return connect(status);
   const reachable = connection === "connected" || connection === "closed";
   const closed = connection === "closed";
@@ -151,13 +190,14 @@ export function viewFor({
   if (last === undefined) return base(status, "", [IDLE]);
   // Show in Squurl needs the item the app saved; while Squurl is closed it can only be opened.
   const done: Action[] = closed ? ["open"] : last.item !== undefined ? ["show"] : [];
+  const held = last.kind === "whole" ? heldBy(last.extent) : [];
   switch (last.phase) {
     case "saving":
       return {
         ...base(
           status,
           "Still saving…",
-          last.kind === "capture"
+          isPicture(last.kind)
             ? []
             : [
                 `Squurl is still fetching ${noun(last.kind)}. You can keep browsing; the icon shows a check when it is in.`,
@@ -166,9 +206,17 @@ export function viewFor({
         row: row(last),
       };
     case "saved":
-      return last.kind === "capture"
+      return isPicture(last.kind)
         ? {
-            ...base(status, "Captured", ["A picture of what the tab shows is in your Inbox."]),
+            ...base(
+              status,
+              "Captured",
+              last.kind === "whole"
+                ? held.length > 0
+                  ? held
+                  : ["A picture of the whole page is in your Inbox."]
+                : ["A picture of what the tab shows is in your Inbox."],
+            ),
             row: row(last),
             actions: done,
           }
@@ -181,6 +229,7 @@ export function viewFor({
       return {
         ...base(status, "Saved for later", [
           "Squurl is closed. It will add this the next time it opens.",
+          ...held,
         ]),
         row: row(last),
         actions: ["open"],
@@ -193,7 +242,7 @@ export function viewFor({
       return {
         ...base(
           status,
-          last.kind === "capture"
+          isPicture(last.kind)
             ? "Could not capture this page"
             : `Could not save ${noun(last.kind)}`,
           [line],

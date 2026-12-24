@@ -7,6 +7,7 @@ import { removeInvisible } from "@squurl/api/invisible";
 import { validThumb } from "./capture.ts";
 import { type ClickInfo, cleanTitle, cleanUrl, type SaveKind } from "./request.ts";
 import { type Connection, type FailReason, ITEM_ID_PATTERN, type State } from "./state.ts";
+import type { Extent } from "./whole-page.ts";
 
 export type Phase = "saving" | "saved" | "queued" | "failed";
 
@@ -30,6 +31,8 @@ export interface LastSave {
   /** The small picture of a capture or of a page saved with one, a JPEG `data:` URL made from the
    * bytes that were sent. */
   thumb?: string;
+  /** How much of the page a `whole` holds, where that is not simply all of it. */
+  extent?: Extent;
   /** Saved from an incognito window: nothing of it outlives the last of those (`isOver`). */
   incognito?: true;
 }
@@ -43,13 +46,28 @@ export function isOver(last: LastSave | undefined, open: { incognito: boolean }[
  * The keys in `chrome.storage.session`. Its access level stays at the browser's default, trusted
  * contexts only (this extension's worker and popup), so no page or content script could read it.
  */
-export const SESSION = { last: "lastSave", connection: "connection", waiting: "waiting" } as const;
+export const SESSION = {
+  last: "lastSave",
+  connection: "connection",
+  waiting: "waiting",
+  reading: "reading",
+} as const;
+
+/** A page that is being read from top to bottom: how far that is, and the top of its picture. */
+export interface Reading {
+  /** The page's title, shown as text only. */
+  name: string;
+  done: number;
+  of: number;
+  thumb?: string;
+}
 
 export interface Session {
   last: LastSave | undefined;
   connection: Connection | undefined;
   /** Saves waiting in the Inbox spool for the app, as the last status counted them. */
   waiting?: number | undefined;
+  reading?: Reading | undefined;
 }
 
 /** Longest name or address kept, in code units; the popup shortens further for display. */
@@ -103,10 +121,14 @@ export function describeTarget(
     else if (kind === "link") name = readable(url);
     else name = cleanTitle(tabTitle) ?? readable(url);
   } else {
-    name = kind === "page" || kind === "capture" ? (cleanTitle(tabTitle) ?? address) : address;
+    name = kind === "page" || isPicture(kind) ? (cleanTitle(tabTitle) ?? address) : address;
   }
   return { name: plain(name), site, address };
 }
+
+/** A picture of a page, of what the tab shows or of all of it. */
+export const isPicture = (kind: SaveKind): kind is "capture" | "whole" =>
+  kind === "capture" || kind === "whole";
 
 /** How a finished save is remembered. */
 export function outcome(state: State): { phase: Phase; reason?: FailReason; item?: string } {
@@ -136,8 +158,29 @@ export function finished(record: LastSave, state: State): LastSave {
 }
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
-const KINDS = new Set<string>(["image", "link", "page", "capture"]);
+const KINDS = new Set<string>(["image", "link", "page", "capture", "whole"]);
 const CONNECTIONS = new Set<string>(["connected", "closed", "not_connected", "unknown"]);
+
+const count = (raw: unknown): raw is number =>
+  typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0;
+
+function readExtent(raw: unknown): Extent | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { screens, only, wide } = raw as Record<string, unknown>;
+  return {
+    ...(count(screens) && screens > 0 && { screens }),
+    ...((only === "part" || only === "window") && { only }),
+    ...(wide === true && { wide }),
+  };
+}
+
+function readReading(raw: unknown): Reading | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { name, done, of, thumb } = raw as Record<string, unknown>;
+  if (typeof name !== "string" || !count(done) || !count(of)) return undefined;
+  const picture = validThumb(thumb);
+  return { name, done, of, ...(picture !== undefined && { thumb: picture }) };
+}
 
 /** Reads what storage gave back; anything malformed counts as nothing. */
 export function readSession(items: Record<string, unknown>): Session {
@@ -154,8 +197,10 @@ export function readSession(items: Record<string, unknown>): Session {
   let kept: LastSave | undefined;
   if (ok) {
     // What Show in Squurl and the small picture use is checked again; anything else is dropped.
-    const { item, thumb, ...rest } = last as LastSave;
+    const { item, thumb, extent, ...rest } = last as LastSave;
     kept = rest;
+    const held = readExtent(extent);
+    if (held !== undefined) kept.extent = held;
     if (typeof item === "string" && ITEM_ID_PATTERN.test(item)) kept.item = item;
     const picture = validThumb(thumb);
     if (picture !== undefined) kept.thumb = picture;
@@ -163,9 +208,7 @@ export function readSession(items: Record<string, unknown>): Session {
   return {
     last: kept,
     connection: CONNECTIONS.has(String(connection)) ? (connection as Connection) : undefined,
-    waiting:
-      typeof waiting === "number" && Number.isSafeInteger(waiting) && waiting >= 0
-        ? waiting
-        : undefined,
+    waiting: count(waiting) ? waiting : undefined,
+    reading: readReading(items[SESSION.reading]),
   };
 }

@@ -6,6 +6,7 @@ import {
   checkSources,
   ICON_SIZES,
   KEEPER,
+  OPTIONAL_PERMISSIONS,
   PERMISSIONS,
 } from "./build-check.ts";
 import { addsPicture, beginWithPictures, keepAddsPicture } from "./kept.ts";
@@ -80,6 +81,7 @@ describe("the build check on what is kept", () => {
   const icons = Object.fromEntries(ICON_SIZES.map((s) => [s, `icon/${s}.png`]));
   const prod = {
     permissions: [...PERMISSIONS],
+    optional_permissions: [...OPTIONAL_PERMISSIONS],
     icons,
     action: { default_popup: "popup.html", default_icon: icons },
   };

@@ -14,11 +14,11 @@ Save images, links and pages to Squurl, the free design library on your Mac.
 
 Save images, links and pages from Chrome to Squurl, and keep every design reference in one place, on your Mac.
 
-Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off. Each item arrives in Squurl’s Inbox with the page it came from.
+Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows, or all of it from top to bottom as one picture. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off. Each item arrives in Squurl’s Inbox with the page it came from.
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
-What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, sees a page only when you use it there, and has no account, no server and no analytics. Squurl itself downloads a picture you save from the picture’s own address.
+What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, sees a page only when you use it there, runs nothing in a page except when you press Capture Whole Page (then it scrolls that page to its end and back), and has no account, no server and no analytics. Squurl itself downloads a picture you save from the picture’s own address.
 
 Squurl is free.
 
@@ -48,9 +48,9 @@ Save images, links and pages from Chrome to the Squurl app on the same Mac.
 
 #### activeTab
 
-Reads the title of the tab where you just used the menu, and the address and title of the tab in front when you click the toolbar button, for Save This Page. A page saved from the menu with a picture has its address read as well, so that no other page is in the picture. It takes a picture of what the tab shows only when you choose Capture Visible Page, or when you save that page, from the panel or the menu, with “Add a picture of what the tab shows” turned on, as it is at first. It gives nothing for any other tab.
+Reads the title of the tab where you just used the menu, and the address and title of the tab in front when you click the toolbar button, for Save This Page. A page saved from the menu with a picture has its address read as well, so that no other page is in the picture. It takes a picture of what the tab shows only when you choose Capture Visible Page, one after another down the page when you choose Capture Whole Page, or when you save that page, from the panel or the menu, with “Add a picture of what the tab shows” turned on, as it is at first. It gives nothing for any other tab.
 
-True because: apps/extension/src/entrypoints/background.ts, apps/extension/src/page-picture.ts.
+True because: apps/extension/src/entrypoints/background.ts, apps/extension/src/page-picture.ts, apps/extension/src/whole-page.ts.
 
 #### contextMenus
 
@@ -70,6 +70,12 @@ Keeps the last save for the toolbar panel in session storage, which Chrome empti
 
 True because: apps/extension/src/last-save.ts, apps/extension/src/kept.ts; apps/extension/src/build-check.ts fails the build on any other key, any other kind of value and any other store that a file of the build names.
 
+#### scripting
+
+Optional: the extension is installed without it. It asks for it when you press Capture Whole Page and gives it back when that page is done, stopped or failed. While it has it, it runs one function of its own in that tab: the function measures the page, scrolls it to its end and back, and hides what sticks to the window, so that it is not in the picture again and again. It reads no text, no field and no address, and returns only numbers. It runs nothing in any other tab and nothing at any other time.
+
+True because: apps/extension/src/scripting.ts, apps/extension/src/in-page.ts; apps/extension/src/build-check.ts fails the build on any other optional permission and on any other call that reaches a page.
+
 ### Remote code
 
 No, I am not using remote code.
@@ -83,7 +89,7 @@ True because: Manifest V3 and apps/extension/src/build-check.ts (no `content_sec
 
 This data goes only to the Squurl app on the same Mac, on the person’s click, and to no server.
 
-True because: a save carries the address, the title and (for a capture, or a page saved with its picture) what the tab showed of a page the person chose: apps/extension/src/request.ts, apps/extension/src/capture.ts, apps/extension/src/page-picture.ts.
+True because: a save carries the address, the title and (for a capture, or a page saved with its picture) what the tab showed, or the whole page, of a page the person chose: apps/extension/src/request.ts, apps/extension/src/capture.ts, apps/extension/src/page-picture.ts, apps/extension/src/whole-page.ts.
 
 Certifications: all three.
 
@@ -104,5 +110,6 @@ True because: apps/site/src/privacy.html.
 5. The three screenshots and the small tile from `apps/extension/.output/store/`.
 6. The Privacy practices fields from listing.md.
 7. Before submitting, read the Data usage ticks against the dashboard’s own category names, and change them if they differ.
-8. Before submitting, the site must be live, because the listing’s privacy policy address is the site’s /privacy page.
-9. After the 1.0 build carries the id: upload the 1.0.0 zip and submit for review with "publish automatically" unchecked, then publish at launch (within 30 days of the review).
+8. Try one packed update by hand: an installed version without the optional `scripting` line, updated to one with it, shows no question and stays on. Only an unpacked copy has been tried.
+9. Before submitting, the site must be live, because the listing’s privacy policy address is the site’s /privacy page.
+10. After the 1.0 build carries the id: upload the 1.0.0 zip and submit for review with "publish automatically" unchecked, then publish at launch (within 30 days of the review).
