@@ -96,6 +96,24 @@ struct MCPBinaryTests {
         let outcome = (added.structured["outcomes"] as? [[String: Any]])?.first
         #expect(outcome?["status"] as? String == "added")
         let itemID = try #require(outcome?["id"] as? String, "\(added.structured)")
+        // A collection saved as a file, sent as a picture: a plain refusal that says what to do.
+        let collection = try await agent.call(
+            "add_items",
+            [
+                "inputs": [
+                    [
+                        "kind": "image", "mime": "image/png",
+                        "base64": "UEsDBAoAAAAAAAAAIVoAAAAAAAAAAAAAAAALAAAAc3F1dXJsLmpzb257fQ==",
+                    ]
+                ]
+            ])
+        let refusal =
+            (collection.structured["outcomes"] as? [[String: Any]])?.first?["error"]
+            as? [String: Any]
+        #expect(refusal?["code"] as? String == "INVALID", "\(collection.structured)")
+        #expect(
+            refusal?["message"] as? String
+                == "a collection saved as a file, made by a newer Squurl; update Squurl to open it")
         let got = try await agent.call("get_items", ["ids": [itemID]])
         let item = (got.structured["items"] as? [[String: Any]])?.first
         #expect(item?["kind"] as? String == "image", "\(got.structured)")
