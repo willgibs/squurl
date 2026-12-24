@@ -4,7 +4,6 @@
 
 import type { ItemID } from "@squurl/api/types";
 import {
-  type AnyAppState,
   type Appearance,
   type BoardPictureOut,
   type HostAnyApp,
@@ -207,14 +206,12 @@ export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onS
 
 /** The shortcut for Squurl from any app (BRIDGE.md, "Squurl from any app"). */
 export function macAnyApp(bridge: SquurlBridge): HostAnyApp {
-  const ask = async (command: string, payload: unknown = {}) =>
-    JSON.parse(await bridge.request(command, JSON.stringify(payload))) as AnyAppState;
+  const ask = (command: string, payload: unknown = {}) =>
+    bridge.request(command, JSON.stringify(payload)).then(JSON.parse);
   return {
     state: () => ask("shell.anyAppShortcut"),
     choose: (shortcut) => ask("shell.setAnyAppShortcut", { shortcut }),
-    pause: async (on) => {
-      await bridge.request("shell.pauseAnyAppShortcut", JSON.stringify({ on }));
-    },
+    pause: (on) => ask("shell.pauseAnyAppShortcut", { on }),
   };
 }
 
