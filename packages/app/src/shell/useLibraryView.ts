@@ -60,6 +60,8 @@ export function useLibraryView(o: {
   snap: LibrarySnapshot | null;
   /** False for the samples: their recent searches and colors are never stored. */
   keepRecents: boolean;
+  /** The library holds a post. */
+  posts: boolean;
   focusSearch(): void;
   clock?: SearchClockOptions | undefined;
 }): LibraryView {
@@ -77,6 +79,7 @@ export function useLibraryView(o: {
     keepRecents: o.keepRecents,
     tags: o.snap?.tags ?? NONE,
     collections: o.snap?.collections ?? NONE,
+    posts: o.posts,
     view,
     onView: showView,
     focusSearch: o.focusSearch,

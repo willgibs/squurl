@@ -19,6 +19,7 @@ import {
   ALIKE_LABEL,
   ALIKE_ORDERS,
   KINDS,
+  kindsOffered,
   ORDER_LABELS,
   ORDERS,
   SEARCH_ORDERS,
@@ -58,6 +59,8 @@ export interface WindowCommandActions {
   setOrder(order: ViewOrder): void;
   kinds(): readonly ItemKind[];
   setKinds(kinds: readonly ItemKind[]): void;
+  /** The library holds a post. */
+  posts(): boolean;
 }
 
 /** The window's commands, built from its actions. Pure, for tests. */
@@ -164,7 +167,8 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
         label: `Show: ${k.label}`,
         keywords: ["kind", "filter"],
         icon: ListFilter,
-        available: a.inLibrary,
+        available: () =>
+          a.inLibrary() && kindsOffered(a.posts(), a.kinds()).some((o) => o.id === k.id),
         checked: () => a.kinds().includes(k.id),
         run: () => {
           const now = a.kinds();

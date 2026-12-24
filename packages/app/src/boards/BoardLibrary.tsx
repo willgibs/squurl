@@ -58,6 +58,8 @@ export interface BesideLibrary {
   keepRecents: boolean;
   tags: readonly Tag[];
   collections: readonly Collection[];
+  /** It holds a post. */
+  posts: boolean;
   mediaOf: MediaOf;
   files: FileCheck;
   clock?: SearchClockOptions | undefined;
@@ -117,6 +119,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
     keepRecents: library.keepRecents,
     tags: library.tags,
     collections: library.collections,
+    posts: library.posts,
     view: "all",
     onView: () => {},
     focusSearch,

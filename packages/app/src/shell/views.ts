@@ -119,6 +119,9 @@ export const KINDS: readonly { id: ItemKind; label: string; word: string }[] = [
   { id: "note", label: "Notes", word: "notes" },
   { id: "file", label: "Files", word: "files" },
 ];
+/** Those a menu names: posts only where the library holds one (`posts`), or while they are chosen. */
+export const kindsOffered = (posts: boolean, chosen: readonly ItemKind[] = []) =>
+  KINDS.filter((k) => k.id !== "post" || posts || chosen.includes("post"));
 const kind = (id: ItemKind) => KINDS.find((k) => k.id === id) ?? { id, label: id, word: id };
 
 /** The orders of the Boards page. */

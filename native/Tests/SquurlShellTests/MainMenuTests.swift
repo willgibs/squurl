@@ -112,13 +112,13 @@ import Testing
             let ours = item.action.map { MainMenu.Actions.shared.responds(to: $0) } ?? false
             #expect((item.target === MainMenu.Actions.shared) == ours, "\(item.title)")
         }
-        // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Best Match, Window ›
-        // Squurl. Never shown, there for its key: Full Screen.
+        // Shown only sometimes: Restart to Update, Most Alike, Closest Color, Best Match, Posts,
+        // Window › Squurl. Never shown, there for its key: Full Screen.
         let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
         #expect(
             hidden.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "Restart to Update", "Most Alike", "Closest Color", "Best Match", "Full Screen",
-                "Squurl", "-",
+                "Restart to Update", "Most Alike", "Closest Color", "Best Match", "Posts",
+                "Full Screen", "Squurl", "-",
             ])
     }
 
@@ -466,6 +466,11 @@ import Testing
         #expect(!best.isHidden && best.state == .on)
         try describe(["order.best_match"], enabled: false)
         #expect(best.isHidden)
+        // And Posts, once the library holds one.
+        let posts = try #require(pageItems(menu).first { $0.title == "Posts" })
+        #expect(posts.isHidden)
+        try describe(["kinds.post"])
+        #expect(!posts.isHidden)
     }
 
     /// The app's items carry a symbol as the system's do; the system's items are left to it, and

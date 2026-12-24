@@ -17,6 +17,9 @@ import type { Act } from "./useItemActions.ts";
 import type { GridSelection } from "./useSelection.ts";
 import type { Toast } from "./useUndoLog.ts";
 
+/** The row a drag brought stays so long after it: a drop that hides something keeps the row. */
+const AFTER_MS = 800;
+
 export interface DragOut {
   /** The grid's drag starts. */
   onStart(info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined;
@@ -43,6 +46,8 @@ export function useDragOut(o: {
   addToBoard(id: BoardID, ids: ItemID[]): void;
   dragOut: HostServices["dragOut"];
   isMissing(id: ItemID): boolean;
+  /** Items are being dragged; and no more, a moment after: what took them has changed by then. */
+  onDragging(on: boolean): void;
   act: Act;
   toast: Toast;
 }): DragOut {
@@ -50,6 +55,9 @@ export function useDragOut(o: {
   const addToBoard = useEvent(o.addToBoard);
   const { idsIn, records: recordsOf } = selection;
   const stack = useRef<DragStackHandle>(null);
+  const { onDragging } = o;
+  const after = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(after.current), []);
   const out = useRef(false);
   useEffect(() => {
     const clear = () => {
@@ -91,6 +99,12 @@ export function useDragOut(o: {
       // save whose record the grid has not loaded (off screen) is fetched, so a link goes as a
       // link and a note as its text, never as a missing original.
       const known = dragOut && count <= DRAG_OUT_MAX ? recordsOf(ids(), readFailed) : undefined;
+      clearTimeout(after.current);
+      onDragging(true);
+      const over = () => {
+        stack.current?.end();
+        after.current = setTimeout(() => onDragging(false), AFTER_MS);
+      };
       stack.current?.start({
         pictures,
         count,
@@ -105,7 +119,7 @@ export function useDragOut(o: {
           stack.current?.move(x, y, d ? dropLabel(d, count) : null, inRail(x, y));
         },
         drop(target) {
-          stack.current?.end();
+          over();
           const d = dropOn(target);
           // A consent panel that appeared mid-drag owns the window: the drop does nothing.
           if (!d || modalOpen()) return;
@@ -113,7 +127,7 @@ export function useDragOut(o: {
           if (d.kind === "board") addToBoard(d.id, ids);
           else void act(d, ids);
         },
-        cancel: () => stack.current?.end(),
+        cancel: over,
         out() {
           if (!dragOut) return undefined;
           if (count > DRAG_OUT_MAX) {
@@ -145,7 +159,7 @@ export function useDragOut(o: {
         },
       });
     },
-    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing, carry],
+    [grid, dropOn, act, addToBoard, idsIn, dragOut, toast, recordsOf, isMissing, carry, onDragging],
   );
   const isOut = useCallback(() => out.current, []);
   return { onStart, stack, isOut, carry };

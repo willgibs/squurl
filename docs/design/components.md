@@ -97,6 +97,8 @@ The four squares are a board's sign and nothing else's: the mode, a board, New B
 
 A collection's mark is one picture from it: its cover, or else the first with clear color, since a white page, a gray print or a black photograph says nothing at this size (`markPick.ts`). With five items in it the picture stays until it leaves the collection: a mark is learned. A board's mark is its largest picture with the next two beside it, or alone where fewer than two would be recognized there. A mark takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection or board is its outline icon, with no tile round it; one that holds only notes, links or words has a few lines of text on it. The search, its chips and the command palette draw the same mark.
 
+**Hidden** stands above Trash while something is hidden, and as items are dragged, since they can be dropped on it. In the same way Posts stands under Show only in a library with a post.
+
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
 
 ## 4. Card (saved item)

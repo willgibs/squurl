@@ -265,7 +265,9 @@ public enum MainMenu {
             [
                 page("kinds.all", "All Kinds"), page("kinds.image", "Images"),
                 page("kinds.gif", "GIFs"), page("kinds.video", "Videos"),
-                page("kinds.url", "Links"), page("kinds.post", "Posts"),
+                page("kinds.url", "Links"),
+                // Only in a library that holds one.
+                PageItem(command: "kinds.post", title: "Posts", hiddenWhenOff: true),
                 page("kinds.note", "Notes"), page("kinds.file", "Files"),
             ]
         ),

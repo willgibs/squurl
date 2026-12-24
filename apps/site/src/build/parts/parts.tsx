@@ -219,6 +219,7 @@ async function board(f: Facts): Promise<HTMLElement> {
         keepRecents: false,
         tags: [],
         collections: [],
+        posts: false,
         mediaOf,
         files: {
           missing: new Set(),
