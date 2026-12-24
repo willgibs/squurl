@@ -398,6 +398,7 @@ export function Palette({
       groups={groups}
       match={text}
       pending={paletteText(coreWords) !== text || cond.pending || (!text && !records)}
+      partial={saves.coming === true}
       onChoose={onChoose}
       onClose={onClose}
       {...(onFocusLost ? { onFocusLost } : {})}

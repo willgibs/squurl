@@ -70,6 +70,12 @@ export interface CommandPaletteProps {
    */
   pending?: boolean;
   /**
+   * The groups answer `value` as far as they are known, and more is on its way. A Return pressed
+   * while there was nothing to choose from goes on waiting for the whole answer; one pressed on
+   * what shows chooses from that.
+   */
+  partial?: boolean;
+  /**
    * Closing could not give focus back (what had it is gone or hidden): move it somewhere useful.
    * Without this, focus is left on the page body.
    */
@@ -167,6 +173,7 @@ export function CommandPalette({
   className,
   inputRef,
   pending = false,
+  partial = false,
   onFocusLost,
   defaultActive,
   chips,
@@ -249,15 +256,17 @@ export function CommandPalette({
   const [chooseWhenReady, setChooseWhenReady] = useState(false);
   if (chooseWhenReady && !open) setChooseWhenReady(false);
   useEffect(() => {
-    if (!chooseWhenReady || pending || !open) return;
+    if (!chooseWhenReady || pending || partial || !open) return;
     setChooseWhenReady(false);
     // Out of the effect: a choice closes the palette synchronously (and hands focus back) before
     // it acts, which React cannot do from inside an effect.
     const choice = active;
     if (choice) queueMicrotask(() => onChoose(choice));
-  }, [chooseWhenReady, pending, open, active, onChoose]);
+  }, [chooseWhenReady, pending, partial, open, active, onChoose]);
 
   const move = (by: 1 | -1) => {
+    // Going through the list takes a Return that still waits back: nothing opens by itself.
+    setChooseWhenReady(false);
     if (flat.length === 0) return;
     const at = active ? flat.indexOf(active) : -1;
     const next = flat[Math.max(0, Math.min(flat.length - 1, at + by))];
@@ -281,7 +290,7 @@ export function CommandPalette({
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (e.repeat) return;
-      if (pending) setChooseWhenReady(true);
+      if (pending || (partial && !active)) setChooseWhenReady(true);
       else if (active) onChoose(active);
     } else if (e.key === "Escape") {
       e.preventDefault();

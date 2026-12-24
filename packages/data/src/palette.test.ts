@@ -109,10 +109,11 @@ describe("PaletteSearch", () => {
     hold.add("pos");
     s.setText("pos");
     await vi.advanceTimersByTimeAsync(310);
-    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0 });
+    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0, coming: true });
     held.get("pos")?.();
     await vi.advanceTimersByTimeAsync(5);
     expect(titlesOf(s)).toEqual(["Poster"]);
+    expect(s.getSnapshot().coming).toBeUndefined();
     s.setText("");
     expect(s.getSnapshot()).toEqual({ text: "", items: [], total: 0 });
   });
@@ -246,7 +247,7 @@ describe("PaletteSearch and the life of a query", () => {
     await vi.advanceTimersByTimeAsync(399);
     expect(s.getSnapshot().text).toBe("");
     await vi.advanceTimersByTimeAsync(2);
-    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0 });
+    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0, coming: true });
     s.setText("chair");
     await vi.advanceTimersByTimeAsync(5);
     expect(titlesOf(s)).toEqual(["Chair"]);
