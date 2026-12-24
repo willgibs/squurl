@@ -2,6 +2,7 @@ import CoreServices
 import Darwin
 import Foundation
 import SquurlModels
+import SquurlStore
 import Synchronization
 
 /// Adds what appears in the folders a person picked and in the iPhone's folder
@@ -466,8 +467,14 @@ public final class FolderWatcher: Sendable {
             switch delivery.answers[index] {
             case .added(let a)?: id = a.id
             case .duplicate(let d)?: id = d.id
+            case .failed(let f)?
+            where f.error.details?["reason"] == .string(CollectionFile.reason):
+                // Refused for what it is: it stays where it is, and nothing asks about it again.
+                seen[name] = Seen(file, failed: true)
+                log("watch \(folder.id): a collection saved as a file was left where it is")
+                continue
             case .failed(let f)? where f.error.code != .scopeDenied:
-                // Nothing in a file itself is judged when it is added, so what went wrong is around
+                // Nothing else in a file is judged when it is added, so what went wrong is around
                 // it: it cannot be read, the disk is full.
                 failed(name, file, f.error.code.rawValue)
                 continue

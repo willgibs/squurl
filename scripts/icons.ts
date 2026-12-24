@@ -260,6 +260,32 @@ function iconJson(background: string): string {
   return `${JSON.stringify(icon, null, 2)}\n`;
 }
 
+/** The sizes an .icns holds, by the name each has in it: the picture's own pixels, from 16 to 512
+ * points, once and twice as fine. */
+const ICNS: readonly (readonly [type: string, pixels: number])[] = [
+  ["icp4", 16],
+  ["icp5", 32],
+  ["ic11", 32],
+  ["ic12", 64],
+  ["ic07", 128],
+  ["ic13", 256],
+  ["ic08", 256],
+  ["ic14", 512],
+  ["ic09", 512],
+  ["ic10", 1024],
+];
+
+/** An .icns of PNG pictures: a head, then each picture behind its type and length. */
+export function encodeIcns(png: (pixels: number) => Buffer): Buffer {
+  const part = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.write(type, "latin1");
+    head.writeUInt32BE(data.length + 8, 4);
+    return Buffer.concat([head, data]);
+  };
+  return part("icns", Buffer.concat(ICNS.map(([type, pixels]) => part(type, png(pixels)))));
+}
+
 /** The share of a master's box its tile takes: 46 units each way from the center. */
 const TILE = 92;
 
@@ -271,6 +297,10 @@ export function render(root: string): Map<string, Buffer> {
   const square = ["layers/background.svg", "layers/mark-solid.svg"].flatMap((f) =>
     readShapes(read(f).toString()),
   );
+  // A page of pictures, and one with fewer and larger ones where a line is a pixel wide.
+  const page = readShapes(read("collection-file.svg").toString());
+  const smallPage = readShapes(read("collection-file-small.svg").toString());
+  const collection = (n: number) => encodePng(n, draw(n > 32 ? page : smallPage, n, n / 100));
   // `side`: how many of the picture's pixels the tile takes.
   const png = (n: number, side = n) => encodePng(n, draw(tile, n, side / TILE));
   return new Map<string, Buffer>([
@@ -279,6 +309,7 @@ export function render(root: string): Map<string, Buffer> {
       Buffer.from(iconJson(read("layers/background.svg").toString())),
     ],
     ["native/App/AppIcon.icon/Assets/mark.svg", read("layers/mark.svg")],
+    ["native/App/CollectionFile.icns", encodeIcns(collection)],
     ["apps/extension/public/icon/16.png", png(16)],
     ["apps/extension/public/icon/32.png", png(32)],
     ["apps/extension/public/icon/48.png", png(48)],

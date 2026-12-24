@@ -23,6 +23,8 @@ targets:
       - path: AppIcon.icon
         type: file
         buildPhase: resources
+      - path: CollectionFile.icns
+        buildPhase: resources
     dependencies:
       - package: SquurlKit
         product: SquurlShell

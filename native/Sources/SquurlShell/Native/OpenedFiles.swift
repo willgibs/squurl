@@ -133,16 +133,16 @@ public final class OpenedFiles {
     /// `shell.takeOpened`: `take()`, once the library has opened or failed to.
     func ask() async -> String {
         if state == .waiting { await withCheckedContinuation { asking.append($0) } }
-        return take()
+        return await take()
     }
 
     /// `shell.takeOpened`: the next batch, once; nothing until the library is open.
-    func take() -> String {
+    func take() async -> String {
         guard state == .open, !batches.isEmpty else { return FileIntake.paths([]) }
         let batch = batches.removeFirst()
         log.notice("\(batch.paths.count, privacy: .public) opened files given to the page")
         if !batches.isEmpty { onAvailable?() }
-        return FileIntake.paths(batch.paths, release: batch.release)
+        return await FileIntake.answer(batch.paths, release: batch.release)
     }
 }
 
