@@ -119,6 +119,15 @@ final class Sent: @unchecked Sendable {
             ])
     }
 
+    /// Its words are on its pages: "imageTextLength: 0" would say that it has none.
+    @Test func showSaysNothingOfTextInThePictureOfAPDF() {
+        let item: [String: Any] = [
+            "id": Self.a, "mime": "application/pdf", "imageTextLength": 0, "pageCount": 3,
+        ]
+        #expect(
+            CLI.recordLines(item) == ["id: \(Self.a)", "mime: application/pdf", "pageCount: 3"])
+    }
+
     @Test func showOfOnlyMissingIdsIsNotFound() async throws {
         let app = try app(["items.get": Self.ok(#"{"items":[],"missing":["\#(Self.a)"]}"#)])
         defer { app.stop() }
