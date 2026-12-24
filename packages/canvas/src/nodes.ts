@@ -117,6 +117,8 @@ export interface NodeLayerOptions {
   measured(): void;
   /** The address of the smallest picture of an item, to see how light it is under words. */
   small?: ((item: BoardItem) => string | null) | undefined;
+  /** Whether a picture is never cut to its box, unless a person cropped it. */
+  whole?: ((item: BoardItem) => boolean) | undefined;
   /**
    * The pixels one of the page's px takes, for a picture of the board: each of its pictures is then
    * asked for at just the size it takes. Without it the screen's, in steps.
@@ -503,7 +505,7 @@ export class NodeLayer {
       return;
     }
     const { doc } = this.#grounds;
-    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of));
+    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of, this.#opts.whole));
     const items = things.map((g) => doc.itemOf(g));
     const samples = items.map((i) => i && this.#samples.of(i));
     this.#own ??= ownInk(this.world);
@@ -529,7 +531,7 @@ export class NodeLayer {
     if (had?.turn === this.inkTurn) return had.strokes;
     const { doc } = this.#grounds;
     const under = this.#under(n.id, drawnBox(n)).flatMap((g) =>
-      groundsOf(g, doc, this.#samples.of),
+      groundsOf(g, doc, this.#samples.of, this.#opts.whole),
     );
     this.#own ??= ownInk(this.world);
     const strokes = inkAlong(arrowOf(n, n.arrow), under, this.#own);
@@ -553,7 +555,7 @@ export class NodeLayer {
     if (things.length === 0) return PLAIN;
     const { doc } = this.#grounds;
     this.#own ??= ownInk(this.world);
-    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of));
+    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of, this.#opts.whole));
     return inkOn(box, font, under, now ?? this.#own);
   }
 

@@ -2,7 +2,7 @@
 
 import type { BoardEngine, CommandKind } from "./engine.ts";
 import type { Insets, Size, Viewport } from "./geometry.ts";
-import type { BoardDoc, BoardNode, Box, NodeID, Point } from "./model.ts";
+import type { BoardDoc, BoardItem, BoardNode, Box, NodeID, Point } from "./model.ts";
 import type { BoardOp } from "./ops.ts";
 import type { AlignLine, GapMark, Snapper } from "./snap.ts";
 
@@ -71,6 +71,8 @@ export interface Stage {
   boxOf(n: BoardNode): Box;
   /** Where a thing is seen now, which is what a hand takes hold of: it may be on its way. */
   seen(n: BoardNode): Box;
+  /** Whether the picture of an item is never cut to its box (`BoardViewOptions.whole`). */
+  whole(item: BoardItem): boolean;
   /** What can be aligned with near `around`, the things that move left out. */
   snapper(except: ReadonlySet<NodeID>, around: Box): Snapper;
   show(what: Showing): void;

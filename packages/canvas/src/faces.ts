@@ -71,6 +71,7 @@ export function pictures(opts: PictureOptions): DrawItem {
     let wanted: string | null = null;
     let known: BoardItem | undefined;
     let mark: HTMLElement | null = null;
+    let tile: string | undefined;
     let gone = false;
 
     const load = (src: string) => {
@@ -118,13 +119,14 @@ export function pictures(opts: PictureOptions): DrawItem {
         known = item;
         const color = item?.color === undefined ? "" : hex(item.color);
         el.style.setProperty("--sq-place-color", color || null);
-        const tile = item && opts.tile?.(item);
+        tile = item && opts.tile?.(item);
         el.style.setProperty("--sq-place-tile", tile ?? null);
-        el.toggleAttribute("data-tile", tile !== undefined);
         el.toggleAttribute("data-trashed", item?.trashedAt !== undefined);
         el.toggleAttribute("data-missing", item !== undefined && (opts.missing?.(item) ?? false));
         mark = item ? (opts.mark?.(item) ?? null) : null;
       }
+      // Cropped, it fills its box with the part that was chosen, on its tile as well.
+      el.toggleAttribute("data-tile", tile !== undefined && !crop);
       const src = item ? opts.src(item, p.pixels) : null;
       if (img) placeCrop(img, crop);
       if (src === wanted) return;

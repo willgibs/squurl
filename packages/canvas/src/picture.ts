@@ -77,6 +77,7 @@ export class BoardPicture {
       budget: Number.POSITIVE_INFINITY,
       measured: () => this.#ink(),
       small: (item) => (opts.small ?? opts.far?.small)?.(item) ?? null,
+      whole: opts.far?.whole,
       density: opts.density,
     });
     this.#far = opts.far

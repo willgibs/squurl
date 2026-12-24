@@ -226,6 +226,7 @@ export class BoardView {
   readonly #live = div("sq-board__sr");
   readonly #uid = `sq-board-${Math.random().toString(36).slice(2, 8)}`;
   readonly #stage: Stage;
+  readonly #isWhole: (item: BoardItem) => boolean;
   readonly #resize: ResizeObserver;
   readonly #scheme: MutationObserver;
   readonly #dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -317,6 +318,7 @@ export class BoardView {
     this.#live.setAttribute("aria-live", "polite");
     this.#dots.setAttribute("aria-hidden", "true");
     this.#behind = new Behind(opts.draw);
+    this.#isWhole = (item) => opts.whole?.(item) ?? false;
 
     root.toggleAttribute("data-flattens", !CSS.supports("font", "-apple-system-body"));
     this.#far = new FarLayer(
@@ -326,7 +328,7 @@ export class BoardView {
         this.#dirty.waiting ||= this.#isFar;
         this.#redraw("over");
       },
-      (item) => opts.whole?.(item) ?? false,
+      this.#isWhole,
     );
     this.#layer = new NodeLayer({
       uid: this.#uid,
@@ -335,6 +337,7 @@ export class BoardView {
       budget: opts.budget ?? 60,
       measured: () => this.#redraw("over"),
       small: opts.small && ((item) => opts.small?.(item) ?? null),
+      whole: this.#isWhole,
     });
     this.#layer.world.append(this.#behind.root);
     root.append(
@@ -784,7 +787,7 @@ export class BoardView {
   startCrop(id: NodeID | undefined = [...this.#engine.selection][0]): void {
     this.#finish();
     const n = id && this.#engine.doc.get(id);
-    const picture = n && pictureUnder(this.#engine.doc, n);
+    const picture = n && pictureUnder(this.#engine.doc, n, this.#stage.whole);
     if (!n || !picture) return;
     this.#engine.select([n.id]);
     this.#focused = n.id;
@@ -800,7 +803,8 @@ export class BoardView {
   uncrop(): void {
     const id = this.#cropping?.id ?? [...this.#engine.selection][0];
     const n = id && this.#engine.doc.get(id);
-    const whole = this.#cropping?.picture ?? (n && pictureUnder(this.#engine.doc, n));
+    const whole =
+      this.#cropping?.picture ?? (n && pictureUnder(this.#engine.doc, n, this.#stage.whole));
     if (!n || !whole) return;
     this.#cropping = null;
     const sets = new Map([[n.id, { ...whole, item: { crop: null } }]]);
@@ -904,6 +908,7 @@ export class BoardView {
       newID: () => view.#engine.newID(),
       boxOf: (n) => view.#layer.boxOf(n),
       seen: (n) => view.#seen(n),
+      whole: (item) => view.#isWhole(item),
       snapper: (except, around) => new Snapper(view.#targets(except, around)),
       show: (what) => view.#show(what),
       change: (kind, ops, say, select) => view.#change(kind, ops, say, select),
