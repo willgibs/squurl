@@ -141,6 +141,27 @@ private final class WidthReader: PictureAnalyzing {
         await h.core.stop()
     }
 
+    /// Written to again just as its reading ends, before that has been noted down: this too waits for
+    /// `apart`, counted from there. On a busy Mac that moment is long enough for an editor's next save.
+    @Test func aSaveThatComesAsAReadingEndsWaitsAsEveryOther() async throws {
+        var pace = OriginalsPace.test()
+        (pace.still, pace.apart) = (.milliseconds(10), .milliseconds(700))
+        let settling = SettlingOriginals(pace)
+        let id = ItemID.generate()
+        let read = Mutex<[(began: ContinuousClock.Instant, ended: ContinuousClock.Instant)]>([])
+        settling.start { [weak settling] asked in
+            let began = ContinuousClock.now
+            if read.withLock({ $0.isEmpty }) { settling?.note(asked) }
+            read.withLock { $0.append((began, .now)) }
+            return .replaced
+        }
+        settling.note(id)
+        #expect(try await eventually { read.withLock { $0.count } == 2 })
+        let both = read.withLock { $0 }
+        #expect(both[1].began - both[0].ended >= pace.apart)
+        await settling.stop()
+    }
+
     /// What is written half and stays so for a while is no picture. It is shown as a new save would
     /// be, not as the picture that is gone, and is whole again once the rest has come.
     @Test func aFileThatStayedHalfWrittenIsMendedWhenTheRestComes() async throws {

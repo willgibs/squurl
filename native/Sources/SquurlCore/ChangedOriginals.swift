@@ -89,7 +89,13 @@ final class SettlingOriginals: Sendable {
         // Written to again while it is read: noted anew, and that stays.
         state.withLock { _ = $0.due.removeValue(forKey: id) }
         switch await handle(id) {
-        case .replaced: state.withLock { $0.read[id] = .now }
+        case .replaced:
+            let now = ContinuousClock.now
+            state.withLock { state in
+                state.read[id] = now
+                // Written to again before this was known: that has to wait for `apart` too.
+                if let due = state.due[id] { state.due[id] = max(due, now + pace.apart) }
+            }
         case .changing: note(id)
         case .same, .doubted, .missing, .away, .unreadable: break
         }
