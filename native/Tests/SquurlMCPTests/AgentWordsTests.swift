@@ -82,6 +82,10 @@ import Testing
             search.inputSchema["properties"]?["sort"]?["description"]?.string)
         #expect(sort.hasPrefix("Left out: \(order)."), "\(sort)")
         #expect(!sort.contains("filter."), "names what this tool does not take: \(sort)")
+        // Every order it takes is explained where its name does not say it.
+        for order in ["nearest_color:", "best_match:", "by_color:"] {
+            #expect(sort.contains(order), "\(sort)")
+        }
     }
 
     @Test func pagingCollectionsAndLimitsAreStated() throws {

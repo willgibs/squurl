@@ -164,7 +164,7 @@ enum ReadTools {
 
     /// Not the contract's sentence for `ItemSort`: what this tool does without a sort is its own.
     static let sortDescription =
-        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest."
+        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last."
 
     /// The order asked for, or the one `sortDescription` gives where it is left out and the core
     /// would answer another.
