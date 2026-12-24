@@ -1,6 +1,6 @@
 // The window's keys. Two listeners: one that takes a key before the grid sees it (the stage, Quick
 // Look), and one for what nothing else took. A page over the window has its keys asked for in the
-// first, as the stage has.
+// first, as the stage has. Neither hears a held Escape again (useOneEscape.ts).
 import type { Collection, Item, ItemID } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
 import { modalOpen } from "@squurl/ui";
@@ -15,6 +15,7 @@ import { stageKey } from "./stageKeys.ts";
 import type { FileCommands } from "./useFileCommands.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { LibraryView } from "./useLibraryView.ts";
+import { useOneEscape } from "./useOneEscape.ts";
 import type { GridSelection } from "./useSelection.ts";
 import type { Stage } from "./useStage.ts";
 import { MODES, type Mode } from "./views.ts";
@@ -52,6 +53,7 @@ export function useShellKeys(o: {
   trash(): void;
 }): void {
   const { view, stage, rediscover, grid, selection, fileCommands } = o;
+  useOneEscape();
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
     if (modalOpen()) return;

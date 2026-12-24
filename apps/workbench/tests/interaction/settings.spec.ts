@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { still } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Settings → Agents in the whole app on the mock core (App/Settings in app), in WebKit and
@@ -1080,7 +1081,9 @@ test("a held Escape on the pairing panel closes the panel only, never Settings b
   for (let i = 0; i < 3; i++) await page.keyboard.down("Escape");
   await page.keyboard.up("Escape");
   await page.clock.runFor(500);
-  await expect(settings(page)).toBeVisible();
+  // Settings that closes is still seen while it fades: looked at once nothing moves.
+  await still(page, ".sq-settings");
+  await expect(settings(page)).toHaveAttribute("data-open", "");
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
 });
 
