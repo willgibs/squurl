@@ -24,11 +24,23 @@ final class SVGDrawer: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
         var width: Double
         var height: Double
         var ratio: Double
+        /// Its height in widths, which the size in whole pixels has only nearly.
+        var shape: Double
 
         /// An SVG that names neither a size nor a viewBox gets this one from WebKit, and is not drawn
         /// larger in a larger place: there would only be more room beside it. So it is scaled as it
         /// stands. One that does name this size looks the same both ways.
         var isUnsized: Bool { width == 300 && height == 150 }
+
+        /// Its true shape over a box that has its size in whole pixels: laid out in the box itself, a
+        /// full ground would end a hair before two of its edges. In whole points, since WebKit leaves
+        /// off what is over, and from the same corner, so that what lies on whole pixels stays there.
+        func covering(_ box: (Double, Double)) -> (Double, Double) {
+            guard !isUnsized, abs(shape * width - height) < 1 || abs(height / shape - width) < 1
+            else { return box }
+            func points(_ side: Double) -> Double { (side / ratio - 0.01).rounded(.up) * ratio }
+            return (points(max(box.0, box.1 / shape)), points(max(box.1, box.0 * shape)))
+        }
     }
 
     private static let scheme = "squurl-drawing"
@@ -135,15 +147,20 @@ final class SVGDrawer: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
             """
             const drawing = document.getElementById("drawing");
             await drawing.decode();
-            return [drawing.naturalWidth, drawing.naturalHeight, devicePixelRatio];
+            const own = [drawing.naturalWidth, drawing.naturalHeight, devicePixelRatio];
+            drawing.style.width = "10000px";
+            own.push(drawing.getBoundingClientRect().height / 10000);
+            drawing.style.width = "";
+            return own;
             """, arguments: [:], in: nil, contentWorld: Self.world)
-        guard let said = said as? [Double], said.count == 3, said.allSatisfy({ $0 > 0 }) else {
+        guard let said = said as? [Double], said.count == 4, said.allSatisfy({ $0 > 0 }) else {
             view.navigationDelegate = nil
             return
         }
         let most = max(said[0], said[1]) / Double(SVGWire.sideMax)
         let own = said.prefix(2).map { max(1, ($0 / max(1, most)).rounded()) }
-        drawing = Drawing(view: view, width: own[0], height: own[1], ratio: said[2])
+        drawing = Drawing(
+            view: view, width: own[0], height: own[1], ratio: said[2], shape: said[3])
     }
 
     private var opening: WKWebView?
@@ -185,6 +202,7 @@ final class SVGDrawer: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
     ) async -> Canvas? {
         guard let drawing else { return nil }
         let (view, ratio) = (drawing.view, drawing.ratio)
+        let whole = drawing.covering(whole)
         // Whole points: WebKit draws at another scale otherwise. What is too much is cut off.
         let box = NSSize(
             width: (Double(size.width) / ratio).rounded(.up),
