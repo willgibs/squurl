@@ -1502,8 +1502,8 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-focus-pages[data-widest] .sq-focus-pages-number {
   display: inline-block;
   box-sizing: border-box;
-  width: calc(var(--sq-digits) * 1ch + 7px);
-  margin: -2px -3px;
+  width: calc(var(--sq-digits) * 1ch + 8px);
+  margin: -2px -4px -2px -3px;
   padding: 0 3px;
 }
 .sq-focus-pages-field {
