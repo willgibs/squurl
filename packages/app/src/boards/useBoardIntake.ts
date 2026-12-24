@@ -9,6 +9,7 @@ import { useEvent } from "../shell/hooks.ts";
 import { ADDRESS_REFUSED, failureMessage, plural, refusalText } from "../shell/messages.ts";
 import type { BoardIntake, BoardPoint, Saved } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { measured } from "./measured.ts";
 import { savedOnBoard, tooManyFor } from "./openWords.ts";
 import { type BoardSession, boardItemOf } from "./session.ts";
 import { shapesOf, UNKNOWN } from "./shapes.ts";
@@ -73,7 +74,9 @@ export function useBoardIntake(o: {
         if (!saved) return;
         await restoreAndSay(saved);
         const ids = [...(saved.files?.ids ?? []), ...(saved.links?.ids ?? [])];
-        await session.records.want(ids.filter((id) => id !== null));
+        const came = ids.filter((id) => id !== null);
+        await session.records.want(came);
+        await measured(client, session.records, came);
         const nodes = kept.fill(ids.map((id) => (id ? itemOf(session, id) : null)));
         if (nodes.length > 0) o.onLanded(nodes, at);
       } finally {
