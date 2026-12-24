@@ -54,3 +54,5 @@
 - The newest fixture's ledger ends at v16, so a migration inserted after it passes `aLibraryAnEarlierBuildWroteOpensWhole`; only a change inside a ledger fails it.
 - `API.BoardBackground` has a case `none`: given to an optional parameter, `.none` is Swift's own nil, and the picture comes with its default ground. Write `API.BoardBackground.none`.
 - A `URL` keeps what `resourceValues` first answered. Off the main thread nothing clears it, so free room asked of a kept URL never changes: make a new one each time. `volumeAvailableCapacityForImportantUsage` counts what the Mac would clear away, which can be ten times what is free.
+- On a virtual Mac, GitHub's among them, WebKit names no process for the graphics card: `_gpuProcessIdentifier` is 0. `kill` takes 0 for the caller's whole group, so a test that stopped "it" stopped its own run, and nothing was said for ten minutes.
+- With the older build system (`--build-system native`, as on GitHub) an executable's linker settings are put on the test bundle too. Repeat a link that fails only there with `swift build --build-system native --build-tests --scratch-path <another folder>`.

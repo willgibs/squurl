@@ -193,13 +193,14 @@ import Testing
         )
         _ = try await reader.ask(.look(longEdge: 200), of: logo, limit: .seconds(20))
         let helper = try #require(reader.helper?.pid)
-        let family = try await reader.ask(.family, of: logo, limit: .seconds(20))
-        #expect(family.allSatisfy { $0 > 0 && kill($0, 0) == 0 })
+        // On a virtual Mac WebKit has no process for the graphics card, and says 0.
+        let family = try await reader.ask(.family, of: logo, limit: .seconds(20)).filter { $0 > 0 }
+        #expect(!family.isEmpty && family.allSatisfy { kill($0, 0) == 0 })
         let asked = Task {
             try await reader.ask(.look(longEdge: 1536), of: slow, limit: .seconds(20))
         }
         try await Task.sleep(for: .seconds(1))
-        kill(helper, SIGKILL)
+        try signal(helper, SIGKILL)
         for process in [helper] + family { #expect(await isGone(process)) }
         asked.cancel()
         _ = await asked.result
@@ -253,22 +254,33 @@ import Testing
         _ = try await reader.ask(.look(longEdge: 200), of: logo, limit: .seconds(20))
     }
 
+    /// `kill` takes 0 and less for whole groups of processes, this test run among them.
+    private func signal(_ process: pid_t, _ signal: Int32) throws {
+        try #require(process > 0, "a signal to \(process) would stop the tests themselves")
+        kill(process, signal)
+    }
+
+    /// The process that draws: WebKit's for the graphics card or, on a virtual Mac, which has none, the
+    /// helper.
+    private func whoDraws(_ reader: SVGReader, _ url: URL) async throws -> pid_t {
+        let graphics = try await reader.ask(.family, of: url, limit: .seconds(20)).last ?? 0
+        return graphics > 0 ? graphics : try #require(reader.helper?.pid)
+    }
+
     /// A process that stands still is what a Mac with too much to do looks like from here.
     @Test func aBusyMacWritesNothingOff() async throws {
         let reader = SVGReader(.drawing, calm: false, rest: .seconds(30))
         let logo = try file("logo.svg", Drawing.logo)
         _ = try await reader.ask(.look(longEdge: 200), of: logo, limit: .seconds(20))
-        let graphics = try #require(
-            try await reader.ask(.family, of: logo, limit: .seconds(20)).last)
-        kill(graphics, SIGSTOP)
+        let still = try await whoDraws(reader, logo)
+        try signal(still, SIGSTOP)
         let other = try file("other.svg", Drawing.svg(#"<rect width="50" height="50"/>"#))
         // The helper that stood still is let go of, and a fresh one draws it.
         let look = try await reader.ask(.look(longEdge: 200), of: other, limit: .seconds(8))
         #expect(look.width == 200)
-        #expect(await isGone(graphics))
-        let fresh = try #require(
-            try await reader.ask(.family, of: other, limit: .seconds(20)).last)
-        kill(fresh, SIGSTOP)
+        #expect(await isGone(still))
+        let fresh = try await whoDraws(reader, other)
+        try signal(fresh, SIGSTOP)
         reader.close()
         #expect(await isGone(fresh))
     }
