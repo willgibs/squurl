@@ -150,6 +150,7 @@ extension API {
         case deletedForever = "deleted_forever"
         case needsDeletedItem = "needs_deleted_item"
         case needsDeletedBoard = "needs_deleted_board"
+        case bringInAgain = "bring_in_again"
     }
 
     /// A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest read of the same command when that read is less than 60 seconds old and the client has changed nothing since; it cannot be undone.
@@ -6654,12 +6655,13 @@ extension API {
         public var room: MoveRoom?
         public var blocked: MoveBlock?
         public var progress: MoveProgress
+        public var back: MoveBack?
         public var batchId: BatchID
         public var startedAt: Date?
         public var endedAt: Date?
         public var end: MoveEnd?
 
-        public init(id: MoveID, state: MoveState, names: [String], given: Int, into: CollectionID? = nil, found: MoveFound, leftOut: MoveLeftOut, room: MoveRoom? = nil, blocked: MoveBlock? = nil, progress: MoveProgress, batchId: BatchID, startedAt: Date? = nil, endedAt: Date? = nil, end: MoveEnd? = nil) {
+        public init(id: MoveID, state: MoveState, names: [String], given: Int, into: CollectionID? = nil, found: MoveFound, leftOut: MoveLeftOut, room: MoveRoom? = nil, blocked: MoveBlock? = nil, progress: MoveProgress, back: MoveBack? = nil, batchId: BatchID, startedAt: Date? = nil, endedAt: Date? = nil, end: MoveEnd? = nil) {
             self.id = id
             self.state = state
             self.names = names
@@ -6670,6 +6672,7 @@ extension API {
             self.room = room
             self.blocked = blocked
             self.progress = progress
+            self.back = back
             self.batchId = batchId
             self.startedAt = startedAt
             self.endedAt = endedAt
@@ -6687,6 +6690,7 @@ extension API {
             case room
             case blocked
             case progress
+            case back
             case batchId
             case startedAt
             case endedAt
@@ -6705,6 +6709,7 @@ extension API {
             self.room = try c.decodeAbsentOrValue(MoveRoom.self, forKey: .room)
             self.blocked = try c.decodeAbsentOrValue(MoveBlock.self, forKey: .blocked)
             self.progress = try c.decode(MoveProgress.self, forKey: .progress)
+            self.back = try c.decodeAbsentOrValue(MoveBack.self, forKey: .back)
             self.batchId = try c.decode(BatchID.self, forKey: .batchId)
             self.startedAt = try c.decodeAbsentOrValue(Date.self, forKey: .startedAt)
             self.endedAt = try c.decodeAbsentOrValue(Date.self, forKey: .endedAt)
@@ -6723,6 +6728,7 @@ extension API {
             try c.encodeIfPresent(room, forKey: .room)
             try c.encodeIfPresent(blocked, forKey: .blocked)
             try c.encode(progress, forKey: .progress)
+            try c.encodeIfPresent(back, forKey: .back)
             try c.encode(batchId, forKey: .batchId)
             try c.encodeIfPresent(startedAt, forKey: .startedAt)
             try c.encodeIfPresent(endedAt, forKey: .endedAt)
@@ -6741,6 +6747,28 @@ extension API {
                 v.validate(at: path + ".room", into: &issues)
             }
             self.progress.validate(at: path + ".progress", into: &issues)
+            if let v = self.back {
+                v.validate(at: path + ".back", into: &issues)
+            }
+        }
+    }
+
+    /// How far the taking back of a move is.
+    public struct MoveBack: APIPayload {
+        public var total: Int
+        public var done: Int
+        public var stayed: Int
+
+        public init(total: Int, done: Int, stayed: Int) {
+            self.total = total
+            self.done = done
+            self.stayed = stayed
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.total), at: path + ".total", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.done), at: path + ".done", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.stayed), at: path + ".stayed", min: 0, max: 9007199254740991, into: &issues)
         }
     }
 
@@ -6790,13 +6818,14 @@ extension API {
         }
     }
 
-    /// done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.
+    /// done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought.
     public enum MoveEnd: String, Codable, Hashable, Sendable, CaseIterable {
         case done = "done"
         case stopped = "stopped"
         case noRoom = "no_room"
         case folderGone = "folder_gone"
         case failed = "failed"
+        case takenBack = "taken_back"
     }
 
     public struct MoveFile: APIPayload {
@@ -6965,11 +6994,12 @@ extension API {
         }
     }
 
-    /// looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.
+    /// looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.
     public enum MoveState: String, Codable, Hashable, Sendable, CaseIterable {
         case looking = "looking"
         case ready = "ready"
         case moving = "moving"
+        case takingBack = "taking_back"
         case ended = "ended"
         case cutShort = "cut_short"
     }

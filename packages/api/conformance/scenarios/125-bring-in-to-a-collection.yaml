@@ -59,3 +59,8 @@ steps:
   - call: collections.list
     expect:
       result: { collections: [{ id: "${work}" }, { id: "${posters}", itemCount: 5 }] }
+  - call: moves.stop
+    note: one that ended is put away
+    params: { id: "${deep}" }
+  - call: moves.list
+    expect: { result: { moves: { $len: 0 } } }

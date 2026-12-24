@@ -99,17 +99,74 @@ steps:
   - call: history.list
     params: { batchId: "${batch}" }
     expect: { result: { activities: [{ command: moves.start, summary: Brought in 7 items }] } }
+  - call: items.update
+    params: { id: "${b}", title: Teal chair }
+    save: { edit: result.activityId }
+  - call: history.undo
+    note: what was edited since stands in the way of all of it, and is named
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${b}" } } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 6 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${edit}" } }
+  - call: tags.add
+    params: { itemIds: ["${c}"], name: teal }
+    save: { tagging: result.activityId }
+  - call: history.undo
+    note: so does a tag somebody gave it
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${c}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${tagging}" } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: Mine }] }
+    save: { mine: result.outcomes.0.id, adding: result.activityId }
+  - call: collections.list
+    save: { made: result.collections.0.id }
+  - call: collections.addItems
+    params: { id: "${made}", itemIds: ["${mine}"] }
+    save: { filing: result.activityId }
+  - call: history.undo
+    note: and an item somebody put into a collection it made
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect:
+      { error: { code: CONFLICT, details: { reason: changed_since, collectionId: "${made}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${filing}" } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${adding}" } }
   - call: history.undo
     params: { target: { kind: batch, id: "${batch}" } }
+    save: { undo: result.activityIds.0 }
   - call: items.query
     params: {}
     expect: { result: { total: 0 } }
   - call: collections.list
     expect: { result: { collections: { $len: 0 } } }
-  - call: moves.stop
-    params: { id: "${id}" }
+  - call: moves.list
+    expect:
+      result:
+        moves:
+          - id: "${id}"
+            state: ended
+            end: taken_back
+            back: { total: 6, done: 6, stayed: 0 }
+            progress: { added: 6, there: 1 }
+  - call: history.undo
+    note: a small move can be done again, and the one that says it went is put away
+    params: { target: { kind: activity, id: "${undo}" } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 6 } }
   - call: moves.list
     expect: { result: { moves: { $len: 0 } } }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 0 } }
   - call: moves.stop
     params: { id: "${id}" }
     expect: { error: { code: NOT_FOUND } }

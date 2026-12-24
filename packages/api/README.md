@@ -819,7 +819,9 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
-records were edited afterwards; `force` never overrides that. Being put in the Trash or hidden is no
+records were edited afterwards; `force` never overrides that. When what was edited is an item, a
+collection or a board, `details` names it (`itemId`, `collectionId` or `boardId`, contract 1.1.0), so a
+client can say what stands in the way. Being put in the Trash or hidden is no
 edit of what an add or `boards.create` made: that is undone wherever the thing is by then, and a redo
 brings it back there. It fails with CONFLICT
 `depends_on_later` when another client added rows on top of what the undo removes (an agent's tag
@@ -857,7 +859,8 @@ reaches them. Each call is one activity with `deleted` (how many) and `cannotUnd
 "deleted_forever"`; it keeps no title, address or file name. A large trash goes in parts, so that
 other changes need not wait for it: until the call answers, that activity's `deleted` still grows, and
 more than one `changes` event can name it. What comes to the trash after the call stays there. Every earlier activity that changed a
-deleted item gets `cannotUndo: "needs_deleted_item"`. `history.undo` answers CONFLICT with that
+deleted item gets `cannotUndo: "needs_deleted_item"`. The undo of a large move has
+`cannotUndo: "bring_in_again"` (see "Bringing in folders"). `history.undo` answers CONFLICT with that
 reason for either (a batch holding one changes nothing). The core itself deletes forever what has
 been in the trash for `TRASH_DAYS_BEFORE_DELETION` (30) days, as an activity of the app's client
 with command `trash.expire`, and removes activity older than `ACTIVITY_KEEP_DAYS` (30) days;
@@ -1200,7 +1203,27 @@ than the start, so `newest` shows the pictures of one move in the order of their
 
 **Activity and undo.** What comes in is recorded in parts, each an activity `moves.start` with the
 sentence "Brought in 100 items", all in the move's `batchId`: `history.undo` of the batch takes the
-whole move back, the collections it made too.
+whole move back, the collections it made too, also of one that was cut short; one that is still
+`moving` is stopped first. It is then `ended`, `taken_back`, and `back` counts what went.
+
+It is refused `changed_since` when anything it brought was changed since, and here also when somebody
+hung something on it: a tag or a place on a board given to one of its items, an item or a collection
+put into a collection it made (`depends_on_later` when another client did, as ever). `details` names
+the item or the collection.
+
+A move that touched more than `MOVE_WHOLE_MAX` (300) items goes back in parts, so that other changes
+need not wait for it. All of it is looked through first, and a refusal changes nothing. Then it is
+`taking_back`, `back` says how far, and `history.undo` answers when it has come to its end. What
+somebody changes meanwhile stays, with the collection it is in, and is counted in `back.stayed`. When
+Squurl ends in the middle, the next start finishes it by itself. Meanwhile `moves.stop` of it is
+CONFLICT `taking_back`, and `moves.start` of another `move_running`. A move that is no longer listed
+is listed again while it is taken back.
+
+A small move can be done again for a day, not for `ACTIVITY_KEEP_DAYS`: then its activities and the
+files it had copied go, to give the room back. One that went back in parts cannot be done again
+(CONFLICT `bring_in_again`, which its undo has as `cannotUndo`): the folder can be brought in again,
+and the room comes back at once. In both cases later when a copy of the database made in between
+still shows them.
 
 **Telling.** `move.changed { moveId, move? }` goes to the app and the command line only, at most four
 times a second while something is counted or comes in, and once for each change of state; without

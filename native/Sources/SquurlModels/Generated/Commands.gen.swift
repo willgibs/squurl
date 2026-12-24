@@ -381,14 +381,14 @@ extension API {
             public static let info = CommandInfo(name: "moves.look", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
-        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running, not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line.
+        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line.
         public enum MovesStart: APICommand {
             public typealias Params = API.MoveParams
             public typealias Result = API.MoveResult
             public static let info = CommandInfo(name: "moves.start", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
-        /// Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Only the app and the command line.
+        /// Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Refused CONFLICT taking_back while the move is taken back. Only the app and the command line.
         public enum MovesStop: APICommand {
             public typealias Params = API.MoveParams
             public typealias Result = API.MoveResult

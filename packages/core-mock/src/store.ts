@@ -155,7 +155,7 @@ export interface ActivityRow {
   /** How many boards it deleted forever. */
   deletedBoards?: number;
   /** Why history.undo refuses it; its journal (`ops`) is empty then. */
-  cannotUndo?: "deleted_forever" | "needs_deleted_item" | "needs_deleted_board";
+  cannotUndo?: "deleted_forever" | "needs_deleted_item" | "needs_deleted_board" | "bring_in_again";
 }
 
 /** Thrown inside a transaction to roll it back and answer with an error. */

@@ -15,6 +15,9 @@
     "Move": {
       "description": "Folders on their way into the library, or about to be.",
       "properties": {
+        "back": {
+          "$ref": "#/$defs/MoveBack"
+        },
         "batchId": {
           "$ref": "#/$defs/BatchID"
         },
@@ -79,6 +82,32 @@
       ],
       "type": "object"
     },
+    "MoveBack": {
+      "description": "How far the taking back of a move is.",
+      "properties": {
+        "done": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stayed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "done",
+        "stayed"
+      ],
+      "type": "object"
+    },
     "MoveBlock": {
       "description": "Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much).",
       "enum": [
@@ -89,13 +118,14 @@
       "type": "string"
     },
     "MoveEnd": {
-      "description": "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.",
+      "description": "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought.",
       "enum": [
         "done",
         "stopped",
         "no_room",
         "folder_gone",
-        "failed"
+        "failed",
+        "taken_back"
       ],
       "type": "string"
     },
@@ -244,11 +274,12 @@
       "type": "object"
     },
     "MoveState": {
-      "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
       "enum": [
         "looking",
         "ready",
         "moving",
+        "taking_back",
         "ended",
         "cut_short"
       ],
