@@ -561,6 +561,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
           <ColorPicker
             c={colorFor}
             anchor={linkOf(colorFor.id)}
+            finalFocus={() => linkOf(colorFor.id)}
             onPick={(h) => {
               const c = colorFor;
               setColorFor(null);
