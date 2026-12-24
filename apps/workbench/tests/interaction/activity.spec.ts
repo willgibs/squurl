@@ -55,8 +55,10 @@ test("a row's Undo from the keyboard: it shows while focused, and Return undoes"
     recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
   ).toContainText("Undone by you");
   expect(await undone(page)).toEqual(["tags.add"]);
-  // Its Undo is gone: focus goes to the page's heading, never to the page body.
-  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  // Its Undo is gone: the row has the focus, so that Tab goes on from there.
+  await expect(
+    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
+  ).toBeFocused();
 });
 
 test("Undo session undoes every change of it; the session stays, marked Undone", async ({
@@ -322,8 +324,10 @@ test("Undo session on a mixed session and on a removed app's session sends one u
     "collections.create",
     "tags.add",
   ]);
-  // Focus left the pressed Undo session: it is on the page's heading, never the page body.
-  await expect(settings(page).getByRole("heading", { name: "Activity", level: 1 })).toBeFocused();
+  // Focus left the pressed Undo session: it is on that session's head, never the page body.
+  await expect(
+    settings(page).getByRole("listitem", { name: "Zed" }).locator(".sq-activity-head"),
+  ).toBeFocused();
 });
 
 test("Try again reads once on a double click and on a held Return; read at last, focus stays on the page", async ({

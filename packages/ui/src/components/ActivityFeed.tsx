@@ -1,17 +1,21 @@
 import { History, Terminal, Undo2 } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactElement,
   type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import type { DrawnSession } from "./activityRows.ts";
 import { changeWords, WORDS } from "./activityWords.ts";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
+import { useRowsInView } from "./useRowsInView.ts";
 import { lastUsed, shortDate, timeOfDay } from "./when.ts";
 
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
@@ -156,8 +160,11 @@ function UndoButton({
   onUndo: () => void;
   children: string;
 }): ReactElement {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => handOn(button.current), []);
   return (
     <Button
+      ref={button}
       size="sm"
       className={className}
       data-activity-undo=""
@@ -176,15 +183,51 @@ function UndoButton({
   );
 }
 
-function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProps }): ReactElement {
+/** A session with "Undo Session": it holds a change that is not undone. */
+const undoable = (s: ActivitySessionView) => s.changes.some((c) => !c.read && !c.undone);
+/** A change with its own Undo. An app's own undo has none: undoing it would redo the change. */
+const hasUndo = (c: ActivityChangeView) => !c.read && !c.undone && !c.undid;
+
+/**
+ * A row of the list, which takes the focus its button had when that goes (undone, by the person or
+ * by the app), so the next Tab goes on from there.
+ */
+function handOn(button: HTMLButtonElement | null) {
+  return () => {
+    if (button && button === document.activeElement)
+      button.closest<HTMLElement>("[data-entry]")?.focus({ preventScroll: true });
+  };
+}
+
+function Session({
+  s,
+  drawn,
+  place,
+  props,
+}: {
+  s: ActivitySessionView;
+  drawn: DrawnSession;
+  place: { "aria-posinset": number; "aria-setsize": number };
+  props: ActivityFeedProps;
+}): ReactElement {
   const id = useId();
   const name = shown(s.clientName);
-  const changes = s.changes.filter((c) => !c.read);
-  const left = changes.filter((c) => !c.undone);
+  const changed = s.changes.some((c) => !c.read);
+  const left = undoable(s);
   const sessionPending = props.undoing.has(`batch:${s.batchId}`);
   return (
-    <li className="sq-activity-session" aria-labelledby={id}>
-      <div className="sq-activity-head">
+    <li
+      className="sq-activity-session"
+      aria-labelledby={id}
+      {...place}
+      style={drawn.before ? { marginTop: drawn.before } : undefined}
+    >
+      <div
+        className="sq-activity-head"
+        tabIndex={-1}
+        data-entry={s.batchId}
+        data-row={left ? "head" : "plain-head"}
+      >
         <Tile s={s} />
         <span className="sq-activity-who">
           <bdi id={id} className="sq-activity-app">
@@ -194,7 +237,7 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
             {sessionWhen(s, props.now ?? Date.now(), props.timeZone, props.locale)}
           </span>
         </span>
-        {changes.length === 0 ? null : left.length === 0 ? (
+        {!changed ? null : !left ? (
           <span className="sq-activity-tag">Undone</span>
         ) : (
           <UndoButton
@@ -207,8 +250,12 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
           </UndoButton>
         )}
       </div>
-      <ul className="sq-activity-changes">
-        {s.changes.map((c) => {
+      <ul
+        className="sq-activity-changes"
+        style={drawn.after ? { paddingBottom: drawn.after } : undefined}
+      >
+        {drawn.rows.map(({ at, before }) => {
+          const c = s.changes[at] as ActivityChangeView;
           const words = c.undid ? undidWords(c.undid) : changeWords(c);
           const undone = c.undone ? undoneWords(c, props.timeZone, props.locale) : null;
           const pending = !c.read && (sessionPending || props.undoing.has(`activity:${c.id}`));
@@ -216,9 +263,15 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
             <li
               key={c.id}
               className="sq-activity-row"
+              tabIndex={-1}
+              aria-posinset={at + 1}
+              aria-setsize={s.changes.length}
+              data-entry={c.id}
+              data-row="row"
               data-undone={c.undone ? "" : undefined}
               data-read={c.read ? "" : undefined}
               data-pending={pending ? "" : undefined}
+              style={before ? { marginTop: before } : undefined}
             >
               <span className="sq-activity-time">{time(c.at, props.timeZone, props.locale)}</span>
               <span className="sq-activity-text">
@@ -244,8 +297,7 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
                   </span>
                 ) : null}
               </span>
-              {/* An app's own undo has no Undo (board R13-2 A): undoing it would redo the change. */}
-              {c.read || c.undone || c.undid || sessionPending ? null : (
+              {!hasUndo(c) || sessionPending ? null : (
                 <UndoButton
                   className="sq-activity-undo"
                   pending={pending}
@@ -269,15 +321,67 @@ const twelveHours = (locale?: string) => {
   return cycle === "h12" || cycle === "h11";
 };
 
-function Sessions(props: ActivityFeedProps): ReactElement {
+/** The next key with an Undo from one, down the list or up it. */
+function nextUndo(
+  { sessions, undoing }: ActivityFeedProps,
+  [session, row]: readonly [number, number],
+  dir: 1 | -1,
+): string | undefined {
+  for (let i = session, r = row + dir; i >= 0 && i < sessions.length; ) {
+    const s = sessions[i] as ActivitySessionView;
+    const c = s.changes[r];
+    if (r === -1 && undoable(s)) return s.batchId;
+    if (c && hasUndo(c) && !undoing.has(`batch:${s.batchId}`)) return c.id;
+    r += dir;
+    if (r < -1) r = (sessions[--i]?.changes.length ?? 0) - 1;
+    else if (r >= s.changes.length) [i, r] = [i + 1, -1];
+  }
+  return undefined;
+}
+
+/** The sessions, of which only what is in the window or near it is drawn, however many there are. */
+function Sessions(props: ActivityFeedProps & { more?: boolean | undefined }): ReactElement {
+  const { sessions } = props;
+  const list = useRef<HTMLUListElement>(null);
+  const rows = useMemo(
+    () =>
+      sessions.map((s) => ({
+        key: s.batchId,
+        undoable: undoable(s),
+        rows: s.changes.map((c) => c.id),
+      })),
+    [sessions],
+  );
+  const view = useRowsInView(list, rows);
   return (
     <ul
+      ref={list}
       className="sq-agents-panel sq-activity-panel"
       data-hours={twelveHours(props.locale) ? "12" : "24"}
+      style={{ "--sq-left-out": `${view.after}px` } as CSSProperties}
+      onKeyDown={(e) => {
+        // The next Undo may be further on than what is drawn: Tab finds it there all the same.
+        const from = e.key === "Tab" && (e.target as Element).closest<HTMLElement>("[data-entry]");
+        const place = from && view.layout.index.get(from.dataset.entry ?? "");
+        const next = place && nextUndo(props, place, e.shiftKey ? -1 : 1);
+        if (next) view.bring(next);
+      }}
     >
-      {props.sessions.map((s) => (
-        <Session key={s.batchId} s={s} props={props} />
-      ))}
+      {view.sessions.map((drawn) => {
+        const s = sessions[drawn.at] as ActivitySessionView;
+        return (
+          <Session
+            key={s.batchId}
+            s={s}
+            drawn={drawn}
+            place={{
+              "aria-posinset": drawn.at + 1,
+              "aria-setsize": props.more ? -1 : sessions.length,
+            }}
+            props={props}
+          />
+        );
+      })}
     </ul>
   );
 }
@@ -286,9 +390,16 @@ function Sessions(props: ActivityFeedProps): ReactElement {
  * The list, "Nothing yet" once the history is read and empty, nothing while it is being read, or
  * the panel that says it cannot be read.
  */
-function List(props: ActivityFeedProps & { level: 2 | 3 }): ReactElement | null {
+function List(
+  props: ActivityFeedProps & {
+    level: 2 | 3;
+    /** Whose sessions these are: another filter is another list, which begins at its top. */
+    of?: string | null | undefined;
+    more?: boolean | undefined;
+  },
+): ReactElement | null {
   if (props.status === "error") return <Unreadable level={props.level} onRetry={props.onRetry} />;
-  if (props.sessions.length > 0) return <Sessions {...props} />;
+  if (props.sessions.length > 0) return <Sessions key={props.of} {...props} />;
   return (props.status ?? "ready") === "ready" ? <Empty kept={props.kept} /> : null;
 }
 
@@ -467,7 +578,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
         </div>
       ))}
       {/* The lede says how long activity is kept; the page's empty state is not drawn with it. */}
-      <List {...props} kept={undefined} level={2} />
+      <List {...props} kept={undefined} level={2} of={props.filter} more={hasMore} />
       <div ref={end} aria-hidden="true" />
     </section>
   );
