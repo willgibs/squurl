@@ -1,0 +1,66 @@
+name: inbox save as it was made
+description: What a queued save keeps and what it may lose. The item says when it was saved, not when it was imported; a collection that is gone meanwhile is left out; a save of which one input fails is listed with that input, and the rest is added; and the browser's last save never moves back. Another client with the extension's label is not the extension.
+layer: service
+covers: [inbox.failed, extension.browsers, items.get]
+steps:
+  - call: clients.create
+    params: { kind: agent, label: extension, name: Not it, scopes: [read, add], setup: manual }
+    save: { other: result.client.id }
+  - queue:
+      - browser: chrome
+        params: { inputs: [{ kind: note, text: not the agent's }] }
+  - call: inbox.failed
+    within: 20000
+    expect: { result: { entries: [{ source: extension, reason: not_paired, inputs: [] }] } }
+    save: { none: result.entries.0.id }
+  - call: items.query
+    expect: { result: { total: 0 } }
+  - call: inbox.discard
+    params: { id: "${none}" }
+  - call: clients.revoke
+    params: { id: "${other}" }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+  - queue:
+      - browser: chrome
+        at: "2026-12-01T18:30:00.000Z"
+        params:
+          inputs: [{ kind: note, text: for a collection that is gone }]
+          collectionId: col_01JD3T6W2K8M4N6P8Q0R2S4T6V
+  - call: items.query
+    within: 20000
+    expect: { result: { total: 1 } }
+    save: { item: result.rows.0.0 }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ capturedAt: "2026-12-01T18:30:00.000Z" }] } }
+  - call: extension.browsers
+    within: 20000
+    expect: { result: { browsers: [{ id: chrome, lastSaveAt: "2026-12-01T18:30:00.000Z" }] } }
+  - queue:
+      - browser: chrome
+        at: "2026-11-30T09:14:00.000Z"
+        params: { inputs: [{ kind: note, text: made before it and found after it }] }
+  - call: items.query
+    within: 20000
+    expect: { result: { total: 2 } }
+  - queue:
+      - browser: chrome
+        at: "2026-12-02T08:00:00.000Z"
+        params:
+          inputs:
+            - { kind: note, text: still added }
+            - { kind: url, url: "https://media.squurl.test/status/404", expect: media }
+  - call: inbox.failed
+    within: 20000
+    expect:
+      result:
+        entries:
+          - reason: inputs_failed
+            createdAt: "2026-12-02T08:00:00.000Z"
+            inputs: [{ index: 1, error: { code: FETCH_FAILED } }]
+  - call: items.query
+    expect: { result: { total: 3 } }
+  - call: extension.browsers
+    note: neither the save made before it nor the one that failed moves it
+    expect: { result: { browsers: [{ id: chrome, lastSaveAt: "2026-12-01T18:30:00.000Z" }] } }

@@ -558,8 +558,11 @@ export class MockLibrary {
     return this.dispatch(client, raw);
   }
 
-  /** Synchronous core of a request: validate, check scope, run the handler. */
-  dispatch(client: MockClient, raw: unknown): ResponseEnvelope {
+  /**
+   * Synchronous core of a request: validate, check scope, run the handler. `inProcess`: a session
+   * the app opened itself (the Inbox importer's), which the service does not check first.
+   */
+  dispatch(client: MockClient, raw: unknown, inProcess = false): ResponseEnvelope {
     const rawId = (raw as { id?: unknown } | null)?.id;
     const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;
     const fail = (
@@ -569,7 +572,7 @@ export class MockLibrary {
     ): ResponseEnvelope => ({ status: "error", id, error: { code, message, ...extra } });
 
     // The app-level service refuses the client itself before any command runs.
-    const denied = this.service.access(client);
+    const denied = inProcess ? null : this.service.access(client);
     if (denied && "retryAfterMs" in denied) {
       return fail("RATE_LIMITED", denied.message, {
         retryable: true,
