@@ -4,6 +4,10 @@
 // stays, whatever comes, for as long as it is in it: a person finds the collection by it. Those
 // picks are kept from one launch to the next (`remember`), and reading them again asks no queries.
 //
+// Two collections that hold the same picture do not both choose it while the later one has another
+// with clear color: the marks are there to tell them apart. A cover, and a picture already shown or
+// kept, is never given up for this.
+//
 // Only marks in sight ask for one (`want`), so a library of hundreds of collections costs the
 // queries of a screenful, and none of them hold up the list of collections itself. After a change
 // the pictures in sight are read again, at most once in `PICTURES_GAP_MS`: an import says that
@@ -72,6 +76,10 @@ export class CollectionPictures {
   /** The picture each collection stays with, the last to be picked at the end. */
   private picks = new Map<CollectionID, ItemID>();
   private save: (picks: Picks) => void = () => {};
+  /** The picks as they were last kept. */
+  private kept: Picks = [];
+  /** The core's list of collections has come. */
+  private listed = false;
   private readonly listeners = new Set<() => void>();
   private readonly watchers = new Set<() => void>();
 
@@ -93,6 +101,8 @@ export class CollectionPictures {
     this.save = save;
     const news = picks.some(([c, id]) => this.picks.get(c) !== id);
     this.picks = new Map([...this.picks, ...picks]);
+    this.kept = picks;
+    this.keepPicks();
     // One already read without them is read again.
     if (news && this.read.size > 0) this.turn();
   }
@@ -136,6 +146,8 @@ export class CollectionPictures {
   follow(collections: readonly Collection[]): void {
     this.expected = false;
     this.collections = new Map(collections.map((c) => [c.id, c]));
+    this.listed = true;
+    this.keepPicks();
     for (const id of this.pictures.keys()) {
       if (this.collections.has(id)) continue;
       this.pictures.delete(id);
@@ -214,70 +226,122 @@ export class CollectionPictures {
     this.queue();
   }
 
+  /** The picture a collection stays with, once it holds a few items. */
+  private stay(c: Collection): ItemID | undefined {
+    return c.itemCount >= STAYS_FROM ? this.picks.get(c.id) : undefined;
+  }
+
   private async find(list: readonly Collection[]) {
     const found = new Map<CollectionID, Item | "empty" | "words">();
-    const stay = (c: Collection) => (c.itemCount >= STAYS_FROM ? this.picks.get(c.id) : undefined);
     const known = await this.items(
-      list.flatMap((c) => [c.coverItemId ?? [], stay(c) ?? []].flat()),
+      list.flatMap((c) => [c.coverItemId ?? [], this.stay(c) ?? []].flat()),
     );
     let left: { c: Collection; best?: Item; settled?: boolean }[] = [];
     for (const c of list) {
-      const item = [c.coverItemId, stay(c)]
+      const item = [c.coverItemId, this.stay(c)]
         .map((id) => id && known.get(id))
         .find((x) => x && standsFor(x, c.id));
       if (item) found.set(c.id, item);
       else if (c.itemCount > 0) left.push({ c });
       else found.set(c.id, "empty");
     }
+    if (left.length === 0) return found;
+    // The first in the sidebar chooses first.
+    const place = new Map([...this.collections.keys()].map((id, i) => [id, i]));
+    left.sort((a, b) => (place.get(a.c.id) ?? 0) - (place.get(b.c.id) ?? 0));
+    const marks = this.marks();
     const picks = new Map(this.picks);
     for (const kinds of [PICTURE_KINDS, PAGES]) {
       if (left.length === 0) break;
       const rows = await Promise.all(left.map(({ c }) => this.first(c.id, kinds)));
-      const items = await this.items([...new Set(rows.flat())]);
-      left = left.map((at, i) => {
-        const here = (rows[i] ?? []).flatMap((id) => items.get(id) ?? []);
-        const stands = here.filter((x) => standsFor(x, at.c.id));
-        // The first with clear color, else the one with the most.
-        const best =
-          stands.find((x) => recognized(x) >= CLEAR) ??
-          stands.reduce<Item | undefined>(
-            (a, x) => (a && recognized(a) >= recognized(x) ? a : x),
-            at.best,
-          );
-        const settled = (at.settled ?? true) && here.every(isRead);
-        return { c: at.c, settled, ...(best ? { best } : {}) };
+      // Each down to the first that is clear by its main color alone and that no mark before it can
+      // take.
+      const ahead = new Set<ItemID>();
+      const here = left.map(({ c }, i) => {
+        const of = rows[i] ?? [];
+        const own = of.findIndex(
+          ([id, , , color]) => strong(color) && !ahead.has(id) && marks.free(id, c.id),
+        );
+        const ids = of.slice(0, own < 0 ? ROWS : own + 1).map(([id]) => id);
+        for (const id of ids) ahead.add(id);
+        return ids;
       });
-      left = left.filter(({ c, best, settled }) => {
+      const items = await this.items([...new Set(here.flat())]);
+      left = left.filter((at, i) => {
+        const { c } = at;
+        const read = (here[i] ?? []).flatMap((id) => items.get(id) ?? []);
+        const stands = read.filter((x) => standsFor(x, c.id));
+        const clear = stands.filter((x) => recognized(x) >= CLEAR);
+        const free = (x: Item) => marks.free(x.id, c.id);
+        const most = (of: readonly Item[], or?: Item) =>
+          of.reduce((a, x) => (a && recognized(a) >= recognized(x) ? a : x), or);
+        // The first with clear color, else the one with the most; of either, one that no other mark
+        // shows, if there is one.
+        const some = stands.filter((x) => recognized(x) >= SOME && free(x));
+        const best = clear.find(free) ?? clear[0] ?? most(some) ?? most(stands, at.best);
+        at.settled = (at.settled ?? true) && read.every(isRead);
         // A page stands for it only where no picture has any color to speak of.
-        if (!best || (recognized(best) < SOME && kinds !== PAGES)) return true;
+        if (!best || (recognized(best) < SOME && kinds !== PAGES)) {
+          if (best) at.best = best;
+          return true;
+        }
         found.set(c.id, best);
+        marks.set(c.id, best.id);
         // While some are still being read a better one may be among them.
         picks.delete(c.id);
-        if (settled && c.itemCount >= STAYS_FROM) picks.set(c.id, best.id);
+        if (at.settled && c.itemCount >= STAYS_FROM) picks.set(c.id, best.id);
         return false;
       });
     }
     for (const { c } of left) found.set(c.id, "words");
-    this.pick(picks);
+    this.picks = picks;
+    this.keepPicks();
     return found;
   }
 
-  private pick(picks: Map<CollectionID, ItemID>): void {
-    const was = this.picks;
-    if (picks.size === was.size && [...picks].every(([c, id]) => was.get(c) === id)) return;
-    this.picks = picks;
-    this.save([...picks].filter(([c]) => this.collections.has(c)).slice(-PICKS_MOST));
+  /** The picture each collection's mark shows, or will once it is in sight, as far as is known. */
+  private marks() {
+    const of = new Map<CollectionID, ItemID>();
+    const uses = new Map<ItemID, number>();
+    const count = (id: ItemID | undefined, by: number) =>
+      id && uses.set(id, (uses.get(id) ?? 0) + by);
+    const set = (c: CollectionID, id: ItemID) => {
+      count(of.get(c), -1);
+      of.set(c, id);
+      count(id, 1);
+    };
+    for (const c of this.collections.values()) {
+      const shown = this.pictures.get(c.id);
+      const id = c.coverItemId ?? this.stay(c) ?? (typeof shown === "object" && shown.id);
+      if (id) set(c.id, id);
+    }
+    /** No mark but `c`'s own has it. */
+    const free = (id: ItemID, c: CollectionID) =>
+      (uses.get(id) ?? 0) === (of.get(c) === id ? 1 : 0);
+    return { set, free };
   }
 
-  /** The first saves of a collection, down to the first whose main color is clear by itself. */
-  private async first(id: CollectionID, kinds: readonly ItemKind[]): Promise<ItemID[]> {
+  /**
+   * Hands on the picks of the collections that are there, if they are not the ones handed on last.
+   * One of a deleted collection is only left out: an undo can bring it back.
+   */
+  private keepPicks(): void {
+    if (!this.listed) return;
+    const now = [...this.picks].filter(([c]) => this.collections.has(c)).slice(-PICKS_MOST);
+    const was = new Map(this.kept);
+    if (now.length === was.size && now.every(([c, id]) => was.get(c) === id)) return;
+    this.kept = now;
+    this.save(now);
+  }
+
+  /** The first saves of a collection. */
+  private async first(id: CollectionID, kinds: readonly ItemKind[]) {
     const { rows } = await this.client.call("items.query", {
       filter: { collectionIds: [id], kinds: [...kinds] },
       sort: "oldest",
       limit: ROWS,
     });
-    const clear = rows.findIndex(([, , , color]) => strong(color));
-    return rows.slice(0, clear < 0 ? ROWS : clear + 1).map(([item]) => item);
+    return rows;
   }
 
   private async items(ids: readonly ItemID[]): Promise<Map<ItemID, Item>> {
