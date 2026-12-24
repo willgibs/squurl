@@ -364,13 +364,11 @@ import Testing
         #expect(try await h.core.store.moveNotes().isEmpty)
     }
 
-    @Test(arguments: [100, 400])
-    func oneThatWasCutShortGoesToo(brought: Int) async throws {
-        var h = try Harness()
-        let dir = h.dir
-        let root = try Given.fill(dir, Given.many(600))
-        var app = try await h.session()
-        let move = try await Given.ready(h, root.appending(path: "Years"))
+    /// Brings in the first `brought` files of a folder; then Squurl ends.
+    private static func bringUntilCutShort(
+        _ h: Harness, _ folder: URL, _ brought: Int, _ app: Session
+    ) async throws -> API.Move {
+        let move = try await Given.ready(h, folder)
         let (moves, store) = (h.core.moves, h.core.store)
         // Asked as it is counted, as it starts, and before each group.
         let asked = Mutex(0)
@@ -394,6 +392,17 @@ import Testing
         await moves.close()
         await h.core.stop()
         try await store.close()
+        return move
+    }
+
+    @Test(arguments: [100, 400])
+    func oneThatWasCutShortGoesToo(brought: Int) async throws {
+        var h = try Harness()
+        let dir = h.dir
+        let root = try Given.fill(dir, Given.many(600))
+        var app = try await h.session()
+        let move = try await Self.bringUntilCutShort(
+            h, root.appending(path: "Years"), brought, app)
 
         h = try Harness(reopening: dir)
         app = try await h.session()
@@ -403,6 +412,70 @@ import Testing
         #expect(try await h.core.store.counts().library == 0)
         #expect(try await h.core.store.moveNotes().isEmpty, "it does not come back as cut short")
         #expect(try await app.send("moves.start", ["id": move.id.rawValue]).reason == "not_ready")
+    }
+
+    /// The library is put back to a copy made while a move went: that is how a person gets it back.
+    @Test func aCopyMadeOnTheWayDoesNotGoOnTakingItBack() async throws {
+        var h = try Harness()
+        let dir = h.dir
+        var app = try await h.session()
+        let root = try Given.fill(dir, Given.many(420))
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        let made = Mutex<(copy: Snapshot, items: Int)?>(nil)
+        var store = h.core.store
+        h.core.moves.atPart.withLock {
+            $0 = { [store] at in
+                guard at == 2 else { return }
+                let left = try await store.counts().library
+                let copy = try store.snapshot()
+                made.withLock { $0 = (copy, left) }
+            }
+        }
+        #expect(try await Self.undo(app, move.batchId).ok)
+        _ = try await store.giveBackUndoneMoves()
+        await h.core.stop()
+        try await store.close()
+        let (copy, left) = try #require(made.withLock { $0 })
+        #expect(left == 300)
+        try LibraryStore.restore(
+            libraryAt: dir.url.appending(path: "Test.squurllibrary"), from: copy)
+
+        h = try Harness(reopening: dir)
+        store = h.core.store
+        try await h.core.start()
+        app = try await h.session()
+        #expect(try await app.send("moves.list").ok)
+        for one in await h.core.moves.goingBack.values { _ = try? await one.value }
+        let shown = try await Self.items(h)
+        #expect(shown.count == left)
+        for id in shown {
+            let file = try await store.originalFileURL(for: ItemID(unchecked: id))
+            #expect(FileManager.default.fileExists(atPath: file?.path ?? ""))
+        }
+        // It can still be taken back, when the person says so again.
+        #expect(try await Self.undo(app, move.batchId).ok)
+        #expect(try await store.counts().library == 0)
+        #expect(try await store.moveNotes().isEmpty)
+        await h.core.stop()
+    }
+
+    @Test func inABatchOfAnotherClientItIsRefusedBeforeItBegins() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let root = try Given.fill(h.dir, Given.many(420))
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        let agent = try await h.session(.agent)
+        let theirs = BatchID.generate()
+        let made = try await agent.send("collections.create", ["name": "Chairs"], batch: theirs)
+        #expect(made.ok)
+        let refused = try await app.send(
+            "history.undo", ["target": ["kind": "batch", "id": move.batchId.rawValue]],
+            batch: theirs)
+        #expect(!refused.ok)
+        #expect(try await Self.listed(h, move.id)?.end == .done)
+        #expect(try await h.core.store.moveNotes().allSatisfy { $0.state == .cameIn })
+        #expect(try await Self.undo(app, move.batchId).ok)
+        #expect(try await h.core.store.counts().library == 0)
     }
 
     @Test func aSmallOneCanBeDoneAgain() async throws {

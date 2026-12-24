@@ -290,15 +290,21 @@ extension LibraryStore {
     }
 
     /// From here on the move goes back, whatever happens: `note` says so, and by whom.
-    public func beginTakingBack(_ note: MoveNote, _ look: MoveLook) async throws -> [UndoStep] {
+    public func beginTakingBack(
+        _ note: MoveNote, _ look: MoveLook
+    ) async throws -> (steps: [UndoStep], note: MoveNote) {
         let now = clock()
         let others = look.others
-        guard let back = note.back else { return [] }
+        guard let back = note.back else { return ([], note) }
         return try await pool.write { [self] db in
+            var note = note
+            // Refused now, or no part of it could be recorded, at any start.
+            try Self.checkBatch(db, back.context)
             let rows = try others.compactMap { try Self.toUndo(db, $0) }
             let (steps, _) = try undo(db, rows, [:], back.context, force: back.force, at: now)
+            note.back?.epoch = try Self.feedEpoch(db)
             try Self.keep(db, note)
-            return steps
+            return (steps, note)
         }
     }
 

@@ -17,7 +17,7 @@ extension LibraryStore {
         try await pool.read { db in try Self.checkBatch(db, context) }
     }
 
-    private static func checkBatch(_ db: Database, _ context: MutationContext) throws {
+    static func checkBatch(_ db: Database, _ context: MutationContext) throws {
         if try Bool.fetchOne(
             db,
             sql: "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",

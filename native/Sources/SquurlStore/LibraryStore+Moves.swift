@@ -68,6 +68,8 @@ public struct MoveNote: Codable, Sendable, Hashable {
         public var total: Int
         public var done = 0
         public var stayed = 0
+        /// The epoch of the library's change feed as it began.
+        var epoch: String?
 
         public init(_ context: MutationContext, force: Bool, total: Int) {
             batch = context.batch
@@ -144,6 +146,16 @@ extension LibraryStore {
                 WHERE key >= 'move.' AND key < 'move/' AND typeof(value) = 'text' ORDER BY key DESC
                 """
         ).compactMap { try? JSONDecoder().decode(MoveNote.self, from: Data($0.utf8)) }
+            .map { note -> MoveNote in
+                // The library was put back since, to a copy made while the move went: what the copy
+                // still has is what the person wanted back.
+                guard note.state == .goingBack, try note.back?.epoch != feedEpoch(db) else {
+                    return note
+                }
+                var note = note
+                (note.state, note.back) = (.cameIn, nil)
+                return note
+            }
     }
 
     public func keep(_ note: MoveNote) async throws {
