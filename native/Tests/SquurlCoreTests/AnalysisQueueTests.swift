@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlIngest
+import SquurlIntelligence
 import SquurlModels
 import Synchronization
 import Testing
@@ -278,6 +279,40 @@ extension Harness {
         #expect(sent.flatMap(\.self) == ids)
         announcer.sendNow()
         #expect(events.take().isEmpty)
+    }
+
+    /// Notes which previews each picture had when it was read.
+    private final class PreviewLister: PictureAnalyzing {
+        let seen = Mutex<[[String]]>([])
+        var method: String { "previews/v1" }
+
+        func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
+            let previews = pictures.dropFirst().map { $0.deletingPathExtension().lastPathComponent }
+            seen.withLock { $0.append(previews) }
+            return .done(AnalysisResult(text: "", textMethod: method))
+        }
+    }
+
+    /// One of so many pixels is not opened whole but read from its largest preview, which is made last:
+    /// the smallest, 256 pixels wide, is there first, and nobody can read a page of text in it.
+    @Test func aVeryLargePictureIsReadOnceItsLargePreviewIsThere() async throws {
+        #expect(LibraryStore.readWholeMax == ImageInput.maxDeclaredPixels)
+        let analyzer = PreviewLister()
+        let h = try Harness(
+            analysis: AnalysisConfiguration(analyzer: analyzer, pauseReason: { nil }))
+        try await h.core.start()
+        let app = try await h.session()
+        #expect(8000 * 5001 > LibraryStore.readWholeMax)
+        let picture = Pictures.png(width: 8000, height: 5001).base64EncodedString()
+        let input = ["kind": "data", "mime": "image/png", "base64": picture]
+        #expect(try await app.send("items.add", ["inputs": [input]]).ok)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        let end = ContinuousClock.now + .seconds(300)
+        while analyzer.seen.withLock({ $0.isEmpty }), ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(analyzer.seen.withLock { $0 } == [["thumb1536", "thumb768", "thumb256"]])
+        await h.core.stop()
     }
 
     /// A picture read is announced (a search by its color shows it) while the next one's reading

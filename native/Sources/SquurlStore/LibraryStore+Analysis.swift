@@ -216,11 +216,17 @@ extension LibraryStore {
         }
     }
 
-    /// Not while ingest is at work on a picture that took another's place: its large previews are still
-    /// of the earlier one, and a picture too large to be read whole is read from those.
+    /// The most pixels of a picture that is read whole (`ImageInput.maxDeclaredPixels`). A larger one is
+    /// read from its largest preview.
+    public static let readWholeMax = 40_000_000
+
+    /// Not while ingest is at work on a picture that may be read from its large previews, which are
+    /// made last: one too large to be read whole has only the smallest until then, and those of one
+    /// that took another's place are still of the earlier one.
     private static let readable = """
-        (\(turn) = 0 OR NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
-                                    AND j.kind LIKE 'ingest.%' AND j.state IN ('queued', 'running')))
+        ((\(turn) = 0 AND width * height <= \(readWholeMax))
+         OR NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
+                        AND j.kind LIKE 'ingest.%' AND j.state IN ('queued', 'running')))
         """
 
     /// The item in `row` if it still waits for `need`; nil when it has gone, or was read, since
