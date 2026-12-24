@@ -124,7 +124,6 @@ enum Handlers {
                 case .nearestColor where filter.color == nil: "nearest_color needs filter.color"
                 case .bestMatch where !ItemFilter(filter).asksForWords:
                     "best_match needs filter.text"
-                case .byColor: "by_color is not answered yet"
                 default: nil
                 }
             if let missing {
@@ -139,7 +138,8 @@ enum Handlers {
             queryID = cursors.remember(query)
         }
         let page = try await call.store.queryLayout(
-            ItemFilter(query.filter), sort: ItemSort(query.sort), after: after,
+            ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
+            after: after,
             limit: params.limit ?? defaultPage)
         // One amount per row, and none at all on a page without a note.
         let holdsNote = page.rows.contains { $0.textAmount != nil }
