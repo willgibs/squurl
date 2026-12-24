@@ -321,6 +321,14 @@ const twelveHours = (locale?: string) => {
   return cycle === "h12" || cycle === "h11";
 };
 
+/** What the Activity page says of its list, which has the page to itself. */
+interface OnPage {
+  /** Whose sessions these are (null: every app's): another filter is another list, at its top. */
+  of?: string | null | undefined;
+  /** Older ones are still to be read. */
+  more?: boolean | undefined;
+}
+
 /** The next key with an Undo from one, down the list or up it. */
 function nextUndo(
   { sessions, undoing }: ActivityFeedProps,
@@ -340,7 +348,7 @@ function nextUndo(
 }
 
 /** The sessions, of which only what is in the window or near it is drawn, however many there are. */
-function Sessions(props: ActivityFeedProps & { more?: boolean | undefined }): ReactElement {
+function Sessions(props: ActivityFeedProps & OnPage): ReactElement {
   const { sessions } = props;
   const list = useRef<HTMLUListElement>(null);
   const rows = useMemo(
@@ -352,7 +360,7 @@ function Sessions(props: ActivityFeedProps & { more?: boolean | undefined }): Re
       })),
     [sessions],
   );
-  const view = useRowsInView(list, rows);
+  const view = useRowsInView(list, rows, props.of !== undefined);
   return (
     <ul
       ref={list}
@@ -393,10 +401,7 @@ function Sessions(props: ActivityFeedProps & { more?: boolean | undefined }): Re
 function List(
   props: ActivityFeedProps & {
     level: 2 | 3;
-    /** Whose sessions these are: another filter is another list, which begins at its top. */
-    of?: string | null | undefined;
-    more?: boolean | undefined;
-  },
+  } & OnPage,
 ): ReactElement | null {
   if (props.status === "error") return <Unreadable level={props.level} onRetry={props.onRetry} />;
   if (props.sessions.length > 0) return <Sessions key={props.of} {...props} />;

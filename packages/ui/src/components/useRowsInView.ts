@@ -38,8 +38,8 @@ interface Held {
 
 /**
  * What must not move: the row with the focus, or the one whose Undo the pointer is on, where they
- * are in view; else, once the page is scrolled, the first row in view. At the top nothing is held,
- * and what is new comes in under the eye.
+ * are in view; else, once the page is scrolled, the first change in view (a head would let what is
+ * new push its rows down). At the top nothing is held, and what is new comes in under the eye.
  */
 function heldIn(list: HTMLElement, scroller: Element): Held | null {
   const from = Math.max(0, scroller.getBoundingClientRect().top);
@@ -50,7 +50,7 @@ function heldIn(list: HTMLElement, scroller: Element): Held | null {
   const pressed = list.querySelector("[data-activity-undo]:hover");
   let at = seen(entryOf(document.activeElement)) ?? seen(entryOf(pressed));
   if (!at && scroller.scrollTop > 0)
-    for (const el of list.querySelectorAll<HTMLElement>(ENTRY)) {
+    for (const el of list.querySelectorAll<HTMLElement>("[data-row='row']")) {
       at = seen(el);
       if (at) break;
     }
@@ -67,9 +67,14 @@ export interface RowsInView {
   bring(key: string): void;
 }
 
+/**
+ * `alone`: nothing else stands on the page but what is about the list, so it keeps its place also
+ * when a notice comes in above it. Where other things share the page, only its own rows move it.
+ */
 export function useRowsInView(
   list: RefObject<HTMLElement | null>,
   sessions: readonly RowsOf[],
+  alone: boolean,
 ): RowsInView {
   const [heights, setHeights] = useState(HEIGHTS);
   const [view, setView] = useState<readonly [from: number, to: number]>([0, FIRST]);
@@ -80,7 +85,8 @@ export function useRowsInView(
 
   // Read while rendering, before anything moves.
   const el = list.current;
-  const held = el && scroller.current ? heldIn(el, scroller.current) : null;
+  const moves = alone || drawnBy.current !== layout;
+  const held = moves && el && scroller.current ? heldIn(el, scroller.current) : null;
   const was = held && drawnBy.current !== layout ? rowTop(drawnBy.current, held.key) : undefined;
   const is = held && was !== undefined ? rowTop(layout, held.key) : undefined;
   const by = was !== undefined && is !== undefined ? is - was : 0;
