@@ -209,6 +209,19 @@ ol {
 .it .b {
   color: var(--sec);
 }
+.track {
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 2px;
+  background: var(--ctl);
+  overflow: hidden;
+}
+.track div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: width 200ms;
+}
 .bt {
   display: flex;
   gap: 8px;

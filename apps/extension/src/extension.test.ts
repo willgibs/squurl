@@ -5,6 +5,7 @@ import {
   checkProductionBuild,
   extensionIdFromKey,
   ICON_SIZES,
+  OPTIONAL_PERMISSIONS,
   PERMISSIONS,
   pemBody,
 } from "./build-check.ts";
@@ -549,6 +550,7 @@ describe("the build", () => {
     manifest_version: 3,
     name: "Squurl",
     permissions: [...PERMISSIONS],
+    optional_permissions: [...OPTIONAL_PERMISSIONS],
     icons,
     action: { default_popup: "popup.html", default_icon: icons },
   };

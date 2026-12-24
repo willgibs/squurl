@@ -9,6 +9,7 @@ import {
   isChromeVersion,
   listingPermissions,
   listingShortDescription,
+  OPTIONAL_PERMISSIONS,
   PERMISSIONS,
 } from "./build-check.ts";
 
@@ -70,8 +71,8 @@ describe("the listing", () => {
     expect(listingShortDescription(spaced)).toBeUndefined();
   });
 
-  test("its permission headings are the build's four, in the manifest's order", () => {
-    expect(listingPermissions(listing)).toEqual(PERMISSIONS);
+  test("its permission headings are the build's four and the optional one, in the manifest's order", () => {
+    expect(listingPermissions(listing)).toEqual([...PERMISSIONS, ...OPTIONAL_PERMISSIONS]);
   });
 });
 
@@ -85,6 +86,7 @@ describe("the release manifest", () => {
     description: listingShortDescription(listing),
     version: "0.9.0",
     permissions: [...PERMISSIONS],
+    optional_permissions: [...OPTIONAL_PERMISSIONS],
     icons,
     action: { default_popup: "popup.html", default_icon: icons },
   };

@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
-import type { LastSave } from "../src/last-save.ts";
+import type { LastSave, Reading } from "../src/last-save.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const extensionDir = resolve(here, "../.output/chrome-mv3-e2e");
@@ -49,10 +49,25 @@ const pageSave = (over: Partial<LastSave>) =>
  * where it is not as it is at first. */
 const STATES: Record<
   string,
-  { last?: LastSave; connection: string; waiting?: number; own?: boolean; pictures?: boolean }
+  {
+    last?: LastSave;
+    connection: string;
+    waiting?: number;
+    own?: boolean;
+    pictures?: boolean;
+    reading?: Reading;
+  }
 > = {
   saved: { last: record({ item: ITEM }), connection: "connected" },
   captured: { last: pageSave({ kind: "capture", thumb: "THUMB" }), connection: "connected" },
+  reading: {
+    reading: { name: "Spring type specimens", done: 4, of: 12, thumb: "THUMB" },
+    connection: "connected",
+  },
+  "captured-first-screens": {
+    last: pageSave({ kind: "whole", thumb: "THUMB", extent: { screens: 20 } }),
+    connection: "connected",
+  },
   "saved-page": { last: pageSave({}), connection: "connected" },
   "saved-page-picture": { last: pageSave({ thumb: "THUMB" }), connection: "connected" },
   "closed-waiting": { connection: "closed", waiting: 3 },
@@ -98,8 +113,9 @@ for (const [name, state] of Object.entries(STATES)) {
       const items: Record<string, unknown> = { connection: state.connection };
       if (state.waiting !== undefined) items["waiting"] = state.waiting;
       if (state.last !== undefined) items["lastSave"] = state.last;
+      if (state.reading !== undefined) items["reading"] = state.reading;
       await worker.evaluate(async (items: Record<string, unknown>) => {
-        const last = items["lastSave"] as { thumb?: string } | undefined;
+        const last = (items["lastSave"] ?? items["reading"]) as { thumb?: string } | undefined;
         // The capture's small picture, drawn here the way the worker makes one (a JPEG).
         if (last?.thumb === "THUMB") {
           const canvas = new OffscreenCanvas(96, 72);
@@ -126,12 +142,12 @@ for (const [name, state] of Object.entries(STATES)) {
         state.pictures ?? true,
       );
       const page = await context.newPage();
-      await page.setViewportSize({ width: 320, height: 440 });
+      await page.setViewportSize({ width: 320, height: 500 });
       await page.emulateMedia({ colorScheme: scheme });
       const own = state.own === true ? "&__squurlTestTab=other" : "";
       await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill${own}`);
       await expect(page.locator("#body p, #body h1").first()).toBeVisible();
-      if (state.last?.thumb !== undefined) {
+      if ((state.last ?? state.reading)?.thumb !== undefined) {
         await expect(page.locator(".th img")).toHaveJSProperty("complete", true);
       }
       if (state.last?.phase === "failed") {

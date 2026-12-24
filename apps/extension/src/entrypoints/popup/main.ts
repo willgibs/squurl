@@ -5,6 +5,7 @@
 import { addsPicture, keepAddsPicture } from "../../kept.ts";
 import { type LastSave, readSession, SESSION, type Session } from "../../last-save.ts";
 import { type Action, type TabKind, type View, viewFor } from "../../popup-view.ts";
+import { askForPage } from "../../scripting.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 /** Whether a saved page comes with a picture of what the tab shows; it holds for the menu too. */
@@ -22,6 +23,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = "") 
 }
 
 let last: LastSave | undefined;
+let reading = false;
 /** Whether the tab the popup opened over can be saved; a web page until the browser says. */
 let tab: TabKind = "web";
 
@@ -30,6 +32,7 @@ const LABELS: Record<Action, [string, string]> = {
   copy: ["Copy Address", "ol"],
   show: ["Show in Squurl", ""],
   open: ["Open Squurl", ""],
+  stop: ["Stop", "ol"],
 };
 
 function render(view: View, kind: string | undefined): void {
@@ -71,6 +74,16 @@ function render(view: View, kind: string | undefined): void {
     item.append(tx);
     body.append(item);
   }
+  if (view.progress !== undefined) {
+    const track = el("div", "", "track");
+    track.role = "progressbar";
+    track.ariaLabel = view.title;
+    track.ariaValueNow = String(Math.round(view.progress * 100));
+    const done = el("div");
+    done.style.width = `${view.progress * 100}%`;
+    track.append(done);
+    body.append(track);
+  }
   if (view.actions.length > 0) {
     const bar = el("div", "", "bt");
     for (const action of view.actions) {
@@ -96,7 +109,25 @@ function render(view: View, kind: string | undefined): void {
 
 const tell = (message: object) => void chrome.runtime.sendMessage(message).catch(() => undefined);
 
+/** Asked for here, inside the press; the worker reads the page and gives it back. */
+function captureWhole(): void {
+  // Refused or not, the worker is told: it finds out, and says what became of it.
+  void askForPage()
+    .catch(() => false)
+    .then(() => tell({ type: "whole" }));
+}
+
 function act(action: Action, button: HTMLButtonElement): void {
+  if (action === "stop") {
+    button.disabled = true;
+    tell({ type: "stop" });
+    return;
+  }
+  if (action === "retry" && last?.kind === "whole") {
+    button.disabled = true;
+    captureWhole();
+    return;
+  }
   if (action === "open") {
     // Disabled before anything is sent, so a second click sends nothing.
     button.disabled = true;
@@ -115,6 +146,7 @@ function act(action: Action, button: HTMLButtonElement): void {
 
 function show(session: Session): void {
   last = session.last;
+  reading = session.reading !== undefined;
   render(viewFor({ ...session, tab }), session.last?.kind);
 }
 
@@ -137,6 +169,9 @@ byId("save-page").addEventListener("click", (event) => {
 byId("capture").addEventListener("click", (event) => {
   if (event.detail <= 1) tell({ type: "capture" });
 });
+byId("whole").addEventListener("click", (event) => {
+  if (event.detail <= 1) captureWhole();
+});
 withPicture.addEventListener("click", () => {
   turn(!isOn());
   // What could not be kept is not shown as if it were.
@@ -148,6 +183,11 @@ document.addEventListener(
   "keydown",
   (event) => {
     if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+    // While a page is read Escape stops that, and the panel stays to be used again.
+    if (event.key === "Escape" && reading) {
+      event.preventDefault();
+      tell({ type: "stop" });
+    }
   },
   true,
 );
