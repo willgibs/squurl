@@ -1,8 +1,8 @@
 // Runs scenarios against the real core and the real app-level service, over the real socket.
 //
 // One process per scenario: `squurl rpc --stdio --library <dir> --fake-fetch --service <folder>`
-// serves the library and starts the client service (`clients.json`, `credentials/`, `Inbox/`) and
-// the socket server (`<folder>/run/core.sock`) in a temporary folder. The app is not a socket
+// serves the library and starts the service the app itself runs (`ServiceComposition`: `clients.json`,
+// `credentials/`, `Inbox/` and the socket `<folder>/run/core.sock`) in a temporary folder. The app is not a socket
 // client (the interface uses the bridge), so the "app" client and any other app-kind client talk
 // over stdio, where the host routes the service's commands (`clients.*`, `inbox.*`, `app.info`,
 // `library.storage`) to the service as the bridge does. The host's home folder is the temporary
@@ -16,14 +16,14 @@
 // whatever token the credential file holds by then; a refusal becomes the ACCESS_DENIED error a
 // client library reports for it. A declined label is only told `unpaired` with canRequest false
 // on a new connection, so a client that was refused `denied` keeps reporting `denied`.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
 import { API_VERSION } from "../../src/index.ts";
-import type { Adapter, ClientSpec } from "../runner.ts";
+import type { Adapter, ClientSpec, QueuedSave } from "../runner.ts";
 import { Host, openPayload } from "./stdio.ts";
 
 /** The iPhone's folder in iCloud Drive's Shortcuts folder, under the home (as core-mock has it). */
@@ -295,6 +295,26 @@ class Client {
   }
 }
 
+/**
+ * One entry as the native host writes it (docs/protocols/inbox-spool.md): made whole in `tmp/`,
+ * then renamed into `new/`, so the importer never meets half of one.
+ */
+function writeEntry(inbox: string, id: string, save: QueuedSave): void {
+  const entry = {
+    spool: 1,
+    id,
+    createdAt: save.at ?? new Date().toISOString(),
+    source: { kind: "extension", ...(save.browser ? { browser: save.browser } : {}) },
+    command: "items.add",
+    params: save.params,
+    files: {},
+  };
+  const making = join(inbox, "tmp", id);
+  mkdirSync(making, { mode: 0o700 });
+  writeFileSync(join(making, "entry.json"), JSON.stringify(entry), { mode: 0o600 });
+  renameSync(making, join(inbox, "new", id));
+}
+
 function isPairing(line: Line): boolean {
   return line.control === "pairing" || line.control === "paired";
 }
@@ -332,6 +352,7 @@ export function socketAdapter(options: SocketOptions): Adapter {
       );
       const onSocket = new Map<string, Client>();
       let serial = 0;
+      let queued = 0;
       const app = (command: string, params: unknown) =>
         host.send("app", { v: 1, id: `setup-${++serial}`, command, params } as never, timeout);
       try {
@@ -407,6 +428,12 @@ export function socketAdapter(options: SocketOptions): Adapter {
           const socket = onSocket.get(client);
           if (!socket || !clients[client]?.later) throw new Error(`${client} cannot connect`);
           return socket.arrive();
+        },
+        async queue(saves) {
+          for (const save of saves) {
+            const id = `conformance-${String(++queued).padStart(4, "0")}`;
+            writeEntry(join(folder, "Inbox"), id, save);
+          }
         },
         async advanceClock(ms) {
           offset += ms;

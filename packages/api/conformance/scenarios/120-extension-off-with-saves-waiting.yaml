@@ -1,0 +1,54 @@
+name: extension off with saves waiting
+description: What the extension queued while Squurl did not answer is imported before the extension goes, whether its last browser is turned off or its client is revoked. Nothing the person saved fails for having been made by an extension that is off now.
+layer: service
+covers: [extension.setBrowser, extension.browsers, clients.revoke, inbox.failed]
+steps:
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+  - queue:
+      $repeat: 60
+      each:
+        browser: chrome
+        at: "2026-11-30T09:14:00.000Z"
+        params: { inputs: [{ kind: note, text: "saved while closed ${i}" }] }
+    note: more than are imported at once, so most still wait when the browser is turned off
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: false }
+    expect: { result: { browser: { id: chrome, enabled: false } } }
+  - call: items.query
+    params: { limit: 1 }
+    note: the answer to turning it off comes after the import
+    expect: { result: { total: 60 } }
+  - call: extension.browsers
+    expect:
+      result:
+        browsers: [{ id: chrome, enabled: false, lastSaveAt: "2026-11-30T09:14:00.000Z" }]
+  - call: inbox.failed
+    expect: { result: { entries: [] } }
+  - call: history.list
+    params: { limit: 1 }
+    note: each ran as the extension, not as the app
+    expect:
+      result:
+        activities:
+          - { command: items.add, clientKind: extension, clientName: Browser extension }
+  - call: clients.list
+    expect: { result: { clients: [] } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+  - call: clients.list
+    expect: { result: { clients: [{ label: extension, state: active }] } }
+    save: { extension: result.clients.0.id }
+  - queue:
+      $repeat: 60
+      each:
+        browser: chrome
+        params: { inputs: [{ kind: note, text: "saved before the revoke ${i}" }] }
+  - call: clients.revoke
+    params: { id: "${extension}" }
+    expect: { result: { client: { id: "${extension}", state: revoked } } }
+  - call: items.query
+    params: { limit: 1 }
+    expect: { result: { total: 120 } }
+  - call: inbox.failed
+    expect: { result: { entries: [] } }

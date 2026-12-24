@@ -9,6 +9,7 @@ export {
   type NotYet,
   notYet,
   notYetAnswered,
+  type QueuedSave,
   requiredLayer,
   runAll,
   runScenario,

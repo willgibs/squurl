@@ -20,6 +20,22 @@ import { MockFolders } from "./folders.ts";
 import type { Context, MockClient, MockLibrary } from "./library.ts";
 import { MockError } from "./store.ts";
 
+/** A save the extension made while Squurl did not answer, as its native host queues it. */
+export interface QueuedSave {
+  /** The browser it was made in, when the native host could tell. */
+  browser?: ExtensionBrowser["id"];
+  /** When it was made. Default: now. */
+  at?: string;
+  /** The params of its `items.add`. */
+  params: unknown;
+}
+
+interface WaitingSave {
+  id: string;
+  at: string;
+  save: QueuedSave;
+}
+
 interface RecordRow {
   id: ClientID;
   label: string;
@@ -213,6 +229,11 @@ export class MockService {
   readonly pending: PairingRequest[] = [];
   readonly declined = new Set<string>();
   readonly inbox = new Map<string, InboxFailedEntry>();
+  /** What the extension's native host queued and nothing has imported yet. */
+  private readonly waiting: WaitingSave[] = [];
+  /** The queued saves in the failed list, for `inbox.retry`. */
+  private readonly failedSaves = new Map<string, WaitingSave>();
+  private queued = 0;
   /** Sessions connected to the library, for presence and for pairing answers. */
   readonly sessions = new Set<MockClient>();
   agentAccess: boolean;
@@ -502,8 +523,65 @@ export class MockService {
     this.inbox.set(entry.id, entry);
   }
 
-  /** Revokes the `extension` client (its sessions close) and removes its record. */
+  /**
+   * Test and development hook: the extension's native host puts saves in the Inbox. They are
+   * imported a moment later, as the app finds them there, unless something asks for them first.
+   */
+  queue(saves: readonly QueuedSave[]): void {
+    for (const save of saves) {
+      const id = `mock-save-${String(++this.queued).padStart(4, "0")}`;
+      this.waiting.push({ id, at: save.at ?? this.lib.iso(this.lib.now()), save });
+    }
+    this.scanSoon();
+  }
+
+  private scanSoon(): void {
+    setTimeout(() => this.importWaiting(), 0);
+  }
+
+  /** Runs each waiting save as the active `extension` client; without one it fails. */
+  private importWaiting(): void {
+    for (const entry of this.waiting.splice(0)) {
+      const { id, at, save } = entry;
+      const row = this.active(EXTENSION_CLIENT.label);
+      const reply = row
+        ? this.lib.dispatch(
+            {
+              id: row.id,
+              name: row.name,
+              kind: row.kind,
+              scopes: [...row.scopes],
+              label: row.label,
+              state: "paired",
+              allowedCommands: ["items.add"],
+            },
+            { v: 1, id: `inbox-${id}`, command: "items.add", params: save.params },
+          )
+        : null;
+      if (reply?.status === "ok") {
+        const browser = this.browsers.find((b) => b.id === save.browser);
+        if (browser) browser.lastSaveAt = at;
+        continue;
+      }
+      this.fail({
+        id,
+        source: "extension",
+        createdAt: at,
+        failedAt: this.lib.iso(this.lib.now()),
+        reason: reply ? reply.error.code : "not_paired",
+        message: reply?.error.message ?? "Turn on the browser extension in Squurl Settings.",
+        inputs: [],
+      });
+      this.failedSaves.set(id, entry);
+    }
+  }
+
+  /**
+   * Imports what waits, then revokes the `extension` client (its sessions close) and removes its
+   * record.
+   */
   private extensionOff(): void {
+    this.importWaiting();
     for (const r of [...this.records.values()]) {
       if (r.label !== EXTENSION_CLIENT.label) continue;
       if (r.state === "active") {
@@ -646,6 +724,8 @@ export class MockService {
     "clients.revoke": (_: Context, p: ParamsOf<"clients.revoke">): ResultOf<"clients.revoke"> => {
       const row = this.mustGet(p.id);
       if (row.state !== "revoked") {
+        // What the extension queued is imported while its client can still run it.
+        if (row.label === EXTENSION_CLIENT.label) this.importWaiting();
         // It replaces an older revoked record with its label, so one removal frees the label.
         for (const r of [...this.records.values()]) {
           if (r.label === row.label && r.state === "revoked") this.records.delete(r.id);
@@ -763,7 +843,7 @@ export class MockService {
       const wasOn = browser.enabled;
       if (p.enabled) this.makeExtensionClient();
       browser.enabled = p.enabled;
-      // The last one turned off: the mock has no queue to import first.
+      // The last one turned off.
       if (wasOn && !this.browsers.some((b) => b.enabled)) this.extensionOff();
       return { browser: { ...browser } };
     },
@@ -778,6 +858,11 @@ export class MockService {
       if (!this.inbox.delete(p.id)) {
         throw new MockError("NOT_FOUND", `no failed Inbox entry ${p.id}`, { id: p.id });
       }
+      const save = this.failedSaves.get(p.id);
+      if (save && this.failedSaves.delete(p.id)) {
+        this.waiting.push(save);
+        this.scanSoon();
+      }
       return { status: "queued" };
     },
 
@@ -785,6 +870,7 @@ export class MockService {
       if (!this.inbox.delete(p.id)) {
         throw new MockError("NOT_FOUND", `no failed Inbox entry ${p.id}`, { id: p.id });
       }
+      this.failedSaves.delete(p.id);
       return {};
     },
   };
