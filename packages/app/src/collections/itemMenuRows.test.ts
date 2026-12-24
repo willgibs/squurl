@@ -259,6 +259,22 @@ describe("More Like This", () => {
   });
 });
 
+describe("Pick a Color", () => {
+  const pick = { ...mac, similar: true, pick: true };
+  test("beside More Like This, for one item whose colors show", () => {
+    expect(shown({ host: pick }).slice(2, 6)).toEqual(["—", "More Like This", "Pick a Color", "—"]);
+    const page = item({ kind: "url", url: "https://example.com/a" });
+    expect(shown({ host: pick, item: page })).toContain("Pick a Color");
+    expect(shown({ host: { ...pick, pick: false } })).not.toContain("Pick a Color");
+    expect(shown({ host: pick, item: item({ analysis: "failed" }) })).not.toContain("Pick a Color");
+    expect(shown({ host: pick, count: 3, files: 3, shareable: 3 })).not.toContain("Pick a Color");
+  });
+  test("dimmed while its file is missing", () => {
+    const rows = menuRows({ ...base, host: pick, fileMissing: true }).groups.flat();
+    expect(rows.find((r) => r.id === "pickColor")?.disabled).toBe(true);
+  });
+});
+
 describe("a missing file (lane MF1)", () => {
   const ONE = "The file for this item is missing.";
   const SEVERAL = "The files for these items are missing.";

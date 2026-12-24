@@ -445,6 +445,14 @@
   color: var(--sq-text-primary);
 }
 
+/* One line under the value, as wide as the strip lets it be. */
+.sq-inspector-pick {
+  white-space: nowrap;
+}
+.sq-tooltip:has(> .sq-inspector-pick) {
+  max-width: 264px;
+}
+
 /* ------------------------------------------- More Like This, Text in Picture */
 
 .sq-shell-similar {

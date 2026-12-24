@@ -57,6 +57,11 @@ export function useShellKeys(o: {
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
     if (modalOpen()) return;
+    // The lens over a picture has its keys before the place the picture is shown in.
+    if (stage.id !== null && stage.controls.current?.pickKey(e)) {
+      take(e);
+      return;
+    }
     const { session } = o.sort;
     if (session) {
       sortKey(e, {

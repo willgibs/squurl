@@ -21,6 +21,7 @@ const HERE: Record<Place, readonly string[]> = {
   ],
   item: [
     "focus.page",
+    "focus.pick",
     "focus.inspector",
     "selection.trash",
     "selection.reveal",

@@ -13,6 +13,7 @@ export type RowId =
   | "openPage"
   | "quickLook"
   | "moreLike"
+  | "pickColor"
   | "copy"
   | "copyLink"
   | "share"
@@ -46,6 +47,8 @@ export interface MenuHost {
   openFile: boolean;
   /** The window can show the pictures nearest to one (More like this). */
   similar: boolean;
+  /** The window can open this item and pick a color from it, as it shows all of its colors. */
+  pick?: boolean;
 }
 
 export interface MenuCase {
@@ -123,9 +126,10 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   const open: Row = { id: "open", text: "Open" };
   // Round 14 (R14-1) and round 17 (R17-3): its own group after Open and Quick Look.
   const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More Like This" });
+  const gone = (row: Row): Row =>
+    c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
+  if (c.host.pick && hasPicture(item)) like.push(gone({ id: "pickColor", text: "Pick a Color" }));
   if (file || item === undefined) {
-    const gone = (row: Row): Row =>
-      c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
     groups = [
       [open, ...when(c.host.quickLook, gone(QUICK_LOOK))],
       like,

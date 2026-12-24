@@ -246,6 +246,14 @@ features:
       - apps/workbench/tests/interaction/focus-closer.spec.ts
       - apps/workbench/tests/interaction/focus-inspector.spec.ts
       - apps/workbench/tests/interaction/focus-video.spec.ts
+  - id: view.pick-color
+    area: view
+    does: "Hold Option over the open picture and a lens shows the pixel under the pointer with its value; a click copies it. Pick a Color in the item's menu, a swatch's menu and the palette starts the lens for the keys: the arrows move it by a pixel, Return copies, Escape ends it. It reads pictures, pages, SVGs and the frame a video shows."
+    by_hand: "The value against the Mac's Digital Color Meter, and the lens with VoiceOver."
+    tests:
+      - packages/app/src/shell/pick.test.ts
+      - packages/app/src/collections/itemMenuRows.test.ts
+      - apps/workbench/tests/interaction/pick-color.spec.ts
   - id: view.quick-look
     area: view
     does: "Space opens the Mac's Quick Look on the selection, and closes it."
@@ -406,10 +414,18 @@ features:
     tests:
       - packages/app/src/shell/colorStrip.test.ts
       - apps/workbench/tests/interaction/color-strip.spec.ts
+  - id: library.vivid-color
+    area: library
+    does: "A picture's palette keeps the one vivid color in it, however small: the orange handle of a black radio. Stray pixels, noise and skin in a gray portrait are left out. Pictures saved by an earlier version get theirs in the background, while nobody is at work."
+    by_hand: "Portraits of one's own: no skin tone comes in as the vivid color."
+    tests:
+      - native/Tests/SquurlIngestTests/VividColorTests.swift
+      - native/Tests/SquurlIngestTests/RenewedPalettesTests.swift
   - id: search.color
     area: search
-    does: "Pick a color and find the pictures that hold it, the closest first. A color's plain name, or # and six digits, among the words of a search is offered as one."
+    does: "Pick a color and find the pictures that hold it, the closest first, and after them those with one small vivid thing of it. A color's plain name, or # and six digits, among the words of a search is offered as one."
     tests:
+      - packages/api/conformance/scenarios/127-small-vivid-color.yaml
       - packages/data/src/conditions.test.ts
       - native/Tests/SquurlIngestTests/ColourTests.swift
       - packages/api/conformance/scenarios/76-color-condition.yaml

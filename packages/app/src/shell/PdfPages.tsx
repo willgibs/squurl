@@ -659,6 +659,8 @@ function useArrival(
       img.className = "sq-pdf-picture";
       img.alt = "";
       img.draggable = false;
+      // The app serves pictures from an address of their own; a color is picked from this one.
+      img.crossOrigin = "anonymous";
       img.src = src;
       placed(img);
       img.decode().then(

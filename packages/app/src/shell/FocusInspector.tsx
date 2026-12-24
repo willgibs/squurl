@@ -64,6 +64,7 @@ export function FocusInspector({
       {...given}
       item={stage.item}
       similar={similar}
+      stage={stage.controls}
       id={inspector.id}
       shown={inspector.shown}
     />

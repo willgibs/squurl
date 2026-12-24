@@ -66,7 +66,8 @@ export interface StageLayerProps {
  */
 export function StageLayer(p: StageLayerProps): ReactElement {
   const { stage, grid, mediaOf, files } = p;
-  const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
+  const { id, item, morph, controls, close, shown, setPictureFailed } = stage;
+  const { takeLanding, takeReturn } = stage;
   const FocusStage = usePart(focusStagePart, id !== null);
 
   // The focus goes in once the dialog has its name: to the title field, its text selected, for
@@ -85,7 +86,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       title.select();
     } else if (title) title.click();
     else morph.current?.focus();
-  }, [id, takeLanding, morph]);
+    if (landing === "pick") controls.current?.pick();
+  }, [id, takeLanding, morph, controls]);
 
   // A missing file's picture is faded and gray.
   const missing = id !== null && files.missing.has(id);

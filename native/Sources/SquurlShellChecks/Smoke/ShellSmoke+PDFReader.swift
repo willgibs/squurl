@@ -62,6 +62,9 @@ extension ShellSmoke {
             "a PDF's page looked at closely is drawn at the screen's own pixels",
             read["close"] as? String == "sharp", text("close") + note)
         check(
+            "a color is picked from a page of a PDF", read["picked"] as? String == "#282828",
+            text("picked") + note)
+        check(
             "a PDF closes from a later page, and its card stands on more pages",
             read["closed"] as? Bool == true && read["edges"] as? Bool == true,
             "closed \(text("closed")), edges \(text("edges"))" + note)
@@ -149,6 +152,20 @@ extension ShellSmoke {
         out.median = [...times].sort((a, b) => a - b)[5];
         await turn(() => key("Home"), 1);
         await turn(() => key("ArrowDown"), 2);
+
+        // Option over the page, left of its words: the lens says the page's own gray, 40. Pointed at
+        // anew each time, as the page may still glide to its place.
+        await until(() => {
+          const corner = drawn(2)?.getBoundingClientRect() ?? new DOMRect();
+          const [clientX, clientY] =
+            [corner.x + corner.width * 0.05 + (Date.now() % 2), corner.y + corner.height * 0.3];
+          (document.elementFromPoint(clientX, clientY) ?? document.body).dispatchEvent(
+            new PointerEvent("pointermove", { bubbles: true, clientX, clientY, altKey: true }));
+          out.picked = document.querySelector(".sq-pick:not([hidden]) .sq-pick-value")?.textContent;
+          return out.picked;
+        }, "the lens over page 2");
+        window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt", bubbles: true }));
+        await until(() => !document.querySelector(".sq-pick"), "the lens gone with its key");
 
         for (const k of ["1", "=", "=", "="]) key(k, { metaKey: true });
         const part = () => shown(2)?.querySelector(":scope > div:nth-of-type(2) > img");

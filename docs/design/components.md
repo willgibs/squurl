@@ -264,6 +264,12 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - Close and the Inspector's button share a capsule at the top right that never recedes.
 - A note's words, a link's address and a file's type are set large on the ground, each saying only what the label does not.
 
+**The lens** (a color picked from the picture): 11 by 11 of the picture's own pixels, 9 px each, in a ring of the color in the middle, and the value over it in a glass capsule.
+
+- The picture is clean at rest. The lens is there while Option is held over it, or from "Pick a Color" until Escape, and the only word of it is a hint under the palette's strip.
+- It stands 16 px over the pointer. Where the window ends above it, the whole of it turns under the pointer, the lens still the nearer one. At the sides it moves inward, and it never leaves the window.
+- What is clear in a picture reads "Transparent" and copies nothing.
+
 **Opening Focus:** the card itself scales to the stage in `--dur-focus-open` with `--ease-travel` (shared-element transition), and the label's lines set themselves as it lands. Closing runs in reverse.
 
 ## 7. Command palette
