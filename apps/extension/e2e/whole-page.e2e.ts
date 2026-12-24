@@ -199,17 +199,17 @@ const sent = () => readFileSync(join(root, "host", "count"), "utf8").length;
 const mayReadPage = () =>
   worker.evaluate(() => chrome.permissions.contains({ permissions: ["scripting"] }));
 
-async function openPage(name: string, zoom = 1): Promise<Page> {
+const zoomTo = (zoom: number) =>
+  worker.evaluate(async (zoom) => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    await chrome.tabs.setZoom(tab?.id as number, zoom);
+  }, zoom);
+
+async function openPage(name: string): Promise<Page> {
   for (const open of context.pages().slice(1)) await open.close();
   const page = await context.newPage();
   await page.goto(`${origin}/${name}`);
   await page.bringToFront();
-  if (zoom !== 1) {
-    await worker.evaluate(async (zoom) => {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      await chrome.tabs.setZoom(tab?.id as number, zoom);
-    }, zoom);
-  }
   await page.waitForTimeout(200);
   return page;
 }
@@ -313,10 +313,17 @@ for (const scale of [2, 1]) {
     test.afterAll(() => context?.close());
 
     test("a page with a bar that sticks, smooth scrolling and a bubble is joined without a seam", async () => {
+      expect(await worker.evaluate(() => typeof chrome.scripting)).toBe("undefined");
       const page = await openPage("sticky");
       await page.evaluate(() => scrollTo({ top: 900, behavior: "instant" }));
-      const { png, mime, last } = await capture("sticky");
+      const { png, mime, last, input } = await capture("sticky");
       expect(mime).toBe("image/png");
+      expect(input).toMatchObject({
+        kind: "data",
+        title: "Sticky",
+        sourceTitle: "Sticky",
+        sourceUrl: `${origin}/sticky`,
+      });
       expect(last["extent"]).toBeUndefined();
       const compared = await compare(png, await truthOf("sticky"), `sticky-${scale}x`);
       expect(compared.sizes[0]).toEqual(compared.sizes[1]);
@@ -326,7 +333,285 @@ for (const scale of [2, 1]) {
       expect(await page.evaluate(() => scrollY)).toBe(900);
       expect(await page.evaluate(() => (window as never as { changes: number }).changes)).toBe(0);
       expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+      // What it took to scroll is given back, and nothing runs in the page any more.
       expect(await mayReadPage()).toBe(false);
+      expect(
+        await worker.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+          try {
+            const target = { tabId: tab?.id as number };
+            await chrome.scripting.executeScript({ target, func: () => 1 });
+            return "ran";
+          } catch {
+            return "refused";
+          }
+        }),
+      ).toBe("refused");
     });
+
+    for (const zoom of [0.9, 1.1, 1.25]) {
+      test(`at ${Math.round(zoom * 100)}% there is no seam either`, async () => {
+        const page = await openPage("rtl");
+        await zoomTo(zoom);
+        await page.waitForTimeout(300);
+        const { png } = await capture("rtl");
+        // Every section is one color from edge to edge, so a seam shows as a row that is not.
+        const rows = await strayRows(png, `zoom-${zoom}-${scale}x`);
+        await zoomTo(1);
+        expect(rows.size[1]).toBeCloseTo((60 + 8 * 371) * scale * zoom, -1);
+        expect(rows.borders).toHaveLength(8);
+        for (const [i, at] of rows.borders.entries()) {
+          expect(Math.abs(at - (60 + (i + 1) * 371) * scale * zoom)).toBeLessThanOrEqual(2 * scale);
+        }
+      });
+    }
   });
+}
+
+/** Where the right edge of a joined page changes its color: once at the foot of each section. */
+async function strayRows(png: Buffer, name: string) {
+  if (OUT !== undefined) writeFileSync(join(OUT, `${name}-joined.png`), png);
+  const page = await context.newPage();
+  const answer = await page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(
+      new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]),
+    );
+    const g = new OffscreenCanvas(1, bitmap.height).getContext(
+      "2d",
+    ) as OffscreenCanvasRenderingContext2D;
+    g.drawImage(bitmap, -4, 0);
+    const { data } = g.getImageData(0, 0, 1, bitmap.height);
+    const borders: number[] = [];
+    let last = "";
+    for (let y = 0; y < bitmap.height; y += 1) {
+      const color = [0, 1, 2].map((c) => data[y * 4 + c]).join();
+      // The first change is the header's foot; a border's own rows belong to the section above.
+      if (color !== last && y > 0 && y - (borders.at(-1) ?? -9) > 6) borders.push(y);
+      last = color;
+    }
+    return { size: [bitmap.width, bitmap.height] as [number, number], borders: borders.slice(1) };
+  }, png.toString("base64"));
+  await page.close();
+  return answer;
+}
+
+test.describe("the pages people meet", () => {
+  test.beforeAll(() => launch(1));
+  test.afterAll(() => context?.close());
+
+  test("what sticks at the side or over a section stands once, at its own place", async () => {
+    await openPage("sidebar");
+    const { png } = await capture("sidebar");
+    const compared = await compare(png, await truthOf("sidebar"), "sidebar");
+    expect(compared).toMatchObject({ off: 0 });
+    expect(compared.sizes[0]).toEqual(compared.sizes[1]);
+  });
+
+  test("a bar that a script fixes to the window is there once, and nothing jumps", async () => {
+    await openPage("turning");
+    const { png } = await capture("turning");
+    expect(await compare(png, await truthOf("turning"), "turning")).toMatchObject({ off: 0 });
+  });
+
+  test("pictures that load as one scrolls, and fade in, are all there", async () => {
+    await openPage("lazy");
+    const { png } = await capture("lazy");
+    const truth = await truthOf("lazy", async (page) => {
+      await page.evaluate(() => {
+        for (const image of document.images) image.loading = "eager";
+      });
+      await page.waitForTimeout(1200);
+    });
+    expect(await compare(png, truth, "lazy")).toMatchObject({ off: 0 });
+  });
+
+  test("a page that never ends is saved for 20 screens, and the panel says so", async () => {
+    const page = await openPage("feed");
+    const height = await page.evaluate(() => innerHeight);
+    const { png, last } = await capture("feed");
+    expect(last["extent"]).toEqual({ screens: 20 });
+    const compared = await compare(png, await truthOf("feed-still"), "feed");
+    expect(compared.off).toBe(0);
+    expect(compared.sizes[0]?.[1]).toBe(20 * height);
+  });
+
+  test("a page wider than the window is saved as wide as the window, and the panel says so", async () => {
+    await openPage("wide");
+    const { png, last } = await capture("wide");
+    expect(last["extent"]).toEqual({ wide: true });
+    expect(await compare(png, await truthOf("wide"), "wide")).toMatchObject({ off: 0 });
+  });
+
+  test("where a part of the page scrolls, that part is saved", async () => {
+    await openPage("inner");
+    const { png, last } = await capture("inner");
+    expect(last["extent"]).toEqual({ only: "part" });
+    const truth = await truthOf("inner-still");
+    const cut = await cutLeft(truth, 200);
+    const compared = await compare(png, cut, "inner");
+    expect(compared.off).toBe(0);
+    expect(compared.sizes[0]).toEqual(compared.sizes[1]);
+  });
+
+  test("where no part is plainly the main one, what the tab shows is saved", async () => {
+    const page = await openPage("panes");
+    const { png, last } = await capture("panes");
+    expect(last["extent"]).toEqual({ only: "window" });
+    expect(await compare(png, await page.screenshot(), "panes")).toMatchObject({ off: 0 });
+  });
+
+  for (const name of ["rtl", "dark", "short"]) {
+    test(`a ${name} page is the browser's own picture of it`, async () => {
+      await openPage(name);
+      const { png, last } = await capture(name);
+      expect(last["extent"]).toBeUndefined();
+      const compared = await compare(png, await truthOf(name), name);
+      expect(compared.off).toBe(0);
+      expect(compared.sizes[0]).toEqual(compared.sizes[1]);
+    });
+  }
+
+  test("a page that changes its height while it is read has no jump", async () => {
+    await openPage("changing");
+    const { png } = await capture("changing");
+    const compared = await compare(png, await truthOf("changing?still"), "changing");
+    // What went while it was read had been taken already, so the picture is the page before.
+    expect(compared).toMatchObject({ off: 0 });
+  });
+
+  test("a photograph is a JPEG within the limits", async () => {
+    await openPage("photo");
+    const { png, mime } = await capture("photo");
+    expect(mime).toBe("image/jpeg");
+    expect(png.length).toBeLessThanOrEqual(21_000_000);
+    expect((await compare(png, await truthOf("photo"), "photo")).sizes[0]?.[1]).toBe(6000);
+  });
+
+  test("a person who scrolls meanwhile changes nothing in the picture", async () => {
+    const page = await openPage("dark");
+    let on = true;
+    const scrolling = (async () => {
+      for (let i = 0; on && i < 8; i += 1) {
+        await page.waitForTimeout(430);
+        await page.evaluate((i) => scrollBy({ top: i % 2 ? -350 : 500, behavior: "instant" }), i);
+      }
+    })();
+    const { png } = await capture("dark");
+    on = false;
+    await scrolling;
+    expect(await compare(png, await truthOf("dark"), "scrolled")).toMatchObject({ off: 0 });
+  });
+
+  test("Stop and Escape leave nothing behind, in the page or in Squurl", async () => {
+    for (const how of ["Stop", "Escape"]) {
+      const page = await openPage("sticky");
+      await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+      const [before, count] = [await stored("lastSave"), sent()];
+      const panel = await Panel.open(`${origin}/sticky`);
+      await panel.press("Capture Whole Page");
+      await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(2);
+      expect(await panel.words()).toMatch(/Capturing the whole page[\s\S]*Screen 2 of 7/);
+      expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe("…");
+      if (how === "Stop") await panel.press("Stop");
+      else await panel.key("Escape");
+      await expect.poll(mayReadPage).toBe(false);
+      await expect.poll(() => stored("reading")).toBeUndefined();
+      expect(await page.evaluate(() => scrollY)).toBe(700);
+      expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
+      await expect.poll(() => worker.evaluate(() => chrome.action.getBadgeText({}))).toBe("");
+      expect(await stored("lastSave")).toEqual(before);
+      expect(sent()).toBe(count);
+      await panel.close();
+    }
+  });
+
+  test("the panel may close: the page is read on, and the panel opened again says how far", async () => {
+    await openPage("sticky");
+    const before = (await stored("lastSave"))?.["id"];
+    const panel = await Panel.open(`${origin}/sticky`);
+    await panel.press("Capture Whole Page");
+    await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(1);
+    await panel.close();
+    const again = await Panel.open(`${origin}/sticky`);
+    expect(await again.words()).toContain("Capturing the whole page");
+    await finished(before);
+    await expect
+      .poll(() => again.words())
+      .toContain("A picture of the whole page is in your Inbox.");
+    await again.close();
+  });
+
+  for (const [what, leave] of [
+    ["another tab in front", async () => void (await context.newPage())],
+    ["the tab closed", (page: Page) => page.close()],
+    ["another page in the tab", (page: Page) => page.goto(`${origin}/short`)],
+  ] as const) {
+    test(`${what} ends it with one line, and nothing is saved`, async () => {
+      await openPage("short");
+      const page = await context.newPage();
+      await page.goto(`${origin}/sticky`);
+      await page.bringToFront();
+      const [before, count] = [(await stored("lastSave"))?.["id"], sent()];
+      const panel = await Panel.open(`${origin}/sticky`);
+      await panel.press("Capture Whole Page");
+      await expect.poll(async () => (await stored("reading"))?.["done"]).toBe(2);
+      await leave(page);
+      const last = await finished(before);
+      expect(last).toMatchObject({ kind: "whole", phase: "failed", reason: "page_left" });
+      expect(sent()).toBe(count);
+      expect(await mayReadPage()).toBe(false);
+      if (!page.isClosed() && page.url().endsWith("/sticky")) {
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }
+    });
+  }
+
+  test("a permission left over from a browser that closed is given back at the next start", async () => {
+    await openPage("sticky");
+    const panel = await Panel.open(`${origin}/sticky`);
+    await panel.press("Capture Whole Page");
+    await expect.poll(mayReadPage).toBe(true);
+    await context.close();
+    await launch(1);
+    await expect.poll(mayReadPage, { timeout: 10_000 }).toBe(false);
+  });
+});
+
+test.describe("a very tall page", () => {
+  test.beforeAll(() => launch(2));
+  test.afterAll(() => context?.close());
+
+  test("is taken to its end, a little less sharp", async () => {
+    test.setTimeout(180_000);
+    await openPage("tall");
+    const started = Date.now();
+    const { png, mime, last } = await capture("tall");
+    console.log(`tall: ${Date.now() - started} ms, ${mime}, ${png.length} bytes`);
+    expect(last["extent"]).toBeUndefined();
+    const size = await strayRows(png, "tall");
+    expect(size.size[0] * size.size[1]).toBeLessThanOrEqual(100_100_000);
+    expect(size.size[1] / size.size[0]).toBeCloseTo(26, 1);
+    expect(size.borders).toHaveLength(64);
+  });
+});
+
+/** A picture without its leftmost pixels. */
+async function cutLeft(picture: Buffer, by: number): Promise<Buffer> {
+  const page = await context.newPage();
+  const cut = await page.evaluate(
+    async ([base64, by]) => {
+      const all = await createImageBitmap(
+        new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]),
+      );
+      const canvas = new OffscreenCanvas(all.width - by, all.height);
+      canvas.getContext("2d")?.drawImage(all, -by, 0);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+      let text = "";
+      for (const byte of bytes) text += String.fromCharCode(byte);
+      return btoa(text);
+    },
+    [picture.toString("base64"), by] as const,
+  );
+  await page.close();
+  return Buffer.from(cut, "base64");
 }

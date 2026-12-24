@@ -3,7 +3,7 @@
 // window and puts everything back. It reads no text, no field and no address, and returns numbers.
 
 /** What `inPage` is asked for. */
-export const STEP = { begin: 0, go: 1, taken: 2, end: 3 } as const;
+export const STEP = { begin: 0, go: 1, stands: 2, taken: 3, end: 4 } as const;
 
 /** What is read: the page, one part of it that scrolls, or only what the window shows. */
 export const READS = { page: 0, part: 1, window: 2 } as const;
@@ -19,7 +19,8 @@ export const READS = { page: 0, part: 1, window: 2 } as const;
  *   height, pixels to the point, height of the content, whether it is wider than the window].
  * - `go`: brings the content's point `at` to the top and lets it settle. Answers [the point that is
  *   there now, where the content ends, whether that is the end].
- * - `taken`: after the picture, whether the content still stands at `at`: [1] or [0].
+ * - `stands`: whether the content still stands at `at`: [1] or [0].
+ * - `taken`: the same after the picture, which then counts as taken.
  * - `end`: puts everything back.
  *
  * Points are those of the finished picture: `shift` is what has come in or gone above since.
@@ -292,9 +293,12 @@ export function inPage(step: number, at: number): number[] | Promise<number[]> {
     return [target.scrollTop - reading.shift, target.scrollHeight - reading.shift, atEnd() ? 1 : 0];
   };
 
+  const stands = (reading: Reading) =>
+    Math.abs(scroller(reading).scrollTop - reading.shift - at) <= 0.6 && moved(reading) === 0;
+
   const taken = (reading: Reading): number[] => {
     const target = scroller(reading);
-    if (Math.abs(target.scrollTop - reading.shift - at) > 0.6) return [0];
+    if (!stands(reading)) return [0];
     const box = reading.part?.getBoundingClientRect();
     const [left, top] = [box?.left ?? 0, box?.top ?? 0];
     const marks = new Set<Element>();
@@ -333,11 +337,12 @@ export function inPage(step: number, at: number): number[] | Promise<number[]> {
   const reading = world.squurlReading;
   // Another page stands here by now, or everything was put back already.
   if (reading === undefined) return [];
-  if (step === 3) {
+  if (step === 4) {
     putBack(reading);
     return [1];
   }
   clearTimeout(reading.timer);
   reading.timer = setTimeout(() => putBack(reading), 12_000);
+  if (step === 2) return [stands(reading) ? 1 : 0];
   return step === 1 ? go(reading) : taken(reading);
 }

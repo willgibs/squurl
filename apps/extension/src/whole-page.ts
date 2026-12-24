@@ -19,8 +19,8 @@ export const GROWING_SCREENS = 20;
 const OVERLAP = 16;
 /** Chrome takes two pictures a second, refused ones included. */
 export const BETWEEN_PICTURES_MS = 520;
-/** How often one strip is taken again because the page moved meanwhile. */
-const TRIES = 6;
+/** How long one strip is tried for while the page keeps moving, as when a person scrolls it. */
+const MOVING_MS = 10_000;
 /** Below this, a PNG of it all weighs little enough to keep every edge as it is. */
 const PNG_BYTES = 10_000_000;
 
@@ -115,9 +115,10 @@ export async function readPage(reader: PageReader): Promise<Read> {
     return answer;
   };
   let last = Number.NEGATIVE_INFINITY;
+  const turn = () => wait(Math.max(0, last + BETWEEN_PICTURES_MS - now()));
   const capture = async () => {
     for (let tries = 0; ; tries += 1) {
-      await wait(Math.max(0, last + BETWEEN_PICTURES_MS - now()));
+      await turn();
       await check();
       last = now();
       try {
@@ -164,13 +165,20 @@ export async function readPage(reader: PageReader): Promise<Read> {
       let end = height;
       let done = true;
       let picture: Blob | undefined;
-      for (let tries = 0; picture === undefined; tries += 1) {
-        if (tries === TRIES) throw new Ended("page_moved");
+      const began = now();
+      while (picture === undefined) {
+        if (now() - began > MOVING_MS) throw new Ended("page_moved");
         await check();
         const stands = await run(STEP.go, next, 3);
         [at, end, done] = [stands[0] as number, stands[1] as number, stands[2] === 1];
         // It can stand higher than asked for only at its end; elsewhere something moved it.
-        if (Math.abs(at - next) > 1 && !(done && at < next)) continue;
+        const placed = Math.abs(at - next) <= 1 || (done && at < next);
+        // The wait comes before the last look, so that a scroll has little time to come between.
+        await turn();
+        if (!placed || (await run(STEP.stands, at, 1))[0] !== 1) {
+          await wait(50);
+          continue;
+        }
         const taken = await capture();
         if ((await run(STEP.taken, at, 1))[0] === 1) picture = taken;
       }
