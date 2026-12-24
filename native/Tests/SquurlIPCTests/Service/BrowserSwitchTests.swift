@@ -109,6 +109,8 @@ import Testing
         #expect(found.name == listed["name"] as? String)
         #expect(found.kind == .extension)
         #expect(found.scopes.map(\.rawValue) == listed["scopes"] as? [String])
+        // It is whom the Inbox runs as, and lets nobody call as the extension.
+        #expect(throws: ServiceError.self) { try f.service.checkAccess(found).get() }
         #expect(await f.call("clients.revoke", ["id": found.id.rawValue]).ok)
         #expect(f.service.activeExtension() == nil)
         // An agent that took the label is not the extension.
