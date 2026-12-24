@@ -67,8 +67,11 @@ import UniformTypeIdentifiers
         context.setFillColor(CGColor(red: 0, green: 1, blue: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 10, height: 40))
         let appearance = AppearanceExtractor.extract(from: context.makeImage()!)
-        #expect(appearance.placeholder >> 8 & 255 > 200)
+        // By its palette it is green alone; what is clear is no black in it. It stands on its tile.
+        let green = try #require(appearance.palette.first?.hex.dropFirst())
+        #expect(Int(green, radix: 16)! >> 8 & 255 > 200)
         #expect(appearance.palette.count == 1)
+        #expect(appearance.placeholder == ClearGround.light.rgb)
     }
 
     @Test func layoutRowsCarryThePlaceholder() async throws {
@@ -438,8 +441,8 @@ import UniformTypeIdentifiers
         async let a: Void = h.worker.start()
         async let b: Void = h.worker.start()
         _ = try await (a, b)
-        // Two workers, the look for items left without a job, and the one for older PDFs.
-        #expect(await h.worker.taskCount == 4)
+        // Two workers, the look for items left without a job, and those for older PDFs and pictures.
+        #expect(await h.worker.taskCount == 5)
     }
 
     @Test func stopReturnsPromptlyEvenWhilePaused() async throws {
