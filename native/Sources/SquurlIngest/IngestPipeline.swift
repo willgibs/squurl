@@ -39,6 +39,10 @@ struct IngestPipeline: Sendable {
             case .pages: 5
             }
         }
+
+        /// Of a PDF or an SVG that has one try in this run: after all that is saved in it, and among
+        /// themselves in the same order (`LibraryStore.tryWaitingOnce`).
+        var waitingPriority: Int { self == .pdf ? 2 : 1 }
     }
 
     /// Carried from step to step in the job payload.
@@ -60,8 +64,8 @@ struct IngestPipeline: Sendable {
         var turn: Int?
         /// An SVG that was not drawn at its first, short try: this time a fresh helper judges it.
         var again: Bool?
-        /// An SVG that has this one try in this run: it waited when Squurl started, or the person who
-        /// opened it had it tried again.
+        /// A PDF or an SVG that has this one try in this run: it was there before, or the person who
+        /// opened it had it tried again. One that is saved in this run has `maxAttempts`.
         var once: Bool?
     }
 
@@ -107,11 +111,17 @@ struct IngestPipeline: Sendable {
     }
 
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
-        JobSpec(
+        let priority =
+            switch (payload.again, payload.once) {
+            case (true, _): 0
+            case (_, true): step.waitingPriority
+            default: step.priority
+            }
+        return JobSpec(
             kind: step.rawValue, itemID: id, dedupeKey: "\(step.rawValue):\(id.rawValue)",
             payload: String(
                 decoding: (try? JSONEncoder().encode(payload)) ?? Data(), as: UTF8.self),
-            priority: step.priority)
+            priority: priority)
     }
 
     static func payload(_ job: JobRecord) -> Payload {
@@ -281,9 +291,7 @@ struct IngestPipeline: Sendable {
             guard isLast else {
                 var later = payload
                 later.again = true
-                var spec = Self.spec(.drawing, id, payload: later)
-                spec.priority = 0
-                return Outcome(next: [spec])
+                return Outcome(next: [Self.spec(.drawing, id, payload: later)])
             }
             if case PDFTrouble.noHelper = error { throw error }
             throw error is IngestError
@@ -425,9 +433,10 @@ struct IngestPipeline: Sendable {
             outcome.events.append(.failed(id, reason: "its first page cannot be drawn"))
         }
         // Words that were not to be had at the time are read by the step that reads the others.
-        var left: Payload? = Payload()
+        let next = Payload(once: payload.once)
+        var left: Payload? = next
         if let words = reading.words {
-            left = try await keep(words, from: 1, id, target, Payload())
+            left = try await keep(words, from: 1, id, target, next)
         }
         outcome.next = left.map { [Self.spec(.pages, id, payload: $0)] } ?? []
         if left == nil { outcome.events.append(.pages(id)) }

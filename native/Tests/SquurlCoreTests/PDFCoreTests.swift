@@ -114,9 +114,9 @@ import Testing
                     UPDATE jobs SET state = 'failed', last_error = 'passing: late' WHERE item_id = ?
                     """, arguments: [id.rawValue])
         }
-        if try await h.core.store.isParkedPDF(id) {
+        if try await h.core.store.isParked(id) {
             _ = try await app.send("items.pages", ["id": id.rawValue])
-            #expect(try await !h.core.store.isParkedPDF(id))
+            #expect(try await !h.core.store.isParked(id))
         } else {
             Issue.record("no job to park")
         }

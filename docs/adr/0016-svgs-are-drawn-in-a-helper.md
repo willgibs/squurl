@@ -22,7 +22,7 @@ NSImage draws SVGs without WebKit, but 16 of 52 ordinary ones come out wrong (CS
 
 **A busy Mac writes nothing off.** Time counts against an SVG only when the helper and WebKit's processes had a processor for half of it. And no helper judges a file after it has drawn others: what goes wrong is tried once more by a fresh one, after all others that wait, with all ten seconds, so that one bad file holds up nobody for longer than its first try. A hundred sound SVGs share one helper; each has a view and a page process of its own.
 
-**What was given up on is remembered** by the job that failed, as for any file that cannot be read, for as long as the file holds the same bytes. It is not tried at the next start. The person who opens it has it tried once more in each run. What failed for a passing reason (no helper, a busy Mac) is tried again at the next start, once, after all that is saved in that run: waiting at a start is what says that it was tried before, so there is nothing to count and nothing to keep.
+**What was given up on is remembered** by the job that failed, as for any file that cannot be read, for as long as the file holds the same bytes. It is not tried at the next start. The person who opens it has it tried once more in each run. What failed for a passing reason (no helper, a busy Mac) is tried again at the next start, once, after all that is saved in that run: waiting at a start is what says that it was tried before, so there is nothing to count and nothing to keep. PDFs go by the same rule.
 
 **SVGs have workers of their own,** three that do nothing else, so no picture and no PDF ever waits behind one. The helper still draws one at a time; while it does, the previews of the one before are made.
 
