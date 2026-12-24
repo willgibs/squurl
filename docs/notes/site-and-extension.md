@@ -19,3 +19,4 @@
 - `captureVisibleTab` allows two calls a second; a third fails like a refusal.
 - `just extension-real` is the only gate that runs the extension against the real native host.
 - The app's version is two or three numbers, held by three rules that change together: `APP_VERSION_PATTERN`, the site's `Version`, `AppVersion.swift`.
+- Someone who deletes a browser without turning the extension off in it keeps the `extension` client: `credentials/extension.token` stays in the support folder, and only the native host reads it. Settings still lists that browser as on, and turning it off there takes the client and the token away. The launch does not guess, since a data folder on a disk that is not there looks the same.

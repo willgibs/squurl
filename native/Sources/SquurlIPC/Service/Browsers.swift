@@ -102,9 +102,22 @@ public final class BrowserSwitch: Sendable {
         }
     }
 
+    /// The browsers that can be turned on or off: those found, and those the extension is on in though
+    /// their data folder is not there (a disk that is away, a browser that was deleted), which can
+    /// still be turned off.
+    func listed() -> [KnownBrowser] {
+        let known = Set(found().map(\.id)).union(on())
+        return KnownBrowser.all.filter { known.contains($0.id) }
+    }
+
+    /// Where the extension is on, as `browsers.json` alone says.
+    private func on() -> Set<API.BrowserId> {
+        entries.withLock { Set($0.filter(\.value.enabled).keys) }
+    }
+
     public func list() -> API.ExtensionBrowsersResult {
         API.ExtensionBrowsersResult(
-            browsers: found().map(record), blocked: setup.place() == nil ? nil : .transientPlace)
+            browsers: listed().map(record), blocked: setup.place() == nil ? nil : .transientPlace)
     }
 
     func record(_ browser: KnownBrowser) -> API.ExtensionBrowser {
@@ -114,11 +127,8 @@ public final class BrowserSwitch: Sendable {
             extensionSeenAt: entry.seen, lastSaveAt: entry.saved)
     }
 
-    /// Whether the extension is on in any browser on this Mac.
-    public var anyOn: Bool {
-        let on = entries.withLock { $0.filter(\.value.enabled).keys }
-        return found().contains { on.contains($0.id) }
-    }
+    /// Whether the extension is on in any browser, its data folder there or not.
+    public var anyOn: Bool { !on().isEmpty }
 
     public func manifestFile(_ browser: KnownBrowser) -> URL {
         dataFolder(browser).appending(path: "NativeMessagingHosts/\(Self.manifestName)")
@@ -130,25 +140,31 @@ public final class BrowserSwitch: Sendable {
 
     /// Writes (on) or removes (off) the browser's manifest, then remembers the choice.
     func set(_ browser: KnownBrowser, on: Bool) throws {
-        if on {
-            try writeManifest(browser)
-        } else if unlink(manifestFile(browser).path(percentEncoded: false)) != 0, errno != ENOENT {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+        if on { try writeManifest(browser) } else { try removeManifest(browser) }
         try update { $0[browser.id, default: Entry()].enabled = on }
     }
 
-    /// Writes the manifest of every browser that is on again, since the app may have moved.
-    /// False, writing nothing, while the app runs from a place that will vanish.
+    /// Writes the manifest of every browser that is on again, since the app may have moved, and
+    /// removes one left in a browser that was turned off while its data folder was away. In a
+    /// browser `browsers.json` does not name, nothing is touched. False, changing nothing, while the app runs from a place that will vanish.
     func rewrite() -> Bool {
         guard setup.place() == nil else { return false }
-        let on = entries.withLock { $0.filter(\.value.enabled).keys }
-        for browser in found() where on.contains(browser.id) {
-            do { try writeManifest(browser) } catch {
-                log("no manifest for \(browser.name): \(error)")
+        let known = entries.withLock { $0 }
+        for browser in found() {
+            guard let entry = known[browser.id] else { continue }
+            do {
+                if entry.enabled { try writeManifest(browser) } else { try removeManifest(browser) }
+            } catch {
+                log("the manifest of \(browser.name) is not as it should be: \(error)")
             }
         }
         return true
+    }
+
+    private func removeManifest(_ browser: KnownBrowser) throws {
+        if unlink(manifestFile(browser).path(percentEncoded: false)) != 0, errno != ENOENT {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     private func writeManifest(_ browser: KnownBrowser) throws {

@@ -37,7 +37,10 @@ export const ExtensionBrowsersParams = named("ExtensionBrowsersParams", z.object
 export const ExtensionBrowsersResult = named(
   "ExtensionBrowsersResult",
   z.object({
-    /** Every browser whose data folder is on this Mac, in BrowserId's order. */
+    /**
+     * Every browser whose data folder is on this Mac, and any other the extension is still on in,
+     * which can be turned off; in BrowserId's order.
+     */
     browsers: z.array(ExtensionBrowser).max(7),
     /**
      * Absent while a browser can be turned on or off. `transient_place`: the app runs from a place
