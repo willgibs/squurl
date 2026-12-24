@@ -789,7 +789,9 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
-records were edited afterwards; `force` never overrides that. It fails with CONFLICT
+records were edited afterwards; `force` never overrides that. Being put in the Trash or hidden is no
+edit of what an add or `boards.create` made: that is undone wherever the thing is by then, and a redo
+brings it back there. It fails with CONFLICT
 `depends_on_later` when another client added rows on top of what the undo removes (an agent's tag
 on an item whose add is undone); `force` removes those too, in the same undoable activity.
 Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
