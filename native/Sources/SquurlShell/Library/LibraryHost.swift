@@ -28,15 +28,17 @@ public final class LibraryHost: Sendable {
     /// A failed open is written to the log with its step and reason (public) and the library's
     /// path and the error's own description (private: either can hold the path).
     /// When nothing was at `url` and making a library there failed, the error is wrapped in
-    /// `LibraryNotCreated`. `reading` holds the reading of pictures until it is let go (the smoke
-    /// run's).
-    public static func open(at url: URL, reading: HeldReading? = nil) async throws -> LibraryHost {
+    /// `LibraryNotCreated`. `reading` is how pictures are read, where that is not as usual (the
+    /// smoke run holds it until it lets go).
+    public static func open(at url: URL, reading: AnalysisConfiguration? = nil) async throws
+        -> LibraryHost
+    {
         try await open(at: url, reading: reading, with: openStore)
     }
 
     /// `with` opens the store: a test puts one there that fails.
     static func open(
-        at url: URL, reading: HeldReading? = nil,
+        at url: URL, reading: AnalysisConfiguration? = nil,
         with openStore: @escaping @Sendable (URL) throws -> LibraryStore
     ) async throws -> LibraryHost {
         let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
@@ -56,7 +58,7 @@ public final class LibraryHost: Sendable {
             let told: any Error = isFull ? StoreError.diskFull : error
             throw creating ? LibraryNotCreated(underlying: told) : told
         }
-        var analysis = reading?.configuration ?? AnalysisConfiguration()
+        var analysis = reading ?? AnalysisConfiguration()
         analysis.afterStart = .seconds(3)
         var ingest = IngestConfiguration()
         ingest.isQuiet = { !PersonAtWork.shared.isAtWork }

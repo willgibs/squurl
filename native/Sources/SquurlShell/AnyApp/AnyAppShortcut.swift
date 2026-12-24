@@ -6,14 +6,14 @@ import SquurlIPC
 /// It is the shell's own, not a preference of the page's: the key works with the window closed, and
 /// before any page has loaded.
 @MainActor
-final class AnyAppShortcut {
+package final class AnyAppShortcut {
     struct Stored: Codable, Equatable { var shortcut: PanelShortcut? }
 
     nonisolated static func file(in supportFolder: URL) -> URL {
         supportFolder.appending(path: "any-app.json")
     }
 
-    let registrar: any ShortcutRegistrar
+    package let registrar: any ShortcutRegistrar
     /// Nil keeps nothing: the choice lasts for the run.
     private let file: URL?
     private let pressed: @MainActor () -> Void

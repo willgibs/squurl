@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import SquurlShell
+@testable import SquurlShellChecks
 
 /// A picture run that cannot reach something ends by itself, with its contact sheets and the names of
 /// what it left out: each limit leaves room for the ones inside it, and the last is the script's.

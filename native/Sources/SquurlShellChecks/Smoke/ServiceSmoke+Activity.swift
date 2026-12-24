@@ -1,5 +1,6 @@
 import Foundation
 import SquurlIPC
+import SquurlShell
 
 /// The Activity page while an agent only reads. No change follows a read, so nothing but the
 /// read's own `agent.activity` event can bring it onto the page, and the page asks for the history

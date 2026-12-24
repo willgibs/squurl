@@ -28,6 +28,8 @@ targets:
     dependencies:
       - package: SquurlKit
         product: SquurlShell
+      - package: SquurlKit
+        product: SquurlShellChecks
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import SquurlShell
+@testable import SquurlShellChecks
 
 /// A slow smoke run must end on the check that timed out, so each limit is larger than the
 /// ones inside it: the inner waits, then the app's watchdog, then smoke.sh's outer kill.

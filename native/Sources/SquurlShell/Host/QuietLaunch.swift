@@ -26,12 +26,12 @@ public enum QuietLaunch {
     }
 
     /// The keys in an app's Info.plist that keep it out of the Dock, whatever they say.
-    static func outOfDock(_ info: NSDictionary) -> [String] {
+    package static func outOfDock(_ info: NSDictionary) -> [String] {
         ["LSUIElement", "LSBackgroundOnly"].filter { info[$0] != nil }
     }
 
     /// The Info.plist in the bundle this process runs from, read from the file.
-    static var shipped: NSDictionary? {
+    package static var shipped: NSDictionary? {
         try? NSDictionary(
             contentsOf: Bundle.main.bundleURL.appending(path: "Contents/Info.plist"), error: ())
     }

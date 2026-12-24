@@ -1,3 +1,4 @@
+import SquurlShell
 import WebKit
 
 /// A board on the real core, from the page: its cover's pictures come through squurl-media, a

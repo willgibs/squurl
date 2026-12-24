@@ -1,4 +1,5 @@
 import AppKit
+import SquurlShell
 import Synchronization
 import WebKit
 
@@ -9,12 +10,12 @@ import WebKit
 /// through `squurl-media://`, check the impostor is refused or served inert, and confirm the
 /// 120 Hz override applied.
 @MainActor
-public enum ShellSmoke {
-    public struct Result: Sendable {
-        public var passed: Bool
-        public var checks: [(name: String, ok: Bool, detail: String)]
+enum ShellSmoke {
+    struct Result: Sendable {
+        var passed: Bool
+        var checks: [(name: String, ok: Bool, detail: String)]
 
-        public var report: String {
+        var report: String {
             let lines = checks.map { "  [\($0.ok ? "ok" : "FAIL")] \($0.name): \($0.detail)" }
             return (["smoke: \(passed ? "PASS" : "FAIL")"] + lines).joined(separator: "\n")
         }
@@ -94,7 +95,7 @@ public enum ShellSmoke {
     /// check that timed out, never on a bare "killed after N s". The order is `worstCaseSeconds` <
     /// `watchdogSeconds` < `limit=` in native/App/scripts/smoke.sh: raise them together
     /// (SmokeLimitsTests holds it).
-    nonisolated public static let worstCaseSeconds =
+    nonisolated static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
         + 2 * ceilingMilliseconds / 1000 + boardPictureSeconds + ServiceSmoke.worstCaseSeconds
     /// Three of them, each waited for this long.
@@ -102,11 +103,11 @@ public enum ShellSmoke {
     nonisolated static let onePictureSeconds = 30
     /// The app's watchdog: every wait at its limit plus room for the work between them. smoke.sh's
     /// outer kill is longer still (a test holds the two apart).
-    nonisolated public static let watchdogSeconds = worstCaseSeconds + 120
+    nonisolated static let watchdogSeconds = worstCaseSeconds + 120
 
     /// What the run is doing, for the watchdog: a step that never ends (a load or a script that
     /// hangs, which no inner wait bounds) is named instead of a bare time-out.
-    nonisolated public static var currentStep: String { step.withLock { $0 } }
+    nonisolated static var currentStep: String { step.withLock { $0 } }
     nonisolated private static let step = Mutex("opening the library")
     /// View › Hide Sidebar: enabled once the page has described it; run by its action (no key,
     /// no pointer), it hides the rail and the page names it "Show Sidebar"; run again, it shows
@@ -206,7 +207,7 @@ public enum ShellSmoke {
 
     /// Said as it starts, on the error output: the report comes only at the end, and a run that is
     /// ended from outside would say nothing of where it was.
-    nonisolated public static func begin(_ name: String) {
+    nonisolated static func begin(_ name: String) {
         step.withLock { $0 = name }
         FileHandle.standardError.write(Data("smoke: \(name)\n".utf8))
     }
@@ -214,7 +215,7 @@ public enum ShellSmoke {
     /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
     /// for can reach the real ones, and its own reveal limit. Returns them (the same ones when called again).
     @discardableResult
-    public static func installFakeEffects(on host: ShellHost) -> SmokeHostEffects {
+    static func installFakeEffects(on host: ShellHost) -> SmokeHostEffects {
         if let fake = host.hostEffects as? SmokeHostEffects { return fake }
         let fake = SmokeHostEffects()
         host.hostEffects = fake
@@ -242,7 +243,7 @@ public enum ShellSmoke {
     }
 
     /// Why the run ended before its checks did, or nil.
-    public private(set) static var gaveUp: String?
+    private(set) static var gaveUp: String?
 
     /// Ends the run when its page gets no frame for ten seconds. Nearly every wait of the checks is
     /// for something a frame brings, and each would go on to its own limit without a word of why.
@@ -277,7 +278,7 @@ public enum ShellSmoke {
     }
 
     /// The run's last check, made as the app quits.
-    public static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
+    static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
         // Put back at once or not: it was on a screen, clear, for as long as that took.
         let moves = UnseenWindow.moves
         let why =
@@ -298,7 +299,7 @@ public enum ShellSmoke {
     /// The run's host, for the service half's check of a window that cannot be seen.
     static weak var host: ShellHost?
 
-    public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
+    static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         let started = ContinuousClock.now
         Self.host = host
         var checks: [(name: String, ok: Bool, detail: String)] = []
@@ -789,7 +790,7 @@ public enum ShellSmoke {
         """#
 
     /// Runs `body` in the page (the service half of the smoke check); `[:]` without a page.
-    public static func evaluate(in host: ShellHost, _ body: String, _ arguments: [String: Any])
+    static func evaluate(in host: ShellHost, _ body: String, _ arguments: [String: Any])
         async throws -> [String: Any]
     {
         guard let webView = host.webView else { return [:] }
@@ -1181,22 +1182,22 @@ public enum ShellSmoke {
 /// The smoke run's host effects: addresses and files are only recorded, and copies go to a
 /// private pasteboard with a unique name, released when the run ends.
 @MainActor
-public final class SmokeHostEffects: HostEffects {
+final class SmokeHostEffects: HostEffects {
     let board = NSPasteboard(name: NSPasteboard.Name("com.squurl.smoke.\(UUID().uuidString)"))
     private(set) var opened: [URL] = []
     private(set) var revealed: [URL] = []
 
-    public func open(_ url: URL) -> Bool {
+    func open(_ url: URL) -> Bool {
         opened.append(url)
         return true
     }
 
-    public func copy(_ text: String) -> Bool {
+    func copy(_ text: String) -> Bool {
         board.clearContents()
         return board.setString(text, forType: .string)
     }
 
-    public func copy(files: [URL]) -> Bool { PictureCopy.write(files, to: board) }
+    func copy(files: [URL]) -> Bool { PictureCopy.write(files, to: board) }
 
-    public func reveal(_ file: URL) { revealed.append(file) }
+    func reveal(_ file: URL) { revealed.append(file) }
 }

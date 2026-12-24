@@ -1,3 +1,4 @@
+import SquurlShell
 import WebKit
 
 /// A saved video on its card, with the real core and the real web view: its still has a sign in the

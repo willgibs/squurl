@@ -36,11 +36,11 @@ describe("who draws an SVG", () => {
       // Tells the type of a saved file; decodes nothing.
       "Sources/SquurlIngest/IngestPipeline.swift",
       "Sources/SquurlPDF/SVGDrawer.swift",
-      // Smoke's, which adds some.
-      "Sources/SquurlShell/Host/ShellSmoke+SVG.swift",
       // The interface's own files, which come with the app.
       "Sources/SquurlShell/Schemes/SchemePaths.swift",
-      "Sources/SquurlShell/Service/ServiceSmoke.swift",
+      // Smoke's, which adds some.
+      "Sources/SquurlShellChecks/Smoke/ServiceSmoke.swift",
+      "Sources/SquurlShellChecks/Smoke/ShellSmoke+SVG.swift",
       // Which saves are SVGs.
       "Sources/SquurlStore/LibraryStore+Ingest.swift",
     ]);
@@ -96,10 +96,10 @@ describe("who opens a PDF", () => {
       "Sources/SquurlIntelligence/ImageInput.swift",
       // The thumbnails Squurl made itself.
       "Sources/SquurlMCP/Preview.swift",
-      "Sources/SquurlShell/Host/ShellPicturesSheets.swift",
-      "Sources/SquurlShell/Host/ShellSmoke+BoardPicture.swift",
       "Sources/SquurlShell/Native/BoardPictureCommands.swift",
       "Sources/SquurlShell/Native/NativeCommands.swift",
+      "Sources/SquurlShellChecks/Pictures/ShellPicturesSheets.swift",
+      "Sources/SquurlShellChecks/Smoke/ShellSmoke+BoardPicture.swift",
     ]);
   });
 });

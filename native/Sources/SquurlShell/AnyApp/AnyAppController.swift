@@ -10,7 +10,7 @@ import WebKit
 /// The page is made the first time it is asked for and kept for a while after each use, so that the
 /// next opening is only a redraw; then it is let go of, with its memory.
 @MainActor
-final class AnyAppController: NSObject {
+package final class AnyAppController: NSObject {
     /// What the panel needs from the app around it; a stand-in in tests.
     struct Surroundings {
         var url: URL
@@ -40,12 +40,12 @@ final class AnyAppController: NSObject {
     static let dragEnds: Duration = .milliseconds(1500)
 
     let surroundings: Surroundings
-    let stage: any PanelStage
+    package let stage: any PanelStage
     var keep = AnyAppController.keep
-    private(set) var made: Made?
-    private(set) var state = State.away
+    package private(set) var made: Made?
+    package private(set) var state = State.away
     /// From the key to the panel being seen, the last time, and whether its page had to be made first.
-    private(set) var lastOpening: (took: Duration, cold: Bool)?
+    package private(set) var lastOpening: (took: Duration, cold: Bool)?
     /// The page tells it can hear before it is sent anything.
     private var pageListens = false
     private var pressedAt = ContinuousClock.now
@@ -67,7 +67,7 @@ final class AnyAppController: NSObject {
     private var over = false
     private let log = Logger(subsystem: "com.squurl.app", category: "any-app")
 
-    enum State: Equatable {
+    package enum State: Equatable {
         case away
         /// Up, and clear until the page has drawn.
         case opening
@@ -81,9 +81,9 @@ final class AnyAppController: NSObject {
 
     /// The panel with all that belongs to it.
     @MainActor
-    final class Made {
-        let panel: AnyAppPanel
-        let webView: ShellWebView
+    package final class Made {
+        package let panel: AnyAppPanel
+        package let webView: ShellWebView
         let bridge: ShellBridge
         let native: NativeCommands
         let session: PanelSession?
@@ -332,7 +332,7 @@ final class AnyAppController: NSObject {
     struct Height: Decodable { var height: Double }
 
     /// Ends the page and its session.
-    func letGo() {
+    package func letGo() {
         guard state == .away, let made else { return }
         due?.cancel()
         self.made = nil
@@ -375,7 +375,7 @@ final class AnyAppController: NSObject {
 
 extension AnyAppController: NSWindowDelegate {
     /// The person clicked elsewhere or went to another app: away, as the Mac's own search goes.
-    func windowDidResignKey(_ notification: Notification) {
+    package func windowDidResignKey(_ notification: Notification) {
         switch state {
         case .opening, .open: close()
         case .dragging: lostKeys = true
@@ -385,7 +385,7 @@ extension AnyAppController: NSWindowDelegate {
 }
 
 extension AnyAppController: WKNavigationDelegate {
-    func webView(
+    package func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
         // The panel's own page and nothing else.
@@ -393,7 +393,7 @@ extension AnyAppController: WKNavigationDelegate {
     }
 
     /// The next press makes another.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    package func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log.error("the page of the panel ended")
         close()
         letGo()

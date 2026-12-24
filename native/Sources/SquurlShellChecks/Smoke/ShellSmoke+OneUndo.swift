@@ -1,3 +1,4 @@
+import SquurlShell
 import WebKit
 
 /// What a person does in one go is undone in one go, by the real core: a drop too large for one call

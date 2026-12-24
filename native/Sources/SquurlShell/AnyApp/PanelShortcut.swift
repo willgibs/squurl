@@ -4,7 +4,7 @@ import Foundation
 /// A key with its modifiers, as the person pressed it for Squurl from any app. The key is the place
 /// on the keyboard (the page's `KeyboardEvent.code`, the system's virtual key code), so it stays
 /// where the hand found it whatever the layout; its name is the current layout's.
-struct PanelShortcut: Codable, Equatable, Sendable {
+package struct PanelShortcut: Codable, Equatable, Sendable {
     enum Modifier: String, Codable, CaseIterable, Sendable {
         // In the order the Mac writes them.
         case control, option, shift, command
@@ -38,7 +38,7 @@ struct PanelShortcut: Codable, Equatable, Sendable {
 
     /// What the setting offers: free on a new Mac and in the apps designers work in, and the left
     /// hand reaches it without a look.
-    static let suggestion = PanelShortcut("Space", [.control, .shift])
+    package static let suggestion = PanelShortcut("Space", [.control, .shift])
 
     /// Nil for a key that has no place here (Escape, Return, a key of the number pad).
     var keyCode: UInt32? { Self.keyCodes[code].map(UInt32.init) }
@@ -114,7 +114,7 @@ struct PanelShortcut: Codable, Equatable, Sendable {
 }
 
 /// A shortcut macOS uses itself, as `CopySymbolicHotKeys` lists it.
-struct SystemShortcut: Equatable, Sendable {
+package struct SystemShortcut: Equatable, Sendable {
     var keyCode: UInt32
     var modifiers: UInt32
 }

@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SquurlCore
 import SquurlModels
+import SquurlShell
 import Synchronization
 
 /// A board's picture in the real app: the bundled interface lays it out in a web view of no window,

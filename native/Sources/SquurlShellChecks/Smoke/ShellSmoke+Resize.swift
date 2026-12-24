@@ -1,4 +1,5 @@
 import AppKit
+import SquurlShell
 
 extension ShellSmoke {
     /// Boards and back, as a person comes to the grid: it is made anew then, and its own observer

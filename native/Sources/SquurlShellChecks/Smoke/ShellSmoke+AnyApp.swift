@@ -1,4 +1,5 @@
 import AppKit
+import SquurlShell
 import WebKit
 
 /// Squurl from any app on the real core, with a stand-in for the key and a panel nobody sees: the key

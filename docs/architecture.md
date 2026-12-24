@@ -37,8 +37,9 @@ The contract is version 1 and only grows. A copy of 1.0.0 is kept in `packages/a
 | `SquurlSpool` | The Inbox folder: what is saved while Squurl is closed |
 | `SquurlService` | The service put together over one library: the socket, the Inbox and the watched folders, started and stopped in one order. The app serves with it, and so does the host the conformance scenarios play against |
 | `SquurlShell` | The window, the web view, menus, drag and drop, updates |
+| `SquurlShellChecks` | The checks that run inside the real app, the release build included: `just smoke`, `just pictures`, `just bench` |
 
-Only `SquurlShell` and the executables use AppKit, and `just lint` checks it. That leaves the rest free to move to an iPhone one day.
+Only `SquurlShell`, its checks and the executables use AppKit, and `just lint` checks it. That leaves the rest free to move to an iPhone one day.
 
 **A library is a folder.** `Main.squurllibrary` holds the original files, the database, thumbnails that can be made again, and daily copies of the database. The originals are ordinary files that are never rewritten.
 
