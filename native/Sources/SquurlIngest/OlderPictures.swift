@@ -18,4 +18,16 @@ extension IngestPipeline {
             return AppearanceExtractor.extract(from: image)
         }
     }
+
+    /// The vivid color of a picture that was read without one, from a preview: not the smallest, for
+    /// what is thin or small has lost its color there to how a preview is stored.
+    func vividSpot(of id: ItemID) async -> VividSpot? {
+        let previews: [MediaVariant] = [.thumb768, .thumb1536, .thumb256]
+        guard let preview = previews.lazy.compactMap({ layout.existing(id, $0) }).first
+        else { return nil }
+        return try? await IngestExecutor.run(limit: limit) {
+            AppearanceExtractor.vividSpot(
+                in: try Rendering.thumbnail(of: preview, maxPixel: VividSpot.sampleEdge))
+        }
+    }
 }

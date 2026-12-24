@@ -141,7 +141,7 @@ public final class Core: Sendable {
             // Some are read only once all of their previews are there, which the last says.
             case .appearance(let id), .failed(let id, _), .variant(let id, .thumb1536):
                 self.analysis.arrived([id])
-            case .pages(let id): self.analysisAnnouncer.note(id)
+            case .pages(let id), .palette(let id): self.analysisAnnouncer.note(id)
             default: break
             }
             self.mediaAnnouncer.note(event)

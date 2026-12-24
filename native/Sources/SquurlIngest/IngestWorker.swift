@@ -335,7 +335,11 @@ public actor IngestWorker {
         }
         tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
         tasks.append(Task(priority: .utility) { [self] in await backlogLoop() })
-        tasks.append(Task(priority: .utility) { [self] in await tileOlderPictures() })
+        tasks.append(
+            Task(priority: .utility) { [self] in
+                await tileOlderPictures()
+                await renewOlderPalettes()
+            })
     }
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
@@ -493,6 +497,55 @@ public actor IngestWorker {
             try await store.setTilesRule(Self.tilesRule)
         } catch {
             // The app quits, or the store is busy: at the next start.
+        }
+    }
+
+    /// The rule the vivid colors in palettes go by (`VividSpot`): another number has every library
+    /// gone through again.
+    static let palettesRule = 1
+    /// So many pictures at a time, and then a rest (`backlogPause`).
+    private static let palettesAtOnce = 20
+
+    /// Gives the pictures of an earlier version the one vivid color their palettes lost, the newest
+    /// first. Only while it is quiet and nothing else is to be done; what was looked at is remembered,
+    /// so the next start goes on from there. Once in a library's life.
+    private func renewOlderPalettes() async {
+        try? await Task.sleep(for: configuration.backlogStart)
+        do {
+            let known = try await store.palettesRenewed()
+            guard known.rule < Self.palettesRule || known.last != nil else { return }
+            var last = known.rule == Self.palettesRule ? known.last : nil
+            while true {
+                try await quiet()
+                let some = try await store.storedPalettes(before: last, limit: Self.palettesAtOnce)
+                var made: [(from: LibraryStore.StoredPalette, to: [PaletteColor])] = []
+                for stored in some {
+                    try Task.checkCancellation()
+                    guard let spot = await pipeline.vividSpot(of: stored.id) else { continue }
+                    let colors = spot.into(stored.colors)
+                    if colors != stored.colors { made.append((stored, colors)) }
+                }
+                // Read meanwhile: what one that was stopped did not look at is not noted as done.
+                try Task.checkCancellation()
+                last = some.last?.id
+                let renewed = try await store.renewPalettes(
+                    made, .init(rule: Self.palettesRule, last: last))
+                for id in renewed { hub.send(.palette(id)) }
+                guard last != nil else { return }
+                try await Task.sleep(for: configuration.backlogPause)
+            }
+        } catch {
+            // The app quits, or the store is busy: at the next start.
+        }
+    }
+
+    /// Returns once nobody is at work, nothing saves the battery and no picture waits for its previews.
+    private func quiet() async throws {
+        while true {
+            try Task.checkCancellation()
+            let busy = (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) != false
+            if configuration.pauseReason() == nil, configuration.isQuiet(), !busy { return }
+            try await Task.sleep(for: configuration.backlogPoll)
         }
     }
 
