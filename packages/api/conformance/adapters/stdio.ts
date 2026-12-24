@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
+import { makeGivenFolders } from "../given-folders.ts";
 import type { Adapter, ClientSpec } from "../runner.ts";
 
 export interface StdioOptions {
@@ -180,6 +181,8 @@ export function stdioAdapter(options: StdioOptions): Adapter {
       // --fake-clock: the file holds milliseconds the core adds to the time (advanceDays).
       const clock = join(dir, "clock");
       let offset = 0;
+      const given = join(dir, "Given");
+      makeGivenFolders(given);
       const host = new Host(options.command, [...args(library), "--fake-clock", clock]);
       try {
         // The app first, as in the real app; the first open waits for the library to be created.
@@ -195,6 +198,7 @@ export function stdioAdapter(options: StdioOptions): Adapter {
         throw error;
       }
       return {
+        given,
         send(client, request) {
           if (!(client in clients)) throw new Error(`no client ${client}`);
           return host.send(tag(client), request, timeout);

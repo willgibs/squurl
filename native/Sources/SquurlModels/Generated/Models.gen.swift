@@ -4124,7 +4124,7 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -4136,6 +4136,7 @@ extension API {
         case clientPresence(ClientPresenceEvent)
         case clientPairingRequested(ClientPairingRequestedEvent)
         case clientPairingResolved(ClientPairingResolvedEvent)
+        case moveChanged(MoveChangedEvent)
         case inboxArrived(InboxArrivedEvent)
 
         private enum DiscriminatorKey: String, CodingKey { case event }
@@ -4152,6 +4153,7 @@ extension API {
             case .clientPresence: "client.presence"
             case .clientPairingRequested: "client.pairingRequested"
             case .clientPairingResolved: "client.pairingResolved"
+            case .moveChanged: "move.changed"
             case .inboxArrived: "inbox.arrived"
             }
         }
@@ -4169,11 +4171,12 @@ extension API {
             case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
             case "client.pairingRequested": self = .clientPairingRequested(try ClientPairingRequestedEvent(from: decoder))
             case "client.pairingResolved": self = .clientPairingResolved(try ClientPairingResolvedEvent(from: decoder))
+            case "move.changed": self = .moveChanged(try MoveChangedEvent(from: decoder))
             case "inbox.arrived": self = .inboxArrived(try InboxArrivedEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, board.changed, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, inbox.arrived")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, board.changed, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, move.changed, inbox.arrived")
             }
         }
 
@@ -4190,6 +4193,7 @@ extension API {
             case .clientPresence(let v): try v.encode(to: encoder)
             case .clientPairingRequested(let v): try v.encode(to: encoder)
             case .clientPairingResolved(let v): try v.encode(to: encoder)
+            case .moveChanged(let v): try v.encode(to: encoder)
             case .inboxArrived(let v): try v.encode(to: encoder)
             }
         }
@@ -4205,6 +4209,7 @@ extension API {
             case .clientPresence(let v): v.validate(at: path, into: &issues)
             case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
             case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
+            case .moveChanged(let v): v.validate(at: path, into: &issues)
             case .inboxArrived(let v): v.validate(at: path, into: &issues)
             }
         }
@@ -6584,6 +6589,426 @@ extension API {
         case thumbnail = "thumbnail"
         case large = "large"
         case original = "original"
+    }
+
+    /// Folders on their way into the library, or about to be.
+    public struct Move: APIPayload {
+        public var id: MoveID
+        public var state: MoveState
+        public var names: [String]
+        public var given: Int
+        public var into: CollectionID?
+        public var found: MoveFound
+        public var leftOut: MoveLeftOut
+        public var room: MoveRoom?
+        public var blocked: MoveBlock?
+        public var progress: MoveProgress
+        public var batchId: BatchID
+        public var startedAt: Date?
+        public var endedAt: Date?
+        public var end: MoveEnd?
+
+        public init(id: MoveID, state: MoveState, names: [String], given: Int, into: CollectionID? = nil, found: MoveFound, leftOut: MoveLeftOut, room: MoveRoom? = nil, blocked: MoveBlock? = nil, progress: MoveProgress, batchId: BatchID, startedAt: Date? = nil, endedAt: Date? = nil, end: MoveEnd? = nil) {
+            self.id = id
+            self.state = state
+            self.names = names
+            self.given = given
+            self.into = into
+            self.found = found
+            self.leftOut = leftOut
+            self.room = room
+            self.blocked = blocked
+            self.progress = progress
+            self.batchId = batchId
+            self.startedAt = startedAt
+            self.endedAt = endedAt
+            self.end = end
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case state
+            case names
+            case given
+            case into
+            case found
+            case leftOut
+            case room
+            case blocked
+            case progress
+            case batchId
+            case startedAt
+            case endedAt
+            case end
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(MoveID.self, forKey: .id)
+            self.state = try c.decode(MoveState.self, forKey: .state)
+            self.names = try c.decode([String].self, forKey: .names)
+            self.given = try c.decode(Int.self, forKey: .given)
+            self.into = try c.decodeAbsentOrValue(CollectionID.self, forKey: .into)
+            self.found = try c.decode(MoveFound.self, forKey: .found)
+            self.leftOut = try c.decode(MoveLeftOut.self, forKey: .leftOut)
+            self.room = try c.decodeAbsentOrValue(MoveRoom.self, forKey: .room)
+            self.blocked = try c.decodeAbsentOrValue(MoveBlock.self, forKey: .blocked)
+            self.progress = try c.decode(MoveProgress.self, forKey: .progress)
+            self.batchId = try c.decode(BatchID.self, forKey: .batchId)
+            self.startedAt = try c.decodeAbsentOrValue(Date.self, forKey: .startedAt)
+            self.endedAt = try c.decodeAbsentOrValue(Date.self, forKey: .endedAt)
+            self.end = try c.decodeAbsentOrValue(MoveEnd.self, forKey: .end)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(state, forKey: .state)
+            try c.encode(names, forKey: .names)
+            try c.encode(given, forKey: .given)
+            try c.encodeIfPresent(into, forKey: .into)
+            try c.encode(found, forKey: .found)
+            try c.encode(leftOut, forKey: .leftOut)
+            try c.encodeIfPresent(room, forKey: .room)
+            try c.encodeIfPresent(blocked, forKey: .blocked)
+            try c.encode(progress, forKey: .progress)
+            try c.encode(batchId, forKey: .batchId)
+            try c.encodeIfPresent(startedAt, forKey: .startedAt)
+            try c.encodeIfPresent(endedAt, forKey: .endedAt)
+            try c.encodeIfPresent(end, forKey: .end)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.names.count, at: path + ".names", min: 1, max: 20, into: &issues)
+            for (i0, e0) in self.names.enumerated() {
+                APICheck.string(e0, at: path + ".names" + "[\(i0)]", min: 1, max: 255, into: &issues)
+            }
+            APICheck.number(Double(self.given), at: path + ".given", min: 1, max: 9007199254740991, into: &issues)
+            self.found.validate(at: path + ".found", into: &issues)
+            self.leftOut.validate(at: path + ".leftOut", into: &issues)
+            if let v = self.room {
+                v.validate(at: path + ".room", into: &issues)
+            }
+            self.progress.validate(at: path + ".progress", into: &issues)
+        }
+    }
+
+    /// Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much).
+    public enum MoveBlock: String, Codable, Hashable, Sendable, CaseIterable {
+        case nothingFound = "nothing_found"
+        case tooManyFiles = "too_many_files"
+        case noRoom = "no_room"
+    }
+
+    /// A case of `Event` (event = "move.changed").
+    public struct MoveChangedEvent: APIPayload {
+        public var at: Date
+        public var moveId: MoveID
+        public var move: Move?
+
+        public init(at: Date, moveId: MoveID, move: Move? = nil) {
+            self.at = at
+            self.moveId = moveId
+            self.move = move
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case moveId
+            case move
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.moveId = try c.decode(MoveID.self, forKey: .moveId)
+            self.move = try c.decodeAbsentOrValue(Move.self, forKey: .move)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(moveId, forKey: .moveId)
+            try c.encodeIfPresent(move, forKey: .move)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.move {
+                v.validate(at: path + ".move", into: &issues)
+            }
+        }
+    }
+
+    /// done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.
+    public enum MoveEnd: String, Codable, Hashable, Sendable, CaseIterable {
+        case done = "done"
+        case stopped = "stopped"
+        case noRoom = "no_room"
+        case folderGone = "folder_gone"
+        case failed = "failed"
+    }
+
+    public struct MoveFile: APIPayload {
+        public var name: String
+        public var folder: String
+        public var itemId: ItemID?
+
+        public init(name: String, folder: String, itemId: ItemID? = nil) {
+            self.name = name
+            self.folder = folder
+            self.itemId = itemId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case folder
+            case itemId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.folder = try c.decode(String.self, forKey: .folder)
+            self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encode(folder, forKey: .folder)
+            try c.encodeIfPresent(itemId, forKey: .itemId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
+            APICheck.string(self.folder, at: path + ".folder", min: 1, max: 255, into: &issues)
+        }
+    }
+
+    /// there: files the library had already. failed: files that could not be added. As MoveProgress counts them.
+    public enum MoveFileGroup: String, Codable, Hashable, Sendable, CaseIterable {
+        case there = "there"
+        case failed = "failed"
+    }
+
+    /// What a move brings in, counted so far while it is looking.
+    public struct MoveFound: APIPayload {
+        public var images: Int
+        public var videos: Int
+        public var pdfs: Int
+        public var folders: Int
+        public var bytes: Int
+
+        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int) {
+            self.images = images
+            self.videos = videos
+            self.pdfs = pdfs
+            self.folders = folders
+            self.bytes = bytes
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.images), at: path + ".images", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.videos), at: path + ".videos", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.pdfs), at: path + ".pdfs", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.folders), at: path + ".folders", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// Folders being brought in: "mov_" and a 26-character ULID.
+    public struct MoveID: PrefixedID {
+        public static let prefix = "mov"
+        public let rawValue: String
+        public init(unchecked rawValue: String) { self.rawValue = rawValue }
+    }
+
+    /// What a move leaves out, and why. Hidden files and Squurl's own library are passed over and not counted.
+    public struct MoveLeftOut: APIPayload {
+        public var other: Int
+        public var cloud: Int
+        public var cloudFolders: Int
+        public var links: Int
+        public var packages: Int
+        public var unreadable: Int
+
+        public init(other: Int, cloud: Int, cloudFolders: Int, links: Int, packages: Int, unreadable: Int) {
+            self.other = other
+            self.cloud = cloud
+            self.cloudFolders = cloudFolders
+            self.links = links
+            self.packages = packages
+            self.unreadable = unreadable
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.other), at: path + ".other", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.cloud), at: path + ".cloud", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.cloudFolders), at: path + ".cloudFolders", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.links), at: path + ".links", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.packages), at: path + ".packages", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.unreadable), at: path + ".unreadable", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// One move. Fails with NOT_FOUND when moves.list does not have it.
+    public struct MoveParams: APIPayload {
+        public var id: MoveID
+
+        public init(id: MoveID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct MoveProgress: APIPayload {
+        public var total: Int
+        public var done: Int
+        public var added: Int
+        public var there: Int
+        public var failed: Int
+
+        public init(total: Int, done: Int, added: Int, there: Int, failed: Int) {
+            self.total = total
+            self.done = done
+            self.added = added
+            self.there = there
+            self.failed = failed
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.total), at: path + ".total", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.done), at: path + ".done", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.added), at: path + ".added", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.there), at: path + ".there", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.failed), at: path + ".failed", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct MoveResult: APIPayload {
+        public var move: Move
+
+        public init(move: Move) {
+            self.move = move
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.move.validate(at: path + ".move", into: &issues)
+        }
+    }
+
+    public struct MoveRoom: APIPayload {
+        public var needed: Int
+        public var free: Int
+
+        public init(needed: Int, free: Int) {
+            self.needed = needed
+            self.free = free
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.needed), at: path + ".needed", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.free), at: path + ".free", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.
+    public enum MoveState: String, Codable, Hashable, Sendable, CaseIterable {
+        case looking = "looking"
+        case ready = "ready"
+        case moving = "moving"
+        case ended = "ended"
+        case cutShort = "cut_short"
+    }
+
+    public struct MovesFilesParams: APIPayload {
+        public var id: MoveID
+        public var group: MoveFileGroup
+
+        public init(id: MoveID, group: MoveFileGroup) {
+            self.id = id
+            self.group = group
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct MovesFilesResult: APIPayload {
+        public var files: [MoveFile]
+        public var truncated: Bool
+
+        public init(files: [MoveFile], truncated: Bool) {
+            self.files = files
+            self.truncated = truncated
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.files.count, at: path + ".files", max: 1000, into: &issues)
+            for (i0, e0) in self.files.enumerated() {
+                e0.validate(at: path + ".files" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct MovesListParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct MovesListResult: APIPayload {
+        public var moves: [Move]
+
+        public init(moves: [Move]) {
+            self.moves = moves
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.moves.count, at: path + ".moves", max: 20, into: &issues)
+            for (i0, e0) in self.moves.enumerated() {
+                e0.validate(at: path + ".moves" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct MovesLookParams: APIPayload {
+        public var paths: [String]
+        public var into: CollectionID?
+
+        public init(paths: [String], into: CollectionID? = nil) {
+            self.paths = paths
+            self.into = into
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case paths
+            case into
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.paths = try c.decode([String].self, forKey: .paths)
+            self.into = try c.decodeAbsentOrValue(CollectionID.self, forKey: .into)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(paths, forKey: .paths)
+            try c.encodeIfPresent(into, forKey: .into)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.paths.count, at: path + ".paths", min: 1, max: 10000, into: &issues)
+            for (i0, e0) in self.paths.enumerated() {
+                APICheck.string(e0, at: path + ".paths" + "[\(i0)]", min: 1, max: 1024, into: &issues)
+            }
+        }
     }
 
     public struct PageMatch: APIPayload {

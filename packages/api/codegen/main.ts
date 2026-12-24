@@ -98,6 +98,8 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
         trashDaysBeforeDeletion: src.TRASH_DAYS_BEFORE_DELETION,
         activityKeepDays: src.ACTIVITY_KEEP_DAYS,
         watchedExtensions: src.WATCHED_EXTENSIONS,
+        moveFilesMax: src.MOVE_FILES_MAX,
+        moveNamesMax: src.MOVE_NAMES_MAX,
         colorMatchMinShare: src.COLOR_MATCH_MIN_SHARE,
         colorMatchDistance: src.COLOR_MATCH_DISTANCE,
         libraryColorsMax: src.LIBRARY_COLORS_MAX,

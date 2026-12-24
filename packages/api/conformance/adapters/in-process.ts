@@ -1,6 +1,7 @@
 // Runs scenarios against a core in the same process, such as the mock core:
 //   inProcessAdapter("mock", () => new MockLibrary({ items: 0 }))
 import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
+import { GIVEN_FILES, type GivenFile } from "../given-folders.ts";
 import type { Adapter, ClientSpec, QueuedSave } from "../runner.ts";
 
 /** A library that hands out one connection per client (MockLibrary satisfies this). */
@@ -9,6 +10,8 @@ export interface ConnectableCore {
   advanceClock?(ms: number): void;
   /** Puts saves of the extension in the Inbox, for `queue`. */
   queue?(saves: readonly QueuedSave[]): void;
+  /** Puts folders where the core finds them, and answers where (`${given}`). */
+  give?(files: readonly GivenFile[]): string;
   /** The home folder the core sees (`${home}`), when it is not the runner's own. */
   readonly home?: string;
   /** The library's package as the core sees it (`${library}`). */
@@ -46,6 +49,7 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
       return {
         ...(core.home ? { home: core.home } : {}),
         ...(core.libraryPath ? { library: core.libraryPath } : {}),
+        ...(core.give ? { given: core.give(GIVEN_FILES) } : {}),
         async send(client, request) {
           const connection = connections.get(client);
           if (!connection) throw new Error(`no client ${client}`);

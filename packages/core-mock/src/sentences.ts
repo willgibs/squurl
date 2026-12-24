@@ -50,6 +50,8 @@ const items = (n: number): string => `${n} item${n === 1 ? "" : "s"}`;
 export const sentence = {
   added: (n: number, collection?: string): string =>
     collection === undefined ? `Added ${items(n)}` : `Added ${items(n)} to ${name(collection)}`,
+  /** A part of a move: the new items, and those that were there and are in a collection now. */
+  broughtIn: (n: number): string => `Brought in ${items(n)}`,
   /** An add that also, or only, gave pictures to links that were there. */
   addedPictures: (n: number, pictures: number, collection?: string): string => {
     const given = pictures === 1 ? "a picture to 1 link" : `pictures to ${pictures} links`;

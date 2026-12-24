@@ -72,8 +72,8 @@ schemas from `@squurl/api`.
 ## Conventions
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
-`app`, `library`, `items`, `collections`, `tags`, `boards`, `history`, `sync`, `clients`, `inbox`,
-`extension`. Type and property names are the same in TypeScript
+`app`, `library`, `items`, `collections`, `tags`, `boards`, `moves`, `history`, `sync`, `clients`,
+`inbox`, `extension`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
@@ -123,11 +123,13 @@ under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections), `node_exists`, `board_full`, `in_trash` and `board_empty`
-(see "Boards"), and from the service `label_taken`, `revoked`, `not_revoked`,
+(see "Boards"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room` and
+`folder_gone` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, `boards_not_allowed` (the person allowed this client before the levels named
+`command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
+command line), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
@@ -748,6 +750,7 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | Command | `summary` |
 |---|---|
 | `items.add` | Added 3 items; with a `collectionId`: Added 3 items to Posters |
+| `moves.start` | Brought in 100 items (Brought in 1 item): a part of a move, the new items and those that were there and are in a collection now |
 | `items.update` | Edited 1 item |
 | `items.trash`, `items.restore` | Moved 3 items to Trash; Restored 3 items |
 | `items.hide`, `items.unhide` | Hid 3 items; Unhid 3 items |
@@ -1107,6 +1110,67 @@ The file lies inside the library's package and `path` names it to `agent` and `c
 in `items.media`. It is there to be read at once, not to be kept: it goes after ten minutes, when
 newer ones take its place, and when the library closes. Time Machine is told to leave it out, but a
 service that syncs the library's folder copies it like any other file there.
+
+## Bringing in folders
+
+A person brings whole folders of pictures into the library, and the folders become collections
+(contract 1.1.0). It is called a move, though the folders are only read: their files are copied and
+nothing in them changes. The commands read the person's disk, so only clients of kind `app` and
+`cli` may use them. Any other gets SCOPE_DENIED `person_only`, whatever its scopes, and none is in
+MCP. A move never says a path: only the names of the folders given, of the files in `moves.files`
+and of the folder each of those lies in.
+
+**The order of things.** `moves.look { paths, into? }` answers a `Move` at once, `looking`, and
+counts behind it. It is then `ready`, and nothing has been copied. `moves.start { id }` makes it
+`moving`; it is `ended` when every file was looked at, when `moves.stop { id }` ended it, or when it
+could not go on (`end`). `moves.stop` of a move in any other state puts it away: `moves.list` no
+longer has it. When Squurl ends while a move is `moving`, the move is `cut_short` at the next start and
+waits: `moves.start` goes on with it, in the same batch (CONFLICT `folder_gone` while its folder is not
+there, such as on a disk that is not connected), and `moves.stop` puts it away. What came in
+stays in every case, and is whole. An `ended` move is kept until it is put away, until the next
+`moves.look` or until Squurl ends. One move at a time is `moving`: `moves.start` of a second is CONFLICT
+`move_running`. A look puts away a move that is `ready`, and ends another look.
+
+**Paths.** At least one path is a folder; files beside it come in with it, in no collection (or in
+`into`). The checks, each refused INVALID with its `details.reason`: `not_a_folder` (no path is a
+folder that is there), `disk_root` (`/`; the top of another disk is taken), `home_folder` (the home
+folder itself), `inside_library` (the library's package or anything inside it). An `into` that does
+not exist is NOT_FOUND.
+
+**What comes in.** The pictures, videos and PDFs that a drop on the window takes, at any depth.
+Nothing is downloaded: a file or folder that is only in iCloud is counted under `leftOut.cloud` and
+`leftOut.cloudFolders`. Links are not followed. Hidden files and folders and Squurl's own library are
+passed over without a count. More than `MOVE_FILES_MAX` files (100,000) block the move, as does a
+folder with nothing in it to bring in, or a disk without room for it: `blocked` says so, and
+`moves.start` is refused CONFLICT with the same word as its `details.reason`; before the counting has
+ended it is `not_ready`.
+
+**Collections.** The folders directly inside a given folder become collections, and the folders
+inside those become collections within them. Anything deeper goes into the one above it, since
+collections nest one level. The given folder's own files go into a collection with its name. With
+`into`, all of that lies one level down: the folders inside a given one, and one with its name for its
+own files, become collections within `into`; when `into` lies within another collection itself,
+everything goes into it. A collection of the same name at the same place (capitals and small letters
+alike) is used rather than made again, a folder without anything to bring in makes none, and a name is
+cut at the contract's 200 characters. A file the library has already is filed as well and counted
+under `there`, also when its item is hidden or in the Trash, where it stays.
+
+**Dates.** An item's `capturedAt` is the older of its file's two dates, made and changed, when that is a
+time in the past. Within a move `addedAt` follows those dates, a millisecond apart and none later
+than the start, so `newest` shows the pictures of one move in the order of their own dates.
+
+**Activity and undo.** What comes in is recorded in parts, each an activity `moves.start` with the
+sentence "Brought in 100 items", all in the move's `batchId`: `history.undo` of the batch takes the
+whole move back, the collections it made too.
+
+**Telling.** `move.changed { moveId, move? }` goes to the app and the command line only, at most four
+times a second while something is counted or comes in, and once for each change of state; without
+`move` it was put away. `moves.files { id, group }` names the first `MOVE_NAMES_MAX` (1000) files that
+were `there` or `failed`.
+
+The mock core reads no disk and is told what lies in the folders. In a scenario they are those of
+`conformance/given-folders.ts`, which the adapters make on the disk for the real core, and `${given}`
+is where.
 
 ## Settings facts
 

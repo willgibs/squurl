@@ -64,6 +64,7 @@ const EVENTS = {
   "client.pairingRequested": true,
   "client.pairingResolved": true,
   "inbox.arrived": true,
+  "move.changed": true,
 } as const satisfies Record<Event["event"], true>;
 export const EVENT_NAMES = Object.keys(EVENTS) as readonly Event["event"][];
 

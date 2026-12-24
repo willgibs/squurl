@@ -1,0 +1,278 @@
+{
+  "$defs": {
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "Move": {
+      "description": "Folders on their way into the library, or about to be.",
+      "properties": {
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "blocked": {
+          "$ref": "#/$defs/MoveBlock"
+        },
+        "end": {
+          "$ref": "#/$defs/MoveEnd"
+        },
+        "endedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "found": {
+          "$ref": "#/$defs/MoveFound"
+        },
+        "given": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/MoveID"
+        },
+        "into": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "leftOut": {
+          "$ref": "#/$defs/MoveLeftOut"
+        },
+        "names": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/MoveProgress"
+        },
+        "room": {
+          "$ref": "#/$defs/MoveRoom"
+        },
+        "startedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "state": {
+          "$ref": "#/$defs/MoveState"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "names",
+        "given",
+        "found",
+        "leftOut",
+        "progress",
+        "batchId"
+      ],
+      "type": "object"
+    },
+    "MoveBlock": {
+      "description": "Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much).",
+      "enum": [
+        "nothing_found",
+        "too_many_files",
+        "no_room"
+      ],
+      "type": "string"
+    },
+    "MoveEnd": {
+      "description": "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.",
+      "enum": [
+        "done",
+        "stopped",
+        "no_room",
+        "folder_gone",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "MoveFound": {
+      "description": "What a move brings in, counted so far while it is looking.",
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "images": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pdfs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "videos": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "images",
+        "videos",
+        "pdfs",
+        "folders",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "MoveID": {
+      "description": "Folders being brought in: \"mov_\" and a 26-character ULID.",
+      "pattern": "^mov_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "mov"
+    },
+    "MoveLeftOut": {
+      "description": "What a move leaves out, and why. Hidden files and Squurl's own library are passed over and not counted.",
+      "properties": {
+        "cloud": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cloudFolders": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "links": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "other": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "packages": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unreadable": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "other",
+        "cloud",
+        "cloudFolders",
+        "links",
+        "packages",
+        "unreadable"
+      ],
+      "type": "object"
+    },
+    "MoveProgress": {
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "done": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "there": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "done",
+        "added",
+        "there",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "MoveRoom": {
+      "properties": {
+        "free": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "needed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "needed",
+        "free"
+      ],
+      "type": "object"
+    },
+    "MoveState": {
+      "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "enum": [
+        "looking",
+        "ready",
+        "moving",
+        "ended",
+        "cut_short"
+      ],
+      "type": "string"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "moves": {
+      "items": {
+        "$ref": "#/$defs/Move"
+      },
+      "maxItems": 20,
+      "type": "array"
+    }
+  },
+  "required": [
+    "moves"
+  ],
+  "type": "object"
+}

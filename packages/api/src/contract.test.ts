@@ -91,6 +91,18 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
   for (const name of crossesLayers) expect(commandTable[name].layer, name).toBe("service");
 });
 
+test("bringing in folders reads the person's disk: a core command, never MCP, never a service one", () => {
+  const moves = commands.filter((c) => c.name.startsWith("moves."));
+  expect(moves.map((c) => c.name)).toEqual([
+    "moves.look",
+    "moves.start",
+    "moves.stop",
+    "moves.list",
+    "moves.files",
+  ]);
+  for (const c of moves) expect([c.mcp, c.layer], c.name).toEqual([false, "core"]);
+});
+
 test("the folders Squurl watches are the app's alone: service, settings, never MCP or the activity", () => {
   const names = [
     "inbox.folders",
@@ -151,7 +163,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(47);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(52);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

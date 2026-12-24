@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "MoveFile": {
+      "properties": {
+        "folder": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "files": {
+      "items": {
+        "$ref": "#/$defs/MoveFile"
+      },
+      "maxItems": 1000,
+      "type": "array"
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "files",
+    "truncated"
+  ],
+  "type": "object"
+}

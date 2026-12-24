@@ -515,6 +515,8 @@ export class SwiftEmitter {
       trashDaysBeforeDeletion: number;
       activityKeepDays: number;
       watchedExtensions: readonly string[];
+      moveFilesMax: number;
+      moveNamesMax: number;
       colorMatchMinShare: number;
       colorMatchDistance: number;
       libraryColorsMax: number;
@@ -567,6 +569,10 @@ export class SwiftEmitter {
       `    public static let activityKeepDays = ${limits.activityKeepDays}`,
       "    /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).",
       `    public static let watchedExtensions: [String] = [${limits.watchedExtensions.map(str).join(", ")}]`,
+      "    /// The most files one move brings in (MOVE_FILES_MAX).",
+      `    public static let moveFilesMax = ${limits.moveFilesMax}`,
+      "    /// The most files moves.files names of a group (MOVE_NAMES_MAX).",
+      `    public static let moveNamesMax = ${limits.moveNamesMax}`,
       "    /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).",
       `    public static let colorMatchMinShare = ${limits.colorMatchMinShare}`,
       "    /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).",

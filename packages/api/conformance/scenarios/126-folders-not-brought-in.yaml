@@ -1,0 +1,22 @@
+name: folders that are not brought in
+description: A whole disk, the home folder, the library itself and what is no folder are refused.
+layer: service
+covers: [moves.look]
+steps:
+  - call: moves.look
+    params: { paths: ["/"] }
+    expect: { error: { code: INVALID, details: { reason: disk_root } } }
+  - call: moves.look
+    params: { paths: ["${home}"] }
+    expect: { error: { code: INVALID, details: { reason: home_folder } } }
+  - call: moves.look
+    params: { paths: ["${library}"] }
+    expect: { error: { code: INVALID, details: { reason: inside_library } } }
+  - call: moves.look
+    params: { paths: ["${given}/loose.gif"] }
+    expect: { error: { code: INVALID, details: { reason: not_a_folder } } }
+  - call: moves.look
+    params: { paths: ["${given}/Inspiration"], into: col_01JD0000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: moves.list
+    expect: { result: { moves: { $len: 0 } } }

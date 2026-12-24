@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox", "extension"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "moves", "history", "sync", "clients", "inbox", "extension"] as const;
 
 /** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
 export const commandNames = [
@@ -59,6 +59,11 @@ export const commandNames = [
   "boards.addItems",
   "boards.arrange",
   "boards.picture",
+  "moves.look",
+  "moves.start",
+  "moves.stop",
+  "moves.list",
+  "moves.files",
   "history.list",
   "history.undo",
   "sync.changes",
@@ -433,6 +438,46 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "moves.look": {
+    name: "moves.look",
+    summary: "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "moves.start": {
+    name: "moves.start",
+    summary: "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running, not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "moves.stop": {
+    name: "moves.stop",
+    summary: "Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Only the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "moves.list": {
+    name: "moves.list",
+    summary: "The folders being brought in, or about to be, and how far they are. Only the app and the command line.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "moves.files": {
+    name: "moves.files",
+    summary: "The names of the files a move found in the library already, or could not add. Only the app and the command line.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
   "history.list": {
     name: "history.list",
     summary: "List recent activity, newest first, optionally for one batch or client.",
@@ -690,6 +735,11 @@ export interface CommandMap {
   "boards.addItems": { params: T.BoardsAddItemsParams; result: T.BoardsAddItemsResult };
   "boards.arrange": { params: T.BoardsArrangeParams; result: T.BoardChangeResult };
   "boards.picture": { params: T.BoardsPictureParams; result: T.BoardsPictureResult };
+  "moves.look": { params: T.MovesLookParams; result: T.MoveResult };
+  "moves.start": { params: T.MoveParams; result: T.MoveResult };
+  "moves.stop": { params: T.MoveParams; result: T.MoveResult };
+  "moves.list": { params: T.MovesListParams; result: T.MovesListResult };
+  "moves.files": { params: T.MovesFilesParams; result: T.MovesFilesResult };
   "history.list": { params: T.HistoryListParams; result: T.HistoryListResult };
   "history.undo": { params: T.HistoryUndoParams; result: T.HistoryUndoResult };
   "sync.changes": { params: T.SyncChangesParams; result: T.SyncChangesResult };
