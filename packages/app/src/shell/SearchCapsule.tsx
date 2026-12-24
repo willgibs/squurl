@@ -46,6 +46,7 @@ import {
 } from "react";
 import { usePart } from "../lazy.ts";
 import { onResize } from "../resize.ts";
+import { SEARCH_BY } from "./labels.ts";
 import { batchChipTip } from "./messages.ts";
 import { usePickList } from "./PickList.tsx";
 import { smallPart } from "./parts.ts";
@@ -610,7 +611,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       <SearchField
         label="Search this view"
         // Beside its chip the collection is named already.
-        placeholder={p.scope === null || chipsShown ? "Search by text" : `Search ${p.scope}`}
+        placeholder={p.scope === null || chipsShown ? SEARCH_BY : `Search ${p.scope}`}
         shortcut="⌘F"
         value={p.search}
         onValueChange={p.onSearch}
