@@ -67,8 +67,10 @@ import WebKit
         }
     }
 
-    /// A person presses the shortcut and types on: the page is not there yet.
-    @Test func lettersTypedBeforeThePageIsThereAreInTheField() async throws {
+    /// A person presses the shortcut and types on: the page is not there yet, and on a busy Mac it
+    /// comes so late that the panel was shown without it.
+    @Test(arguments: [false, true])
+    func lettersTypedBeforeThePageIsThereAreInTheField(late: Bool) async throws {
         let html = Data(Self.page.utf8).base64EncodedString()
         let c = try controller("data:text/html;base64,\(html)")
         c.open()
@@ -84,9 +86,10 @@ import WebKit
                 "return document.getElementById('field')?.value ?? 'no page'", arguments: [:],
                 in: nil, contentWorld: .page) as? String ?? ""
         }
-        for _ in 0..<500 where try await value() == "no page" {
+        for _ in 0..<2000 where try await value() == "no page" {
             try await Task.sleep(for: .milliseconds(10))
         }
+        if late { try await ask(c, "shell.anyAppDrawn") }
         try await ask(c, "shell.anyAppReady")
         made.bridge.deliverNextBatch()
         for _ in 0..<300 where try await value() != "red" {

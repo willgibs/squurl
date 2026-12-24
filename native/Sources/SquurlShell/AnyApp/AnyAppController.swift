@@ -161,7 +161,7 @@ final class AnyAppController: NSObject {
     private func handOverKeys() {
         handing?.cancel()
         handing = Task { [weak self] in
-            let limit = ContinuousClock.now + .milliseconds(500)
+            let limit = ContinuousClock.now + .seconds(5)
             while let web = self?.made?.webView, web.inputContext == nil,
                 ContinuousClock.now < limit
             {
@@ -290,7 +290,8 @@ final class AnyAppController: NSObject {
         bridge.register("shell.anyAppReady") { [weak self, weak bridge] _ in
             guard let self else { return "null" }
             pageListens = true
-            if state == .opening { bridge?.emit("shell.anyAppOpened") }
+            // Also when it comes so late that the panel is seen already: its keys are still kept.
+            if state != .away { bridge?.emit("shell.anyAppOpened") }
             return "null"
         }
         bridge.register("shell.anyAppTakesKeys") { [weak self] _ in
