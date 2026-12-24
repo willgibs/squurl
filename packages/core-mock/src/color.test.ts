@@ -1,10 +1,11 @@
 // Pictures of a color (contract 0.22.0): the distance, the shared list, the condition, the order
 // nearest_color and its paging, and library.colors, on palettes chosen through MockOptions.library.
 import { readFileSync } from "node:fs";
+import { oklab } from "@squurl/api/color-order";
 import type { ItemID, PaletteEntry } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
-import { ciede2000, colorBin, colorDistance, libraryColors, oklab, rgbFromOklab } from "./color.ts";
+import { ciede2000, colorBin, colorDistance, libraryColors, rgbFromOklab } from "./color.ts";
 import type { GivenItem } from "./fixtures.ts";
 import { createMockCore } from "./index.ts";
 

@@ -1,11 +1,18 @@
 // The order by_color (API README, "By color"): the shared list, the rule's thresholds, its paging
 // and what goes with it. Which pictures stand where was chosen by eye; these hold it.
 import { readFileSync } from "node:fs";
+import {
+  COLOR_FAMILIES,
+  colorPlace,
+  NO_COLOR,
+  oklab,
+  read,
+  shownColor,
+} from "@squurl/api/color-order";
 import type { ItemID, PaletteEntry } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import { pngPalette } from "./analysis.ts";
-import { colorPlace, NO_COLOR, read } from "./color-order.ts";
 import type { GivenItem } from "./fixtures.ts";
 import { createMockCore } from "./index.ts";
 
@@ -105,4 +112,21 @@ test("a new PNG's palette chunk is the palette the mock reads", () => {
   const png = Buffer.concat([Buffer.alloc(8), chunk]);
   expect(pngPalette(png)).toEqual(palette([0xba6c73, 900], [0x101010, 100]));
   expect(pngPalette(Buffer.alloc(8))).toBeUndefined();
+});
+
+test("the color shown is of the family the picture stands in, and one of its own", () => {
+  for (const [entries, place] of list.palettes) {
+    const shown = shownColor(palette(...entries));
+    if (entries.length === 0) {
+      expect(shown).toBeNull();
+      continue;
+    }
+    expect(shown?.family).toBe(COLOR_FAMILIES[Math.floor(place / 1001)]);
+    if (shown?.family === "warm" || shown?.family === "plain") continue;
+    expect(entries.map(([color]) => oklab(color))).toContainEqual(shown?.color);
+  }
+  // Mostly wood with a little salmon is a quiet picture, and is shown as one.
+  const quiet = shownColor(palette([0xe8e2d6, 960], [0xf08070, 40]));
+  expect(quiet?.family).toBe("warm");
+  expect(Math.hypot(quiet?.color.a ?? 1, quiet?.color.b ?? 1)).toBeLessThan(0.05);
 });
