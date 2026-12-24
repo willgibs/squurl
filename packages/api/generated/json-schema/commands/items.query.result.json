@@ -1,5 +1,39 @@
 {
   "$defs": {
+    "ClosestAnswer": {
+      "description": "How the words were taken in an answer where no item has every one of them.",
+      "properties": {
+        "colors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "most": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "words": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "words",
+        "most",
+        "missing",
+        "colors"
+      ],
+      "type": "object"
+    },
     "Cursor": {
       "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
       "maxLength": 1024,
@@ -59,6 +93,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "closest": {
+      "$ref": "#/$defs/ClosestAnswer"
+    },
     "cursor": {
       "anyOf": [
         {

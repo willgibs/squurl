@@ -521,6 +521,10 @@ export class SwiftEmitter {
       colorMatchMinShare: number;
       colorMatchDistance: number;
       libraryColorsMax: number;
+      closestMax: number;
+      closestEnough: number;
+      colorWords: readonly (readonly [word: string, color: number])[];
+      fillerWords: readonly string[];
       sheetItemsMax: number;
       sheetSideDefault: number;
       sheetNameMax: number;
@@ -583,6 +587,19 @@ export class SwiftEmitter {
       `    public static let colorMatchDistance: Double = ${limits.colorMatchDistance}`,
       "    /// The most colors library.colors returns (LIBRARY_COLORS_MAX).",
       `    public static let libraryColorsMax = ${limits.libraryColorsMax}`,
+      "    /// The most items listed as the closest (CLOSEST_MAX).",
+      `    public static let closestMax = ${limits.closestMax}`,
+      "    /// How many of them with at least half of the words are enough (CLOSEST_ENOUGH).",
+      `    public static let closestEnough = ${limits.closestEnough}`,
+      "    /// The words that name a color, each with the color a search takes for it (COLOR_WORDS).",
+      "    public static let colorWords: [String: Int] = [",
+      ...limits.colorWords.map(
+        ([word, color]) =>
+          `        ${str(word)}: 0x${color.toString(16).toUpperCase().padStart(6, "0")},`,
+      ),
+      "    ]",
+      "    /// Words that say nothing of what is looked for (FILLER_WORDS).",
+      `    public static let fillerWords: Set<String> = [${limits.fillerWords.map(str).join(", ")}]`,
       "    /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).",
       `    public static let sheetItemsMax = ${limits.sheetItemsMax}`,
       "    /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).",

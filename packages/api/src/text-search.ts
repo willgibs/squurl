@@ -148,13 +148,26 @@ export function words(text: string): string[] {
  */
 export function queryWords(text: string | undefined): string[] | null | undefined {
   if (text === undefined || SPACE_ONLY.test(text)) return undefined;
-  const phrases: string[][] = [];
+  const phrases = askedPhrases(text);
+  return phrases.length > 0 ? phrases.map((p) => p.phrase) : null;
+}
+
+/** The phrases of a text as `queryWords` reads them, each with how it was first typed. */
+export function askedPhrases(text: string): { phrase: string; typed: string }[] {
+  const runs: WordSpan[] = [];
   for (const w of wordSpans(text)) {
-    const last = phrases[phrases.length - 1];
-    if (w.joined && last) last.push(w.word);
-    else phrases.push([w.word]);
+    const last = runs[runs.length - 1];
+    if (w.joined && last) {
+      last.word += ` ${w.word}`;
+      last.end = w.end;
+    } else runs.push({ ...w });
   }
-  return phrases.length > 0 ? [...new Set(phrases.map((p) => p.join(" ")))] : null;
+  const points = Array.from(text);
+  const out = new Map<string, string>();
+  for (const { word, start, end } of runs) {
+    if (!out.has(word)) out.set(word, points.slice(start, end).join(""));
+  }
+  return [...out].map(([phrase, typed]) => ({ phrase, typed }));
 }
 
 /**
@@ -191,14 +204,23 @@ export function textMatches(query: string[], texts: (string | undefined)[]): boo
  * begins a word there. The item is one that `textMatches` finds.
  */
 export function matchRank(query: string[], groups: (string | undefined)[][]): number {
-  const words = groups.map((texts) => texts.map((t) => (t ? wordSpans(t) : [])));
-  let rank = 0;
-  for (const q of query) {
-    const at = words.findIndex((texts) => texts.some((w) => places(q, w).length > 0));
-    const whole = words[at]?.some((w) => places(q, w, true).length > 0);
-    rank += 2 * at + (whole ? 0 : 1);
-  }
-  return rank;
+  const words = groupWords(groups);
+  return query.reduce((rank, q) => rank + (placeIn(q, words) ?? 0), 0);
+}
+
+/** The words of an item's texts, in their groups. */
+export function groupWords(groups: (string | undefined)[][]): WordSpan[][][] {
+  return groups.map((texts) => texts.map((t) => (t ? wordSpans(t) : [])));
+}
+
+/**
+ * Where a query phrase first stands: twice the number of the first group that has it, and one more
+ * when it only begins a word there (`whole`: that does not count). Null when it stands nowhere.
+ */
+export function placeIn(phrase: string, words: WordSpan[][][], whole = false): number | null {
+  const at = words.findIndex((texts) => texts.some((w) => places(phrase, w, whole).length > 0));
+  if (at < 0) return null;
+  return 2 * at + (words[at]?.some((w) => places(phrase, w, true).length > 0) ? 0 : 1);
 }
 
 /**

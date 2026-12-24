@@ -81,6 +81,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "ClientsSetupTextParams": return try body(API.ClientsSetupTextParams.self)
     case "ClientsSetupTextResult": return try body(API.ClientsSetupTextResult.self)
     case "ClientsUpdateParams": return try body(API.ClientsUpdateParams.self)
+    case "ClosestAnswer": return try body(API.ClosestAnswer.self)
     case "Collection": return try body(API.Collection.self)
     case "CollectionResult": return try body(API.CollectionResult.self)
     case "CollectionsAddItemsParams": return try body(API.CollectionsAddItemsParams.self)

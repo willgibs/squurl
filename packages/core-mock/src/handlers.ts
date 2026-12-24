@@ -20,6 +20,7 @@ import type {
   AddPicture,
   ApiError,
   ChangeEntity,
+  ClosestAnswer,
   Collection,
   CollectionID,
   Item,
@@ -54,6 +55,7 @@ import {
   settlePlaces,
 } from "./board-rows.ts";
 import { boardHandlers, checkRoom } from "./boards.ts";
+import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
@@ -189,6 +191,8 @@ function checkRev(rev: number, expected: number | undefined): void {
 interface Query {
   filter: ItemFilter;
   sort: ItemSort;
+  /** Its words together found nothing: the pages list what comes closest. */
+  closest?: true;
 }
 
 /**
@@ -270,6 +274,7 @@ function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
  * the rounded distance in tenths (VIVID_AFTER more for a picture found only by its vivid color), the
  * matching entry's share negated and the added time negated, for `best_match` how the words fit (`matchRank`) and for `by_color` the palette's place
  * (`colorPlace`), each with the added time negated, all ascending; every other order has one number.
+ * What comes closest to a search has its own (`closest`), ascending too.
  */
 type Key = [number[], string];
 
@@ -296,9 +301,9 @@ function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): numb
   return [q.sort === "most_viewed" ? row.viewCount : row.addedAt];
 }
 
-function compare(sort: ItemSort, a: Key, b: Key): number {
-  const dir = sort === "oldest" ? 1 : -1;
-  const numbers = KEY_WIDTH[sort] ? 1 : dir;
+function compare({ sort, closest }: Query, a: Key, b: Key): number {
+  const dir = sort === "oldest" && !closest ? 1 : -1;
+  const numbers = closest || KEY_WIDTH[sort] ? 1 : dir;
   for (const [i, x] of a[0].entries()) {
     const y = b[0][i] as number;
     if (x !== y) return (x - y) * numbers;
@@ -324,7 +329,7 @@ function itemsQuery(
     const [epoch, qid, key, id] = p.cursor.split(".");
     const known = qid ? (lib.recallQuery(qid) as Query | undefined) : undefined;
     const numbers = key === undefined || key === "" ? [] : key.split("~").map(Number);
-    const width = (known && KEY_WIDTH[known.sort]) ?? 1;
+    const width = known?.closest ? CLOSEST_KEYS : ((known && KEY_WIDTH[known.sort]) ?? 1);
     if (
       epoch !== lib.epoch ||
       !known ||
@@ -353,12 +358,25 @@ function itemsQuery(
     queryId = lib.rememberQuery(query);
   }
   const text = queryWords(query.filter.text);
-  const batch = batchItems(lib, query.filter);
-  const all = [...lib.tables.item.values()]
-    .filter((r) => matches(lib, r, query.filter, text, batch))
-    .map((r) => ({ row: r, key: [sortKey(lib, r, query, text ?? []), r.id] as Key }))
-    .sort((a, b) => compare(query.sort, a.key, b.key));
-  const start = after ? all.findIndex((x) => compare(query.sort, x.key, after as Key) > 0) : 0;
+  let all: { row: ItemRow; key: Key }[] = [];
+  if (!query.closest) {
+    const batch = batchItems(lib, query.filter);
+    all = [...lib.tables.item.values()]
+      .filter((r) => matches(lib, r, query.filter, text, batch))
+      .map((r) => ({ row: r, key: [sortKey(lib, r, query, text ?? []), r.id] as Key }))
+      .sort((a, b) => compare(query, a.key, b.key));
+    if (all.length === 0 && p.closest && text) {
+      query = { ...query, closest: true };
+      queryId = lib.rememberQuery(query);
+    }
+  }
+  let says: ClosestAnswer | undefined;
+  if (query.closest) {
+    const found = closest(query.filter.text ?? "", candidates(lib, query.filter));
+    all = found?.rows.map(({ item, keys }) => ({ row: item.row, key: [keys, item.id] })) ?? [];
+    says = found?.says;
+  }
+  const start = after ? all.findIndex((x) => compare(query, x.key, after as Key) > 0) : 0;
   const limit = p.limit ?? DEFAULT_PAGE;
   const page = start < 0 ? [] : all.slice(start, start + limit);
   const last = page.at(-1);
@@ -372,7 +390,22 @@ function itemsQuery(
       : {}),
     ...pagesOf(page.map(({ row }) => row)),
     cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
+    ...(says ? { closest: says } : {}),
   };
+}
+
+/** The items a filter admits, whatever its words, as `closest` reads them. */
+function candidates(lib: MockLibrary, filter: ItemFilter) {
+  const batch = batchItems(lib, filter);
+  return [...lib.tables.item.values()]
+    .filter((row) => matches(lib, row, filter, undefined, batch))
+    .map((row) => ({
+      row,
+      id: row.id,
+      addedAt: row.addedAt,
+      groups: searchTexts(lib, row),
+      palette: lib.analysis.fields(row).palette,
+    }));
 }
 
 // items.add and sync.upsert ----------------------------------------------------

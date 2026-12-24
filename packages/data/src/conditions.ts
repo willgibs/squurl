@@ -3,6 +3,7 @@
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
 
+import { COLOR_WORDS } from "@squurl/api/search-words";
 import type {
   BatchID,
   CollectionID,
@@ -184,47 +185,6 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
       return [{ condition: { type: "untagged" }, name: FORM_LABELS.untagged }];
   }
 }
-
-/**
- * The color words a person types after `color:`, the common ones first (the order "b" offers
- * them in), each with the color the search sends for it: the core takes a color, never a word,
- * and finds the pictures holding one near it (`colorMatchDistance`), so each is a middle shade of
- * its word rather than the purest one.
- */
-export const COLOR_WORDS: readonly (readonly [word: string, color: RGB24])[] = [
-  ["red", 0xd32f2f],
-  ["orange", 0xf28c28],
-  ["yellow", 0xf2c230],
-  ["green", 0x43a047],
-  ["blue", 0x1e6fd9],
-  ["purple", 0x7e3fa6],
-  ["pink", 0xf08cb0],
-  ["brown", 0x87573a],
-  ["black", 0x141414],
-  ["white", 0xf5f5f5],
-  ["grey", 0x8a8a8a],
-  ["gray", 0x8a8a8a],
-  ["teal", 0x128c84],
-  ["cyan", 0x22b8cf],
-  ["navy", 0x1c2e5c],
-  ["beige", 0xe3d5b8],
-  ["cream", 0xf4ecd6],
-  ["tan", 0xc9a47a],
-  ["gold", 0xd4a72c],
-  ["magenta", 0xc2268f],
-  ["violet", 0x8a5cd6],
-  ["lavender", 0xb8a6e0],
-  ["indigo", 0x3f3fa8],
-  ["turquoise", 0x2ec4b6],
-  ["mint", 0x9ed9bf],
-  ["lime", 0xa6d63a],
-  ["olive", 0x7f7f2a],
-  ["maroon", 0x7a1f2b],
-  ["coral", 0xf2766b],
-  ["salmon", 0xf59a85],
-  ["peach", 0xf7c2a0],
-  ["silver", 0xc0c0c0],
-];
 
 function parseHex(text: string): RGB24 | null {
   const t = text.trim();

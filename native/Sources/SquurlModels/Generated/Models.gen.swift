@@ -3729,6 +3729,26 @@ extension API {
         }
     }
 
+    /// How the words were taken in an answer where no item has every one of them.
+    public struct ClosestAnswer: APIPayload {
+        public var words: Int
+        public var most: Int
+        public var missing: [String]
+        public var colors: [String]
+
+        public init(words: Int, most: Int, missing: [String], colors: [String]) {
+            self.words = words
+            self.most = most
+            self.missing = missing
+            self.colors = colors
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.words), at: path + ".words", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.most), at: path + ".most", min: 1, max: 9007199254740991, into: &issues)
+        }
+    }
+
     public struct Collection: APIPayload {
         public var id: CollectionID
         public var name: String
@@ -5723,12 +5743,14 @@ extension API {
         public var sort: ItemSort?
         public var limit: Int?
         public var cursor: Cursor?
+        public var closest: Bool?
 
-        public init(filter: ItemFilter? = nil, sort: ItemSort? = nil, limit: Int? = nil, cursor: Cursor? = nil) {
+        public init(filter: ItemFilter? = nil, sort: ItemSort? = nil, limit: Int? = nil, cursor: Cursor? = nil, closest: Bool? = nil) {
             self.filter = filter
             self.sort = sort
             self.limit = limit
             self.cursor = cursor
+            self.closest = closest
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5736,6 +5758,7 @@ extension API {
             case sort
             case limit
             case cursor
+            case closest
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5744,6 +5767,7 @@ extension API {
             self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
             self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
             self.cursor = try c.decodeAbsentOrValue(Cursor.self, forKey: .cursor)
+            self.closest = try c.decodeAbsentOrValue(Bool.self, forKey: .closest)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5752,6 +5776,7 @@ extension API {
             try c.encodeIfPresent(sort, forKey: .sort)
             try c.encodeIfPresent(limit, forKey: .limit)
             try c.encodeIfPresent(cursor, forKey: .cursor)
+            try c.encodeIfPresent(closest, forKey: .closest)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5773,13 +5798,15 @@ extension API {
         public var textAmounts: [Int]?
         public var pages: [Int]?
         public var cursor: Cursor?
+        public var closest: ClosestAnswer?
 
-        public init(total: Int, rows: [LayoutRow], textAmounts: [Int]? = nil, pages: [Int]? = nil, cursor: Cursor?) {
+        public init(total: Int, rows: [LayoutRow], textAmounts: [Int]? = nil, pages: [Int]? = nil, cursor: Cursor?, closest: ClosestAnswer? = nil) {
             self.total = total
             self.rows = rows
             self.textAmounts = textAmounts
             self.pages = pages
             self.cursor = cursor
+            self.closest = closest
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5788,6 +5815,7 @@ extension API {
             case textAmounts
             case pages
             case cursor
+            case closest
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5797,6 +5825,7 @@ extension API {
             self.textAmounts = try c.decodeAbsentOrValue([Int].self, forKey: .textAmounts)
             self.pages = try c.decodeAbsentOrValue([Int].self, forKey: .pages)
             self.cursor = try c.decode(Cursor?.self, forKey: .cursor)
+            self.closest = try c.decodeAbsentOrValue(ClosestAnswer.self, forKey: .closest)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5806,6 +5835,7 @@ extension API {
             try c.encodeIfPresent(textAmounts, forKey: .textAmounts)
             try c.encodeIfPresent(pages, forKey: .pages)
             try c.encode(cursor, forKey: .cursor)
+            try c.encodeIfPresent(closest, forKey: .closest)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5825,6 +5855,9 @@ extension API {
             }
             if let n0 = self.cursor {
                 APICheck.string(n0, at: path + ".cursor", min: 1, max: 1024, into: &issues)
+            }
+            if let v = self.closest {
+                v.validate(at: path + ".closest", into: &issues)
             }
         }
     }

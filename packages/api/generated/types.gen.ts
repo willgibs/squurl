@@ -753,6 +753,14 @@ export interface ClientsUpdateParams {
   scopes?: Scope[] | undefined;
 }
 
+/** How the words were taken in an answer where no item has every one of them. */
+export interface ClosestAnswer {
+  words: number;
+  most: number;
+  missing: string[];
+  colors: string[];
+}
+
 export interface Collection {
   id: CollectionID;
   name: string;
@@ -1177,6 +1185,7 @@ export interface ItemsQueryParams {
   sort?: ItemSort | undefined;
   limit?: number | undefined;
   cursor?: Cursor | undefined;
+  closest?: boolean | undefined;
 }
 
 export interface ItemsQueryResult {
@@ -1185,6 +1194,7 @@ export interface ItemsQueryResult {
   textAmounts?: number[] | undefined;
   pages?: number[] | undefined;
   cursor: Cursor | null;
+  closest?: ClosestAnswer | undefined;
 }
 
 export interface ItemsSheetParams {

@@ -126,6 +126,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Run a filtered, sorted query: the total, the first page of [id, width, height, color] rows and a cursor for the next page.",
   "properties": {
+    "closest": {
+      "type": "boolean"
+    },
     "cursor": {
       "$ref": "#/$defs/Cursor"
     },
