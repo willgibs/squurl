@@ -3,6 +3,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlIngest
 import SquurlModels
+import SquurlStore
 import Synchronization
 
 /// The panel's line to the core: a session of its own, as every client has, held to the few commands
@@ -99,6 +100,9 @@ final class PanelMedia: MediaResolver {
     }
     func stored(_ ref: MediaRef) async -> URL? {
         isGiven(ref) ? await library.stored(ref) : nil
+    }
+    func names(of ids: [String]) async -> [String: OriginalNames] {
+        await library.names(of: given.withLock { ids.filter($0.contains) })
     }
     func page(_ ref: MediaRef) async -> PagePicture {
         isGiven(ref) ? await library.page(ref) : .missing

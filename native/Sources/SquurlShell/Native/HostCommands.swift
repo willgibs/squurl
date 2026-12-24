@@ -13,6 +13,10 @@ public protocol HostEffects: AnyObject {
     func reveal(_ file: URL)
     /// Makes the files (one picture: its data too) the pasteboard's entries (FileCommands.swift).
     func copy(files: [URL]) -> Bool
+    /// The same with copies of the library's `originals`: the copies go when Squurl quits.
+    func copy(files: [URL], of originals: [URL]) -> Bool
+    /// Squurl quits: copies that a paste would still bring give way to their originals.
+    func leaveOriginals()
     /// Opens a file in the app the Mac opens it with. False when the system refused.
     func openFile(_ file: URL) -> Bool
     /// The display name of the app the Mac opens `file` with; nil when there is none.
@@ -24,14 +28,18 @@ public protocol HostEffects: AnyObject {
 /// The real effects, through the system's own calls.
 @MainActor
 public final class SystemHostEffects: HostEffects {
+    /// The general pasteboard; tests use a private one.
+    var pasteboard = NSPasteboard.general
+    /// What the copies on the pasteboard were made of, and its count as they came there.
+    var copied: (originals: [URL], change: Int)?
+
     public init() {}
 
     public func open(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
 
     public func copy(_ text: String) -> Bool {
-        let board = NSPasteboard.general
-        board.clearContents()
-        return board.setString(text, forType: .string)
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
     }
 
     public func reveal(_ file: URL) { NSWorkspace.shared.activateFileViewerSelecting([file]) }

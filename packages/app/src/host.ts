@@ -52,8 +52,8 @@ export interface LibraryFailure {
 
 /** What a drag out of the window carries (`shell.beginFileDrag`); drop.ts `dragOutSaves`. */
 export interface DragOutSaves {
-  /** Saves that go as their original files, named by their file name, else their title. */
-  items: { id: ItemID; fileName?: string; title?: string }[];
+  /** Saves that go as their original files, which the host names after their titles. */
+  items: { id: ItemID }[];
   /** Saved pages and links, as their addresses. */
   links: { url: string; title?: string }[];
   /** Notes, as their text. */

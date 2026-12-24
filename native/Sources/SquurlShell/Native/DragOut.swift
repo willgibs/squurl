@@ -1,17 +1,10 @@
 import AppKit
 import Darwin
-import UniformTypeIdentifiers
+import SquurlStore
 
 extension ShellPayload {
     /// `shell.beginFileDrag`: saves dragged out of the window (BRIDGE.md).
     struct DragOut: Decodable {
-        struct Item: Decodable {
-            var id: String
-            var variant: String
-            var fileName: String?
-            var title: String?
-            var ref: MediaRef { MediaRef(id: id, variant: variant) }
-        }
         struct Link: Decodable {
             var url: String
             var title: String?
@@ -25,7 +18,7 @@ extension ShellPayload {
             var kind: String
             var index: Int
         }
-        var items: [Item]
+        var items: [MediaRef]
         var links: [Link]?
         var notes: [String]?
         var grab: Grab?
@@ -128,9 +121,10 @@ final class WebViewDragSource: DragOutSource {
     }
 }
 
-/// The copies a drag out hands to other apps: each original cloned (APFS `clonefile`, no space
-/// used) into a private folder of this process, under the save's own name. Removed at quit with
-/// the pasted files, since they live inside that folder.
+/// The files Squurl hands to other apps, by a drag, a copy or the share sheet: each original cloned
+/// (APFS `clonefile`, no space used) into a private folder of this process, under the name its item
+/// has in Squurl. Nothing in the library is renamed for it. Removed at quit with the pasted files,
+/// since they live inside that folder.
 @MainActor
 final class DragOutFiles {
     let root: URL
@@ -143,93 +137,32 @@ final class DragOutFiles {
             path: "dragged-out", directoryHint: .isDirectory)
     }
 
-    /// Each file under its name, in one new folder for this drag; a file that cannot be cloned
-    /// (a library not on APFS) goes as it is stored, never as a slow whole copy.
-    func copies(_ files: [(stored: URL, fileName: String?, title: String?)]) -> [URL] {
+    /// Each file under its item's name, in one new folder; a file that cannot be cloned (a library
+    /// not on APFS) goes as it is stored, never as a slow whole copy.
+    func copies(_ files: [(stored: URL, item: OriginalNames?)]) -> [URL] {
         let folder = root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let made =
             (try? FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])) != nil
-        var taken = Set<String>()
+        guard made else { return files.map(\.stored) }
+        var taken = OutgoingName.Taken()
         return files.map { file in
-            let name = Self.unique(
-                Self.name(fileName: file.fileName, title: file.title, stored: file.stored), &taken)
-            let copy = folder.appending(path: name, directoryHint: .notDirectory)
-            guard made,
-                clonefile(
+            let name = OutgoingName(file.item, stored: file.stored)
+            while true {
+                let copy = folder.appending(path: taken.next(name), directoryHint: .notDirectory)
+                let result = clonefile(
                     file.stored.path(percentEncoded: false), copy.path(percentEncoded: false), 0)
-                    == 0
-            else { return file.stored }
-            return copy
+                let error = errno
+                if result == 0 { return copy }
+                // The file system can take for one name what are two here ("ß" and "ss").
+                guard error == EEXIST else { return file.stored }
+            }
         }
     }
 
     /// Removes every copy (quit).
     func removeAll() { try? FileManager.default.removeItem(at: root) }
-
-    /// The save's file name without its own extension, else its title, then the stored file's
-    /// extension (never the page's); else the stored name. Both names are the page's text, so
-    /// neither is trusted: `clean` leaves a single component that cannot leave the drag's folder.
-    static func name(fileName: String?, title: String?, stored: URL) -> String {
-        let ext = stored.pathExtension
-        if let name = clean(fileName ?? "") {
-            let stem = (name as NSString).deletingPathExtension
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return named(stem.isEmpty ? name : stem, ext)
-        }
-        if let base = clean(title ?? "") { return named(base, ext) }
-        return stored.lastPathComponent
-    }
-
-    /// The base cut so that it and the extension fit in 255 bytes.
-    private static func named(_ base: String, _ ext: String) -> String {
-        guard !ext.isEmpty else { return cut(base) }
-        var base = base
-        while base.utf8.count + ext.utf8.count + 1 > 255, !base.isEmpty { base.removeLast() }
-        return "\(base).\(ext)"
-    }
-
-    /// Without path separators (`/`, `:`), control characters and leading dots, trimmed, cut to
-    /// 255 bytes; nil when nothing is left.
-    static func clean(_ text: String) -> String? {
-        var kept = String(
-            String.UnicodeScalarView(
-                text.unicodeScalars.filter { scalar in
-                    scalar != "/" && scalar != ":"
-                        && !CharacterSet.controlCharacters.contains(scalar)
-                })
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
-        while kept.first == "." {
-            kept = String(kept.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return kept.isEmpty ? nil : cut(kept)
-    }
-
-    /// At most 255 UTF-8 bytes, whole characters, keeping a short extension.
-    static func cut(_ name: String, limit: Int = 255) -> String {
-        guard name.utf8.count > limit else { return name }
-        let ext = (name as NSString).pathExtension
-        let tail = ext.isEmpty || ext.utf8.count > 16 ? "" : ".\(ext)"
-        var base = tail.isEmpty ? name : String(name.dropLast(tail.count))
-        while base.utf8.count + tail.utf8.count > limit { base.removeLast() }
-        return base + tail
-    }
-
-    /// " 2", " 3" before the extension for a name already taken in this drag (case folded, as
-    /// the file system compares names).
-    static func unique(_ name: String, _ taken: inout Set<String>) -> String {
-        let ext = (name as NSString).pathExtension
-        let base = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
-        var candidate = name
-        var n = 1
-        while taken.contains(candidate.lowercased()) {
-            n += 1
-            candidate = cut(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
-        }
-        taken.insert(candidate.lowercased())
-        return candidate
-    }
 }
 
 /// What the pasteboard carries for each save: a file as its URL, a link as its address with its

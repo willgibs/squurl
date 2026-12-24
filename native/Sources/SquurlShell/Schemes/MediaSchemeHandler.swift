@@ -1,5 +1,6 @@
 import Foundation
 import SquurlIngest
+import SquurlStore
 import WebKit
 
 /// Turns an item id plus a variant into a file on disk. The store implements this later; the
@@ -11,6 +12,9 @@ public protocol MediaResolver: Sendable {
     /// The file for `ref` to be handed on, whatever it is: to Finder, Quick Look, another app or a
     /// drag. Never to a view of Squurl's.
     func stored(_ ref: MediaRef) async -> URL?
+    /// What the originals of the items `ids` are called, for a file that is handed on; no entry for
+    /// one it has no names for.
+    func names(of ids: [String]) async -> [String: OriginalNames]
     /// The picture of a PDF's page or of an SVG for a variant that names one (`page.…`, BRIDGE.md),
     /// drawn now and in no file.
     func page(_ ref: MediaRef) async -> PagePicture
@@ -21,6 +25,7 @@ public protocol MediaResolver: Sendable {
 
 extension MediaResolver {
     public func stored(_ ref: MediaRef) async -> URL? { await resolve(ref) }
+    public func names(of ids: [String]) async -> [String: OriginalNames] { [:] }
     public func libraryFolder() async -> URL? { nil }
     public func page(_ ref: MediaRef) async -> PagePicture { .missing }
 }

@@ -323,6 +323,7 @@ public final class ShellHost: NSObject {
     public func tearDown() {
         windowController?.savePlacement()
         frameProbe?.stop()
+        hostEffects.leaveOriginals()
         intake?.removeAllPasted()
         endAnyApp()
         bridge.invalidate()

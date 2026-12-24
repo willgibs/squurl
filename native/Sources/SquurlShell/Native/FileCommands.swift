@@ -6,13 +6,27 @@ import UniformTypeIdentifiers
 /// pasteboard, an app or Finder; `SystemHostEffects` does the real thing.
 extension HostEffects {
     public func copy(files: [URL]) -> Bool { false }
+    public func copy(files: [URL], of originals: [URL]) -> Bool { copy(files: files) }
+    public func leaveOriginals() {}
     public func openFile(_ file: URL) -> Bool { false }
     public func defaultApp(for file: URL) -> String? { nil }
     public func reveal(files: [URL]) {}
 }
 
 extension SystemHostEffects {
-    public func copy(files: [URL]) -> Bool { PictureCopy.write(files, to: .general) }
+    public func copy(files: [URL]) -> Bool { PictureCopy.write(files, to: pasteboard) }
+
+    public func copy(files: [URL], of originals: [URL]) -> Bool {
+        guard copy(files: files) else { return false }
+        copied = (originals, pasteboard.changeCount)
+        return true
+    }
+
+    public func leaveOriginals() {
+        guard let copied, pasteboard.changeCount == copied.change else { return }
+        _ = copy(files: copied.originals)
+        self.copied = nil
+    }
 
     public func openFile(_ file: URL) -> Bool { NSWorkspace.shared.open(file) }
 
@@ -104,12 +118,16 @@ extension NativeCommands {
 
     // MARK: shell.copyPicture
 
-    /// Puts the originals' files on the general pasteboard (one picture: its data too).
+    /// Puts the originals' files on the general pasteboard (one picture: its data too), under the
+    /// names of their items.
     func copyPicture(_ payload: String) async throws -> String {
         let ids = try HostInput.itemIDs(ShellPayload.decode(HostInput.Items.self, payload).itemIds)
         var files: [URL] = []
         for id in ids { files.append(try await original(id, "copy")) }
-        guard effects.copy(files: files) else { throw BridgeError.failed("nothing was copied") }
+        let named = await named(ids.map { MediaRef(id: $0, variant: "original") }, files)
+        guard effects.copy(files: dragFiles.copies(named), of: files) else {
+            throw BridgeError.failed("nothing was copied")
+        }
         return ShellPayload.encode(["copied": true])
     }
 

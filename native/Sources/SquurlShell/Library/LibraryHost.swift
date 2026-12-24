@@ -163,6 +163,11 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         return await host.mediaResolver.stored(ref)
     }
 
+    public func names(of ids: [String]) async -> [String: OriginalNames] {
+        guard let host = try? await library.value else { return [:] }
+        return await host.mediaResolver.names(of: ids)
+    }
+
     public func page(_ ref: MediaRef) async -> PagePicture {
         guard let host = try? await library.value else { return .missing }
         return await host.mediaResolver.page(ref)
@@ -203,6 +208,10 @@ public struct LibraryMediaResolver: MediaResolver {
     public func stored(_ ref: MediaRef) async -> URL? {
         guard ref.isValid else { return nil }
         return await locator.locate(item: ref.id, variant: ref.variant)
+    }
+
+    public func names(of ids: [String]) async -> [String: OriginalNames] {
+        await locator.names(of: ids)
     }
 
     public func page(_ ref: MediaRef) async -> PagePicture {

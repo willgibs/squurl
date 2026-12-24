@@ -40,6 +40,21 @@ public struct IngestTarget: Sendable, Hashable {
     }
 }
 
+/// What an item's original is called, and what it is.
+public struct OriginalNames: Sendable, Hashable {
+    public var title: String?
+    /// The name of the file it was saved from.
+    public var fileName: String?
+    /// By the file's bytes once ingest has read them, whatever its name says.
+    public var mime: String?
+
+    public init(title: String? = nil, fileName: String? = nil, mime: String? = nil) {
+        self.title = title
+        self.fileName = fileName
+        self.mime = mime
+    }
+}
+
 /// Facts read from the file itself.
 public struct MediaFacts: Sendable, Hashable {
     public var kind: ItemKind?
@@ -109,6 +124,26 @@ extension LibraryStore {
             FileManager.default.fileExists(atPath: url.path)
         else { return nil }
         return url
+    }
+
+    /// What the files of `ids` are called and what they are, for a file that leaves the library.
+    public func originalNames(of ids: [ItemID]) async throws -> [ItemID: OriginalNames] {
+        try await pool.read { db in
+            var names: [ItemID: OriginalNames] = [:]
+            for start in stride(from: 0, to: ids.count, by: 500) {
+                let some = ids[start..<min(start + 500, ids.count)].map(\.rawValue)
+                let marks = Array(repeating: "?", count: some.count).joined(separator: ", ")
+                for row in try Row.fetchAll(
+                    db,
+                    sql: "SELECT id, title, original_name, mime FROM items WHERE id IN (\(marks))",
+                    arguments: StatementArguments(some))
+                {
+                    names[ItemID(unchecked: row["id"])] = OriginalNames(
+                        title: row["title"], fileName: row["original_name"], mime: row["mime"])
+                }
+            }
+            return names
+        }
     }
 
     /// Resolves a stored relative path, refusing anything that leaves the package (a tampered
