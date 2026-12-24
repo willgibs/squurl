@@ -132,9 +132,7 @@ public enum MediaProbe {
     /// one of, by the same looks, before the library has it. And every video, whether or not one can
     /// be made: nothing here reads them all, and its card says when it cannot be played.
     static func shows(_ url: URL, head: Data) -> Bool {
-        let isPDF = beginsPDF(head)
-        if isPDF || isNamedPDF(url) { return isPDF }
-        if imageSource(url) != nil { return true }
+        if beginsPDF(head) || imageSource(url) != nil { return true }
         let ext = url.pathExtension.lowercased()
         let type = UTType(filenameExtension: ext)
         // Drawn by the helper. (A compressed one, .svgz, is not.)
@@ -255,8 +253,13 @@ public enum MediaProbe {
         head.range(of: Data("%PDF-".utf8)) != nil
     }
 
-    /// Whether the name or the first kilobyte says PDF. Reads nothing further.
-    static func mayBePDF(_ url: URL) -> Bool { isNamedPDF(url) || hasPDFMagic(url) }
+    /// Whether the first kilobyte says PDF, or the name of what is no picture either.
+    static func mayBePDF(_ url: URL) -> Bool { hasPDFMagic(url) || isPDFByNameAlone(url) }
+
+    /// Whether a file is called a PDF, and is not a picture that is called one.
+    static func isPDFByNameAlone(_ url: URL) -> Bool {
+        isNamedPDF(url) && imageSource(url) == nil
+    }
 
     static func isNamedPDF(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .pdf) == true
