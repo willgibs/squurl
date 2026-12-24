@@ -9,6 +9,20 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>CollectionFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Squurl Collection</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.squurl.collection</string>
+			</array>
+		</dict>
+		<dict>
 			<key>CFBundleTypeName</key>
 			<string>com.squurl.app.media</string>
 			<key>CFBundleTypeRole</key>
@@ -119,6 +133,30 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>squurllibrary</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Squurl Collection</string>
+			<key>UTTypeIconFile</key>
+			<string>CollectionFile</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.squurl.collection</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>squurl</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-squurl-collection</string>
 				</array>
 			</dict>
 		</dict>

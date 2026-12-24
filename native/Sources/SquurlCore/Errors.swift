@@ -92,6 +92,12 @@ extension Core {
             return CoreError.scopeDenied(
                 "\(name) is outside the folders this client may add from"
             ).error
+        case .collectionFile:
+            return CoreError(
+                .invalid,
+                "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
+                details: ["reason": .string(CollectionFile.reason)]
+            ).error
         case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
         case .siblingsChanged:
             return conflict("siblings_changed", "ids are not exactly that level’s collections")

@@ -11,7 +11,7 @@ import {
   type IngestLink,
   type MissingFiles,
 } from "@squurl/data";
-import { modalOpen } from "@squurl/ui";
+import { modalOpen, usePart } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -37,7 +37,9 @@ import {
 import { START_DROP } from "./firstLaunch.ts";
 import { isTextField } from "./keys.ts";
 import { errorText } from "./messages.ts";
+import type { NewerFiles } from "./newerWords.ts";
 import { takeOpenedFiles } from "./opened.ts";
+import { smallPart } from "./parts.ts";
 import type { Revealer } from "./useReveal.ts";
 import type { Toast, Toasts } from "./useUndoLog.ts";
 
@@ -104,6 +106,9 @@ export interface Intake {
   point: RefObject<{ x: number; y: number }>;
   input: RefObject<HTMLInputElement | null>;
   addChosen(files: readonly IngestFile[]): void;
+  /** Collections saved as a file that came in and that this Squurl does not open, until said. */
+  newer: NewerFiles | null;
+  newerSaid(): void;
 }
 
 export function useIntake(o: {
@@ -136,6 +141,8 @@ export function useIntake(o: {
   const point = useRef({ x: 0, y: 0 });
   const label = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [newer, setNewer] = useState<NewerFiles | null>(null);
+  const newerSaid = useCallback(() => setNewer(null), []);
 
   /** Saves what came in. Null when nothing was: it was refused by `fits`, or failed and was said. */
   const save = useCallback(
@@ -158,8 +165,9 @@ export function useIntake(o: {
         const batchId = newBatchId();
         if (named && named.paths.length > 0) {
           try {
-            const { paths, source } = named;
-            fromFiles = await addPaths(real, paths, { collectionId, source, batchId });
+            const { paths, source, collections } = named;
+            const options = { collectionId, source, batchId, collections };
+            fromFiles = await addPaths(real, paths, options);
           } finally {
             named.done?.();
           }
@@ -168,6 +176,15 @@ export function useIntake(o: {
         }
         if (links.length > 0 && !fromFiles)
           fromLinks = await addLinks(real, links, { collectionId, batchId });
+        // A collection saved as a file has a question of its own; the toast speaks of the rest.
+        const names = fromFiles?.failed.flatMap((f) => (f.reason === "collection" ? f.name : []));
+        if (fromFiles && names?.length) {
+          fromFiles = {
+            ...fromFiles,
+            failed: fromFiles.failed.filter((f) => f.reason !== "collection"),
+          };
+          setNewer({ names, others: fromFiles.added.length + (fromLinks?.added.length ?? 0) > 0 });
+        }
         fromFiles = withMissing(fromFiles, named?.missing);
       } catch (e) {
         toast(`Could not add: ${errorText(e)}`);
@@ -347,7 +364,7 @@ export function useIntake(o: {
     [add],
   );
 
-  return { choose, dragging, label, point, input, addChosen };
+  return { choose, dragging, label, point, input, addChosen, newer, newerSaid };
 }
 
 const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
@@ -383,14 +400,21 @@ function offerShow(
 export function IntakeLayer({
   intake,
   starting,
+  onUpdate,
 }: {
   intake: Intake;
+  /** Looks for a newer Squurl; absent where this copy does not check for updates. */
+  onUpdate?: (() => void) | undefined;
   /** The start shows (All is empty): the drop draws its edge instead of a label in the middle. */
   starting: boolean;
 }): ReactElement {
-  const { dragging, label, point, input, addChosen } = intake;
+  const { dragging, label, point, input, addChosen, newer, newerSaid } = intake;
+  const NewerCollection = usePart(smallPart, newer !== null)?.NewerCollection;
   return (
     <>
+      {newer && NewerCollection ? (
+        <NewerCollection files={newer} onUpdate={onUpdate} onClose={newerSaid} />
+      ) : null}
       {dragging && starting && !dragging.over ? (
         <div className="sq-shell-drop-edge" aria-hidden="true" />
       ) : dragging ? (

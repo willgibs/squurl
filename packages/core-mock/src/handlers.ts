@@ -453,6 +453,29 @@ function checkInput(ctx: Context, input: AddInput): void {
   if (input.kind === "url" && input.picture && input.expect === "media") {
     throw new MockError("INVALID", "a picture is for a link: leave it out with expect media");
   }
+  if (isCollectionFile(input)) {
+    throw new MockError(
+      "INVALID",
+      "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
+      { reason: "collection_file" },
+    );
+  }
+}
+
+/**
+ * A collection saved as one file, which nothing keeps as a file it does not know: by its ending, or
+ * by its first bytes, a ZIP whose first entry is `squurl.json`. A path's bytes are not read here.
+ */
+function isCollectionFile(input: AddInput): boolean {
+  if (input.kind === "file") return /\.squurl$/i.test(input.path);
+  if (input.kind !== "data") return false;
+  if (/\.squurl$/i.test(input.fileName ?? "")) return true;
+  const head = atob(input.base64.slice(0, 56));
+  return (
+    head.startsWith("PK\u0003\u0004") &&
+    head.slice(26, 28) === "\u000b\0" &&
+    head.slice(30, 41) === "squurl.json"
+  );
 }
 
 /**
@@ -500,7 +523,10 @@ function prepareInput(ctx: Context, input: AddInput): AddInput | ApiError {
     return fetched(ctx, input);
   } catch (error) {
     if (error instanceof FetchFailed) return error.error;
-    if (error instanceof MockError) return { code: error.code, message: error.message };
+    if (error instanceof MockError) {
+      const { code, message, details } = error;
+      return { code, message, ...(details ? { details } : {}) };
+    }
     throw error;
   }
 }
@@ -617,7 +643,12 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
           described = describe(input);
         } catch (error) {
           if (!(error instanceof MockError)) throw error;
-          return { status: "failed", index, error: { code: error.code, message: error.message } };
+          const { code, message, details } = error;
+          return {
+            status: "failed",
+            index,
+            error: { code, message, ...(details ? { details } : {}) },
+          };
         }
         const existing = findByContent(lib, described.contentKey);
         if (existing) {
@@ -1174,7 +1205,12 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
           described = describe(record.input);
         } catch (error) {
           if (!(error instanceof MockError)) throw error;
-          return { status: "failed", index, error: { code: error.code, message: error.message } };
+          const { code, message, details } = error;
+          return {
+            status: "failed",
+            index,
+            error: { code, message, ...(details ? { details } : {}) },
+          };
         }
         const ref = tx.get("external_ref", refKey);
         let item = ref ? tx.get("item", ref.itemId) : undefined;

@@ -5,6 +5,7 @@ import type {
   ActivityID,
   AddDataInput,
   AddInput,
+  ApiError,
   BatchID,
   CollectionID,
   ItemID,
@@ -33,7 +34,8 @@ export interface AddReport {
    */
   failed: {
     name: string;
-    reason: "too_large" | "unsupported" | "unreadable" | "refused";
+    /** `collection`: a collection saved as one file, which this Squurl does not open. */
+    reason: "too_large" | "unsupported" | "unreadable" | "refused" | "collection";
     message?: string;
   }[];
   /** The activities it wrote, in the order they happened. */
@@ -99,6 +101,16 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** Whether a name says that the file is a collection saved as one ("Smart ring.squurl"). */
+const namesCollection = (name: string): boolean => /\.squurl$/i.test(name);
+
+/** An input the core refused; it knows a collection by its bytes too (`details.reason`). */
+const refused = (name: string, error: ApiError): AddReport["failed"][number] => ({
+  name,
+  reason: error.details?.reason === "collection_file" ? "collection" : "refused",
+  message: error.message,
+});
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -111,6 +123,11 @@ export interface AddFilesOptions extends AddOptions {
   onInput?(input: AddDataInput, file: IngestFile): void;
 }
 
+export interface AddPathsOptions extends AddOptions {
+  /** Those of the paths that the host found to be collections saved as a file. */
+  collections?: readonly string[] | undefined;
+}
+
 const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -121,13 +138,15 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 export async function addPaths(
   client: CoreClient,
   paths: readonly string[],
-  options: AddOptions = {},
+  options: AddPathsOptions = {},
 ): Promise<AddReport> {
   const report = newReport(paths.length);
   const batchId = options.batchId ?? newBatchId();
   const media: { path: string; at: number }[] = [];
   for (const [at, path] of paths.entries()) {
-    if (mediaType({ name: baseName(path), type: "" })) media.push({ path, at });
+    if (namesCollection(path) || options.collections?.includes(path))
+      report.failed.push({ name: baseName(path), reason: "collection" });
+    else if (mediaType({ name: baseName(path), type: "" })) media.push({ path, at });
     else report.failed.push({ name: baseName(path), reason: "unsupported" });
   }
   for (const group of chunk(media, LIMITS.addInputs)) {
@@ -146,7 +165,7 @@ export async function addPaths(
         if (o.status === "added") report.added.push(o.id);
         else if (o.status === "duplicate") {
           report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
-        } else report.failed.push({ name, reason: "refused", message: o.error.message });
+        } else report.failed.push(refused(name, o.error));
       }
     } catch (error) {
       for (const { path } of group) {
@@ -184,7 +203,7 @@ export async function addFiles(
         if (o.status === "added") report.added.push(o.id);
         else if (o.status === "duplicate") {
           report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
-        } else report.failed.push({ name, reason: "refused", message: o.error.message });
+        } else report.failed.push(refused(name, o.error));
       }
     } catch (error) {
       for (const b of sent) {
@@ -195,6 +214,10 @@ export async function addFiles(
 
   for (const [at, file] of files.entries()) {
     const mime = mediaType(file);
+    if (namesCollection(file.name)) {
+      report.failed.push({ name: file.name, reason: "collection" });
+      continue;
+    }
     if (!mime) {
       report.failed.push({ name: file.name, reason: "unsupported" });
       continue;

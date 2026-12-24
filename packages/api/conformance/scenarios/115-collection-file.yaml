@@ -1,0 +1,62 @@
+name: a collection saved as one file
+description: >-
+  A file made by a newer Squurl, which this one does not open, is refused whichever way it comes and
+  never kept as an unknown file: known by its ending, or by its first bytes once the ending is lost.
+covers: [items.add, sync.upsert, items.query]
+clients:
+  agent: { kind: agent, scopes: [read, add] }
+steps:
+  - call: items.query
+    params: {}
+    save: { before: result.total }
+  - call: items.add
+    note: by its ending in any case, by its bytes under another name, and an ordinary ZIP is kept
+    as: agent
+    params:
+      inputs:
+        - { kind: data, mime: application/octet-stream, fileName: Smart ring.SQUURL, base64: AAAA }
+        - kind: data
+          mime: application/zip
+          fileName: Smart ring.zip
+          base64: UEsDBAoAAAAAAAAAIVoAAAAAAAAAAAAAAAALAAAAc3F1dXJsLmpzb257fQ==
+        - kind: data
+          mime: application/octet-stream
+          base64: UEsDBAoAAAAAAAAAIVoAAAAAAAAAAAAAAAALAAAAc3F1dXJsLmpzb257fQ==
+        - kind: data
+          mime: application/zip
+          fileName: Fonts.zip
+          base64: UEsDBAoAAAAAAAAAIVoAAAAAAAAAAAAAAAALAAAAb3RoZXJzLmpzb257fQ==
+    expect:
+      result:
+        outcomes:
+          - {
+              status: failed,
+              index: 0,
+              error: { code: INVALID, details: { reason: collection_file } },
+            }
+          - {
+              status: failed,
+              index: 1,
+              error: { code: INVALID, details: { reason: collection_file } },
+            }
+          - {
+              status: failed,
+              index: 2,
+              error: { code: INVALID, details: { reason: collection_file } },
+            }
+          - { status: added, index: 3 }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: somewhere
+      records:
+        - externalId: one
+          input: { kind: data, mime: image/png, fileName: ring.squurl, base64: AAAA }
+    expect:
+      result:
+        outcomes:
+          - {
+              status: failed,
+              index: 0,
+              error: { code: INVALID, details: { reason: collection_file } },
+            }

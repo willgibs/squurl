@@ -392,6 +392,11 @@ export interface HostFiles {
    * when above zero: each is said as a file that could not be read. The browser never sets it.
    */
   readonly missing?: number;
+  /**
+   * Those of `paths` that are collections saved as one file, which the host tells by their first
+   * bytes when a name does not say so. The browser never sets it.
+   */
+  readonly collections?: readonly string[];
   /** Called once the files are added (or failed), so the host can remove temporary copies. */
   done?(): void;
 }

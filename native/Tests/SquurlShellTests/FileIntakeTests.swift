@@ -37,17 +37,17 @@ import WebKit
         #expect(try json(await intake.takeDrop())["paths"] as? [String] == [])
     }
 
-    @Test func pastedImageDataGoesThroughATemporaryFile() throws {
+    @Test func pastedImageDataGoesThroughATemporaryFile() async throws {
         let (intake, _, root) = makeIntake()
         defer { try? FileManager.default.removeItem(at: root) }
         let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         intake.pasteboard = board
-        #expect(try json(try intake.pasteFiles())["paths"] as? [String] == [])
+        #expect(try await json(try await intake.pasteFiles())["paths"] as? [String] == [])
 
         board.clearContents()
         board.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
-        let reply = try json(try intake.pasteFiles())
+        let reply = try json(try await intake.pasteFiles())
         let path = try #require((reply["paths"] as? [String])?.first)
         let token = try #require(reply["release"] as? String)
         #expect(path.hasPrefix(root.path(percentEncoded: false)) && path.hasSuffix(".png"))
@@ -61,7 +61,7 @@ import WebKit
 
         board.clearContents()
         board.writeObjects([URL(filePath: "/tmp/copied in Finder.jpg") as NSURL])
-        let files = try json(try intake.pasteFiles())
+        let files = try json(try await intake.pasteFiles())
         #expect(files["paths"] as? [String] == ["/tmp/copied in Finder.jpg"])
         #expect(files["release"] is NSNull)
     }
@@ -111,6 +111,39 @@ import WebKit
         for answer in list { continuation.yield(answer) }
         continuation.finish()
         return stream
+    }
+
+    /// A collection saved as a file is said beside the paths, also when only its bytes tell; what the
+    /// page adds anyway is not opened for it.
+    @Test func aCollectionSavedAsAFileIsSaid() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-collections-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let head =
+            Data([0x50, 0x4B, 3, 4]) + Data(count: 22) + Data([11, 0, 0, 0])
+            + Data("squurl.json".utf8)
+        func put(_ name: String, _ bytes: Data) throws -> URL {
+            let file = folder.appending(path: name)
+            try bytes.write(to: file)
+            return file
+        }
+        let named = try put("Smart ring.SQUURL", Data())
+        let renamed = try put("Smart ring.squurl.zip", head)
+        let bare = try put("attachment", head)
+        let zip = try put("Fonts.zip", Data([0x50, 0x4B, 3, 4]) + Data(count: 60))
+        let short = try put("short.zip", head.dropLast())
+        let picture = try put("ring.png", head)
+        let fifo = folder.appending(path: "pipe")
+        mkfifo(fifo.path, 0o600)
+        let files = [named, renamed, bare, zip, short, picture, fifo, folder]
+        #expect(await FileIntake.collections(in: files) == [named, renamed, bare])
+        let reply = try json(await FileIntake.answer(files))
+        #expect((reply["paths"] as? [String])?.count == files.count)
+        #expect(
+            reply["collections"] as? [String]
+                == [named, renamed, bare].map { $0.path(percentEncoded: false) })
+        #expect(try json(await FileIntake.answer([zip]))["collections"] == nil)
     }
 
     @Test func aDropCountsThePromisedFilesThatDidNotArrive() async throws {

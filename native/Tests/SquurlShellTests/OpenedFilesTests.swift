@@ -13,11 +13,11 @@ import Testing
         return (OpenedFiles(temporaryRoot: root), root)
     }
 
-    func paths(_ opened: OpenedFiles) throws -> [String]? {
-        try json(opened.take())["paths"] as? [String]
+    func paths(_ opened: OpenedFiles) async throws -> [String]? {
+        try json(await opened.take())["paths"] as? [String]
     }
 
-    @Test func filesGivenBeforeThePageAsksAreHeldAndAnsweredOnce() throws {
+    @Test func filesGivenBeforeThePageAsksAreHeldAndAnsweredOnce() async throws {
         let (opened, _) = makeOpened()
         var arrivals = 0
         var available = 0
@@ -26,18 +26,18 @@ import Testing
         #expect(opened.receive([URL(filePath: "/tmp/a.png"), URL(filePath: "/tmp/b.mov")]))
         #expect(arrivals == 1 && available == 0)
         // Nothing is answered while the library opens.
-        #expect(try paths(opened) == [])
+        #expect(try await paths(opened) == [])
         opened.libraryOpened()
         #expect(available == 1)
-        let reply = try json(opened.take())
+        let reply = try json(await opened.take())
         #expect(reply["paths"] as? [String] == ["/tmp/a.png", "/tmp/b.mov"])
         #expect(reply["release"] is NSNull)
-        #expect(try paths(opened) == [])
+        #expect(try await paths(opened) == [])
         // Once open, an arrival says at once that there is something to take.
         opened.receive([URL(filePath: "/tmp/c.jpg")])
         #expect(available == 2)
-        #expect(try paths(opened) == ["/tmp/c.jpg"])
-        #expect(try paths(opened) == [])
+        #expect(try await paths(opened) == ["/tmp/c.jpg"])
+        #expect(try await paths(opened) == [])
     }
 
     // The page's start ask can come before the library opens (smoke-debug.sh saw it): it waits,
@@ -54,7 +54,7 @@ import Testing
         #expect(try await asked.value == ["/tmp/a.png"])
         // The waiting ask took the hold: no event, and nothing left.
         #expect(available == 0)
-        #expect(try json(await opened.ask())["paths"] as? [String] == [])
+        #expect(try await json(await opened.ask())["paths"] as? [String] == [])
 
         let (failed, _) = makeOpened()
         failed.receive([URL(filePath: "/tmp/b.png")])
@@ -74,7 +74,7 @@ import Testing
         #expect(!opened.receive([URL(string: "https://example.com/b.png")!]))
     }
 
-    @Test func filesArrivingWhenTheLibraryFailedAreDropped() throws {
+    @Test func filesArrivingWhenTheLibraryFailedAreDropped() async throws {
         let (opened, root) = makeOpened()
         defer { try? FileManager.default.removeItem(at: root) }
         opened.receive([URL(filePath: "/tmp/a.png")])
@@ -91,10 +91,10 @@ import Testing
         #expect(!opened.receive([URL(filePath: "/tmp/b.png")]))
         #expect(!opened.receive(picture: Data([0x89]), ext: "png"))
         opened.libraryOpened()
-        #expect(try paths(opened) == [])
+        #expect(try await paths(opened) == [])
     }
 
-    @Test func theServicesItemTakesFilesAndPicturesButNoText() throws {
+    @Test func theServicesItemTakesFilesAndPicturesButNoText() async throws {
         let (opened, root) = makeOpened()
         defer { try? FileManager.default.removeItem(at: root) }
         let services = SquurlServices(opened: opened)
@@ -106,7 +106,7 @@ import Testing
         board.clearContents()
         board.writeObjects([URL(filePath: "/tmp/from Finder.heic") as NSURL])
         services.addToSquurl(board, userData: nil, error: &error)
-        #expect(try paths(opened) == ["/tmp/from Finder.heic"])
+        #expect(try await paths(opened) == ["/tmp/from Finder.heic"])
 
         board.clearContents()
         board.setString("https://example.com", forType: .string)
@@ -116,7 +116,7 @@ import Testing
         board.clearContents()
         board.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
         services.addToSquurl(board, userData: nil, error: &error)
-        let reply = try json(opened.take())
+        let reply = try json(await opened.take())
         let path = try #require((reply["paths"] as? [String])?.first)
         let token = try #require(reply["release"] as? String)
         #expect(path.hasPrefix(root.path(percentEncoded: false)) && path.hasSuffix(".png"))
@@ -130,7 +130,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: path))
     }
 
-    @Test func picturesAndFilesAreAnsweredInTurn() throws {
+    @Test func picturesAndFilesAreAnsweredInTurn() async throws {
         let (opened, root) = makeOpened()
         defer { try? FileManager.default.removeItem(at: root) }
         var available = 0
@@ -139,17 +139,17 @@ import Testing
         opened.receive(picture: Data([1]), ext: "tiff")
         opened.receive([URL(filePath: "/tmp/b.png")])
         opened.libraryOpened()
-        #expect(try paths(opened) == ["/tmp/a.png"])
-        #expect(try json(opened.take())["release"] is String)
-        #expect(try paths(opened) == ["/tmp/b.png"])
-        #expect(try paths(opened) == [])
+        #expect(try await paths(opened) == ["/tmp/a.png"])
+        #expect(try await json(await opened.take())["release"] is String)
+        #expect(try await paths(opened) == ["/tmp/b.png"])
+        #expect(try await paths(opened) == [])
         // Once on opening, then once after each take that left something behind.
         #expect(available == 3)
     }
 
     /// Odd names, a missing file and a symbolic link are held and answered exactly as a drop
     /// answers them (`items.add` then takes or refuses each as it does a drop's); nothing crashes.
-    @Test func oddPathsAreAnsweredAsADropAnswersThem() throws {
+    @Test func oddPathsAreAnsweredAsADropAnswersThem() async throws {
         let (opened, root) = makeOpened()
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "squurl-odd-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -170,19 +170,19 @@ import Testing
         opened.libraryOpened()
 
         #expect(opened.receive(urls))
-        #expect(opened.take() == FileIntake.paths(urls))
+        #expect(await opened.take() == FileIntake.paths(urls))
 
         board.clearContents()
         board.writeObjects(urls.map { $0 as NSURL })
         var error: NSString?
         SquurlServices(opened: opened).addToSquurl(board, userData: nil, error: &error)
-        #expect(try paths(opened) == urls.map { $0.path(percentEncoded: false) })
+        #expect(try await paths(opened) == urls.map { $0.path(percentEncoded: false) })
         #expect(error == nil)
     }
 
     /// A paste and a Services picture share the temporary folder; each token releases its own
     /// file only.
-    @Test func aPasteAndAServicesPictureAreReleasedApart() throws {
+    @Test func aPasteAndAServicesPictureAreReleasedApart() async throws {
         let (opened, root) = makeOpened()
         defer { try? FileManager.default.removeItem(at: root) }
         let intake = FileIntake(
@@ -194,11 +194,11 @@ import Testing
 
         board.clearContents()
         board.setData(Data([1, 2]), forType: .png)
-        let paste = try json(try intake.pasteFiles())
+        let paste = try json(try await intake.pasteFiles())
         let pastePath = try #require((paste["paths"] as? [String])?.first)
         let pasteToken = try #require(paste["release"] as? String)
         #expect(opened.receive(picture: Data([3, 4]), ext: "png"))
-        let sent = try json(opened.take())
+        let sent = try json(await opened.take())
         let sentPath = try #require((sent["paths"] as? [String])?.first)
         let sentToken = try #require(sent["release"] as? String)
         #expect(pastePath != sentPath && pasteToken != sentToken)
@@ -247,7 +247,13 @@ import Testing
                 as? [String: Any])
         let documents = try #require(plist["CFBundleDocumentTypes"] as? [[String: Any]])
         #expect(!documents.isEmpty)
-        for document in documents {
+        // Its own type first: a collection saved as a file, which no other app opens.
+        let own = documents[0]
+        #expect(own["LSItemContentTypes"] as? [String] == ["com.squurl.collection"])
+        #expect(own["LSHandlerRank"] as? String == "Owner")
+        #expect(own["CFBundleTypeRole"] as? String == "Viewer")
+        #expect(own["CFBundleTypeIconFile"] as? String == "CollectionFile")
+        for document in documents.dropFirst() {
             #expect(document["CFBundleTypeRole"] as? String == "Viewer")
             #expect(document["LSHandlerRank"] as? String == "Alternate")
             let types = try #require(document["LSItemContentTypes"] as? [String])
@@ -274,5 +280,14 @@ import Testing
         #expect((exported["UTTypeConformsTo"] as? [String])?.contains("com.apple.package") == true)
         let tags = exported["UTTypeTagSpecification"] as? [String: [String]]
         #expect(tags?["public.filename-extension"] == ["squurllibrary"])
+        let collection = try #require(
+            (plist["UTExportedTypeDeclarations"] as? [[String: Any]])?.last)
+        #expect(collection["UTTypeIdentifier"] as? String == "com.squurl.collection")
+        #expect(collection["UTTypeIconFile"] as? String == "CollectionFile")
+        // Never a ZIP to macOS, or a browser might unpack what it has just downloaded.
+        #expect(
+            collection["UTTypeConformsTo"] as? [String] == ["public.data", "public.content"])
+        let ending = collection["UTTypeTagSpecification"] as? [String: [String]]
+        #expect(ending?["public.filename-extension"] == ["squurl"])
     }
 }
