@@ -63,6 +63,13 @@ import UniformTypeIdentifiers
         var all: [Int] { numbers.withLock { $0 } }
     }
 
+    private final class Flag: Sendable {
+        private let raised: Mutex<Bool>
+        init(_ raised: Bool) { self.raised = Mutex(raised) }
+        var isUp: Bool { raised.withLock { $0 } }
+        func lower() { raised.withLock { $0 = false } }
+    }
+
     private static func place(
         _ number: Int, _ content: SheetPlace.Content, name: String = "", plays: Bool = false
     ) -> SheetPlace {
@@ -172,12 +179,12 @@ import UniformTypeIdentifiers
         let red = Fixtures.image(width: 64, height: 64)
         let free = DispatchSemaphore(value: 0)
         let begun = Noted()
-        let stuck = Mutex(true)
+        let stuck = Flag(true)
         var artist = SheetArtist(previewsIn: scratch.url)
         artist.each = .milliseconds(50)
         artist.threads = SheetThreads()
         artist.reads = { _, _ in
-            guard stuck.withLock({ $0 }) else { return red }
+            guard stuck.isUp else { return red }
             begun.note(1)
             free.wait()
             return red
@@ -197,7 +204,7 @@ import UniformTypeIdentifiers
         #expect(begun.all.count < SheetThreads.lostMax + SheetArtist.atOnce)
         #expect(artist.threads.lost >= SheetThreads.lostMax)
         #expect(try await IngestExecutor.run(limit: .seconds(30)) { 7 } == 7)
-        stuck.withLock { $0 = false }
+        stuck.lower()
         for _ in begun.all { free.signal() }
         while artist.threads.lost > 0 { try await Task.sleep(for: .milliseconds(5)) }
         #expect(try await ask(1) == [.words] + [API.SheetShows](repeating: .picture, count: 19))
@@ -253,10 +260,10 @@ import UniformTypeIdentifiers
         let path = scratch.file("thumb256.png")
         try Fixtures.write(Fixtures.image(width: 64, height: 48), to: path, type: .png)
         let bytes = try Data(contentsOf: path)
-        let done = Mutex(false)
+        let going = Flag(true)
         let swapped = Task.detached {
             var number = 0
-            while !done.withLock({ $0 }) {
+            while going.isUp {
                 number += 1
                 let next = scratch.file("next-\(number)")
                 if number % 2 == 0 {
@@ -274,7 +281,7 @@ import UniformTypeIdentifiers
                 }
             } catch IngestError.unreadable {}
         }
-        done.withLock { $0 = true }
+        going.lower()
         try await swapped.value
     }
 

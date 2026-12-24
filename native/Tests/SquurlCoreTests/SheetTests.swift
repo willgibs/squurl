@@ -165,6 +165,31 @@ import Testing
         #expect(Self.ids(library).count == 18)
     }
 
+    /// Between two sheets one item seen goes, one not yet seen goes, and a new one comes.
+    @Test func numbersGoOnWhileTheLibraryChanges() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let ids = Array(try await app.notes((1...12).map { "note \($0)" }).reversed())
+        let agent = try await h.session(.agent, scopes: [.read])
+        var (seen, numbers): ([String], [Int]) = ([], [])
+        var params: [String: Any] = ["sort": "newest", "limit": 4]
+        for sheet in 1...4 {
+            let reply = try await agent.send("items.sheet", params)
+            #expect(reply.ok, "\(reply.json)")
+            seen += Self.ids(reply)
+            numbers += Self.entries(reply).compactMap { $0["number"] as? Int }
+            if sheet == 1 {
+                try await app.send("items.trash", ["ids": [ids[1], ids[6]]])
+                try await app.send("items.hide", ["ids": [ids[7]]])
+                _ = try await app.notes(["a late one"])
+            }
+            guard let cursor = reply.result["cursor"] as? String else { break }
+            params = ["cursor": cursor, "limit": 4]
+        }
+        #expect(seen == ids.filter { $0 != ids[6] && $0 != ids[7] })
+        #expect(numbers == Array(1...10))
+    }
+
     @Test func byIDAsItemsMediaHasThem() async throws {
         let h = try Harness()
         let app = try await h.session()

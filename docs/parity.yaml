@@ -480,6 +480,7 @@ features:
       - packages/api/conformance/scenarios/78-library-colors.yaml
       - native/Tests/SquurlIngestTests/SheetTests.swift
       - native/Tests/SquurlCoreTests/SheetTests.swift
+      - native/Tests/SquurlShellTests/ContactSheetConsentTests.swift
       - native/Tests/SquurlMCPTests/SheetToolTests.swift
       - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
   - id: agents.boards
