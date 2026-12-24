@@ -44,7 +44,8 @@ struct JoinRig {
         self.opener = opener
         var timing = timing
         timing.poll = .milliseconds(20)
-        let join = ServiceJoin(service: f.service, opener: opener, timing: timing)
+        let join = ServiceJoin(
+            service: f.service, opener: opener, timing: timing, interface: { _ in })
         self.join = join
         lock = try InstanceLock.acquire(place.location)
         server = try SocketServer.start(

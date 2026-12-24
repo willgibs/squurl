@@ -15,8 +15,9 @@ import SquurlSpool
 /// 1. The instance lock. `Host` cannot be made without it: reading the registry also clears
 ///    leftovers out of the support folder, which only the one copy that serves may do.
 /// 2. The service, then the importer and the watcher, which do nothing yet.
-/// 3. The hooks. Whoever connects first may ask to pair at once, and the interface has to hear of
-///    it; and from the first session on, a revoke has to find its way to the connections.
+/// 3. The hooks, which the join sets, and no socket starts without the join. Whoever connects first
+///    may ask to pair at once, and the interface has to hear of it; and from the first session on,
+///    a revoke has to find its way to the connections.
 /// 4. The Inbox, also before anyone can reach the service: without it `inbox.*` is refused, and
 ///    turning the extension off would revoke its client without importing what it queued.
 /// 5. The socket accepts. When it cannot (it throws), nothing has been imported.
@@ -98,14 +99,9 @@ public final class ServiceComposition: Sendable {
                 arrived: { WatcherLink.arrived($0, service: service) }, log: log)
         }
         self.watcher = watcher
-        let join = ServiceJoin(service: service, opener: CoreOpener(core: core))
+        let join = ServiceJoin(
+            service: service, opener: CoreOpener(core: core), interface: host.interface)
         self.join = join
-
-        service.setHooks(
-            ServiceHooks(
-                directive: { join.apply($0) },
-                presence: { host.interface(.clientPresence($0)) },
-                pairing: { host.interface($0) }))
         if let importer { service.setInbox(ImporterInbox(importer: importer)) }
 
         server = try SocketServer.start(
