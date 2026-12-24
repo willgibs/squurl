@@ -12,8 +12,9 @@ public struct Appearance: Sendable, Hashable {
     public var palette: [PaletteColor]
 }
 
-/// Placeholder colour and palette from a small downsample. Deterministic: no randomness, no
-/// hash-order dependence, so the same pixels always give the same answer.
+/// Placeholder colour and palette from a small downsample, and with them the picture's one vivid
+/// color where it covers too little to be among those (`VividSpot`). Deterministic: no randomness,
+/// no hash-order dependence, so the same pixels always give the same answer.
 public enum AppearanceExtractor {
     static let sampleEdge = 48
     static let maxColors = 8
@@ -23,9 +24,17 @@ public enum AppearanceExtractor {
     static let minimumWeight = 0.01
 
     public static func extract(from image: CGImage) -> Appearance {
-        var appearance = extract(pixels: samplePixels(image))
+        var appearance = extract(pixels: samplePixels(image, edge: sampleEdge).pixels)
+        // What so small a sample of the picture loses: a thin line, a button, a lamp far away.
+        if let spot = vividSpot(in: image) { appearance.palette = spot.into(appearance.palette) }
         if let tile = ClearGround.behind(image) { appearance.placeholder = tile.rgb }
         return appearance
+    }
+
+    /// The most vivid color that is really in the picture (`VividSpot`).
+    static func vividSpot(in image: CGImage) -> VividSpot? {
+        let sample = samplePixels(image, edge: VividSpot.sampleEdge)
+        return VividSpot.find(solid(sample.pixels), width: sample.width)
     }
 
     /// RGBA8 straight-alpha pixels.
@@ -36,16 +45,17 @@ public enum AppearanceExtractor {
         var a: UInt8
     }
 
-    static func samplePixels(_ image: CGImage) -> [Pixel] {
+    /// The picture made as small as `edge` on its long side, row by row, and how long a row is.
+    static func samplePixels(_ image: CGImage, edge: Int) -> (pixels: [Pixel], width: Int) {
         let long = max(image.width, image.height)
-        let scale = min(1.0, Double(sampleEdge) / Double(long))
+        let scale = min(1.0, Double(edge) / Double(long))
         let width = max(1, Int((Double(image.width) * scale).rounded()))
         let height = max(1, Int((Double(image.height) * scale).rounded()))
         guard
             let context = Rendering.bitmapContext(
                 width: width, height: height, space: Rendering.srgb),
             let data = context.data
-        else { return [] }
+        else { return ([], 0) }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let bytesPerRow = context.bytesPerRow
@@ -68,7 +78,22 @@ public enum AppearanceExtractor {
                     Pixel(r: straight(p[0]), g: straight(p[1]), b: straight(p[2]), a: p[3]))
             }
         }
-        return pixels
+        return (pixels, width)
+    }
+
+    /// The least a pixel has to cover for its color to count. Of an icon of hairlines none covers half
+    /// its place once the icon is this small: then the least is what those that cover most come to.
+    private static func leastAlpha(_ pixels: [Pixel]) -> Int {
+        let most = Int(pixels.max { $0.a < $1.a }?.a ?? 0)
+        return most >= 128 ? 128 : max(1, most * 3 / 4)
+    }
+
+    /// The colors of the pixels that count, as 0xRRGGBB, and -1 for each of the others.
+    private static func solid(_ pixels: [Pixel]) -> [Int] {
+        let least = leastAlpha(pixels)
+        return pixels.map {
+            Int($0.a) >= least ? Int($0.r) << 16 | Int($0.g) << 8 | Int($0.b) : -1
+        }
     }
 
     static func extract(pixels: [Pixel]) -> Appearance {
@@ -90,11 +115,8 @@ public enum AppearanceExtractor {
             | UInt32(encode(sum.b / total))
 
         // Palette: weighted k-means over the distinct opaque colours, in LAB.
-        // Of an icon of hairlines no pixel is that opaque once it is this small: then of those that
-        // are most so.
         var counts: [UInt32: Int] = [:]
-        let most = Int(pixels.max { $0.a < $1.a }?.a ?? 0)
-        let least = most >= 128 ? 128 : most * 3 / 4
+        let least = leastAlpha(pixels)
         for pixel in pixels where Int(pixel.a) >= least {
             counts[UInt32(pixel.r) << 16 | UInt32(pixel.g) << 8 | UInt32(pixel.b), default: 0] += 1
         }
