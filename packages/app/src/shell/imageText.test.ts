@@ -6,7 +6,7 @@ import { ImageTextStore } from "@squurl/data";
 import { ToastProvider } from "@squurl/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InspectorText } from "./InspectorText.tsx";
 import {
   languagesLine,
@@ -28,6 +28,7 @@ const BOARD = [
 ].join("\n");
 
 describe("the word count", () => {
+  afterEach(() => void vi.restoreAllMocks());
   it("counts English words, numbers among them", () => {
     expect(wordCount("Fridays, 6 pm to midnight")).toBe(5);
     expect(wordCount(BOARD)).toBe(28);
@@ -41,7 +42,22 @@ describe("the word count", () => {
     expect(wordCount(" \n\n ")).toBe(0);
     expect(wordCount("— · —")).toBe(0);
   });
-  it("names the count in the link that shows all of it", () => {
+  it("counts numbers where the browser does not call one a word, as WebKit does not", () => {
+    const { Segmenter } = Intl;
+    class AsInWebKit extends Segmenter {
+      override segment(text: string): Intl.Segments {
+        const found = [...super.segment(text)];
+        for (const s of found) if (/^[\p{N}.,]+$/u.test(s.segment)) s.isWordLike = false;
+        return found as unknown as Intl.Segments;
+      }
+    }
+    vi.spyOn(Intl, "Segmenter").mockImplementation(AsInWebKit as never);
+    expect(wordCount("120\n240\n360\n480\n600\n720")).toBe(6);
+    expect(wordCount("Fridays, 6 pm to midnight")).toBe(5);
+    expect(wordCount("3.14 €")).toBe(1);
+  });
+  it("names the count in the link that shows all of it, where there is one", () => {
+    expect(showAllLabel(0)).toBe("Show All");
     expect(showAllLabel(31)).toBe("Show All · 31 words");
     expect(showAllLabel(1)).toBe("Show All · 1 word");
     expect(showAllLabel(12_480)).toBe("Show All · 12,480 words");

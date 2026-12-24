@@ -22,19 +22,23 @@ export function shownText(text: string): string {
     .replace(/^\n+|\n+$/g, "");
 }
 
+/** What makes a piece of text a word. `isWordLike` does not say: in WebKit a number is not one. */
+const WORD = /[\p{L}\p{N}]/u;
+
 /**
- * The number of words in the whole text, as `Intl.Segmenter` finds them: text without spaces
- * between its words (Japanese, Chinese, Thai) is counted by word too.
+ * The number of words in the whole text, numbers among them, as `Intl.Segmenter` parts them: text
+ * without spaces between its words (Japanese, Chinese, Thai) is counted by word too.
  */
 export function wordCount(text: string): number {
   let count = 0;
-  for (const s of new Intl.Segmenter("en", { granularity: "word" }).segment(text))
-    if (s.isWordLike) count++;
+  for (const { segment } of new Intl.Segmenter("en", { granularity: "word" }).segment(text))
+    if (WORD.test(segment)) count++;
   return count;
 }
 
-/** "Show All · 31 words": the whole text's count, in the interface's English. */
+/** "Show All · 31 words": the whole text's count, in the interface's English. Signs are no words. */
 export function showAllLabel(words: number): string {
+  if (words === 0) return "Show All";
   return `Show All · ${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`;
 }
 
