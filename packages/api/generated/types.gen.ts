@@ -1251,7 +1251,7 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** [id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known. */
+/** [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known. */
 export type LayoutRow = [id: ItemID, width: number, height: number, color: RGB24 | null];
 
 export interface LibraryColor {

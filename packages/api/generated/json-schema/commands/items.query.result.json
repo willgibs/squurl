@@ -13,7 +13,7 @@
       "x-id-prefix": "itm"
     },
     "LayoutRow": {
-      "description": "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
+      "description": "[id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.",
       "items": false,
       "maxItems": 4,
       "minItems": 4,
