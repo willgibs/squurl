@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// Loads the safe thumbnail that ingest already made. Originals never come here. The thumbnail is
-/// still treated as untrusted: its declared size is checked before any decode, and it is read
-/// through ImageIO's thumbnail path, which downsamples while reading.
+/// Loads a saved picture, the original or a thumbnail ingest made of it. Either is treated as
+/// untrusted: its declared size is checked before any decode, and it is read through ImageIO's
+/// thumbnail path, which downsamples while reading.
 public enum ImageInput {
     /// The longest edge any analysis sees. Ingest thumbnails are at most 1536 px.
     public static let maxEdge = 2048
@@ -14,9 +14,14 @@ public enum ImageInput {
     public static func load(_ url: URL) throws(AnalysisFailure) -> CGImage {
         // Local files only: ImageIO must never be handed a URL it could fetch.
         guard url.isFileURL else { throw AnalysisFailure(.unreadableImage, "not a file URL") }
+        // ImageIO opens PDFs too, whatever they are called, and counts their pages when asked how many
+        // pictures there are. A saved PDF is opened by ingest alone; what is read of it here is the
+        // picture of its first page.
+        guard !saysPDF(url) else { throw AnalysisFailure(.unreadableImage, "a PDF") }
         guard
             let source = CGImageSourceCreateWithURL(
                 url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+            CGImageSourceGetType(source) as String? != "com.adobe.pdf",
             CGImageSourceGetCount(source) > 0,
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
                 as? [CFString: Any],
@@ -39,6 +44,17 @@ public enum ImageInput {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw AnalysisFailure(.unreadableImage, "could not decode") }
         return image
+    }
+
+    /// Whether the first kilobyte names a PDF, which may have a little junk before it.
+    private static func saysPDF(_ url: URL) -> Bool {
+        // Without waiting, for a pipe has nothing to say.
+        let file = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { return false }
+        defer { close(file) }
+        var head = [UInt8](repeating: 0, count: 1024)
+        let count = read(file, &head, head.count)
+        return count > 0 && Data(head.prefix(count)).range(of: Data("%PDF-".utf8)) != nil
     }
 
     /// Returns the image unchanged when it fits `maxEdge`, otherwise a downscaled sRGB copy.

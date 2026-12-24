@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SquurlModels
 import Testing
@@ -128,6 +129,26 @@ import Testing
         #expect(await h.worker.waitUntilIdle())
         #expect(await width(h, id, .thumb1536) == 90)
         #expect(try await h.store.failedSinceReplaced().isEmpty)
+        await h.finish()
+    }
+
+    /// A pipe has no end, and opening one waits for whoever writes to it: ingest would stand still.
+    @Test func aPipeInAnOriginalsPlaceHoldsNothingUp() async throws {
+        let h = try Harness()
+        guard
+            case .added(let id) = try await h.store.addItem(
+                fromFile: try picture(h, "a.png", width: 64, height: 48))
+        else { throw StoreError.invalid("not added") }
+        let original = try #require(try await h.store.originalFileURL(for: id))
+        try FileManager.default.removeItem(at: original)
+        #expect(mkfifo(original.path, 0o600) == 0)
+        try await h.worker.enqueue([id])
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle(timeout: .seconds(20)))
+        #expect(try await h.store.ingestTarget(id)?.state == .failed)
+        // Lets go of whatever does wait there.
+        let end = open(original.path, O_RDWR | O_NONBLOCK)
+        if end >= 0 { close(end) }
         await h.finish()
     }
 }

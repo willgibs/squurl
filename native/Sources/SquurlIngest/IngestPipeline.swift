@@ -108,6 +108,9 @@ struct IngestPipeline: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw IngestError.unreadable("the stored original is missing")
         }
+        guard DerivedLayout.resolvedInside(url, root: store.package.originalsURL) != nil else {
+            throw IngestError.unreadable("the stored original is not a file")
+        }
         do {
             let outcome =
                 switch step {

@@ -409,6 +409,70 @@ import Testing
         #expect(backlog.count(.reading) == 3)
     }
 
+    // MARK: What is no file of its own
+
+    enum Put: CaseIterable { case linkOut, linkIn, folder, pipe }
+
+    /// Whatever somebody puts in an original's place, only a file there is read, and what is known of
+    /// the save stays.
+    @Test(arguments: Put.allCases)
+    func onlyAFileIsReadInAnOriginalsPlace(_ put: Put) async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, file) = try await saved(store, first)
+        let (_, other) = try await saved(store, Data("another".utf8), "b.png")
+        try await read(store, id, "wombat")
+        let secret = dir.url.appending(path: "secret.txt")
+        try edited.write(to: secret)
+        try FileManager.default.removeItem(at: file)
+        switch put {
+        case .linkOut: #expect(symlink(secret.path, file.path) == 0)
+        case .linkIn: #expect(symlink(other.path, file.path) == 0)
+        case .folder:
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        case .pipe: #expect(mkfifo(file.path, 0o600) == 0)
+        }
+        #expect(try await look(store) == ChangedOriginals())
+        #expect(try await !store.mayHaveChanged(id))
+        #expect(try await store.checkOriginal(id, .whileOpen) == .unreadable)
+        #expect(try await store.ingestTarget(id)?.state == .ready)
+        #expect(try await found(store, "wombat") == [id])
+        #expect(try await store.items([id]).first?.sha256 == LibraryStore.sha256(first))
+    }
+
+    /// The watcher, the look at a start and an add of the same bytes, all at once.
+    @Test func manyReadingsOfOneChangeCountItOnce() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        for round in 1...20 {
+            let (id, file) = try await saved(store, Data("before \(round)".utf8), "\(round).png")
+            let new = Data("after \(round), and longer".utf8)
+            try new.write(to: file)
+            async let checks = withTaskGroup(of: OriginalCheck?.self) { group in
+                for n in 0..<6 {
+                    group.addTask {
+                        try? await store.checkOriginal(
+                            id, n.isMultiple(of: 2) ? .whileOpen : .afterStart(doubtsWords: true))
+                    }
+                }
+                return await group.reduce(into: [OriginalCheck?]()) { $0.append($1) }
+            }
+            async let added = store.addItems([
+                NewItem(.data(new, mime: "image/png", fileName: "again.png"))
+            ])
+            let (all, outcomes) = (await checks, try await added.outcomes)
+            #expect(all.count { $0 == .replaced } == 1, "\(all)")
+            #expect(try await line(store, id)?.turn == 1)
+            // One save alone answers for the bytes, whichever came first.
+            let digest = LibraryStore.sha256(new)
+            let holders = try await store.pool.read {
+                try String.fetchAll(
+                    $0, sql: "SELECT id FROM items WHERE sha256 = ?", arguments: [digest])
+            }
+            #expect(holders.count == 1, "\(outcomes)")
+        }
+    }
+
     // MARK: iCloud
 
     /// Any reading fails here, as the file gives no permission: what is answered was not read.
