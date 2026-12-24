@@ -33,6 +33,7 @@ struct Harness {
         analysis: AnalysisConfiguration = AnalysisConfiguration(
             analyzer: StubAnalyzer(), errorWait: .milliseconds(50), pauseReason: { nil }),
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil },
+        quiet: @escaping @Sendable () -> Bool = { true },
         originals: OriginalsPace = .test(), reopening: TempDir? = nil,
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
@@ -46,12 +47,13 @@ struct Harness {
         // limit is a bound on a stalled read, not a speed check: under load a 2-pixel PNG has
         // outlasted the 2 s default, so tests that expect an add to be sized give it minutes.
         // The unsized path is tested on its own (SystemWriteTests).
+        var ingest = IngestConfiguration(
+            concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
+            pausedPoll: .milliseconds(50), reconcileInterval: .milliseconds(200),
+            headerProbeLimit: .seconds(300), pauseReason: pause)
+        ingest.isQuiet = quiet
         core = Core(
-            store: store,
-            ingest: IngestConfiguration(
-                concurrency: 2, retryDelays: [0.05], errorWait: .milliseconds(50),
-                reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
-                pauseReason: pause),
+            store: store, ingest: ingest,
             analysis: analysis, fetcher: fetcher, originals: originals, log: log)
     }
 

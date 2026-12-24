@@ -246,7 +246,9 @@ final class AnalysisWorker: Sendable {
     {
         let first: MediaVariant = item.kind == .video ? .poster : .original
         var pictures: [URL] = []
-        for variant in [first, .thumb1536, .thumb768, .thumb256] {
+        let variants: [MediaVariant] =
+            item.previewsAreEarlier ? [.original] : [first, .thumb1536, .thumb768, .thumb256]
+        for variant in variants {
             if let url = await locator.locate(item.id, variant) { pictures.append(url) }
         }
         return pictures

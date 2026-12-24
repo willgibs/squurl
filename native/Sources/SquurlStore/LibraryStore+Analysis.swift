@@ -80,6 +80,8 @@ public struct AnalysisCandidate: Sendable, Hashable {
     /// result is stored only while both are still so.
     public var originalPath: String?
     public var turn: Int
+    /// Ingest gave up on content that took another's place: its previews are of the earlier one.
+    public var previewsAreEarlier: Bool
 }
 
 /// The pictures the analysis queue has left to read, by their rows (`items.rid`), the newest last.
@@ -97,8 +99,8 @@ public struct AnalysisBacklog: Sendable, Hashable {
     }
 
     private var rows: [Need: [Int64]] = [:]
-    /// Those among `.reading` whose picture took another's place: a search has lost them until they
-    /// are read, so they go before the rest.
+    /// Those among `.reading` whose picture took another's place: until they are read a search finds
+    /// them by the words of the earlier one, so they go before the rest.
     private var urgent: Set<Int64> = []
 
     /// The next picture: one that took another's place, else the newest of the first need that has
@@ -203,7 +205,7 @@ extension LibraryStore {
             let statement = try db.cachedStatement(
                 sql: """
                     SELECT rid, \(Self.turn) > 0 AS replaced FROM items
-                    WHERE id = ? AND \(Self.analysable)
+                    WHERE id = ? AND \(Self.analysable) AND \(Self.readable)
                       AND ingest_state IN ('ready', 'failed')
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
                     """)
@@ -214,8 +216,15 @@ extension LibraryStore {
         }
     }
 
+    /// Not while ingest is at work on a picture that took another's place: its large previews are still
+    /// of the earlier one, and a picture too large to be read whole is read from those.
+    private static let readable = """
+        (\(turn) = 0 OR NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
+                                    AND j.kind LIKE 'ingest.%' AND j.state IN ('queued', 'running')))
+        """
+
     /// The item in `row` if it still waits for `need`; nil when it has gone, or was read, since
-    /// the row was noted.
+    /// the row was noted, or ingest will name it again.
     public func analysisCandidate(_ row: Int64, _ need: AnalysisBacklog.Need) async throws
         -> AnalysisCandidate?
     {
@@ -223,14 +232,19 @@ extension LibraryStore {
             try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id, kind, original_path, \(Self.turn) AS turn
+                    SELECT id, kind, original_path, ingest_state, \(Self.turn) AS turn
                     FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
-                    WHERE rid = ? AND \(Self.analysable) AND \(Self.analysisNeed) = ?
+                    WHERE rid = ? AND \(Self.analysable) AND \(Self.readable)
+                      AND \(Self.analysisNeed) = ?
                     """, arguments: [row, need.rawValue]
-            ).map {
-                AnalysisCandidate(
-                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image,
-                    originalPath: $0["original_path"], turn: $0["turn"])
+            ).map { (row: Row) -> AnalysisCandidate in
+                let turn: Int = row["turn"]
+                let state: String? = row["ingest_state"]
+                return AnalysisCandidate(
+                    id: ItemID(unchecked: row["id"]),
+                    kind: ItemKind(rawValue: row["kind"]) ?? .image,
+                    originalPath: row["original_path"], turn: turn,
+                    previewsAreEarlier: turn > 0 && state == IngestState.failed.rawValue)
             }
         }
     }
@@ -311,9 +325,8 @@ extension LibraryStore {
                     result.languages.joined(separator: " "), result.tags, result.tagsMethod,
                     result.vector == nil ? nil : result.vectorMethod, now,
                 ])
-            try db.execute(
-                sql: "DELETE FROM item_text WHERE item_id = ? AND source = 'ocr'",
-                arguments: [id.rawValue])
+            // Those of a picture that lay there before, also where this reading has none.
+            try Self.forgetWords(db, id.rawValue)
             if length > 0 {
                 try db.execute(
                     sql: """
@@ -354,6 +367,8 @@ extension LibraryStore {
                     VALUES (?, 'failed', ?, ?, ?, 0)
                     """,
                 arguments: [id.rawValue, method, String(reason.prefix(500)), Date().millis])
+            // The words that are there are of what lay there before.
+            if try Self.wasReplaced(db, id) { try Self.forgetWords(db, id.rawValue) }
             return true
         }
     }

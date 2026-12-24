@@ -13,9 +13,12 @@ import Synchronization
 public enum OriginalCheck: Sendable, Hashable {
     /// It holds what it held when it was last read.
     case same
-    /// It holds something else. What was read from it before is gone, and the item waits for ingest as
-    /// a new one does.
+    /// It holds something else. The item waits for ingest as a new one does, and what was read from
+    /// it before stays only until the same is read anew.
     case replaced
+    /// It holds what its row says, and its words may be of something it held before: they are to be
+    /// read again, and stay until then.
+    case doubted
     /// Nothing is at its path, or the item keeps no file.
     case missing
     /// iCloud has its contents. It was not read.
@@ -31,7 +34,7 @@ public enum OriginalAsked: Sendable, Hashable {
     case whileOpen
     /// In the look at every original that follows a start. `doubtsWords` is for one of which nothing
     /// was noted and whose date is later than its words. They may be of earlier content, though its
-    /// row names what it holds now: true lets them go, false keeps them.
+    /// row names what it holds now: true has them read again, false takes them as they are.
     case afterStart(doubtsWords: Bool)
 }
 
@@ -136,10 +139,15 @@ extension LibraryStore {
         }
         var found = ChangedOriginals(last: rows.count == limit ? rows.last?.0 : nil)
         var fresh: [(ItemID, KnownOriginal, FileMark)] = []
+        var settled: [ItemID] = []
         for ((id, known), look) in zip(rows, looks) {
             guard let look else { continue }
             if let read = known.read {
-                guard !look.isAway, !read.mark.isStill(look.mark) else { continue }
+                guard !read.mark.isStill(look.mark) else {
+                    if read.moved > 0 { settled.append(id) }
+                    continue
+                }
+                guard !look.isAway else { continue }
                 if look.mark.byteSize != read.mark.byteSize {
                     found.resized.append(id)
                 } else if read.moved < Self.movedMax {
@@ -167,11 +175,17 @@ extension LibraryStore {
                 fresh.append((id, known, look.mark))
             }
         }
-        if !fresh.isEmpty {
-            let rows = fresh
+        if !fresh.isEmpty || !settled.isEmpty {
+            let (rows, still) = (fresh, settled)
             try await systemWrite { db in
                 for (id, known, mark) in rows {
                     try Self.note(db, id, mark, sha256: known.sha256, at: known.path)
+                }
+                // Their dates are as they were the last time, so they do settle.
+                for id in still {
+                    try db.cachedStatement(
+                        sql: "UPDATE original_reads SET moved = 0 WHERE item_id = ?"
+                    ).execute(arguments: [id.rawValue])
                 }
             }
         }
@@ -241,7 +255,7 @@ extension LibraryStore {
     }
 
     /// Reads an original and settles what the library knows of it: its new date is noted when it
-    /// holds what it held, and what was read from it goes when it holds something else.
+    /// holds what it held, and it is to be read anew when it holds something else.
     /// Cancelled, it ends soon and changes nothing.
     public func checkOriginal(_ id: ItemID, _ asked: OriginalAsked) async throws -> OriginalCheck {
         let (package, isAway) = (self.package, self.isAway)
@@ -276,12 +290,12 @@ extension LibraryStore {
         }
         let isNewer = known.read == nil && known.wordsAt.map { mark.modified > $0 } ?? false
         // Where nothing says what it held, its size does.
-        let holdsTheSame =
+        let isSame =
             known.held.map { $0 == digest }
             ?? ((known.read?.mark.byteSize ?? known.byteSize) == mark.byteSize)
         // Whether its words are of what it holds is for the look after a start to say.
-        if holdsTheSame, isNewer, asked == .whileOpen { return .same }
-        let isSame = holdsTheSame && !(isNewer && asked == .afterStart(doubtsWords: true))
+        if isSame, isNewer, asked == .whileOpen { return .same }
+        let isDoubted = isSame && isNewer && asked == .afterStart(doubtsWords: true)
         return try await systemWrite { db in
             guard let row = try KnownOriginal.of(id, db), row.path == known.path,
                 row.read == known.read
@@ -297,9 +311,11 @@ extension LibraryStore {
                 read.turn += 1
                 try Self.takeAnew(
                     db, id, holding: digest, mark.byteSize, isPicture: known.isPicture)
+            } else if isDoubted {
+                try Self.forgetReading(db, id.rawValue)
             }
             try Self.keep(db, id, read)
-            return isSame ? .same : .replaced
+            return isDoubted ? .doubted : isSame ? .same : .replaced
         }
     }
 
@@ -321,8 +337,10 @@ extension LibraryStore {
         try keep(db, id, .init(mark: mark, sha256: file.sha256, moved: 0, turn: 0))
     }
 
-    /// Other content lies in an original's place: the row names it, what was read from the earlier
-    /// one goes, and the item waits for ingest, whose results replace the previews.
+    /// Other content lies in an original's place: the row names it, and the item waits for ingest and
+    /// for the reading of its picture as a new one does. Until each part is read anew a search still
+    /// finds the save by what was read of the earlier one: that takes seconds, and hours while the Mac
+    /// saves power. Who asks for the words themselves is told that they are not read yet.
     private static func takeAnew(
         _ db: Database, _ id: ItemID, holding digest: String, _ size: Int64, isPicture: Bool
     ) throws {
@@ -332,29 +350,72 @@ extension LibraryStore {
                 db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE sha256 = ? AND id <> ?)",
                 arguments: [digest, id.rawValue]) ?? false
         try db.execute(
-            sql: "UPDATE items SET sha256 = ?, byte_size = ?, ingest_state = ? WHERE id = ?",
+            sql: """
+                UPDATE items SET sha256 = ?, byte_size = ?, ingest_state = ?, placeholder = NULL
+                WHERE id = ?
+                """,
             arguments: [
                 isPicture || isTaken ? nil : digest, size, IngestState.pending.rawValue,
                 id.rawValue,
             ])
-        try forgetWhatWasRead(db, id.rawValue)
-        // Another PDF, or none: its pages are counted and read as those of a new one.
-        for table in ["page_text", "item_pages"] {
-            try db.execute(sql: "DELETE FROM \(table) WHERE item_id = ?", arguments: [id.rawValue])
+        try forgetReading(db, id.rawValue)
+        try forgetSteps(db, id.rawValue)
+        // Another PDF, or none: its pages are counted as those of a new one, and the words go then
+        // (`recordPDF`, `recordMediaFacts`).
+        try db.execute(sql: "DELETE FROM item_pages WHERE item_id = ?", arguments: [id.rawValue])
+    }
+
+    /// Drops all that was read from the picture an item had.
+    static func forgetWhatWasRead(_ db: Database, _ id: String) throws {
+        try db.execute(sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id])
+        try forgetWords(db, id)
+        try forgetReading(db, id)
+    }
+
+    /// Drops the words, the labels and the vector of a picture.
+    static func forgetWords(_ db: Database, _ id: String) throws {
+        for sql in [
+            "DELETE FROM item_text WHERE item_id = ? AND source IN ('ocr', 'ai')",
+            "DELETE FROM embeddings WHERE item_id = ?",
+        ] { try db.execute(sql: sql, arguments: [id]) }
+    }
+
+    /// Has an item's picture read again, as one that never was.
+    private static func forgetReading(_ db: Database, _ id: String) throws {
+        try db.execute(sql: "DELETE FROM item_analysis WHERE item_id = ?", arguments: [id])
+    }
+
+    /// Drops the ingest steps that wait for the picture an item had. Not the line of one that is at
+    /// work on it: it is what a next start takes up when Squurl ends before that step has cleared away
+    /// what it wrote.
+    static func forgetSteps(_ db: Database, _ id: String) throws {
+        try db.execute(
+            sql: """
+                DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%' AND state != 'running'
+                """, arguments: [id])
+    }
+
+    /// Drops the colors of an earlier picture, where nobody can tell those of what lies there now.
+    public func forgetColors(_ id: ItemID) async throws {
+        try await systemWrite { db in
+            try db.execute(
+                sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
         }
     }
 
-    /// Drops what was read from the picture an item had: its colors, words, labels and vector, and the
-    /// ingest steps that wait for it. Not the line of a step that is at work on the old one: it is what
-    /// a next start takes up when Squurl ends before that step has cleared away what it wrote.
-    static func forgetWhatWasRead(_ db: Database, _ id: String) throws {
-        for sql in [
-            "DELETE FROM item_colors WHERE item_id = ?",
-            "DELETE FROM item_text WHERE item_id = ? AND source IN ('ocr', 'ai')",
-            "DELETE FROM item_analysis WHERE item_id = ?",
-            "DELETE FROM embeddings WHERE item_id = ?",
-            "DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%' AND state != 'running'",
-        ] { try db.execute(sql: sql, arguments: [id]) }
+    /// The items whose original other content took the place of and that ingest then gave up on. They
+    /// were sound before, and the reason may have passed: a full disk, a busy Mac, a file that was
+    /// away or gave no permission.
+    public func failedSinceReplaced() async throws -> [ItemID] {
+        try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT DISTINCT j.item_id FROM jobs j
+                    JOIN original_reads r ON r.item_id = j.item_id AND r.turn > 0
+                    WHERE j.state = 'failed' AND j.kind LIKE 'ingest.%'
+                    """)
+        }.map(ItemID.init(unchecked:))
     }
 
     // MARK: Whether a result is still of what lies there
@@ -362,6 +423,13 @@ extension LibraryStore {
     /// How often other content had taken the place of an item's original: what a step or a reading was
     /// begun with, and its result is kept only while it is still so.
     static let turn = "COALESCE((SELECT turn FROM original_reads o WHERE o.item_id = items.id), 0)"
+
+    /// Whether other content took the place of what an item's original first held.
+    static func wasReplaced(_ db: Database, _ id: ItemID) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT turn > 0 FROM original_reads WHERE item_id = ?",
+            arguments: [id.rawValue]) ?? false
+    }
 
     /// Whether a reading that nobody waits for any more is to end.
     private final class Stopped: Sendable {

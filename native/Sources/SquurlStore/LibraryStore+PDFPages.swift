@@ -137,11 +137,13 @@ extension LibraryStore {
 
     /// What opening the file at `path` said. The words of an earlier reading go with it. How often
     /// the process ended while it was open stays, so a PDF that opens but cannot be drawn is not
-    /// tried for ever. False when the item names another file by now. `unlessKnown`: what is known
-    /// already stays as it is, and the reading of its words goes on.
+    /// tried for ever. False when the item names another file by now, or other content lies there
+    /// since `turn`. `unlessKnown`: what is known already stays as it is, and the reading of its words
+    /// goes on.
     @discardableResult
     public func recordPDF(
-        _ id: ItemID, _ facts: PDFFacts, of path: String?, unlessKnown: Bool = false
+        _ id: ItemID, _ facts: PDFFacts, of path: String?, unlessKnown: Bool = false,
+        turn: Int? = nil
     ) async throws -> Bool {
         let state: PDFPages.State
         var count = 0
@@ -153,7 +155,7 @@ extension LibraryStore {
         }
         let (pages, list) = (count, Self.list(sizes))
         return try await systemWrite { db in
-            guard try Self.names(db, id, path) else { return false }
+            guard try Self.names(db, id, path, turn) else { return false }
             if unlessKnown,
                 try Bool.fetchOne(
                     db, sql: "SELECT state <> 'again' FROM item_pages WHERE item_id = ?",
@@ -178,12 +180,12 @@ extension LibraryStore {
     /// Adds the words of the pages from `first` on, for as long as whole pages fit in what is kept
     /// of one PDF. False when there is no more to read, or the item is another by now.
     public func recordPageTexts(
-        _ id: ItemID, from first: Int, _ words: [PageWords], of path: String?
+        _ id: ItemID, from first: Int, _ words: [PageWords], of path: String?, turn: Int? = nil
     )
         async throws -> Bool
     {
         try await systemWrite { db in
-            guard try Self.names(db, id, path),
+            guard try Self.names(db, id, path, turn),
                 let row = try Row.fetchOne(
                     db, sql: "SELECT * FROM item_pages WHERE item_id = ?", arguments: [id.rawValue]),
                 var pages = Self.pages(row), pages.state == .ready, !pages.textDone,
@@ -218,12 +220,16 @@ extension LibraryStore {
         }
     }
 
-    /// Gives up on the words that are left (a page that cannot be read in time).
-    public func endPageTexts(_ id: ItemID) async throws {
+    /// Gives up on the words that are left (a page that cannot be read in time), unless other content
+    /// lies there since `turn`.
+    public func endPageTexts(_ id: ItemID, turn: Int? = nil) async throws {
         try await systemWrite { db in
             try db.execute(
-                sql: "UPDATE item_pages SET text_done = 1 WHERE item_id = ?",
-                arguments: [id.rawValue])
+                sql: """
+                    UPDATE item_pages SET text_done = 1 WHERE item_id = ?1 AND
+                        (?2 IS NULL OR (SELECT \(Self.turn) FROM items WHERE id = ?1) = ?2)
+                    """,
+                arguments: [id.rawValue, turn])
         }
     }
 
@@ -268,10 +274,15 @@ extension LibraryStore {
         }
     }
 
-    private static func names(_ db: Database, _ id: ItemID, _ path: String?) throws -> Bool {
+    private static func names(_ db: Database, _ id: ItemID, _ path: String?, _ turn: Int?) throws
+        -> Bool
+    {
         try Bool.fetchOne(
-            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ? AND original_path = ?)",
-            arguments: [id.rawValue, path]) ?? false
+            db,
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1 AND original_path = ?2
+                               AND (?3 IS NULL OR \(Self.turn) = ?3))
+                """, arguments: [id.rawValue, path, turn]) ?? false
     }
 
     // MARK: Searching

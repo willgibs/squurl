@@ -28,6 +28,11 @@ public struct IngestTarget: Sendable, Hashable {
     /// How often other content had taken the original's place: a result is stored only while it is
     /// still so.
     public var turn: Int
+    /// Whether a first preview was made of what the original holds.
+    public var isShown: Bool
+
+    /// Whether previews that are there may be of something the original held before.
+    public var mayShowEarlier: Bool { turn > 0 || !isShown }
 
     /// Whether the item names the same file as in `earlier`, with the same content.
     public func isStill(_ earlier: IngestTarget) -> Bool {
@@ -83,7 +88,8 @@ extension LibraryStore {
                 let row = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT kind, original_path, ext, ingest_state, \(Self.turn) AS turn
+                        SELECT kind, original_path, ext, ingest_state, \(Self.turn) AS turn,
+                               placeholder IS NOT NULL AS shown
                         FROM items WHERE id = ?
                         """,
                     arguments: [id.rawValue])
@@ -92,7 +98,8 @@ extension LibraryStore {
                 id: id, kind: ItemKind(rawValue: row["kind"]) ?? .file,
                 originalURL: Self.insidePackage(row["original_path"], package),
                 originalPath: row["original_path"], fileExtension: row["ext"],
-                state: IngestState(rawValue: row["ingest_state"]) ?? .pending, turn: row["turn"])
+                state: IngestState(rawValue: row["ingest_state"]) ?? .pending, turn: row["turn"],
+                isShown: row["shown"])
         }
     }
 
@@ -214,6 +221,10 @@ extension LibraryStore {
                         sql: "DELETE FROM \(table) WHERE item_id = ?", arguments: [id.rawValue])
                 }
             }
+            // Nothing will be read of it that could take the place of the earlier words.
+            if state == .noPreview, try Self.wasReplaced(db, id) {
+                try Self.forgetWhatWasRead(db, id.rawValue)
+            }
             return true
         }
     }
@@ -243,6 +254,10 @@ extension LibraryStore {
     ) async throws -> Bool {
         let colors = Array(palette.prefix(8))
         return try await systemWrite { db in
+            let failed =
+                try Bool.fetchOne(
+                    db, sql: "SELECT ingest_state = 'failed' FROM items WHERE id = ?",
+                    arguments: [id.rawValue]) ?? false
             try db.execute(
                 sql: """
                     UPDATE items SET placeholder = ?1, ingest_state = ?2
@@ -254,6 +269,12 @@ extension LibraryStore {
                 ])
             // The item may have gone meanwhile; colours of a missing item would break the FK.
             guard db.changesCount > 0 else { return false }
+            // What could not be read while nothing could be made of the file can be now.
+            if failed {
+                try db.execute(
+                    sql: "DELETE FROM item_analysis WHERE item_id = ? AND state = 'failed'",
+                    arguments: [id.rawValue])
+            }
             try db.execute(
                 sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
             for (index, color) in colors.enumerated() {

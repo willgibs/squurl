@@ -7,8 +7,8 @@ import Testing
 @testable import SquurlStore
 
 /// What the library knows of a file stays true when the file changes: its size and date say whether
-/// it may hold something else, reading it says whether it does, and only then is what was read of it
-/// dropped.
+/// it may hold something else, reading it says whether it does, and only then is all that was read of
+/// it read anew.
 @Suite struct OriginalReadsTests {
     let first = Data("the first bytes".utf8)
     /// As long as the first, so that only its date and what it holds tell them apart.
@@ -109,7 +109,7 @@ import Testing
         #expect(try await look(store) == ChangedOriginals())
     }
 
-    @Test func otherContentTakesWhatWasReadAlongAndNothingAPersonWrote() async throws {
+    @Test func otherContentIsReadAnewAndNothingAPersonWroteChanges() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
         let (id, file) = try await saved(store, first)
@@ -129,11 +129,9 @@ import Testing
         #expect(try await found(store, "wombat").count == 2, "looking changes nothing")
         #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
 
-        #expect(try await found(store, "wombat") == [other])
-        #expect(try await found(store, "labelwombat") == [other])
-        #expect(try await store.palette(of: id).isEmpty)
-        #expect(try await store.storedVector(of: id) == nil)
-        #expect(try await store.similarStart(id) == .unread, "as a new save")
+        #expect(try await found(store, "wombat").count == 2, "until it has been read")
+        #expect(try await store.imageTexts([id])[id] == .pending, "as a new save")
+        #expect(try await store.similarStart(id) == .unread)
         #expect(try await store.ingestTarget(id)?.state == .pending)
         #expect(try await store.itemsAwaitingIngest() == [id], "also when Squurl ends here")
         let item = try #require(try await store.items([id]).first)
@@ -146,7 +144,65 @@ import Testing
         #expect(try await look(store) == ChangedOriginals())
         try await read(store, id, "numbat")
         #expect(try await found(store, "numbat") == [id])
+        #expect(try await found(store, "wombat") == [other])
+        #expect(try await found(store, "labelwombat") == [other])
         #expect(try await store.waiting(for: .reading).isEmpty)
+    }
+
+    /// The new picture has no words, no vector and no colors, and its labels are read another time.
+    @Test func aReadingThatFindsNothingLeavesNothingOfTheEarlierPicture() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, file) = try await saved(store, first)
+        try await read(store, id, "wombat")
+        try edited.write(to: file)
+        #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
+        #expect(try await store.recordAppearance(id, placeholder: 1, palette: [], turn: 1))
+        #expect(
+            try await store.recordAnalysis(
+                id, AnalysisResult(text: "", textMethod: "t", labels: nil), turn: 1))
+        try await expectNothing(store, id)
+        #expect(try await store.waiting(for: .labels) == [id])
+    }
+
+    /// Whatever lies there now, a picture that cannot be read or a file of another kind, nobody can
+    /// say more of it.
+    @Test(arguments: [true, false])
+    func whatCannotBeReadKeepsNothingOfTheEarlierPicture(_ isPicture: Bool) async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, file) = try await saved(store, first)
+        try await read(store, id, "wombat")
+        try edited.write(to: file)
+        #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
+        if isPicture {
+            try await store.setIngestState(id, .failed, turn: 1)
+            try await store.forgetColors(id)
+            #expect(
+                try await store.recordAnalysisFailure(id, method: "t", reason: "no", turn: 1))
+        } else {
+            let facts = MediaFacts(
+                mime: "application/zip", byteSize: 1, width: 0, height: 0, duration: nil)
+            #expect(try await store.recordMediaFacts(id, facts, state: .noPreview, turn: 1))
+        }
+        try await expectNothing(store, id)
+    }
+
+    private func expectNothing(_ store: LibraryStore, _ id: ItemID) async throws {
+        #expect(try await found(store, "wombat").isEmpty)
+        #expect(try await found(store, "labelwombat").isEmpty)
+        #expect(try await store.palette(of: id).isEmpty)
+        #expect(try await store.storedVector(of: id) == nil)
+    }
+
+    /// A sound save whose file only could not be read for a moment keeps its words.
+    @Test func aFailedReadingOfTheSameContentKeepsTheWords() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, _) = try await saved(store, first)
+        try await read(store, id, "wombat")
+        #expect(try await store.recordAnalysisFailure(id, method: "t", reason: "no", turn: 0))
+        #expect(try await found(store, "wombat") == [id])
     }
 
     /// A copy of the library, a backup brought back, a program that only touches.
@@ -212,6 +268,20 @@ import Testing
         try first.write(to: file)
         date(file, 1_800_000_009_000)
         #expect(try await look(store).redated == [id], "asked again since it really changed")
+    }
+
+    /// A library copied to another Mac now and then, or on a drive whose dates move with the summer
+    /// time, is not one whose dates never settle.
+    @Test func datesThatSettledInBetweenAreAskedAgain() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, file) = try await saved(store, first)
+        for copy in 1...LibraryStore.movedMax + 2 {
+            date(file, 1_600_000_000_000 + Int64(copy) * 3_600_000)
+            #expect(try await look(store).redated == [id], "copy \(copy)")
+            #expect(try await store.checkOriginal(id, .afterStart(doubtsWords: true)) == .same)
+            #expect(try await look(store) == ChangedOriginals(), "a start in between")
+        }
     }
 
     /// What touches it while the library is open says nothing of its volume.
@@ -308,11 +378,11 @@ import Testing
                 turn: earlier.turn))
         #expect(try await !store.setIngestState(id, .ready, turn: earlier.turn))
         #expect(try await store.ingestTarget(id)?.state == .pending)
-        #expect(try await found(store, "wombat").isEmpty)
+        #expect(try await store.imageTexts([id])[id] == .pending)
         #expect(try await store.ingestTarget(id)?.isStill(earlier) == false)
     }
 
-    /// Read first of all, since a search has lost it until then.
+    /// Read first of all, since a search finds it by the words of the earlier one until then.
     @Test func aReplacedPictureIsReadBeforeThoseThatWait() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
@@ -366,7 +436,7 @@ import Testing
         store.givenAway.withLock { $0 = nil }
         #expect(try await look(store).redated == [id])
         #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
-        #expect(try await found(store, "wombat").isEmpty)
+        #expect(try await store.imageTexts([id])[id] == .pending)
     }
 
     /// Its size and date do not speak for it any more, so only its bytes can: they are brought back.
@@ -442,8 +512,12 @@ import Testing
         #expect(try await store.checkOriginal(ids[4], .whileOpen) == .same)
         #expect(try await line(store, ids[4]) == nil, "not declared fresh")
         let digest = try await store.items([ids[4]]).first?.sha256
-        #expect(try await store.checkOriginal(ids[4], .afterStart(doubtsWords: true)) == .replaced)
+        #expect(try await store.checkOriginal(ids[4], .afterStart(doubtsWords: true)) == .doubted)
         #expect(try await store.items([ids[4]]).first?.sha256 == digest && digest != nil)
+        // Nothing of it is lost while it waits to be read again, and its previews are of what it holds.
+        #expect(try await found(store, "wombat4") == [ids[4]])
+        #expect(try await store.ingestTarget(ids[4])?.state == .ready)
+        #expect(try await store.waiting(for: .reading) == [ids[4]])
         #expect(try await look(store).unknown == 0)
     }
 
@@ -482,15 +556,17 @@ import Testing
         let looked = try await look(restored)
         #expect(looked.redated == [a] && looked.resized.isEmpty && looked.unknown == 0)
         #expect(try await restored.checkOriginal(a, .whileOpen) == .replaced)
+        #expect(try await restored.waiting(for: .reading).isEmpty, "after ingest, not before")
+        try await read(restored, a, "quokka")
+        #expect(try await found(restored, "quokka") == [a])
         #expect(try await found(restored, "wombat").isEmpty)
         #expect(try await found(restored, "numbat") == [b])
-        #expect(try await restored.waiting(for: .reading).isEmpty, "after ingest, not before")
         try await restored.close()
     }
 
     // MARK: Other files
 
-    @Test func thePagesOfAPDFThatTookAnothersPlaceAreForgotten() async throws {
+    @Test func aPDFThatTookAnothersPlaceIsCountedAndReadAnew() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
         let outcome = try await store.addItems([
@@ -505,8 +581,23 @@ import Testing
         let file = try #require(try await store.originalFileURL(for: id))
         try edited.write(to: file)
         #expect(try await store.checkOriginal(id, .whileOpen) == .replaced)
-        #expect(try await found(store, "kelp").isEmpty)
         #expect(try await store.pdfPages(id)?.pages == nil)
+        #expect(try await found(store, "kelp") == [id], "until its pages are counted")
+
+        // What was begun on the earlier one, also when its end comes after the new one was counted.
+        let old = [PageWords(text: "kelp", truncated: false)]
+        let one = PDFFacts.ready(count: 1, sizes: [])
+        #expect(try await !store.recordPDF(id, one, of: path, turn: 0))
+        #expect(try await store.pdfPages(id)?.pages == nil)
+        #expect(try await store.recordPDF(id, one, of: path, turn: 1))
+        #expect(try await found(store, "kelp").isEmpty)
+        #expect(try await !store.recordPageTexts(id, from: 1, old, of: path, turn: 0))
+        try await store.endPageTexts(id, turn: 0)
+        #expect(try await store.pdfPages(id)?.pages?.textDone == false)
+        #expect(try await found(store, "kelp").isEmpty)
+        _ = try await store.recordPageTexts(
+            id, from: 1, [PageWords(text: "dulse", truncated: false)], of: path, turn: 1)
+        #expect(try await found(store, "dulse") == [id])
     }
 
     /// The same content under a new date, written by the library itself: nothing to compare.

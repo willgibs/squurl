@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SquurlIngest
 import SquurlModels
@@ -7,30 +8,39 @@ import Testing
 @testable import SquurlCore
 @testable import SquurlStore
 
-/// Reads of a picture how wide it is, as its words, its label and its vector, and keeps count.
+/// Reads of the first picture that opens how wide it is, as its words, its label and its vector, and
+/// keeps count.
 private final class WidthReader: PictureAnalyzing {
     private let widths = Mutex<[Int]>([])
+    /// A wider picture is not opened, as one of too many pixels is not.
+    private let most: Int
     /// A reading that has begun waits here while it is shut.
     let shut = Mutex(false)
+
+    init(most: Int = .max) { self.most = most }
 
     var method: String { "width/v1" }
     var read: [Int] { widths.withLock { $0 } }
 
     func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
-        guard let first = pictures.first,
-            let size = await MediaProbe.imageHeaderSize(first, limit: .seconds(300))
-        else { return .failed("no picture") }
+        var found: (width: Int, height: Int)?
+        for picture in pictures where found == nil {
+            found = await MediaProbe.imageHeaderSize(picture, limit: .seconds(300))
+            if let size = found, size.width > most { found = nil }
+        }
+        guard let size = found else { return .failed("no picture") }
         widths.withLock { $0.append(size.width) }
         while shut.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
         return .done(
             AnalysisResult(
-                text: "wide\(size.width)", textMethod: method, vector: Data([UInt8(size.width)]),
+                text: "wide\(size.width)", textMethod: method,
+                vector: Data([UInt8(truncatingIfNeeded: size.width)]),
                 vectorMethod: method, vectorDimensions: 1, labels: ["label\(size.width)"]))
     }
 }
 
-/// An original that another app edits: what was read of the earlier picture goes, and the new one is
-/// read as a new save is, whether Squurl was open or closed.
+/// An original that another app edits: the new picture is read as a new save is, and takes the place of
+/// all that was read of the earlier one, whether Squurl was open or closed.
 @Suite struct ChangedOriginalsTests {
     private func harness(
         _ reader: WidthReader, _ pace: OriginalsPace = .test(), reopening: TempDir? = nil
@@ -141,7 +151,7 @@ private final class WidthReader: PictureAnalyzing {
                 try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .failed
             })
         #expect(try await eventually { try await thumbnailWidth(id, app) == nil })
-        #expect(try await found("wide64", app).isEmpty)
+        #expect(try await eventually { try await found("wide64", app).isEmpty })
         try picture(120).write(to: file)
         // A reading of the half one may open the whole one, so its words can come before it is noticed.
         #expect(try await eventually { try await thumbnailWidth(id, app) == 120 })
@@ -282,7 +292,7 @@ private final class WidthReader: PictureAnalyzing {
         let h = try Harness(
             analysis: AnalysisConfiguration(
                 analyzer: reader, errorWait: .milliseconds(50), pauseReason: { nil }),
-            pause: { atWork.isEmpty ? nil : .lowPower }, originals: pace, reopening: before.dir)
+            quiet: { atWork.isEmpty }, originals: pace, reopening: before.dir)
         try await h.core.start()
         app = try await h.session()
         let left = {
@@ -322,6 +332,197 @@ private final class WidthReader: PictureAnalyzing {
         // Its contents come back: the same file under the same name, told as written to.
         try picture(120).write(to: file)
         #expect(try await eventually { try await found("wide120", app) == [id] })
+        await h.core.stop()
+    }
+
+    /// All that a person gave a save, and what they can still take back, before and after.
+    @Test func whatAPersonDidWithItStaysAsItIs() async throws {
+        let h = try harness(WidthReader())
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        func send(_ name: String, _ params: [String: Any]) async throws -> [String: Any] {
+            let reply = try await app.send(name, params)
+            #expect(reply.ok, "\(name): \(reply.json)")
+            return reply.result
+        }
+        _ = try await send("items.update", ["id": id, "title": "Mine", "note": "By hand"])
+        _ = try await send("tags.add", ["name": "kept", "itemIds": [id]])
+        let shelf = try await send("collections.create", ["name": "Shelf"])
+        let shelfID = try #require((shelf["collection"] as? [String: Any])?["id"] as? String)
+        _ = try await send("collections.addItems", ["id": shelfID, "itemIds": [id]])
+        _ = try await send("collections.update", ["id": shelfID, "coverItemId": id])
+        let board = try await send("boards.create", ["name": "Wall", "itemIds": [id]])
+        let boardID = try #require((board["board"] as? [String: Any])?["id"] as? String)
+        let nodes = try await send("boards.get", ["id": boardID])["nodes"] as? [[String: Any]]
+        let place = try #require(nodes?.first?["id"] as? String)
+        let crop: [String: Any] = ["x": 0.25, "y": 0, "w": 0.5, "h": 0.5]
+        let cropped = try await send(
+            "boards.applyOps",
+            [
+                "id": boardID,
+                "ops": [["op": "set", "id": place, "set": ["x": 40, "item": ["crop": crop]]]],
+            ])
+        func given() async throws -> [NSObject] {
+            let board = try await send("boards.get", ["id": boardID])
+            let item = try await item(id, app)
+            let collections = try await send("collections.list", [:])
+            return [
+                try #require(board["nodes"] as? NSArray),
+                [item["title"], item["note"], item["tags"], item["collections"]]
+                    .map { $0 ?? "none" } as NSArray,
+                try #require(collections["collections"] as? NSArray),
+            ]
+        }
+        let before = try await given()
+        let activity = try await h.core.store.activity().count
+        try picture(120).write(to: try await OriginalsWatcherTests.original(id, h))
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        #expect(await h.core.waitUntilIngestIdle())
+        #expect(try await given() == before)
+        #expect(try await h.core.store.activity().count == activity)
+        // The crop was given before the picture changed, and is still theirs to take back.
+        let last = try #require(cropped["activityId"] as? String)
+        _ = try await send("history.undo", ["target": ["kind": "activity", "id": last]])
+        let after = try await send("boards.get", ["id": boardID])["nodes"] as? [[String: Any]]
+        #expect((after?.first?["item"] as? [String: Any])?["crop"] == nil)
+        #expect(try await item(id, app)["title"] as? String == "Mine")
+        await h.core.stop()
+    }
+
+    /// A picture of too many pixels is read from its large preview, which is made last of all.
+    @Test func aPictureTooLargeToBeReadWholeIsReadFromItsOwnPreview() async throws {
+        let reader = WidthReader(most: 1600)
+        let h = try harness(reader)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        try Pictures.png(width: 3000, height: 2000).write(
+            to: try await OriginalsWatcherTests.original(id, h))
+        #expect(try await eventually { reader.read.count > 1 })
+        #expect(reader.read == [64, 1536], "\(reader.read)")
+        #expect(try await eventually { try await found("wide1536", app) == [id] })
+        await h.core.stop()
+    }
+
+    /// Low Power Mode when Squurl starts: nothing can be made of a file then, so none is read.
+    @Test func whileTheMacSavesPowerNothingIsCompared() async throws {
+        let before = try harness(WidthReader())
+        try await before.core.start()
+        var app = try await before.session()
+        let id = try await add([64], before, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, before)
+        await before.core.stop()
+        try await before.core.store.close()
+        try picture(120).write(to: file)
+
+        let paused = Sent<Bool>()
+        paused.add(true)
+        let h = try pausable(WidthReader(), paused, reopening: before.dir)
+        try await h.core.start()
+        app = try await h.session()
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await h.core.store.ingestTarget(ItemID(unchecked: id))?.turn == 0)
+        _ = paused.take()
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        await h.core.stop()
+    }
+
+    // MARK: At a bad moment
+
+    /// Ingest and analysis that stand still while `paused`, as in Low Power Mode.
+    private func pausable(_ reader: WidthReader, _ paused: Sent<Bool>, reopening: TempDir? = nil)
+        throws -> Harness
+    {
+        let reason: @Sendable () -> IngestPauseReason? = { paused.isEmpty ? nil : .lowPower }
+        return try Harness(
+            analysis: AnalysisConfiguration(
+                analyzer: reader, errorWait: .milliseconds(50), pausedPoll: .milliseconds(50),
+                pauseReason: reason),
+            pause: reason, originals: .test(launch: .milliseconds(50)), reopening: reopening)
+    }
+
+    /// Waits until the change is noticed; nothing is read of it yet.
+    private func replaced(_ id: String, _ h: Harness) async throws -> Bool {
+        try await eventually {
+            try await h.core.store.ingestTarget(ItemID(unchecked: id))?.turn == 1
+        }
+    }
+
+    /// In Low Power Mode nothing is read for hours. A search finds the save all the same.
+    @Test func untilTheNewPictureIsReadASearchFindsItByTheOldWords() async throws {
+        let paused = Sent<Bool>()
+        let h = try pausable(WidthReader(), paused)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        paused.add(true)
+        try picture(120).write(to: try await OriginalsWatcherTests.original(id, h))
+        #expect(try await replaced(id, h))
+        #expect(try await found("wide64", app) == [id])
+        #expect(try await found("label64", app) == [id])
+        #expect(try await item(id, app)["analysis"] as? String == "pending")
+        _ = paused.take()
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        #expect(try await found("wide64", app).isEmpty)
+        #expect(try await found("label64", app).isEmpty)
+        await h.core.stop()
+    }
+
+    /// The file is away in the moment its previews are to be made, and comes back as it was.
+    @Test func aFileThatWasAwayWhileItWasToBeReadIsReadWhenItIsBack() async throws {
+        let paused = Sent<Bool>()
+        let h = try pausable(WidthReader(), paused)
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, h)
+        paused.add(true)
+        try picture(120).write(to: file)
+        #expect(try await replaced(id, h))
+        let away = h.dir.url.appending(path: "away.png")
+        try FileManager.default.moveItem(at: file, to: away)
+        _ = paused.take()
+        #expect(
+            try await eventually {
+                try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .failed
+            })
+        try FileManager.default.moveItem(at: away, to: file)
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        #expect(try await thumbnailWidth(id, app) == 120)
+        #expect(try await found("wide64", app).isEmpty)
+        await h.core.stop()
+    }
+
+    /// The file gives no permission for a moment, and nothing tells when it does again.
+    @Test func aFileThatCouldNotBeReadIsTriedAgainAtTheNextStart() async throws {
+        let paused = Sent<Bool>()
+        var h = try pausable(WidthReader(), paused)
+        try await h.core.start()
+        var app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        let file = try await OriginalsWatcherTests.original(id, h)
+        paused.add(true)
+        try picture(120).write(to: file)
+        #expect(try await replaced(id, h))
+        #expect(chmod(file.path, 0) == 0)
+        _ = paused.take()
+        #expect(
+            try await eventually {
+                try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .failed
+            })
+        #expect(
+            try await eventually { try await item(id, app)["analysis"] as? String != "pending" })
+        #expect(chmod(file.path, 0o644) == 0)
+        await h.core.stop()
+        try await h.core.store.close()
+
+        h = try pausable(WidthReader(), paused, reopening: h.dir)
+        try await h.core.start()
+        app = try await h.session()
+        #expect(try await eventually { try await found("wide120", app) == [id] })
+        #expect(try await found("wide64", app).isEmpty, "not of the preview that was left")
+        #expect(try await thumbnailWidth(id, app) == 120)
         await h.core.stop()
     }
 

@@ -273,6 +273,7 @@ extension WriteTx {
                 arguments: [(LibraryStore.noPicture[column] ?? .null).databaseValue, id])
         }
         try LibraryStore.forgetWhatWasRead(db, id)
+        try LibraryStore.forgetSteps(db, id)
         try db.execute(sql: "DELETE FROM original_reads WHERE item_id = ?", arguments: [id])
         if case .text(let path) = old {
             try db.execute(

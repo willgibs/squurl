@@ -35,8 +35,9 @@ public final class Core: Sendable {
     /// Those that were written to, until they are still.
     let settling: SettlingOriginals
     let pace: OriginalsPace
-    /// Whether what nobody waits for may be done now.
+    /// Whether nobody works in the app, and whether the Mac is to be spared (Low Power Mode, heat).
     let isQuiet: @Sendable () -> Bool
+    let isSparing: @Sendable () -> Bool
     /// The look at every original that follows a start; cancelled by `stop()`.
     private let originalsTask = Mutex<Task<Void, Never>?>(nil)
     /// Who draws boards (`boards.picture`): the app's host, once it is there.
@@ -103,7 +104,8 @@ public final class Core: Sendable {
         self.store = store
         self.pace = pace
         self.settling = SettlingOriginals(pace)
-        self.isQuiet = { configuration.isQuiet() && configuration.pauseReason() == nil }
+        self.isQuiet = configuration.isQuiet
+        self.isSparing = { configuration.pauseReason() != nil }
         self.expiryInterval = expiryInterval
         self.expiryClock = expiryClock
         self.lastExpiry = Mutex(expiryClock?())
@@ -131,7 +133,9 @@ public final class Core: Sendable {
         ingest.observe { [weak self] event in
             guard let self else { return }
             switch event {
-            case .appearance(let id), .failed(let id, _): self.analysis.arrived([id])
+            // Of one that took another's place only the last says that all of it is there.
+            case .appearance(let id), .failed(let id, _), .variant(let id, .thumb1536):
+                self.analysis.arrived([id])
             case .pages(let id): self.analysisAnnouncer.note(id)
             default: break
             }

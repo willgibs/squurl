@@ -12,8 +12,8 @@ import Synchronization
 /// the disk on every call, and find it missing). Back with the same bytes: `original`, as a
 /// put-back says it. Written to: once it has been still for a while it is read
 /// (`SettlingOriginals`), and when it holds other bytes than before the save is matched by them from
-/// then on, what was read from the earlier ones goes (`LibraryStore.checkOriginal`), and its previews
-/// are made and its picture read as of a new save. So the app, agents and the command line see one
+/// then on (`LibraryStore.checkOriginal`), and its previews are made and its picture read as of a new
+/// save. So the app, agents and the command line see one
 /// truth, from the same command. What changes while Squurl is closed is found by the look that
 /// follows a start (`Core.lookForChangedOriginals`).
 ///
@@ -170,7 +170,7 @@ extension Core {
     /// One save's original against what the library knows of it: gone, back after it was gone, or
     /// there. One that may hold something else is noted, to be read once it is still: its size or
     /// date is another, or it is newer than its thumbnail, as a file put in its place with an older
-    /// date is.
+    /// date is. So is one that took another's place and could not be read then.
     func originalOnDisk(_ id: ItemID) async -> OriginalOnDisk {
         guard let target = try? await store.ingestTarget(id), target.originalURL != nil else {
             // Deleted for good, or never kept as a file: nothing to say.
@@ -187,7 +187,8 @@ extension Core {
         var mayDiffer = (try? await store.mayHaveChanged(id)) ?? false
         if !mayDiffer, !isAway, let facts = Self.facts(file) {
             let thumbnail = await locator.locate(id, .thumb256).flatMap(Self.facts)
-            mayDiffer = wasGone || thumbnail.map { facts.changed > $0.modified } ?? false
+            let isLeft = target.state == .failed && target.turn > 0
+            mayDiffer = wasGone || isLeft || thumbnail.map { facts.changed > $0.modified } ?? false
         }
         if mayDiffer { settling.note(id, isBroken: target.state == .failed) }
         return wasGone ? .back : .unchanged

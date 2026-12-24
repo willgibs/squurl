@@ -18,7 +18,7 @@ public struct OriginalsPace: Sendable {
     public var step = 500
     public var stepPause: Duration = .milliseconds(50)
     /// Of the files that look changed at a start, so many are read at once and the rest only while
-    /// nobody works in the app.
+    /// nobody works in the app; none while the Mac saves power or is hot.
     public var atOnce = 50
     /// How long until that is asked again.
     public var quietPoll: Duration = .seconds(15)
@@ -91,17 +91,21 @@ final class SettlingOriginals: Sendable {
         switch await handle(id) {
         case .replaced: state.withLock { $0.read[id] = .now }
         case .changing: note(id)
-        case .same, .missing, .away, .unreadable: break
+        case .same, .doubted, .missing, .away, .unreadable: break
         }
     }
 }
 
 extension Core {
-    /// Reads an original that was written to while the core runs. What came of it is said by ingest,
-    /// and by the reading of its picture, as of a new save.
+    /// Reads an original that was written to, or came back, while the core runs. What came of it is
+    /// said by ingest, and by the reading of its picture, as of a new save. One that ingest gave up on
+    /// may have been away or closed to us then: it is tried again, though it holds what it held.
     func readChanged(_ id: ItemID) async -> OriginalCheck {
         let check = await check(id, .whileOpen)
         if check == .replaced { await remakePreviews(ofReplaced: [id]) }
+        if check == .same, (try? await store.ingestTarget(id))??.state == .failed {
+            await remakePreviews(ofReplaced: [id])
+        }
         return check
     }
 
@@ -114,9 +118,12 @@ extension Core {
 
     /// Finds the originals that were edited or replaced while Squurl was closed. Every one's size and
     /// date is asked, in small steps, and only those that differ are read, one at a time. A file that
-    /// holds what it held keeps everything; else what is known of it is read anew.
+    /// holds what it held keeps everything; else what is known of it is read anew. Those that an
+    /// earlier session could not finish with are tried once more.
     func lookForChangedOriginals() async {
         try? await Task.sleep(for: pace.launchDelay)
+        guard !Task.isCancelled else { return }
+        await remakePreviews(ofReplaced: (try? await store.failedSinceReplaced()) ?? [])
         var changed: [ItemID] = []
         var later: [ItemID] = []
         var unknown = 0
@@ -141,14 +148,15 @@ extension Core {
         let isCopy = later.count > max(20, unknown / 5)
         let doubted = Set(isCopy ? [] : later)
         for (number, id) in (changed + later).enumerated() {
-            while number >= pace.atOnce, !isQuiet() {
+            while isSparing() || (number >= pace.atOnce && !isQuiet()) {
                 try? await Task.sleep(for: pace.quietPoll)
                 if Task.isCancelled { return }
             }
             guard !Task.isCancelled else { return }
-            let doubtsWords = doubted.contains(id)
-            if await check(id, .afterStart(doubtsWords: doubtsWords)) == .replaced {
-                await remakePreviews(ofReplaced: [id])
+            switch await check(id, .afterStart(doubtsWords: doubted.contains(id))) {
+            case .replaced: await remakePreviews(ofReplaced: [id])
+            case .doubted: analysis.arrived([id])
+            case .same, .missing, .away, .changing, .unreadable: break
             }
         }
     }

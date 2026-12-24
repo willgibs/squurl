@@ -453,17 +453,21 @@ public actor IngestWorker {
         // waiting for the queue to drain sees the final state.
         if job.kind == IngestPipeline.Step.pages.rawValue {
             // The pages can still be looked at; only their words end here.
-            try? await store.endPageTexts(id)
+            try? await store.endPageTexts(id, turn: turn)
             try? await store.failJob(job.id, error: message)
             hub.send(.pages(id))
             await announceIdleIfDrained()
             return
         }
-        if job.kind != IngestPipeline.Step.large.rawValue {
+        if job.kind == IngestPipeline.Step.large.rawValue {
+            await pipeline.dropLargePreviews(ofReplaced: id)
+        } else {
             // Other content has come since, and its own step could not be queued behind this one.
             let isStill = try? await store.setIngestState(id, .failed, turn: turn)
             if turn != nil, isStill == false {
-                try? await store.retryJob(job.id, error: message, delay: 0)
+                try? await store.finishJob(
+                    job.id,
+                    enqueueing: [IngestPipeline.spec(.probe, id, payload: .init(force: true))])
                 gate.wake()
                 await announceIdleIfDrained()
                 return
