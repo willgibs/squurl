@@ -264,6 +264,13 @@ public enum MediaProbe {
         UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .pdf) == true
     }
 
+    // MARK: SVG
+
+    /// Whether the name says SVG, compressed or not.
+    public static func isNamedSVG(_ url: URL) -> Bool {
+        UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .svg) == true
+    }
+
     // MARK: Video
 
     /// An asset for one file that may not reach anything else: a QuickTime file can name

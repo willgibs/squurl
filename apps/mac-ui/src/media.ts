@@ -29,10 +29,10 @@ const DISPLAYABLE = new Set([
   "image/heif",
   "image/tiff",
   "image/bmp",
-  "image/svg+xml",
 ]);
 
-/** Ingest makes no thumbnails of SVG, and the shell serves it inert as an image: show it whole. */
+/** The shell never hands over an SVG itself (BRIDGE.md, media): what is shown are its previews, once
+ * there are some, which its color says. */
 const SVG = "image/svg+xml";
 
 export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
@@ -40,6 +40,7 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
   // one, also of a kind the system has no media type for (ICNS, EXR).
   if (!item.mime && item.kind !== "image") return undefined;
   const mime = item.mime?.toLowerCase() ?? "";
+  if (mime === SVG && item.color === undefined) return undefined;
   // A video plays from its original (the scheme answers byte ranges); everywhere else its poster.
   const variant = mime.startsWith("video/")
     ? use === "play"
@@ -47,17 +48,15 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
       : use === "mark"
         ? MARK_VARIANT
         : "poster"
-    : mime === SVG
-      ? "original"
-      : use === "mark"
-        ? MARK_VARIANT
-        : use === "card"
-          ? CARD_VARIANT
-          : use === "board"
-            ? LARGE_VARIANT
-            : DISPLAYABLE.has(mime)
-              ? "original"
-              : LARGE_VARIANT;
+    : use === "mark"
+      ? MARK_VARIANT
+      : use === "card"
+        ? CARD_VARIANT
+        : use === "board"
+          ? LARGE_VARIANT
+          : DISPLAYABLE.has(mime)
+            ? "original"
+            : LARGE_VARIANT;
   return `squurl-media://media/${encodeURIComponent(item.id)}/${variant}`;
 }
 

@@ -95,7 +95,7 @@ extension NativeCommands {
     /// the library once links are resolved.
     func original(_ id: String, _ refusal: String) async throws -> URL {
         guard let library = await resolver.libraryFolder(),
-            let found = await resolver.resolve(MediaRef(id: id, variant: "original")),
+            let found = await resolver.stored(MediaRef(id: id, variant: "original")),
             found.isFileURL,
             let file = HostInput.fileInside(found, library: library)
         else { throw BridgeError.unavailable("no file to \(refusal) for \(id)") }

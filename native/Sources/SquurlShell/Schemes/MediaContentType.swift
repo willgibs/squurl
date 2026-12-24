@@ -7,11 +7,10 @@ import Foundation
 /// sandbox policy on every response, an HTML file renamed `.png` stays an image that fails to
 /// decode.
 ///
-/// SVG is the one image type that can carry script, and it is allowed because both ways it can
-/// be shown are inert: as an `<img>`, WebKit never runs an SVG's script or loads anything it
-/// refers to; as a document (the URL opened directly), every response carries
-/// `Content-Security-Policy: sandbox; default-src 'none'`, so it gets a unique opaque origin, no
-/// script and no loads, and the app's web view refuses to navigate to it anyway.
+/// SVG is not on the list, though WebKit runs none of its script in an `<img>`: it is drawn by a
+/// program, and a file of two kilobytes can keep that program busy without end or have it take
+/// all memory there is. WebKit would do part of the drawing in a process that every view of
+/// Squurl shares. So no view here is ever sent one (docs/adr/0016).
 public enum MediaContentType {
     public static let fallback = "application/octet-stream"
 
@@ -28,7 +27,6 @@ public enum MediaContentType {
         "tif": "image/tiff",
         "tiff": "image/tiff",
         "bmp": "image/bmp",
-        "svg": "image/svg+xml",
         "mp4": "video/mp4",
         "m4v": "video/x-m4v",
         "mov": "video/quicktime",

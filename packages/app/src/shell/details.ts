@@ -119,3 +119,8 @@ export function addedLine(at: string): string {
 export function fileWords(item: Pick<Item, "fileName">): string {
   return cleanName(item.fileName, 255);
 }
+
+/** An SVG that is not drawn (yet): the core gives a color with the first picture of one, and the file
+ * itself is never shown. It stands as a file does. */
+export const isUndrawn = (item: Item): boolean =>
+  item.mime === "image/svg+xml" && item.color === undefined;

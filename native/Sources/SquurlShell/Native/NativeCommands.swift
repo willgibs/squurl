@@ -381,7 +381,7 @@ final class NativeCommands {
         }
         var files: [URL] = []
         for ref in refs {
-            guard ref.isValid, let url = await resolver.resolve(ref), url.isFileURL,
+            guard ref.isValid, let url = await resolver.stored(ref), url.isFileURL,
                 FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
             else { throw BridgeError.badRequest("no file for \(ref.id)/\(ref.variant)") }
             files.append(url.absoluteURL)

@@ -185,7 +185,7 @@ func json(_ text: String) throws -> [String: Any] {
     @Test func onlyImageAndVideoTypes() {
         #expect(MediaContentType.forFile(URL(filePath: "/a/b.PNG")) == "image/png")
         #expect(MediaContentType.forFile(URL(filePath: "/a/b.mov")) == "video/quicktime")
-        for ext in ["html", "htm", "xhtml", "xml", "svgz", "js", "pdf", "txt", ""] {
+        for ext in ["html", "htm", "xhtml", "xml", "js", "pdf", "txt", ""] {
             #expect(
                 MediaContentType.forFile(URL(filePath: "/a/b.\(ext)"))
                     == "application/octet-stream")
@@ -194,16 +194,19 @@ func json(_ text: String) throws -> [String: Any] {
             #expect(
                 type.hasPrefix("image/") || type.hasPrefix("video/")
                     || type == "application/octet-stream")
-            #expect(!type.contains("html") && (!type.contains("xml") || type == "image/svg+xml"))
+            #expect(!type.contains("html") && !type.contains("xml"))
         }
     }
 
-    /// SVG is served as SVG so it renders in an `<img>`; it is safe only with the sandbox policy,
-    /// which must be on every response that can carry it (whole, ranged) and on the errors too.
-    @Test func svgOnlyWithTheSandboxPolicy() {
-        #expect(MediaContentType.forFile(URL(filePath: "/a/b.SVG")) == "image/svg+xml")
+    /// No view of Squurl's may draw a saved SVG, so none is ever sent as one.
+    @Test(arguments: ["svg", "SVG", "svgz"]) func neverAnSVG(_ ext: String) {
+        #expect(MediaContentType.forFile(URL(filePath: "/a/b.\(ext)")) == MediaContentType.fallback)
+        #expect(!MediaContentType.allowed.contains("image/svg+xml"))
+    }
+
+    @Test func everythingIsSentWithTheSandboxPolicy() {
         for range in [RangeRequest.full, .partial(start: 0, end: 3), .unsatisfiable] {
-            let head = MediaResponseHead.make(range: range, fileSize: 10, mimeType: "image/svg+xml")
+            let head = MediaResponseHead.make(range: range, fileSize: 10, mimeType: "image/png")
             #expect(head.headers["Content-Security-Policy"] == "sandbox; default-src 'none'")
             #expect(head.headers["X-Content-Type-Options"] == "nosniff")
         }
