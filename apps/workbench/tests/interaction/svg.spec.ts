@@ -43,6 +43,24 @@ test("closer, the part on screen is drawn at the screen's own pixels", async ({ 
   expect(box?.height).toBeCloseTo((h ?? 0) / dpr, 0);
 });
 
+test("at 100 percent it has its own size, in the middle", async ({ page }) => {
+  await open(page, "White mark");
+  await expect(whole(page)).toBeAttached();
+  const fit = await shown(page).boundingBox();
+  const own = page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "100%" });
+  await own.click();
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await shown(page).boundingBox())?.width).toBe(200);
+  const box = await shown(page).boundingBox();
+  const middle = (b: typeof box) => (b ? b.x + b.width / 2 : 0);
+  expect(Math.abs(middle(box) - middle(fit))).toBeLessThanOrEqual(1);
+  await expect(part(page)).toBeAttached();
+  await expect(page.getByRole("button", { name: "Zoom Out" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
+
 test("each picture of it brings its tile, so none shows through another", async ({ page }) => {
   await open(page, "White mark");
   await expect(whole(page)).toBeAttached();

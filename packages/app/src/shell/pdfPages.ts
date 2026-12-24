@@ -5,8 +5,8 @@ import type { ItemsPagesResult } from "@squurl/api/types";
 import {
   clampView,
   fitArea,
-  fitScale,
   MAX_ZOOM,
+  minZoom,
   openingView,
   type Rect,
   type Size,
@@ -26,13 +26,18 @@ export interface PdfDoc {
   readonly runs: readonly { readonly page: number; readonly size: Size }[];
 }
 
-export function pdfDoc(count: number, sizes: ItemsPagesResult["sizes"]): PdfDoc | null {
+/** `least`: how far out it goes, where that is less than Fit (`Size.paper`). */
+export function pdfDoc(
+  count: number,
+  sizes: ItemsPagesResult["sizes"],
+  least?: number,
+): PdfDoc | null {
   if (count < 1 || sizes.length === 0) return null;
   let points = 0;
   sizes.forEach((z, i) => {
     points += ((sizes[i + 1]?.page ?? count + 1) - z.page) * z.height;
   });
-  const paper = { most: Math.min(MAX_ZOOM, TALLEST / points), pages: count };
+  const paper = { most: Math.min(MAX_ZOOM, TALLEST / points), pages: count, least };
   return {
     count,
     runs: sizes.map((z) => ({ page: z.page, size: { w: z.width, h: z.height, paper } })),
@@ -87,7 +92,7 @@ export function stripOf(doc: PdfDoc, s: Stage, zoom: number | null): Strip {
   let widest = 0;
   let last: Run | undefined;
   for (const { page, size } of doc.runs) {
-    const k = zoom === null ? openingView(size, s).k : Math.max(fitScale(size, s), zoom);
+    const k = zoom === null ? openingView(size, s).k : Math.max(minZoom(size, s), zoom);
     // Whole pixels at rest, where the picture that flew in from the card stands.
     const px = zoom === null ? Math.round : (n: number) => n;
     const w = Math.max(1, px(size.w * k));
@@ -161,7 +166,8 @@ const STEP = 64;
 
 /**
  * The part of a page inside the window, at the screen's own pixels; null when none of it is, or
- * when the whole page as it is (`width` px of it) is already as sharp.
+ * when the whole page as it is (`width` px of it) is already as sharp. One that goes out to its own
+ * size is drawn at that as well: a logo made small from a large picture is not as crisp.
  */
 export function partOf(
   size: Size,
@@ -174,7 +180,7 @@ export function partOf(
 ): PagePart | null {
   const scale = Math.round(k * dpr * 1000);
   const [W, H] = [Math.ceil((size.w * scale) / 1000), Math.ceil((size.h * scale) / 1000)];
-  if (W <= width) return null;
+  if (size.paper?.least === undefined ? W <= width : W === width) return null;
   const from = (edge: number) => Math.max(0, Math.floor((-edge * dpr) / STEP) * STEP);
   const to = (edge: number, room: number, all: number) =>
     Math.min(all, Math.ceil(((room - edge) * dpr) / STEP) * STEP);

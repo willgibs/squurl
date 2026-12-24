@@ -67,10 +67,11 @@ export interface Frame {
 }
 
 /** What makes a save's picture a page (zoom.ts), which fills the stage and is drawn anew for every zoom:
- * a PDF whose pages are counted, and an SVG, which is one. */
+ * a PDF whose pages are counted, and an SVG, which is one and goes out to its own size. */
 export const paperOf = (item: Item, way: Way): Size["paper"] => {
-  const pages = isSvg(item) && !isUndrawn(item) ? 1 : item.pageCount;
-  return way.pages && pages ? { most: MAX_ZOOM, pages } : undefined;
+  if (!way.pages) return undefined;
+  if (isSvg(item)) return isUndrawn(item) ? undefined : { most: MAX_ZOOM, pages: 1, least: 1 };
+  return item.pageCount ? { most: MAX_ZOOM, pages: item.pageCount } : undefined;
 };
 
 const NOWHERE: MorphHost<ItemID> = {

@@ -7,6 +7,7 @@ import {
   fitScale,
   fitWidthScale,
   isTall,
+  minZoom,
   type Point,
   type Rect,
   type Size,
@@ -34,11 +35,15 @@ export function fitView(n: Size, s: Stage): View {
 /** The next zoom in (`1`) or out (`-1`) from `k`: the stops, Fit and, for a tall item, Fit width. */
 export function zoomStep(k: number, dir: 1 | -1, n: Size, s: Stage): number {
   const fit = fitScale(n, s);
-  const stops = [fit, ...STOPS.filter((z) => z >= fit * STEP_MIN)];
+  const least = minZoom(n, s);
+  const stops = [
+    fit,
+    ...STOPS.filter((z) => z >= fit * STEP_MIN || (z >= least && z * STEP_MIN <= fit)),
+  ];
   if (isTall(n)) stops.push(fitWidthScale(n, s));
   stops.sort((a, b) => a - b);
   if (dir > 0) return stops.find((z) => z > k && !near(z, k)) ?? clampZoom(k, n, s);
-  return [...stops].reverse().find((z) => z < k && !near(z, k)) ?? fit;
+  return [...stops].reverse().find((z) => z < k && !near(z, k)) ?? least;
 }
 
 /** Zooms to `k` keeping the picture's point under `p` (window px) where it is. */

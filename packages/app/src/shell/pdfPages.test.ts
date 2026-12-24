@@ -95,6 +95,12 @@ describe("the part on screen", () => {
       expect(part.x + part.w).toBeLessThanOrEqual(612 * k * 2);
     }
   });
+  it("is asked for where a logo stands smaller than at Fit", () => {
+    const logo = sizeOf(pdfDoc(1, [{ page: 1, width: 200, height: 80 }], 1) as never, 1);
+    const at = { x: 300, y: 200, w: 200, h: 80 };
+    expect(partOf(logo, 1, at, win, 2, 1856)).toEqual({ scale: 2000, x: 0, y: 0, w: 400, h: 160 });
+    expect(partOf(logo, 4.64, { ...at, w: 928, h: 371 }, win, 2, 1856)).toBeNull();
+  });
   it("is not asked for where the whole page is as sharp, or out of sight", () => {
     expect(partOf(size, 1, { x: 0, y: 0, w: 612, h: 792 }, win, 2, 1224)).toBeNull();
     expect(partOf(size, 2, { x: 0, y: 900, w: 1224, h: 1584 }, win, 2, 900)).toBeNull();

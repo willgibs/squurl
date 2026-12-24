@@ -759,8 +759,7 @@ extension ShellPictures {
             if (!(await P.until(() => drawn(1), 8000))) return P.done(false, "the SVG was not drawn");
             for (const key of "\(keys)") document.activeElement.dispatchEvent(
               new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
-            const close = "\(keys)".length > 1;
-            if (close && !(await P.until(() => drawn(2), 8000)))
+            if ("\(keys)" && !(await P.until(() => drawn(2), 8000)))
               return P.done(false, "the part on screen was not drawn");
             P.stir();
             return P.done();
@@ -876,7 +875,7 @@ extension ShellPictures {
         // A logo on nothing stands on the tile it is seen on, whatever the window's ground.
         "focus-clear-white": body(#"return P.focus(I.clear["logo-white"]);"#),
         "focus-clear-black": body(#"return P.focus(I.clear["logo-black"]);"#),
-        // An SVG as large as fits, at 800 percent drawn anew at the screen's own pixels, and one that
+        // An SVG as large as fits, at its own size, at 800 percent drawn anew at the screen's own pixels, and one that
         // cannot be drawn.
         "focus-svg": svg("50-illustrator", ""),
         "focus-svg-clear": svg("10-white-logo", ""),
@@ -884,6 +883,7 @@ extension ShellPictures {
         "focus-svg-100": svg("34-text-system", "1"),
         "focus-svg-800": svg("34-text-system", "1======"),
         "focus-svg-icon": svg("06-em-units", ""),
+        "focus-svg-icon-100": svg("06-em-units", "1"),
         "focus-svg-undrawn": body("return P.focus(I.undrawn);"),
         "focus-missing": body("return P.focus(I.removed);"),
         // A few old saves a day, one at a time: the first, one at rest (its buttons have left), the
