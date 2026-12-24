@@ -53,6 +53,14 @@ struct AgentCollectionsBinaryTests {
         #expect(look.meta.allSatisfy { $0["mime"] as? String == "image/jpeg" })
         let original = try await curator.view([all[0]], "original")
         #expect(original.images.count == 1)
+        // And looks over all of them on five sheets, on which the numbers go on.
+        let sheets = try await curator.sheets([:])
+        #expect(sheets.count == 5)
+        let entries = sheets.flatMap { $0.structured["entries"] as? [[String: Any]] ?? [] }
+        #expect(entries.compactMap { $0["id"] as? String } == all)
+        #expect(entries.compactMap { $0["number"] as? Int } == Array(1...250))
+        #expect(
+            sheets.allSatisfy { $0.images.count == 1 && !"\($0.structured)".contains(rig.base) })
 
         let created = try await curator.call(
             "edit_collection", ["action": "create", "name": "Smart ring site"])
@@ -103,6 +111,13 @@ struct AgentCollectionsBinaryTests {
             "resources/read", ["uri": "squurl://collections/\(collectionID)"])
         let text = ((resource["contents"] as? [[String: Any]])?.first)?["text"] as? String ?? ""
         #expect(Set(jsonObject(text)?["itemIds"] as? [String] ?? []) == Set(chosen))
+        // The reader sees the collection at a glance, and the colors of it alone.
+        let glance = try await reader.sheets(["collectionId": collectionID])
+        #expect(glance.count == 3)
+        let shown = glance.flatMap { $0.structured["entries"] as? [[String: Any]] ?? [] }
+        #expect(Set(shown.compactMap { $0["id"] as? String }) == Set(chosen))
+        let palette = try await reader.call("library_colors", ["collectionId": collectionID])
+        #expect(!palette.isError, "\(palette.structured)")
         // Refused, and the library is exactly as it was: the record, the collections, the items.
         let before = try await Self.snapshot(reader, chosen[0])
         for (tool, args) in [
@@ -320,6 +335,30 @@ struct AgentCollectionsBinaryTests {
     /// (original takes one id); and, for thumbnail and large, what the core holds (its own
     /// `items.media` answer to the app: pixels and file bytes) beside the JPEG the shim sends.
     static func measure(_ rig: ServiceRig, _ agent: CollectionAgent, _ ids: [String]) async throws {
+        // All of them on sheets first, once every preview is there.
+        var waits = 0
+        while try await agent.sheets([:]).contains(where: {
+            $0.sentence?.contains("not ready") == true
+        }),
+            waits < 600
+        {
+            waits += 1
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let limitedAtFirst = agent.rateLimited.withLock { $0 }
+        let began = ContinuousClock.now
+        let sheets = try await agent.sheets([:])
+        let took = ContinuousClock.now - began
+        let pictures = sheets.flatMap(\.images).map(\.count)
+        let lists = try sheets.map {
+            try JSONSerialization.data(withJSONObject: $0.structured).count
+        }
+        let entries = sheets.flatMap { $0.structured["entries"] as? [[String: Any]] ?? [] }
+        #expect(entries.count == ids.count && entries.allSatisfy { $0["shows"] == nil })
+        #expect(pictures.allSatisfy { $0 < 1_400_000 }, "\(pictures)")
+        print(
+            "LOOK view_sheet: rate limited \(agent.rateLimited.withLock { $0 } - limitedAtFirst), calls \(sheets.count), items \(entries.count), base64 bytes \(Self.spread(pictures)), list bytes \(Self.spread(lists)), pixels \(sheets.compactMap { $0.structured["sheet"] as? [String: Any] }.map { "\($0["width"] ?? 0)x\($0["height"] ?? 0)" }), took \(took)"
+        )
         for size in ["thumbnail", "large", "original"] {
             let step = size == "original" ? 1 : 8
             var calls = 0
@@ -496,6 +535,20 @@ final class CollectionAgent: Sendable {
             rateLimited.withLock { $0 += 1 }
             try await Task.sleep(for: .milliseconds(details?["retryAfterMs"] as? Int ?? 100))
         }
+    }
+
+    /// Every sheet `view_sheet` has for these conditions, one after the other.
+    func sheets(_ conditions: [String: Any]) async throws -> [ToolResult] {
+        var sheets: [ToolResult] = []
+        var arguments = conditions
+        while sheets.count < 100 {
+            let sheet = try await call("view_sheet", arguments)
+            #expect(!sheet.isError, "\(sheet.structured)")
+            sheets.append(sheet)
+            guard let cursor = sheet.structured["cursor"] as? String else { break }
+            arguments = ["cursor": cursor]
+        }
+        return sheets
     }
 
     /// Pages through `search_items` from the first page to the last: every id, and the pages.

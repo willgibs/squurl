@@ -248,6 +248,17 @@ import Testing
         let color = try #require(colors.first?["color"] as? Int)
         #expect(Colors.bin(Colors.oklab(color)) == Colors.bin(Colors.oklab(Self.picked)))
 
+        // With a filter, those of what it finds: the hidden ones, and only what has the color.
+        let hidden = try await app.send("library.colors", ["filter": ["scope": "hidden"]])
+        let two = hidden.result["colors"] as? [[String: Any]] ?? []
+        #expect(two.compactMap { $0["items"] as? Int } == [1, 1])
+        let withBlue = try await app.send(
+            "library.colors", ["filter": ["scope": "hidden", "color": blue]])
+        let one = withBlue.result["colors"] as? [[String: Any]] ?? []
+        #expect(one.count == 1 && one.first?["items"] as? Int == 1)
+        let none = try await app.send("library.colors", ["filter": ["kinds": ["note"]]])
+        #expect((none.result["colors"] as? [Any])?.isEmpty == true)
+
         // The shared list's colors, one picture each: the 12 heaviest bins, equal weights in bin order.
         let h2 = try Harness()
         let bins = try #require(try Self.list()["bins"] as? [[Int]])

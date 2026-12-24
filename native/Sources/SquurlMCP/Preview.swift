@@ -2,10 +2,11 @@ import CoreGraphics
 import Dispatch
 import Foundation
 import ImageIO
+import SquurlModels
 import Synchronization
 
 /// Turns a stored preview (HEIC, PNG, JPEG, a still of an animation) into the JPEG an agent
-/// receives: sRGB, transparency flattened onto white, never enlarged, in memory only.
+/// receives: sRGB, a clear ground filled (`ClearGround`), never enlarged, in memory only.
 enum PreviewJPEG {
     /// The long edge of the core's preview files (`MediaVariant.thumb256` and `.thumb1536` in
     /// SquurlIngest, which this module cannot import; `PreviewTests` holds them equal).
@@ -87,7 +88,8 @@ enum PreviewJPEG {
         guard let source = CGImageSourceCreateWithData(data as CFData, quiet),
             CGImageSourceGetCount(source) > 0,
             CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-            let type = CGImageSourceGetType(source) as String?, isWhole(data, type: type),
+            let type = CGImageSourceGetType(source) as String?,
+            WholePicture.holds(data, type: type),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, quiet)
                 as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -114,47 +116,8 @@ enum PreviewJPEG {
         return .failure(.tooLarge)
     }
 
-    /// The core writes previews as HEIC, PNG or JPEG (a GIF is let through as a still). ImageIO
-    /// fills a file that is cut short with gray instead of failing, so each must end where its
-    /// format says it ends.
-    static func isWhole(_ data: Data, type: String) -> Bool {
-        let bytes = [UInt8](data)
-        switch type {
-        case "public.png":
-            return bytes.count >= 12
-                && Array(bytes.suffix(8)) == [0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]
-        case "public.jpeg":
-            return Array(bytes.suffix(2)) == [0xFF, 0xD9]
-        case "com.compuserve.gif":
-            return bytes.last == 0x3B
-        case "public.heic", "public.heif", "public.heics", "public.avci":
-            return boxesFill(bytes)
-        default:
-            return false
-        }
-    }
-
-    /// ISO base media boxes, end to end, exactly filling the file.
-    static func boxesFill(_ bytes: [UInt8]) -> Bool {
-        func number(_ at: Int, _ count: Int) -> UInt64 {
-            bytes[at..<(at + count)].reduce(0) { $0 << 8 | UInt64($1) }
-        }
-        var at = 0
-        while at < bytes.count {
-            guard bytes.count - at >= 8 else { return false }
-            var size = number(at, 4)
-            if size == 0 { return true }
-            if size == 1 {
-                guard bytes.count - at >= 16 else { return false }
-                size = number(at + 8, 8)
-            }
-            guard size >= 8, size <= UInt64(bytes.count - at) else { return false }
-            at += Int(size)
-        }
-        return true
-    }
-
-    /// Drawn into sRGB on white: wide-gamut colors are converted, transparency is filled.
+    /// Drawn into sRGB: wide-gamut colors are converted, and what is clear is filled with the tile the
+    /// picture shows on, white for most.
     static func flattened(_ image: CGImage) -> CGImage? {
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
             let context = CGContext(
@@ -162,7 +125,7 @@ enum PreviewJPEG {
                 bytesPerRow: 0, space: srgb, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setFillColor(ClearGround.tile(behind: image))
         context.fill(rect)
         context.draw(image, in: rect)
         return context.makeImage()

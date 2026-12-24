@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 import Testing
 
 @testable import SquurlMCP

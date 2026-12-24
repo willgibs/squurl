@@ -293,6 +293,12 @@ enum RecordedReads {
 extension API.ItemsQueryResult: RecordedRead { var readItems: Int { rows.count } }
 extension API.ItemsGetResult: RecordedRead { var readItems: Int { items.count } }
 extension API.ItemsMediaResult: RecordedRead { var readItems: Int { media.count } }
+extension API.ItemsSheetResult: RecordedRead {
+    var readItems: Int { entries.count }
+    func notAnswered(_ core: Core) {
+        if let path = picture?.path { core.pictures.remove(URL(filePath: path)) }
+    }
+}
 extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.count } }
 extension API.ItemsPagesResult: RecordedRead { var readItems: Int { 1 } }
 extension API.ItemsPageTextResult: RecordedRead { var readItems: Int { texts.count } }

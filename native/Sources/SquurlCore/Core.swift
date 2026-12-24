@@ -44,6 +44,8 @@ public final class Core: Sendable {
     let artist = Mutex<(any BoardArtist)?>(nil)
     /// The pictures drawn, each until its reader has had time to read it.
     let pictures: BoardPictureFiles
+    /// Whose contact sheet is drawn next (`items.sheet`).
+    let sheetTurns = SheetTurns()
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
     private let subscribers = Mutex<[UUID: Subscriber]>([:])

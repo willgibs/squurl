@@ -209,6 +209,7 @@ describe("an agent at work", () => {
       ["tags.list", "searching"],
       ["items.get", "looking"],
       ["items.media", "looking"],
+      ["items.sheet", "looking"],
       ["items.imageText", "looking"],
       ["library.info", "working"],
       ["history.undo", "working"],
@@ -261,6 +262,7 @@ describe("an agent at work", () => {
       "history.list": find,
       "items.get": look,
       "items.media": look,
+      "items.sheet": look,
       "items.imageText": look,
     };
     for (const command of Object.keys(commandTable))

@@ -66,7 +66,7 @@ public enum BoardArtistError: Error, Equatable, Sendable {
     case failed(String)
 }
 
-/// The pictures of boards in the library's package: `tmp/pictures`, which nobody but this user
+/// The pictures of boards, and contact sheets, in the library's package: `tmp/pictures`, which nobody but this user
 /// reads, no backup takes and no more than a few files are ever in. A picture is there for its
 /// reader to fetch, not to be kept.
 final class BoardPictureFiles: Sendable {
@@ -90,7 +90,7 @@ final class BoardPictureFiles: Sendable {
     }
 
     /// A place for a new picture. The name is ours and no one can guess it.
-    func place() throws -> URL {
+    func place(_ type: String = "png") throws -> URL {
         if closed.withLock({ $0 }) { throw CancellationError() }
         // `tmp` itself may not be a link either: the picture has to lie in the package.
         for url in [folder.deletingLastPathComponent(), folder] {
@@ -100,7 +100,7 @@ final class BoardPictureFiles: Sendable {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
-        return folder.appending(path: "\(UUID().uuidString).png")
+        return folder.appending(path: "\(UUID().uuidString).\(type)")
     }
 
     private static func makePrivate(_ url: URL) throws {
@@ -237,7 +237,7 @@ extension Core {
 
     /// Does `work`, and gives it up once whoever asked for it may no longer be answered: paused or
     /// refused in the middle. Drawing takes up to half a minute, and longer in line.
-    private func whileAllowed<T: Sendable>(_ work: @escaping @Sendable () async throws -> T)
+    func whileAllowed<T: Sendable>(_ work: @escaping @Sendable () async throws -> T)
         async throws -> T
     {
         guard let allowed = Asking.stillAllowed else { return try await work() }

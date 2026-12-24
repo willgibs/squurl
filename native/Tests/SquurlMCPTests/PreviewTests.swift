@@ -7,7 +7,7 @@ import Testing
 
 @testable import SquurlMCP
 
-/// The stored preview becomes the JPEG an agent receives: sRGB, flattened onto white, never
+/// The stored preview becomes the JPEG an agent receives: sRGB, a clear ground filled, never
 /// enlarged, at most 1,568 px; anything else ends as a failure, never a crash or a hang.
 @Suite struct PreviewTests {
     @Test func theSizesAreTheCoresOwn() {
@@ -31,6 +31,24 @@ import Testing
         let jpeg = try PreviewJPEG.encode(png).get()
         let pixel = try #require(Self.pixel(jpeg.data, 10, 10))
         #expect(pixel.allSatisfy { $0 >= 250 }, "\(pixel)")
+    }
+
+    /// A white logo on nothing would be white on white.
+    @Test func aLogoStandsOnATileThatShowsIt() throws {
+        for (level, ground) in [(1.0, 20...60), (0.0, 250...255)] {
+            let png = Self.picture(
+                width: 200, height: 200, space: CGColorSpace(name: CGColorSpace.sRGB)!
+            ) {
+                $0.clear(CGRect(x: 0, y: 0, width: 200, height: 200))
+                $0.setFillColor(CGColor(srgbRed: level, green: level, blue: level, alpha: 1))
+                $0.fillEllipse(in: CGRect(x: 50, y: 50, width: 100, height: 100))
+            }
+            let jpeg = try PreviewJPEG.encode(png).get()
+            let corner = try #require(Self.pixel(jpeg.data, 5, 5)).prefix(3)
+            #expect(corner.allSatisfy { ground.contains(Int($0)) }, "\(level): \(corner)")
+            let middle = try #require(Self.pixel(jpeg.data, 100, 100)).prefix(3)
+            #expect(middle.allSatisfy { abs(Int($0) - Int(level * 255)) < 6 }, "\(middle)")
+        }
     }
 
     @Test func wideGamutIsConvertedToSRGB() throws {

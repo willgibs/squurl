@@ -41,6 +41,15 @@ struct CLIBinaryTests {
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(!token.isEmpty && !found.out.contains(token))
 
+        // A contact sheet, as cli.md has it: the list, and where the picture lies.
+        let sheet = try await rig.run(["rpc", "items.sheet", #"{"filter":{"text":"kunsthalle"}}"#])
+        #expect(sheet.code == 0, "\(sheet.err)")
+        let drawn = try #require(jsonObject(sheet.out))
+        let entry = (drawn["entries"] as? [[String: Any]])?.first
+        #expect(entry?["id"] as? String == String(itemID) && entry?["number"] as? Int == 1)
+        let path = (drawn["picture"] as? [String: Any])?["path"] as? String ?? ""
+        #expect(FileManager.default.contents(atPath: path)?.starts(with: [0xFF, 0xD8]) == true)
+
         // A link's own address is the fourth field; empty above, where the item has none.
         let link = try await rig.run(["add", "https://example.com/halle", "--title", "Halle"])
         #expect(link.code == 0, "\(link.err)")

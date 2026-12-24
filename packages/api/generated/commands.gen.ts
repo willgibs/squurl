@@ -134,7 +134,7 @@ export const commandTable = {
     summary: "Draw up to 50 items on one picture, a contact sheet, each with a number beneath it, and list what the numbers are. Takes ids, or a filter as items.query does, with a cursor for the next sheet. Agent and cli sessions also get a local file path to read.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "items.imageText": {

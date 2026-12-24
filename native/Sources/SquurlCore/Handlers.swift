@@ -14,6 +14,7 @@ enum Routes {
             Route.make(C.LibraryInfo.self, Handlers.libraryInfo),
             Route.make(C.LibraryColors.self, Handlers.libraryColors),
             Route.make(C.ItemsQuery.self, Handlers.itemsQuery),
+            Route.make(C.ItemsSheet.self, Handlers.itemsSheet),
             Route.make(C.ItemsGet.self, Handlers.itemsGet),
             Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
             Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
@@ -64,7 +65,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = ["items.sheet"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -128,7 +129,7 @@ enum Handlers {
                 }
             if let missing {
                 throw CoreError.invalid(
-                    "items.query: invalid request",
+                    "\(call.command): invalid request",
                     issues: [API.ValidationIssue(path: "$.params.sort", message: missing)])
             }
             // A color without a sort is ordered nearest first.

@@ -47,6 +47,7 @@ struct ToolError: Error, Sendable {
             "This version of Squurl does not support that yet; the user may need to update Squurl."
         static let internalError = "Something went wrong in Squurl."
         static let noPicture = "Squurl could not show this board; see the reason."
+        static let noSheet = "Squurl could not make this contact sheet; see the reason."
     }
 
     static let appNotRunning = ToolError(
@@ -125,6 +126,11 @@ struct ToolError: Error, Sendable {
     static func noPicture(_ message: String) -> ToolError {
         ToolError(
             sentence: Sentence.noPicture, code: "INTERNAL", message: message, retryable: true)
+    }
+
+    /// The contact sheet cannot be sent.
+    static func noSheet(_ message: String) -> ToolError {
+        ToolError(sentence: Sentence.noSheet, code: "INTERNAL", message: message, retryable: true)
     }
 
     static func notFound(_ message: String) -> ToolError {
