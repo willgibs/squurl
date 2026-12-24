@@ -1379,11 +1379,15 @@ button.sq-first-days-way:hover {
 }
 /* A logo on its tile, which is the card it has in the grid and not the edge of a file. */
 .sq-shell .sq-morph-image[data-tile] {
+  /* The tile reaches past the picture, which keeps its size and its place: it is still what is moved
+     and scaled. A shadow for a tile would leave a speck at each corner of the picture. */
+  box-sizing: content-box;
+  margin: calc(-1 * var(--sq-tile-room));
+  padding: var(--sq-tile-room);
+  transform-origin: var(--sq-tile-room) var(--sq-tile-room);
+  border-radius: var(--sq-radius-card);
   background: var(--sq-tile-color);
   box-shadow: none;
-}
-.sq-shell .sq-morph-image[data-tile]:not([data-held]) {
-  border-radius: var(--sq-radius-card);
 }
 .sq-shell .sq-morph-image[data-webpage] {
   box-shadow: 0 0 0 0.5px var(--sq-line-outline);

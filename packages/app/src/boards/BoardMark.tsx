@@ -2,7 +2,7 @@
 // two beside it, or alone. A collection's mark is one picture; this is an arrangement, so the two are
 // told apart at a glance.
 import type { Board, BoardItem, BoardNode, ItemID } from "@squurl/api/types";
-import { blank, PICTURE_KINDS, recognized } from "@squurl/data";
+import { blank, PICTURE_KINDS, recognized, tileOf } from "@squurl/data";
 import { Icon, PictureMark } from "@squurl/ui";
 import { LayoutDashboard } from "lucide-react";
 import {
@@ -103,7 +103,9 @@ export function BoardMark({ board }: { board: Board }): ReactElement {
       {shown.map(({ node, item, src }) => {
         const color =
           node.color?.color ?? (item?.color === undefined ? undefined : hex(item.color));
-        const style = color ? { background: color } : undefined;
+        const style = color
+          ? { background: color, objectFit: tileOf(item?.color) ? ("contain" as const) : undefined }
+          : undefined;
         return src ? (
           <img key={node.id} src={src} alt="" draggable={false} decoding="async" style={style} />
         ) : (

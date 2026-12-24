@@ -151,6 +151,10 @@ test("an animated picture does as a video does", async ({ page }) => {
   const loop = card(page, "A loop");
   await restOn(page, loop);
   await expect(loop).toHaveAttribute("data-alive", "");
+  // On the card's own ground: where it is clear, its still does not show through.
+  const ground = await loop.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(ground).toMatch(/^rgb\(/);
+  await expect(loop.locator("> .sq-alive")).toHaveCSS("background-color", ground);
   await expect(loop.locator("> .sq-alive")).toHaveJSProperty("tagName", "IMG");
   await page.mouse.move(4, 796);
   await expect(media(page)).toHaveCount(0);

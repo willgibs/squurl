@@ -86,6 +86,7 @@ function play(card: HTMLElement, at: Point): void {
   gone?.();
   const media = mime.startsWith("video/") ? document.createElement("video") : new Image();
   media.className = "sq-alive";
+  media.style.scale = still.style.scale;
   media.setAttribute("aria-hidden", "true");
   // Whatever comes over the card, or takes it away, ends it.
   const look = setInterval(() => under() || stop(), LOOK_MS);

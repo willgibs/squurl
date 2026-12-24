@@ -12,6 +12,7 @@ import {
 } from "react";
 import { cardHeight } from "./layout.ts";
 import type { DragPicture } from "./MasonryGrid.tsx";
+import { roomOn } from "./tile.ts";
 
 export interface DragStackStart {
   pictures: DragPicture[];
@@ -123,7 +124,15 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
               rotate: `${TURN[k] ?? 0}deg`,
             }}
           >
-            {p.src ? <img className="sq-drag-image" src={p.src} alt="" draggable={false} /> : null}
+            {p.src ? (
+              <img
+                className="sq-drag-image"
+                src={p.src}
+                alt=""
+                draggable={false}
+                style={roomOn(p.color)}
+              />
+            ) : null}
           </div>
         );
       })}

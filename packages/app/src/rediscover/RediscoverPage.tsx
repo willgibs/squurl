@@ -16,6 +16,7 @@ import {
 import { pictureOnPage } from "../grid/layout.ts";
 import type { MorphHost } from "../grid/morph.ts";
 import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
+import { pictureOnTile, roomOn } from "../grid/tile.ts";
 import { onResize } from "../resize.ts";
 import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
@@ -156,6 +157,7 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
                 const item = end.items[index] as Item;
                 const src = pictures[index];
                 const page = pageTile(src ? item : undefined, h);
+                const tile = src ? tileOf(item.color) : undefined;
                 const w = page.page
                   ? Math.min(room, pageWidthAt(h, item.width, item.height))
                   : room;
@@ -169,7 +171,13 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
                     {...page.at}
                     aria-label={itemLabel(item)}
                     style={
-                      { ...page.style, width: w, height: h, "--sq-tile": index } as CSSProperties
+                      {
+                        ...page.style,
+                        width: w,
+                        height: h,
+                        backgroundColor: page.page ? undefined : tile,
+                        "--sq-tile": index,
+                      } as CSSProperties
                     }
                     onClick={() => place.openFromEnd(item.id)}
                   >
@@ -178,7 +186,7 @@ function End(p: RediscoverPageProps & { end: RediscoverEnd }): ReactElement {
                         src={src}
                         alt=""
                         draggable={false}
-                        style={{ backgroundColor: tileOf(item.color) }}
+                        style={page.page ? { backgroundColor: tile } : roomOn(item.color)}
                       />
                     ) : (
                       // As its card in the grid.
@@ -219,10 +227,15 @@ function hostOf(page: RefObject<HTMLElement | null>, landed: () => void): MorphH
       const r = el?.getBoundingClientRect();
       if (!r) return null;
       const card = { x: r.x, y: r.y, w: r.width, h: r.height };
-      const img = el?.dataset.page === undefined ? null : el.querySelector("img");
-      return img
-        ? pictureOnPage(card, r.height - img.clientHeight, img.naturalWidth, img.naturalHeight)
-        : card;
+      const img = el?.querySelector("img");
+      if (img && el?.dataset.page !== undefined)
+        return pictureOnPage(
+          card,
+          r.height - img.clientHeight,
+          img.naturalWidth,
+          img.naturalHeight,
+        );
+      return img?.style.scale ? pictureOnTile(card) : card;
     },
     naturalSize: () => null,
     reveal: (id) => tile(id)?.scrollIntoView({ block: "nearest" }),
