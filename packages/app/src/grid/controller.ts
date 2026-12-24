@@ -242,6 +242,8 @@ export class GridController<Id, R> {
   private held: (Anchor<Id> & { layout: Layout; top: number }) | null = null;
   private pendingRelayout: PendingRelayout | null = null;
   private pendingFocus = -1;
+  /** The grid was given the focus before it had a card: the first to come takes it. */
+  private firstTakesFocus = false;
   /** The pending focus follows a press, so it shows no keyboard ring. */
   private quietFocus = false;
   private focusScroller = false;
@@ -537,7 +539,27 @@ export class GridController<Id, R> {
       this.setFocus(idx, { scroll, domFocus: rf.domFocus });
     } else {
       this.updateWindow(true);
+      if (this.firstTakesFocus && this.rows.count > 0) {
+        this.firstTakesFocus = false;
+        // Unless it has gone on meanwhile.
+        if (document.activeElement === this.scroller)
+          this.setFocus(this.firstOnScreen(), { domFocus: true });
+      }
     }
+  }
+
+  /**
+   * Gives the grid the focus: its Tab stop, or the first card to come while its page is still on
+   * its way. An empty grid takes it itself.
+   */
+  focus(): void {
+    const stop = this.tabStop();
+    if (stop >= 0) {
+      this.setFocus(stop, { scroll: true, domFocus: true });
+      return;
+    }
+    this.firstTakesFocus = this.loading || !this.source;
+    this.scroller?.focus();
   }
 
   /**
