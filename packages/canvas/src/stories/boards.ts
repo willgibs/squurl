@@ -323,6 +323,32 @@ export function titled(): SampleBoard {
   ]);
 }
 
+/** Arrows where people draw them: on and across pictures, from the board, over an edge, to a thing. */
+export function arrowsOnPictures(): SampleBoard {
+  const arrow = (id: string, x0: number, y0: number, x1: number, y1: number, bend = 0.17) => {
+    const { box, start } = boxOfArrow({ x: x0, y: y0 }, { x: x1, y: y1 });
+    return [id, { ...box, arrow: { start, bend } }] as [string, Extra];
+  };
+  return board("Arrows on pictures", [
+    ["light", pic("cma-132618", 0, 0, 380)],
+    ["dark", pic("met-436305", 420, 0, 380)],
+    ["busy", pic("aic-1990", 840, 0, 300)],
+    ["snow", pic("met-37193", 200, 360, 380)],
+    ["blue", color(640, 360, 180, 200, "#2f5fd0")],
+    ["yellow", color(840, 420, 180, 160, "#e8c23a")],
+    arrow("in-light", 60, 220, 190, 90),
+    arrow("in-dark", 470, 200, 620, 80),
+    arrow("in-busy", 880, 300, 1040, 120),
+    arrow("light-dark", 280, 60, 520, 40, 0.1),
+    arrow("dark-busy", 720, 220, 920, 60, -0.2),
+    arrow("from-board", 60, 620, 330, 470),
+    arrow("to-edge", 560, 660, 640, 565, -0.2),
+    arrow("on-colors", 700, 520, 930, 470, 0.25),
+    arrow("across", 120, 330, 1180, 640, -0.12),
+    arrow("bare", 1080, 480, 1180, 560, 0),
+  ]);
+}
+
 /** Frames laid over pictures and a color, so that their titles lie there. */
 export function titledFrames(): SampleBoard {
   return board("Frames on pictures", [

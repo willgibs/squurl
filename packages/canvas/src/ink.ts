@@ -5,9 +5,10 @@
  */
 
 import { isPage, pageFoot } from "@squurl/api/page-card";
+import { type Arrow, barbsOf, headOf, lengthOf, type Piece, pointOn } from "./arrow.ts";
 import { labOf, labOfRgb } from "./colors.ts";
 import { intersects } from "./geometry.ts";
-import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
+import type { BoardDoc, BoardItem, BoardNode, Box, NodeID, Point } from "./model.ts";
 import { SIZES } from "./text.ts";
 
 export type Ink = "light" | "dark";
@@ -210,6 +211,160 @@ export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink
   if (first && bare === 0 && parts.every((p) => p.ink === first.ink))
     return { ink: first.ink, parts: [], soft };
   return { ink: null, parts, soft };
+}
+
+/** A piece of an arrow in its ink. */
+export interface Stroke extends Piece {
+  ink: Ink | null;
+  /** As for words: it needs a soft shade. */
+  soft: boolean;
+}
+
+type Said = Pick<Stroke, "ink" | "soft">;
+const AS_BOARD: Said = { ink: null, soft: false };
+
+/** An arrow in the appearance's own ink. */
+export const WHOLE: readonly Stroke[] = [{ t0: 0, t1: 1, head: true, ...AS_BOARD }];
+
+/** An arrow is looked at every so many of the board's px, but not in more places than this. */
+const STEP = 5;
+const MOST_STEPS = 160;
+/** A shorter piece of the line keeps the ink beside it: it would look like a flaw in it. */
+const LEAST_PIECE = 14;
+/** A line may read poorly on this share of its places, and its head on this, before they need help. */
+const POOR_LINE = 0.12;
+const POOR_HEAD = 0.2;
+/** A head that would be lost on more of its places than this leaves the ink of its line. */
+const LOST_HEAD = 0.75;
+
+/**
+ * The inks of an arrow on these things from front to back, from its beginning to its tip. As words
+ * do, it takes another where it leaves one thing for the next. Its head is one piece with the bit of
+ * line in it: a head in two inks is not seen as one.
+ */
+export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly Stroke[] {
+  if (under.length === 0) return WHOLE;
+  const long = lengthOf(a);
+  const seen = (p: Point) => {
+    const i = under.findIndex((g) => holds(g, p));
+    const light = under[i]?.at(p.x, p.y) ?? null;
+    // What looks as the board does is the board.
+    return { on: light === null ? -1 : i, light };
+  };
+  const tip = long === 0 ? 0 : 1 - headOf(a) / long;
+  const steps = Math.min(MOST_STEPS, Math.max(2, Math.ceil((long * tip) / STEP)));
+  const at = (i: number) => (i / steps) * tip;
+  const places = Array.from({ length: steps }, (_, i) => seen(pointOn(a, at(i + 0.5))));
+  const head = headPlaces(a, tip).map(seen);
+  if ([...places, ...head].every((p) => p.light === null)) return WHOLE;
+
+  const runs = runsOf(places, LEAST_PIECE / Math.max(0.01, (long * tip) / steps));
+  // One thing is one ink, however often the line comes back to it.
+  const inks = new Map<number, Said>([[-1, AS_BOARD]]);
+  for (const { on } of runs) {
+    if (inks.has(on)) continue;
+    const there = places.flatMap((p) => (p.on === on ? (p.light as number) : []));
+    inks.set(on, judge(there, own, POOR_LINE));
+  }
+  const strokes: Stroke[] = [];
+  for (const run of runs) {
+    const said = inks.get(run.on) as Said;
+    const last = strokes.at(-1);
+    if (last && last.ink === said.ink && last.soft === said.soft) {
+      last.t1 = at(run.to);
+      continue;
+    }
+    const t0 = last ? edgeBetween(a, seen, at(run.from - 0.5), at(run.from + 0.5)) : 0;
+    if (last) last.t1 = t0;
+    strokes.push({ t0, t1: at(run.to), head: false, ...said });
+  }
+  const line = strokes.at(-1);
+  const on = runs.at(-1)?.on;
+  const said = headInk(
+    head.map((p) => p.light),
+    own,
+    // The line comes to it over the same thing.
+    head.every((p) => p.on === on) ? (line?.ink ?? null) : null,
+  );
+  if (line?.ink === said.ink && line.soft === said.soft)
+    return [...strokes.slice(0, -1), { ...line, t1: 1, head: true }];
+  return [...strokes, { t0: tip, t1: 1, head: true, ...said }];
+}
+
+/**
+ * One ink for all of a head, `null` being a place on the bare board: that of its line where both lie
+ * on one thing, unless the head would be lost in it.
+ */
+function headInk(places: readonly (number | null)[], own: Ink, line: Ink | null): Said {
+  const here = places.filter((l) => l !== null);
+  if (here.length === 0) return AS_BOARD;
+  if (line) {
+    const hard = here.filter((l) => farFrom(l, line) < POOR).length / here.length;
+    if (hard <= LOST_HEAD) return { ink: line, soft: hard > POOR_HEAD };
+  }
+  if (here.length === places.length) return judge(here, own, POOR_HEAD);
+  // The bare board is as far from the appearance's ink as can be. A shade would show on it.
+  const bare = own === "dark" ? 1 : 0;
+  const { ink } = judge(
+    places.map((l) => l ?? bare),
+    own,
+    POOR_HEAD,
+  );
+  return ink === own ? AS_BOARD : { ink, soft: false };
+}
+
+const holds = (b: Box, p: Point) =>
+  p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+
+/** The tip, both its strokes and the line in it. */
+function headPlaces(a: Arrow, tip: number): Point[] {
+  const toTip = (p: Point) =>
+    [0, 1 / 3, 2 / 3].map((k) => ({
+      x: p.x + (a.to.x - p.x) * k,
+      y: p.y + (a.to.y - p.y) * k,
+    }));
+  return [...barbsOf(a).flatMap(toTip), pointOn(a, (1 + tip) / 2), a.to];
+}
+
+interface Run {
+  on: number;
+  from: number;
+  to: number;
+}
+
+/** What the line lies on from place to place, without the pieces shorter than `least` places. */
+function runsOf(places: readonly { on: number }[], least: number): Run[] {
+  const runs: Run[] = [];
+  for (const [i, { on }] of places.entries()) {
+    const last = runs.at(-1);
+    if (last?.on === on) last.to = i + 1;
+    else runs.push({ on, from: i, to: i + 1 });
+  }
+  const kept: Run[] = [];
+  for (const run of runs) {
+    const last = kept.at(-1);
+    if (last && (last.on === run.on || run.to - run.from < least)) last.to = run.to;
+    else if (last && last.to - last.from < least) Object.assign(last, { on: run.on, to: run.to });
+    else kept.push({ ...run });
+  }
+  return kept;
+}
+
+/** Where between two `t`s the line goes from one thing to another. */
+function edgeBetween(
+  a: Arrow,
+  seen: (p: Point) => { on: number },
+  before: number,
+  after: number,
+): number {
+  let [from, to] = [Math.max(0, before), after];
+  const { on } = seen(pointOn(a, from));
+  for (let i = 0; i < 8; i++) {
+    const mid = (from + to) / 2;
+    if (seen(pointOn(a, mid)).on === on) from = mid;
+    else to = mid;
+  }
+  return to;
 }
 
 const CELL = 512;

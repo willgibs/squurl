@@ -97,7 +97,6 @@ export class BoardPicture {
   /** Colors are read from the page's tokens: again once the picture stands on another ground. */
   refresh(): void {
     this.#far?.refresh();
-    this.#drawFar();
     this.#layer.inkAgain();
     this.#ink();
   }
@@ -111,6 +110,8 @@ export class BoardPicture {
 
   #ink(): void {
     this.#layer.ink(this.#all, false);
+    // Arrows are drawn there in the inks this found.
+    this.#drawFar();
     this.#labels.ink({ doc: this.#doc, viewport: this.#viewport }, this.#layer);
     if (this.#layer.reading) return;
     for (const done of this.#waiting.splice(0)) done();
@@ -134,6 +135,7 @@ export class BoardPicture {
       viewport: { x: x * shown, y: y * shown, zoom: zoom * shown },
       size: { w: this.#size.w * shown, h: this.#size.h * shown },
       seen: (n) => n,
+      strokes: this.#layer.strokesOf,
       still: true,
       fine: true,
       rings: null,
@@ -141,7 +143,6 @@ export class BoardPicture {
   }
 
   #draw(): void {
-    this.#drawFar();
     const doc = this.#doc;
     const viewport = this.#viewport;
     const { x, y, zoom } = viewport;

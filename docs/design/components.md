@@ -197,6 +197,15 @@ The same capsule at the foot of an open board (`packages/app/src/boards/BoardBar
 - **Colors** (over the bar, 14 px above it): eight 28 px swatches in a row under "On this board", then "In its pictures", then a field for six digits. For words "Ink" comes first: two inks that change with the appearance, their swatch halved to show both, then a black and a white that never do.
 - **While a hand is on the board** the bar holds still. It leaves with the other controls after two seconds without a move, unless something is chosen.
 
+### 5b. Words and arrows on what lies under them
+
+Words without a color of their own, frame titles and arrows are in the appearance's ink on the bare board. On a picture or a color they take the light or the dark ink, whichever reads there, in both appearances (`packages/canvas/src/ink.ts`).
+
+- **Over an edge** the ink changes where one thing ends and the next begins, to the pixel. An arrow is looked at along its line, not in its box. A piece of it under 14 px keeps the ink beside it.
+- **An arrow's head** is one piece in one ink: that of its line where both lie on one thing, unless it would be lost there.
+- **A soft shade** lies under words and lines only on a picture that is light and dark by turns, never on a plain color or the bare board.
+- **In the hand** they keep their inks, and settle when they are let go. An arrow being drawn, or turned by one of its ends, reads at every moment. From far, on covers and in a board's picture they are the same.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

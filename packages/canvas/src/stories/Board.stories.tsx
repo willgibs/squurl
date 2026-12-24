@@ -13,6 +13,7 @@ import { MemoryBoard } from "../testing/core.ts";
 import { nid } from "../testing/gen.ts";
 import { BoardView } from "../view.ts";
 import {
+  arrowsOnPictures,
   everything,
   greenRoom,
   greens,
@@ -426,6 +427,25 @@ export const VeryLarge = story({ board: () => everything(1204), controls: true }
 /** Words with no color of their own, on pictures, colors and the bare board. */
 export const OnPictures = story({ board: titled, viewport: { zoom: 1, x: 20, y: 90 } });
 /** The titles of frames that lie on pictures and on a color. */
+export const ArrowsOnPictures = story({
+  board: arrowsOnPictures,
+  viewport: { zoom: 1, x: 20, y: 60 },
+});
+
+/** The same as a whole, in the smallest window: the picture that is compared. */
+export const ArrowsSmall: Story = {
+  ...story({
+    board: arrowsOnPictures,
+    insets: { top: 20, right: 20, bottom: 20, left: 20 },
+    // The shade on the busy picture comes once it has been looked at.
+    act: async ({ view }) => {
+      for (let i = 0; i < 600 && !view.root.querySelector(".sq-node__shade path"); i++)
+        await frame();
+    },
+  }),
+  tags: ["!no-snap", "snap-wide", "snap-width-720", "snap-height-460"],
+};
+
 export const FramesOnPictures = story({
   board: titledFrames,
   viewport: { zoom: 1, x: 20, y: 90 },

@@ -382,7 +382,7 @@ extension ShellPictures {
               at(i * 84, 860, 74, { h: 102, color: { color: `#${c.color.toString(16).padStart(6, "0")}` } })),
           ] });
           // One with titles where people put them: on its pictures, each light or dark in its own way,
-          // and one that reaches past an edge.
+          // and one that reaches past an edge; and arrows from picture to picture and from the board.
           const { board: titled } = await P.rpc("boards.create", { name: "Living room" });
           ids.boardTitled = titled.id;
           const shown = (await P.rpc("items.get", { ids: some.slice(18, 26) })).items;
@@ -394,6 +394,9 @@ extension ShellPictures {
                 300, { h: 50, text: { text, size: "l", bold: true } })),
             at(1300, 230, 420, { h: 50, text: { text: "and out to the sea", size: "l", bold: true } }),
             at(0, 960, 420, { h: 33, text: { text: "Quiet, warm, nothing on the floor", size: "m" } }),
+            at(220, 90, 300, { h: 90, arrow: { start: "top_left", bend: -0.15 } }),
+            at(900, 130, 320, { h: 60, arrow: { start: "bottom_left", bend: -0.2 } }),
+            at(460, 620, 340, { h: 330, arrow: { start: "bottom_left", bend: 0.12 } }),
           ] });
           // A frame with a row below it, wider than the frame, and words under that; an arrow from
           // the frame to the row; beside them a picture with its caption and a column of colors.

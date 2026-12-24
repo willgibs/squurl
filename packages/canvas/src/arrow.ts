@@ -69,28 +69,98 @@ export function bendThrough(from: Point, to: Point, p: Point, straightWithin = 0
 
 /** The line and its head as one SVG path, with (0, 0) at `origin`. */
 export function arrowPath(a: Arrow, origin: Point): string {
+  return linePath(a, 0, 1, origin) + headPath(a, origin);
+}
+
+/** A piece of an arrow: its line from one `t` to another, with the head for the last one. */
+export interface Piece {
+  t0: number;
+  t1: number;
+  head: boolean;
+}
+
+export const piecePath = (a: Arrow, { t0, t1, head }: Piece, origin: Point): string =>
+  linePath(a, t0, t1, origin) + (head ? headPath(a, origin) : "");
+
+/**
+ * The same as paths to be drawn one after the other, each over the end of the one before. Only the
+ * line's own beginning and its head are round: a piece ends where the thing under it does.
+ */
+export function pieceLines(a: Arrow, p: Piece, origin: Point): { d: string; round: boolean }[] {
+  if (p.t0 === 0) return [{ d: piecePath(a, p, origin), round: true }];
+  const line = { d: linePath(a, p.t0, p.t1, origin), round: false };
+  return p.head ? [line, { d: headPath(a, origin), round: true }] : [line];
+}
+
+/** The soft shade under a line, from its edge inward: how wide it is, and how strong. */
+export const SHADE = [
+  { width: 13, alpha: 0.08 },
+  { width: 10, alpha: 0.12 },
+  { width: 7, alpha: 0.18 },
+  { width: 4.5, alpha: 0.4 },
+] as const;
+export const shadeOf = (ink: "light" | "dark" | null): string =>
+  ink === "dark" ? "#ffffff" : "#000000";
+
+/** A point on the line, `t` from its beginning (0) to its tip (1). */
+export function pointOn(a: Arrow, t: number): Point {
+  const c = controlOf(a);
+  const on = (p0: number, p1: number, p2: number) =>
+    (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t * t * p2;
+  return { x: on(a.from.x, c.x, a.to.x), y: on(a.from.y, c.y, a.to.y) };
+}
+
+/** About how long the line is: between the straight way and the way by its control point. */
+export function lengthOf(a: Arrow): number {
+  const c = controlOf(a);
+  const straight = Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y);
+  const around =
+    Math.hypot(c.x - a.from.x, c.y - a.from.y) + Math.hypot(a.to.x - c.x, a.to.y - c.y);
+  return (straight * 2 + around) / 3;
+}
+
+/** The ends of the head's two strokes, which meet at the tip. */
+export function barbsOf(a: Arrow): [Point, Point] {
   const c = controlOf(a);
   const angle = Math.atan2(a.to.y - c.y, a.to.x - c.x);
-  const long = Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y);
-  const head = Math.min(HEAD, long * 0.6);
-  const at = (p: Point) => `${(p.x - origin.x).toFixed(2)} ${(p.y - origin.y).toFixed(2)}`;
-  const barb = (t: number) =>
-    at({ x: a.to.x - head * Math.cos(angle + t), y: a.to.y - head * Math.sin(angle + t) });
-  return (
-    `M${at(a.from)}Q${at(c)} ${at(a.to)}` + `M${barb(HEAD_ANGLE)}L${at(a.to)}L${barb(-HEAD_ANGLE)}`
-  );
+  const head = headOf(a);
+  const barb = (t: number) => ({
+    x: a.to.x - head * Math.cos(angle + t),
+    y: a.to.y - head * Math.sin(angle + t),
+  });
+  return [barb(HEAD_ANGLE), barb(-HEAD_ANGLE)];
+}
+
+/** How long the head is: shorter on an arrow that is hardly longer itself. */
+export const headOf = (a: Arrow): number =>
+  Math.min(HEAD, Math.hypot(a.to.x - a.from.x, a.to.y - a.from.y) * 0.6);
+
+const written = (origin: Point) => (p: Point) =>
+  `${(p.x - origin.x).toFixed(2)} ${(p.y - origin.y).toFixed(2)}`;
+
+/** The line from one `t` to another as an SVG path, with (0, 0) at `origin`. */
+export function linePath(a: Arrow, t0: number, t1: number, origin: Point): string {
+  const at = written(origin);
+  const c = controlOf(a);
+  // The part of a quadratic curve is one too: its control point is the curve's own blossom there.
+  const on = (p0: number, p1: number, p2: number) =>
+    (1 - t0) * (1 - t1) * p0 + (t0 + t1 - 2 * t0 * t1) * p1 + t0 * t1 * p2;
+  const mid = { x: on(a.from.x, c.x, a.to.x), y: on(a.from.y, c.y, a.to.y) };
+  return `M${at(pointOn(a, t0))}Q${at(mid)} ${at(pointOn(a, t1))}`;
+}
+
+export function headPath(a: Arrow, origin: Point): string {
+  const at = written(origin);
+  const [one, other] = barbsOf(a);
+  return `M${at(one)}L${at(a.to)}L${at(other)}`;
 }
 
 /** How far a point is from the line. */
 export function distanceTo(a: Arrow, p: Point): number {
-  const c = controlOf(a);
   let least = Number.POSITIVE_INFINITY;
   let last = a.from;
   for (let i = 1; i <= 16; i++) {
-    const t = i / 16;
-    const on = (p0: number, p1: number, p2: number) =>
-      (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t * t * p2;
-    const next = { x: on(a.from.x, c.x, a.to.x), y: on(a.from.y, c.y, a.to.y) };
+    const next = pointOn(a, i / 16);
     const [dx, dy] = [next.x - last.x, next.y - last.y];
     const long = dx * dx + dy * dy;
     const k = long === 0 ? 0 : ((p.x - last.x) * dx + (p.y - last.y) * dy) / long;
