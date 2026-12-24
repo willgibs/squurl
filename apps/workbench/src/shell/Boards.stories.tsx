@@ -29,6 +29,8 @@ import { type ReactElement, useEffect, useState } from "react";
 import { MUSEUM_BOARDS } from "../../museum/boards.ts";
 import museum from "../../museum/library.json";
 import { storyPreferences } from "./fakeHost.ts";
+import loopUrl from "./media/bounce.gif?url";
+import clipUrl from "./media/dusk.mp4?url";
 
 declare global {
   interface Window {
@@ -69,6 +71,8 @@ interface Setup {
   mac?: boolean;
   /** This many of the open board's files are gone from the library. */
   lost?: number;
+  /** The newest item is an animated picture, and another one a video. */
+  moving?: boolean;
   initial?: InitialState;
   /** Changes to the library before the window opens. */
   prepare?(client: CoreClient, boards: readonly Board[]): Promise<void>;
@@ -80,6 +84,7 @@ const added = new Map<ItemID, string>();
 const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const own = added.get(item.id);
   if (own !== undefined) return own;
+  if (use === "play") return item.kind === "gif" ? loopUrl : clipUrl;
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
   if (file !== undefined) return samplePicture(file, use, size);
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
@@ -168,6 +173,7 @@ function BoardsStory({
   open,
   mac,
   lost = 0,
+  moving,
   initial,
   prepare,
 }: Setup): ReactElement {
@@ -175,6 +181,11 @@ function BoardsStory({
     const library = bare
       ? new MockLibrary({ items: 0, agentAccess: true })
       : new MockLibrary({ library: { ...museum, boards: given(boards) }, agentAccess: true });
+    if (moving) {
+      const rows = [...library.tables.item.values()].sort((a, b) => b.addedAt - a.addedAt);
+      Object.assign(rows[0] ?? {}, { kind: "gif", mime: "image/gif" });
+      Object.assign(rows[6] ?? {}, { kind: "video", mime: "video/mp4" });
+    }
     const core = createCoreClient(inProcessTransport(library.connect()));
     const sent: { command: string; input: unknown }[] = [];
     const gone = new Set<ItemID>();
@@ -640,6 +651,17 @@ const pages = (ids: readonly ItemID[]): NodeOp[] => {
 /** Pages to be presented, with working notes between them. */
 export const Present: Story = {
   args: { boards: "names", open: "A", initial: page, mac: true, prepare: onEmpty(pages) },
+};
+/** With an animated picture on one page and a video on another. */
+export const PresentMoving: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    moving: true,
+    prepare: onEmpty(pages),
+  },
 };
 export const PresentOne: Story = {
   args: {

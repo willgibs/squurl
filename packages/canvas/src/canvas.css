@@ -689,16 +689,13 @@
 }
 
 /* Four plain sides around the frame that is shown, in its own color, so that it has no edge: the
-   frame is the window. Each is a layer of one color, which costs nothing to move or to fade. */
+   frame is the window. Each ground is a layer of one color, which costs nothing to move or fade. */
 .sq-board__mat,
-.sq-board__mat-around,
+.sq-board__mat-ground,
 .sq-board__curtain {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-.sq-board__mat-around {
-  will-change: opacity;
 }
 .sq-board__mat {
   --sq-mat: var(--sq-surface-raised);
@@ -710,13 +707,23 @@
   position: absolute;
   left: 0;
   top: 0;
+  overflow: clip;
+}
+.sq-board__mat-ground {
   background: var(--sq-mat);
+  will-change: opacity;
+}
+.sq-board__mat-things {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
 }
 .sq-board__curtain {
   background: var(--sq-ground);
   will-change: opacity;
 }
-.sq-board__mat:not([data-shown]) .sq-board__mat-around,
+.sq-board__mat:not([data-shown]) .sq-board__mat-side,
 .sq-board__mat:not([data-cut]) .sq-board__curtain {
   display: none;
 }
@@ -724,6 +731,10 @@
 .sq-node--frame[data-page] {
   border-radius: 0;
   box-shadow: none;
+}
+/* A picture that fills the window keeps the corners of a card, or they would be as large as it. */
+.sq-node--item[data-page] {
+  border-radius: calc(var(--sq-radius-card) / var(--sq-page-zoom, 1));
 }
 
 .sq-board__sr {

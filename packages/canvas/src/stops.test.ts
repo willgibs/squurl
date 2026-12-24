@@ -67,6 +67,9 @@ describe("the stops of a board with frames", () => {
     expect(first?.besides).toEqual(["note"]);
     expect(second?.things).toEqual(["in-b"]);
     expect(second?.besides).toEqual(["hangs-over"]);
+    // It runs on to the window's edge, where nothing of the frame's is cut.
+    expect(first?.over).toEqual(["hangs-over"]);
+    expect(second?.over).toEqual([]);
   });
 
   it("come to a frame that lies in another right after that one", () => {
@@ -143,7 +146,14 @@ it("calls a stop what it is called on the board, and one without a title nothing
   const f = frame("a", 0, 0, 400, 300, "  Cover ");
   const doc = BoardDoc.of([f, held("in", f), frame("b", 500, 0, 400, 300, "")]);
   const stop = (id: string | null) =>
-    ({ id: id && nid(id), kind: "frame", box: f, things: [], besides: [] }) as const;
+    ({
+      id: id === null ? null : nid(id),
+      kind: "frame",
+      box: f,
+      things: [],
+      besides: [],
+      over: [],
+    }) as const;
   expect(titleOf(stop("a"), doc, () => undefined)).toBe("Cover");
   expect(titleOf(stop("b"), doc, () => undefined)).toBeNull();
   expect(titleOf(stop(null), doc, () => undefined)).toBe("Whole board");

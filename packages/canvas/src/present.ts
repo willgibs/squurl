@@ -1,7 +1,8 @@
 /**
  * A board shown to someone, one stop at a time (stops.ts). The camera goes from one to the next as
  * a hand goes over a table, and once it has come down only what was made is there: a mat in the
- * frame's own color closes over everything around it, so that the frame is the whole window.
+ * frame's own color closes over everything around it, so that the frame is the whole window. What
+ * runs out over the frame's edge runs on over the mat, to the window's.
  *
  * Nothing of it is on the board. Whoever presents has the keys and the pointer (the host's); what
  * others change meanwhile is followed, and a stop that is gone is passed over.
@@ -64,7 +65,7 @@ export interface PresentHost {
 const OPEN_BY = 0.3;
 const CLOSE_FROM = 0.55;
 /** Room around what is not a frame, as a share of the window's shorter side. */
-const ROOM = 0.06;
+const ROOM = { board: 0.06, item: 0.1 };
 /** The whole of a small board is not blown up past this. */
 const BOARD_MOST = 2;
 /** Nor a note or a page past this. */
@@ -79,6 +80,8 @@ const AHEAD_MOST = 120;
 interface Hole {
   box: Box;
   ground: "page" | "board";
+  /** What runs out over it. */
+  over: readonly NodeID[];
 }
 
 /** The curtain on its way: down from how far it is, then `change`, then up. */
@@ -96,8 +99,7 @@ interface Ahead {
 
 export class Presenting {
   readonly mat = div("sq-board__mat");
-  readonly #around = div("sq-board__mat-around");
-  readonly #sides = [0, 1, 2, 3].map(() => div("sq-board__mat-side"));
+  readonly #sides = [0, 1, 2, 3].map(() => new Side());
   readonly #curtain = div("sq-board__curtain");
   readonly #host: PresentHost;
   #by: StopsBy = "frames";
@@ -112,8 +114,11 @@ export class Presenting {
   #to: Hole | null = null;
   #closed = 0;
   #drawn = "";
+  /** What the sides show running out over them, and whether it was taken once all was sharp. */
+  #laid: { hole: Hole; sharp: boolean } | null = null;
   /** Under Reduce Motion: the curtain falls, the view is another one, and it rises. */
   #cut: Cut | null = null;
+  /** The element of the frame or the picture that is shown. */
   #page: HTMLElement | undefined;
   /** Hidden for as long as the stop is shown that they only reach into. */
   readonly #away = new Set<HTMLElement>();
@@ -123,8 +128,7 @@ export class Presenting {
 
   constructor(host: PresentHost) {
     this.#host = host;
-    this.#around.append(...this.#sides);
-    this.mat.append(this.#around, this.#curtain);
+    this.mat.append(...this.#sides.map((s) => s.root), this.#curtain);
     this.mat.setAttribute("aria-hidden", "true");
   }
 
@@ -216,9 +220,15 @@ export class Presenting {
     const at = find(now.id);
     if (at !== -1) {
       this.#at = at;
-      const { box } = stops[at] as Stop;
-      if (sameBox(box, now.box)) this.#say();
-      else this.#go(at);
+      const { box, over } = stops[at] as Stop;
+      if (!sameBox(box, now.box)) this.#go(at);
+      else {
+        // The mat stays as it is, with what is new in what runs out over it.
+        if (this.#to) this.#to = { ...this.#to, over };
+        this.#drawn = "";
+        this.#host.wake();
+        this.#say();
+      }
       return;
     }
     // It is gone: on to the next that is still there, or back to the last.
@@ -280,7 +290,7 @@ export class Presenting {
     const hole: Hole | null =
       stop.kind === "board"
         ? null
-        : { box: stop.box, ground: stop.kind === "frame" ? "page" : "board" };
+        : { box: stop.box, ground: stop.kind === "frame" ? "page" : "board", over: stop.over };
     const view = this.#fit(stop);
     this.#leave(hole);
     if (prefersReducedMotion()) {
@@ -298,13 +308,15 @@ export class Presenting {
     this.#from = { hole: now, closed: this.#closed };
     this.#to = hole;
     this.#steady = false;
-    this.#page?.removeAttribute("data-page");
-    this.#page = undefined;
+    this.#setPage(undefined);
     this.#putBack(new Set());
   }
 
   /** What only reaches into the stop goes as the mat closes around it. */
   #clear(): void {
+    const { id, kind } = this.#stop ?? {};
+    // A frame's corners go once the mat is there to be them.
+    if (id && (kind === "item" || this.#closed === 1)) this.#setPage(this.#host.elementOf(id));
     const others = (this.#stop?.besides ?? []).flatMap((id) => this.#host.elementOf(id) ?? []);
     if (others.length === 0 && this.#away.size === 0) return;
     this.#putBack(new Set(others));
@@ -337,7 +349,7 @@ export class Presenting {
   #fit({ id, kind, box }: Stop): Viewport {
     const { size } = this.#host.camera;
     if (kind === "frame") return fitBox(box, size, all(0), MAX_ZOOM);
-    const room = all(Math.round(Math.min(size.w, size.h) * ROOM));
+    const room = all(Math.round(Math.min(size.w, size.h) * ROOM[kind]));
     if (kind === "board") return fitBox(box, size, room, BOARD_MOST);
     const doc = this.#host.doc();
     const n = id && doc.get(id);
@@ -364,18 +376,20 @@ export class Presenting {
     if (!opening) this.#clear();
     if (share < 1 || this.#cut) return;
     this.#steady = false;
+    if (this.#to && this.#laid && !this.#laid.sharp) this.#lay(this.#to, true);
     if (this.on) this.#landed();
     else this.#home();
   }
 
   #landed(): void {
     if (this.#state && !this.#state.there) this.#setState({ ...this.#state, there: true });
-    const id = this.#stop?.id;
-    const page = id ? this.#host.elementOf(id) : undefined;
+  }
+  #setPage(page: HTMLElement | undefined): void {
     if (page === this.#page) return;
     this.#page?.removeAttribute("data-page");
-    page?.setAttribute("data-page", "");
     this.#page = page;
+    page?.setAttribute("data-page", "");
+    page?.style.setProperty("--sq-page-zoom", String(this.#host.camera.soon.zoom));
   }
   /** Back where the person was, unless they took hold of the board on the way. */
   #home(): void {
@@ -392,6 +406,7 @@ export class Presenting {
     if (said !== this.#drawn) {
       this.#drawn = said;
       this.mat.toggleAttribute("data-shown", b !== null);
+      if (!b || this.#laid?.hole !== hole) this.#lay(b && hole, false);
       if (b && hole) {
         this.mat.dataset.ground = hole.ground;
         const { w, h } = size;
@@ -405,16 +420,20 @@ export class Presenting {
           [0, y0, x0, y1 - y0],
           [x1, y0, w - x1, y1 - y0],
         ] as const;
-        for (const [i, [x, y, sw, sh]] of sides.entries()) {
-          const s = (this.#sides[i] as HTMLElement).style;
-          s.transform = `translate(${x}px, ${y}px)`;
-          s.width = `${sw}px`;
-          s.height = `${sh}px`;
-        }
+        for (const [i, [x, y, sw, sh]] of sides.entries())
+          this.#sides[i]?.place({ x, y, w: sw, h: sh }, at);
       }
     }
     const opacity = String(Math.round(this.#closed * 1000) / 1000);
-    if (this.#around.style.opacity !== opacity) this.#around.style.opacity = opacity;
+    for (const { ground } of this.#sides)
+      if (ground.style.opacity !== opacity) ground.style.opacity = opacity;
+  }
+
+  /** Lays what runs out over the hole on the sides: pictures of the things, exactly over them. */
+  #lay(hole: Hole | null, sharp: boolean): void {
+    this.#laid = hole && { hole, sharp };
+    const things = (hole?.over ?? []).flatMap((id) => this.#host.elementOf(id) ?? []);
+    for (const side of this.#sides) side.lay(things);
   }
 
   #drop(change: () => void): void {
@@ -480,6 +499,38 @@ export class Presenting {
 
 const all = (v: number): Insets => ({ top: v, right: v, bottom: v, left: v });
 const soft = (k: number) => k * k * (3 - 2 * k);
+
+/** One side of the mat: its ground, and over it what runs out of the frame there. */
+class Side {
+  readonly root = div("sq-board__mat-side");
+  readonly ground = div("sq-board__mat-ground");
+  readonly #things = div("sq-board__mat-things");
+
+  constructor() {
+    this.root.append(this.ground, this.#things);
+  }
+
+  place(b: Box, v: Viewport): void {
+    const { style } = this.root;
+    style.transform = `translate(${b.x}px, ${b.y}px)`;
+    style.width = `${b.w}px`;
+    style.height = `${b.h}px`;
+    this.#things.style.transform = `translate(${v.x - b.x}px, ${v.y - b.y}px) scale(${v.zoom})`;
+  }
+
+  lay(things: readonly HTMLElement[]): void {
+    this.#things.replaceChildren(
+      ...things.flatMap((el) => {
+        // One that plays would stand still here: it ends at the edge.
+        if (el.querySelector(".sq-board-moving")) return [];
+        const copy = el.cloneNode(true) as HTMLElement;
+        for (const name of ["id", "role", "data-node-id", "aria-label"]) copy.removeAttribute(name);
+        for (const img of copy.querySelectorAll("img")) img.decoding = "sync";
+        return [copy];
+      }),
+    );
+  }
+}
 
 /** Keeps what is looked at closer over the window: no way past the edges of the stop. */
 function held(v: Viewport, box: Box, size: Size, fit: Viewport): Viewport {

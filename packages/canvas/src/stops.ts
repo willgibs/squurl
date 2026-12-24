@@ -14,6 +14,8 @@ export interface Stop {
   things: readonly NodeID[];
   /** What reaches into its box and belongs to something else. */
   besides: readonly NodeID[];
+  /** What of its own runs out over its edge, back to front. */
+  over: readonly NodeID[];
 }
 
 export type StopsBy = "frames" | "items";
@@ -51,7 +53,16 @@ export function stopsOf(
     });
   const stop = (n: BoardNode, kind: Stop["kind"], box: Box, seen: readonly BoardNode[]): Stop => {
     const own = seen.map((t) => t.id);
-    return { id: n.id, kind, box, things: own, besides: besides(box, new Set([n.id, ...own])) };
+    const out = new Set(seen.filter((t) => !containsBox(box, drawnBox(t))).map((t) => t.id));
+    return {
+      id: n.id,
+      kind,
+      box,
+      things: own,
+      besides: besides(box, new Set([n.id, ...own])),
+      // An item casts a shadow over its own edge.
+      over: doc.paint.filter((id) => out.has(id) || (kind === "item" && id === n.id)),
+    };
   };
 
   const framed = (): Stop[] => {
@@ -98,7 +109,7 @@ export function stopsOf(
     const box = union(things.map((n) => (n.arrow ? drawnBox(n) : boxOf(n))));
     if (!box) return [];
     return [
-      { id: null, kind: "board", box, things: read.map((n) => n.id), besides: [] },
+      { id: null, kind: "board", box, things: read.map((n) => n.id), besides: [], over: [] },
       ...items.map(one),
     ];
   };
