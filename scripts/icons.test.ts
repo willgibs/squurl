@@ -4,9 +4,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
-import { draw, readShapes, render, stale } from "./icons.ts";
+import { draw, encodeArgb, readShapes, render, stale } from "./icons.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+/** Made once: the largest picture of the collection's icon takes most of the time. */
+let made: Map<string, Buffer> | undefined;
+const ours = () => {
+  made ??= render(ROOT);
+  return made;
+};
 const kit = (f: string) => readFileSync(join(ROOT, "brand/kit", f), "utf8");
 const TILE = kit("icon/app-icon-solid.svg");
 const at = (px: Uint8Array, n: number, x: number, y: number) => [
@@ -64,6 +70,61 @@ describe("the icon masters", () => {
   });
 });
 
+describe("the icon of a collection saved as a file", () => {
+  /** What macOS makes of `encodeArgb`'s bytes. */
+  const unpack = (b: Buffer, n: number) => {
+    const planes: number[] = [];
+    for (let i = 4; i < b.length; ) {
+      const c = b[i++] as number;
+      if (c < 128) {
+        planes.push(...b.subarray(i, i + c + 1));
+        i += c + 1;
+      } else planes.push(...Array(c - 125).fill(b[i++]));
+    }
+    const size = n * n;
+    return Array.from({ length: size * 4 }, (_, i) => {
+      const plane = [1, 2, 3, 0][i % 4] as number;
+      return planes[plane * size + Math.floor(i / 4)];
+    });
+  };
+
+  it("holds every size, and the two small ones as macOS reads them", () => {
+    const icns = ours().get("native/App/CollectionFile.icns") as Buffer;
+    expect(icns.readUInt32BE(4)).toBe(icns.length);
+    const sizes = new Map<string, number | string>();
+    const small = readShapes(kit("icon/collection-file-small.svg"));
+    for (let i = 8; i < icns.length; i += icns.readUInt32BE(i + 4)) {
+      const type = icns.toString("latin1", i, i + 4);
+      const data = icns.subarray(i + 8, i + icns.readUInt32BE(i + 4));
+      const packed = data.toString("latin1", 0, 4) === "ARGB";
+      sizes.set(type, packed ? "ARGB" : data.readUInt32BE(16));
+      if (!packed) continue;
+      const n = type === "ic04" ? 16 : 32;
+      expect(unpack(data, n)).toEqual([...draw(small, n, n / 100)]);
+    }
+    expect(Object.fromEntries(sizes)).toEqual({
+      ic04: "ARGB",
+      ic05: "ARGB",
+      ic11: 32,
+      ic12: 64,
+      ic07: 128,
+      ic13: 256,
+      ic08: 256,
+      ic14: 512,
+      ic09: 512,
+      ic10: 1024,
+    });
+  });
+
+  it("packs runs and what does not repeat, at their longest too", () => {
+    const n = 16;
+    const rgba = Uint8Array.from({ length: n * n * 4 }, (_, i) =>
+      i % 4 === 3 ? 255 : i % 4 === 0 ? (i / 4) % 251 : i < 520 ? 7 : (i * i) % 253,
+    );
+    expect(unpack(encodeArgb(rgba), n)).toEqual([...rgba]);
+  });
+});
+
 describe("the mark drawn by hand in code", () => {
   it("is the kit's, point for point", () => {
     const d = / d="([^"]*)"/.exec(kit("mark/squurl-mark.svg"))?.[1];
@@ -79,7 +140,7 @@ describe("just icons --check", () => {
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
   it("passes on the committed files and fails on any changed byte", () => {
-    const files = render(ROOT);
+    const files = ours();
     expect(stale(ROOT, files)).toEqual([]);
     for (const f of files.keys()) cpSync(join(ROOT, f), join(tmp, f), { recursive: true });
     cpSync(join(ROOT, "brand"), join(tmp, "brand"), { recursive: true });
@@ -91,7 +152,7 @@ describe("just icons --check", () => {
   });
 
   it("fails on a PNG with the same pixels in other bytes", () => {
-    const files = render(ROOT);
+    const files = ours();
     const f = "apps/extension/public/icon/32.png";
     const want = files.get(f) as Buffer;
     const chunk = (type: string, data: Buffer) => {
