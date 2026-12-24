@@ -527,6 +527,36 @@ describe("replaceRows", () => {
     expect(ctl.scrollTop).toBeGreaterThan(1000);
   });
 
+  it("cards that a change sends elsewhere in the order do not take the view along", async () => {
+    for (const to of [0, 90]) {
+      const ctl = await keptGrid();
+      ctl.handleScroll(1000); // cards 20 to 25 in view
+      const before = yOf(ctl, 22);
+      const rest = rowsFor(0, 100).filter(([id]) => id !== 20 && id !== 21);
+      ctl.replaceRows(rest.toSpliced(to, 0, ...rowsFor(20, 2)));
+      expect(yOf(ctl, 22), `to ${to}`).toBe(before);
+    }
+  });
+
+  it("a range goes on from the card that began it, wherever that is in the order now", async () => {
+    const ctl = await keptGrid();
+    ctl.click(4, { toggle: false, shift: false });
+    const rest = rowsFor(0, 100).filter(([id]) => id !== 90);
+    ctl.replaceRows([...rowsFor(90, 1), ...rest]);
+    ctl.click(ctl.rows.indexOf(6), { toggle: false, shift: true });
+    expect([3, 4, 5, 6, 7].filter((id) => ctl.selection.has(id))).toEqual([4, 5, 6]);
+  });
+
+  it("the focused card keeps its place on screen, also where it goes elsewhere in the order", async () => {
+    const ctl = await keptGrid();
+    ctl.handleScroll(1000);
+    ctl.click(24, { toggle: false, shift: false });
+    const before = yOf(ctl, 24);
+    const rest = rowsFor(0, 100).filter(([id]) => id !== 24);
+    ctl.replaceRows(rest.toSpliced(60, 0, ...rowsFor(24, 1)));
+    expect(yOf(ctl, 24)).toBe(before);
+  });
+
   /** The cards on screen, by index. */
   const inView = (ctl: GridController<number, { id: number }>) =>
     ctl.visible.filter((i) => {
