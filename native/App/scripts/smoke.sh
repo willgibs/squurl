@@ -79,6 +79,21 @@ if [ -e "$service_folder" ]; then
   status=1
 fi
 
+# The app has no way to open a PDF: its code names none of macOS's. The helper's does, or this
+# would see nothing.
+opens_pdfs() { nm -u "$@" 2>/dev/null | grep -cE '_CGPDF(Document|Page|Scanner)|_OBJC_CLASS_\$_PDF' || true; }
+shopt -s nullglob
+for of in "$app" "$debug_app"; do
+  if [ "$(opens_pdfs "$of/Contents/Helpers/squurl")" -gt 0 ] &&
+    [ "$(opens_pdfs "$of"/Contents/MacOS/*)" -eq 0 ]; then
+    echo "smoke: ok   only the helper can open a PDF ($(basename "$(dirname "$of")"))"
+  else
+    echo "smoke: FAIL the app itself can open a PDF, or its helper cannot ($of)"
+    status=1
+  fi
+done
+shopt -u nullglob
+
 source "$(dirname "$0")/smoke-debug.sh"
 debug_checks "$debug_app" "$app" || status=1
 

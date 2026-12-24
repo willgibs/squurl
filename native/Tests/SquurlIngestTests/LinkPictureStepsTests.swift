@@ -49,7 +49,7 @@ import Testing
         while true {
             let job = try #require(try await claim(h))
             if job.kind == step.rawValue { return job }
-            let next = try await IngestPipeline(store: h.store).run(job).next
+            let next = try await h.pipeline.run(job).next
             try await h.store.finishJob(job.id, enqueueing: next)
         }
     }
@@ -96,7 +96,7 @@ import Testing
         // Its steps wait for the one at work, and nobody is woken for them meanwhile.
         #expect(try await claim(h) == nil)
         #expect(try await h.store.untilNextJob(prefix: SquurlIngest.jobPrefix) == nil)
-        let next = try await IngestPipeline(store: h.store).run(old).next
+        let next = try await h.pipeline.run(old).next
         if !killed { try await h.store.finishJob(old.id, enqueueing: next) }
         try await start(h)
         try await shows(h, id, Self.green)

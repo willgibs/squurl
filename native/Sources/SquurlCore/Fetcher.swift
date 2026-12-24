@@ -383,7 +383,7 @@ public final class MediaFetcher: Sendable {
         do { try FileManager.default.moveItem(at: file, to: named) } catch {
             return .failure(.notMedia)
         }
-        let probe = try? await MediaProbe.probe(named, limit: limits.probeTimeout, asPDF: false)
+        let probe = try? await MediaProbe.probe(named, limit: limits.probeTimeout)
         switch probe?.mediaClass {
         case .image?, .video?:
             return .success(FetchedMedia(file: named, mime: mime, finalURL: finalURL))

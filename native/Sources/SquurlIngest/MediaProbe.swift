@@ -31,7 +31,6 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
 public enum MediaClass: Sendable, Hashable {
     case image(animated: Bool)
     case video
-    case pdf
     /// Stored as is, with no preview.
     case other
 }
@@ -85,12 +84,13 @@ public enum MediaProbe {
     /// whatever its name; a file named as an image or video that is neither fails; anything
     /// else (SVG, HTML, text, archives) is stored with no preview and never handed to a
     /// decoder it was not made for. Each decoder runs off the cooperative pool, within `limit`.
-    public static func probe(_ url: URL, limit: Duration = .seconds(60), asPDF: Bool = true)
-        async throws -> ProbeResult
+    ///
+    /// Never for a PDF, which `PDFReader` alone reads: here one is a file like any other.
+    public static func probe(_ url: URL, limit: Duration = .seconds(60)) async throws
+        -> ProbeResult
     {
         let size = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let hint = UTType(filenameExtension: url.pathExtension.lowercased())
-        let namedPDF = hint?.conforms(to: .pdf) == true
         let namedImage =
             hint.map { $0.conforms(to: .image) && decodableTypes.contains($0.identifier) }
             ?? false
@@ -103,16 +103,7 @@ public enum MediaProbe {
             namedVideo || container || hint == nil
             || hint?.conforms(to: .audiovisualContent) == true
 
-        if let result = try await IngestExecutor.run(
-            limit: limit,
-            { () throws -> ProbeResult? in
-                if asPDF, namedPDF || Self.hasPDFMagic(url) {
-                    if let result = pdf(url, size: size) { return result }
-                    if namedPDF { throw IngestError.unreadable("not a valid PDF") }
-                }
-                return try image(url, size: size)
-            })
-        {
+        if let result = try await IngestExecutor.run(limit: limit, { try image(url, size: size) }) {
             return result
         }
         if mayBeVideo || namedImage {
@@ -180,7 +171,7 @@ public enum MediaProbe {
     }
 
     /// ImageIO's reader for a file, with its type; nil for bytes it does not know and for a PDF.
-    /// ImageIO opens those too, and a saved PDF is opened through `PDFDoor` alone: one that begins
+    /// ImageIO opens those too, and a saved PDF is read by `PDFReader` alone: one that begins
     /// as a PDF does never gets to it, and one it takes for a PDF all the same is let go unread.
     public static func imageSource(_ url: URL) -> (source: CGImageSource, type: String)? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -230,16 +221,6 @@ public enum MediaProbe {
 
     static func isNamedPDF(_ url: URL) -> Bool {
         UTType(filenameExtension: url.pathExtension.lowercased())?.conforms(to: .pdf) == true
-    }
-
-    private static func pdf(_ url: URL, size: Int64) -> ProbeResult? {
-        guard case .ready(_, let sizes) = PDFFile.facts(of: url), let first = sizes.first else {
-            return nil
-        }
-        return ProbeResult(
-            mediaClass: .pdf, mime: "application/pdf", byteSize: size,
-            width: Int(first.width.rounded()), height: Int(first.height.rounded()),
-            duration: nil, frameCount: 1)
     }
 
     // MARK: Video

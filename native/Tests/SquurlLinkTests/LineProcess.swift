@@ -80,6 +80,14 @@ final class LineProcess: Sendable {
         try process.run()
     }
 
+    /// The programs it has started that still run.
+    var children: [pid_t] {
+        var all = [pid_t](repeating: 0, count: 64)
+        let count = proc_listchildpids(
+            process.processIdentifier, &all, Int32(all.count * MemoryLayout<pid_t>.stride))
+        return Array(all.prefix(Int(max(0, count))))
+    }
+
     /// Everything the process wrote to stdout so far.
     var stdout: Data { state.withLock { $0.bytes } }
     var stderr: String { errorBytes.withLock { String(decoding: $0, as: UTF8.self) } }

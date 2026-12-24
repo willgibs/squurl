@@ -30,9 +30,10 @@ public struct PageWords: Sendable, Hashable {
 public struct PDFPages: Sendable, Hashable {
     public enum State: String, Sendable {
         case ready, locked, unreadable
-        /// The process ended while this PDF was open: it is not opened again by itself.
+        /// It brought down the helper that was to count its pages, or kept it for too long: it is
+        /// not read again by itself.
         case aside
-        /// A person asked for one set aside: it is opened once more.
+        /// A person asked for one set aside: it is read once more.
         case again
     }
 
@@ -43,18 +44,33 @@ public struct PDFPages: Sendable, Hashable {
     public var textPages: Int
     public var textLength: Int
     public var textDone: Bool
-    /// How often the process ended while it was open.
+    /// How often it brought its helper down.
     public var deaths: Int
-    /// The build of macOS it last did that on.
+    /// Where it last did that (`here`).
     public var diedOn: String?
 
-    /// Whether anything may open the file now.
-    public var mayOpen: Bool { state != .aside }
-    /// Whether a person asking for it has it opened once more: after the first time, and once on
-    /// every other macOS, which may read what this one could not.
-    public var mayTryAgain: Bool {
-        state == .aside && (deaths < 2 || diedOn != OpeningNotes.system)
+    /// Whether its words end early for another reason than that no more are kept of one PDF.
+    public var gaveUpOnWords: Bool {
+        state == .ready && textDone && textPages < count
+            && textLength <= LibraryStore.pdfTextMax - LibraryStore.pageTextMax
     }
+    /// Whether anything may read the file now.
+    public var mayOpen: Bool { state != .aside }
+    /// Whether a person asking for it has it read once more: after the first time, and once on
+    /// every other macOS, which may read what this one could not.
+    public var mayTryAgain: Bool { state == .aside && (deaths < 2 || diedOn != Self.here) }
+
+    /// "helper" and the build of macOS this is, such as "helper 25G80". Rows without the word are of
+    /// the builds that opened PDFs in Squurl itself (`LibraryStore.forgetDeathsOfSquurl`).
+    static let here: String = {
+        var size = 0
+        guard sysctlbyname("kern.osversion", nil, &size, nil, 0) == 0, size > 1 else {
+            return "helper"
+        }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname("kern.osversion", &bytes, &size, nil, 0) == 0 else { return "helper" }
+        return "helper " + String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }()
 }
 
 /// What opening a PDF said of it.
@@ -135,11 +151,10 @@ extension LibraryStore {
 
     // MARK: Writing (system writes: derived from the stored file, no part of history or the feed)
 
-    /// What opening the file at `path` said. The words of an earlier reading go with it. How often
-    /// the process ended while it was open stays, so a PDF that opens but cannot be drawn is not
-    /// tried for ever. False when the item names another file by now, or other content lies there
-    /// since `turn`. `unlessKnown`: what is known already stays as it is, and the reading of its words
-    /// goes on.
+    /// What opening the file at `path` said. The words of an earlier reading go with it; how often it
+    /// brought its helper down stays. False when the item names another file by now, or other content
+    /// lies there since `turn`. `unlessKnown`: what is known already stays as it is, and the reading of
+    /// its words goes on.
     @discardableResult
     public func recordPDF(
         _ id: ItemID, _ facts: PDFFacts, of path: String?, unlessKnown: Bool = false,
@@ -233,45 +248,63 @@ extension LibraryStore {
         }
     }
 
-    /// A person asked for a PDF that was set aside. One whose pages were counted already is ready
-    /// again as it was; any other is to be opened anew. Nil when it may not be tried again.
-    public func tryPDFAgain(_ id: ItemID) async throws -> PDFPages? {
+    /// Takes up again the words that were given up on, after the last page whose words are kept.
+    public func resumePageTexts(_ id: ItemID) async throws {
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE item_pages SET text_done = 0 WHERE item_id = ? AND state = 'ready'",
+                arguments: [id.rawValue])
+        }
+    }
+
+    /// The PDF at `path` brought down the helper that was to count its pages, or kept it for too
+    /// long. It is set aside, unless other content lies there since `turn`.
+    public func setPDFAside(_ id: ItemID, of path: String, turn: Int? = nil) async throws {
+        try await systemWrite { db in
+            guard try Self.names(db, id, path, turn) else { return }
+            try db.execute(
+                sql: "DELETE FROM page_text WHERE item_id = ?", arguments: [id.rawValue])
+            try db.execute(
+                sql: """
+                    INSERT INTO item_pages (item_id, state, deaths, died_on)
+                    VALUES (?1, 'aside', 1, ?2)
+                    ON CONFLICT (item_id) DO UPDATE SET state = 'aside', pages = 0, sizes = '[]',
+                        text_pages = 0, text_length = 0, text_done = 0, deaths = deaths + 1,
+                        died_on = ?2
+                    """, arguments: [id.rawValue, PDFPages.here])
+        }
+    }
+
+    /// A person asked for a PDF that was set aside: it is to be read once more. False when it may
+    /// not be.
+    public func tryPDFAgain(_ id: ItemID) async throws -> Bool {
         try await systemWrite { db in
             guard
                 let row = try Row.fetchOne(
                     db, sql: "SELECT * FROM item_pages WHERE item_id = ?", arguments: [id.rawValue]),
-                var pages = Self.pages(row), pages.mayTryAgain
-            else { return nil }
-            pages.state = pages.count > 0 ? .ready : .again
+                Self.pages(row)?.mayTryAgain == true
+            else { return false }
             try db.execute(
-                sql: "UPDATE item_pages SET state = ? WHERE item_id = ?",
-                arguments: [pages.state.rawValue, id.rawValue])
-            return pages
+                sql: "UPDATE item_pages SET state = 'again' WHERE item_id = ?",
+                arguments: [id.rawValue])
+            return true
         }
     }
 
-    /// The PDFs that were open when the last process ended are set aside, and no job of theirs is
-    /// left to open them. Run as the library opens, before anything else can touch a PDF; the
-    /// notes go only once this is written.
-    static func setAsideLeftOpen(_ db: Database, _ left: [OpeningNotes.Left]) throws {
-        for note in left {
-            let item = StatementArguments([note.id.rawValue])
-            try db.execute(
-                sql: """
-                    INSERT INTO item_pages (item_id, state, text_done, deaths, died_on)
-                    SELECT id, 'aside', 0, 1, ?2 FROM items WHERE id = ?1
-                    ON CONFLICT (item_id) DO UPDATE
-                        SET state = 'aside', deaths = deaths + 1, died_on = ?2
-                    """, arguments: [note.id.rawValue, note.system ?? OpeningNotes.system])
-            try db.execute(
-                sql: "DELETE FROM jobs WHERE item_id = ? AND kind LIKE 'ingest.%'", arguments: item)
-            // Still without its first picture: a plain card, as for a file that cannot be read.
-            try db.execute(
-                sql: """
-                    UPDATE items SET ingest_state = 'failed'
-                    WHERE id = ? AND ingest_state = 'pending'
-                    """, arguments: item)
-        }
+    /// Builds that opened PDFs in Squurl itself set one aside when Squurl ended while it was open.
+    /// It ends only its helper now, so what they wrote says nothing any more: those PDFs are unknown
+    /// again, and read as any other that is.
+    static func forgetDeathsOfSquurl(_ db: Database) throws {
+        let theirs = "deaths > 0 AND ifnull(died_on, '') NOT LIKE 'helper%'"
+        try db.execute(
+            sql: "DELETE FROM item_pages WHERE state IN ('aside', 'again') AND \(theirs)")
+        try db.execute(sql: "UPDATE item_pages SET deaths = 0, died_on = NULL WHERE \(theirs)")
+    }
+
+    /// Those builds also kept a file for each PDF that was open.
+    static func removeOpeningNotes(_ package: LibraryPackage) {
+        try? FileManager.default.removeItem(
+            at: package.derivedURL.appending(path: ".opening", directoryHint: .isDirectory))
     }
 
     private static func names(_ db: Database, _ id: ItemID, _ path: String?, _ turn: Int?) throws

@@ -52,6 +52,9 @@ let package = Package(
                 "SquurlIngest", "SquurlStore", "SquurlModels",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
+        // The helper that reads PDFs, in a process of its own (docs/adr/0015). `squurl` alone names
+        // it, so nothing that runs in the app can open one (scripts/pdf-door.test.ts).
+        .target(name: "SquurlPDF", dependencies: ["SquurlIngest", "SquurlStore"]),
         .target(name: "SquurlIntelligence", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIntelligenceTests", dependencies: ["SquurlIntelligence"]),
         // The Inbox spool: no core, no database, so the native host can write entries.
@@ -109,7 +112,8 @@ let package = Package(
         .testTarget(
             name: "SquurlShellTests",
             dependencies: [
-                "SquurlShell", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore",
+                "SquurlShell", "SquurlCore", "SquurlIngest", "SquurlIPC", "SquurlModels",
+                "SquurlStore",
                 "SquurlIntelligence", "SquurlSpool",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
@@ -117,7 +121,7 @@ let package = Package(
             name: "squurl",
             dependencies: [
                 "SquurlCore", "SquurlIPC", "SquurlLink", "SquurlMCP", "SquurlModels",
-                "SquurlStore", "SquurlIngest", "SquurlSpool",
+                "SquurlStore", "SquurlIngest", "SquurlPDF", "SquurlSpool",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
         // The bench's library maker and report (`just bench`); never linked into the app.

@@ -24,7 +24,7 @@ import Testing
         let job = try #require(
             try await h.store.claimJobs(prefix: SquurlIngest.jobPrefix, limit: 1).first)
         #expect(job.kind == step.rawValue)
-        let outcome = try await IngestPipeline(store: h.store).run(job)
+        let outcome = try await h.pipeline.run(job)
         try await h.store.finishJob(job.id, enqueueing: outcome.next)
         return job
     }
@@ -92,7 +92,7 @@ import Testing
         #expect(job.kind == IngestPipeline.Step.small.rawValue)
 
         try await undoThenRedo(h)
-        let outcome = try await IngestPipeline(store: h.store).run(job)
+        let outcome = try await h.pipeline.run(job)
         try await h.store.finishJob(job.id, enqueueing: outcome.next)
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())

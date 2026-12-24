@@ -56,12 +56,12 @@ import UniformTypeIdentifiers
         #expect(result.height == (rotated ? 40 : 20))
     }
 
-    @Test func pdfFirstPage() async throws {
+    /// What is in a PDF is for `PDFReader` alone to say.
+    @Test func aPDFIsNotOpened() async throws {
         let result = try await MediaProbe.probe(
             try Fixtures.pdf(to: scratch.file("a.pdf"), width: 300, height: 400))
-        #expect(result.mediaClass == .pdf)
-        #expect(result.mime == "application/pdf")
-        #expect(result.width == 300 && result.height == 400)
+        #expect(result.mediaClass == .other)
+        #expect(result.width == 0 && result.height == 0)
     }
 
     @Test(arguments: [("a.mp4", AVFileType.mp4), ("a.mov", AVFileType.mov)])

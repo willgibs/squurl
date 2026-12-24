@@ -103,7 +103,23 @@ import Testing
         #expect(opened.result["state"] as? String == "ready")
         #expect(opened.result["textDone"] as? Bool == false)
         let ask = try #require(PageAsk(item: id.rawValue, variant: "page.2.w100"))
-        #expect(await h.core.pages.picture(ask) != nil)
+        guard case .drawn = await h.core.pages.picture(ask) else {
+            Issue.record("no picture")
+            return
+        }
+        // Its words were given up on for a passing reason: the person who opens it has them read.
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET state = 'failed', last_error = 'passing: late' WHERE item_id = ?
+                    """, arguments: [id.rawValue])
+        }
+        if try await h.core.store.isParkedPDF(id) {
+            _ = try await app.send("items.pages", ["id": id.rawValue])
+            #expect(try await !h.core.store.isParkedPDF(id))
+        } else {
+            Issue.record("no job to park")
+        }
         // Counted again while its words are being read, it keeps them.
         let path = try await h.core.store.ingestTarget(id)?.originalPath
         _ = try await h.core.store.recordPageTexts(

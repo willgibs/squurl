@@ -53,7 +53,7 @@ import Testing
         else { throw StoreError.invalid("not added") }
         try await h.store.enqueue([IngestPipeline.spec(.probe, id)])
         let job = try #require(try await h.store.claimJobs(prefix: "ingest.", limit: 1).first)
-        let outcome = try await IngestPipeline(store: h.store).run(job)
+        let outcome = try await h.pipeline.run(job)
         #expect(try await h.store.items([id]).first?.width == 64)
         let original = try #require(try await h.store.originalFileURL(for: id))
         try Data(contentsOf: try picture(h, "b.png", width: 90, height: 60)).write(to: original)
@@ -116,7 +116,7 @@ import Testing
             if step == .large {
                 await h.worker.handleFailure(job, IngestError.unreadable("no room"), turn: 1)
             } else {
-                let outcome = try await IngestPipeline(store: h.store).run(job)
+                let outcome = try await h.pipeline.run(job)
                 try await h.store.finishJob(job.id, enqueueing: outcome.next)
             }
         }

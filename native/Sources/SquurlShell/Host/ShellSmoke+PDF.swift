@@ -1,5 +1,7 @@
 import CoreGraphics
+import Darwin
 import Foundation
+import SquurlIngest
 
 /// A saved PDF, from the page: its pages are counted by the core and drawn for the address the
 /// interface asks by, and the web view decodes them.
@@ -21,6 +23,35 @@ extension ShellSmoke {
         }
         context.closePDF()
         return (data as Data).base64EncodedString()
+    }
+
+    /// The pages just drawn were drawn by the helper: `squurl` of this very app, started by it and
+    /// behind its wall. That the app has no way to do it itself is for smoke.sh to say.
+    static func checkWhoReadPDFs(
+        _ pages: PageArtist?, _ check: (String, Bool, String) -> Void
+    ) async {
+        guard let helper = await pages?.helper else {
+            check("PDFs are read by the helper", false, "there is none")
+            return
+        }
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        proc_pidpath(helper.pid, &path, UInt32(path.count))
+        let program = String(decoding: path.prefix { $0 != 0 }.map(UInt8.init), as: UTF8.self)
+        let own = Bundle.main.bundleURL.appending(path: "Contents/Helpers/squurl").path
+        var facts = proc_bsdinfo()
+        proc_pidinfo(
+            helper.pid, PROC_PIDTBSDINFO, 0, &facts, Int32(MemoryLayout<proc_bsdinfo>.size))
+        check(
+            "PDFs are read by the helper, in a process of its own",
+            realpath(program) == realpath(own) && facts.pbi_ppid == UInt32(getpid()),
+            "\((program as NSString).lastPathComponent), parent \(facts.pbi_ppid) of \(getpid())")
+        check("the helper that reads PDFs is behind its wall", helper.walled, "\(helper.walled)")
+    }
+
+    private static func realpath(_ path: String) -> String? {
+        guard let real = Darwin.realpath(path, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     /// Answers `pdf`: "drawn", or what was wrong.
