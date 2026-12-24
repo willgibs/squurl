@@ -71,6 +71,9 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     private(set) var buttonsCenterY: CGFloat?
     /// The page asked for the window buttons to be out of sight (`shell.hideWindowButtons`).
     private(set) var buttonsHidden = false
+    /// How long they take to go and to come back, in seconds; 0 for at once. A fade goes by the
+    /// display's clock and never ends while the displays sleep, so the tests are without one.
+    var buttonsFade: TimeInterval = 0.2
     /// The buttons' tops (from the window's top) and the title bar's height before the page first
     /// moved them, put back when it hands the place back to the system.
     private var systemButtonPlace: (tops: [CGFloat], titlebarHeight: CGFloat?)?
@@ -321,12 +324,12 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// In full screen they come down with the menu bar, and are seen there whatever the page asked.
     private func fadeButtons(animated: Bool) {
         let alpha: CGFloat = buttonsHidden && !inFullScreen ? Self.outOfSight : 1
-        guard animated else {
+        guard animated, buttonsFade > 0 else {
             for button in windowButtons { button.alphaValue = alpha }
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
+            context.duration = buttonsFade
             for button in windowButtons { button.animator().alphaValue = alpha }
         }
     }
