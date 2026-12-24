@@ -428,25 +428,33 @@ extension LibraryStore {
         let now = clock().millis
         let cutoff = now - Self.undoneMoveKept
         try await forgetOldMoves()
+        // Undone, done again and undone once more, a part is marked with its first undo. What undid
+        // it or did it again last is in the feed, where each of them wrote that mark.
         let undone = try await pool.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT a.id, a.at AS moved, u.id AS undo, u.at AS undone
-                    FROM activity a JOIN activity u ON u.id = a.undone_by
-                    WHERE a.kind = ? AND a.forward != '[]' AND (u.cannot_undo = ? OR u.at < ?)
+                    SELECT a.id, a.at AS moved, MAX(c.seq) AS mark, MAX(u.at) AS undone
+                    FROM activity a JOIN activity first ON first.id = a.undone_by
+                    JOIN changes c ON c.entity = 'activity' AND c.entity_id = a.id
+                    JOIN activity u ON u.id = c.activity_id
+                    WHERE a.kind = ? AND a.forward != '[]'
+                    GROUP BY a.id HAVING first.cannot_undo = ? OR MAX(u.at) < ?
                     """, arguments: [Self.moveKind, Self.bringInAgain, cutoff]
             ).map {
                 (
-                    part: $0["id"] as String, undo: $0["undo"] as String,
+                    part: $0["id"] as String, mark: $0["mark"] as Int64,
                     moved: $0["moved"] as Int64,
                     undone: $0["undone"] as Int64
                 )
             }
         }
         guard !undone.isEmpty else { return 0 }
-        // One made between the move and its undo, for whatever reason.
-        let copies = try snapshots().map(\.date.millis)
+        // One made between the move and its last undo, for whatever reason.
+        // One that is being made has no name yet, and is waited for; a later one shows them gone.
+        let copies = try await Self.fileWork {
+            try self.copies.inTurn { try self.snapshots().map(\.date.millis) }
+        }
         let minute: Int64 = 60_000
         var brought: [String: [UndoneAdd]] = [:]
         for part in undone
@@ -467,16 +475,21 @@ extension LibraryStore {
                 // Done again since it was looked at: it stays.
                 try db.cachedStatement(
                     sql: """
-                        UPDATE activity SET forward = '[]', inverse = '[]' WHERE id = ? AND undone_by = ?
+                        UPDATE activity SET forward = '[]', inverse = '[]'
+                        WHERE id = ?1 AND undone_by IS NOT NULL AND ?2 =
+                            (SELECT MAX(seq) FROM changes WHERE entity = 'activity' AND entity_id = ?1)
                         """
-                ).execute(arguments: [part.part, part.undo])
+                ).execute(arguments: [part.part, part.mark])
                 guard db.changesCount == 1 else { return 0 }
+                // Every undo and redo of it: any of them could bring the items back.
                 try db.cachedStatement(
                     sql: """
                         UPDATE activity SET forward = '[]', inverse = '[]',
-                            cannot_undo = coalesce(cannot_undo, ?) WHERE id = ?
+                            cannot_undo = coalesce(cannot_undo, ?) WHERE id IN
+                            (SELECT activity_id FROM changes
+                             WHERE entity = 'activity' AND entity_id = ?)
                         """
-                ).execute(arguments: [Self.bringInAgain, part.undo])
+                ).execute(arguments: [Self.bringInAgain, part.part])
                 for add in adds where !(try MovedThings.isThere(db, "items", add.id)) {
                     try Self.queueFiles(
                         db, ofItem: add.id, originalPath: add.originalPath, since: now)
