@@ -288,7 +288,7 @@ public enum MainMenu {
     ]
 
     /// Go: the window's three screens (Library has no key: "1" is the focused view's), the rail's
-    /// places in the rail's order, then sorting the Inbox.
+    /// places in the rail's order, sorting the Inbox, then a page of the PDF that is open.
     static let goItems: [[PageItem]] = [
         [
             page("mode.library", "Library"), page("mode.collections", "Collections", "2"),
@@ -300,6 +300,7 @@ public enum MainMenu {
             page("view.hidden", "Hidden"), page("view.trash", "Trash"),
         ],
         [page("inbox.sort", "Sort Into Collections", "i", [.shift, .command])],
+        [page("focus.page", "Go to Page…", "g", [.option, .command])],
     ]
 
     static var allPageItems: [PageItem] {

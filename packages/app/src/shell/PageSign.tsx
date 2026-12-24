@@ -2,6 +2,7 @@
 // any other: pressed, or with Option Command G as in Preview, its number is a field. Return goes
 // there, Escape or leaving the field changes nothing.
 import { Glass, modalOpen, Tooltip } from "@squurl/ui";
+import { BookOpen } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
@@ -12,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePaletteCommands } from "../palette/registry.ts";
 import { isMeta, onlyFirstReturn, take } from "./keys.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagesHandle, pageWords } from "./PdfPages.tsx";
@@ -99,6 +101,22 @@ export function PageSign(p: {
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [reads]);
+
+  // Go › Go to Page…, and the palette's.
+  usePaletteCommands([
+    {
+      id: "focus.page",
+      label: "Go to Page…",
+      keywords: ["pdf"],
+      shortcut: ["⌥", "⌘", "G"],
+      icon: BookOpen,
+      available: () => reads,
+      run: () => {
+        if (open) field.current?.select();
+        else ask(layer() ?? null);
+      },
+    },
+  ]);
 
   const way = (label: string, dir: 1 | -1, on: boolean) => (
     <button

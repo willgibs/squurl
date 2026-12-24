@@ -90,7 +90,8 @@ import Testing
                 "All · pageCommand: · view.all", "Inbox · pageCommand: · view.inbox",
                 "Rediscover · pageCommand: · ⇧⌘R · view.rediscover",
                 "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash", "-",
-                "Sort Into Collections · pageCommand: · ⇧⌘I · inbox.sort",
+                "Sort Into Collections · pageCommand: · ⇧⌘I · inbox.sort", "-",
+                "Go to Page… · pageCommand: · ⌥⌘G · focus.page",
             ])
         #expect(
             rows(menu.items[5].submenu) == [
