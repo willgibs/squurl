@@ -375,6 +375,11 @@
   -webkit-user-drag: none;
 }
 
+/* A logo is not cut to a box of another shape; its tile shows beside it. */
+.sq-node__face[data-tile] .sq-picture {
+  object-fit: contain;
+}
+
 .sq-picture[data-loaded] {
   opacity: 1;
 }

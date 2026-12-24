@@ -4,8 +4,10 @@
 // The host draws one page at a time, in the order asked, so the page looked at is asked for first, a
 // neighbor only once that has come, and what has gone by is dropped.
 import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
+import { tileOf } from "@squurl/data";
 import { duration, ease, prefersReducedMotion } from "@squurl/tokens";
 import {
+  type CSSProperties,
   type HTMLAttributes,
   type ReactElement,
   type Ref,
@@ -19,6 +21,7 @@ import {
   useState,
 } from "react";
 import type { HostServices } from "../host.ts";
+import { isSvg, isUndrawn } from "./details.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
 import { fitArea, type Rect, type Size, type Stage, type View } from "./zoom.ts";
@@ -46,8 +49,9 @@ export interface PagesSource {
   version: number;
 }
 
-/** What the core says of a PDF: its pages, why it does not open, or nothing (yet). */
-export type PdfKnown = PdfDoc | "locked" | "unreadable" | null;
+/** What the core says of a PDF: its pages, why it does not open, or nothing (yet). An SVG is a document
+ * of one page, or `undrawn`. */
+export type PdfKnown = PdfDoc | "locked" | "unreadable" | "undrawn" | null;
 
 export function usePdf(item: Item | null, source: PagesSource | undefined): PdfKnown {
   const [known, setKnown] = useState<{ id: ItemID; is: PdfKnown } | null>(null);
@@ -105,6 +109,22 @@ export function usePdf(item: Item | null, source: PagesSource | undefined): PdfK
   useEffect(() => {
     if (read && counted.current !== version) setTurn((n) => n + 1);
   }, [read, version]);
+  const svg = source && item && isSvg(item) ? item : null;
+  const { width = 0, height = 0 } = svg ?? {};
+  const sheet = useMemo(
+    () => pdfDoc(1, width && height ? [{ page: 1, width, height }] : []),
+    [width, height],
+  );
+  const undrawn = !!svg && isUndrawn(svg);
+  const ask = source?.of;
+  const svgId = svg?.id;
+  // It has no pages to tell of. Asked for by the person who opened it, the core tries once more to
+  // draw one it had given up on.
+  useEffect(() => {
+    if (undrawn && ask && svgId) ask(svgId, 1).catch(() => {});
+  }, [undrawn, ask, svgId]);
+  // One that was just added is still to be drawn.
+  if (svg) return !undrawn ? sheet : svg.analysis === "pending" ? null : "undrawn";
   return known && known.id === id ? known.is : null;
 }
 
@@ -141,6 +161,8 @@ export interface PdfPagesProps {
   start: number;
   /** The first page's picture from the card, until its own has come. */
   cover: string | undefined;
+  /** How far the tile behind an SVG reaches past it; null for a PDF. */
+  room: number | null;
   /** The picture still flies in from its card. */
   busy(): boolean;
   /** The pages stand where the picture stood, which can go. */
@@ -481,7 +503,14 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
               key={n}
               page={n}
               at={r}
-              label={n === page ? `${pageWords(n, doc.count)}, ${p.name}` : null}
+              label={
+                n !== page
+                  ? null
+                  : p.room === null
+                    ? `${pageWords(n, doc.count)}, ${p.name}`
+                    : p.name
+              }
+              room={p.room}
               cover={n === 1 ? p.cover : undefined}
               item={item}
               url={url}
@@ -528,6 +557,7 @@ function PdfPage(p: {
   at: Rect;
   /** What a screen reader says; null for a page that is not the one shown. */
   label: string | null;
+  room: number | null;
   cover: string | undefined;
   item: Item;
   url: PagesSource["url"];
@@ -537,7 +567,7 @@ function PdfPage(p: {
   part: Part | undefined;
   onLoaded(page: number, on: boolean): void;
 }): ReactElement {
-  const { page, onLoaded, item, url, version, width } = p;
+  const { page, onLoaded, item, url, version, width, room } = p;
   const { id } = item;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a newer record is the same file.
   const src = useMemo(
@@ -570,7 +600,17 @@ function PdfPage(p: {
       className="sq-pdf-page"
       data-shown={p.label ? "" : undefined}
       data-page={page}
-      style={{ left: p.at.x, top: p.at.y, width: p.at.w, height: p.at.h }}
+      data-svg={room === null ? undefined : ""}
+      style={
+        {
+          left: p.at.x,
+          top: p.at.y,
+          width: p.at.w,
+          height: p.at.h,
+          "--sq-tile-color": room === null ? undefined : tileOf(item.color),
+          "--sq-tile-room": room === null ? undefined : `${room}px`,
+        } as CSSProperties
+      }
       {...(p.label
         ? { role: "img", "aria-label": empty ? `${p.label}. ${NOT_SHOWN}` : p.label }
         : { "aria-hidden": true })}

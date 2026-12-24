@@ -349,7 +349,7 @@ function SmallPicture(p: {
       // Files good for what is seen of them here, not for what the file is drawn from.
       density: shrink * (window.devicePixelRatio || 1),
       words: true,
-      far: { small: drawing.small, shown: shrink },
+      far: { small: drawing.small, whole: drawing.whole, shown: shrink },
     });
     drawn.current = picture;
     picture.show(still.nodes, items);

@@ -15,6 +15,7 @@ import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
 import { usePart } from "../lazy.ts";
 import { openAddress } from "./address.ts";
+import { isSvg } from "./details.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
@@ -93,7 +94,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   // A saved page can be as white as the ground it stands on: its picture keeps the card's edge.
   const { way } = stage;
   const paper = item ? paperOf(item, way) : undefined;
-  const webpage = !!item && (isPage(item) || !!paper);
+  const webpage = !!item && (isPage(item) || (!!paper && !isSvg(item)));
   useLayoutEffect(() => {
     if (id) morph.current?.image?.toggleAttribute("data-webpage", webpage);
   }, [id, webpage, morph]);

@@ -207,6 +207,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       label: fullName(s.board),
       draw: drawing.draw,
       small: drawing.small,
+      whole: drawing.whole,
       name: drawing.name,
       help: "Control T tidies up what is chosen, or everything. ",
       insets: firstInsets.current,

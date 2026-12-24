@@ -49,6 +49,8 @@ export interface BoardDrawing {
   draw: DrawItem;
   /** The smallest picture there is, for a board seen from far. */
   small(item: BoardItem): string | null;
+  /** Whether a picture is shown whole on its tile, whatever the shape of its box. */
+  whole(item: BoardItem): boolean;
   /** What a screen reader calls it. */
   name(item: BoardItem): string | undefined;
   /** Draws these again: a record came, or a file went missing or was found. */
@@ -272,6 +274,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
   });
   return {
     draw,
+    whole: (item) => tileOf(item.color) !== undefined,
     small: (item) => {
       const rec = records.get(item.id) ?? guessed(item);
       return rec ? (mediaOf(rec, "mark", o.size()) ?? null) : null;
