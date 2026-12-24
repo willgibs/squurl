@@ -92,6 +92,8 @@ test("a sample that is a video plays on its card while the pointer rests on it",
   await search.fill(loop?.title ?? "");
   await search.press("Enter");
   const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
+  // It stands in the whole library too, and is moved from under the pointer when the search is there.
+  await expect(card).toHaveAttribute("aria-setsize", "1");
   await expect(card.locator("> .sq-plays")).toBeVisible();
   expect(asked.filter((path) => path.startsWith("/samples/play/"))).toEqual([]);
   await card.hover({ position: { x: 40, y: 40 } });
