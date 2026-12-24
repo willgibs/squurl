@@ -3,7 +3,7 @@
 // carries the caption at rest. The grid never waits for it.
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type FoundWords, type LibraryStore, PictureTextMatches } from "@squurl/data";
+import type { FoundWords, LibraryStore, PictureTextMatches } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -26,16 +26,19 @@ export function usePictureCaptions(
   foundOn(id: ItemID): number | undefined;
 } {
   const [store, setStore] = useState<PictureTextMatches | null>(null);
+  // Nothing of it is needed until something is searched for.
+  const Small = usePart(smallPart, text !== "");
+  const Matches = Small?.PictureTextMatches;
   useEffect(() => {
-    const s = new PictureTextMatches(client);
+    if (!Matches) return;
+    const s = new Matches(client);
     setStore(s);
     return () => s.dispose();
-  }, [client]);
+  }, [client, Matches]);
   const snippets = useSyncExternalStore(
     store ? store.subscribe : none,
     store ? store.getSnapshot : () => EMPTY,
   );
-  const Caption = usePart(smallPart, snippets.size > 0);
   const onScreen = useRef<readonly ItemID[]>([]);
   // New words ask nothing yet: the grid's new result tells its own cards once it has arrived.
   useEffect(() => {
@@ -56,22 +59,22 @@ export function usePictureCaptions(
   // One note per snippet, kept while the answers stand, so a card redraws only when its own changes.
   const notes = useMemo(() => {
     const out = new Map<ItemID, GridNote>();
-    if (!Caption) return out;
+    if (!Small) return out;
     for (const [id, { snippet, page }] of snippets) {
-      const label = Caption.pictureCaption(snippet, page);
+      const label = Small.pictureCaption(snippet, page);
       if (!label) continue;
       out.set(id, {
         label,
         content: (
           <>
             {page ? null : <Icon icon={Type} size={14} />}
-            <Caption.PictureCaption snippet={snippet} search={text} page={page} />
+            <Small.PictureCaption snippet={snippet} search={text} page={page} />
           </>
         ),
       });
     }
     return out;
-  }, [Caption, snippets, text]);
+  }, [Small, snippets, text]);
   const noteOf = useCallback(
     (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
     [notes, text],
