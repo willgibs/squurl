@@ -2985,7 +2985,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -3013,6 +3013,9 @@
         },
         {
           "$ref": "#/$defs/ClientPairingResolvedEvent"
+        },
+        {
+          "$ref": "#/$defs/MoveChangedEvent"
         },
         {
           "$ref": "#/$defs/InboxArrivedEvent"
@@ -4952,6 +4955,398 @@
         "original"
       ],
       "type": "string"
+    },
+    "Move": {
+      "description": "Folders on their way into the library, or about to be.",
+      "properties": {
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "blocked": {
+          "$ref": "#/$defs/MoveBlock"
+        },
+        "end": {
+          "$ref": "#/$defs/MoveEnd"
+        },
+        "endedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "found": {
+          "$ref": "#/$defs/MoveFound"
+        },
+        "given": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/MoveID"
+        },
+        "into": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "leftOut": {
+          "$ref": "#/$defs/MoveLeftOut"
+        },
+        "names": {
+          "items": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/MoveProgress"
+        },
+        "room": {
+          "$ref": "#/$defs/MoveRoom"
+        },
+        "startedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "state": {
+          "$ref": "#/$defs/MoveState"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "names",
+        "given",
+        "found",
+        "leftOut",
+        "progress",
+        "batchId"
+      ],
+      "type": "object"
+    },
+    "MoveBlock": {
+      "description": "Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much).",
+      "enum": [
+        "nothing_found",
+        "too_many_files",
+        "no_room"
+      ],
+      "type": "string"
+    },
+    "MoveChangedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "move.changed",
+          "type": "string"
+        },
+        "move": {
+          "$ref": "#/$defs/Move"
+        },
+        "moveId": {
+          "$ref": "#/$defs/MoveID"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "moveId"
+      ],
+      "type": "object"
+    },
+    "MoveEnd": {
+      "description": "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole.",
+      "enum": [
+        "done",
+        "stopped",
+        "no_room",
+        "folder_gone",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "MoveFile": {
+      "properties": {
+        "folder": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "MoveFileGroup": {
+      "description": "there: files the library had already. failed: files that could not be added. As MoveProgress counts them.",
+      "enum": [
+        "there",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "MoveFound": {
+      "description": "What a move brings in, counted so far while it is looking.",
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "images": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pdfs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "videos": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "images",
+        "videos",
+        "pdfs",
+        "folders",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "MoveID": {
+      "description": "Folders being brought in: \"mov_\" and a 26-character ULID.",
+      "pattern": "^mov_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "mov"
+    },
+    "MoveLeftOut": {
+      "description": "What a move leaves out, and why. Hidden files and Squurl's own library are passed over and not counted.",
+      "properties": {
+        "cloud": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cloudFolders": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "links": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "other": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "packages": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unreadable": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "other",
+        "cloud",
+        "cloudFolders",
+        "links",
+        "packages",
+        "unreadable"
+      ],
+      "type": "object"
+    },
+    "MoveParams": {
+      "description": "One move. Fails with NOT_FOUND when moves.list does not have it.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MoveID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "MoveProgress": {
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "done": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "there": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "done",
+        "added",
+        "there",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "MoveResult": {
+      "properties": {
+        "move": {
+          "$ref": "#/$defs/Move"
+        }
+      },
+      "required": [
+        "move"
+      ],
+      "type": "object"
+    },
+    "MoveRoom": {
+      "properties": {
+        "free": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "needed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "needed",
+        "free"
+      ],
+      "type": "object"
+    },
+    "MoveState": {
+      "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "enum": [
+        "looking",
+        "ready",
+        "moving",
+        "ended",
+        "cut_short"
+      ],
+      "type": "string"
+    },
+    "MovesFilesParams": {
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/MoveFileGroup"
+        },
+        "id": {
+          "$ref": "#/$defs/MoveID"
+        }
+      },
+      "required": [
+        "id",
+        "group"
+      ],
+      "type": "object"
+    },
+    "MovesFilesResult": {
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/MoveFile"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "files",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "MovesListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "MovesListResult": {
+      "properties": {
+        "moves": {
+          "items": {
+            "$ref": "#/$defs/Move"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "moves"
+      ],
+      "type": "object"
+    },
+    "MovesLookParams": {
+      "properties": {
+        "into": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "paths": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
     },
     "NodeID": {
       "description": "A thing on a board: \"nod_\" and a 26-character ULID.",

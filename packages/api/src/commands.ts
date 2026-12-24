@@ -118,6 +118,15 @@ import {
   LibraryStorageResult,
 } from "./library.ts";
 import { TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
+import {
+  MoveParams,
+  MoveResult,
+  MovesFilesParams,
+  MovesFilesResult,
+  MovesListParams,
+  MovesListResult,
+  MovesLookParams,
+} from "./moves.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
   SyncChangesParams,
@@ -151,6 +160,7 @@ export const NAMESPACES = [
   "collections",
   "tags",
   "boards",
+  "moves",
   "history",
   "sync",
   "clients",
@@ -629,6 +639,62 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  // Folders of pictures. Only the app and the command line: it reads the person's disk.
+  command({
+    name: "moves.look",
+    summary:
+      "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.",
+    params: MovesLookParams,
+    result: MoveResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "moves.start",
+    summary:
+      "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running, not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line.",
+    params: MoveParams,
+    result: MoveResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "moves.stop",
+    summary:
+      "Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Only the app and the command line.",
+    params: MoveParams,
+    result: MoveResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "moves.list",
+    summary:
+      "The folders being brought in, or about to be, and how far they are. Only the app and the command line.",
+    params: MovesListParams,
+    result: MovesListResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "moves.files",
+    summary:
+      "The names of the files a move found in the library already, or could not add. Only the app and the command line.",
+    params: MovesFilesParams,
+    result: MovesFilesResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.",
+  "properties": {
+    "into": {
+      "$ref": "#/$defs/CollectionID"
+    },
+    "paths": {
+      "items": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "paths"
+  ],
+  "title": "moves.look",
+  "type": "object"
+}

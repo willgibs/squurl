@@ -1,0 +1,34 @@
+{
+  "$defs": {
+    "MoveFileGroup": {
+      "description": "there: files the library had already. failed: files that could not be added. As MoveProgress counts them.",
+      "enum": [
+        "there",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "MoveID": {
+      "description": "Folders being brought in: \"mov_\" and a 26-character ULID.",
+      "pattern": "^mov_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "mov"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The names of the files a move found in the library already, or could not add. Only the app and the command line.",
+  "properties": {
+    "group": {
+      "$ref": "#/$defs/MoveFileGroup"
+    },
+    "id": {
+      "$ref": "#/$defs/MoveID"
+    }
+  },
+  "required": [
+    "id",
+    "group"
+  ],
+  "title": "moves.files",
+  "type": "object"
+}

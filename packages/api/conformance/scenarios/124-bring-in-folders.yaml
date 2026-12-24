@@ -1,0 +1,115 @@
+name: bring in folders
+description: >-
+  A folder is counted before anything is copied. Its folders become collections, its pictures stand
+  in the order of their own dates, one that is there already is filed and not kept twice, and one undo
+  takes all of it back. Only the app and the command line may.
+covers: [moves.look, moves.start, moves.stop, moves.list, moves.files]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+  tool: { kind: cli, scopes: [read, add, organize] }
+steps:
+  - call: moves.look
+    as: agent
+    params: { paths: ["${given}/Inspiration"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: moves.look
+    params: { paths: ["${given}/Inspiration", "${given}/loose.gif"] }
+    expect: { result: { move: { state: looking, names: [Inspiration], given: 1 } } }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    note: hidden files are not counted, and nothing inside a package is
+    expect:
+      result:
+        moves:
+          - id: "${id}"
+            state: ready
+            found: { images: 7, videos: 0, pdfs: 0, folders: 5, bytes: { $gte: 7 } }
+            leftOut: { other: 1, cloud: 0, cloudFolders: 0, links: 1, packages: 1, unreadable: 0 }
+            room: { needed: { $gte: 7 }, free: { $gte: 1 } }
+            blocked: { $absent: true }
+            progress: { total: 7, done: 0 }
+  - call: items.query
+    note: nothing is copied yet
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: moves.list
+    as: agent
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: moves.start
+    as: agent
+    params: { id: "${id}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: moves.start
+    params: { id: "${id}" }
+    expect: { result: { move: { id: "${id}", state: moving, startedAt: { $type: string } } } }
+  - await: move.changed
+    as: tool
+    expect:
+      event:
+        moveId: "${id}"
+        move:
+          state: ended
+          end: done
+          progress: { total: 7, done: 7, added: 6, there: 1, failed: 0 }
+  - call: moves.list
+    as: tool
+    expect: { result: { moves: [{ id: "${id}", state: ended, endedAt: { $type: string } }] } }
+  - call: moves.start
+    params: { id: "${id}" }
+    expect: { error: { code: CONFLICT, details: { reason: not_ready } } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { name: Inspiration, itemCount: 1, parentId: { $absent: true } }
+          - { name: Posters, itemCount: 1, parentId: { $absent: true } }
+          - { name: Swiss, itemCount: 2, parentId: { $type: string } }
+          - { name: Type, itemCount: 2, parentId: { $absent: true } }
+  - call: items.query
+    params: { sort: newest }
+    expect: { result: { total: 6 } }
+    save:
+      a: result.rows.0.0
+      b: result.rows.1.0
+      c: result.rows.2.0
+      d: result.rows.3.0
+      e: result.rows.4.0
+      f: result.rows.5.0
+  - call: items.get
+    params: { ids: ["${a}", "${b}", "${c}", "${d}", "${e}", "${f}"] }
+    expect:
+      result:
+        items:
+          - { fileName: type.gif, capturedAt: "2022-09-09T10:00:00.000Z" }
+          - { fileName: grid.gif, capturedAt: "2020-01-05T10:00:00.000Z" }
+          - { fileName: loose.gif }
+          - { fileName: poster.gif }
+          - { fileName: cover.gif, capturedAt: "2016-03-12T10:00:00.000Z" }
+          - { fileName: zurich.gif, capturedAt: "2012-11-30T10:00:00.000Z" }
+  - call: moves.files
+    params: { id: "${id}", group: there }
+    expect:
+      result:
+        files: [{ name: again.gif, folder: Type, itemId: "${e}" }]
+        truncated: false
+  - call: moves.files
+    params: { id: "${id}", group: failed }
+    expect: { result: { files: { $len: 0 } } }
+  - call: history.list
+    params: { batchId: "${batch}" }
+    expect: { result: { activities: [{ command: moves.start, summary: Brought in 7 items }] } }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: collections.list
+    expect: { result: { collections: { $len: 0 } } }
+  - call: moves.stop
+    params: { id: "${id}" }
+  - call: moves.list
+    expect: { result: { moves: { $len: 0 } } }
+  - call: moves.stop
+    params: { id: "${id}" }
+    expect: { error: { code: NOT_FOUND } }

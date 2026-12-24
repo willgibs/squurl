@@ -58,6 +58,7 @@ import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
+import type { Bringing } from "./moves.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
@@ -711,6 +712,31 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   }
   if (back.length) lib.mediaReady(back, ["original"]);
   return { outcomes, activityId };
+}
+
+/** How a move adds a file: as `items.add` does, with its own dates. */
+export function bringing(lib: MockLibrary): Bringing {
+  const keyOf = (key: string) => `moved:${key}`;
+  return {
+    existing: ({ key }) => findByContent(lib, keyOf(key))?.id,
+    insert(tx, { path, key, at, addedAt }) {
+      const id = lib.makeId<ItemID>("itm");
+      const described = describe({ kind: "file", path, capturedAt: iso(at) });
+      const row = tx.put("item", id, {
+        id,
+        ...described,
+        contentKey: keyOf(key),
+        addedAt,
+        updatedAt: tx.now,
+        rev: 0,
+      });
+      lib.analysis.begin(row, undefined);
+      lib.pages.begin(row, undefined);
+      return id;
+    },
+    file: (tx, collection, item) => addToCollection(lib, tx, collection, item),
+    arrived: (items) => announceMedia(lib, items),
+  };
 }
 
 /** The page to open for a search: the first with every word of it, else the first with any. */
@@ -1444,6 +1470,12 @@ export const handlers: Handlers = {
   },
 
   "items.add": itemsAdd,
+
+  "moves.look": ({ lib, client }, p) => lib.moves.look(client, p),
+  "moves.start": ({ lib, client }, p) => lib.moves.start(client, p),
+  "moves.stop": ({ lib, client }, p) => lib.moves.stop(client, p),
+  "moves.list": ({ lib, client }) => lib.moves.list(client),
+  "moves.files": ({ lib, client }, p) => lib.moves.files(client, p),
   "items.media": itemsMedia,
   "items.sheet": itemsSheet,
   "items.imageText": (ctx, p) => {

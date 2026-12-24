@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
 import { API_VERSION } from "../../src/index.ts";
+import { makeGivenFolders } from "../given-folders.ts";
 import type { Adapter, ClientSpec, QueuedSave } from "../runner.ts";
 import { Host, openPayload } from "./stdio.ts";
 
@@ -369,6 +370,7 @@ export function socketAdapter(options: SocketOptions): Adapter {
         }
         writeFileSync(join(dir, "Watch", "note.txt"), "not a folder\n");
         mkdirSync(join(dir, PHONE_FOLDER), { recursive: true });
+        makeGivenFolders(join(dir, "Given"));
         // iCloud Drive itself, which the service also asks for before it calls iCloud Drive on.
         mkdirSync(join(dir, "Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
         const on = await app("clients.setAccess", { agentAccess: true });
@@ -416,6 +418,7 @@ export function socketAdapter(options: SocketOptions): Adapter {
       return {
         home: dir,
         library: join(dir, "Conformance.squurllibrary"),
+        given: join(dir, "Given"),
         send(client, request) {
           if (!(client in clients) && client !== "app") throw new Error(`no client ${client}`);
           const socket = onSocket.get(client);

@@ -259,3 +259,12 @@ export const BOARD_PICTURE_MAX_SIDE = 8192;
 export const LINK_PICTURE_MAX_BASE64 = 2_800_000;
 /** The longest side of one, in pixels. */
 export const LINK_PICTURE_MAX_SIDE = 4096;
+
+/** The most files one move brings in (`moves.look`), however many folders they lie in. */
+export const MOVE_FILES_MAX = 100_000;
+
+/** The most paths `moves.look` takes: as many files as one drop on the window can have. */
+export const MOVE_PATHS_MAX = 10_000;
+
+/** The most files `moves.files` names of a group. */
+export const MOVE_NAMES_MAX = 1000;

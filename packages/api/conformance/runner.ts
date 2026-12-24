@@ -145,6 +145,8 @@ export interface Session {
   readonly home?: string;
   /** The library's package as the app-level service sees it, when the adapter knows it. */
   readonly library?: string;
+  /** Where the folders of given-folders.ts are, for a move. */
+  readonly given?: string;
   close(): Promise<void>;
 }
 
@@ -428,10 +430,12 @@ const show = (v: unknown): string => {
 export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
   const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
   const session = await adapter.open(clients);
-  // `${home}`: the home folder the core under test sees; `${library}`: its library's package.
+  // `${home}`: the home folder the core under test sees; `${library}`: its library's package;
+  // `${given}`: where the folders to bring in are.
   const vars: Vars = {
     home: session.home ?? homedir(),
     ...(session.library ? { library: session.library } : {}),
+    ...(session.given ? { given: session.given } : {}),
   };
   const failures: string[] = [];
   let n = 0;

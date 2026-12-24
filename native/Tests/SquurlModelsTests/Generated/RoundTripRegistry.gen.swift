@@ -158,6 +158,19 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "LibraryStorageResult": return try body(API.LibraryStorageResult.self)
     case "LinkPictureInput": return try body(API.LinkPictureInput.self)
     case "MediaFile": return try body(API.MediaFile.self)
+    case "Move": return try body(API.Move.self)
+    case "MoveFile": return try body(API.MoveFile.self)
+    case "MoveFound": return try body(API.MoveFound.self)
+    case "MoveLeftOut": return try body(API.MoveLeftOut.self)
+    case "MoveParams": return try body(API.MoveParams.self)
+    case "MoveProgress": return try body(API.MoveProgress.self)
+    case "MoveResult": return try body(API.MoveResult.self)
+    case "MoveRoom": return try body(API.MoveRoom.self)
+    case "MovesFilesParams": return try body(API.MovesFilesParams.self)
+    case "MovesFilesResult": return try body(API.MovesFilesResult.self)
+    case "MovesListParams": return try body(API.MovesListParams.self)
+    case "MovesListResult": return try body(API.MovesListResult.self)
+    case "MovesLookParams": return try body(API.MovesLookParams.self)
     case "PageMatch": return try body(API.PageMatch.self)
     case "PageSize": return try body(API.PageSize.self)
     case "PageText": return try body(API.PageText.self)
@@ -274,6 +287,16 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:boards.arrange": return try body(API.ResponseEnvelope<API.BoardChangeResult>.self)
     case "request:boards.picture": return try body(API.RequestEnvelope<API.BoardsPictureParams>.self)
     case "response:boards.picture": return try body(API.ResponseEnvelope<API.BoardsPictureResult>.self)
+    case "request:moves.look": return try body(API.RequestEnvelope<API.MovesLookParams>.self)
+    case "response:moves.look": return try body(API.ResponseEnvelope<API.MoveResult>.self)
+    case "request:moves.start": return try body(API.RequestEnvelope<API.MoveParams>.self)
+    case "response:moves.start": return try body(API.ResponseEnvelope<API.MoveResult>.self)
+    case "request:moves.stop": return try body(API.RequestEnvelope<API.MoveParams>.self)
+    case "response:moves.stop": return try body(API.ResponseEnvelope<API.MoveResult>.self)
+    case "request:moves.list": return try body(API.RequestEnvelope<API.MovesListParams>.self)
+    case "response:moves.list": return try body(API.ResponseEnvelope<API.MovesListResult>.self)
+    case "request:moves.files": return try body(API.RequestEnvelope<API.MovesFilesParams>.self)
+    case "response:moves.files": return try body(API.ResponseEnvelope<API.MovesFilesResult>.self)
     case "request:history.list": return try body(API.RequestEnvelope<API.HistoryListParams>.self)
     case "response:history.list": return try body(API.ResponseEnvelope<API.HistoryListResult>.self)
     case "request:history.undo": return try body(API.RequestEnvelope<API.HistoryUndoParams>.self)
@@ -339,6 +362,7 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (CollectionID.prefix, "col"),
     (ItemID.prefix, "itm"),
     (LibraryID.prefix, "lib"),
+    (API.MoveID.prefix, "mov"),
     (NodeID.prefix, "nod"),
     (TagID.prefix, "tag"),
     (API.WatchedFolderID.prefix, "wf"),

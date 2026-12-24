@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "MoveID": {
+      "description": "Folders being brought in: \"mov_\" and a 26-character ULID.",
+      "pattern": "^mov_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "mov"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Stop a move that is coming in: what has come in stays. One that is not is put away, and moves.list no longer has it. Only the app and the command line. One move. Fails with NOT_FOUND when moves.list does not have it.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/MoveID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "moves.stop",
+  "type": "object"
+}

@@ -1,0 +1,59 @@
+// What a scenario cannot show of a move on the mock: a stop in the middle, and a move held for a story.
+import type { Event, MoveID } from "@squurl/api/types";
+import { expect, test } from "vitest";
+import { createMockCore, MOCK_GIVEN, type MockFile } from "./index.ts";
+
+const many = (n: number): MockFile[] =>
+  Array.from({ length: n }, (_, i) => ({ path: `Years/${i % 7}/${i}.jpg`, broken: i === 5 }));
+
+async function ready(files: readonly MockFile[]) {
+  const core = createMockCore({ items: 0 });
+  core.library.give(files);
+  const heard: Event[] = [];
+  core.library.connect().subscribe((e) => heard.push(e));
+  const { move } = await core.call("moves.look", { paths: [`${MOCK_GIVEN}/Years`] });
+  const now = async () => (await core.call("moves.list", {})).moves[0];
+  await expect.poll(async () => (await now())?.state).toBe("ready");
+  return { core, heard, id: move.id as MoveID, batchId: move.batchId, now };
+}
+
+test("a stop keeps the parts that came in, and one undo takes them back", async () => {
+  const { core, id, batchId, now } = await ready(many(250));
+  core.library.moves.held = true;
+  await core.call("moves.start", { id });
+  core.library.moves.step();
+  expect(await now()).toMatchObject({ state: "moving", progress: { total: 250, done: 100 } });
+  await core.call("moves.stop", { id });
+  expect(await now()).toMatchObject({
+    state: "ended",
+    end: "stopped",
+    progress: { done: 100, added: 100 },
+  });
+  expect((await core.call("items.query", {})).total).toBe(100);
+  await core.call("history.undo", { target: { kind: "batch", id: batchId } });
+  expect((await core.call("items.query", {})).total).toBe(0);
+  expect((await core.call("collections.list", {})).collections).toEqual([]);
+});
+
+test("a file that cannot be added is counted and named, and the rest comes in", async () => {
+  const { core, heard, id, now } = await ready(many(8));
+  await core.call("moves.start", { id });
+  await expect.poll(async () => (await now())?.state).toBe("ended");
+  expect((await now())?.progress).toEqual({ total: 8, done: 8, added: 7, there: 0, failed: 1 });
+  const { files } = await core.call("moves.files", { id, group: "failed" });
+  expect(files).toEqual([{ name: "5.jpg", folder: "5" }]);
+  const states = heard.flatMap((e) => (e.event === "move.changed" ? [e.move?.state] : []));
+  expect(states).toEqual(["ready", "moving", "ended"]);
+});
+
+test("agents hear nothing of a move", async () => {
+  const core = createMockCore({ items: 0, agentAccess: true });
+  core.library.give(many(3));
+  const heard: string[] = [];
+  for (const kind of ["agent", "extension", "cli"] as const)
+    core.library.connect({ kind, name: kind }).subscribe((e) => {
+      if (e.event === "move.changed") heard.push(kind);
+    });
+  await core.call("moves.look", { paths: [`${MOCK_GIVEN}/Years`] });
+  await expect.poll(() => heard).toEqual(["cli"]);
+});

@@ -1,0 +1,61 @@
+name: bring in folders to a collection
+description: >-
+  Folders given to a collection become collections within it, one of the same name is used rather than
+  made again, and in a collection that lies in another everything goes into that one.
+covers: [moves.look, moves.start, moves.list]
+steps:
+  - call: collections.create
+    params: { name: Work }
+    save: { work: result.collection.id }
+  - call: collections.create
+    params: { name: posters, parentId: "${work}" }
+    save: { posters: result.collection.id }
+  - call: moves.look
+    params: { paths: ["${given}/Notes"], into: "${work}" }
+    save: { notes: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${notes}", state: ready, blocked: nothing_found }] } }
+  - call: moves.start
+    params: { id: "${notes}" }
+    expect: { error: { code: CONFLICT, details: { reason: nothing_found } } }
+  - call: moves.look
+    note: another look puts the one that is ready away
+    params: { paths: ["${given}/Inspiration"], into: "${work}" }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${id}", state: ready, into: "${work}" }] } }
+  - call: moves.start
+    params: { id: "${id}" }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${id}", state: ended, end: done }] } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { id: "${work}", itemCount: 0 }
+          - { id: "${posters}", name: posters, itemCount: 3 }
+          - { name: Inspiration, parentId: "${work}", itemCount: 1 }
+          - { name: Type, parentId: "${work}", itemCount: 2 }
+  - call: history.undo
+    note: the collection that was there stays
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: collections.list
+    expect:
+      result: { collections: [{ id: "${work}" }, { id: "${posters}", itemCount: 0 }] }
+  - call: moves.look
+    params: { paths: ["${given}/Inspiration"], into: "${posters}" }
+    save: { deep: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${deep}", state: ready }] } }
+  - call: moves.start
+    params: { id: "${deep}" }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${deep}", state: ended }] } }
+  - call: collections.list
+    expect:
+      result: { collections: [{ id: "${work}" }, { id: "${posters}", itemCount: 5 }] }

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The folders being brought in, or about to be, and how far they are. Only the app and the command line.",
+  "properties": {},
+  "title": "moves.list",
+  "type": "object"
+}

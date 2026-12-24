@@ -29,8 +29,9 @@ import { MockAnalysis } from "./analysis.ts";
 import { BoardAllowance } from "./board-allowance.ts";
 import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
-import { type Handlers, handlers } from "./handlers.ts";
+import { bringing, type Handlers, handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
+import { type MockFile, MockMoves } from "./moves.ts";
 import { MockPages } from "./pdf.ts";
 import { sentence, touchedBy } from "./sentences.ts";
 import {
@@ -170,6 +171,8 @@ const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "inbox.arrived",
   "board.changed",
 ]);
+/** Events only the app's sessions and the command line's receive. */
+const PERSON_EVENTS: ReadonlySet<Event["event"]> = new Set(["move.changed"]);
 
 /** The commands the app-level service lets the extension's sessions call (native-host.md). */
 export const EXTENSION_COMMANDS: readonly string[] = [
@@ -210,6 +213,8 @@ export class MockLibrary {
   readonly analysis: MockAnalysis;
   /** The pages of saved PDFs and their words. */
   readonly pages: MockPages;
+  /** Folders being brought in. */
+  readonly moves: MockMoves;
   /** The app-level service: client registry, pairing and the Inbox. */
   readonly service: MockService;
   /** How much each agent may still change on boards. */
@@ -275,10 +280,16 @@ export class MockLibrary {
     const manual = options.analysis === "manual";
     this.analysis = new MockAnalysis(this.tables, manual, read);
     this.pages = new MockPages(manual, read);
+    this.moves = new MockMoves(this, bringing(this));
     this.analysis.seed(given);
     this.copyIfDue();
     // Opening the library runs the thirty-day rules.
     this.expire();
+  }
+
+  /** Puts folders on the mock's disk, for `${given}` in a scenario; answers where they are. */
+  give(files: readonly MockFile[]): string {
+    return this.moves.give(files);
   }
 
   /** Puts saves of the extension in the Inbox, as its native host does (`MockService.queue`). */
@@ -497,7 +508,10 @@ export class MockLibrary {
           // A paused agent or command line hears nothing; what it missed it reads with
           // sync.changes. The app, the extension and a phone are not pausable and hear on.
           const held = (kind === "agent" || kind === "cli") && this.service.paused(client);
-          const heard = kind === "app" || (!APP_ONLY_EVENTS.has(event.event) && !held);
+          const told =
+            !APP_ONLY_EVENTS.has(event.event) &&
+            (kind === "cli" || !PERSON_EVENTS.has(event.event));
+          const heard = kind === "app" || (told && !held);
           if (heard) handler(event);
         };
         this.listeners.add(listener);
@@ -670,7 +684,8 @@ export class MockLibrary {
     }
   }
 
-  private write<T>(
+  /** Runs a mutation as a client, in a batch: a request's, or what goes on after one. */
+  write<T>(
     client: Pick<MockClient, "id" | "name" | "kind">,
     command: string,
     batchId: BatchID,

@@ -1,0 +1,423 @@
+// Folders on their way into the library (packages/api README "Bringing in folders"). The mock reads
+// no disk: `give` says what lies in the folders, and what a file holds is its color, its text or,
+// with neither, its path. Everything here goes a step at a time, as the real core tells it: a look is
+// answered before it is counted, and what comes in comes in parts.
+import type { ParamsOf, ResultOf } from "@squurl/api/commands";
+import { MOVE_FILES_MAX, MOVE_NAMES_MAX } from "@squurl/api/limits";
+import type {
+  BatchID,
+  CollectionID,
+  ItemID,
+  Move,
+  MoveEnd,
+  MoveFile,
+  MoveFound,
+  MoveID,
+  MoveLeftOut,
+} from "@squurl/api/types";
+import type { MockClient, MockLibrary } from "./library.ts";
+import { extOf, kindOfExt } from "./media.ts";
+import { prefixUnits, sentence } from "./sentences.ts";
+import { MockError, type Tx } from "./store.ts";
+
+/** Where `give` puts the folders. */
+export const MOCK_GIVEN = "/Users/you/Given";
+/** Files in one part. */
+const PART = 100;
+/** Folders the Mac shows as one file. */
+const PACKAGE = /\.(app|photoslibrary|eaglelib|squurllibrary|bundle)$/i;
+const SPARE = 2_000_000_000;
+
+/** A file on the mock's disk. */
+export interface MockFile {
+  /** Under the root it is given at. */
+  path: string;
+  color?: string;
+  text?: string;
+  link?: string;
+  /** When it was made. */
+  at?: string;
+  size?: number;
+  /** It is only in iCloud. */
+  cloud?: boolean;
+  /** It cannot be read when its turn comes. */
+  broken?: boolean;
+}
+
+interface Found {
+  file: MockFile;
+  path: string;
+  name: string;
+  folder: string;
+  date: number;
+  /** The names of its collection, the outer first; none for a file given by itself. */
+  place: string[];
+}
+
+interface Kept {
+  move: Move;
+  files: Found[];
+  /** Every collection it may make, in the order they are to stand. */
+  places: string[];
+  /** The last position in each collection, or at the top, before it made any there. */
+  last: Map<CollectionID | undefined, number>;
+  next: number;
+  client: Pick<MockClient, "id" | "name" | "kind"> | null;
+  there: MoveFile[];
+  failed: MoveFile[];
+}
+
+/** How a file becomes an item; the add's own way of doing it (handlers.ts). */
+export interface Bringing {
+  existing(file: { path: string; key: string }): ItemID | undefined;
+  insert(tx: Tx, file: { path: string; key: string; at: number; addedAt: number }): ItemID;
+  file(tx: Tx, collection: CollectionID, item: ItemID): boolean;
+  arrived(items: ItemID[]): void;
+}
+
+const none = (): MoveLeftOut => ({
+  other: 0,
+  cloud: 0,
+  cloudFolders: 0,
+  links: 0,
+  packages: 0,
+  unreadable: 0,
+});
+const order = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const same = (a: string, b: string): boolean =>
+  a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+
+export class MockMoves {
+  /** Set to keep a move from going on by itself: `step` then takes it one step further. */
+  held = false;
+  private disk: MockFile[] = [];
+  private root = MOCK_GIVEN;
+  private kept: Kept[] = [];
+
+  constructor(
+    private readonly lib: MockLibrary,
+    private readonly bringing: Bringing,
+  ) {}
+
+  /** Puts files on the mock's disk, and answers the folder they lie in. */
+  give(files: readonly MockFile[], root = MOCK_GIVEN): string {
+    this.root = root;
+    this.disk = [...files];
+    return root;
+  }
+
+  /** Shows a move as a story or a test has it, whatever is on the disk. */
+  set(move: Move, files: { there?: MoveFile[]; failed?: MoveFile[] } = {}): void {
+    const kept = this.kept.find((k) => k.move.id === move.id);
+    const { there = kept?.there ?? [], failed = kept?.failed ?? [] } = files;
+    const row: Kept = kept ?? {
+      move,
+      files: [],
+      places: [],
+      last: new Map(),
+      next: 0,
+      client: null,
+      there,
+      failed,
+    };
+    Object.assign(row, { move, there, failed });
+    if (!kept) this.kept.unshift(row);
+    this.tell(row);
+  }
+
+  look(client: MockClient, p: ParamsOf<"moves.look">): ResultOf<"moves.look"> {
+    this.personOnly(client);
+    if (p.into && !this.lib.tables.collection.has(p.into))
+      throw new MockError("NOT_FOUND", `no collection ${p.into}`);
+    const paths = p.paths.map((path) => (path === "/" ? path : path.replace(/\/+$/, "")));
+    const folders = paths.filter((path) => this.isFolder(path));
+    for (const path of folders) {
+      const refused =
+        path === "/"
+          ? (["disk_root", "Choose a folder, not the whole disk."] as const)
+          : path === this.lib.home
+            ? (["home_folder", "Choose a folder inside the home folder."] as const)
+            : `${path}/`.startsWith(`${this.lib.libraryPath}/`)
+              ? (["inside_library", "This folder is inside the library."] as const)
+              : null;
+      if (refused) throw new MockError("INVALID", refused[1], { reason: refused[0] });
+    }
+    if (folders.length === 0)
+      throw new MockError("INVALID", "This is not a folder.", { reason: "not_a_folder" });
+    for (const other of this.kept.filter((k) => /^(looking|ready|ended)$/.test(k.move.state)))
+      this.putAway(other);
+    const names = folders.map(nameOf);
+    const kept: Kept = {
+      move: {
+        id: this.lib.makeId<MoveID>("mov"),
+        state: "looking",
+        names: names.slice(0, 20),
+        given: names.length,
+        ...(p.into ? { into: p.into } : {}),
+        found: { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0 },
+        leftOut: none(),
+        progress: { total: 0, done: 0, added: 0, there: 0, failed: 0 },
+        batchId: this.lib.makeId<BatchID>("bat"),
+      },
+      files: [],
+      places: [],
+      last: new Map(),
+      next: 0,
+      client: null,
+      there: [],
+      failed: [],
+    };
+    this.kept.unshift(kept);
+    const answer = structuredClone(kept.move);
+    this.later(kept, () => this.count(kept, paths));
+    return { move: answer };
+  }
+
+  start(client: MockClient, p: ParamsOf<"moves.start">): ResultOf<"moves.start"> {
+    this.personOnly(client);
+    const kept = this.find(p.id);
+    const { move } = kept;
+    const refuse = (reason: string, message: string) =>
+      new MockError("CONFLICT", message, { reason });
+    if (this.kept.some((k) => k.move.state === "moving"))
+      throw refuse("move_running", "Another folder is still coming in.");
+    if (move.blocked) throw refuse(move.blocked, "This folder cannot be brought in.");
+    if (move.state !== "ready" && move.state !== "cut_short")
+      throw refuse("not_ready", "This move cannot start.");
+    kept.client = client;
+    move.state = "moving";
+    move.startedAt ??= this.lib.iso(this.lib.now());
+    this.tell(kept);
+    const answer = structuredClone(move);
+    this.later(kept, () => this.part(kept));
+    return { move: answer };
+  }
+
+  stop(client: MockClient, p: ParamsOf<"moves.stop">): ResultOf<"moves.stop"> {
+    this.personOnly(client);
+    const kept = this.find(p.id);
+    if (kept.move.state === "moving") this.end(kept, "stopped");
+    else this.putAway(kept);
+    return { move: structuredClone(kept.move) };
+  }
+
+  list(client: MockClient): ResultOf<"moves.list"> {
+    this.personOnly(client);
+    return { moves: this.kept.slice(0, 20).map((k) => structuredClone(k.move)) };
+  }
+
+  files(client: MockClient, p: ParamsOf<"moves.files">): ResultOf<"moves.files"> {
+    this.personOnly(client);
+    const files = this.find(p.id)[p.group];
+    return { files: files.slice(0, MOVE_NAMES_MAX), truncated: files.length > MOVE_NAMES_MAX };
+  }
+
+  /** Takes a move that is held one step further. */
+  step(): void {
+    const kept = this.kept.find((k) => k.move.state === "looking" || k.move.state === "moving");
+    if (kept?.move.state === "moving") this.part(kept);
+  }
+
+  private personOnly(client: MockClient): void {
+    if (client.kind === "app" || client.kind === "cli") return;
+    throw new MockError("SCOPE_DENIED", "only the app and the command line bring folders in", {
+      reason: "person_only",
+    });
+  }
+
+  private find(id: MoveID): Kept {
+    const kept = this.kept.find((k) => k.move.id === id);
+    if (!kept) throw new MockError("NOT_FOUND", `no move ${id}`);
+    return kept;
+  }
+
+  private later(kept: Kept, next: () => void): void {
+    if (this.held && kept.move.state === "moving") return;
+    setTimeout(() => {
+      if (this.kept.includes(kept)) next();
+    }, 0);
+  }
+
+  private isFolder(path: string): boolean {
+    if (path === "/" || path === this.lib.home || path === this.lib.libraryPath) return true;
+    return this.disk.some((f) => `${this.root}/${f.path}`.startsWith(`${path}/`));
+  }
+
+  private count(kept: Kept, paths: readonly string[]): void {
+    const { move } = kept;
+    const leftOut = none();
+    const found: MoveFound = { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0 };
+    const folders = new Set<string>();
+    const packages = new Set<string>();
+    const nested = move.into && this.lib.tables.collection.get(move.into)?.parentId !== undefined;
+    for (const file of this.disk) {
+      const path = `${this.root}/${file.path}`;
+      const given = paths.find((p) => path === p || path.startsWith(`${p}/`));
+      if (given === undefined) continue;
+      const inside = path === given ? [] : path.slice(given.length + 1).split("/");
+      const name = nameOf(path);
+      const within = inside.slice(0, -1);
+      if (inside.some((part) => part.startsWith("."))) continue;
+      const bundle = within.findIndex((part) => PACKAGE.test(part));
+      if (bundle >= 0) {
+        packages.add(within.slice(0, bundle + 1).join("/"));
+        continue;
+      }
+      const kind = kindOfExt(extOf(name));
+      const pdf = extOf(name) === "pdf";
+      if (file.link) leftOut.links++;
+      else if (file.cloud) leftOut.cloud++;
+      else if (kind !== "image" && kind !== "gif" && kind !== "video" && !pdf) leftOut.other++;
+      else {
+        if (pdf) found.pdfs++;
+        else if (kind === "video") found.videos++;
+        else found.images++;
+        found.bytes += file.size ?? 1000;
+        if (path !== given) folders.add(path.slice(0, -name.length - 1));
+        const own = nameOf(given);
+        const place =
+          path === given
+            ? []
+            : move.into
+              ? nested
+                ? []
+                : [within[0] ?? own]
+              : within.length > 0
+                ? within.slice(0, 2)
+                : [own];
+        const names = place.map((part) => prefixUnits(part.trim(), 200) || "Folder");
+        kept.files.push({
+          file,
+          path,
+          name,
+          folder: nameOf(path.slice(0, -name.length - 1)),
+          date: file.at ? Date.parse(file.at) : this.lib.now(),
+          place: names,
+        });
+      }
+    }
+    leftOut.packages = packages.size;
+    found.folders = folders.size;
+    kept.files.sort((a, b) => b.date - a.date || order.compare(a.path, b.path));
+    kept.places = [...new Set(kept.files.map((f) => f.place.join("/")))].sort(order.compare);
+    const total = kept.files.length;
+    const room = { needed: found.bytes + SPARE, free: 400_000_000_000 };
+    const blocked =
+      total === 0
+        ? "nothing_found"
+        : total > MOVE_FILES_MAX
+          ? "too_many_files"
+          : room.needed > room.free
+            ? "no_room"
+            : undefined;
+    Object.assign(move, { state: "ready", found, leftOut, room });
+    if (blocked) move.blocked = blocked;
+    move.progress.total = total;
+    this.tell(kept);
+  }
+
+  private part(kept: Kept): void {
+    const { move, client } = kept;
+    if (move.state !== "moving" || !client) return;
+    const start = Date.parse(move.startedAt as string);
+    const files = kept.files.slice(kept.next, kept.next + PART);
+    const items: ItemID[] = [];
+    this.lib.write(client, "moves.start", move.batchId, sentence.broughtIn, (tx) => {
+      let changed = 0;
+      files.forEach((found, i) => {
+        const { path, file, name, folder } = found;
+        move.progress.done++;
+        if (file.broken) {
+          move.progress.failed++;
+          kept.failed.push({ name, folder });
+          return;
+        }
+        const key = file.color ?? path;
+        const known = this.bringing.existing({ path, key });
+        const item =
+          known ??
+          this.bringing.insert(tx, {
+            path,
+            key,
+            at: found.date,
+            addedAt: start - kept.next - i,
+          });
+        const collection = this.collection(tx, kept, found.place);
+        const filed = collection !== undefined && this.bringing.file(tx, collection, item);
+        if (known) {
+          move.progress.there++;
+          kept.there.push({ name, folder, itemId: known });
+        } else {
+          move.progress.added++;
+          items.push(item);
+        }
+        if (!known || filed) changed++;
+      });
+      return changed;
+    });
+    kept.next += files.length;
+    if (items.length > 0) this.bringing.arrived(items);
+    if (kept.next >= kept.files.length) this.end(kept, "done");
+    else {
+      this.tell(kept);
+      this.later(kept, () => this.part(kept));
+    }
+  }
+
+  /** The collection of a place, made when it is not there. */
+  private collection(tx: Tx, kept: Kept, place: string[]): CollectionID | undefined {
+    const { into } = kept.move;
+    let parent = into;
+    let id = into;
+    for (const [depth, name] of place.entries()) {
+      const rows = [...this.lib.tables.collection.values()].filter((c) => c.parentId === parent);
+      const known = rows.find((c) => same(c.name, name));
+      if (known) id = known.id;
+      else {
+        id = this.lib.makeId<CollectionID>("col");
+        // After those that were there, in the order of their names: they are made as their first
+        // pictures come, which is another.
+        const last = kept.last.get(parent) ?? Math.max(0, ...rows.map((c) => c.position));
+        kept.last.set(parent, last);
+        const upTo = place.slice(0, depth + 1).join("/");
+        const rank = kept.places.findIndex((p) => p === upTo || p.startsWith(`${upTo}/`));
+        tx.put("collection", id, {
+          id,
+          name,
+          ...(parent ? { parentId: parent } : {}),
+          position: last + 1 + rank,
+          createdAt: tx.now,
+          updatedAt: tx.now,
+          rev: 0,
+        });
+      }
+      parent = id;
+    }
+    return id;
+  }
+
+  private end(kept: Kept, end: MoveEnd): void {
+    Object.assign(kept.move, { state: "ended", end, endedAt: this.lib.iso(this.lib.now()) });
+    this.tell(kept);
+  }
+
+  private putAway(kept: Kept): void {
+    this.kept = this.kept.filter((k) => k !== kept);
+    this.lib.emit({
+      event: "move.changed",
+      at: this.lib.iso(this.lib.now()),
+      moveId: kept.move.id,
+    });
+  }
+
+  private tell({ move }: Kept): void {
+    this.lib.emit({
+      event: "move.changed",
+      at: this.lib.iso(this.lib.now()),
+      moveId: move.id,
+      move: structuredClone(move),
+    });
+  }
+}
+
+const nameOf = (path: string): string => path.split("/").pop() || path;

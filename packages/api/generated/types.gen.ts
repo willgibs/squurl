@@ -836,8 +836,8 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | InboxArrivedEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | MoveChangedEvent | InboxArrivedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
 export type ExtensionBlocked = "transient_place";
@@ -1325,6 +1325,118 @@ export interface MediaReadyEvent {
 /** thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes. */
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
+
+/** Folders on their way into the library, or about to be. */
+export interface Move {
+  id: MoveID;
+  state: MoveState;
+  names: string[];
+  given: number;
+  into?: CollectionID | undefined;
+  found: MoveFound;
+  leftOut: MoveLeftOut;
+  room?: MoveRoom | undefined;
+  blocked?: MoveBlock | undefined;
+  progress: MoveProgress;
+  batchId: BatchID;
+  startedAt?: Timestamp | undefined;
+  endedAt?: Timestamp | undefined;
+  end?: MoveEnd | undefined;
+}
+
+/** Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much). */
+export type MoveBlock = "nothing_found" | "too_many_files" | "no_room";
+export const MoveBlockValues = ["nothing_found", "too_many_files", "no_room"] as const;
+
+export interface MoveChangedEvent {
+  event: "move.changed";
+  at: Timestamp;
+  moveId: MoveID;
+  move?: Move | undefined;
+}
+
+/** done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. What had come in by then stays, whole. */
+export type MoveEnd = "done" | "stopped" | "no_room" | "folder_gone" | "failed";
+export const MoveEndValues = ["done", "stopped", "no_room", "folder_gone", "failed"] as const;
+
+export interface MoveFile {
+  name: string;
+  folder: string;
+  itemId?: ItemID | undefined;
+}
+
+/** there: files the library had already. failed: files that could not be added. As MoveProgress counts them. */
+export type MoveFileGroup = "there" | "failed";
+export const MoveFileGroupValues = ["there", "failed"] as const;
+
+/** What a move brings in, counted so far while it is looking. */
+export interface MoveFound {
+  images: number;
+  videos: number;
+  pdfs: number;
+  folders: number;
+  bytes: number;
+}
+
+/** Folders being brought in: "mov_" and a 26-character ULID. */
+export type MoveID = string & z.$brand<"MoveID">;
+
+/** What a move leaves out, and why. Hidden files and Squurl's own library are passed over and not counted. */
+export interface MoveLeftOut {
+  other: number;
+  cloud: number;
+  cloudFolders: number;
+  links: number;
+  packages: number;
+  unreadable: number;
+}
+
+/** One move. Fails with NOT_FOUND when moves.list does not have it. */
+export interface MoveParams {
+  id: MoveID;
+}
+
+export interface MoveProgress {
+  total: number;
+  done: number;
+  added: number;
+  there: number;
+  failed: number;
+}
+
+export interface MoveResult {
+  move: Move;
+}
+
+export interface MoveRoom {
+  needed: number;
+  free: number;
+}
+
+/** looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
+export type MoveState = "looking" | "ready" | "moving" | "ended" | "cut_short";
+export const MoveStateValues = ["looking", "ready", "moving", "ended", "cut_short"] as const;
+
+export interface MovesFilesParams {
+  id: MoveID;
+  group: MoveFileGroup;
+}
+
+export interface MovesFilesResult {
+  files: MoveFile[];
+  truncated: boolean;
+}
+
+export type MovesListParams = Record<string, never>;
+
+export interface MovesListResult {
+  moves: Move[];
+}
+
+export interface MovesLookParams {
+  paths: string[];
+  into?: CollectionID | undefined;
+}
 
 /** A thing on a board: "nod_" and a 26-character ULID. */
 export type NodeID = string & z.$brand<"NodeID">;
