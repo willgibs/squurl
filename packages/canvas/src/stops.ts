@@ -10,8 +10,10 @@ export interface Stop {
   id: NodeID | null;
   kind: "frame" | "item" | "board";
   box: Box;
-  /** What is seen there, frames left out, as it is read. */
+  /** What is seen there, frames left out, in the order it is read in. */
   things: readonly NodeID[];
+  /** What reaches into its box and belongs to something else. */
+  besides: readonly NodeID[];
 }
 
 export type StopsBy = "frames" | "items";
@@ -39,13 +41,29 @@ export function stopsOf(
   const inRows = <T>(list: readonly T[], box: (t: T) => Box): T[] =>
     readingOrder("rows", list.map(box)).map((i) => list[i] as T);
   const read = inRows(things, boxOf);
-  const seenIn = (box: Box) => read.filter((n) => intersects(drawnBox(n), box)).map((n) => n.id);
+  const inFrame = (n: BoardNode, box: Box) =>
+    containsPoint(box, center(n.arrow ? drawnBox(n) : boxOf(n)));
+  /** What lies there and is not part of it: hidden while it is shown. */
+  const besides = (box: Box, own: ReadonlySet<NodeID>) =>
+    all.flatMap((n) => {
+      if (own.has(n.id) || !intersects(drawnBox(n), box)) return [];
+      return n.frame && (containsBox(n, box) || containsBox(box, n)) ? [] : [n.id];
+    });
+  const stop = (n: BoardNode, kind: Stop["kind"], box: Box, seen: readonly BoardNode[]): Stop => {
+    const own = seen.map((t) => t.id);
+    return { id: n.id, kind, box, things: own, besides: besides(box, new Set([n.id, ...own])) };
+  };
 
   const framed = (): Stop[] => {
     const stops = frames.flatMap((n): Stop[] => {
-      const seen = seenIn(n);
+      const box = { x: n.x, y: n.y, w: n.w, h: n.h };
+      // A frame that lies in it is part of it, with what that one holds.
+      const holds = new Set(frames.filter((f) => f === n || containsBox(box, f)).map((f) => f.id));
+      const seen = read.filter((t) =>
+        t.frameId && doc.get(t.frameId) ? holds.has(t.frameId) : inFrame(t, box),
+      );
       if (seen.length === 0 && n.id !== o.keep) return [];
-      return [{ id: n.id, kind: "frame", box: { x: n.x, y: n.y, w: n.w, h: n.h }, things: seen }];
+      return [stop(n, "frame", box, seen)];
     });
     const area = ({ box }: Stop) => box.w * box.h;
     // The smallest one it lies in. Of two just alike, the first holds the other.
@@ -69,15 +87,20 @@ export function stopsOf(
   };
   const each = (): Stop[] => {
     const items = read.filter((n) => doc.itemOf(n));
+    // With the words and the colors that are on it. Other pictures over it are not part of it.
     const one = (n: BoardNode): Stop => {
       const box = boxOf(n);
-      return { id: n.id, kind: "item", box, things: seenIn(box) };
+      const over = read.filter((t) => t === n || (!t.item && inFrame(t, box)));
+      return stop(n, "item", box, over);
     };
     const [only] = items;
     if (only && all.length === 1) return [one(only)];
     const box = union(things.map((n) => (n.arrow ? drawnBox(n) : boxOf(n))));
     if (!box) return [];
-    return [{ id: null, kind: "board", box, things: read.map((n) => n.id) }, ...items.map(one)];
+    return [
+      { id: null, kind: "board", box, things: read.map((n) => n.id), besides: [] },
+      ...items.map(one),
+    ];
   };
 
   const ways = o.by === "items" ? (["items", "frames"] as const) : (["frames", "items"] as const);

@@ -115,6 +115,8 @@ export class Presenting {
   /** Under Reduce Motion: the curtain falls, the view is another one, and it rises. */
   #cut: Cut | null = null;
   #page: HTMLElement | undefined;
+  /** Hidden for as long as the stop is shown that they only reach into. */
+  readonly #away = new Set<HTMLElement>();
   /** The camera moves about one stop, and the mat stays as it is. */
   #steady = false;
   #ahead: Ahead | null = null;
@@ -298,6 +300,25 @@ export class Presenting {
     this.#steady = false;
     this.#page?.removeAttribute("data-page");
     this.#page = undefined;
+    this.#putBack(new Set());
+  }
+
+  /** What only reaches into the stop goes as the mat closes around it. */
+  #clear(): void {
+    const others = (this.#stop?.besides ?? []).flatMap((id) => this.#host.elementOf(id) ?? []);
+    if (others.length === 0 && this.#away.size === 0) return;
+    this.#putBack(new Set(others));
+    for (const el of others) {
+      el.dataset.beside = "";
+      this.#away.add(el);
+    }
+  }
+  #putBack(but: ReadonlySet<HTMLElement>): void {
+    for (const el of this.#away) {
+      if (but.has(el)) continue;
+      delete el.dataset.beside;
+      this.#away.delete(el);
+    }
   }
 
   #lean(dir: 1 | -1): void {
@@ -340,6 +361,7 @@ export class Presenting {
     else if (!this.#to) this.#closed = 0;
     else if (!this.#steady) this.#closed = soft((share - CLOSE_FROM) / (1 - CLOSE_FROM));
     this.#draw(opening ? this.#from.hole : this.#to);
+    if (!opening) this.#clear();
     if (share < 1 || this.#cut) return;
     this.#steady = false;
     if (this.on) this.#landed();

@@ -77,6 +77,8 @@ test("every page item is described once the page has loaded, enabled exactly whe
     // Only for an open PDF of several pages.
     "focus.page": "Go to Page…:false",
     "rail.toggle": "Hide Sidebar:true",
+    // Only on an open board with something on it.
+    "board.present": "Present:false",
     "palette.open": "Command Palette…:true",
     // Go checks where the window is and dims nothing for being current (FX3 decision 8).
     "mode.library": "Library:true:checked",

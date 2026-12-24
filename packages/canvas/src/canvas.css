@@ -682,6 +682,12 @@
   visibility: hidden;
 }
 
+/* What reaches into the frame that is shown and belongs beside it. */
+.sq-node[data-beside] {
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
 /* Four plain sides around the frame that is shown, in its own color, so that it has no edge: the
    frame is the window. Each is a layer of one color, which costs nothing to move or to fade. */
 .sq-board__mat,
