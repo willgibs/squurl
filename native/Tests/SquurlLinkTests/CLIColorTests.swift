@@ -67,6 +67,41 @@ import Testing
             ))
     }
 
+    /// What comes closest is asked for with `--closest` alone, and said on stderr, apart from the items.
+    @Test func whatComesClosestIsAskedForAndSaid() async throws {
+        #expect(try Search.parse(["grid"]).closest == false)
+        #expect(try Search.parse(["grid", "--closest"]).closest)
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, params in
+                guard command == "items.query" else { return nil }
+                let closest =
+                    params["closest"] as? Bool == true
+                    ? #","closest":{"words":2,"most":1,"missing":["login"],"colors":[]}"# : ""
+                return #""status":"ok","result":{"total":0,"cursor":null,"rows":[]\#(closest)}"#
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        let cli = CLI(link: cliLink(app.location), output: printed.output())
+        #expect(await cli.search(CLI.SearchRequest(text: "login screen")) == 0)
+        #expect(printed.err.isEmpty)
+        #expect(await cli.search(CLI.SearchRequest(text: "login screen", closest: true)) == 0)
+        #expect(printed.err == ["Nothing mentions “login”. These come closest."])
+        #expect(printed.out.isEmpty)
+        let lines: [([String: Any], String)] = [
+            (
+                ["words": 3, "most": 1, "missing": [], "colors": ["red"]],
+                "No item has all the words. These come closest."
+            ),
+            (["words": 2, "most": 2, "missing": [], "colors": ["red"]], "Read as a color: “red”."),
+            (
+                ["words": 1, "most": 1, "missing": [], "colors": []],
+                "No item has exactly these words."
+            ),
+        ]
+        for (closest, line) in lines { #expect(CLI.closestLine(closest) == line) }
+    }
+
     @Test func theColorIsSentAsTheFiltersColor() async throws {
         let sent = Mutex<[(String, Data)]>([])
         let app = try FakeApp { peer, _ in

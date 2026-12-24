@@ -106,6 +106,7 @@ import Testing
         #expect(
             link.sent.withLock { $0[0].params } == [
                 "filter": ["text": "swiss poster"], "limit": 2, "sort": "best_match",
+                "closest": true,
             ])
         #expect(
             link.sent.withLock { $0[1].params } == [
