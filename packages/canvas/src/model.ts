@@ -127,6 +127,10 @@ export function canCrop(item: BoardItem | undefined): item is BoardItem {
   return hasPicture(item) && !isPage(item);
 }
 
+/** It moves while a board is presented, where the host lets it. */
+export const canPlay = (item: BoardItem | undefined): boolean =>
+  item?.kind === "video" || item?.kind === "gif";
+
 /** The order the keyboard walks: down the board and across, what a frame holds right after it. */
 export function readingOrder(doc: BoardDoc): NodeID[] {
   const byPlace = (a: BoardNode, b: BoardNode) =>

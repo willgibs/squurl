@@ -1,8 +1,9 @@
 /** What a board is shown by, one after another: its frames, or without any its pictures. */
 
 import { readingOrder } from "@squurl/api/board-layout";
+import { isLong, type Standing } from "./along.ts";
 import { center, containsBox, containsPoint, inflate, intersects, union } from "./geometry.ts";
-import { type BoardDoc, type BoardNode, type Box, type NodeID, nameOf } from "./model.ts";
+import { type BoardDoc, type BoardNode, type Box, canPlay, type NodeID, nameOf } from "./model.ts";
 import { drawnBox } from "./nodes.ts";
 
 export interface Stop {
@@ -12,14 +13,21 @@ export interface Stop {
   box: Box;
   /** What is seen there, frames left out, in the order it is read in. */
   things: readonly NodeID[];
-  /** What reaches into its box and belongs to something else. */
+  /** What belongs to something else and reaches into its box, or over what plays at its edge. */
   besides: readonly NodeID[];
   /** What of its own runs out over its edge, back to front. */
   over: readonly NodeID[];
+  /**
+   * Of a very long frame, what stands along it. Not what a frame in it holds: that one is a stop of
+   * its own. Absent where that is all there is.
+   */
+  along?: readonly Standing[];
 }
 
 export type StopsBy = "frames" | "items";
 
+/** How much of the free room in a text's box is before its words. */
+const ALIGN: Partial<Record<string, number>> = { left: 0, center: 0.5, right: 1 };
 /** How far a picture's shadow falls around it. */
 const SHADOW = 24;
 
@@ -38,7 +46,12 @@ export function canPresent(doc: BoardDoc): boolean {
 export function stopsOf(
   doc: BoardDoc,
   boxOf: (n: BoardNode) => Box,
-  o: { keep?: NodeID | null; by?: StopsBy } = {},
+  o: {
+    keep?: NodeID | null;
+    by?: StopsBy;
+    /** How far the words of a text go in its box, which may be much wider (`wordWidths`). */
+    wide?: (texts: readonly BoardNode[]) => ReadonlyMap<NodeID, number>;
+  } = {},
 ): { by: StopsBy; stops: Stop[] } {
   const all = [...doc.nodes.values()];
   const things = all.filter((n) => !n.frame);
@@ -49,24 +62,54 @@ export function stopsOf(
   const inFrame = (n: BoardNode, box: Box) =>
     containsPoint(box, center(n.arrow ? drawnBox(n) : boxOf(n)));
   /** What lies there and is not part of it: hidden while it is shown. */
-  const besides = (box: Box, own: ReadonlySet<NodeID>) =>
+  const besides = (box: Box, own: ReadonlySet<NodeID>, playing: readonly Box[]) =>
     all.flatMap((n) => {
       const reach = n.item ? inflate(n, SHADOW) : drawnBox(n);
-      if (own.has(n.id) || !intersects(reach, box)) return [];
+      if (own.has(n.id) || ![box, ...playing].some((b) => intersects(reach, b))) return [];
       return n.frame && (containsBox(n, box) || containsBox(box, n)) ? [] : [n.id];
     });
   const stop = (n: BoardNode, kind: Stop["kind"], box: Box, seen: readonly BoardNode[]): Stop => {
     const own = seen.map((t) => t.id);
-    const out = new Set(seen.filter((t) => !containsBox(box, drawnBox(t))).map((t) => t.id));
+    const outside = seen.filter((t) => !containsBox(box, drawnBox(t)));
+    const out = new Set(outside.map((t) => t.id));
+    const playing = outside.filter((t) => canPlay(doc.itemOf(t)));
     return {
       id: n.id,
       kind,
       box,
       things: own,
-      besides: besides(box, new Set([n.id, ...own])),
+      besides: besides(box, new Set([n.id, ...own]), playing),
       // An item casts a shadow over its own edge.
       over: doc.paint.filter((id) => out.has(id) || (kind === "item" && id === n.id)),
     };
+  };
+
+  const standing = (n: BoardNode, box: Box, seen: readonly BoardNode[]): Standing[] | null => {
+    const inner = frames.filter((f) => f !== n && containsBox(box, f));
+    const own = seen.filter(
+      (t) =>
+        // The place of an item that was deleted shows nothing.
+        (!t.item || doc.itemOf(t)) &&
+        !inner.some((f) => (t.frameId && doc.get(t.frameId) ? t.frameId === f.id : inFrame(t, f))),
+    );
+    const isPicture = (t: BoardNode) => t.item !== undefined || t.color !== undefined;
+    const words = !own.some(isPicture);
+    if (own.length === 0 || (words && inner.length > 0)) return null;
+    const wide = o.wide?.(own.filter((t) => t.text));
+    /** Words where they are read, not where there would be room for more. */
+    const seenAt = (t: BoardNode): Box => {
+      const box = t.arrow ? drawnBox(t) : boxOf(t);
+      if (!t.text) return box;
+      const w = Math.min(box.w, wide?.get(t.id) ?? box.w);
+      return { ...box, w, x: box.x + (box.w - w) * (ALIGN[t.text.align] ?? 0) };
+    };
+    return [
+      ...own.map((t): Standing => {
+        const kind = t.arrow ? "line" : words || isPicture(t) ? "picture" : "other";
+        return { id: t.id, box: seenAt(t), kind };
+      }),
+      ...inner.map((f): Standing => ({ id: f.id, box: f, kind: "other" })),
+    ];
   };
 
   const framed = (): Stop[] => {
@@ -78,7 +121,8 @@ export function stopsOf(
         t.frameId && doc.get(t.frameId) ? holds.has(t.frameId) : inFrame(t, box),
       );
       if (seen.length === 0 && n.id !== o.keep) return [];
-      return [stop(n, "frame", box, seen)];
+      const along = isLong(box) ? standing(n, box, seen) : null;
+      return [{ ...stop(n, "frame", box, seen), ...(along && { along }) }];
     });
     const area = ({ box }: Stop) => box.w * box.h;
     // The smallest one it lies in. Of two just alike, the first holds the other.

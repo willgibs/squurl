@@ -304,29 +304,40 @@ test("with Reduce Motion a stop fades into the next, and nothing travels", async
 test("sent on while it is on its way it turns, without a jump", async ({ page }) => {
   await open(page);
   await present(page);
+  // Each place with the time of the frame it was drawn for, which is the clock the camera goes by.
+  // When a script gets to run says nothing of that on a busy machine.
   const steps = await page.evaluate(async () => {
     const world = document.querySelector<HTMLElement>(".sq-board-host .sq-board__world");
     const at = () => new DOMMatrixReadOnly(world?.style.transform ?? "").e;
     const press = (key: string) =>
       window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     const out: { t: number; x: number }[] = [];
+    const { port1, port2 } = new MessageChannel();
+    let [frame, first, back] = [0, 0, false];
+    // After all that a frame runs: the camera's own part is among it, before this one's or after.
+    port1.onmessage = () => {
+      if (out.at(-1)?.t !== frame) out.push({ t: frame, x: at() });
+    };
     press("ArrowRight");
-    const t0 = performance.now();
-    let back = false;
-    while (performance.now() - t0 < 1600) {
-      await new Promise(requestAnimationFrame);
-      const t = performance.now() - t0;
-      out.push({ t, x: at() });
-      if (!back && t > 300) {
-        back = true;
-        press("ArrowLeft");
-      }
-    }
+    await new Promise<void>((done) => {
+      const each = (now: number) => {
+        frame = now;
+        first ||= now;
+        port2.postMessage(0);
+        if (!back && now - first > 300) {
+          back = true;
+          press("ArrowLeft");
+        }
+        if (now - first < 1600) requestAnimationFrame(each);
+        else done();
+      };
+      requestAnimationFrame(each);
+    });
     return out;
   });
   const speeds = steps.slice(1).map((s, i) => {
     const was = steps[i] ?? s;
-    return Math.abs(s.x - was.x) / Math.max(4, s.t - was.t);
+    return Math.abs(s.x - was.x) / (s.t - was.t);
   });
   // The whole way is some 1,400 px: a jump would be hundreds of them in one frame.
   expect(Math.max(...speeds)).toBeLessThan(8);
@@ -353,6 +364,300 @@ test("a closer look stays inside the frame, and the next step leaves it", async 
   await page.keyboard.press("ArrowRight");
   await expect(said(page)).toHaveText("Water, 2 of 6");
 });
+
+/** What is seen of what stands in a frame now, and whether all of it is in the window. */
+const inSight = (page: Page, of: string) =>
+  surface(page).evaluate((root, id) => {
+    const boxOf = (el: Element) => el.getBoundingClientRect();
+    const f = root.querySelector(`.sq-board__world [data-node-id="${id}"]`);
+    if (!f) return [];
+    const held = boxOf(f);
+    const all = [
+      ...root.querySelectorAll<HTMLElement>(".sq-board__world .sq-node:not(.sq-node--frame)"),
+    ];
+    return all.flatMap((el) => {
+      const b = boxOf(el);
+      const [x, y] = [b.left + b.width / 2, b.top + b.height / 2];
+      if (x < held.left || x > held.right || y < held.top || y > held.bottom) return [];
+      if (getComputedStyle(el).opacity === "0") return [];
+      if (b.right <= 0 || b.bottom <= 0 || b.left >= innerWidth || b.top >= innerHeight) return [];
+      const whole = b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight;
+      return [{ id: el.dataset.nodeId, picture: el.matches(".sq-node--item"), whole, w: b.width }];
+    });
+  }, of);
+
+for (const { title, at, pictures, name, size } of [
+  { title: "The strip", at: 2, pictures: 12, name: "wide", size: { width: 1280, height: 800 } },
+  { title: "The strip", at: 2, pictures: 12, name: "narrow", size: { width: 760, height: 720 } },
+  { title: "The column", at: 3, pictures: 7, name: "wide", size: { width: 1280, height: 800 } },
+])
+  test(`a very long frame is seen whole, then by whole pictures along it, and back: ${title}, ${name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await open(page, "present-long");
+    // It begins at the frame that is chosen.
+    await page.locator(".sq-board__title", { hasText: title }).click();
+    await present(page);
+    // Whole at first, so that one knows what it is.
+    await expect(said(page)).toHaveText(`${title}, ${at} of 4`);
+    const whole = await inSight(page, frame(at));
+    expect(whole.filter((t) => t.picture)).toHaveLength(pictures);
+    expect(whole.every((t) => t.whole)).toBe(true);
+    const cameras = [await camera(page)];
+
+    // Then its pictures, each at one step, none of them cut and all of them larger.
+    const seen: unknown[] = [];
+    await page.keyboard.press("ArrowRight");
+    await expect(said(page)).toHaveText(new RegExp(`^${title}, ${at} of 4, part 1 of \\d+$`));
+    const of = Number((await said(page).textContent())?.match(/part 1 of (\d+)/)?.[1]);
+    expect(of).toBeGreaterThan(2);
+    // In a narrow window there are many, each a travel: some of them, and along.test.ts has them all.
+    const gone = Math.min(of, 7);
+    for (let step = 1; step <= gone; step++) {
+      if (step > 1) await page.keyboard.press(step % 2 ? "Space" : "PageDown");
+      await expect(said(page)).toHaveText(`${title}, ${at} of 4, part ${step} of ${of}`);
+      await landed(page);
+      const pictured = async () => (await inSight(page, frame(at))).filter((t) => t.picture);
+      // What belongs to the other steps has faded.
+      await expect.poll(async () => (await pictured()).filter((t) => !t.whole)).toEqual([]);
+      const now = await pictured();
+      expect(now.length).toBeGreaterThan(0);
+      for (const t of now) {
+        expect(t.w).toBeGreaterThan(2 * (whole.find((o) => o.id === t.id)?.w ?? 0));
+        seen.push(t.id);
+      }
+      // The count is of the frames.
+      await expect(bar(page)).toContainText(`${at} of 4`);
+      cameras.push(await camera(page));
+    }
+    expect(new Set(seen).size).toBe(seen.length);
+    if (gone === of) {
+      expect(seen).toHaveLength(pictures);
+      // On to the next frame, and back to the last step.
+      await page.keyboard.press("ArrowRight");
+      await expect(said(page)).toHaveText(`${at === 2 ? "The column" : "After"}, ${at + 1} of 4`);
+      await page.keyboard.press("ArrowLeft");
+      await landed(page);
+      expect(await camera(page)).toBe(cameras[of]);
+    }
+    // Back by the same places.
+    for (const step of [gone - 1, gone - 2]) {
+      await page.keyboard.press("ArrowLeft");
+      await expect(said(page)).toHaveText(`${title}, ${at} of 4, part ${step} of ${of}`);
+      await landed(page);
+      expect(await camera(page)).toBe(cameras[step]);
+    }
+  });
+
+test("a heading over the first pictures counts into what is centered", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 760 });
+  await open(page, "present-long");
+  await page.locator(".sq-board__title", { hasText: "The strip" }).click();
+  await present(page);
+  await page.keyboard.press("ArrowRight");
+  await landed(page);
+  await expect(said(page)).toHaveText(/part 1 of/);
+  const sides = await surface(page).evaluate((root) => {
+    // Words where they are drawn: their boxes are wider.
+    const drawn = (el: HTMLElement) => {
+      const words = el.querySelector(".sq-node__words");
+      if (!words) return [el.getBoundingClientRect()];
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      return [...range.getClientRects()];
+    };
+    const seen = [
+      ...root.querySelectorAll<HTMLElement>(
+        ".sq-board__world .sq-node:not(.sq-node--frame, [data-beside])",
+      ),
+    ]
+      .flatMap(drawn)
+      .filter((b) => b.right > 0 && b.left < innerWidth && b.bottom > 0 && b.top < innerHeight);
+    return [
+      Math.min(...seen.map((b) => b.left)),
+      innerWidth - Math.max(...seen.map((b) => b.right)),
+    ];
+  });
+  const [left = 0, right = 0] = sides;
+  expect(left).toBeGreaterThan(20);
+  expect(Math.abs(left - right)).toBeLessThan(3);
+});
+
+test("along a long frame the way is level, with nothing around the frame in sight", async ({
+  page,
+}) => {
+  await open(page, "present-long");
+  await present(page);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+  await landed(page);
+  await expect(said(page)).toHaveText(/part 1 of/);
+  const way = await page.evaluate(async () => {
+    const world = document.querySelector<HTMLElement>(".sq-board-host .sq-board__world");
+    const ground = document.querySelector<HTMLElement>(".sq-board-host .sq-board__mat-ground");
+    const out: { zoom: number; y: number; mat: number }[] = [];
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    const until = performance.now() + 1200;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      const { a, f } = new DOMMatrixReadOnly(world?.style.transform ?? "");
+      out.push({ zoom: a, y: f, mat: Number(ground?.style.opacity) });
+    }
+    return out;
+  });
+  const [first] = way;
+  for (const at of way) {
+    expect(at.zoom).toBeCloseTo(first?.zoom ?? 0, 3);
+    expect(at.y).toBeCloseTo(first?.y ?? 0, 0);
+    expect(at.mat).toBe(1);
+  }
+});
+
+test("a step along a long frame stays where it is while an agent or the window changes it", async ({
+  page,
+}) => {
+  await open(page, "present-long");
+  await present(page);
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("ArrowRight");
+    await landed(page);
+  }
+  await expect(said(page)).toHaveText(/^The strip, 2 of 4, part 3 of/);
+  const middle = async () => {
+    const seen = (await inSight(page, frame(2))).filter((t) => t.picture);
+    return seen.map((t) => t.id);
+  };
+  const before = await middle();
+  // Far off at its end something comes: the pictures here stay.
+  await byAgent(page, [
+    {
+      op: "add",
+      node: { x: 5900, y: 1030, w: 120, h: 380, color: { color: "#336699" }, frameId: frame(2) },
+    },
+  ]);
+  await landed(page);
+  await expect.poll(middle).toEqual(before);
+  // A closer look is one at this step, and ends at it.
+  await page.keyboard.press("ControlOrMeta+=");
+  await landed(page);
+  await page.keyboard.press("ControlOrMeta+0");
+  await landed(page);
+  await expect.poll(middle).toEqual(before);
+  // In a window with less room one of them is still what is seen.
+  await page.setViewportSize({ width: 560, height: 700 });
+  await landed(page);
+  await expect.poll(async () => (await middle()).some((id) => before.includes(id))).toBe(true);
+  // Shown whole again where it is no longer a long one.
+  await byAgent(page, [{ op: "set", id: frame(2) as NodeID, set: { h: 6000 } }]);
+  await expect(said(page)).toHaveText("The strip, 2 of 4");
+});
+
+test("with Reduce Motion the steps along a long frame fade too", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "present-long");
+  await present(page);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(surface(page).locator(".sq-board__mat")).not.toHaveAttribute("data-cut");
+  }
+  await expect(said(page)).toHaveText(/part 1 of/);
+  const views = await page.evaluate(async () => {
+    const world = document.querySelector<HTMLElement>(".sq-board-host .sq-board__world");
+    const curtain = document.querySelector<HTMLElement>(".sq-board-host .sq-board__curtain");
+    const seen = new Map([[world?.style.transform, 1]]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    const until = performance.now() + 600;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      const at = world?.style.transform;
+      if (!seen.has(at)) seen.set(at, Number(curtain?.style.opacity));
+    }
+    return [...seen.values()];
+  });
+  expect(views).toHaveLength(2);
+  expect(views[1]).toBeGreaterThan(0.9);
+});
+
+test("a video runs on over the edge of its frame as a picture does, and plays there", async ({
+  page,
+}) => {
+  await open(page, "present-moving");
+  // The video of the second page and the picture beside it hang over the frame's lower edge.
+  const [video, picture] = await page.evaluate(async (held) => {
+    const m = window.__boards;
+    const id = (await m?.client.call("boards.list", {}))?.boards.find((b) => b.name === "A")?.id;
+    if (!m || !id) throw new Error("no board");
+    const { nodes, items } = await m.client.call("boards.get", { id });
+    const own = nodes.filter((n) => n.frameId === held && n.item);
+    const plays = (n: (typeof own)[number]) =>
+      items.find((i) => i.id === n.item?.itemId)?.kind === "video";
+    const [v, p] = [own.find(plays), own.find((n) => !plays(n))];
+    if (!v || !p) throw new Error("no video there");
+    await m.agent.call("boards.applyOps", {
+      id,
+      ops: [
+        { op: "set", id: v.id, set: { x: 1400, y: 640, w: 380, h: 300 } },
+        { op: "set", id: p.id, set: { x: 1900, y: 640, w: 380, h: 300 } },
+      ],
+    });
+    return [v.id, p.id];
+  }, frame(2));
+  await present(page);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.keyboard.press("ArrowRight");
+  await landed(page);
+  await expect(page.locator("video.sq-board-moving[data-loaded]")).toHaveCount(1);
+  // The still fades out under it.
+  await page.waitForTimeout(400);
+  const edge = await where(page, frame(2));
+  const bottom = edge.y + edge.height;
+  for (const id of [video, picture]) {
+    const b = await where(page, id as string);
+    expect(b.y + b.height).toBeGreaterThan(bottom + 40);
+    // Just inside the edge, just outside of it, and out there beside the picture.
+    const [inside, outside, beside] = await colorsAt(page, [
+      { x: b.x + 40, y: bottom - 4, w: b.width - 80 },
+      { x: b.x + 40, y: bottom + 3, w: b.width - 80 },
+      { x: b.x + b.width + 50, y: bottom + 3, w: 20 },
+    ]);
+    expect(off(inside, outside)).toBeLessThan(12);
+    expect(off(outside, beside)).toBeGreaterThan(60);
+  }
+  // It is the video itself that is seen there, no still of it over it.
+  const laid = page.locator(".sq-board__mat-things .sq-node--item");
+  await expect(laid.locator("img")).not.toHaveCount(0);
+  expect(await laid.evaluateAll((all) => all.filter((el) => !el.firstElementChild).length)).toBe(4);
+});
+
+type Color = readonly [number, number, number];
+const off = (a: Color | undefined, b: Color | undefined) =>
+  a && b ? Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? 0)))) : Number.NaN;
+/** The color on screen along each of these lines, on the whole. */
+async function colorsAt(
+  page: Page,
+  lines: readonly { x: number; y: number; w: number }[],
+): Promise<Color[]> {
+  const shot = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ png, at }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const [width, height] = [img.width, img.height];
+      const g = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d");
+      if (!g) throw new Error("no canvas");
+      g.drawImage(img, 0, 0);
+      const k = width / innerWidth;
+      return at.map(({ x, y, w }) => {
+        const all = g.getImageData(Math.round(x * k), Math.round(y * k), Math.round(w * k), 1).data;
+        const mean = (c: number) =>
+          all.filter((_, i) => i % 4 === c).reduce((a, v) => a + v, 0) / (all.length / 4);
+        return [mean(0), mean(1), mean(2)] as const;
+      });
+    },
+    { png: shot, at: lines },
+  );
+}
 
 test("videos and animated pictures of the frame that is shown play, the others rest", async ({
   page,
