@@ -22,7 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import type { BoardPictureOut } from "../host.ts";
+import type { BoardPictureOut, HostServices } from "../host.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
@@ -30,6 +30,7 @@ import { movesWindow } from "../shell/windowPress.ts";
 import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
+import { BoardShow } from "./BoardShow.tsx";
 import { tidyGroups } from "./chosen.ts";
 import { hexOf } from "./colors.ts";
 import type { BoardDrawing } from "./draw.tsx";
@@ -75,6 +76,8 @@ export interface BoardPageProps {
   agents?(back: () => HTMLElement | null): ReactElement;
   /** How a picture of the board leaves the app; absent where it cannot. */
   picture?: BoardPictureOut | undefined;
+  /** Fades the window's own buttons out while the board is presented; absent where there are none. */
+  hideWindowButtons?: HostServices["hideWindowButtons"];
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
@@ -347,6 +350,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
         case "fit":
           view.fit();
           return;
+        case "present":
+          view.present();
+          return;
         default:
           view.order(what);
       }
@@ -466,6 +472,15 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           act={act}
           onTidy={tidy}
           onOpen={setBarMenu}
+        />
+      ) : null}
+      {view ? (
+        <BoardShow
+          view={view}
+          drawing={drawing}
+          name={fullName(board)}
+          ready={!leaving && !covered}
+          hideWindowButtons={p.hideWindowButtons}
         />
       ) : null}
     </section>

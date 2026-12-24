@@ -69,6 +69,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// Where the page asked the window buttons' centers to sit, from the window's top
     /// (`shell.setWindowButtons`); nil leaves them where AppKit puts them.
     private(set) var buttonsCenterY: CGFloat?
+    /// The page asked for the window buttons to be out of sight (`shell.hideWindowButtons`).
+    private(set) var buttonsHidden = false
     /// The buttons' tops (from the window's top) and the title bar's height before the page first
     /// moved them, put back when it hands the place back to the system.
     private var systemButtonPlace: (tops: [CGFloat], titlebarHeight: CGFloat?)?
@@ -193,6 +195,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     func windowWillEnterFullScreen(_ notification: Notification) {
         onWillEnterFullScreen?()
         guard !inFullScreen else { return }
+        defer { fadeButtons(animated: false) }
         zoomedBeforeFullScreen = window.isZoomed
         if !window.isZoomed { normalFrame = window.frame }
         inFullScreen = true
@@ -216,11 +219,13 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         inFullScreen = false
         positionTrafficLights()
+        fadeButtons(animated: false)
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         inFullScreen = false
         positionTrafficLights()
+        fadeButtons(animated: false)
         savePlacement()
     }
 
@@ -234,7 +239,10 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         positionTrafficLights()
         if !window.inLiveResize { savePlacement() }
     }
-    func windowWillClose(_ notification: Notification) { savePlacement() }
+    func windowWillClose(_ notification: Notification) {
+        savePlacement()
+        showWindowButtons()
+    }
 
     /// Traffic-light frames in page coordinates (origin top-left), so the page can keep clear.
     func trafficLightFrames() -> [CGRect] {
@@ -289,6 +297,38 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     func setWindowButtons(centerY: CGFloat?) {
         buttonsCenterY = centerY
         positionTrafficLights()
+    }
+
+    /// Not 0: a button that is not drawn at all is off for AppKit, and takes no press.
+    private static let outOfSight: CGFloat = 0.001
+
+    struct HideWindowButtonsPayload: Decodable { var hidden: Bool }
+
+    /// `shell.hideWindowButtons`: they fade out with the pointer while a board is presented, and
+    /// come back with it. Only out of sight: they are pressed, and read by VoiceOver, as ever.
+    func hideWindowButtons(_ hidden: Bool) {
+        guard buttonsHidden != hidden else { return }
+        buttonsHidden = hidden
+        fadeButtons(animated: true)
+    }
+
+    /// Whatever ended the page that hid them, or its show: a window is never left without them.
+    func showWindowButtons() {
+        buttonsHidden = false
+        fadeButtons(animated: false)
+    }
+
+    /// In full screen they come down with the menu bar, and are seen there whatever the page asked.
+    private func fadeButtons(animated: Bool) {
+        let alpha: CGFloat = buttonsHidden && !inFullScreen ? Self.outOfSight : 1
+        guard animated else {
+            for button in windowButtons { button.alphaValue = alpha }
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            for button in windowButtons { button.animator().alphaValue = alpha }
+        }
     }
 
     private func positionTrafficLights() {

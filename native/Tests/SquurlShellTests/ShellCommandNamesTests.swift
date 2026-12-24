@@ -68,6 +68,7 @@ import WebKit
         // The window's own commands and the app delegate's are among them.
         #expect(written.contains("shell.ping"))
         #expect(written.contains("shell.setWindowButtons"))
+        #expect(written.contains("shell.hideWindowButtons"))
         #expect(written.isSuperset(of: try filledBridge().registeredCommands))
         for name in written {
             #expect(name.hasPrefix("shell."), "\(name)")

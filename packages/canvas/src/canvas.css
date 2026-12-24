@@ -89,12 +89,18 @@
    costs a repaint at each end of every pan. */
 .sq-board__world {
   will-change: transform;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
 }
 
 /* A picture of a board never moves. As a layer each cover would keep all of the ground around its
    things in memory, many times its own size. */
 .sq-board--still .sq-board__world {
   will-change: auto;
+}
+/* High over many things, on a flight from one place to another (view.ts). */
+.sq-board[data-high] .sq-board__world {
+  opacity: 0;
+  transition: none;
 }
 /* Other engines keep the scale a layer was first drawn at: there it is flat at rest. */
 .sq-board[data-flattens]:not([data-moving]) .sq-board__world {
@@ -653,6 +659,88 @@
   box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.2);
   font: 600 12px / 22px var(--sq-font-ui);
   white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ shown to someone (present.ts) */
+
+.sq-board__labels,
+.sq-board__overlay {
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+/* Nothing of the board's own: no titles, marks, rings, handles, nobody's hand. */
+.sq-board[data-presenting] :is(.sq-board__labels, .sq-board__overlay, .sq-board__hand) {
+  opacity: 0;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board[data-presenting] .sq-node[data-in-hand] {
+  outline: none;
+}
+.sq-board[data-presenting] .sq-node .sq-node__halo {
+  stroke-opacity: 0;
+}
+/* Nor what says that an item waits in the Trash, or was deleted. */
+.sq-board[data-presenting] .sq-node__face .sq-picture[data-loaded] {
+  opacity: 1;
+  filter: none;
+}
+.sq-board[data-presenting] .sq-node--empty {
+  visibility: hidden;
+}
+
+/* What reaches into the frame that is shown and belongs beside it. */
+.sq-node[data-beside] {
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+/* Four plain sides around the frame that is shown, in its own color, so that it has no edge: the
+   frame is the window. Each ground is a layer of one color, which costs nothing to move or fade. */
+.sq-board__mat,
+.sq-board__mat-ground,
+.sq-board__curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-board__mat {
+  --sq-mat: var(--sq-surface-raised);
+}
+.sq-board__mat[data-ground="board"] {
+  --sq-mat: var(--sq-ground);
+}
+.sq-board__mat-side {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: clip;
+}
+.sq-board__mat-ground {
+  background: var(--sq-mat);
+  will-change: opacity;
+}
+.sq-board__mat-things {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.sq-board__curtain {
+  background: var(--sq-ground);
+  will-change: opacity;
+}
+.sq-board__mat:not([data-shown]) .sq-board__mat-side,
+.sq-board__mat:not([data-cut]) .sq-board__curtain {
+  display: none;
+}
+/* Closed around it, its corners are the mat's. */
+.sq-node--frame[data-page] {
+  border-radius: 0;
+  box-shadow: none;
+}
+/* A picture that fills the window keeps the corners of a card, or they would be as large as it. */
+.sq-node--item[data-page] {
+  border-radius: calc(var(--sq-radius-card) / var(--sq-page-zoom, 1));
 }
 
 .sq-board__sr {

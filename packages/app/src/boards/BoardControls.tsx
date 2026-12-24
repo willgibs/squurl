@@ -2,7 +2,7 @@
 // is chosen, in the focused view's glass. All of it leaves once nothing has been touched for two
 // seconds and nothing is chosen, so a board shown to someone is only the board.
 import type { Board, BoardLayout, ItemID } from "@squurl/api/types";
-import type { BoardView, OrderStep } from "@squurl/canvas";
+import { type BoardView, canPresent, type OrderStep } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import {
   Button,
@@ -18,7 +18,7 @@ import {
   PopoverTrigger,
   Tooltip,
 } from "@squurl/ui";
-import { ChevronDown, ChevronLeft, Minus, Plus, Share } from "lucide-react";
+import { ChevronDown, ChevronLeft, Minus, Play, Plus, Share } from "lucide-react";
 import { type ReactElement, useRef, useState, useSyncExternalStore } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
@@ -41,7 +41,8 @@ export type BoardAct = (
     | "remove"
     | "duplicate"
     | "all"
-    | "fit",
+    | "fit"
+    | "present",
 ) => void;
 
 export interface BoardControlsProps {
@@ -195,39 +196,47 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
       {p.agents}
       {p.library ? null : (
         <Glass className="sq-board-capsule sq-board-add" role="group" aria-label="Add and Export">
+          <Tooltip content="Present" keys={["⌥", "⌘", "P"]}>
+            <IconButton
+              label="Present"
+              tone="on-glass"
+              disabled={!canPresent(engine.doc)}
+              onClick={() => p.act("present")}
+            >
+              <Icon icon={Play} />
+            </IconButton>
+          </Tooltip>
           {p.picture ? (
-            <>
-              <Popover {...menu("picture")}>
-                <Tooltip content="Export Picture">
-                  <PopoverTrigger
-                    render={
-                      <IconButton
-                        label="Export Picture"
-                        tone="on-glass"
-                        disabled={engine.doc.nodes.size === 0}
-                      >
-                        <Icon icon={Share} />
-                      </IconButton>
-                    }
-                  />
-                </Tooltip>
-                <BoardPicturePopover
-                  view={view}
-                  board={p.board}
-                  drawing={p.drawing}
-                  isMissing={p.isMissing}
-                  out={p.picture}
-                  choice={choice ?? firstChoice(view)}
-                  onChoice={setChoice}
-                  onClose={() => p.onOpen(null)}
-                  toast={p.toast}
-                  anchor={() => box.current?.querySelector(".sq-board-add") ?? null}
-                  finalFocus={toBoard}
+            <Popover {...menu("picture")}>
+              <Tooltip content="Export Picture">
+                <PopoverTrigger
+                  render={
+                    <IconButton
+                      label="Export Picture"
+                      tone="on-glass"
+                      disabled={engine.doc.nodes.size === 0}
+                    >
+                      <Icon icon={Share} />
+                    </IconButton>
+                  }
                 />
-              </Popover>
-              <span className="sq-divider-v" aria-hidden="true" />
-            </>
+              </Tooltip>
+              <BoardPicturePopover
+                view={view}
+                board={p.board}
+                drawing={p.drawing}
+                isMissing={p.isMissing}
+                out={p.picture}
+                choice={choice ?? firstChoice(view)}
+                onChoice={setChoice}
+                onClose={() => p.onOpen(null)}
+                toast={p.toast}
+                anchor={() => box.current?.querySelector(".sq-board-add") ?? null}
+                finalFocus={toBoard}
+              />
+            </Popover>
           ) : null}
+          <span className="sq-divider-v" aria-hidden="true" />
           <Tooltip content="Add From Library" keys={["⌘", "F"]}>
             <Button variant="ink" icon={<Icon icon={Plus} />} onClick={p.onLibrary}>
               Add

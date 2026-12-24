@@ -80,6 +80,7 @@ import Testing
                 "Medium · pageCommand: · cards.medium", "Large · pageCommand: · cards.large", "-",
                 "Show Inspector · pageCommand: · ⌘I · focus.inspector",
                 "Hide Sidebar · pageCommand: · ⌃⌘S · rail.toggle", "-",
+                "Present · pageCommand: · ⌥⌘P · board.present", "-",
                 "Command Palette… · pageCommand: · ⌘K · palette.open",
                 "Full Screen · fullScreen: · ⌃⌘F",
             ])
@@ -479,7 +480,8 @@ import Testing
             "Undo": "arrow.uturn.backward", "Redo": "arrow.uturn.forward",
             "Select All": "checkmark.circle",
             "Find…": "magnifyingglass", "Show Inspector": "sidebar.right",
-            "Hide Sidebar": "sidebar.left", "Command Palette…": "command",
+            "Hide Sidebar": "sidebar.left", "Present": "play.rectangle",
+            "Command Palette…": "command",
             "Squurl Help": "questionmark.circle", "What’s New": "sparkles",
             "Sample Library": "photo.on.rectangle",
         ]

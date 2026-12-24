@@ -29,6 +29,8 @@ import { type ReactElement, useEffect, useState } from "react";
 import { MUSEUM_BOARDS } from "../../museum/boards.ts";
 import museum from "../../museum/library.json";
 import { storyPreferences } from "./fakeHost.ts";
+import loopUrl from "./media/bounce.gif?url";
+import clipUrl from "./media/dusk.mp4?url";
 
 declare global {
   interface Window {
@@ -45,6 +47,8 @@ declare global {
       carried?: HostFiles;
       /** How often what was carried was let go of. */
       released: number;
+      /** Whether the window's own buttons are out of sight, each time this was said. */
+      buttonsHidden: boolean[];
       /** With the Mac's way out: what was asked of a board's picture, in its order. */
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
@@ -67,6 +71,8 @@ interface Setup {
   mac?: boolean;
   /** This many of the open board's files are gone from the library. */
   lost?: number;
+  /** The newest item is an animated picture, and another one a video. */
+  moving?: boolean;
   initial?: InitialState;
   /** Changes to the library before the window opens. */
   prepare?(client: CoreClient, boards: readonly Board[]): Promise<void>;
@@ -75,9 +81,12 @@ interface Setup {
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
 /** What was added by its bytes in this story, which no server has. */
 const added = new Map<ItemID, string>();
+/** The video, as a blob once there is one: every engine can seek in that. */
+let clip = clipUrl;
 const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const own = added.get(item.id);
   if (own !== undefined) return own;
+  if (use === "play") return item.kind === "gif" ? loopUrl : clip;
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
   if (file !== undefined) return samplePicture(file, use, size);
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
@@ -166,6 +175,7 @@ function BoardsStory({
   open,
   mac,
   lost = 0,
+  moving,
   initial,
   prepare,
 }: Setup): ReactElement {
@@ -173,6 +183,11 @@ function BoardsStory({
     const library = bare
       ? new MockLibrary({ items: 0, agentAccess: true })
       : new MockLibrary({ library: { ...museum, boards: given(boards) }, agentAccess: true });
+    if (moving) {
+      const rows = [...library.tables.item.values()].sort((a, b) => b.addedAt - a.addedAt);
+      Object.assign(rows[0] ?? {}, { kind: "gif", mime: "image/gif" });
+      Object.assign(rows[6] ?? {}, { kind: "video", mime: "video/mp4" });
+    }
     const core = createCoreClient(inProcessTransport(library.connect()));
     const sent: { command: string; input: unknown }[] = [];
     const gone = new Set<ItemID>();
@@ -217,6 +232,8 @@ function BoardsStory({
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
             windowControls: true,
+            hideWindowButtons: (hidden: boolean) =>
+              void window.__boards?.buttonsHidden.push(hidden),
             // Which files are missing is asked only where files can be shown.
             ...(lost > 0 ? { reveal: async () => {} } : {}),
           }
@@ -239,8 +256,18 @@ function BoardsStory({
   useEffect(() => {
     const { library, core, client, agent, sent, gone } = env;
     const again = () => setMount((n) => n + 1);
-    window.__boards = { library, client, agent, sent, again, released: 0, pictures: [] };
+    window.__boards = {
+      library,
+      client,
+      agent,
+      sent,
+      again,
+      released: 0,
+      pictures: [],
+      buttonsHidden: [],
+    };
     void (async () => {
+      if (moving) clip = URL.createObjectURL(await (await fetch(clipUrl)).blob());
       const list = () => core.call("boards.list", {}).then((l) => l.boards);
       await prepare?.(core, await list());
       const id = (await list()).find((b) => b.name === open)?.id;
@@ -251,7 +278,7 @@ function BoardsStory({
       }
       setReady(id ? { board: id } : {});
     })();
-  }, [env]);
+  }, [env, moving]);
   if (!ready) return <div data-settling="" />;
   const at = { ...initial, ...(ready.board ? { board: ready.board } : {}) };
   return <App key={mount} client={env.client} host={env.host} initial={at} />;
@@ -528,6 +555,245 @@ export const OpenFrames: Story = {
           ];
         },
       ),
+    ),
+  },
+};
+// ------------------------------------------------------------------ to be presented
+
+type NodeOp = Extract<BoardOp, { op: "add" }>;
+type Node = NodeOp["node"];
+const put = (node: Node): NodeOp => ({ op: "add", node });
+const frame = (n: number, title: string, x: number, y: number, w: number, h: number) =>
+  put({ id: frameID(n), x, y, w, h, frame: { title } });
+/** What stands in a frame, measured from its corner. */
+const inside = (n: number, [fx, fy]: readonly [number, number], nodes: readonly Node[]) =>
+  nodes.map((o) => put({ ...o, x: o.x + fx, y: o.y + fy, frameId: frameID(n) }));
+type Say = Partial<Omit<BoardTextInput, "text">>;
+const say = (text: string, x: number, y: number, w: number, style: Say = {}): Node => ({
+  x,
+  y,
+  w,
+  h: 40,
+  text: { text, ...style },
+});
+
+/** As a designer has it on the last day: six pages, notes to themselves between them. */
+const pages = (ids: readonly ItemID[]): NodeOp[] => {
+  const pic = (i: number, x: number, y: number, w: number): Node => ({
+    x,
+    y,
+    w,
+    item: { itemId: ids[i] as ItemID },
+  });
+  const [cover, water, vessels, blues, pattern, end] = [
+    [0, 0],
+    [1320, 30],
+    [2640, -20],
+    [0, 900],
+    [1320, 900],
+    [2100, 880],
+  ] as const;
+  const swatch = (color: string, i: number): Node => ({
+    x: 80 + i * 130,
+    y: 520,
+    w: 114,
+    h: 150,
+    color: { color },
+  });
+  return [
+    // Made out of order: the order they are shown in is where they lie.
+    frame(5, "Pattern", ...pattern, 660, 1000),
+    frame(1, "Cover", ...cover, 1200, 750),
+    frame(3, "Vessels", ...vessels, 1200, 750),
+    frame(2, "Water", ...water, 1200, 750),
+    frame(6, "What comes next", ...end, 1200, 750),
+    frame(4, "", ...blues, 1200, 750),
+    ...inside(1, cover, [
+      say("Blue, in all its forms", 80, 96, 560, { size: "xl", face: "serif" }),
+      say("Autumn catalogue, first round", 84, 640, 480, { size: "m", muted: true }),
+      pic(1, 700, 70, 560),
+    ]),
+    ...inside(2, water, [
+      pic(6, 80, 80, 300),
+      pic(31, 410, 80, 300),
+      pic(3, 740, 80, 380),
+      say(
+        "Four prints, one sea. The line of the horizon carries from page to page.",
+        740,
+        380,
+        380,
+      ),
+      say("Hiroshige, Hokusai", 80, 640, 480, { size: "s", muted: true }),
+    ]),
+    ...inside(3, vessels, [
+      pic(0, 80, 90, 370),
+      pic(28, 480, 90, 640),
+      say("Turquoise holds the light", 480, 590, 640, { size: "l", face: "serif" }),
+    ]),
+    ...inside(4, blues, [
+      say("Five blues", 80, 80, 700, { size: "xl", face: "serif" }),
+      say("Taken from the prints, not from a fan of samples.", 84, 200, 480, { muted: true }),
+      ...["#0f2d52", "#2f5d8c", "#6d9dc0", "#a9c9d6", "#e4ecea"].map(swatch),
+      pic(14, 800, 80, 560),
+    ]),
+    ...inside(5, pattern, [pic(22, 40, 40, 580), pic(5, 40, 480, 580)]),
+    ...inside(6, end, [
+      say("What comes next", 80, 80, 900, { size: "l", face: "serif" }),
+      say(
+        "Paper samples on Tuesday\nSecond round of covers by the 14th\nPhotographs of the last three vessels",
+        80,
+        170,
+        700,
+      ),
+    ]),
+    put(say("Ask about the paper before showing this!", 1210, 780, 360, { size: "s" })),
+    put({ ...pic(42, 3400, 860, 260) }),
+    put({ x: 2500, y: 780, w: 200, h: 90, arrow: { start: "top_left", bend: 0.2 } }),
+  ];
+};
+/** Pages to be presented, with working notes between them. */
+export const Present: Story = {
+  args: { boards: "names", open: "A", initial: page, mac: true, prepare: onEmpty(pages) },
+};
+/** With an animated picture on one page and a video on another. */
+export const PresentMoving: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    moving: true,
+    prepare: onEmpty(pages),
+  },
+};
+export const PresentOne: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) =>
+      pages(ids).filter((o) => [o.node.id, o.node.frameId].includes(frameID(3))),
+    ),
+  },
+};
+/** Without a frame: the whole of it, then its pictures. */
+export const PresentPictures: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) => [
+      ...[
+        [0, 0, 0, 300],
+        [7, 340, 20, 420],
+        [12, 800, 0, 280],
+        [26, 1110, 10, 220],
+        [16, 0, 500, 460],
+        [37, 500, 480, 260],
+        [47, 800, 500, 400],
+      ].map(([i, x, y, w]) =>
+        put({
+          x: x as number,
+          y: y as number,
+          w: w as number,
+          item: { itemId: ids[i as number] as ItemID },
+        }),
+      ),
+      put(say("This one for the cover", 820, 60, 220)),
+      put({ x: 1240, y: 520, w: 90, h: 90, color: { color: "#6d9dc0" } }),
+      put({ x: 1040, y: 440, w: 120, h: 60, arrow: { start: "bottom_right", bend: 0.3 } }),
+    ]),
+  },
+};
+/** What a frame should not be: empty, in another, a ribbon, a pole, overfull, too fine to read. */
+export const PresentAwkward: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) => {
+      const pic = (i: number, x: number, y: number, w: number): Node => ({
+        x,
+        y,
+        w,
+        item: { itemId: ids[i] as ItemID },
+      });
+      return [
+        frame(1, "Empty", 0, 0, 800, 500),
+        frame(2, "Around another", 1000, 0, 1600, 1000),
+        ...inside(2, [1000, 0], [pic(3, 80, 80, 700), say("The one that matters", 900, 80, 500)]),
+        frame(3, "In it", 1900, 400, 500, 320),
+        ...inside(3, [1900, 400], [pic(16, 40, 30, 400)]),
+        frame(4, "Ribbon", 0, 1200, 4000, 260),
+        ...inside(
+          4,
+          [0, 1200],
+          Array.from({ length: 14 }, (_, i) => pic(i, 30 + i * 280, 30, 130)),
+        ),
+        frame(5, "Pole", 0, 1600, 260, 3000),
+        ...inside(
+          5,
+          [0, 1600],
+          Array.from({ length: 9 }, (_, i) => pic(i + 15, 30, 30 + i * 325, 200)),
+        ),
+        frame(6, "Over every edge", 700, 1700, 900, 600),
+        ...inside(
+          6,
+          [700, 1700],
+          [
+            pic(20, -160, -120, 520),
+            pic(23, 560, 360, 560),
+            pic(9, 600, -90, 380),
+            pic(33, -90, 380, 420),
+          ],
+        ),
+        frame(7, LONG, 2000, 1700, 3200, 2000),
+        ...inside(
+          7,
+          [2000, 1700],
+          [
+            pic(38, 100, 100, 1400),
+            ...Array.from({ length: 24 }, (_, i) =>
+              say(
+                `Note ${i + 1}. Shelf mark, date and the hand that wrote it, as the card in the drawer says.`,
+                1620 + (i % 4) * 380,
+                100 + Math.floor(i / 4) * 300,
+                330,
+                { size: "s" },
+              ),
+            ),
+          ],
+        ),
+      ];
+    }),
+  },
+};
+/** Sixty frames with eight things each. */
+export const PresentMany: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    mac: true,
+    prepare: onEmpty((ids) =>
+      Array.from({ length: 60 }, (_, f) => {
+        const at = [(f % 10) * 1000, Math.floor(f / 10) * 720] as const;
+        return [
+          frame(f + 1, `Page ${f + 1}`, ...at, 900, 600),
+          ...inside(f + 1, at, [
+            ...Array.from({ length: 7 }, (_, i) => ({
+              x: 40 + (i % 4) * 210,
+              y: 90 + Math.floor(i / 4) * 250,
+              w: 150,
+              item: { itemId: ids[(f * 7 + i) % ids.length] as ItemID },
+            })),
+            say(`Page ${f + 1}`, 40, 30, 400),
+          ]),
+        ];
+      }).flat(),
     ),
   },
 };

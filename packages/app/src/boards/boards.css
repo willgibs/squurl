@@ -251,11 +251,11 @@
 .sq-board-name {
   left: 12px;
   /* Clear of the zoom, which stands before Add. */
-  max-width: calc(100% - 248px - var(--sq-board-share, 0px));
+  max-width: calc(100% - 289px - var(--sq-board-share, 0px));
 }
 .sq-shell[data-window-controls] .sq-board-name {
   left: var(--sq-window-controls-end);
-  max-width: calc(100% - 236px - var(--sq-window-controls-end) - var(--sq-board-share, 0px));
+  max-width: calc(100% - 277px - var(--sq-window-controls-end) - var(--sq-board-share, 0px));
 }
 .sq-board-name-button,
 .sq-board-percent {
@@ -307,7 +307,7 @@
   color: var(--sq-text-on-glass);
 }
 .sq-board-zoom {
-  right: calc(100px + var(--sq-board-share, 0px));
+  right: calc(141px + var(--sq-board-share, 0px));
   /* Its own list takes the place of the one above, so the fade is in it too. */
   transition:
     opacity var(--sq-dur-image-fade) var(--sq-ease-standard),
@@ -318,12 +318,60 @@
   /* Not held once it has ended: it would stand in for the fade with the others. */
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) backwards;
 }
-/* The picture's button stands in the same capsule, before Add. */
+/* The picture's button stands in the same capsule, between Present and Add. */
 .sq-board-controls[data-picture] {
-  --sq-board-share: 41px;
+  --sq-board-share: 38px;
 }
 .sq-board-add .sq-divider-v {
   margin: 0 2px;
+}
+
+/* ----------------------------------------------------- shown to someone */
+
+/* Over all that floats on the board, which is gone meanwhile. */
+.sq-board-show {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  outline: none;
+  touch-action: none;
+  cursor: none;
+}
+.sq-board-show[data-awake] {
+  cursor: default;
+}
+.sq-board-page:has(> .sq-board-show) :is(.sq-board-controls > *, .sq-board-library) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s var(--sq-dur-hover-in);
+}
+/* What there is to say waits: a toast over what is shown would be the only thing seen. */
+body:has(.sq-board-show) .sq-toast-viewport {
+  visibility: hidden;
+}
+.sq-board-show-bar {
+  top: auto;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-show[data-awake="bar"] .sq-board-show-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-board-show-count {
+  min-width: 56px;
+  text-align: center;
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
 }
 
 /* ----------------------------------------------- the picture taken out */
@@ -789,7 +837,7 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-board-agents {
   position: absolute;
   top: 12px;
-  right: calc(232px + var(--sq-board-share, 0px));
+  right: calc(273px + var(--sq-board-share, 0px));
   height: var(--sq-control-lg);
   pointer-events: auto;
 }

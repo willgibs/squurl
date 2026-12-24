@@ -207,12 +207,14 @@ const ITEM_ID = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 /**
  * The menu bar's page items (BRIDGE.md, "Main menu"): `shell.menuCommand` names the registry
  * command a chosen item runs (`{ "command": "rail.toggle" }`); anything else is ignored.
- * `shell.setMenuItems` and `shell.setWindowButtons` are sent and forgotten: one the shell refuses
- * changes nothing there.
+ * `shell.setMenuItems`, `shell.setWindowButtons` and `shell.hideWindowButtons` are sent and
+ * forgotten: one the shell refuses changes nothing there.
  */
 export function macMenuBar(
   bridge: SquurlBridge,
-): Required<Pick<HostServices, "onMenuCommand" | "setMenuItems" | "setWindowButtons">> {
+): Required<
+  Pick<HostServices, "onMenuCommand" | "setMenuItems" | "setWindowButtons" | "hideWindowButtons">
+> {
   const send = (command: string, payload: unknown) => {
     try {
       bridge.request(command, JSON.stringify(payload)).catch(() => {});
@@ -241,6 +243,7 @@ export function macMenuBar(
         editing,
       }),
     setWindowButtons: (centerY) => send("shell.setWindowButtons", { centerY }),
+    hideWindowButtons: (hidden) => send("shell.hideWindowButtons", { hidden }),
   };
 }
 

@@ -98,6 +98,13 @@ export interface NodeScene {
   under?: boolean;
   /** The view is on its way: elements come several at once and none goes (`cull`). */
   moving?: boolean;
+  /**
+   * On a flight over many things: what is an element stays, and only what is pinned comes. The rest
+   * is drawn from far, but for words, which nobody could read as they pass.
+   */
+  flying?: boolean;
+  /** The zoom a thing will be seen at next, where that is known: its picture is as sharp already. */
+  zoomOf?: ((id: NodeID) => number | undefined) | undefined;
 }
 
 export interface NodeLayerOptions {
@@ -251,7 +258,8 @@ export class NodeLayer {
     const { doc, viewport, size, pinned, lift, far } = scene;
     const view = visible(viewport, size);
     const near = widened(view, AROUND);
-    const stays = scene.moving && !far && this.mounted.size <= MOVING_MOST;
+    const flying = scene.flying && far;
+    const stays = flying || (scene.moving && !far && this.mounted.size <= MOVING_MOST);
     this.#layGround(union(doc.nodes.values()), view, far !== null);
     const waiting: BoardNode[] = [];
     let kept = 0;
@@ -265,10 +273,10 @@ export class NodeLayer {
       } else if (m && m.look === lookOf(n)) {
         kept += 1;
         if (full) this.update(n, m, scene);
-        if (still) this.#sharpen(n, m, viewport.zoom);
+        if (still) this.#sharpen(n, m, zoomFor(n, scene));
       } else {
         if (m) this.#unmount(n.id, m);
-        waiting.push(n);
+        if (!flying || m || pinned.has(n.id)) waiting.push(n);
       }
     }
     // Things taken off the board since.
@@ -343,7 +351,7 @@ export class NodeLayer {
     const before = m.node;
     m.node = n;
     m.item = item;
-    if (n.item?.itemId) this.#face(n, m, scene.viewport.zoom);
+    if (n.item?.itemId) this.#face(n, m, zoomFor(n, scene));
     else if (n.text && before?.text !== n.text) {
       this.#wash(m);
       styleWords(m.inner, n.text);
@@ -644,6 +652,9 @@ function drawArrow(m: Mounted, n: BoardNode, strokes: readonly Stroke[]): void {
     ),
   );
 }
+
+const zoomFor = (n: BoardNode, { viewport, zoomOf }: NodeScene): number =>
+  Math.max(viewport.zoom, zoomOf?.(n.id) ?? 0);
 
 /** The view with a share of its size more on every side. */
 const widened = (v: Box, by: number): Box => ({

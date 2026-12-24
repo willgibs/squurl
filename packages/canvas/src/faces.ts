@@ -49,7 +49,8 @@ export interface PictureOptions {
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
 
-function placeCrop(img: HTMLImageElement, crop: BoardCrop | undefined): void {
+/** Lays a whole picture, or a video, so that the part of it that is cropped fills its place. */
+export function placeCrop(img: HTMLElement, crop: BoardCrop | undefined): void {
   const s = img.style;
   s.width = crop ? `${100 / crop.w}%` : "";
   s.height = crop ? `${100 / crop.h}%` : "";

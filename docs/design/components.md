@@ -206,6 +206,16 @@ Words without a color of their own, frame titles and arrows are in the appearanc
 - **A soft shade** lies under words and lines only on a picture that is light and dark by turns, never on a plain color or the bare board.
 - **In the hand** they keep their inks, and settle when they are let go. An arrow being drawn, or turned by one of its ends, reads at every moment. From far, on covers and in a board's picture they are the same.
 
+### 5c. A board that is presented
+
+Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and after a moment the pointer and the window's own buttons (`packages/canvas/src/present.ts`, `packages/app/src/boards/BoardShow.tsx`).
+
+- **The frame is the room.** It fits the window edge to edge, and a mat in its own color (`--surface-raised`) closes over all around it, so that it has no edge, whatever the window's shape. What hangs over its edge runs on over the mat to the window's, like a bleed. What of a neighbor reaches into it is left out.
+- **The way** from one to the next is a hand's over a table: it lifts, the further the higher, crosses and comes down (`flight.ts`), 500 to 1500 ms. The mat opens over the first 30% of it and closes over the last 45%. A step taken on the way turns it within 320 ms, without a stop.
+- **Without frames** the whole board shows first, then its pictures on the board's own ground: a tenth of the window free around each, never larger than its file, with the corners of a card.
+- **The bar** is one capsule at the foot (Previous, "3 of 6", Next, Stop Presenting), there while the pointer moves and gone after two seconds. A step past an end brings it, and the camera leans 28 px and comes back: it never goes round.
+- **Reduce Motion:** a curtain in the ground's color falls and rises, 120 ms each way. Nothing travels, no video plays.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

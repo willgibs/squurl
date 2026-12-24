@@ -382,6 +382,15 @@ features:
       - packages/app/src/shell/useUndoLog.test.ts
       - packages/data/src/boards.test.ts
       - native/App/scripts/smoke.sh
+  - id: boards.present
+    area: boards
+    does: "An open board is presented (Option-Command-P): its frames one after another as they lie, each filling the window with nothing of Squurl's own around it, the camera traveling from one to the next. Without frames it is the whole board, then its pictures. Arrow keys, Space, Return or a click go on, Escape goes back to where the person was. Nothing can be changed meanwhile, and what an agent changes is followed."
+    tests:
+      - packages/canvas/src/stops.test.ts
+      - packages/canvas/src/flight.test.ts
+      - apps/workbench/tests/interaction/boards-present.spec.ts
+      - native/Tests/SquurlShellTests/HiddenWindowButtonsTests.swift
+      - native/Tests/SquurlShellTests/MainMenuTests.swift
   - id: boards.contract
     area: boards
     does: "A board holds items, words, colors, arrows and frames, and lays them out in even rows, columns or a grid. The API, the Mac's core and the mock core have it."

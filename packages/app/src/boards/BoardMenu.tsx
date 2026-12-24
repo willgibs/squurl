@@ -1,7 +1,7 @@
 // The menu of a secondary click on an open board, or Shift F10: for what is chosen, or for the
 // board itself. It has everything the bar at the foot has, so that none of it needs a pointer.
 import type { BoardLayout } from "@squurl/api/types";
-import { type BoardView, FACES } from "@squurl/canvas";
+import { type BoardView, canPresent, FACES } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import { Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu } from "@squurl/ui";
 import { type ReactElement, useRef, useSyncExternalStore } from "react";
@@ -78,6 +78,12 @@ export function BoardMenu(p: {
   );
 }
 
+const Present = ({ act }: { act: BoardAct }): ReactElement => (
+  <MenuItem shortcut="⌥⌘P" onClick={() => act("present")}>
+    Present
+  </MenuItem>
+);
+
 const TidyRows = ({ onTidy }: { onTidy(layout: BoardLayout): void }): ReactElement => (
   <MenuSubmenu label="Tidy Up">
     {TIDY_ROWS.map(([layout, label, keys, icon]) => (
@@ -101,6 +107,12 @@ function ForBoard(p: {
   const { doc } = p.view.engine;
   return (
     <>
+      {canPresent(doc) ? (
+        <>
+          <Present act={p.act} />
+          <MenuSeparator />
+        </>
+      ) : null}
       {tidyGroups(doc).length > 0 ? (
         <>
           <TidyRows onTidy={p.onTidy} />
@@ -164,6 +176,7 @@ function ForChosen(p: {
           Rename
         </MenuItem>
       ) : null}
+      {c.only === "frame" ? <Present act={act} /> : null}
       {c.only === "color" ? <MenuItem onClick={() => p.onOpen("color")}>Color…</MenuItem> : null}
       {c.words ? <WordRows view={view} onColor={() => p.onOpen("words-color")} /> : null}
       {own ? <MenuSeparator /> : null}
