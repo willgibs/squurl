@@ -115,7 +115,7 @@ extension LibraryStore {
             textDone: row["text_done"], deaths: row["deaths"], diedOn: row["died_on"])
     }
 
-    /// The words of these pages; a page without words has an empty text, one not kept is absent.
+    /// The words of these pages; a page without words is absent.
     public func pageTexts(_ id: ItemID, pages: [Int]) async throws -> [Int: PageWords] {
         try await pool.read { db in
             var found: [Int: PageWords] = [:]
@@ -123,7 +123,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT page, text, truncated FROM page_text
-                    WHERE item_id = ? AND page IN (SELECT value FROM json_each(?))
+                    WHERE item_id = ? AND page IN (SELECT value FROM json_each(?)) AND text <> ''
                     """, arguments: [id.rawValue, String(describing: pages)])
             {
                 found[row["page"]] = PageWords(text: row["text"], truncated: row["truncated"])
@@ -131,6 +131,16 @@ extension LibraryStore {
             return found
         }
     }
+
+    /// The pages whose words could not be read. They are passed over: each has a row, without words.
+    public func unreadPages(_ id: ItemID) async throws -> [Int] {
+        try await pool.read { db in
+            try Int.fetchAll(
+                db, sql: "\(Self.unread) ORDER BY page", arguments: [id.rawValue])
+        }
+    }
+
+    private static let unread = "SELECT page FROM page_text WHERE item_id = ? AND text = ''"
 
     /// A PDF nothing is known of yet and no job waits for: one saved before pages were read, or
     /// one that came back from being deleted. The newest first; the Trash is left alone.
@@ -193,9 +203,10 @@ extension LibraryStore {
     }
 
     /// Adds the words of the pages from `first` on, for as long as whole pages fit in what is kept
-    /// of one PDF. False when there is no more to read, or the item is another by now.
+    /// of one PDF; nil for a page whose words could not be read, which is left to read when all others
+    /// were. False when there is no more to read, or the item is another by now.
     public func recordPageTexts(
-        _ id: ItemID, from first: Int, _ words: [PageWords], of path: String?, turn: Int? = nil
+        _ id: ItemID, from first: Int, _ words: [PageWords?], of path: String?, turn: Int? = nil
     )
         async throws -> Bool
     {
@@ -212,7 +223,7 @@ extension LibraryStore {
                     SELECT rid * \(Schema.pagesApart) + ?2, id, ?2, ?3, ?4 FROM items WHERE id = ?1
                     """)
             for page in words where pages.textPages < pages.count {
-                let length = page.text.unicodeScalars.count
+                let length = page?.text.unicodeScalars.count ?? 0
                 guard pages.textLength + length <= Self.pdfTextMax else {
                     pages.textDone = true
                     break
@@ -220,11 +231,19 @@ extension LibraryStore {
                 pages.textPages += 1
                 pages.textLength += length
                 // A page without words has no row: `text_pages` says that it was read.
-                guard length > 0 else { continue }
+                guard length > 0 || page == nil else { continue }
                 try insert.execute(
-                    arguments: [id.rawValue, pages.textPages, page.truncated, page.text])
+                    arguments: [
+                        id.rawValue, pages.textPages, page?.truncated ?? false, page?.text ?? "",
+                    ])
             }
-            if words.isEmpty || pages.textPages == pages.count { pages.textDone = true }
+            if pages.textPages == pages.count, !pages.textDone {
+                pages.textDone =
+                    try Bool.fetchOne(
+                        db,
+                        sql: "SELECT NOT EXISTS (\(Self.unread))", arguments: [id.rawValue])
+                    ?? true
+            }
             try db.execute(
                 sql: """
                     UPDATE item_pages SET text_pages = ?, text_length = ?, text_done = ?
@@ -232,6 +251,32 @@ extension LibraryStore {
                     """,
                 arguments: [pages.textPages, pages.textLength, pages.textDone, id.rawValue])
             return !pages.textDone
+        }
+    }
+
+    /// The words of a page that could not be read before (`unreadPages`), if they still fit.
+    public func recordPageText(
+        _ id: ItemID, _ page: Int, _ words: PageWords, of path: String?, turn: Int? = nil
+    ) async throws {
+        let length = words.text.unicodeScalars.count
+        try await systemWrite { db in
+            guard try Self.names(db, id, path, turn) else { return }
+            let row: StatementArguments = [id.rawValue, page]
+            guard length > 0 else {
+                return try db.execute(
+                    sql: "DELETE FROM page_text WHERE item_id = ? AND page = ? AND text = ''",
+                    arguments: row)
+            }
+            try db.execute(
+                sql: """
+                    UPDATE page_text SET text = ?3, truncated = ?4
+                    WHERE item_id = ?1 AND page = ?2 AND text = '' AND ?5 >=
+                        (SELECT text_length FROM item_pages WHERE item_id = ?1)
+                    """, arguments: row + [words.text, words.truncated, Self.pdfTextMax - length])
+            guard db.changesCount > 0 else { return }
+            try db.execute(
+                sql: "UPDATE item_pages SET text_length = text_length + ? WHERE item_id = ?",
+                arguments: [length, id.rawValue])
         }
     }
 

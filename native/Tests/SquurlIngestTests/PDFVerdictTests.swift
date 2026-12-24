@@ -188,10 +188,10 @@ struct StandIn {
     /// The Mac has no time for the words of a PDF. What was had of it before is kept, and only they
     /// are read later.
     @Test func whatWasReadBeforeTheMacWasTooBusyIsKept() async throws {
-        // Whatever is too slow here was kept by the Mac. The words need seconds of work and get a
-        // fraction of one; all else has the time it always has.
-        let tool = PDFTool(ownShare: 100) { ask, given in
-            if case .words = ask { .milliseconds(200) } else { given }
+        // Whatever is too slow here was kept by the Mac. Words are asked for page by page, and one of
+        // these pages needs far more than it gets; all else has the time it always has.
+        let tool = PDFTool(ownShare: 1e6) { ask, given in
+            if case .words = ask { .milliseconds(1) } else { given }
         }
         let h = try Harness(maxAttempts: 1, pdfs: tool)
         let id = try await PDFPagesTests.added(h, book(pages: 49, labels: 25_000))

@@ -32,6 +32,10 @@ final class PDFReader: Sendable {
         var working = false
         /// The file the last one was about.
         var file: PDFIdentity?
+        /// How long the helper was at the last one, without its own start, and for how much of that it
+        /// had a processor, which is known when it answered.
+        var took = Duration.zero
+        var worked = Duration.zero
         /// What was last said of a helper that did not start.
         var said: String?
     }
@@ -50,6 +54,10 @@ final class PDFReader: Sendable {
 
     /// The helper there is now, for the tests and the smoke run.
     var helper: PDFChild? { state.withLock { $0.child?.process } }
+
+    fileprivate var last: (took: Duration, worked: Duration) {
+        state.withLock { ($0.took, $0.worked) }
+    }
 
     /// How many questions there have been, for the tests.
     var asked: Int { state.withLock { $0.asked } }
@@ -105,13 +113,62 @@ final class PDFReader: Sendable {
             }
         }
 
-        private func again<Answer>(_ question: PDFQuestion<Answer>) async throws -> Answer {
+        private func again<Answer>(
+            _ question: PDFQuestion<Answer>, isLater: Bool = false
+        ) async throws -> Answer {
             try await withCheckedThrowingContinuation { continuation in
                 reader.queue.async {
-                    continuation.resume(with: Result { try reader.startOver(url, limit) })
+                    continuation.resume(
+                        with: Result { try reader.startOver(url, limit, isLater: isLater) })
                 }
             }
             return try await ask(question)
+        }
+
+        /// The words of `pages`, asked for page by page so that one that cannot be read is known. All
+        /// of them together have the time of one question. A page is begun only while there is half of
+        /// it left: the rest is for another time then, and no page is blamed for those before it.
+        func words(_ pages: ClosedRange<Int>) async throws -> PDFHeard {
+            var heard = PDFHeard()
+            let clock = SuspendingClock()
+            let began = clock.now
+            for page in pages {
+                let left = limit - (clock.now - began)
+                guard heard.words.isEmpty || left >= limit / 2 else { break }
+                let one = Held(reader: reader, url: url, limit: left)
+                do {
+                    do {
+                        heard.words += try await one.ask(.words(page...page))
+                    } catch is IngestError {
+                        heard.words += try await one.again(.words(page...page))
+                    }
+                    // What a busy Mac took of the time is not the page's.
+                    let (took, worked) = reader.last
+                    heard.count(min(took, worked / max(0.01, reader.tool.ownShare)), of: limit)
+                } catch let trouble as PDFTrouble {
+                    heard.trouble = trouble
+                    heard.count(reader.last.took, of: limit)
+                    break
+                } catch is IngestError {
+                    heard.isClosed = true
+                    break
+                }
+            }
+            return heard
+        }
+
+        /// The words of a page that could not be read, asked of a fresh helper.
+        func wordsOnceMore(_ page: Int) async throws -> PDFHeard {
+            var heard = PDFHeard()
+            do {
+                heard.words = try await again(.words(page...page), isLater: true)
+            } catch let trouble as PDFTrouble {
+                heard.trouble = trouble
+            } catch is IngestError {
+                heard.isClosed = true
+            }
+            heard.count(reader.last.took, of: limit)
+            return heard
         }
     }
 
@@ -169,8 +226,13 @@ final class PDFReader: Sendable {
                 let child = try old ?? started(file)
                 // Closed as it started, by a library that closes.
                 guard isWanted() else { throw CancellationError() }
+                let before = child.processorTime
+                let began = SuspendingClock.now
+                defer { state.withLock { $0.took = SuspendingClock.now - began } }
                 let (status, bytes) = try child.answer(
                     question.ask, most: question.most, limit: limit)
+                let worked = child.processorTime - before
+                state.withLock { $0.worked = worked }
                 guard status == PDFWire.Status.answered else {
                     throw IngestError.unreadable("not a valid PDF, or no such page")
                 }
@@ -190,11 +252,12 @@ final class PDFReader: Sendable {
     }
 
     /// Lets go of the helper, and throws when the file it had cannot be read, or is another by now:
-    /// that is no fault of the PDF.
-    fileprivate func startOver(_ url: URL, _ limit: Duration) throws {
+    /// that is no fault of the PDF. `isLater`: other files may have been read since.
+    fileprivate func startOver(_ url: URL, _ limit: Duration, isLater: Bool) throws {
         close()
         let had = state.withLock { $0.file }
-        guard let file = PDFIdentity(url), file == had, file.isReadable(within: limit) else {
+        guard let file = PDFIdentity(url), isLater || file == had, file.isReadable(within: limit)
+        else {
             let trouble = "its file cannot be read now"
             say(trouble)
             throw PDFTrouble.noHelper(trouble)
@@ -234,6 +297,26 @@ final class PDFReader: Sendable {
             return state.said != why
         }
         if new { log("A PDF was not read: \(why).") }
+    }
+}
+
+/// What was had of the words of some pages of a PDF, from the first of them on.
+struct PDFHeard: Sendable {
+    var words: [PageWords] = []
+    /// Why there are none of the page after those.
+    var trouble: PDFTrouble?
+    /// Its pages can be counted, and none be opened for its words.
+    var isClosed = false
+    /// How much longer it took than so many pages may.
+    var beyond = Duration.zero
+
+    /// `limit` is for `pagesAtOnce` pages. One that gave no answer counts for a tenth of it at least,
+    /// however soon it brought its helper down: another has to be started for each. What kept the
+    /// helper from its work is not the PDF's, and counts for nothing.
+    fileprivate mutating func count(_ time: Duration, of limit: Duration) {
+        if case .noHelper = trouble { return }
+        let least = trouble == nil ? .zero : limit / 10
+        beyond += max(least, min(time, limit) - limit / IngestPipeline.pagesAtOnce)
     }
 }
 
