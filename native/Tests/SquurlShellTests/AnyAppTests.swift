@@ -29,21 +29,26 @@ import WebKit
         let app = URL(filePath: "/Applications/Squurl.app")
         func isOne(
             _ bundle: URL = app, _ policy: NSApplication.ActivationPolicy = .regular,
-            quietly: Bool = false, _ arguments: [String] = [], _ environment: [String: String] = [:]
+            quietly: Bool = false, bySystem: Bool = true, _ arguments: [String] = [],
+            _ environment: [String: String] = [:]
         ) -> Bool {
             PersonsCopy.isOne(
-                bundle: bundle, policy: policy, startedQuietly: quietly, arguments: arguments,
-                environment: environment)
+                bundle: bundle, policy: policy, startedQuietly: quietly, startedBySystem: bySystem,
+                arguments: arguments, environment: environment)
         }
         #expect(isOne())
         #expect(!isOne(URL(filePath: "/tmp/SquurlPackageTests.xctest")))
         #expect(!isOne(.init(filePath: "/tmp"), .regular))
         #expect(!isOne(app, .accessory) && !isOne(app, .prohibited))
         #expect(!isOne(quietly: true))
+        #expect(!isOne(bySystem: false))
         #expect(!isOne(app, .regular, ["Squurl", "--smoke"]))
         #expect(!isOne(app, .regular, ["Squurl", "--bench-boards"]))
         #expect(!isOne(app, .regular, ["Squurl", "--pictures", "/tmp/x"]))
         #expect(!isOne(app, .regular, ["Squurl", "--off-screen"]))
+        #expect(!isOne(app, .regular, ["Squurl", "--smok"]))
+        #expect(!isOne(app, .regular, ["Squurl", "--library", "/tmp/x"]))
+        #expect(!isOne(app, .regular, ["Squurl", "--help"]))
         #expect(!isOne(app, .regular, [], ["XCTestConfigurationFilePath": "x"]))
     }
 
@@ -168,12 +173,20 @@ import WebKit
     /// Counts what it is asked; shows nothing.
     final class Stage: PanelStage {
         var asked: [String] = []
-        func raise(_ panel: AnyAppPanel) { asked.append("raise") }
+        var withPerson = true
+        func raise(_ panel: AnyAppPanel) {
+            asked.append("raise")
+            clear(panel)
+        }
         func giveBackKeys(_ panel: AnyAppPanel) { asked.append("give back") }
         func show(_ panel: AnyAppPanel) {
             asked.append("show")
-            panel.alphaValue = 1
+            (panel.alphaValue, panel.ignoresMouseEvents) = (1, false)
         }
+        func clear(_ panel: AnyAppPanel) {
+            (panel.alphaValue, panel.ignoresMouseEvents) = (0, true)
+        }
+        func isWithPerson(_ panel: AnyAppPanel) -> Bool { withPerson }
     }
 
     let stage = Stage()
@@ -183,7 +196,7 @@ import WebKit
         AnyAppController(
             AnyAppController.Surroundings(
                 url: URL(string: "about:blank#any-app")!, isAllowedOrigin: { _ in true },
-                configuration: { _ in WKWebViewConfiguration() }, resolver: NoMediaResolver(),
+                configuration: { _, _ in WKWebViewConfiguration() }, resolver: NoMediaResolver(),
                 effects: { effects }, preferences: { ["a": "b"] }, connect: { nil },
                 showItem: shown), stage: stage)
     }
@@ -300,10 +313,10 @@ import WebKit
             c.made?.bridge.registeredCommands == [
                 "shell.anyAppClose", "shell.anyAppCopied", "shell.anyAppDrawn",
                 "shell.anyAppHeight", "shell.anyAppReady", "shell.anyAppShow",
-                "shell.beginFileDrag", "shell.copyPicture", "shell.copyText",
-                "shell.loadPreferences",
+                "shell.anyAppTakesKeys", "shell.beginFileDrag", "shell.copyPicture",
+                "shell.copyText", "shell.loadPreferences",
             ])
-        let reading = PanelSession.reading { _, _ in "answered" }
+        let reading = PanelSession.reading({ _, _ in "answered" }, PanelMedia(NoMediaResolver()))
         #expect(try await reading("core.request", #"{"command":"items.query"}"#) == "answered")
         for command in ["items.trash", "items.update", "clients.list", ""] {
             await #expect(throws: BridgeError.self) {

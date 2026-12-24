@@ -22,13 +22,16 @@ extension ShellHost {
                 url: url?.url ?? startURL,
                 isAllowedOrigin: { [weak self] in self?.isAllowedOrigin($0) ?? false },
                 configuration: { [weak self] in
-                    self?.makeWebConfiguration(for: $0) ?? WKWebViewConfiguration()
+                    self?.makeWebConfiguration(for: $0, media: $1) ?? WKWebViewConfiguration()
                 },
                 resolver: configuration.mediaResolver,
                 effects: { [weak self] in self?.hostEffects ?? SystemHostEffects() },
                 preferences: { [weak self] in
-                    self?.configuration.preferencesFile.map { PreferenceFile(url: $0).load() }
-                        ?? [:]
+                    // What was opened last, by library, and no other of the window's.
+                    guard let file = self?.configuration.preferencesFile else { return [:] }
+                    return PreferenceFile(url: file).load().filter {
+                        $0.key.hasPrefix("palette.recent:")
+                    }
                 },
                 connect: { PanelSession(open: open) },
                 showItem: { [weak self] id in
@@ -42,6 +45,13 @@ extension ShellHost {
         shortcut.register(on: bridge)
         shortcut.start()
         (anyApp, anyAppShortcut) = (panel, shortcut)
+    }
+
+    /// Squurl is quitting, which can take a while: the key is the other apps' again from its first
+    /// moment on.
+    func endAnyApp() {
+        anyAppShortcut?.registrar.release()
+        anyApp?.tearDown()
     }
 
     /// Whether the panel is what the system counts as a visible window (a click on the Dock icon).

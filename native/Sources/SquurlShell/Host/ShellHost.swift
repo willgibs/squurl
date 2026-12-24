@@ -188,7 +188,8 @@ public final class ShellHost: NSObject {
             onAppearanceBeforeWindow?(AppAppearance.ofApp.rawValue)
         }
         let controller = ShellWindowController(
-            configuration: makeWebConfiguration(for: bridge), title: configuration.windowTitle,
+            configuration: makeWebConfiguration(for: bridge, media: configuration.mediaResolver),
+            title: configuration.windowTitle,
             vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
         controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
@@ -206,14 +207,15 @@ public final class ShellHost: NSObject {
         NSApplication.shared.activate()
     }
 
-    func makeWebConfiguration(for bridge: ShellBridge) -> WKWebViewConfiguration {
+    func makeWebConfiguration(for bridge: ShellBridge, media: any MediaResolver)
+        -> WKWebViewConfiguration
+    {
         let config = WKWebViewConfiguration()
         let files = AppSchemeHandler(root: configuration.interfaceRoot)
         if bridge === self.bridge { (files.times, bridge.times) = (times, times) }
         config.setURLSchemeHandler(files, forURLScheme: ShellScheme.app)
         config.setURLSchemeHandler(
-            MediaSchemeHandler(resolver: configuration.mediaResolver),
-            forURLScheme: ShellScheme.media)
+            MediaSchemeHandler(resolver: media), forURLScheme: ShellScheme.media)
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -287,6 +289,7 @@ public final class ShellHost: NSObject {
     /// (its system loupe outlives the app; gives up after `samplerQuitTimeout`), then runs
     /// `onQuit` (closing the library) before letting the app go.
     public func terminationReply() -> NSApplication.TerminateReply {
+        endAnyApp()
         guard native?.isSampling == true || onQuit != nil else { return .terminateNow }
         guard !quitting else { return .terminateLater }
         quitting = true
@@ -319,7 +322,7 @@ public final class ShellHost: NSObject {
         windowController?.savePlacement()
         frameProbe?.stop()
         intake?.removeAllPasted()
-        anyApp?.tearDown()
+        endAnyApp()
         bridge.invalidate()
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
     }

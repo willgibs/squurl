@@ -15,15 +15,20 @@ final class AnyAppPanel: NSPanel {
     var takesKeys = true
     /// Told when the person asks for it to go in a way the page does not hear.
     var dismiss: (@MainActor () -> Void)?
-    /// The page has not drawn yet, or never will: Escape is not left to it.
-    var pageHearsEscape = false
+    /// The keys pressed since the panel has the keyboard, in order, for as long as the page cannot take
+    /// them; nil once it does. A person types on right after the shortcut.
+    private(set) var held: [NSEvent]?
+    /// The keys that went down here. One that repeats and did not is the shortcut's own.
+    private var down: Set<UInt16> = []
+    /// When the person last did something here.
+    private(set) var touched = ContinuousClock.now
 
-    let webView: ShellWebView
+    /// The page; none in the moment before it is made.
+    private(set) var webView: ShellWebView?
     /// The Mac's own material, cut to the panel's shape with the page on it. Its top never moves.
     private let glass = NSVisualEffectView()
 
-    init(webView: ShellWebView) {
-        self.webView = webView
+    init() {
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -52,15 +57,21 @@ final class AnyAppPanel: NSPanel {
         glass.layer?.cornerRadius = Self.radius
         glass.layer?.masksToBounds = true
         content.addSubview(glass)
-        glass.addSubview(webView)
         setGlassHeight(Self.size.height)
+    }
+
+    func show(page: ShellWebView) {
+        webView = page
+        glass.addSubview(page)
+        setGlassHeight(Self.size.height)
+        makeFirstResponder(page)
     }
 
     /// The glass is `height` tall from the window's top; the page stays where it is and is cut there.
     func setGlassHeight(_ height: CGFloat) {
         let tall = min(max(height, 60), Self.size.height)
         glass.frame = NSRect(x: 0, y: Self.size.height - tall, width: Self.size.width, height: tall)
-        webView.frame = NSRect(
+        webView?.frame = NSRect(
             x: 0, y: tall - Self.size.height, width: Self.size.width, height: Self.size.height)
         invalidateShadow()
     }
@@ -79,29 +90,84 @@ final class AnyAppPanel: NSPanel {
         frameRect
     }
 
+    // MARK: Keys
+
+    /// From now on keys are kept, in order, until `handOverKeys`.
+    func holdKeys() {
+        held = []
+        down = []
+        touched = .now
+    }
+
+    /// The page's field is empty and has the caret: what was typed for it so far, then the rest as it
+    /// comes. As the same events, so that an input method and a dead key see what they always do.
+    func handOverKeys() {
+        guard let keys = held else { return }
+        held = nil
+        for key in keys {
+            let command = !key.modifierFlags.isDisjoint(with: [.command, .control])
+            if command, key.type == .keyDown, performKeyEquivalent(with: key) { continue }
+            super.sendEvent(key)
+        }
+    }
+
+    func dropKeys() { held = nil }
+
     override func sendEvent(_ event: NSEvent) {
-        if !pageHearsEscape, event.type == .keyDown, event.keyCode == 53 {
-            dismiss?()
+        switch event.type {
+        case .keyDown:
+            touched = .now
+            guard !isShortcutStillDown(event) else { return }
+            guard held != nil else { break }
+            // No page to leave it to yet, or ever.
+            if event.keyCode == 53 { dismiss?() } else { hold(event) }
             return
+        case .keyUp where held != nil:
+            return hold(event)
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            touched = .now
+            // Below the glass the window goes on, clear: the person sees, and means, the app there.
+            guard glass.frame.contains(event.locationInWindow) else {
+                dismiss?()
+                return
+            }
+        default: break
         }
         super.sendEvent(event)
+    }
+
+    /// The person still holds the shortcut's key: without its modifiers it types.
+    private func isShortcutStillDown(_ event: NSEvent) -> Bool {
+        if event.isARepeat { return !down.contains(event.keyCode) }
+        down.insert(event.keyCode)
+        return false
+    }
+
+    /// More than anyone types meanwhile is a key held down, and lost.
+    private func hold(_ event: NSEvent) {
+        if let held, held.count < 400 { self.held = held + [event] }
     }
 
     /// The person sees another app's menu bar, so no key may reach Squurl's: ⌘Q here would quit it
     /// out of sight. The editing keys act on the field, the page gets the others, and there they end.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if flags.contains(.command), isShortcutStillDown(event) { return true }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if flags == .command, key == "w" {
+            dismiss?()
+            return true
+        }
+        if held != nil {
+            // Without ⌘ it comes to `sendEvent` next.
+            if flags.contains(.command) { hold(event) }
+            return flags.contains(.command)
+        }
         if flags == .command || flags == [.command, .shift],
-            let key = event.charactersIgnoringModifiers?.lowercased()
+            let edit = Self.edits[(flags == .command ? "" : "⇧") + key]
         {
-            if flags == .command, key == "w" {
-                dismiss?()
-                return true
-            }
-            if let edit = Self.edits[(flags == .command ? "" : "⇧") + key] {
-                webView.tryToPerform(edit, with: nil)
-                return true
-            }
+            webView?.tryToPerform(edit, with: nil)
+            return true
         }
         if super.performKeyEquivalent(with: event) { return true }
         return flags.contains(.command)
@@ -126,11 +192,16 @@ final class AnyAppPanel: NSPanel {
 /// Who sees the panel.
 @MainActor
 protocol PanelStage {
-    /// Puts the panel up, clear until the page has drawn, with the keyboard.
+    /// Puts the panel up with the keyboard, clear and out of the mouse's way until the page has drawn.
     func raise(_ panel: AnyAppPanel)
     /// Gives the keyboard back to the app underneath; the panel is still seen.
     func giveBackKeys(_ panel: AnyAppPanel)
     func show(_ panel: AnyAppPanel)
+    /// Clear, and out of the mouse's way.
+    func clear(_ panel: AnyAppPanel)
+    /// The person can still see the panel and do something with it. One that is on no screen any more,
+    /// or behind a locked one, would have their keys and never be found.
+    func isWithPerson(_ panel: AnyAppPanel) -> Bool
 }
 
 /// The person at this Mac.
@@ -145,7 +216,7 @@ struct PersonsStage: PanelStage {
         if let screen = NSScreen.main ?? NSScreen.screens.first {
             panel.setFrame(AnyAppPanel.place(on: screen.visibleFrame), display: false)
         }
-        panel.alphaValue = 0
+        clear(panel)
         panel.orderFrontRegardless()
         panel.makeKey()
     }
@@ -157,11 +228,32 @@ struct PersonsStage: PanelStage {
         panel.orderFrontRegardless()
     }
 
-    func show(_ panel: AnyAppPanel) { panel.alphaValue = 1 }
+    func show(_ panel: AnyAppPanel) {
+        panel.alphaValue = 1
+        panel.ignoresMouseEvents = false
+    }
+
+    func clear(_ panel: AnyAppPanel) {
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+    }
+
+    /// Without the keyboard and untouched for this long it was never the person's: AppKit tells when a
+    /// window loses the keyboard, not when it never got it.
+    static let untouched: Duration = .seconds(5)
+
+    func isWithPerson(_ panel: AnyAppPanel) -> Bool {
+        guard panel.isKeyWindow || ContinuousClock.now - panel.touched < Self.untouched,
+            NSScreen.screens.contains(where: { $0.frame.intersects(panel.glassOnScreen) })
+        else { return false }
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool != true
+            && session?[kCGSessionOnConsoleKey as String] as? Bool != false
+    }
 }
 
 /// Nobody: every test, `just smoke` and `just pictures`. The panel is drawn as those runs' window is
-/// (`UnseenWindow`), clear and past the screens' edge, and never asks for the keyboard.
+/// (`UnseenWindow`), clear and past the screens' edge, and never asks for the keyboard or the mouse.
 @MainActor
 struct UnseenStage: PanelStage {
     func raise(_ panel: AnyAppPanel) {
@@ -170,4 +262,6 @@ struct UnseenStage: PanelStage {
     }
     func giveBackKeys(_ panel: AnyAppPanel) {}
     func show(_ panel: AnyAppPanel) {}
+    func clear(_ panel: AnyAppPanel) {}
+    func isWithPerson(_ panel: AnyAppPanel) -> Bool { true }
 }

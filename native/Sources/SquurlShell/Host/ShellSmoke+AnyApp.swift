@@ -42,7 +42,7 @@ extension ShellSmoke {
 
         keys.press()
         try await until { panel.state == .open }
-        guard let page = panel.made?.panel.webView else { return }
+        guard let page = panel.made?.webView else { return }
         let found = try await evaluate(page, findInPanel, ["ceiling": ceilingMilliseconds])
         let recent = found["recent"] as? Int ?? 0
         check(

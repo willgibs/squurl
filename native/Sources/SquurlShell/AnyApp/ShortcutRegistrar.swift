@@ -47,20 +47,21 @@ enum PersonsCopy {
     static var isThis: Bool {
         isOne(
             bundle: Bundle.main.bundleURL, policy: NSApplication.shared.activationPolicy(),
-            startedQuietly: QuietLaunch.recorded != nil,
+            startedQuietly: QuietLaunch.recorded != nil, startedBySystem: getppid() == 1,
             arguments: CommandLine.arguments,
             environment: ProcessInfo.processInfo.environment)
     }
 
-    /// An app, in the Dock, started neither as one of the runs that leave the person undisturbed
-    /// (`QuietLaunch`) nor by a test runner.
+    /// An app in the Dock that the system started, as it does for Finder, the Dock, Spotlight and
+    /// `open`: its parent is then launchd, while a copy that a script, a tool or a debugger starts by
+    /// its path is that one's child. And no word was given with it (`--smoke`, or any other), nor is it
+    /// one of the runs that leave the person undisturbed (`QuietLaunch`) or a test runner's.
     static func isOne(
         bundle: URL, policy: NSApplication.ActivationPolicy, startedQuietly: Bool,
-        arguments: [String], environment: [String: String]
+        startedBySystem: Bool, arguments: [String], environment: [String: String]
     ) -> Bool {
-        let quiet = ["--smoke", "--off-screen", "--pictures", "--bench"]
-        return bundle.pathExtension == "app" && policy == .regular && !startedQuietly
-            && !arguments.contains { argument in quiet.contains { argument.hasPrefix($0) } }
+        bundle.pathExtension == "app" && policy == .regular && !startedQuietly && startedBySystem
+            && !arguments.contains { $0.hasPrefix("--") }
             && !environment.keys.contains {
                 $0.hasPrefix("XCTest") || $0.hasPrefix("SWIFT_TESTING")
             }
