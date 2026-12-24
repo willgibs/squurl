@@ -4,7 +4,7 @@ import { commandsByName } from "@squurl/api";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { PAGE_SIZES_MAX, SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import { isPage } from "@squurl/api/page-card";
-import { firstMatch, queryWords, snippet, textMatches } from "@squurl/api/text-search";
+import { firstMatch, matchRank, queryWords, snippet, textMatches } from "@squurl/api/text-search";
 import type {
   ActivityID,
   AddInput,
@@ -235,28 +235,38 @@ function matches(
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
   if (f.color !== undefined && !colorMatch(lib.analysis.fields(row).palette, f.color)) return false;
   if (text === null) return false;
-  if (text) {
-    const tagNames = lib.tables.item_tag
-      .forItem(row.id)
-      .map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name);
-    const own = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.url, row.author];
-    const read = lib.analysis.searchText(row.id);
-    const labels = lib.analysis.searchLabels(row.id);
-    const pages = lib.pages.words(row);
-    const texts = [...own, row.fileName, ...tagNames, read, ...labels, ...pages];
-    if (!textMatches(text, texts)) return false;
-  }
-  return true;
+  return !text || textMatches(text, searchTexts(lib, row).flat());
+}
+
+/**
+ * An item's searchable texts in the groups `best_match` goes by: what a person writes of it, what
+ * came with it, and what was read in its picture or its PDF.
+ */
+function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
+  const tagNames = lib.tables.item_tag
+    .forItem(row.id)
+    .map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name);
+  const read = lib.analysis.searchText(row.id);
+  return [
+    [row.title, row.note, ...tagNames],
+    [row.author, row.fileName, row.sourceTitle, row.sourceUrl, row.url],
+    [read, ...lib.analysis.searchLabels(row.id), ...lib.pages.words(row)],
+  ];
 }
 
 /**
  * A row's place: numbers compared in turn, then the item id. For `nearest_color` the numbers are
  * the rounded distance in tenths, the matching entry's share negated and the added time negated,
- * all ascending; every other order has one number.
+ * for `best_match` how the words fit (`matchRank`) and the added time negated, all ascending;
+ * every other order has one number.
  */
 type Key = [number[], string];
 
-function sortKey(lib: MockLibrary, row: ItemRow, q: Query): number[] {
+/** How many numbers are in the keys of the orders that have more than one. */
+const KEY_WIDTH: Partial<Record<ItemSort, number>> = { nearest_color: 3, best_match: 2 };
+
+function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): number[] {
+  if (q.sort === "best_match") return [matchRank(text, searchTexts(lib, row)), -row.addedAt];
   if (q.sort === "nearest_color") {
     const m = colorMatch(lib.analysis.fields(row).palette, q.filter.color as number);
     if (!m) throw new Error("a row past the color filter has a match");
@@ -267,7 +277,7 @@ function sortKey(lib: MockLibrary, row: ItemRow, q: Query): number[] {
 
 function compare(sort: ItemSort, a: Key, b: Key): number {
   const dir = sort === "oldest" ? 1 : -1;
-  const numbers = sort === "nearest_color" ? 1 : dir;
+  const numbers = KEY_WIDTH[sort] ? 1 : dir;
   for (const [i, x] of a[0].entries()) {
     const y = b[0][i] as number;
     if (x !== y) return (x - y) * numbers;
@@ -277,8 +287,8 @@ function compare(sort: ItemSort, a: Key, b: Key): number {
 
 /**
  * Cursor: `<epoch>.<query id>.<sort keys joined by ~>.<item id>`; unknown or foreign ones expire.
- * The next page starts after the first row that compares past the cursor's keys, so equal
- * distances and shares never skip or repeat a row while the library stays as it is.
+ * The next page starts after the first row that compares past the cursor's keys, so equal keys
+ * never skip or repeat a row while the library stays as it is.
  */
 function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.query"> {
   const lib = ctx.lib;
@@ -289,7 +299,7 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
     const [epoch, qid, key, id] = p.cursor.split(".");
     const known = qid ? (lib.recallQuery(qid) as Query | undefined) : undefined;
     const numbers = key === undefined || key === "" ? [] : key.split("~").map(Number);
-    const width = known?.sort === "nearest_color" ? 3 : 1;
+    const width = (known && KEY_WIDTH[known.sort]) ?? 1;
     if (
       epoch !== lib.epoch ||
       !known ||
@@ -309,6 +319,11 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
         { path: "$.params.sort", message: "nearest_color needs filter.color" },
       ]);
     }
+    if (p.sort === "best_match" && queryWords(filter.text) === undefined) {
+      throw new MockError("INVALID", "items.query: invalid request", undefined, [
+        { path: "$.params.sort", message: "best_match needs filter.text" },
+      ]);
+    }
     query = { filter, sort: p.sort ?? (filter.color !== undefined ? "nearest_color" : "newest") };
     queryId = lib.rememberQuery(query);
   }
@@ -316,7 +331,7 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
   const batch = batchItems(lib, query.filter);
   const all = [...lib.tables.item.values()]
     .filter((r) => matches(lib, r, query.filter, text, batch))
-    .map((r) => ({ row: r, key: [sortKey(lib, r, query), r.id] as Key }))
+    .map((r) => ({ row: r, key: [sortKey(lib, r, query, text ?? []), r.id] as Key }))
     .sort((a, b) => compare(query.sort, a.key, b.key));
   const start = after ? all.findIndex((x) => compare(query.sort, x.key, after as Key) > 0) : 0;
   const limit = p.limit ?? DEFAULT_PAGE;

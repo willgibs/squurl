@@ -159,15 +159,18 @@ export function queryWords(text: string | undefined): string[] | null | undefine
 
 /**
  * Where a phrase stands in a text's words: its words in order, side by side, the last one
- * started by the phrase's last word. Returns the index of each place's first word.
+ * started by the phrase's last word (`whole`: the same as it). Returns the index of each place's
+ * first word.
  */
-function places(phrase: string, own: WordSpan[]): number[] {
+function places(phrase: string, own: WordSpan[], whole = false): number[] {
   const parts = phrase.split(" ");
   const last = parts.length - 1;
   const found: number[] = [];
   for (let i = 0; i + last < own.length; i++) {
     if (
-      parts.every((p, j) => (j === last ? own[i + j]?.word.startsWith(p) : own[i + j]?.word === p))
+      parts.every((p, j) =>
+        j === last && !whole ? own[i + j]?.word.startsWith(p) : own[i + j]?.word === p,
+      )
     ) {
       found.push(i);
     }
@@ -179,6 +182,23 @@ function places(phrase: string, own: WordSpan[]): number[] {
 export function textMatches(query: string[], texts: (string | undefined)[]): boolean {
   const own = texts.map((t) => (t ? wordSpans(t) : []));
   return query.every((q) => own.some((w) => places(q, w).length > 0));
+}
+
+/**
+ * What `best_match` orders an item by, the smallest first (API README, "Best match"). `groups`
+ * holds the item's texts by how near they are to the person, the nearest first. Each query phrase
+ * counts by the first group where it stands: twice that group's number, and one more when it only
+ * begins a word there. The item is one that `textMatches` finds.
+ */
+export function matchRank(query: string[], groups: (string | undefined)[][]): number {
+  const words = groups.map((texts) => texts.map((t) => (t ? wordSpans(t) : [])));
+  let rank = 0;
+  for (const q of query) {
+    const at = words.findIndex((texts) => texts.some((w) => places(q, w).length > 0));
+    const whole = words[at]?.some((w) => places(q, w, true).length > 0);
+    rank += 2 * at + (whole ? 0 : 1);
+  }
+  return rank;
 }
 
 /**

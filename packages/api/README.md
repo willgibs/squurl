@@ -4,7 +4,8 @@ The Core API contract. The Zod schemas in `src/` are the single source of truth;
 generated from them or tested against them. The contract's version is `API_VERSION` in `src/index.ts`.
 It was frozen at 1.0.0 and has only grown since: 1.1.0 adds boards (see "Boards"), the
 pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textAmount` and
-`textAmounts`, see "Windowed queries"), and lets a link carry a picture of its page (see "Links").
+`textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links") and orders a search by how well it fits (see
+"Best match").
 
 ## Versions
 
@@ -315,6 +316,29 @@ a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differ
 cores, and by the index and a query after a macOS update, until the index is built again. A
 Korean syllable that has taken the next syllable's first consonant as its last (`성` on the way
 to `서울`) does not match until the next keystroke.
+
+**Best match.** `ItemSort` `best_match` (since 1.1.0) puts the items that fit the words of
+`filter.text` best first. For each word (words typed together are one) an item counts by the first
+place where the word stands:
+
+| Where it stands | A whole word there | The beginning of one |
+|---|---|---|
+| its title, its note, the names of its tags | 0 | 1 |
+| its author, file name, source title, source address, a link's own `url` | 2 | 3 |
+| the text read from its picture, what its picture shows, the words on a PDF's pages | 4 | 5 |
+
+The numbers are added up over the words and the smallest sum comes first; equal sums follow
+`newest` (added time, then id, both descending). So `car` lists a title with `car`, then one with
+`cards`, then a picture in which `car` was read. Addresses and file names stand apart from the
+title because they are full of words nobody chose (`gallery`, `shop`, `design`). What a whole word
+is follows from the rule above: `cafe` is all of `Café`, and `card` is only the beginning of
+`cards`. In the scripts whose every character is a word a find is always whole, so there only the
+place and the date order. Paging through it skips and repeats nothing while the library stays the same.
+It changes no result: the same items are found in every order. It is never the order when `sort`
+is left out. Without `filter.text`, or with one that is no filter (empty or only white space),
+it is INVALID with one issue at `$.params.sort`, "best_match needs filter.text". A text with no
+word at all (`!!!`) finds nothing, in this order as in any other, and is no error. Beside
+`filter.color` the color only filters.
 
 **Why an item matched.** `items.matches` takes `text` (as `filter.text` takes it) and up to 200
 `ids`, and answers `matches`, one for each id that exists, in the order asked (trashed and hidden

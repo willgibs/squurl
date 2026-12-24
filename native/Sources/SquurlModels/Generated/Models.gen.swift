@@ -5181,12 +5181,13 @@ extension API {
         case all = "all"
     }
 
-    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.
+    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out.
     public enum ItemSort: String, Codable, Hashable, Sendable, CaseIterable {
         case newest = "newest"
         case oldest = "oldest"
         case mostViewed = "most_viewed"
         case nearestColor = "nearest_color"
+        case bestMatch = "best_match"
     }
 
     public struct ItemTag: APIPayload {
