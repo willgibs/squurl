@@ -634,7 +634,7 @@ extension ClientService {
     }
 
     /// Answers at once: the size is the newest measured, and a new measurement starts in the
-    /// background when that one is older than a minute.
+    /// background when that one is older than `LibrarySize.maxAge`.
     func libraryStorage() throws -> API.LibraryStorageResult {
         guard let size else { throw NoLibraryToDescribe() }
         let result = API.LibraryStorageResult(displayPath: size.displayPath, bytes: size.bytes())

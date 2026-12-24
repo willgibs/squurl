@@ -1,14 +1,18 @@
 import type { LibraryStorageResult } from "@squurl/api/types";
 import { byteWords } from "./details.ts";
 
+/** How often a size that is known is asked for as General opens: for the last time after 7.75 s. */
+const ASKS = 6;
+
 /**
- * While the library's size is not measured yet, General asks again: after 0.25, 0.5, 1, 2, 4 and
- * 8 s, then every 10 s. The service starts measuring at the first ask and measures a library of a
- * few thousand items in a few milliseconds, so the size follows the page almost at once, "Measuring…"
- * shows only as long as Finder's "Calculating…" would; a large one is asked after no more often
- * than every 10 s.
+ * When General asks for the library's size again, or null for no more: after 0.25, 0.5, 1, 2, 4 and
+ * 8 s, then every 10 s. An ask is answered at once with the size last measured, which can be from
+ * long before, and starts a new measurement (LibrarySize.swift). So a size that is known is asked
+ * for again too, until a measurement begun by the first ask has had time to end; one that is not
+ * is asked for until it is. A library of a few thousand items is measured well within a second.
  */
-export function storageAgainMs(asked: number): number {
+export function storageAgainMs(asked: number, known: boolean): number | null {
+  if (known && asked >= ASKS) return null;
   return Math.min(10_000, 250 * 2 ** Math.max(0, asked - 1));
 }
 

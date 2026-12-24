@@ -89,7 +89,7 @@ final class Tree {
             !LibrarySize.display(URL(filePath: folder), home: home).hasPrefix("/Users/someone/"))
     }
 
-    @Test func measuredOffTheRequestPathAndAgainAfterAMinute() async throws {
+    @Test func measuredOffTheRequestPathAndAgainOnceTheSizeIsOld() async throws {
         let tree = try Tree()
         let library = tree.root.appending(path: "Main.squurllibrary", directoryHint: .isDirectory)
         try tree.file("Main.squurllibrary/squurl.db", bytes: 100)
@@ -102,15 +102,15 @@ final class Tree {
         await size.settle()
         #expect(size.bytes() == 400)
 
-        // A minute has not passed: the newest value, and no new measurement.
+        // Asked again at once: the newest value, and no new measurement.
         try tree.file("Main.squurllibrary/originals/cd/itm_2.png", bytes: 1000)
-        clock.advance(59)
+        clock.advance(LibrarySize.maxAge)
         #expect(size.bytes() == 400)
         await size.settle()
         #expect(size.bytes() == 400)
 
-        // Older than a minute: answered at once with the old value, measured again behind it.
-        clock.advance(2)
+        // Older than that: answered at once with the old value, measured again behind it.
+        clock.advance(1)
         #expect(size.bytes() == 400)
         await size.settle()
         #expect(size.bytes() == 1400)
@@ -231,6 +231,26 @@ final class Tree {
         let second = await fixture.call("library.storage")
         #expect(second.result?["bytes"] as? Int == 64, "\(second.json)")
         #expect(!(second.json.description.contains(tree.root.path(percentEncoded: false))))
+    }
+
+    /// Settings opened, a few things added, Settings opened again some seconds later.
+    @Test func aLibraryThatGrewIsMeasuredAgainSecondsLater() async throws {
+        let tree = try Tree()
+        try tree.file("Main.squurllibrary/squurl.db", bytes: 64)
+        let fixture = Fixture()
+        fixture.home = tree.root
+        fixture.library = tree.root.appending(path: "Main.squurllibrary")
+        fixture.relaunch()
+        _ = await fixture.call("library.storage")
+        await fixture.service.size?.settle()
+        try tree.file("Main.squurllibrary/blobs/video", bytes: 5_000)
+        fixture.clock.advance(5)
+        // The size measured before, at once; the next ask has the new one.
+        let old = await fixture.call("library.storage")
+        #expect(old.result?["bytes"] as? Int == 64, "\(old.json)")
+        await fixture.service.size?.settle()
+        let new = await fixture.call("library.storage")
+        #expect(new.result?["bytes"] as? Int == 5_064, "\(new.json)")
     }
 
     @Test func withoutALibraryItFailsInTheApp() async {

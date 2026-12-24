@@ -195,7 +195,7 @@ test("a control that asks for a page opens it, whatever page was open last", asy
   );
 });
 
-test("an unknown size is asked for after 0.25, 0.5, 1, 2, 4 and 8 s, then every 10 s, never once known or closed", async ({
+test("an unknown size is asked for after 0.25, 0.5, 1, 2, 4 and 8 s, then every 10 s, never when closed, and a few times more once known", async ({
   page,
 }) => {
   await page.clock.install();
@@ -243,7 +243,8 @@ test("an unknown size is asked for after 0.25, 0.5, 1, 2, 4 and 8 s, then every 
   const closed = await sent();
   await page.clock.runFor(30_000);
   expect(await sent()).toBe(closed);
-  // Open again, then measured: the size shows at the next ask and nothing more is asked.
+  // Open again, then measured: the size shows at the next ask, and it is asked for until a newer
+  // measurement would have ended.
   await toggleKey(page);
   await page.clock.runFor(100);
   await expect.poll(sent).toBe(closed + 1);
@@ -252,7 +253,53 @@ test("an unknown size is asked for after 0.25, 0.5, 1, 2, 4 and 8 s, then every 
   await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("4.2 GB");
   expect(await sent()).toBe(closed + 2);
   await page.clock.runFor(60_000);
-  expect(await sent()).toBe(closed + 2);
+  expect(await sent()).toBe(closed + 6);
+});
+
+test("a library that grew: the size it had shows at once, and the one it has now within a second", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--from-general");
+  // As the service does: an ask is answered with the size last measured, and starts a measurement.
+  await page.evaluate(() => {
+    const service = window.__settingsMock?.library.service;
+    if (!service) return;
+    const { displayPath } = service.storage;
+    let bytes = 1_300_000;
+    let measured: number | undefined;
+    Object.defineProperty(service, "storage", {
+      get: () => {
+        setTimeout(() => {
+          measured = bytes;
+        }, 100);
+        return measured === undefined ? { displayPath } : { displayPath, bytes: measured };
+      },
+      set: (to: { bytes: number }) => {
+        bytes = to.bytes;
+      },
+    });
+  });
+  const size = row(page, "Size").locator(".sq-settings-value");
+  await pause(page);
+  await toggleKey(page);
+  await page.clock.runFor(100);
+  await expect(size).toHaveText("Measuring…");
+  await page.clock.runFor(8_000);
+  await expect(size).toHaveText("1.3 MB");
+  await toggleKey(page);
+  await page.clock.runFor(500);
+  await expect(settings(page)).toBeHidden();
+
+  await page.evaluate(() => {
+    const service = window.__settingsMock?.library.service;
+    if (service) service.storage = { ...service.storage, bytes: 56_300_000 };
+  });
+  await toggleKey(page);
+  await page.clock.runFor(100);
+  await expect(size).toHaveText("1.3 MB");
+  await page.clock.runFor(900);
+  await expect(size).toHaveText("56.3 MB");
 });
 
 test("the Size line counts the library and the Inbox as the rail does", async ({ page }) => {
