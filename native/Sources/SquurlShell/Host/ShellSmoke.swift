@@ -473,8 +473,8 @@ public enum ShellSmoke {
                 "every card shows a picture or its words (a note, a link, a file)",
                 (media["cardsSay"] as? String ?? "").hasPrefix("all "), text(media["cardsSay"]))
             check(
-                "SVG with script shown as an inert image", media["svg"] as? String == "inert image",
-                text(media["svg"]))
+                "an SVG with script is drawn, and the page never gets the file itself",
+                media["svg"] as? String == "drawn", text(media["svg"]))
             let violations = media["csp"] as? [String] ?? ["?"]
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
@@ -603,6 +603,8 @@ public enum ShellSmoke {
 
             begin("reading a PDF of twelve pages")
             try await checkPDFReader(host, check)
+            begin("an SVG that keeps its helper busy")
+            try await checkHarmfulSVG(host, check)
 
             begin("undoing a drop that took two calls")
             try await checkOneUndo(host, check)
@@ -658,8 +660,7 @@ public enum ShellSmoke {
 
             // FC1, last because it reloads the page: a file removed from the library before the
             // page starts. Its card says the file is missing without being opened, from the real
-            // core's answer. The drawing's card is its original, which the web view may still
-            // hold (immutable); a card whose picture fails asks again (missing-file.spec.ts).
+            // core's answer.
             begin("a file removed from the library before the page starts")
             let lost = try await evaluate(
                 webView,
@@ -1117,20 +1118,22 @@ public enum ShellSmoke {
         if (!ids.svg) {
           out.svg = `not added: ${ids.svgStatus}`;
         } else {
-          // Shown as an image, never run: served as SVG with the sandbox policy, decodes, and
-          // neither its script nor its onload ran.
-          const original = await fetch(media(ids.svg, "original"));
-          const type = original.headers.get("Content-Type");
-          const csp = original.headers.get("Content-Security-Policy") ?? "";
-          const img = new Image();
-          img.src = media(ids.svg, "original");
-          let width = 0;
-          try { await img.decode(); width = img.naturalWidth; } catch {}
-          await new Promise((r) => setTimeout(r, 100));
-          out.svg = type === "image/svg+xml" && csp.startsWith("sandbox") && width === 40
+          // Its preview shows, and what is on screen of it is drawn on the way; the file is refused.
+          const wide = async (variant) => {
+            const img = new Image();
+            img.src = media(ids.svg, variant);
+            try { await img.decode(); return img.naturalWidth; } catch { return 0; }
+          };
+          const end = Date.now() + ceiling;
+          let thumb = 0;
+          while (!(thumb = await wide("thumb256")) && Date.now() < end)
+            await new Promise((r) => setTimeout(r, 100));
+          const [part, whole] = [await wide("page.1.z16000.8.8.300.200"), await wide("original")];
+          const refused = (await fetch(media(ids.svg, "original"))).status;
+          out.svg = thumb === 256 && part === 300 && whole === 0 && refused === 404
             && window.__pwned === undefined
-            ? "inert image"
-            : `${original.status} ${type} ${csp}, width ${width}, pwned ${window.__pwned}`;
+            ? "drawn"
+            : `thumbnail ${thumb}, part ${part}, original ${refused} and ${whole} wide, pwned ${window.__pwned}`;
         }
         // Every card in the grid shows a loaded picture or visible words: a note, a link and a
         // file with no picture are never a blank tile (lane KC1). Polled until it holds (the

@@ -43,7 +43,7 @@ trap cleanup EXIT
 # pictures (invented ones, brand/PROVENANCE.md), a one-page PDF, a file of an unknown type, a
 # duplicate, and a picture whose file is removed from the library once added.
 python3 -I - "$manifest" "$(pwd)/$samples" "$sandbox/fixtures" "$out/seed.json" <<'EOF'
-import base64, collections, json, os, re, sys
+import base64, collections, glob, json, os, re, sys
 manifest, samples, fixtures, seed_file = sys.argv[1:]
 os.makedirs(fixtures)
 items = [i for i in json.load(open(manifest))["items"]
@@ -62,6 +62,8 @@ words = collections.Counter(w.lower() for i in chosen for w in re.findall(r"[A-Z
 # seven), the least tall of the pictures, so the saves without a picture added just before them
 # still sit inside the default window's first screen.
 lead = sorted(chosen[1:], key=lambda i: i["height"] / i["width"])[:7]
+undrawn = os.path.join(fixtures, "Cut short.svg")
+with open(undrawn, "w") as f: f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0')
 # A brief of three pages drawn here, original (brand/PROVENANCE.md): a sketch, a palette and notes.
 pdf = os.path.join(fixtures, "Spring poster brief.pdf")
 def text(x, y, size, words, font="F1", grey=0.12, spacing=0):
@@ -166,6 +168,9 @@ json.dump({
     # Logos and the like, on nothing (brand/PROVENANCE.md).
     "clear": [os.path.abspath(f"apps/workbench/src/shell/media/clear/{name}.png")
               for name in json.load(open("apps/workbench/src/shell/media/clear/grounds.json"))],
+    # As design tools write them, and one that is cut short.
+    "svgs": sorted(glob.glob(os.path.abspath("apps/workbench/src/shell/media/svg/*.svg"))),
+    "undrawn": undrawn,
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare),
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))

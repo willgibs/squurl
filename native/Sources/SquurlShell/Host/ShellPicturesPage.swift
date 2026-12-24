@@ -353,6 +353,16 @@ extension ShellPictures {
           for (const id of clear) if (id) days[id] = 20;
           const { collection: marks } = await P.rpc("collections.create", { name: "Logos" });
           await P.rpc("collections.addItems", { id: marks.id, itemIds: clear.filter(Boolean) });
+          // SVGs, in a collection and on a board of their own.
+          const named = (path) => path.split("/").at(-1).replace(".svg", "");
+          const svgs = await add(s.svgs.map((path) => ({ kind: "file", path, title: named(path) })), "SVGs");
+          ids.svg = Object.fromEntries(s.svgs.map((path, i) => [named(path), svgs[i]]));
+          const [undrawn] = await add([{ kind: "file", path: s.undrawn }], "an SVG that is cut short");
+          ids.undrawn = undrawn;
+          for (const id of [...svgs, undrawn]) if (id) days[id] = 21;
+          const icons = [undrawn, ...svgs].filter(Boolean);
+          const { collection: iconSet } = await P.rpc("collections.create", { name: "Icons" });
+          await P.rpc("collections.addItems", { id: iconSet.id, itemIds: icons });
           const made = {};
           for (const c of s.collections) {
             const r = await P.rpc("collections.create",
@@ -368,6 +378,7 @@ extension ShellPictures {
 
           ids.boardClear = (await P.rpc("boards.create",
             { name: "Logos", itemIds: clear.filter(Boolean) })).board.id;
+          ids.boardSVG = (await P.rpc("boards.create", { name: "Icons", itemIds: icons })).board.id;
 
           // Boards: a few pictures as New Board lays them out; what has no picture, and what is
           // gone; hundreds of things; the longest name; one in the Trash.
@@ -737,15 +748,38 @@ extension ShellPictures {
           return P.done(false, `nothing was offered for ${shows()}, whose collection stands nearest of all`);
         """
 
-    private static func collection(_ which: String) -> String {
+    /// An SVG in the focused view, its own picture drawn; `keys` are pressed with Command, and then the
+    /// part on screen is waited for.
+    private static func svg(_ name: String, _ keys: String) -> String {
+        body(
+            """
+            const r = await P.focus(I.svg["\(name)"]);
+            if (!r.ok) return r;
+            const drawn = (n) => P.all(`.sq-pdf[data-up] .sq-pdf-page[data-svg] > div:nth-of-type(${n}) > img`).length;
+            if (!(await P.until(() => drawn(1), 8000))) return P.done(false, "the SVG was not drawn");
+            for (const key of "\(keys)") document.activeElement.dispatchEvent(
+              new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
+            const close = "\(keys)".length > 1;
+            if (close && !(await P.until(() => drawn(2), 8000)))
+              return P.done(false, "the part on screen was not drawn");
+            P.stir();
+            return P.done();
+            """)
+    }
+
+    /// `then`: more to do there, such as another card size, which is medium again for the next state.
+    private static func collection(_ which: String, _ then: String = "") -> String {
         body(
             """
             const name = \(which);
+            P.cmd("cards.medium");
             P.cmd("mode.collections");
             await P.settle(4000);
             const link = P.named("a, [role=link]", name + ",") ?? P.named("a, [role=link]", name);
             if (!link) return P.done(false, `no link for the collection ${name}`);
             link.click();
+            await P.settle(4000);
+            \(then)
             return P.done();
             """)
     }
@@ -842,6 +876,15 @@ extension ShellPictures {
         // A logo on nothing stands on the tile it is seen on, whatever the window's ground.
         "focus-clear-white": body(#"return P.focus(I.clear["logo-white"]);"#),
         "focus-clear-black": body(#"return P.focus(I.clear["logo-black"]);"#),
+        // An SVG as large as fits, at 800 percent drawn anew at the screen's own pixels, and one that
+        // cannot be drawn.
+        "focus-svg": svg("50-illustrator", ""),
+        "focus-svg-clear": svg("10-white-logo", ""),
+        "focus-svg-shadow": svg("39-shadow-filter", ""),
+        "focus-svg-100": svg("34-text-system", "1"),
+        "focus-svg-800": svg("34-text-system", "1======"),
+        "focus-svg-icon": svg("06-em-units", ""),
+        "focus-svg-undrawn": body("return P.focus(I.undrawn);"),
         "focus-missing": body("return P.focus(I.removed);"),
         // A few old saves a day, one at a time: the first, one at rest (its buttons have left), the
         // note or the link among them, and the day's saves together.
@@ -855,6 +898,9 @@ extension ShellPictures {
         "collections": body(#"P.cmd("mode.collections"); return P.done();"#),
         "collection": collection("I.collections[0]"),
         "collection-clear": collection(#""Logos""#),
+        "collection-svg": collection(#""Icons""#),
+        "collection-svg-small": collection(#""Icons""#, #"P.cmd("cards.small");"#),
+        "collection-svg-large": collection(#""Icons""#, #"P.cmd("cards.large");"#),
         "collection-nested": collection("I.collections[2]"),
         "boards": body(#"P.cmd("mode.boards"); return P.done();"#),
         "board": board("board"),
@@ -925,6 +971,8 @@ extension ShellPictures {
         "board-long-name": board("boardLong"),
         "board-many": board("boardMany"),
         "board-clear": board("boardClear"),
+        "board-svg": board("boardSVG"),
+        "board-svg-export": board("boardSVG", export),
         "board-clear-export": board("boardClear", export),
         "board-item": board(
             "board",
@@ -966,6 +1014,17 @@ extension ShellPictures {
             }
             P.press(agentsButton);
             return P.done(await P.until(P.popped, 4000), "the Agents popover did not open");
+            """),
+        "palette-svg": body(
+            """
+            P.cmd("palette.open");
+            const field = () => P.all("[role=dialog] input")[0];
+            if (!(await P.until(field, 4000))) return P.done(false, "the palette did not open");
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+            set.call(field(), "gradient");
+            field().dispatchEvent(new Event("input", { bubbles: true }));
+            await P.settle(4000);
+            return P.done();
             """),
         "palette": body(
             #"P.cmd("palette.open"); return P.done(await P.until(() => P.all("[role=dialog]").length, 4000), "the palette did not open");"#
