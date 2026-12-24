@@ -1060,9 +1060,6 @@ extension ShellPictures {
             """
             const agentsButton = P.all("#sq-agents-button")[0];
             if (!agentsButton) return P.done(false, "no agents button in the toolbar");
-            if (agentsButton.getAttribute("aria-label") === "Agents: none working") {
-              return P.done(false, "with no agent connected the agents button opens nothing (by design); a paired client is needed");
-            }
             P.press(agentsButton);
             return P.done(await P.until(P.popped, 4000), "the Agents popover did not open");
             """),
