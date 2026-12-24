@@ -8,6 +8,7 @@ import { followItem, type LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
 import type { MorphHost } from "../grid/morph.ts";
+import { isSvg, isUndrawn } from "./details.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
@@ -65,9 +66,12 @@ export interface Frame {
   margin?: Margin;
 }
 
-/** What makes a save's picture a page to read (zoom.ts): only a PDF whose pages are counted. */
-export const paperOf = (item: Item, way: Way): Size["paper"] =>
-  way.pages && item.pageCount ? { most: MAX_ZOOM, pages: item.pageCount } : undefined;
+/** What makes a save's picture a page (zoom.ts), which fills the stage and is drawn anew for every zoom:
+ * a PDF whose pages are counted, and an SVG, which is one. */
+export const paperOf = (item: Item, way: Way): Size["paper"] => {
+  const pages = isSvg(item) && !isUndrawn(item) ? 1 : item.pageCount;
+  return way.pages && pages ? { most: MAX_ZOOM, pages } : undefined;
+};
 
 const NOWHERE: MorphHost<ItemID> = {
   sourceRect: () => null,

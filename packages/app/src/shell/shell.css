@@ -1469,6 +1469,27 @@ button.sq-first-days-way:hover {
   height: 100%;
   image-rendering: optimizeQuality;
 }
+/* An SVG is often clear in places. Each picture of it brings its ground along, or the one drawn from
+   farther away would show through the one over it. */
+.sq-pdf-page[data-svg] {
+  overflow: visible;
+  border-radius: 0;
+  background: var(--sq-tile-color, var(--sq-ground));
+}
+.sq-pdf-page[data-svg] .sq-pdf-picture {
+  background: var(--sq-tile-color, var(--sq-ground));
+}
+/* The tile, as it is behind the picture that flew in. */
+.sq-pdf-page[data-svg]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--sq-tile-room));
+  border-radius: var(--sq-radius-card);
+  background: inherit;
+}
+.sq-pdf-page[data-svg]::after {
+  content: none;
+}
 .sq-pdf-failed {
   position: absolute;
   inset: 0;

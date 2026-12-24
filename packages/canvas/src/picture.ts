@@ -27,7 +27,11 @@ export interface BoardPictureOptions {
    * from far is (far.ts), from the addresses of their smallest pictures. `shown` is the size it is
    * seen at, for one of its own.
    */
-  far?: { small(item: BoardItem): string | null; shown: number };
+  far?: {
+    small(item: BoardItem): string | null;
+    whole?(item: BoardItem): boolean;
+    shown: number;
+  };
   /** The address of a small picture of an item, to see how light it is under words. */
   small?(item: BoardItem): string | null;
 }
@@ -75,7 +79,9 @@ export class BoardPicture {
       small: (item) => (opts.small ?? opts.far?.small)?.(item) ?? null,
       density: opts.density,
     });
-    this.#far = opts.far ? new FarLayer(opts.far.small, () => this.#drawFar()) : null;
+    this.#far = opts.far
+      ? new FarLayer(opts.far.small, () => this.#drawFar(), opts.far.whole)
+      : null;
     this.root.append(
       ...(this.#far ? [this.#far.canvas] : []),
       this.#layer.world,

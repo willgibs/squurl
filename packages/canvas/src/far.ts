@@ -53,7 +53,8 @@ class Sheets {
 
   /**
    * Keeps a copy of the part of a picture that shows, its corners rounded as on the board. `foot`:
-   * how much of the thing's height is no picture; what shows above it is the picture's top.
+   * how much of the thing's height is no picture; what shows above it is the picture's top. `whole`:
+   * it is not cut where the shapes differ, and its color shows beside it.
    */
   add(
     key: string,
@@ -61,6 +62,7 @@ class Sheets {
     n: BoardNode,
     foot: number,
     color: number | undefined,
+    whole: boolean,
   ): void {
     const across = Math.floor(SHEET / this.cell);
     if (!this.#sheet || this.#next === across * across) {
@@ -81,7 +83,7 @@ class Sheets {
     const crop = n.item?.crop ?? { x: 0, y: 0, w: 1, h: 1 };
     const [iw, ih] = [img.naturalWidth * crop.w, img.naturalHeight * crop.h];
     // Cut evenly where the shapes differ, as object-fit: cover.
-    const fit = Math.min(iw / n.w, ih / high);
+    const fit = Math[whole ? "max" : "min"](iw / n.w, ih / high);
     const [sw, sh] = [n.w * fit, high * fit];
     const sx = img.naturalWidth * crop.x + (iw - sw) / 2;
     const sy = foot > 0 ? 0 : img.naturalHeight * crop.y + (ih - sh) / 2;
@@ -123,6 +125,7 @@ export class FarLayer {
   readonly #g: CanvasRenderingContext2D | null;
   /** The smallest picture of an item; null for one without. */
   readonly #small: (item: BoardItem) => string | null;
+  readonly #whole: (item: BoardItem) => boolean;
   readonly #redraw: () => void;
   #sheets: Sheets | null = null;
   /** The copies made for another size, shown until there are new ones. */
@@ -137,8 +140,13 @@ export class FarLayer {
   #show: ReturnType<typeof setTimeout> | undefined;
   #inks: Inks | null = null;
 
-  constructor(small: (item: BoardItem) => string | null, redraw: () => void) {
+  constructor(
+    small: (item: BoardItem) => string | null,
+    redraw: () => void,
+    whole: (item: BoardItem) => boolean = () => false,
+  ) {
     this.#small = small;
+    this.#whole = whole;
     this.#redraw = redraw;
     this.canvas.className = "sq-board__far";
     this.canvas.setAttribute("aria-hidden", "true");
@@ -283,7 +291,14 @@ export class FarLayer {
         .then(
           () => {
             if (this.#sheets === sheets)
-              sheets.add(key, img, n, isPage(item) ? pageFoot(n) : 0, item.color);
+              sheets.add(
+                key,
+                img,
+                n,
+                isPage(item) ? pageFoot(n) : 0,
+                item.color,
+                !n.item?.crop && this.#whole(item),
+              );
           },
           () => this.#failed.add(key),
         )

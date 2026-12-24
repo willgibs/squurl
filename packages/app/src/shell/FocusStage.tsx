@@ -30,6 +30,7 @@ import {
   useState,
 } from "react";
 import { onResize } from "../resize.ts";
+import { isSvg } from "./details.ts";
 import { FocusCaption } from "./FocusCaption.tsx";
 import { FocusCorner, type InspectorSwitch } from "./FocusCorner.tsx";
 import {
@@ -100,6 +101,8 @@ const PDF_SHUT = {
   locked: "This PDF opens with a password",
   // Damaged, or set aside after it brought down what was reading it.
   unreadable: "This PDF cannot be opened here",
+  // Broken, too much for the helper that draws it, or nothing to see in it.
+  undrawn: "This SVG cannot be drawn here",
 };
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
@@ -867,6 +870,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           zoom={held?.k ?? null}
           start={Math.min(doc.count, props.foundOn?.(props.itemKey) ?? 1)}
           cover={props.overviewSrc}
+          room={isSvg(item) ? room : null}
           busy={() => props.picture()?.busy ?? false}
           onUp={onUp}
           onAt={onAt}

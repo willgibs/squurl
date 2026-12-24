@@ -134,6 +134,8 @@ export interface BoardViewOptions {
    * hundred things in view the board draws pictures itself. Without it they show as their color.
    */
   small?(item: BoardItem): string | null;
+  /** Whether a picture is never cut to its box, unless a person cropped it (`PictureOptions.tile`). */
+  whole?(item: BoardItem): boolean;
   /** An item's name, for a screen reader. */
   name?(item: BoardItem): string | undefined;
   /** What floats over the board's edges, which Fit and the keyboard keep clear of. */
@@ -324,6 +326,7 @@ export class BoardView {
         this.#dirty.waiting ||= this.#isFar;
         this.#redraw("over");
       },
+      (item) => opts.whole?.(item) ?? false,
     );
     this.#layer = new NodeLayer({
       uid: this.#uid,
