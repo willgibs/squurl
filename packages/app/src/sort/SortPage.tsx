@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { roomOn } from "../grid/tile.ts";
 import { onResize } from "../resize.ts";
 import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import type { MediaOf } from "../shell/media.ts";
@@ -217,7 +218,11 @@ function Passed({
                 className="sq-sort-card sq-page-tile"
                 data-plain={plain || undefined}
                 {...page.at}
-                style={{ ...page.style, width: w }}
+                style={{
+                  ...page.style,
+                  width: w,
+                  backgroundColor: plain || page.page ? undefined : tileOf(item.color),
+                }}
               >
                 {plain ? (
                   <div className="sq-grid-words">{words?.render(w, ROW_HEIGHT, false)}</div>
@@ -226,7 +231,7 @@ function Passed({
                     src={src}
                     alt=""
                     draggable={false}
-                    style={{ backgroundColor: tileOf(item.color) }}
+                    style={page.page ? { backgroundColor: tileOf(item.color) } : roomOn(item.color)}
                   />
                 )}
                 {page.foot}

@@ -14,6 +14,7 @@ import { AgentMark, Icon, Tooltip } from "@squurl/ui";
 import { CalendarDays, TagIcon, TagX, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
+import { roomOn } from "../grid/tile.ts";
 import { KIND_ICONS } from "./kindIcons.ts";
 import { agentName } from "./messages.ts";
 import { kindsChip } from "./views.ts";
@@ -39,7 +40,13 @@ export function chipIcon(c: Condition, ctx: ChipContext): ReactElement {
       return (
         <span className="sq-shell-search-chip-thumb" style={{ background: ctx.like?.color }}>
           {ctx.like?.src ? (
-            <img className="sq-shell-thumb-img" src={ctx.like.src} alt="" draggable={false} />
+            <img
+              className="sq-shell-thumb-img"
+              src={ctx.like.src}
+              alt=""
+              draggable={false}
+              style={roomOn(ctx.like.color)}
+            />
           ) : null}
         </span>
       );

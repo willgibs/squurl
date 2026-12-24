@@ -27,6 +27,7 @@ import type { MorphHost } from "./morph.ts";
 import { cssColor } from "./rows.ts";
 import { dragSelection, type Selection } from "./selection.ts";
 import type { GridSource } from "./source.ts";
+import { pictureOnTile, roomOn } from "./tile.ts";
 import { autoscrollVelocity } from "./window.ts";
 
 /** A dragged item's picture, as its card shows it. */
@@ -279,6 +280,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           alt=""
           decoding="async"
           draggable={false}
+          style={p.foot ? undefined : roomOn(p.color)}
           data-loaded={p.loaded ? "" : undefined}
           onLoad={(e) => {
             ctl.markLoaded(ctl.rows.idAt(idx));
@@ -501,7 +503,9 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
           const card = ctl.viewportRect(i);
           const row = ctl.rows.rows[i];
           const foot = row ? footOf(ctl.plain, row) : 0;
-          return card && row && foot > 0 ? pictureOnPage(card, foot, row[1], row[2]) : card;
+          if (!card || !row) return card;
+          if (foot > 0) return pictureOnPage(card, foot, row[1], row[2]);
+          return roomOn(row[3]) ? pictureOnTile(card) : card;
         },
         naturalSize: (id) => {
           const i = ctl.rows.indexOf(id);

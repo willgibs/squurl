@@ -38,6 +38,7 @@ import { flushSync } from "react-dom";
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName } from "../collections/names.ts";
+import { roomOn } from "../grid/tile.ts";
 import type { MediaUse } from "../host.ts";
 import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
@@ -223,7 +224,12 @@ export function Palette({
             id,
             clean(itemName(item)) || kind,
             `${kind[0]?.toUpperCase()}${kind.slice(1)}`,
-            <PictureMark src={src} color={hex(item.color)} words={!src} />,
+            <PictureMark
+              src={src}
+              color={hex(item.color)}
+              pictureStyle={roomOn(item.color)}
+              words={!src}
+            />,
           ),
         ];
       });
@@ -252,7 +258,13 @@ export function Palette({
             // The name its card and the Inspector give it (lane IN1).
             title: clean(itemName(item)) || KIND[item.kind],
             subtitle: [where, KIND[item.kind], dateOf(item.addedAt)].filter(Boolean).join(" · "),
-            leading: <PaletteThumb color={hex(item.color)} src={mediaOf(item, "card")} />,
+            leading: (
+              <PaletteThumb
+                color={hex(item.color)}
+                src={mediaOf(item, "card")}
+                pictureStyle={roomOn(item.color)}
+              />
+            ),
             hint: "Open",
           };
         }),

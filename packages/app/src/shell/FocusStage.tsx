@@ -282,12 +282,16 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   // A page has no pixels of its own to show.
   const pixels = !n.paper && v.k >= 2 - 1e-6;
   const small = !n.paper && fitScale(n, s) >= 1;
+  const tile = tileOf(item?.color);
+  // Half the margin a picture at Fit has beside it.
+  const room = !tile ? 0 : small ? 24 : 12;
   useLayoutEffect(() => {
     const img = props.picture()?.image;
     if (!img) return;
     img.toggleAttribute("data-pixels", pixels);
     img.toggleAttribute("data-small", small);
     img.toggleAttribute("data-held", held !== null);
+    img.style.setProperty("--sq-tile-room", `${room}px`);
     return () => {
       img.removeAttribute("data-held");
       img.removeAttribute("data-pixels");
@@ -819,7 +823,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           kind={plays.kind}
           src={plays.src}
           mime={plays.mime}
-          tile={tileOf(item?.color)}
+          tile={tile}
           base={openingRect(n, s)}
           at={at}
           room={{
@@ -985,7 +989,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </Glass>
         ) : null}
         {inspector === 0 && zooms && !held && !over && !seen?.between && props.item ? (
-          <FocusCaption item={props.item} at={at} stageWidth={stage.w} margin={MARGIN_SIDE} />
+          <FocusCaption
+            item={props.item}
+            at={{ ...at, h: at.h + room }}
+            stageWidth={stage.w}
+            margin={MARGIN_SIDE}
+          />
         ) : null}
         {first ? null : (
           <IconButton
@@ -1028,7 +1037,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               {overviewSrc ? (
                 <img
                   className="sq-focus-overview-image"
-                  style={{ backgroundColor: tileOf(item?.color) }}
+                  style={{ backgroundColor: tile }}
                   src={overviewSrc}
                   alt=""
                   draggable={false}

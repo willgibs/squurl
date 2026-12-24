@@ -8,6 +8,7 @@ import { hasPicture } from "@squurl/data";
 import { Icon } from "@squurl/ui";
 import { ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from "react";
+import { roomOn } from "../grid/tile.ts";
 import { LABEL } from "./inspectorPlace.ts";
 import { itemLabel } from "./labels.ts";
 import { similarRow } from "./similarRow.ts";
@@ -110,6 +111,7 @@ export function InspectorSimilar({
                   src={src}
                   alt=""
                   draggable={false}
+                  style={roomOn(n.color)}
                   onLoad={() => finish(src)}
                   onError={() => finish(src)}
                 />
