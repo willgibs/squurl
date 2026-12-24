@@ -53,11 +53,11 @@ const showing = (el: Element) =>
 
 /** Escape with nothing open in the app (no modal surface, popup, inspector or typed search) asks
  * the page to take the keyboard back. Captured before the app sees it, so it never closes and
- * leaves at once. */
+ * leaves at once; nor does a key held a moment too long, whose repeats close nothing in the app. */
 addEventListener(
   "keydown",
   (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || window.parent === window) return;
+    if (e.key !== "Escape" || e.repeat || window.parent === window) return;
     const open = [...document.querySelectorAll(OPEN)].some(showing);
     const field = document.activeElement;
     const typed = field instanceof HTMLInputElement && field.value !== "";

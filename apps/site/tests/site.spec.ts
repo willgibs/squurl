@@ -606,6 +606,33 @@ test.describe("the live app, handed over and back", () => {
     );
   });
 
+  test("a held Escape closes the opened picture and keeps the window", async ({ page }) => {
+    await page.goto("/");
+    const frame = await demoFrame(page);
+    const box = await page.locator("#live").boundingBox();
+    if (!box) throw new Error("no window");
+    const inspector = frame.locator("aside[aria-label='Inspector']");
+
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+    await expect(yours(page)).toHaveCount(1);
+    await frame.locator("[role='option']").nth(1).dblclick();
+    await expect(inspector).toBeVisible();
+    await page.keyboard.down("Escape");
+    await expect(inspector).toBeHidden();
+    await expect(frame.getByRole("dialog")).toHaveCount(0);
+    // The key is still down, and nothing is open any more.
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.down("Escape");
+      await page.waitForTimeout(40);
+    }
+    await page.keyboard.up("Escape");
+    await expect(yours(page)).toHaveCount(1);
+    expect(await frame.evaluate(() => document.hasFocus())).toBe(true);
+    // Let go and pressed again, it gives the keyboard back.
+    await page.keyboard.press("Escape");
+    await expect(yours(page)).toHaveCount(0);
+  });
+
   test("the demo's Escape counts every modal surface that modalOpen in @squurl/ui counts", () => {
     const read = (path: string) =>
       readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
