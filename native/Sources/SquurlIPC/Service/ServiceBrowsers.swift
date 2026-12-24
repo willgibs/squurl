@@ -17,7 +17,9 @@ extension ClientService {
             guard state.withLock({ $0.registry != nil }) else {
                 throw ServiceError.registryUnavailable
             }
-            guard let browser = browsers.found().first(where: { $0.id == p.id }) else {
+            // Off also where the browser's data folder is gone; on only where it is there.
+            let there = p.enabled ? browsers.found() : browsers.listed()
+            guard let browser = there.first(where: { $0.id == p.id }) else {
                 throw ServiceError(
                     .notFound, "That browser is not on this Mac.",
                     details: ["id": .string(p.id.rawValue)])
@@ -42,7 +44,8 @@ extension ClientService {
 
     /// At the app's launch: a development launch turns the extension on in every browser found;
     /// any other writes the manifests of the browsers that are on again (the app may have moved),
-    /// and with none on the `extension` client goes. Answers whether manifests were written:
+    /// and with none on the `extension` client goes. A browser that is on and whose data folder is
+    /// away (on a disk that is not there now) keeps it. Answers whether manifests were written:
     /// nothing is written or removed while the app runs from a place that will vanish.
     public func launchBrowsers(development: Bool) async -> Bool {
         (try? await browsers.serially {
@@ -57,7 +60,8 @@ extension ClientService {
                 }
                 return true
             }
-            if browsers.anyOn { return browsers.rewrite() }
+            let written = browsers.rewrite()
+            if browsers.anyOn { return written }
             await extensionOff()
             return false
         }) ?? false
@@ -130,7 +134,7 @@ extension ClientService {
         guard isExtension else { return try revoke(p) }
         return try await browsers.serially {
             if browsers.setup.place() == nil {
-                for browser in browsers.found() where browsers.record(browser).enabled {
+                for browser in browsers.listed() where browsers.record(browser).enabled {
                     do { try browsers.set(browser, on: false) } catch {
                         log("the extension was not turned off in \(browser.name): \(error)")
                     }

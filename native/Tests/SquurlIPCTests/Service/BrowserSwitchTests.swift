@@ -411,6 +411,81 @@ import Testing
         #expect(await Self.extensionClients(f).count == 1)
     }
 
+    /// A browser keeps its data on a disk that is not there at one start (a linked folder), and is
+    /// there again at the next: the extension is on in it all along.
+    @Test func aBrowserWhoseFolderIsAwayAtOneStartKeepsTheExtension() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        let token = f.token("extension")
+        #expect(token != nil)
+        let there = f.folder.appending(path: "browsers/Google")
+        let away = f.folder.appending(path: "browsers/away")
+        try FileManager.default.moveItem(at: there, to: away)
+        f.relaunch()
+        _ = await f.service.launchBrowsers(development: false)
+        try FileManager.default.moveItem(at: away, to: there)
+        f.relaunch()
+        #expect(await f.service.launchBrowsers(development: false))
+        let browsers = await f.call("extension.browsers").result?["browsers"] as? [[String: Any]]
+        #expect(browsers?.first?["enabled"] as? Bool == true)
+        #expect(await Self.extensionClients(f).count == 1)
+        #expect(f.token("extension") == token)
+    }
+
+    /// Such a browser is still listed while the extension is on in it, so the person can turn it off;
+    /// with the last one the client and its token go. Its folder is not made for it, and it is not
+    /// listed once it is off.
+    @Test func aBrowserWhoseFolderIsGoneCanStillBeTurnedOff() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        let folder = f.folder.appending(path: "browsers/Google")
+        try FileManager.default.removeItem(at: folder)
+        f.relaunch()
+        _ = await f.service.launchBrowsers(development: false)
+        #expect(f.service.browsers.list().browsers.map(\.id) == [.chrome, .arc])
+        let again = await Self.set(f, "chrome", true)
+        #expect(again.code == "NOT_FOUND")
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        let off = await Self.set(f, "chrome", false)
+        #expect(off.ok, "\(off.json)")
+        #expect((off.result?["browser"] as? [String: Any])?["enabled"] as? Bool == false)
+        #expect(f.service.browsers.list().browsers.map(\.id) == [.arc])
+        #expect(await Self.extensionClients(f).isEmpty)
+        #expect(f.token("extension") == nil)
+        #expect(await Self.set(f, "chrome", false).code == "NOT_FOUND")
+    }
+
+    /// Revoking the client turns off a browser whose folder is away too: nothing says "on" after it.
+    @Test func aRevokeTurnsOffABrowserWhoseFolderIsAway() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        let there = f.folder.appending(path: "browsers/Google")
+        let away = f.folder.appending(path: "browsers/away")
+        try FileManager.default.moveItem(at: there, to: away)
+        let id = try #require(await Self.extensionClients(f).first?["id"] as? String)
+        #expect(await f.call("clients.revoke", ["id": id]).ok)
+        try FileManager.default.moveItem(at: away, to: there)
+        #expect(f.service.browsers.list().browsers.map(\.enabled) == [false, false])
+    }
+
+    /// Turned off while its folder was away, a browser keeps the manifest there. The next launch
+    /// takes it out, or the client another browser still has would serve this one too.
+    @Test func aManifestLeftInABrowserThatIsOffGoesAtLaunch() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        #expect(await Self.set(f, "arc", true).ok)
+        let there = f.folder.appending(path: "browsers/Google")
+        let away = f.folder.appending(path: "browsers/away")
+        try FileManager.default.moveItem(at: there, to: away)
+        #expect(await Self.set(f, "chrome", false).ok)
+        #expect(await Self.extensionClients(f).count == 1)
+        try FileManager.default.moveItem(at: away, to: there)
+        f.relaunch()
+        #expect(await f.service.launchBrowsers(development: false))
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Arc/User Data").path))
+    }
+
     @Test func withNoAllowedOriginABrowserIsStillTurnedOn() async throws {
         let f = Fixture(origins: [])
         try FileManager.default.createDirectory(
