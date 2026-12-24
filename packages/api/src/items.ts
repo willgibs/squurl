@@ -118,7 +118,11 @@ export const Item = named(
     height: z.int().nonnegative(),
     /** Seconds, for video and animated items. */
     duration: z.number().nonnegative().optional(),
-    /** Dominant color, once computed. */
+    /**
+     * What stands in the picture's place until it is drawn, and behind it, once computed: its average
+     * color, or for a picture with a clear ground, such as a logo, the neutral tile it is seen on.
+     * Its own colors are in palette.
+     */
     color: RGB24.optional(),
     /**
      * The picture's main colors, up to 6, the largest share first, once analysis is done.
@@ -275,7 +279,7 @@ export const LayoutRow = named(
   {
     "x-fields": ["id", "width", "height", "color"],
     description:
-      "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
+      "[id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.",
   },
 );
 
