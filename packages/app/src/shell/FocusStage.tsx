@@ -44,7 +44,7 @@ import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
-import { pageNumber } from "./matchCaption.ts";
+import { PageSign } from "./PageSign.tsx";
 import {
   type PagesAt,
   type PagesHandle,
@@ -94,8 +94,6 @@ import {
 export const IDLE_MS = 2000;
 /** Which page it is is said once pages have stopped going by. */
 const TOLD_MS = 300;
-/** Between the counter, the page's sign and the zoom capsule. */
-const SIGN_GAP = 8;
 const PDF_SHUT = {
   locked: "This PDF opens with a password",
   // Damaged, or set aside because Squurl ended while it was opening it.
@@ -171,60 +169,6 @@ export interface StagePage {
   onOpenLink(url: string): void;
   /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
   note?: PageNote | undefined;
-}
-
-/** Beside the counter: which page this is; and for VoiceOver, the way to the others. */
-function PageSign(p: {
-  page: number;
-  count: number;
-  turn: ((dir: 1 | -1) => void) | undefined;
-  hold: { onPointerEnter(): void; onPointerLeave(): void };
-}): ReactElement {
-  const sign = useRef<HTMLElement>(null);
-  // After the counter, whose width is its words'. Where the zoom capsule leaves too little room it
-  // says less, and then stands under the counter: neither of them ever moves for it.
-  useLayoutEffect(() => {
-    const el = sign.current;
-    const beside = (of: string) => el?.parentElement?.querySelector<HTMLElement>(of);
-    const counter = beside(".sq-focus-counter");
-    if (!el || !counter) return;
-    const left = counter.offsetLeft + counter.offsetWidth + SIGN_GAP;
-    const end = (beside(".sq-focus-zoom")?.offsetLeft ?? Number.POSITIVE_INFINITY) - SIGN_GAP;
-    const fits = () => left + el.offsetWidth <= end;
-    delete el.dataset.room;
-    if (!fits()) el.dataset.room = "less";
-    const below = !fits();
-    if (below) el.dataset.room = "none";
-    el.style.left = `${below ? counter.offsetLeft : left}px`;
-  });
-  const way = (label: string, dir: 1 | -1, on: boolean) => (
-    <button
-      type="button"
-      className="sq-visually-hidden"
-      tabIndex={-1}
-      aria-disabled={!on || undefined}
-      onClick={() => on && p.turn?.(dir)}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <Glass
-      ref={sign}
-      className="sq-focus-pages"
-      material="chip"
-      role="group"
-      aria-label="Pages"
-      {...p.hold}
-    >
-      {way("Previous Page", -1, p.page > 1)}
-      <span>
-        <span className="sq-focus-pages-word">Page </span>
-        {pageNumber(p.page)} of {pageNumber(p.count)}
-      </span>
-      {way("Next Page", 1, p.page < p.count)}
-    </Glass>
-  );
 }
 
 /** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
@@ -989,12 +933,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           </Glass>
         ) : null}
         {pageCount > 1 ? (
-          <PageSign
-            page={page}
-            count={pageCount}
-            turn={doc ? (dir) => pages.current?.turn(dir) : undefined}
-            hold={hold}
-          />
+          <PageSign page={page} count={pageCount} pages={doc ? pages : undefined} hold={hold} />
         ) : null}
         {zooms ? (
           <Glass

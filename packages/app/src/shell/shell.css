@@ -1471,12 +1471,51 @@ button.sq-first-days-way:hover {
   display: flex;
   align-items: center;
   height: 28px;
-  padding: 0 12px;
   border-radius: var(--sq-radius-capsule);
   font: var(--sq-type-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--sq-text-on-glass);
+}
+.sq-focus-pages > span,
+.sq-focus-pages-sign {
+  display: block;
+  border-radius: inherit;
+}
+.sq-focus-pages-sign {
+  padding: 6px 12px;
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+button.sq-focus-pages-sign:hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* Around the whole sign, also while its number is typed: in it, a ring would crowd the words. */
+button.sq-focus-pages-sign:focus-visible,
+.sq-focus-pages-sign[data-open] {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+/* The number typed over, from where it stood: as wide as the last page's, with room for the caret.
+   Its ground goes a little into the spaces beside it. */
+.sq-focus-pages-field,
+.sq-focus-pages[data-widest] .sq-focus-pages-number {
+  display: inline-block;
+  box-sizing: border-box;
+  width: calc(var(--sq-digits) * 1ch + 8px);
+  margin: -2px -4px -2px -3px;
+  padding: 0 3px;
+}
+.sq-focus-pages-field {
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sq-fill-control-on-glass);
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: inherit;
+  outline: none;
+  caret-color: var(--sq-accent);
 }
 .sq-focus-pages[data-room="less"] .sq-focus-pages-word {
   display: none;
