@@ -22,7 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import type { BoardPictureOut } from "../host.ts";
+import type { BoardPictureOut, HostServices } from "../host.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
@@ -76,6 +76,8 @@ export interface BoardPageProps {
   agents?(back: () => HTMLElement | null): ReactElement;
   /** How a picture of the board leaves the app; absent where it cannot. */
   picture?: BoardPictureOut | undefined;
+  /** Fades the window's own buttons out while the board is presented; absent where there are none. */
+  hideWindowButtons?: HostServices["hideWindowButtons"];
   toast: Toast;
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
@@ -478,6 +480,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           drawing={drawing}
           name={fullName(board)}
           ready={!leaving && !covered}
+          hideWindowButtons={p.hideWindowButtons}
         />
       ) : null}
     </section>

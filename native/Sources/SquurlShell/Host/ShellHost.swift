@@ -233,6 +233,13 @@ public final class ShellHost: NSObject {
             self?.windowController?.setWindowButtons(centerY: centerY)
             return "null"
         }
+        bridge.register("shell.hideWindowButtons") { [weak self] payload in
+            let hidden = try ShellPayload.decode(
+                ShellWindowController.HideWindowButtonsPayload.self, payload
+            ).hidden
+            self?.windowController?.hideWindowButtons(hidden)
+            return "null"
+        }
     }
 
     func info() -> String {
@@ -359,6 +366,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         navigationCount += 1
         native?.pageDidReload()
+        windowController?.showWindowButtons()
         bridge.reset()
     }
 
@@ -386,6 +394,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        windowController?.showWindowButtons()
         guard reloadBudget.allowsReload(at: ProcessInfo.processInfo.systemUptime) else {
             log.error("the web content process keeps ending; stopped reloading the interface")
             showStoppedMessage()

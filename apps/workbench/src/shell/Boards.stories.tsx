@@ -45,6 +45,8 @@ declare global {
       carried?: HostFiles;
       /** How often what was carried was let go of. */
       released: number;
+      /** Whether the window's own buttons are out of sight, each time this was said. */
+      buttonsHidden: boolean[];
       /** With the Mac's way out: what was asked of a board's picture, in its order. */
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
@@ -217,6 +219,8 @@ function BoardsStory({
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
             windowControls: true,
+            hideWindowButtons: (hidden: boolean) =>
+              void window.__boards?.buttonsHidden.push(hidden),
             // Which files are missing is asked only where files can be shown.
             ...(lost > 0 ? { reveal: async () => {} } : {}),
           }
@@ -239,7 +243,16 @@ function BoardsStory({
   useEffect(() => {
     const { library, core, client, agent, sent, gone } = env;
     const again = () => setMount((n) => n + 1);
-    window.__boards = { library, client, agent, sent, again, released: 0, pictures: [] };
+    window.__boards = {
+      library,
+      client,
+      agent,
+      sent,
+      again,
+      released: 0,
+      pictures: [],
+      buttonsHidden: [],
+    };
     void (async () => {
       const list = () => core.call("boards.list", {}).then((l) => l.boards);
       await prepare?.(core, await list());

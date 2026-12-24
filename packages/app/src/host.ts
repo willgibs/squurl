@@ -195,6 +195,12 @@ export interface HostServices {
    */
   setWindowButtons?(centerY: number | null): void;
   /**
+   * Fades the window buttons out, or back in (the Mac app's `shell.hideWindowButtons`): while a
+   * board is presented they go and come with the pointer. They can be pressed all the same, and
+   * the host brings them back by itself when the page is gone. Absent in a browser.
+   */
+  hideWindowButtons?(hidden: boolean): void;
+  /**
    * What Squurl is built from, for About's "Open-Source Licenses": the packages of the notices
    * file in the app's own Resources (the Mac app's `shell.licenses`), in the file's order. For
    * the app's own interface only, never a Core API command. Rejects when the file cannot be read.

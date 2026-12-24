@@ -19,6 +19,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { HostServices } from "../host.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { isMeta, take } from "../shell/keys.ts";
 import type { BoardDrawing } from "./draw.tsx";
@@ -34,6 +35,8 @@ const FIRST_MS = 900;
 /** The names of what is on a stop that a screen reader can go through. */
 const NAMES_MOST = 100;
 const NEARER = 1.5;
+/** Where the window's own buttons are, from its top left corner. */
+const BUTTONS = { w: 92, h: 52 };
 
 const STEPS: Record<string, PresentStep | undefined> = {
   ArrowRight: "next",
@@ -54,6 +57,8 @@ export interface BoardShowProps {
   name: string;
   /** Nothing is over the board, and it is not on its way out. */
   ready: boolean;
+  /** Fades the window's own buttons; absent where it has none. */
+  hideWindowButtons?: HostServices["hideWindowButtons"];
 }
 
 /** The key that begins a show, and the show itself while there is one. */
@@ -104,10 +109,15 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
   /** Which end was gone past, until the next step. */
   const [end, setEnd] = useState<PresentStep | null>(null);
 
+  /** Where the pointer was last. */
+  const seen = useRef({ x: Number.NaN, y: Number.NaN });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sleep = useEffectEvent(() => {
     const bar = sheet.current?.querySelector(".sq-board-show-bar");
-    if (bar?.matches(":hover, :focus-within")) wake("bar");
+    const { x, y } = seen.current;
+    // Over the window's own buttons, too: they go and come with the pointer.
+    const atButtons = p.hideWindowButtons && x < BUTTONS.w && y < BUTTONS.h;
+    if (atButtons || bar?.matches(":hover, :focus-within")) wake("bar");
     else setAwake(null);
   });
   const wake = (as: "pointer" | "bar", ms: number = STILL_MS) => {
@@ -120,6 +130,10 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
     begin();
     return () => clearTimeout(timer.current);
   }, []);
+
+  const { hideWindowButtons } = p;
+  useEffect(() => hideWindowButtons?.(awake === null), [hideWindowButtons, awake]);
+  useEffect(() => () => hideWindowButtons?.(false), [hideWindowButtons]);
 
   // It has the keys for as long as it lasts; then the board has them again.
   useLayoutEffect(() => {
@@ -211,7 +225,6 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
   }, [drawing, things, there]);
   useEffect(() => () => drawing.play(null), [drawing]);
 
-  const seen = useRef({ x: Number.NaN, y: Number.NaN });
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const { doc } = view.engine;
   const names = things.slice(0, NAMES_MOST).flatMap((id) => {
