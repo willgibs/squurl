@@ -173,4 +173,33 @@ import Testing
         #expect(try await h.store.palette(of: id).isEmpty)
         await h.finish()
     }
+
+    /// It was away when its step began, and is back before that is written down: nobody has seen what
+    /// it holds, so nothing says that its previews are wrong for good.
+    @Test func aFileThatWasOnlyMissingKeepsItsPreviews() async throws {
+        let h = try Harness()
+        try await h.worker.start()
+        guard
+            case .added(let id) = try await h.worker.add(
+                file: try picture(h, "a.png", width: 64, height: 48))
+        else { throw StoreError.invalid("not added") }
+        #expect(await h.worker.waitUntilIdle())
+        await h.worker.stop()
+        let original = try #require(try await h.store.originalFileURL(for: id))
+        try Data(contentsOf: try picture(h, "b.png", width: 90, height: 60)).write(to: original)
+        #expect(try await h.store.checkOriginal(id, .whileOpen) == .replaced)
+        try await h.worker.enqueue([id])
+        let job = try #require(try await h.store.claimJobs(prefix: "ingest.", limit: 1).first)
+        let away = h.scratch.file("away.png")
+        try FileManager.default.moveItem(at: original, to: away)
+        var failure: (any Error)?
+        do { _ = try await h.pipeline.run(job) } catch { failure = error }
+        try FileManager.default.moveItem(at: away, to: original)
+        await h.worker.handleFailure(
+            job, try #require(failure), turn: (failure as? IngestPipeline.Failure)?.turn)
+        #expect(try await h.store.ingestTarget(id)?.state == .failed)
+        #expect(await width(h, id, .thumb256) == 64)
+        #expect(try await !h.store.palette(of: id).isEmpty)
+        await h.finish()
+    }
 }

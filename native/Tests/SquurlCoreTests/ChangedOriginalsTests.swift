@@ -132,8 +132,9 @@ private final class WidthReader: PictureAnalyzing {
             try await Task.sleep(for: .seconds(1))
         }
         #expect(try await eventually { try await found("wide109", app) == [id] })
+        // The words can be of the last one before it is noticed, as they are read from the file itself.
+        #expect(try await eventually { try await thumbnailWidth(id, app) == 109 })
         #expect(await h.core.waitUntilIngestIdle())
-        #expect(try await thumbnailWidth(id, app) == 109)
         // The first, one for each stretch of time it took, and one that was due at the end.
         let most = 2 + Int((ContinuousClock.now - began) / pace.apart)
         #expect(reader.read.count <= most, "\(reader.read)")
@@ -497,8 +498,28 @@ private final class WidthReader: PictureAnalyzing {
             })
         try FileManager.default.moveItem(at: away, to: file)
         #expect(try await eventually { try await found("wide120", app) == [id] })
-        #expect(try await thumbnailWidth(id, app) == 120)
+        // Back before its words were read, it is read at once, and its previews are made once it is still.
+        #expect(try await eventually { try await thumbnailWidth(id, app) == 120 })
         #expect(try await found("wide64", app).isEmpty)
+        await h.core.stop()
+    }
+
+    /// Moved away and back so fast that nobody saw it gone, and without a preview to tell its age by.
+    @Test func oneThatWasGivenUpOnIsTriedAgainWheneverItsFileIsNamed() async throws {
+        let h = try harness(WidthReader())
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await add([64], h, app)[0]
+        try picture(120).write(to: try await OriginalsWatcherTests.original(id, h))
+        #expect(try await eventually { try await thumbnailWidth(id, app) == 120 })
+        #expect(await h.core.waitUntilIngestIdle())
+        let item = ItemID(unchecked: id)
+        try await h.core.store.setIngestState(item, .failed)
+        h.core.ingest.removeDerived([item])
+        #expect(try await thumbnailWidth(id, app) == nil)
+        #expect(await h.core.originalOnDisk(item) == .unchanged)
+        #expect(try await eventually { try await h.core.store.ingestTarget(item)?.state == .ready })
+        #expect(try await thumbnailWidth(id, app) == 120)
         await h.core.stop()
     }
 
