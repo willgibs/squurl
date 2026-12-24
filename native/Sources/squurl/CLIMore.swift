@@ -75,6 +75,9 @@ extension CLI {
     /// One `key: value` line per field the record has: the known fields in the contract's
     /// order, then any other, by name. Every value is one inert line.
     static func recordLines(_ item: [String: Any]) -> [String] {
+        var item = item
+        // Its words are on its pages: that none were read from the picture of one says nothing.
+        if item["mime"] as? String == "application/pdf" { item["imageTextLength"] = nil }
         let extra = item.keys.filter { !recordKeys.contains($0) }.sorted()
         return (recordKeys + extra).compactMap { key in
             guard let value = item[key], !(value is NSNull) else { return nil }

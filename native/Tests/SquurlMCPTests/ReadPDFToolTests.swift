@@ -55,4 +55,38 @@ import Testing
         #expect(result.structured["pages"] == [])
         #expect(link.commands == ["items.pages"])
     }
+
+    /// No text is read from the picture of a PDF's page, which says nothing of its words. An agent that
+    /// gets its record is told where they are, and never that there are none.
+    @Test func theRecordOfAPDFSendsToItsPages() async throws {
+        let link = FakeLink { command, params in
+            switch command {
+            case "items.get":
+                let items: [JSON] = (params["ids"]?.array ?? []).map { id in
+                    [
+                        "id": id, "kind": id == "itm_1" ? "file" : "image",
+                        "mime": id == "itm_1" ? "application/pdf" : "image/png", "pageCount": 3,
+                        "analysis": "done", "imageTextLength": 0, "labels": [],
+                    ]
+                }
+                return ["items": .array(items), "missing": []]
+            case "items.imageText":
+                return ["texts": [], "pending": [], "none": params["ids"] ?? [], "missing": []]
+            default: return [:]
+            }
+        }
+        for options in [[:], ["withImageText": true]] as [[String: JSON]] {
+            let h = Harness(link: { _ in link })
+            let arguments = options.merging(["ids": ["itm_1", "itm_2"]]) { $1 }
+            let result = await h.call("get_items", .object(arguments))
+            let items = try #require(result.structured["items"]?.array)
+            #expect(items[0]["imageTextLength"] == nil && items[0]["pageCount"] == 3)
+            #expect(items[1]["imageTextLength"] == 0)
+            #expect(result.json.serialized().contains("read them with read_pdf"))
+            // Without a PDF nothing is said of one.
+            let other = await h.call(
+                "get_items", .object(options.merging(["ids": ["itm_2"]]) { $1 }))
+            #expect(!other.json.serialized().contains("read_pdf"))
+        }
+    }
 }
