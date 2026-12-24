@@ -4,8 +4,10 @@ import Synchronization
 /// What `library.storage` answers: the library folder's path for a person to read, and its size,
 /// measured in the background so that no request waits on a large library.
 final class LibrarySize: Sendable {
-    /// A size measured longer ago than this is measured again at the next request.
-    static let maxAge: TimeInterval = 60
+    /// A size measured longer ago than this is measured again at the next request. General asks a
+    /// few times as it opens, over a longer time than this, and shows the last answer: the size
+    /// after whatever was added since it was open before (librarySize.ts).
+    static let maxAge: TimeInterval = 2
 
     let folder: URL
     /// The folder's path with the home folder written as `~`.

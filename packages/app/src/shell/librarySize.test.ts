@@ -22,7 +22,14 @@ describe("the Size row always has a value", () => {
 });
 
 test("an unknown size is asked again within a second, then less often, never more than every 10 s", () => {
-  expect(storageAgainMs(1)).toBe(250);
-  expect([2, 3, 4, 5, 6].map(storageAgainMs)).toEqual([500, 1000, 2000, 4000, 8000]);
-  expect([7, 8, 50].map(storageAgainMs)).toEqual([10_000, 10_000, 10_000]);
+  const again = (asked: number) => storageAgainMs(asked, false);
+  expect(again(1)).toBe(250);
+  expect([2, 3, 4, 5, 6].map(again)).toEqual([500, 1000, 2000, 4000, 8000]);
+  expect([7, 8, 50].map(again)).toEqual([10_000, 10_000, 10_000]);
+});
+
+test("a known size can be an old one: it is asked for again while a new measurement may end, then no more", () => {
+  const again = (asked: number) => storageAgainMs(asked, true);
+  expect([1, 2, 3, 4, 5].map(again)).toEqual([250, 500, 1000, 2000, 4000]);
+  expect([6, 7, 50].map(again)).toEqual([null, null, null]);
 });

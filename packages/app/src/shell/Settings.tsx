@@ -175,7 +175,7 @@ type Fact<T> = T | null | undefined;
 
 /**
  * What General and About show from the app (`app.info`, `library.storage`): asked when Settings
- * opens; the storage again each time General opens, and while its size is unknown (`storageAgainMs`).
+ * opens; the storage again each time General opens, until its size is the newest (`storageAgainMs`).
  */
 function useSettingsFacts(
   client: CoreClient,
@@ -219,19 +219,23 @@ function useSettingsFacts(
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let asked = 0;
-    // Only General asks again while the size is unknown; About asks once.
+    // Only General asks again; About asks once.
+    const again = (known: boolean) => {
+      const ms = general ? storageAgainMs(asked, known) : null;
+      if (ms !== null) timer = setTimeout(ask, ms);
+    };
     const ask = () => {
       asked += 1;
       return client.call("library.storage").then(
         (r) => {
           if (!live) return;
           setStorage(r);
-          if (r.bytes === undefined && general) timer = setTimeout(ask, storageAgainMs(asked));
+          again(r.bytes !== undefined);
         },
         () => {
           if (!live) return;
           setStorage((was) => was ?? null);
-          if (general) timer = setTimeout(ask, storageAgainMs(asked));
+          again(false);
         },
       );
     };
