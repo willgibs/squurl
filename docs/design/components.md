@@ -283,6 +283,8 @@ In order: title, source, collections and tags in one row of chips, what can be a
 
 **Opening Focus:** the card itself scales to the stage in `--dur-focus-open` with `--ease-travel` (shared-element transition), and the label's lines set themselves as it lands. Closing runs in reverse.
 
+**Dragged out.** While the opened picture fits the window a drag takes it along, as it does a card, and past the window's edge the Mac carries it on under its title. Its place stays, faded to 0.35. One larger than the window is moved by a drag, and with Command held it is taken along. Escape puts it back. Nothing in the window takes it.
+
 ## 7. Command palette
 
 ```css

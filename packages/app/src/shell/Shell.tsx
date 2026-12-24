@@ -1424,6 +1424,7 @@ export function Shell({
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
+          onDragOut={dragOut.onStageDrag}
           onTrash={() => {
             // In Sort and in Rediscover it goes on; else the stage closes.
             if (sort.session) sort.session.trash();

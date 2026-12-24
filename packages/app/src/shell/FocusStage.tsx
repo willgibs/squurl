@@ -29,6 +29,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { pastViewport } from "../grid/drop.ts";
+import type { ItemDragSession } from "../grid/index.ts";
+import { cssColor } from "../grid/rows.ts";
 import { onResize } from "../resize.ts";
 import { isSvg } from "./details.ts";
 import { FocusCaption } from "./FocusCaption.tsx";
@@ -59,6 +62,7 @@ import {
 import { type Drawn, PickColor, type PickHandle, type Shown } from "./PickColor.tsx";
 import { sizeOf } from "./pdfPages.ts";
 import { playerOf } from "./player.ts";
+import type { StageDrag } from "./useDragOut.ts";
 import type { Frame } from "./useStage.ts";
 import { movesWindow } from "./windowPress.ts";
 import {
@@ -109,6 +113,8 @@ const PDF_SHUT = {
 };
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
+/** A press that moves so far drags the picture (the grid's own measure). */
+const DRAG_SLOP = 4;
 /** An arrow key moves a zoomed picture this far. */
 const KEY_STEP = 80;
 /** From the view's right to the zoom capsule: the corner's inset, its two buttons and 12 between. A
@@ -172,6 +178,8 @@ export interface FocusStageProps {
   /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
+  /** The picture is dragged into another app; absent, it cannot be. */
+  onDragOut?: StageDrag | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
 }
@@ -554,15 +562,66 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     page: number;
     moved: boolean;
     on: boolean;
+    /** The picture itself is held, to take it into another app. */
+    out: boolean;
   } | null>(null);
+  const carried = useRef<{ session: ItemDragSession; last: PointerEvent } | null>(null);
+  /** The picture is let go: back in its place, or on its way in the system's own drag. */
+  const letGo = (canceled: boolean): void => {
+    const c = carried.current;
+    if (!c) return;
+    carried.current = null;
+    c.session.end?.(c.last, canceled);
+    surface.current?.closest(".sq-morph")?.removeAttribute("data-carried");
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another save, or none: it is let go.
+  useEffect(() => () => letGo(true), [props.itemKey]);
+  const carry = (e: ReactPointerEvent, from: Point): void => {
+    const L = latest.current;
+    const { item, onDragOut, overviewSrc } = L.props;
+    if (!item || !onDragOut) return;
+    const r = viewRect(L.v, L.n);
+    const grab = { x: (from.x - r.x) / r.w, y: (from.y - r.y) / r.h };
+    const picture = { src: overviewSrc, color: cssColor(item.color ?? 0), w: L.n.w, h: L.n.h };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // A synthetic pointer cannot be captured.
+    }
+    const session = onDragOut(item, { pictures: [picture], grab }, e.nativeEvent);
+    carried.current = { session, last: e.nativeEvent };
+    surface.current?.closest(".sq-morph")?.setAttribute("data-carried", "");
+  };
+  /** It is taken along, and past the window's edge the host carries it on. */
+  const carryOn = (e: ReactPointerEvent): void => {
+    const c = carried.current;
+    if (!c) return;
+    c.last = e.nativeEvent;
+    const { clientX: x, clientY: y } = e;
+    const out = pastViewport(x, y, window.innerWidth, window.innerHeight)
+      ? c.session.handOff?.(c.last)
+      : undefined;
+    if (!out) {
+      c.session.move?.(c.last);
+      return;
+    }
+    if (e.currentTarget.hasPointerCapture(e.pointerId))
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    letGo(true);
+    out();
+  };
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     drag.current = null;
     if (lens.current?.over()) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
-    const on = inside(p, viewRect(L.v, L.n)) && movable(L.v, L.n, L.s);
-    drag.current = { id: e.pointerId, from: p, v: L.v, page: L.page, moved: false, on };
+    const held = inside(p, viewRect(L.v, L.n));
+    const moves = movable(L.v, L.n, L.s);
+    // One that fits has nowhere to be moved to: it is taken along. Of a larger one Command says so.
+    const out = held && (!moves || e.metaKey) && !L.props.page && L.props.onDragOut !== undefined;
+    const on = held && moves && !out;
+    drag.current = { id: e.pointerId, from: p, v: L.v, page: L.page, moved: false, on, out };
     if (on) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -576,8 +635,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.from.x;
     const dy = e.clientY - d.from.y;
-    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    if (!d.moved && Math.hypot(dx, dy) < (d.out ? DRAG_SLOP : 3)) return;
+    if (d.out && !d.moved) carry(e, d.from);
     d.moved = true;
+    if (d.out) {
+      carryOn(e);
+      return;
+    }
     if (!d.on) return;
     setDragging(true);
     const L = latest.current;
@@ -586,6 +650,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   const endDrag = (e: ReactPointerEvent) => {
     if (drag.current?.id !== e.pointerId) return;
+    letGo(e.type !== "pointerup");
     if (!drag.current.moved) drag.current = null;
     setDragging(false);
   };
@@ -680,6 +745,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       pick: () => lens.current?.start(),
       pickKey: (e) => lens.current?.key(e) ?? false,
       key(e) {
+        // Escape puts a picture back that is being dragged; no other key acts on it.
+        if (carried.current) {
+          if (e.key === "Escape") letGo(true);
+          return true;
+        }
         const L = latest.current;
         if (player.current?.key(e)) return true;
         const meta = e.metaKey || e.ctrlKey;

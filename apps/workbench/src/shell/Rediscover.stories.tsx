@@ -155,7 +155,11 @@ function RediscoverStory(s: Setup): ReactElement {
     window.__rediscover = { library, client, now: new Date(NOW) };
     const preferences = memoryPreferences(window.__storyPreferences);
     window.__storyPreferencesKept = preferences;
-    setEnv({ client, host: withFakeHost({ mediaUrl, preferences }) });
+    const dragOut = window.__dragOutHost;
+    setEnv({
+      client,
+      host: withFakeHost({ mediaUrl, preferences, ...(dragOut ? { dragOut } : {}) }),
+    });
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: driven once.
   useEffect(() => {

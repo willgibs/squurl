@@ -333,7 +333,7 @@ features:
       - native/Tests/SquurlShellTests/FileCommandTests.swift
   - id: view.drag-out
     area: view
-    does: "Drag items out to Finder or another app: files as their originals, links as addresses, notes as text."
+    does: "Drag items, or the picture that is open, out to Finder or another app: files as their originals, links as addresses, notes as text."
     by_hand: "The drop itself, in Finder and in another app."
     tests:
       - apps/workbench/tests/interaction/drag-out.spec.ts
