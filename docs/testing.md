@@ -49,6 +49,8 @@ On `main` the Swift tests and smoke run again after landings, and the interactio
 
 `scripts/checks.ts` maps files to checks, and `just checks` prints the ones a branch needs. A check that never got a machine has not run, which is not a pass.
 
+When GitHub has no Mac to give, a spec can at least be read in WebKit on one of its Linux machines, which start at once: `playwright install --with-deps webkit`, then `--project=interaction-webkit`. That is never a pass for the Mac. The fonts are others, so a red line about text to the pixel is no fault, nor is one about the Mac's own keys (Command-A selects nothing there).
+
 A browser test that fails says so in the log at once, and its trace is kept with the run for a week, under "failed pictures and traces": `pnpm exec playwright show-trace <trace.zip>` plays it. The interaction tests and the pictures end by themselves a few minutes before their step would be cut off (`WORKBENCH_MINUTES` in `checks.yml`), so that the log also names every failure at the end and counts the tests that never ran.
 
 ## What no test proves
