@@ -82,10 +82,15 @@ extension ShellSmoke {
             return "{}";
             """, [:])
         try await until { panel.state == .away }
+        let foot = try await evaluate(
+            page,
+            "return JSON.stringify({ says: document.querySelector('.sq-any-what')?.textContent ?? '' });",
+            [:])
+        let types = effects.board.types?.map(\.rawValue).prefix(3).joined(separator: ", ")
         check(
-            "Return copies and the panel goes by itself", effects.board.changeCount > copies,
-            "\(effects.board.types?.map(\.rawValue).prefix(3).joined(separator: ", ") ?? "nothing")"
-        )
+            "Return copies and the panel goes by itself",
+            effects.board.changeCount > copies && panel.state == .away,
+            "\(types ?? "nothing"); \(panel.state); its foot says \(foot["says"] ?? "nothing")")
         try await until {
             panel.letGo()
             return panel.made == nil
@@ -122,8 +127,21 @@ extension ShellSmoke {
                   JSON.stringify({ v: 1, id: "h", command, params: { ids: [id] } }));
                 """, ["id": id, "command": command])
         }
+        // The page hears of a change with a frame and asks again: until then it shows what was.
+        func shows(_ there: Bool) async throws -> Bool {
+            let found = try await evaluate(
+                page,
+                """
+                const end = performance.now() + ceiling;
+                const is = () => document.getElementById(`sq-any-${id}`) !== null;
+                while (is() !== there && performance.now() < end) await new Promise((r) => setTimeout(r, 20));
+                return JSON.stringify({ is: is() });
+                """, ["id": id, "there": there, "ceiling": ceilingMilliseconds])
+            return found["is"] as? Bool == there
+        }
         let before = try await evaluate(page, reach, ["id": id])
         try await hide("items.hide")
+        let left = try await shows(false)
         let after = try await evaluate(page, reach, ["id": id])
         let again = try await evaluate(
             page,
@@ -134,6 +152,10 @@ extension ShellSmoke {
             return JSON.stringify({ loads, copied });
             """, ["id": id])
         try await hide("items.unhide")
+        let back = try await shows(true)
+        check(
+            "an item hidden meanwhile leaves the panel, and comes back when it is shown again",
+            left && back, "left: \(left), back: \(back)")
         check(
             "the panel's page has no way to a hidden item",
             before["loads"] as? Bool == true && before["got"] as? Int == 1
