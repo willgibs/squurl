@@ -34,6 +34,7 @@ import {
 } from "react";
 import { onResize } from "../resize.ts";
 import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
+import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { type BoardsViewChoices, BoardsViewMenu } from "./BoardsViewMenu.tsx";
@@ -107,8 +108,8 @@ export interface ShellToolbarProps {
   onClearTag(): void;
   /** Agent apps: connected, working or paused, and what they just did. */
   agents: AgentsAtWork;
-  /** "Open Agents Page": Settings, on Agents. */
-  onOpenAgentsPage(): void;
+  /** Out of the agents popover: Settings, on Agents or on Activity. */
+  onOpenAgents: AgentsPanelProps["onOpenPage"];
   /** The search's conditions as chips, its list and its recent searches. */
   conditions: SearchConditions;
   /** No library is open: the places, search, View and Add take no click and no focus. */
@@ -211,11 +212,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         ) : null
       }
       end={
-        <AgentsEnd
-          agents={p.agents}
-          onOpenAgentsPage={p.onOpenAgentsPage}
-          addOnly={p.addOnly === true}
-        >
+        <AgentsEnd agents={p.agents} onOpenPage={p.onOpenAgents} addOnly={p.addOnly === true}>
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
             {p.libraryControls && !p.addOnly ? (
@@ -349,12 +346,12 @@ const NAME_LEAST = 48;
  */
 function AgentsEnd({
   agents: a,
-  onOpenAgentsPage,
+  onOpenPage,
   addOnly,
   children,
 }: {
   agents: AgentsAtWork;
-  onOpenAgentsPage: () => void;
+  onOpenPage: AgentsPanelProps["onOpenPage"];
   addOnly: boolean;
   /** The View menu (or nothing), then the one ink button. */
   children: [ReactNode, ReactNode];
@@ -436,6 +433,11 @@ function AgentsEnd({
   const folded = shown && fit.folded;
   // The agents button is in the capsule, not standing beside it as the agent capsule.
   const agentsIn = (!shown || folded) && !(addOnly && a.state === "idle");
+  // What it opened goes with it.
+  const { open, setOpen } = a;
+  useEffect(() => {
+    if (open && !agentsIn && !shown) setOpen(false);
+  }, [open, agentsIn, shown, setOpen]);
   const paused = a.state === "paused";
   // Folded, the agents button says what the capsule would.
   const tip =
@@ -472,19 +474,18 @@ function AgentsEnd({
         ) : null}
         <ToolbarActions>
           {children[0]}
-          {!agentsIn ? null : a.state === "idle" ? (
-            // Nothing connected: the plain button, which opens nothing.
-            <Tooltip content={tip}>
-              <IconButton id={AGENTS} ref={agentsButton} label="Agents: none working">
-                <AgentMark />
-              </IconButton>
-            </Tooltip>
-          ) : (
+          {!agentsIn ? null : (
             <Tooltip content={tip}>
               <PopoverTrigger
                 id={AGENTS}
                 ref={agentsButton}
-                render={<IconButton label={tip} className="sq-shell-agents-button" />}
+                render={
+                  a.state === "idle" ? (
+                    <IconButton label="Agents: none working" />
+                  ) : (
+                    <IconButton label={tip} className="sq-shell-agents-button" />
+                  )
+                }
               >
                 <AgentMark />
                 {a.state === "connected" || a.state === "working" ? (
@@ -509,7 +510,7 @@ function AgentsEnd({
       </div>
       <AgentsPopoverContent
         agents={a}
-        onOpenAgentsPage={onOpenAgentsPage}
+        onOpenPage={onOpenPage}
         anchor={end}
         finalFocus={agentsButton}
       />

@@ -64,6 +64,7 @@ import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useSort } from "../sort/useSort.ts";
 import { BoardAgents } from "./AgentAtWork.tsx";
+import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useAppearance } from "./appearance.ts";
@@ -759,11 +760,14 @@ export function Shell({
     [toast, record, real],
   );
   const setAgentsOpen = agents.setOpen;
-  const openAgentsPage = useCallback(() => {
-    setAgentsOpen(false);
-    // After the popover hands focus back to the agents button, so Settings returns it there.
-    requestAnimationFrame(() => openSettings("agents"));
-  }, [setAgentsOpen, openSettings]);
+  const openFromAgents = useCallback<AgentsPanelProps["onOpenPage"]>(
+    (page) => {
+      setAgentsOpen(false);
+      // After the popover hands focus back to the agents button, so Settings returns it there.
+      requestAnimationFrame(() => openSettings(page));
+    },
+    [setAgentsOpen, openSettings],
+  );
   // Settings' Library line counts the person's own library while the samples show.
   const realCounts = useRealCounts(real, !!samples.session, library?.countInbox ?? true);
   useReadingNote(store, snap?.reading ?? null, announce);
@@ -1231,7 +1235,7 @@ export function Shell({
             tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
             onClearTag={clearTag}
             agents={boards.open ? { ...agents, open: false } : agents}
-            onOpenAgentsPage={openAgentsPage}
+            onOpenAgents={openFromAgents}
             conditions={searchConditions}
             closed={!!libraryError}
           />
@@ -1313,7 +1317,7 @@ export function Shell({
             onTidy={boards.tidyHere}
             intake={boardIntake}
             agents={(back) => (
-              <BoardAgents agents={agents} onOpenAgentsPage={openAgentsPage} back={back} />
+              <BoardAgents agents={agents} onOpenPage={openFromAgents} back={back} />
             )}
             picture={boardPicture}
             hideWindowButtons={host.hideWindowButtons}

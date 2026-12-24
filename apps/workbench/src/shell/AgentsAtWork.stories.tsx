@@ -1,5 +1,5 @@
-// The toolbar's agents button while agent apps are connected, working or paused, and the popover a click
-// on it opens (round 12, board 1, option A), on the in-browser mock core. A still clock keeps a
+// The toolbar's agents button while agent apps are connected, working or paused, or none is, and the
+// popover a click on it opens (round 12, board 1, option A), on the in-browser mock core. A still clock keeps a
 // working app working and each row its age, so the pictures hold; the Live story uses the real
 // clock for the interaction tests.
 import type { ItemID } from "@squurl/api/types";
@@ -35,6 +35,8 @@ const NOW = Date.UTC(2026, 10, 30, 21, 40);
 
 interface Drive {
   app: (name: string) => CoreClient;
+  /** The app has quit: it stays paired. */
+  close: (name: string) => void;
   /** The window's own client: what it reads is not an agent's, so it is in no row. */
   own: CoreClient;
   /** Moves the still clock: what an app does next was received this long before the picture. */
@@ -46,10 +48,12 @@ interface Setup {
   /** Apps paired and connected before the window opens. */
   connected?: string[];
   paused?: boolean;
+  /** Agents are off, as in a new library. */
+  off?: boolean;
   /** What the apps do once the window is open. */
   drive?: (d: Drive) => Promise<void>;
-  /** Opens the popover once the apps are done; "hover" also hovers its first row. */
-  open?: boolean | "hover";
+  /** Opens the popover once the apps are done; "hover" also hovers its first row, "bare" waits for none. */
+  open?: boolean | "hover" | "bare";
   /** The real clock (interaction tests), not the still one. */
   live?: boolean;
 }
@@ -63,9 +67,16 @@ async function until<T>(get: () => T | null | undefined | false): Promise<T> {
   }
 }
 
-function AgentsStory({ connected = [], paused = false, drive, open, live }: Setup): ReactElement {
+function AgentsStory({
+  connected = [],
+  paused = false,
+  off = false,
+  drive,
+  open,
+  live,
+}: Setup): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
+    const library = new MockLibrary({ items: 60, seed: 3, agentAccess: !off });
     const conns = new Map<string, ReturnType<MockLibrary["connect"]>>();
     const app = (name: string) => {
       let c = conns.get(name);
@@ -75,6 +86,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
       }
       return createCoreClient(inProcessTransport(c));
     };
+    const close = (name: string) => conns.get(name)?.close();
     for (const name of connected) app(name);
     library.service.agentsPaused = paused;
     const real = createCoreClient(inProcessTransport(library.connect()));
@@ -92,7 +104,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
     window.__agentsMock = {
       library,
       app,
-      close: (name) => conns.get(name)?.close(),
+      close,
       calls: () => [...calls],
       hold: (command) => holding.set(command, []),
       release: (command) => {
@@ -126,6 +138,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
       client,
       host,
       app,
+      close,
       clock: live ? undefined : clock,
       at: (minutesAgo: number) => {
         t = NOW - minutesAgo * MINUTE;
@@ -144,7 +157,8 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
     void (async () => {
       await until(() => document.querySelector(".sq-grid-card"));
       const { rows } = await env.client.call("items.query", {});
-      await drive?.({ app: env.app, own: env.client, at: env.at, items: rows.map((r) => r[0]) });
+      const items = rows.map((r) => r[0]);
+      await drive?.({ app: env.app, close: env.close, own: env.client, at: env.at, items });
       env.at(0);
       if (open) {
         (
@@ -152,10 +166,15 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
             document.querySelector<HTMLElement>("#sq-agents-capsule, #sq-agents-button"),
           )
         ).click();
-        const row = await until(() => document.querySelector<HTMLElement>(".sq-shell-agents-row"));
-        if (open === "hover") row.dataset.preview = "hover";
-        // A read's row waits for the history's words: every row is there once they are read.
-        await until(() => document.querySelectorAll(".sq-shell-agents-row").length >= 5);
+        if (open === "bare") await until(() => document.querySelector(".sq-shell-agents-idle"));
+        else {
+          const row = await until(() =>
+            document.querySelector<HTMLElement>(".sq-shell-agents-row"),
+          );
+          if (open === "hover") row.dataset.preview = "hover";
+          // A read's row waits for the history's words: every row is there once they are read.
+          await until(() => document.querySelectorAll(".sq-shell-agents-row").length >= 5);
+        }
         // Opened as by a pointer: the focus the popover takes shows no ring.
         const inside = await until(() => {
           const at = document.activeElement;
@@ -283,6 +302,29 @@ export const PopoverPaused: Story = {
         )
       ).click();
       await until(() => document.querySelector(".sq-shell-agents-button-paused"));
+    },
+    open: true,
+  },
+};
+/** No app is connected, nor was one ever paired: that, and the way to connect one. */
+export const PopoverNoApps: Story = { args: { open: "bare" } };
+/** Agents are off, as a new library has them. */
+export const PopoverOff: Story = { args: { off: true, open: "bare" } };
+/** A paired app that is not running, with a long name, before it did anything. */
+export const PopoverNotConnected: Story = {
+  args: { connected: [LONG], drive: async (d) => d.close(LONG), open: "bare" },
+};
+/** At the smallest window, both apps gone: what they did stays, with Undo, and Activity has the rest. */
+export const PopoverAppsGone: Story = {
+  tags: ["snap-width-720", "snap-height-500"],
+  args: {
+    connected: ["Claude Desktop", "Cursor"],
+    drive: async (d) => {
+      await fiveThings(d);
+      d.close("Claude Desktop");
+      d.close("Cursor");
+      // The capsule fades out.
+      await until(() => (document.querySelector("#sq-agents-capsule") ? null : true));
     },
     open: true,
   },

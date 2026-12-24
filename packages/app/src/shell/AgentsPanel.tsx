@@ -1,4 +1,5 @@
-// What the agents button opens: the apps that are connected, what they just did, and Pause.
+// What the agents button opens: the apps that are connected, what they just did, and Pause; with none
+// connected, that, and the way to connect one.
 
 import type { ActivityID } from "@squurl/api/types";
 import {
@@ -12,25 +13,29 @@ import {
 import { ChevronRight } from "lucide-react";
 import { type ComponentProps, type ReactElement, useId } from "react";
 import type { AgentDone, AgentsAtWork } from "./AgentsPopover.tsx";
+import { idleWords } from "./agentsIdle.ts";
 import { ACTIVITY_KEPT } from "./messages.ts";
 
 /** The popover (w6), inside the toolbar's popover root. */
 export interface AgentsPanelProps {
   agents: AgentsAtWork;
-  onOpenAgentsPage: () => void;
+  /** Settings, on one of the two pages about agents. */
+  onOpenPage: (page: "agents" | "activity") => void;
   anchor: ComponentProps<typeof PopoverContent>["anchor"];
   finalFocus: ComponentProps<typeof PopoverContent>["finalFocus"];
 }
 
 export function AgentsPanel({
   agents,
-  onOpenAgentsPage,
+  onOpenPage,
   anchor,
   finalFocus,
 }: AgentsPanelProps): ReactElement {
   const a = agents;
   const label = useId();
+  const said = useId();
   const paused = a.state === "paused";
+  const idle = a.state === "idle" ? idleWords(a.idle) : null;
   const waiting = a.pausing || a.resuming;
   return (
     <PopoverContent
@@ -48,19 +53,31 @@ export function AgentsPanel({
         className="sq-shell-agents-all"
         aria-disabled={waiting || undefined}
         aria-busy={waiting || undefined}
+        aria-describedby={idle ? said : undefined}
         onClick={(e) => {
           if (waiting || e.detail > 1) return;
-          if (paused) a.resume();
+          if (idle) onOpenPage("agents");
+          else if (paused) a.resume();
           else a.pause();
         }}
         onKeyDown={(e) => {
           if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
         }}
       >
-        {paused ? (a.resuming ? "Resuming…" : "Resume All") : a.pausing ? "Pausing…" : "Pause All"}
+        {a.resuming
+          ? "Resuming…"
+          : a.pausing
+            ? "Pausing…"
+            : (idle?.action ?? (paused ? "Resume All" : "Pause All"))}
       </Button>
       {/* Round 15: between the head and the foot, the apps and "Just now" scroll as one. */}
       <div className="sq-shell-agents-middle">
+        {idle ? (
+          <div id={said} className="sq-shell-agents-idle">
+            <p className="sq-shell-agents-idle-title">{idle.title}</p>
+            {idle.text ? <p>{idle.text}</p> : null}
+          </div>
+        ) : null}
         {a.connected.length > 0 ? (
           <ul className="sq-shell-agents-apps">
             {a.connected.map((app) => (
@@ -84,7 +101,7 @@ export function AgentsPanel({
         ) : null}
         {a.rows.length > 0 ? (
           <>
-            {a.connected.length > 0 ? <hr className="sq-menu-separator" /> : null}
+            {idle || a.connected.length > 0 ? <hr className="sq-menu-separator" /> : null}
             <h3 id={label} className="sq-menu-group-label sq-shell-agents-label">
               Just now
             </h3>
@@ -96,17 +113,19 @@ export function AgentsPanel({
           </>
         ) : null}
       </div>
-      <div className="sq-shell-agents-foot">
-        <span>{ACTIVITY_KEPT}</span>
-        <button
-          type="button"
-          className="sq-unbutton sq-shell-agents-link"
-          onClick={onOpenAgentsPage}
-        >
-          Open Agents Page
-          <Icon icon={ChevronRight} size={12} />
-        </button>
-      </div>
+      {idle && !a.idle.history ? null : (
+        <div className="sq-shell-agents-foot">
+          <span>{ACTIVITY_KEPT}</span>
+          <button
+            type="button"
+            className="sq-unbutton sq-shell-agents-link"
+            onClick={() => onOpenPage(idle ? "activity" : "agents")}
+          >
+            {idle ? "Open Activity" : "Open Agents Page"}
+            <Icon icon={ChevronRight} size={12} />
+          </button>
+        </div>
+      )}
     </PopoverContent>
   );
 }

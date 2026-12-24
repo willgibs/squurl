@@ -391,7 +391,7 @@ test("the Agents popover: opened by Return, every control reached, Escape back t
   await openStory(page, "app-agents-at-work--live");
   await page.evaluate(() => window.__agentsMock?.app("Claude Desktop"));
   const agentsButton = page.locator("#sq-agents-button");
-  await expect(agentsButton).toHaveAttribute("aria-haspopup");
+  await expect(agentsButton).toHaveAccessibleName(/is connected$/);
   // The agents button is in the toolbar's roving group: Tab to the group, an arrow to the agents button.
   await tabTo(page, browserName, page.getByRole("button", { name: "View", exact: true }));
   await page.keyboard.press("ArrowRight");
