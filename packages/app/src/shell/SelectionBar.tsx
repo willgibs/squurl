@@ -37,6 +37,7 @@ import {
 } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import { displayName } from "../collections/names.ts";
+import { onResize } from "../resize.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { tagName } from "./labels.ts";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
@@ -195,11 +196,7 @@ function useFolds(root: RefObject<HTMLElement | null>, says: string): number {
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const measure = () => setRoom(el.clientWidth);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], () => setRoom(el.clientWidth));
   }, [root]);
   useLayoutEffect(() => {
     const bar = root.current?.firstElementChild as HTMLElement | null | undefined;

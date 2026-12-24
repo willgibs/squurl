@@ -27,6 +27,7 @@ import {
 } from "react";
 import { autoscrollVelocity, scrollSpeed } from "../grid/window.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { onResize } from "../resize.ts";
 import { LoadingState } from "../shell/States.tsx";
 import type { CardSize } from "../shell/views.ts";
 import { CollectionMenu, ColorPicker } from "./CollectionMenu.tsx";
@@ -168,11 +169,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const measure = () => setView({ width: el.clientWidth, height: el.clientHeight });
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], () => setView({ width: el.clientWidth, height: el.clientHeight }));
   }, []);
   // The page as it was left, once its height is known.
   const restored = useRef(false);

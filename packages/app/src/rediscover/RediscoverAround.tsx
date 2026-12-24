@@ -5,6 +5,7 @@ import type { Item, ItemID } from "@squurl/api/types";
 import { hasPicture, type RediscoverSave } from "@squurl/data";
 import { Button } from "@squurl/ui";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { onResize } from "../resize.ts";
 import { linkAddress } from "../shell/address.ts";
 import { KIND_WORD } from "../shell/details.ts";
 import { AddressLink } from "../shell/InspectorSource.tsx";
@@ -67,10 +68,7 @@ function Why({ save, site }: { save: RediscoverSave; site: ReactElement | null }
       const room = all - Math.min(pen.measureText(site).width, all / 2);
       setFitted(fitLine(named, room, (text) => pen.measureText(text).width));
     };
-    fit();
-    const watch = new ResizeObserver(fit);
-    watch.observe(row);
-    return () => watch.disconnect();
+    return onResize([row], fit);
   }, [line, named]);
   return (
     <p ref={why} className="sq-rediscover-why">

@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onResize } from "../resize.ts";
 import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
 import type { MediaOf } from "../shell/media.ts";
 import { EmptyState, LoadingState } from "../shell/States.tsx";
@@ -179,10 +180,8 @@ function Passed({
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const watch = new ResizeObserver(() => setRoom(el.clientWidth));
-    watch.observe(el);
-    setRoom(el.clientWidth);
-    return () => watch.disconnect();
+    // The page's size, not the rows' own: how many there are changes that.
+    return onResize([el.closest(".sq-sort-end")], () => setRoom(el.clientWidth));
   }, []);
   const cards = items.map((item) => {
     const src = mediaOf(item, "card");

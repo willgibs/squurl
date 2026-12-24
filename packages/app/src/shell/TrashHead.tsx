@@ -1,4 +1,5 @@
 import { type ReactElement, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { onResize } from "../resize.ts";
 import { useGridScroll } from "./headScroll.ts";
 
 /** Between the head's foot and the first cards. */
@@ -21,11 +22,7 @@ export function TrashHead(p: {
   useLayoutEffect(() => {
     const el = head.current;
     if (!el) return;
-    const measure = () => onRoom(el.offsetTop + el.offsetHeight + HEAD_GAP);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    return () => watch.disconnect();
+    return onResize([el], () => onRoom(el.offsetTop + el.offsetHeight + HEAD_GAP));
   }, [onRoom]);
   return (
     <header ref={head} className="sq-shell-head sq-trash-head">

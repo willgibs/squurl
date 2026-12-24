@@ -1,6 +1,7 @@
 // What the picture-text caption draws: the quote cut to the card it stands on, which is measured,
 // the found words marked.
 import { useLayoutEffect, useRef, useState } from "react";
+import { onResize } from "../resize.ts";
 import {
   type CaptionPart,
   captionParts,
@@ -46,11 +47,8 @@ export function PictureCaption(p: { snippet: string; search: string; page?: numb
       // A pixel to spare: canvas and layout round apart.
       setParts(captionParts(snippet, search, measure(span, room - 1)));
     };
-    cut();
     // A card changes size with the window and the card size.
-    const watch = new ResizeObserver(cut);
-    watch.observe(card);
-    return () => watch.disconnect();
+    return onResize([card], cut);
   }, [snippet, search]);
   const quote = (
     <span ref={ref} className="sq-card-quote">

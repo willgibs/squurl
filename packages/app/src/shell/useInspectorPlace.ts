@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { onResize } from "../resize.ts";
 import { BESIDE_FROM, inspectorShown, pictureRoom, turned } from "./inspectorPlace.ts";
 
 const BUTTON = ".sq-focus-corner [aria-controls]";
@@ -46,12 +47,7 @@ export function useInspectorPlace(
   useLayoutEffect(() => {
     const layer = root.current?.querySelector<HTMLElement>(".sq-morph");
     if (!layer) return;
-    const measure = () => setNarrow(!inspectorShown(layer.clientWidth, null));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(measure);
-    watch.observe(layer);
-    return () => watch.disconnect();
+    return onResize([layer], () => setNarrow(!inspectorShown(layer.clientWidth, null)));
   }, [root]);
 
   useEffect(() => {

@@ -8,6 +8,7 @@
 - Setting `inert` on an ancestor of the focused element drops focus at once in Chromium, before layout effects.
 - A single-select ToggleGroup lets the pressed item unpress and never reports a value of "": guard it and use a sentinel.
 - `flushSync` from an effect is deferred; hand the choice to `queueMicrotask`.
+- State set in a `ResizeObserver` is drawn after the frame: the page shows its new size once with what was laid out for the old one, unless some other observer happens to call `flushSync` after it. Use `onResize` (`packages/app/src/resize.ts`), whose effect must not depend on the state it sets: boxes observed anew in the same frame raise "ResizeObserver loop completed with undelivered notifications". To read what a frame shows, read in the last of a chain of observers that goes deeper than the page (`first-frame.spec.ts`), since each round of them can change the next.
 - React StrictMode runs effect cleanups once on mount: release in cleanup, re-acquire in the effect.
 - Only Base UI's triggers are in the first chunk; the Root of a menu, popover or hint comes with its content (`popupPart.tsx`), joined by a `handle`. So a trigger's `elementProps` win over what Base UI's Root gives it: `aria-expanded` passed to it for good would never change. A Root that mounts already open plays no opening: it is closed for its first commit (`useRootOpen`).
 - `.sq-shell` is `position: fixed`, a stacking context: anything inside sits under body-level portals. Layers are tokens (`--sq-layer-*`); a new modal surface provides `PopupLayer` or its menus open under it.
