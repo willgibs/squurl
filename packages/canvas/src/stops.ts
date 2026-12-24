@@ -1,7 +1,7 @@
 /** What a board is shown by, one after another: its frames, or without any its pictures. */
 
 import { readingOrder } from "@squurl/api/board-layout";
-import { center, containsBox, containsPoint, intersects, union } from "./geometry.ts";
+import { center, containsBox, containsPoint, inflate, intersects, union } from "./geometry.ts";
 import { type BoardDoc, type BoardNode, type Box, type NodeID, nameOf } from "./model.ts";
 import { drawnBox } from "./nodes.ts";
 
@@ -19,6 +19,9 @@ export interface Stop {
 }
 
 export type StopsBy = "frames" | "items";
+
+/** How far a picture's shadow falls around it. */
+const SHADOW = 24;
 
 /** There is something to show: more than frames with nothing in them. */
 export function canPresent(doc: BoardDoc): boolean {
@@ -48,7 +51,8 @@ export function stopsOf(
   /** What lies there and is not part of it: hidden while it is shown. */
   const besides = (box: Box, own: ReadonlySet<NodeID>) =>
     all.flatMap((n) => {
-      if (own.has(n.id) || !intersects(drawnBox(n), box)) return [];
+      const reach = n.item ? inflate(n, SHADOW) : drawnBox(n);
+      if (own.has(n.id) || !intersects(reach, box)) return [];
       return n.frame && (containsBox(n, box) || containsBox(box, n)) ? [] : [n.id];
     });
   const stop = (n: BoardNode, kind: Stop["kind"], box: Box, seen: readonly BoardNode[]): Stop => {

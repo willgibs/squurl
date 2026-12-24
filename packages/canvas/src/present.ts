@@ -143,8 +143,8 @@ export class Presenting {
     return this.#stops[this.#at];
   }
 
-  /** Begins at the stop `from` is seen at, else at the first. False where there is nothing. */
-  start(from?: NodeID): boolean {
+  /** Begins at the first stop where any of `from` is seen, else at the first. False with none. */
+  start(from: Iterable<NodeID> = []): boolean {
     if (this.on) return true;
     const { camera, root } = this.#host;
     const doc = this.#host.doc();
@@ -155,10 +155,14 @@ export class Presenting {
     // Begun again on the way back: it is still that place it will go back to.
     this.#before ??= { at: { ...camera.soon }, fitted: camera.fitted };
     this.#back = null;
-    const n = from && doc.get(from);
+    const chosen = [...from].flatMap((id) => {
+      const n = doc.get(id);
+      const at = n ? stopOf(stops, n) : -1;
+      return at === -1 ? [] : [at];
+    });
     root.dataset.presenting = "";
     root.inert = true;
-    this.#go(Math.max(0, n ? stopOf(stops, n) : 0));
+    this.#go(chosen.length > 0 ? Math.min(...chosen) : 0);
     return true;
   }
 

@@ -172,10 +172,10 @@ function Show(p: BoardShowProps & { state: PresentingState }): ReactElement {
     }
     if (pressed && (e.key === " " || e.key === "Enter")) return;
     const to = e.key === " " ? (e.shiftKey ? "back" : "next") : STEPS[e.key];
-    if (!to) return;
+    // Also what means nothing here: Delete would go back a page.
     take(e);
     // Held down it would race through.
-    if (!e.repeat) step(to);
+    if (to && !e.repeat) step(to);
   });
   useEffect(() => {
     const key = (e: KeyboardEvent) => onKey(e);

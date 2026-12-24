@@ -42,6 +42,8 @@ export function movingIn(
     delete media.dataset.loaded;
     setTimeout(() => release(media), LEAVE_MS);
   };
+  // A file that is gone, or one the Mac cannot play, stays the still it is.
+  media.addEventListener("error", stop);
   if (media instanceof HTMLVideoElement) {
     el.append(media);
     startVideo(media, src, () => on, show, stop);

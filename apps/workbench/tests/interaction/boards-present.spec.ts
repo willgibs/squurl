@@ -38,7 +38,9 @@ const where = async (page: Page, id: string) => {
 };
 /** Where the board is looked at from, as it is written on its layer. */
 const camera = (page: Page) =>
-  page.locator(".sq-board__world").evaluate((el) => (el as HTMLElement).style.transform);
+  surface(page)
+    .locator(".sq-board__world")
+    .evaluate((el) => (el as HTMLElement).style.transform);
 /** Changes the open board as an agent does. */
 const byAgent = (page: Page, ops: unknown[]) =>
   page.evaluate(async (change) => {
@@ -138,11 +140,12 @@ test("a board that showed all of itself does so again, in a window of another si
 
 test("nothing of Squurl's own is seen, and nothing can be changed", async ({ page }) => {
   await open(page);
+  // With everything chosen it begins at the first stop, not at what was made first.
   await page.keyboard.press("ControlOrMeta+a");
   await page.evaluate(() => window.__boards?.sent.splice(0));
   await present(page);
   for (const part of [".sq-board__labels", ".sq-board__overlay"])
-    await expect(page.locator(part)).toHaveCSS("opacity", "0");
+    await expect(surface(page).locator(part)).toHaveCSS("opacity", "0");
   for (const part of [".sq-board-name", ".sq-board-zoom", ".sq-board-add"])
     await expect(board(page).locator(part)).toBeHidden();
   for (const key of [
@@ -274,10 +277,10 @@ test("with Reduce Motion a stop fades into the next, and nothing travels", async
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await present(page);
-  await expect(page.locator(".sq-board__mat")).not.toHaveAttribute("data-cut");
+  await expect(surface(page).locator(".sq-board__mat")).not.toHaveAttribute("data-cut");
   const seen = await page.evaluate(async () => {
-    const world = document.querySelector<HTMLElement>(".sq-board__world");
-    const curtain = document.querySelector<HTMLElement>(".sq-board__curtain");
+    const world = document.querySelector<HTMLElement>(".sq-board-host .sq-board__world");
+    const curtain = document.querySelector<HTMLElement>(".sq-board-host .sq-board__curtain");
     const cameras = new Set([world?.style.transform]);
     let most = 0;
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -302,7 +305,7 @@ test("sent on while it is on its way it turns, without a jump", async ({ page })
   await open(page);
   await present(page);
   const steps = await page.evaluate(async () => {
-    const world = document.querySelector<HTMLElement>(".sq-board__world");
+    const world = document.querySelector<HTMLElement>(".sq-board-host .sq-board__world");
     const at = () => new DOMMatrixReadOnly(world?.style.transform ?? "").e;
     const press = (key: string) =>
       window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));

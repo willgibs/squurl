@@ -81,10 +81,12 @@ interface Setup {
 const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
 /** What was added by its bytes in this story, which no server has. */
 const added = new Map<ItemID, string>();
+/** The video, as a blob once there is one: every engine can seek in that. */
+let clip = clipUrl;
 const mediaUrl: HostServices["mediaUrl"] = (item, use, size) => {
   const own = added.get(item.id);
   if (own !== undefined) return own;
-  if (use === "play") return item.kind === "gif" ? loopUrl : clipUrl;
+  if (use === "play") return item.kind === "gif" ? loopUrl : clip;
   const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
   if (file !== undefined) return samplePicture(file, use, size);
   // As the Mac app answers: an address for whatever is kept as a file, with or without a picture.
@@ -265,6 +267,7 @@ function BoardsStory({
       buttonsHidden: [],
     };
     void (async () => {
+      if (moving) clip = URL.createObjectURL(await (await fetch(clipUrl)).blob());
       const list = () => core.call("boards.list", {}).then((l) => l.boards);
       await prepare?.(core, await list());
       const id = (await list()).find((b) => b.name === open)?.id;
@@ -275,7 +278,7 @@ function BoardsStory({
       }
       setReady(id ? { board: id } : {});
     })();
-  }, [env]);
+  }, [env, moving]);
   if (!ready) return <div data-settling="" />;
   const at = { ...initial, ...(ready.board ? { board: ready.board } : {}) };
   return <App key={mount} client={env.client} host={env.host} initial={at} />;
@@ -631,7 +634,7 @@ const pages = (ids: readonly ItemID[]): NodeOp[] => {
       say("Five blues", 80, 80, 700, { size: "xl", face: "serif" }),
       say("Taken from the prints, not from a fan of samples.", 84, 200, 480, { muted: true }),
       ...["#0f2d52", "#2f5d8c", "#6d9dc0", "#a9c9d6", "#e4ecea"].map(swatch),
-      pic(14, 800, 80, 520),
+      pic(14, 800, 80, 560),
     ]),
     ...inside(5, pattern, [pic(22, 40, 40, 580), pic(5, 40, 480, 580)]),
     ...inside(6, end, [

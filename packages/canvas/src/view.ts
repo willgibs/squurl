@@ -816,7 +816,7 @@ export class BoardView {
     this.#cancel();
     this.#finish();
     this.setTool("select");
-    return this.presenting.start([...this.#engine.selection][0]);
+    return this.presenting.start(this.#engine.selection);
   }
 
   /** How many things are in the page now. */
