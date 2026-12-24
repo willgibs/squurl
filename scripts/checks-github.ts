@@ -1,8 +1,8 @@
-// How the checks of scripts/checks.ts run on GitHub's Macs (.github/workflows/checks.yml), and how a
+// How the checks of scripts/checks.ts run on GitHub's machines (.github/workflows/checks.yml), and how a
 // run is read back. Both halves are here because they agree on names: a job is named after the
 // checks it holds ("ui-snap + site-test") and runs each in a step named
 // `just <check>`. A check too long for one machine is held in parts, each its recipe with a word more
-// ("ui-test webkit"), and is read back as one: only all of its parts together are a pass.
+// ("ui-test chromium"), and is read back as one: only all of its parts together are a pass.
 //
 //   <checks, one per line> | node scripts/checks-github.ts jobs
 //     the jobs as JSON, for the workflow's matrix
@@ -12,37 +12,51 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CHECKS, type Check } from "./checks.ts";
 
-/**
- * Which checks share a machine. A landing waits for the first two, side by side. The rest run at night,
- * where few and long is better than many and short: each job has to win a machine (at most five at
- * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
- */
-const MACHINES: readonly (readonly Held[])[] = [
-  ["swift"],
-  ["smoke"],
-  ["ui-test webkit"],
-  ["ui-test chromium"],
-  ["ui-snap", "site-test", "extension-real", "test-scripts"],
-];
-
 /** A whole check, or one part of it. */
 type Held = Check | `${Check} ${string}`;
+interface Machine {
+  /** The macOS the baselines are drawn on, or Linux, which GitHub has at once and in plenty. */
+  on: "macos-26" | "ubuntu-latest";
+  holds: readonly Held[];
+}
+
+/**
+ * Which checks share a machine. A landing waits for the first two, side by side. The rest run at night,
+ * where few and long is better than many and short: each job on a Mac has to win one (at most five at
+ * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
+ *
+ * The interaction tests need a Mac for WebKit, which the app is, and two of them, since one of those
+ * Macs can take a third longer than the next. Chromium stands for the site's visitors, who are on
+ * every system.
+ */
+const MACHINES: readonly Machine[] = [
+  { on: "macos-26", holds: ["swift"] },
+  { on: "macos-26", holds: ["smoke"] },
+  { on: "macos-26", holds: ["ui-test webkit 1/2"] },
+  { on: "macos-26", holds: ["ui-test webkit 2/2", "ui-test chromium mac"] },
+  { on: "ubuntu-latest", holds: ["ui-test chromium"] },
+  { on: "macos-26", holds: ["ui-snap", "site-test", "extension-real", "test-scripts"] },
+];
 
 export const checkOf = (held: string): string => held.split(" ")[0] ?? "";
 /** The parts a check is run in; none for one that is run whole. */
 const partsOf = (check: Check): Held[] =>
-  MACHINES.flat().filter((held) => held !== check && checkOf(held) === check);
+  MACHINES.flatMap((m) => m.holds).filter((held) => held !== check && checkOf(held) === check);
 
 export interface MatrixJob {
   name: string;
+  on: Machine["on"];
   /** What each step runs: `just <this>`. */
   checks: Held[];
 }
 
 export function jobsFor(needed: readonly string[]): MatrixJob[] {
-  return MACHINES.map((held) => held.filter((h) => needed.includes(checkOf(h))))
-    .filter((checks) => checks.length > 0)
-    .map((checks) => ({ name: checks.join(" + "), checks }));
+  return MACHINES.map(({ on, holds }) => ({
+    on,
+    checks: holds.filter((held) => needed.includes(checkOf(held))),
+  }))
+    .filter(({ checks }) => checks.length > 0)
+    .map(({ on, checks }) => ({ name: checks.join(" + "), on, checks }));
 }
 
 /** What GitHub's API says of a run of checks.yml; only what is read here. */

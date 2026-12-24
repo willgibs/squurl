@@ -92,9 +92,9 @@ test("at 720 a feed that cannot be read, and no apps paired, stand under Paired 
   expect(empty.width).toBeGreaterThan(400);
 });
 
-test("from 516 px of page the control stands beside the name, which keeps 120 px", async ({
-  page,
-}) => {
+test("from 516 px of page the control stands beside the name, which keeps 120 px", {
+  tag: "@mac",
+}, async ({ page }) => {
   // Settings' content is the window less 284 px.
   await open(page, "agents-narrow", 284 + 516);
   const row = page.locator(".sq-agents-app").filter({ hasText: "Moodboard" });

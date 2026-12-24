@@ -9,7 +9,7 @@ Storybook 10 (React, Vite) plus the visual gate: a screenshot matrix and interac
 | `pnpm --filter @squurl/workbench storybook` | Dev server on port 6006 |
 | `just ui-snap` | Builds Storybook and diffs every story against `baselines/` (macOS only) |
 | `just ui-snap update` | Rewrites the baselines |
-| `just ui-test` | Interaction tests in Playwright WebKit and Chromium (any OS) |
+| `just ui-test` | Interaction tests in Playwright WebKit and Chromium (any OS; those tagged `@mac` need a Mac) |
 
 Baselines are generated on macOS only, because font rasterization differs per OS. On Linux `just ui-snap` skips. Do not commit baselines made anywhere else. [`docs/testing.md`](../../docs/testing.md) says when to run these suites.
 
@@ -31,4 +31,4 @@ The toolbar has Scheme (light, dark) and Motion (system, reduced). The decorator
 
 ## Interaction tests
 
-`tests/interaction/*.spec.ts` run in WebKit and Chromium. Open a story with `openStory(page, id, scheme)`, drive it with real keyboard and pointer events, assert on roles and ARIA state. `disclosure.spec.ts` is the pattern. Safari does not Tab to buttons by default, so in WebKit focus the control with `locator.focus()` before pressing keys.
+`tests/interaction/*.spec.ts` run in WebKit and Chromium. Open a story with `openStory(page, id, scheme)`, drive it with real keyboard and pointer events, assert on roles and ARIA state. `disclosure.spec.ts` is the pattern. Safari does not Tab to buttons by default, so in WebKit focus the control with `locator.focus()` before pressing keys. GitHub runs Chromium on Linux at night: tag a test `@mac` when it is about widths in the Mac's own font or about the Mac's keys, and it runs in Chromium on a Mac instead.

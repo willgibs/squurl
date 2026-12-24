@@ -312,9 +312,9 @@ test("the panel is worked with the keyboard alone", async ({ page }) => {
   await expect(board(page)).toBeVisible();
 });
 
-test("nothing in the top row lies on anything else, with the longest name and an app at work", async ({
-  page,
-}) => {
+test("nothing in the top row lies on anything else, with the longest name and an app at work", {
+  tag: "@mac",
+}, async ({ page }) => {
   await openStory(page, "app-boards--open-long-name-mac");
   await expect(surface(page)).toBeFocused();
   await page.evaluate(async () => {

@@ -49,9 +49,6 @@ function unnamed(snapshot: string): string[] {
 }
 
 const stories = listStories();
-// Names do not depend on the engine: one engine walks all of them. Said for the file, so that the
-// other engine opens no page for each test it leaves out.
-test.skip(({ browserName }) => browserName !== "chromium", "names are the same in every engine");
 test.describe.configure({ mode: "parallel" });
 // What fails here is a name, and the message has it.
 test.use({ trace: "off" });

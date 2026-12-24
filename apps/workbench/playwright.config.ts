@@ -32,7 +32,7 @@ export default defineConfig({
   snapshotDir: "./baselines",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // GitHub's Macs have three cores, and one page with its browser keeps more than one of them busy:
+  // GitHub's machines have three or four cores, and one page with its browser keeps more than one busy:
   // three at a time doubled every test's own time, and tests with real deadlines missed them.
   ...(process.env.CI ? { workers: 2 } : {}),
   // A run with a limit ends itself, and says what failed and how many never ran; one that is stopped
@@ -85,11 +85,16 @@ export default defineConfig({
     {
       name: "interaction-webkit",
       testMatch: "interaction/*.spec.ts",
+      // Names are the same in every engine: Chromium walks the stories for them.
+      testIgnore: "interaction/names.spec.ts",
       use: { ...devices["Desktop Safari"] },
     },
     {
       name: "interaction-chromium",
       testMatch: "interaction/*.spec.ts",
+      // Tagged @mac: what only the Mac's own font or keys can show. GitHub runs Chromium on Linux, and
+      // these on a Mac (`just ui-test chromium mac`).
+      ...(mac ? {} : { grepInvert: /@mac/ }),
       use: { ...devices["Desktop Chrome"] },
     },
   ],

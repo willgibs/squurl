@@ -90,9 +90,9 @@ test("it follows what is under words: moved away, another color, gone", async ({
   await reads(page, "on-light", "dark");
 });
 
-test("typed over an edge, words keep their caret and width, and one ink on each side", async ({
-  page,
-}) => {
+test("typed over an edge, words keep their caret and width, and one ink on each side", {
+  tag: "@mac",
+}, async ({ page }) => {
   await openStory(page, STORY, "dark");
   await reads(page, "over-edge", "edge");
   // On the bare board, left of the snow.

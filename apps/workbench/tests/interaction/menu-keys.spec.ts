@@ -211,9 +211,9 @@ test("in the open Color popover and the Kinds menu the three keys are taken and 
   await expect(selected(page)).toHaveCount(0);
 });
 
-test("in a popover's text field ⌘A selects the field's text and ⌘Z undoes typing", async ({
-  page,
-}) => {
+test("in a popover's text field ⌘A selects the field's text and ⌘Z undoes typing", {
+  tag: "@mac",
+}, async ({ page }) => {
   await open(page);
   // Two saves selected: the selection bar's Tag popover, with its field.
   await cards(page).first().click();

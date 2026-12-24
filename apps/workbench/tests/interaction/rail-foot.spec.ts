@@ -156,7 +156,9 @@ test.describe("at the default size", () => {
 test.describe("at the window's smallest size", () => {
   test.use({ viewport: { width: 720, height: 500 } });
 
-  test("each pair of notes leaves the list three rows, folded or not", async ({ page }) => {
+  test("each pair of notes leaves the list three rows, folded or not", { tag: "@mac" }, async ({
+    page,
+  }) => {
     // With the update the list would keep under three rows, so the note folds; with the place
     // it keeps them unfolded, so it does not.
     for (const [id, folds] of [
@@ -177,9 +179,9 @@ test.describe("at the window's smallest size", () => {
 test.describe("shorter than the window goes", () => {
   test.use({ viewport: { width: 640, height: 420 } });
 
-  test("the reading note folds, the list keeps its rows and reaches its last collection", async ({
-    page,
-  }) => {
+  test("the reading note folds, the list keeps its rows and reaches its last collection", {
+    tag: "@mac",
+  }, async ({ page }) => {
     await openStory(page, "app-rail-foot--place-and-reading");
     await expect(reading(page)).toHaveAttribute("data-folded", "");
     // The second line stays in the page for a screen reader.

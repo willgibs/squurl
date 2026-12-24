@@ -2,7 +2,8 @@ name: checks
 # A run started by hand names the commit it tests, which need not be its branch's newest.
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('checks on {0}', inputs.commit || github.sha) || '' }}
 
-# The checks that need a Mac, as the same `just` recipes a person runs; a pass in either place counts.
+# The checks that need a Mac or take long, as the same `just` recipes a person runs; a pass in either
+# place counts.
 # scripts/checks.ts maps changed files to checks, so nothing runs that a change cannot affect.
 #
 # - A pull request runs what its landing waits for: the Swift tests and smoke.
@@ -101,11 +102,11 @@ jobs:
     with:
       commit: ${{ inputs.commit || github.sha }}
 
-  mac:
+  check:
     needs: plan
     if: needs.plan.outputs.jobs != '[]'
-    # The macOS the baselines are drawn on: another one draws text differently.
-    runs-on: macos-26
+    # The macOS the baselines are drawn on (another one draws text differently), or Linux.
+    runs-on: ${{ matrix.job.on }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -123,7 +124,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install the native tools
-        run: brew install just xcodegen gitleaks
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install just xcodegen gitleaks; else
+            /home/linuxbrew/.linuxbrew/bin/brew install just
+            echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+          fi
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
       # Browsers too, so that a download that breaks is a check that did not run, not one that failed.
@@ -132,7 +137,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           if [ "${{ matrix.job.name }}" != swift ] && [ "${{ matrix.job.name }}" != smoke ]; then
-            pnpm exec playwright install webkit chromium
+            if [ "$RUNNER_OS" = macOS ]; then pnpm exec playwright install webkit chromium
+            else pnpm exec playwright install --with-deps chromium; fi
           fi
 
       # Building everything from nothing is most of what smoke takes: 690 s, against 324 s from a cache.
@@ -175,12 +181,24 @@ jobs:
         run: .github/watch.sh just smoke
       # WORKBENCH_MINUTES ends the tests themselves first: they still say what failed and what never ran,
       # which a step that is cut off does not.
-      - name: just ui-test webkit
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test webkit') }}
-        timeout-minutes: 50
-        run: just ui-test webkit
+      - name: just ui-test webkit 1/2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test webkit 1/2') }}
+        timeout-minutes: 45
+        run: just ui-test webkit 1/2
         env:
-          WORKBENCH_MINUTES: 45
+          WORKBENCH_MINUTES: 40
+      - name: just ui-test webkit 2/2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test webkit 2/2') }}
+        timeout-minutes: 45
+        run: just ui-test webkit 2/2
+        env:
+          WORKBENCH_MINUTES: 40
+      - name: just ui-test chromium mac
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium mac') }}
+        timeout-minutes: 10
+        run: just ui-test chromium mac
+        env:
+          WORKBENCH_MINUTES: 7
       - name: just ui-test chromium
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium') }}
         timeout-minutes: 50
@@ -227,7 +245,7 @@ jobs:
   # One line per check. GitHub shows a job that never got a machine as cancelled; here it reads
   # "not-run", and this job is red until every check that was asked for has passed.
   result:
-    needs: [plan, web, mac]
+    needs: [plan, web, check]
     if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.jobs != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

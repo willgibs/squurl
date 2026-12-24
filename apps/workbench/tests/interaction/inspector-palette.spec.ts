@@ -108,9 +108,9 @@ test("the colors are buttons named by their values, in the palette's order and p
   expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(264, 0);
 });
 
-test("the pointer names a color under it, between the label's edges, and moves nothing", async ({
-  page,
-}) => {
+test("the pointer names a color under it, between the label's edges, and moves nothing", {
+  tag: "@mac",
+}, async ({ page }) => {
   await openStory(page, "app-inspector--edit");
   const facts = panel(page).getByRole("region", { name: "Details" });
   await labelSet(page);
