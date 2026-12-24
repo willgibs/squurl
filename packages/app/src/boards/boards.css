@@ -251,11 +251,11 @@
 .sq-board-name {
   left: 12px;
   /* Clear of the zoom, which stands before Add. */
-  max-width: calc(100% - 248px - var(--sq-board-share, 0px));
+  max-width: calc(100% - 289px - var(--sq-board-share, 0px));
 }
 .sq-shell[data-window-controls] .sq-board-name {
   left: var(--sq-window-controls-end);
-  max-width: calc(100% - 236px - var(--sq-window-controls-end) - var(--sq-board-share, 0px));
+  max-width: calc(100% - 277px - var(--sq-window-controls-end) - var(--sq-board-share, 0px));
 }
 .sq-board-name-button,
 .sq-board-percent {
@@ -318,7 +318,7 @@
   /* Not held once it has ended: it would stand in for the fade with the others. */
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) backwards;
 }
-/* The picture's button stands in the same capsule, before Add. */
+/* The picture's button stands in the same capsule, between Present and Add. */
 .sq-board-controls[data-picture] {
   --sq-board-share: 38px;
 }
@@ -837,7 +837,7 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 .sq-board-agents {
   position: absolute;
   top: 12px;
-  right: calc(232px + var(--sq-board-share, 0px));
+  right: calc(273px + var(--sq-board-share, 0px));
   height: var(--sq-control-lg);
   pointer-events: auto;
 }
