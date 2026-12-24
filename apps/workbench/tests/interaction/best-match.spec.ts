@@ -10,6 +10,11 @@ const orders = (page: Page) =>
 const order = (page: Page, name: string) =>
   page.locator(".sq-shell-view-menu").getByRole("menuitemradio", { name, exact: true });
 const view = (page: Page) => page.getByRole("button", { name: "View", exact: true });
+/** Opens the View menu. One that is still closing holds the same rows, so the button says when. */
+async function openView(page: Page): Promise<void> {
+  await view(page).click();
+  await expect(view(page)).toHaveAttribute("aria-expanded", "true");
+}
 
 /** The rows' titles, in the grid's order. */
 const shown = (page: Page) =>
@@ -45,13 +50,14 @@ test("words start in Best Match; Newest First is one click away and the window's
 }) => {
   await open(page);
   const before = await stored(page);
-  await view(page).click();
+  await openView(page);
   await expect(orders(page)).toHaveText(["Newest First", "Oldest First"]);
   await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveAttribute("aria-expanded", "false");
 
   await input(page).fill("carq");
   await expect.poll(() => shown(page)).toEqual(["Carq", "Carqds", "Carqved"]);
-  await view(page).click();
+  await openView(page);
   await expect(orders(page)).toHaveText(["Best Match", "Newest First", "Oldest First"]);
   await expect(order(page, "Best Match")).toHaveAttribute("aria-checked", "true");
   await order(page, "Newest First").click();
@@ -60,9 +66,10 @@ test("words start in Best Match; Newest First is one click away and the window's
   // It holds while there are words, also other ones.
   await input(page).fill("carqd");
   await expect.poll(() => shown(page)).toEqual(["Carqds"]);
-  await view(page).click();
+  await openView(page);
   await expect(order(page, "Newest First")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveAttribute("aria-expanded", "false");
 
   // Without words the library is in its own order again, and the next search starts anew.
   await input(page).fill("");
@@ -90,7 +97,7 @@ test("with a Color chip too, Closest Color rules and Best Match stands after it"
   await openStory(page, "app-color--chip");
   await expect(page.locator(".sq-search .sq-shell-search-chip")).toHaveCount(1);
   await input(page).fill("a");
-  await view(page).click();
+  await openView(page);
   await expect(orders(page)).toHaveText([
     "Closest Color",
     "Best Match",
@@ -99,14 +106,15 @@ test("with a Color chip too, Closest Color rules and Best Match stands after it"
   ]);
   await expect(order(page, "Closest Color")).toHaveAttribute("aria-checked", "true");
   await order(page, "Best Match").click();
-  await view(page).click();
+  await openView(page);
   await expect(order(page, "Best Match")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
+  await expect(view(page)).toHaveAttribute("aria-expanded", "false");
 
   // It goes with the words: the color's pictures are there, the closest first.
   await input(page).fill("");
   await expect.poll(async () => (await shown(page)).length).toBeGreaterThan(0);
-  await view(page).click();
+  await openView(page);
   await expect(orders(page)).toHaveText(["Closest Color", "Newest First", "Oldest First"]);
   await expect(order(page, "Closest Color")).toHaveAttribute("aria-checked", "true");
 });
