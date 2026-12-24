@@ -12,6 +12,7 @@ import {
 import {
   fitView,
   movable,
+  movableAcross,
   moveBy,
   moveByOverview,
   overflows,
@@ -144,6 +145,13 @@ describe("the limits of moving", () => {
     expect(overflows(openingView(TALLPAGE, S), TALLPAGE, S)).toBe(true);
     expect(overflows(fitView(TALLPAGE, S), TALLPAGE, S)).toBe(false);
   });
+});
+
+it("a tall page as it opens moves up and down alone; closer in it moves across too", () => {
+  const v = openingView(TALLPAGE, S);
+  expect(movable(v, TALLPAGE, S)).toBe(true);
+  expect(movableAcross(v, TALLPAGE, S)).toBe(false);
+  expect(movableAcross({ ...v, k: 1 }, TALLPAGE, S)).toBe(true);
 });
 
 describe("the capsule's readout", () => {

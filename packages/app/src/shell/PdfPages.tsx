@@ -335,7 +335,8 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
           PageDown: [0, view],
           PageUp: [0, -view],
         }[e.key];
-        if (!by) return false;
+        // Pages that fit by their width leave ← and → to the view, as a tall picture does.
+        if (!by || (by[0] !== 0 && el.scrollWidth <= el.clientWidth + 1)) return false;
         el.scrollBy(by[0] as number, by[1] as number);
       }
       return true;
