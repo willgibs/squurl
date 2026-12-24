@@ -28,7 +28,7 @@ extension ShellSmoke {
             let links = ["https://example.com/card", "https://example.com/words"]
             check(
                 "a board’s PDF has a page for each frame, and its links",
-                drawn.pages == 2 && drawn.bytes == bytes.count
+                drawn.pages == 3 && drawn.bytes == bytes.count
                     && links.allSatisfy { text.contains("/URI(\($0))") },
                 "\(drawn.pages) pages, \(drawn.bytes) bytes")
             // Its crop is 384 by 1200 of the photograph's 1600 by 1200, and its place cuts that to 480.
@@ -42,6 +42,17 @@ extension ShellSmoke {
                 sizes.contains("384 by 480") && !sizes.contains { $0.hasPrefix("1600") }
                     && !text.contains("SmokeCam") && !text.contains("macOS"),
                 "\(sizes)")
+            // Looked for as it was written, and by the reader anyone would use on a picture taken out.
+            let before = details(of: photographed)
+            let jpegs = jpegs(in: bytes)
+            let after = jpegs.map { details(of: $0) }
+            check(
+                "where a picture was taken is not in the PDF",
+                before.place && before.camera && photographed.range(of: datum) != nil
+                    && !jpegs.isEmpty && jpegs.count == text.matches(of: /\/DCTDecode/).count
+                    && after.allSatisfy { $0.isPicture && !$0.place && !$0.camera }
+                    && bytes.range(of: datum) == nil,
+                "before \(before), after \(after)")
             let added = try await ask(
                 app, "items.add",
                 [
@@ -58,21 +69,27 @@ extension ShellSmoke {
             for _ in 0..<200 {
                 pages = try await ask(app, "items.pages", ["id": saved])
                 let read = try await ask(
-                    app, "items.pageText", ["id": saved, "pages": [1, 2]])
+                    app, "items.pageText", ["id": saved, "pages": [1, 2, 3]])
                 words = (read["texts"] as? [[String: Any]] ?? []).compactMap {
                     $0["text"] as? String
                 }
-                if pages["state"] as? String == "ready", words.count == 2 { break }
+                if pages["state"] as? String == "ready", words.count == 3 { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
             let first = words.first ?? ""
-            let last = words.last ?? ""
+            let second = words.dropFirst().first ?? ""
             check(
                 "its words are text, in the order Present goes, each of them once",
-                pages["count"] as? Int == 2 && first.contains("Comes first")
-                    && last.contains("Over a picture")
-                    && last.components(separatedBy: "Over a picture").count == 2,
+                pages["count"] as? Int == 3 && first.contains("Comes first")
+                    && second.contains("Over a picture")
+                    && second.components(separatedBy: "Over a picture").count == 2,
                 "\(words)")
+            // 1000 by 20000 on the board, and no page is longer than 14400.
+            check(
+                "a frame longer than a page can be is one page, drawn smaller, with its words",
+                text.contains("[0 0 720 14400]")
+                    && words.last?.contains("At the very end") == true,
+                "\(words.last ?? "no words")")
             for (command, params) in [
                 ("boards.trash", ["ids": [board]]), ("boards.deleteForever", ["ids": [board]]),
                 ("items.trash", ["ids": photograph + [saved]]),
@@ -83,10 +100,39 @@ extension ShellSmoke {
         }
     }
 
-    private static let blue: [UInt8] = [0x1B, 0x3C, 0x6E]
+    /// The words a picture's place is found by among the bytes of a file.
+    private static let datum = Data("SmokePlace".utf8)
+    private static let photographed = photograph()
 
-    /// Two frames. In the one made first a photograph of which a blue fourth shows, with words over it
-    /// and past its edge; in the other, which lies to its left, a link and an address in words.
+    /// Every JPEG in the PDF, as anyone could take it out.
+    private static func jpegs(in bytes: Data) -> [Data] {
+        var (found, from) = ([Data](), bytes.startIndex)
+        let end = Data("\nendstream".utf8)
+        while let start = bytes.range(of: Data([0xFF, 0xD8, 0xFF]), in: from..<bytes.endIndex),
+            let stop = bytes.range(of: end, in: start.upperBound..<bytes.endIndex)
+        {
+            found.append(bytes.subdata(in: start.lowerBound..<stop.lowerBound))
+            from = stop.upperBound
+        }
+        return found
+    }
+
+    private static func details(
+        of picture: Data
+    ) -> (isPicture: Bool, camera: Bool, place: Bool) {
+        guard let source = CGImageSourceCreateWithData(picture as CFData, nil),
+            let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return (false, false, false) }
+        let camera = all[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        return (
+            all[kCGImagePropertyPixelWidth] != nil, camera?[kCGImagePropertyTIFFModel] != nil,
+            all[kCGImagePropertyGPSDictionary] != nil
+        )
+    }
+
+    /// Three frames. In the one made first a photograph of which a fourth shows, with words over it
+    /// and past its edge; in the second, which lies to its left, a link and an address in words; in
+    /// the last, far longer than a page can be, all of the photograph, and words at its foot.
     private static func pagesBoard(_ app: Session) async throws -> (String, [String]) {
         let added = try await ask(
             app, "items.add",
@@ -94,7 +140,7 @@ extension ShellSmoke {
                 "inputs": [
                     [
                         "kind": "data", "mime": "image/jpeg",
-                        "base64": photograph().base64EncodedString(),
+                        "base64": photographed.base64EncodedString(),
                     ],
                     ["kind": "url", "url": "https://example.com/card"],
                 ]
@@ -104,6 +150,7 @@ extension ShellSmoke {
         let made = try await ask(app, "boards.create", ["name": "Smoke PDF"])
         let board = (made["board"] as? [String: Any])?["id"] as? String ?? ""
         let (right, left) = (NodeID.generate().rawValue, NodeID.generate().rawValue)
+        let long = NodeID.generate().rawValue
         func words(_ text: String) -> [String: Any] {
             ["text": text, "face": "serif", "size": "l", "bold": false, "align": "left"]
         }
@@ -123,6 +170,15 @@ extension ShellSmoke {
                 "frameId": left, "x": 40, "y": 300, "w": 600, "h": 100,
                 "text": words("Comes first: https://example.com/words."),
             ],
+            ["id": long, "x": 3000, "y": 0, "w": 1000, "h": 20000, "frame": ["title": "Long"]],
+            [
+                "frameId": long, "x": 3100, "y": 100, "w": 600, "h": 450,
+                "item": ["itemId": ids[0]],
+            ],
+            [
+                "frameId": long, "x": 3100, "y": 19800, "w": 700, "h": 60,
+                "text": words("At the very end"),
+            ],
         ]
         _ = try await ask(
             app, "boards.applyOps",
@@ -130,27 +186,35 @@ extension ShellSmoke {
         return (board, ids)
     }
 
-    /// Blue to a fourth of its width and orange past it, from a camera that signs its pictures.
+    /// Grain, which is packed as a photograph is, from a camera that says its name and where it was.
     private static func photograph() -> Data {
-        let context = CGContext(
-            data: nil, width: 1600, height: 1200, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        context?.setFillColor(CGColor(srgbRed: 0.784, green: 0.337, blue: 0.184, alpha: 1))
-        context?.fill(CGRect(x: 0, y: 0, width: 1600, height: 1200))
-        context?.setFillColor(
-            CGColor(
-                srgbRed: Double(blue[0]) / 255, green: Double(blue[1]) / 255,
-                blue: Double(blue[2]) / 255, alpha: 1))
-        context?.fill(CGRect(x: 0, y: 0, width: 400, height: 1200))
+        let (width, height) = (1600, 1200)
+        guard
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+            let pixels = context.data?.assumingMemoryBound(to: UInt8.self)
+        else { return Data() }
+        var seed: UInt32 = 7
+        for at in 0..<width * height * 4 {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            pixels[at] = 150 + UInt8(seed >> 27)
+        }
         let data = NSMutableData()
-        guard let image = context?.makeImage(),
+        guard let image = context.makeImage(),
             let out = CGImageDestinationCreateWithData(
                 data, UTType.jpeg.identifier as CFString, 1, nil)
         else { return Data() }
-        let camera = [kCGImagePropertyTIFFModel: "SmokeCam"] as CFDictionary
-        CGImageDestinationAddImage(
-            out, image, [kCGImagePropertyTIFFDictionary: camera] as CFDictionary)
+        let details: [CFString: Any] = [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "SmokeCam"],
+            kCGImagePropertyGPSDictionary: [
+                kCGImagePropertyGPSLatitude: 10.5, kCGImagePropertyGPSLatitudeRef: "N",
+                kCGImagePropertyGPSLongitude: 20.25, kCGImagePropertyGPSLongitudeRef: "E",
+                kCGImagePropertyGPSMapDatum: "SmokePlace",
+            ] as [CFString: Any],
+        ]
+        CGImageDestinationAddImage(out, image, details as CFDictionary)
         CGImageDestinationFinalize(out)
         return data as Data
     }

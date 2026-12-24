@@ -215,6 +215,64 @@ import Testing
         }
     }
 
+    /// Objects numbered from 1, the first of which is the catalog; the third is the page.
+    static func written(_ page: String, _ more: [String] = [], table: String? = nil) -> Data {
+        let pages = ["<</Pages 2 0 R>>", "<</Kids[3 0 R]>>", "<</Type/Page\(page)>>"]
+        var text = "%PDF-1.4\n"
+        var places = ""
+        for (at, object) in (pages + more).enumerated() {
+            places += "\(text.utf8.count) 00000 n \n"
+            text += "\(at + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let start = text.utf8.count
+        text += table ?? "xref\n1 \(3 + more.count)\n\(places)"
+        return Data((text + "trailer\n<</Root 1 0 R>>\nstartxref\n\(start)\n").utf8)
+    }
+
+    /// Each of these once ended the app instead: a number past every number, a stack without an end.
+    @Test(arguments: [
+        ("a table that begins past every number", written("", table: "xref\n\(Int.max) 2\n")),
+        (
+            "two streams as long as each other says",
+            written(
+                "/Resources<<>>/Contents 4 0 R",
+                ["<</Length 5 0 R>>\nstream\n", "<</Length 4 0 R>>\nstream\n"])
+        ),
+        (
+            "thousands of objects, each in the one before",
+            written(
+                "/Resources<<>>/Contents 4 0 R", (5..<20_000).map { "<</Next \($0) 0 R>>" } + ["1"])
+        ),
+    ]) func aBrokenFileIsAnErrorAndNotTheEnd(_ what: String, _ file: Data) async throws {
+        let binder = try PDFBinder(file: dir.url.appending(path: "x.pdf"), title: "")
+        await #expect(throws: PrintedPDF.Trouble.self, "\(what)") {
+            try await binder.add(.init(printed: file, width: 10, height: 10))
+        }
+    }
+
+    /// What Mail or a full disk cuts off in the middle of a value.
+    @Test(arguments: ["<abc", "<<>", "(abc\\", "[<a", "<</A<b"])
+    func aValueCutOffIsAnError(_ value: String) {
+        let bytes = Data(value.utf8)
+        #expect(throws: PrintedPDF.Trouble.self) {
+            var reader = PDFReading(bytes, at: 0)
+            _ = try reader.value()
+        }
+        var past = PDFReading(bytes, at: bytes.count + 1)
+        #expect(past.word().isEmpty)
+    }
+
+    /// As deep as a page may go, it goes over whole.
+    @Test func aDeepPageIsBound() async throws {
+        let printed = Self.written(
+            "/Resources<<>>/Contents 4 0 R", (5..<30).map { "<</Next \($0) 0 R>>" } + ["(last)"])
+        let binder = try PDFBinder(file: dir.url.appending(path: "deep.pdf"), title: "")
+        try await binder.add(.init(printed: printed, width: 10, height: 10))
+        _ = try await binder.finish()
+        let bytes = try Data(contentsOf: dir.url.appending(path: "deep.pdf"))
+        #expect(bytes.range(of: Data("(last)".utf8)) != nil)
+    }
+
     /// What Finder and Mail show of the file: its first page, drawn by Quick Look, on no screen.
     @Test func quickLookDrawsTheFirstPage() async throws {
         let page = try Self.printed {

@@ -67,6 +67,10 @@ struct PrintedPDF {
         case unknown(String)
     }
 
+    /// How far one thing may lie in another, by name or in place. WebKit's pages go some twenty deep,
+    /// however much is on them; a broken file could go on until the stack is used up, which ends the app.
+    static let deepest = 64
+
     private let bytes: Data
     private let places: [Int: Int]
     private let root: Int
@@ -88,7 +92,7 @@ struct PrintedPDF {
             let word = reader.word()
             if word == "trailer" { break }
             guard let from = Int(word), let count = Int(reader.word()),
-                from >= 0, (0...bytes.count).contains(count)
+                (0...bytes.count).contains(from), (0...bytes.count).contains(count)
             else { throw Trouble.unknown("the table") }
             for number in from..<from + count {
                 guard let place = Int(reader.word()), Int(reader.word()) != nil else {
@@ -105,7 +109,8 @@ struct PrintedPDF {
         self.root = root
     }
 
-    func object(_ number: Int) throws -> (value: PDFValue, stream: Data?) {
+    func object(_ number: Int, depth: Int = 0) throws -> (value: PDFValue, stream: Data?) {
+        guard depth < Self.deepest else { throw Trouble.unknown("too deep") }
         guard let place = places[number], (0..<bytes.count).contains(place) else {
             throw Trouble.unknown("no object \(number)")
         }
@@ -116,8 +121,8 @@ struct PrintedPDF {
         let value = try reader.value()
         guard reader.word() == "stream" else { return (value, nil) }
         var length = value["Length"]
-        if case .reference(let other)? = length, other != number {
-            length = try object(other).value
+        if case .reference(let other)? = length {
+            length = try object(other, depth: depth + 1).value
         }
         guard let count = length?.number, let stream = reader.stream(count) else {
             throw Trouble.unknown("the stream of \(number)")
@@ -146,7 +151,6 @@ struct PrintedPDF {
 struct PDFReading {
     private let bytes: Data
     private var at: Int
-    private static let deepest = 64
 
     init(_ bytes: Data, at: Int) { (self.bytes, self.at) = (bytes, at) }
 
@@ -173,7 +177,9 @@ struct PDFReading {
 
     /// A byte is a letter here, whatever it means, and is written back as the same byte.
     private func text(from start: Int) -> String {
+        // What a mark opens and the file's end cuts off is passed over by more than there is.
         let end = min(at, bytes.count)
+        guard start < end else { return "" }
         return String(String.UnicodeScalarView(bytes[start..<end].map { UnicodeScalar($0) }))
     }
 
@@ -193,7 +199,7 @@ struct PDFReading {
     }
 
     mutating func value(depth: Int = 0) throws -> PDFValue {
-        guard depth < Self.deepest else { throw PrintedPDF.Trouble.unknown("too deep") }
+        guard depth < PrintedPDF.deepest else { throw PrintedPDF.Trouble.unknown("too deep") }
         skipSpace()
         let start = at
         switch next {
@@ -231,10 +237,14 @@ struct PDFReading {
                 else { throw PrintedPDF.Trouble.unknown("a name") }
                 entries.append((String(name.dropFirst()), try value(depth: depth + 1)))
             }
+            guard at + 1 < bytes.count, bytes[at + 1] == UInt8(ascii: ">") else {
+                throw PrintedPDF.Trouble.unknown("a dictionary without an end")
+            }
             at += 2
             return .dictionary(entries)
         case UInt8(ascii: "<"):
             while let byte = next, byte != UInt8(ascii: ">") { at += 1 }
+            guard next != nil else { throw PrintedPDF.Trouble.unknown("a text without an end") }
             at += 1
             return .plain(text(from: start))
         default:
