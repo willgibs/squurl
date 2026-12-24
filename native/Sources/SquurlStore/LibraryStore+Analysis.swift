@@ -82,6 +82,8 @@ public struct AnalysisCandidate: Sendable, Hashable {
     public var turn: Int
     /// Ingest gave up on content that took another's place: its previews are of the earlier one.
     public var previewsAreEarlier: Bool
+    /// Its picture is that of its first page, and its words are those its pages hold.
+    public var isPDF: Bool
 }
 
 /// The pictures the analysis queue has left to read, by their rows (`items.rid`), the newest last.
@@ -92,7 +94,8 @@ public struct AnalysisBacklog: Sendable, Hashable {
         /// Never read, and ingest has finished with it.
         case reading
         /// Its reading failed because a limit passed (the stored error is the text
-        /// `AnalysisFailure.description` writes for `.timedOut`).
+        /// `AnalysisFailure.description` writes for `.timedOut`). Or it is a PDF under a picture's name,
+        /// of whose first page an earlier version read the text.
         case readingAgain
         /// Read before labels were kept, or its labels part failed: `done`, and no labels row.
         case labels
@@ -140,10 +143,11 @@ public struct AnalysisBacklog: Sendable, Hashable {
 
 extension LibraryStore {
     /// Items that have a still picture of their own: analysed, so pending until they have a
-    /// row in `item_analysis`. A link has one when it carries its page's.
+    /// row in `item_analysis`. A link has one when it carries its page's, a PDF when its first page
+    /// can be shown.
     static let analysable = """
-        kind IN ('image', 'gif', 'video', 'url', 'post') AND original_path IS NOT NULL \
-        AND ingest_state <> 'no_preview'
+        (kind IN ('image', 'gif', 'video', 'url', 'post') OR mime = 'application/pdf') \
+        AND original_path IS NOT NULL AND ingest_state <> 'no_preview'
         """
 
     /// The longest text `items.imageText` returns, in code points (the contract's IMAGE_TEXT_MAX).
@@ -163,6 +167,9 @@ extension LibraryStore {
         return (String(head), true)
     }
 
+    /// In the place of a method in the reading of a PDF: no text was read from its picture.
+    public static let wordsOnPages = "pages"
+
     /// What an item waits for (`AnalysisBacklog.Need`), nil for nothing, with its `item_analysis`
     /// row as `a`.
     private static let analysisNeed = """
@@ -170,6 +177,7 @@ extension LibraryStore {
              WHEN a.state = 'failed' THEN iif(ingest_state IN ('ready', 'failed')
                                               AND substr(a.error, 1, 9) = 'timedOut:',
                                               'readingAgain', NULL)
+             WHEN mime = 'application/pdf' AND a.text_method <> '\(wordsOnPages)' THEN 'readingAgain'
              WHEN NOT EXISTS (SELECT 1 FROM item_text t
                               WHERE t.item_id = items.id AND t.source = '\(labelsSource)')
              THEN 'labels' END
@@ -238,7 +246,7 @@ extension LibraryStore {
             try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id, kind, original_path, ingest_state, \(Self.turn) AS turn
+                    SELECT id, kind, mime, original_path, ingest_state, \(Self.turn) AS turn
                     FROM items LEFT JOIN item_analysis a ON a.item_id = items.id
                     WHERE rid = ? AND \(Self.analysable) AND \(Self.readable)
                       AND \(Self.analysisNeed) = ?
@@ -250,7 +258,8 @@ extension LibraryStore {
                     id: ItemID(unchecked: row["id"]),
                     kind: ItemKind(rawValue: row["kind"]) ?? .image,
                     originalPath: row["original_path"], turn: turn,
-                    previewsAreEarlier: turn > 0 && state == IngestState.failed.rawValue)
+                    previewsAreEarlier: turn > 0 && state == IngestState.failed.rawValue,
+                    isPDF: row["mime"] as String? == "application/pdf")
             }
         }
     }
@@ -514,7 +523,10 @@ extension LibraryStore {
         let kind: String = row["kind"]
         let path: String? = row["original_path"]
         let ingest: String? = row["ingest_state"]
-        return ["image", "gif", "video", "url", "post"].contains(kind) && path != nil
+        // A note has none.
+        let mime: String? = row["mime"]
+        let isPictured = ["image", "gif", "video", "url", "post"].contains(kind)
+        return (isPictured || mime == "application/pdf") && path != nil
             && ingest != "no_preview"
     }
 }

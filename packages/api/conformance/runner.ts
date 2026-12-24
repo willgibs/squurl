@@ -64,7 +64,10 @@ export interface Step {
    * passing with the library open, the core runs its daily check before its next request.
    */
   advanceDays?: number;
-  /** For `await`: how long to wait, in ms. Default 20000. */
+  /**
+   * For `await`: how long to wait, in ms. Default 20000. For `call`: ask again until the answer is
+   * the one expected, for this long at most. For what more than one event leads up to.
+   */
   within?: number;
   /** Which client sends it (a key of `clients`). Default "app". */
   as?: string;
@@ -487,16 +490,24 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
         failures.push(`${where}: a step needs call, await, disconnect or connect`);
         break;
       } else {
-        const request = {
-          v: 1,
-          id: `s${++n}`,
-          command: step.call,
-          params: interpolate(step.params ?? {}, vars),
-          ...(step.batch ? { batchId: interpolate(step.batch, vars) } : {}),
-        } as RequestEnvelope;
-        response = await session.send(as, request);
-        if (response.id !== request.id) {
-          failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+        const deadline = Date.now() + (step.within ?? 0);
+        const wanted = interpolate(step.expect?.result ?? {}, vars);
+        for (;;) {
+          const request = {
+            v: 1,
+            id: `s${++n}`,
+            command: step.call,
+            params: interpolate(step.params ?? {}, vars),
+            ...(step.batch ? { batchId: interpolate(step.batch, vars) } : {}),
+          } as RequestEnvelope;
+          response = await session.send(as, request);
+          if (response.id !== request.id) {
+            failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+          }
+          const isIt =
+            response.status === "ok" && match(response.result, wanted, "result").length === 0;
+          if (isIt || Date.now() >= deadline) break;
+          await new Promise((r) => setTimeout(r, 25));
         }
       }
       // Whatever the step expects, the reply must have the contract's shape.

@@ -18,6 +18,9 @@ public protocol PictureAnalyzing: Sendable {
     var method: String { get }
     /// Reads the first of `pictures` that loads (best first). Throws only `CancellationError`.
     func analyze(_ pictures: [URL]) async throws -> PictureOutcome
+    /// The same for the first page of a PDF, whose words are known: no text need be read, and none
+    /// is kept (`AnalysisWorker.ofPage`).
+    func analyze(page pictures: [URL]) async throws -> PictureOutcome
     /// What the first of `pictures` that loads shows, for a picture read before labels were
     /// kept; empty when no picture loads or the system cannot read it (no later try differs).
     /// Throws `CancellationError`, or any other error when the reading failed or ran out of
@@ -27,6 +30,10 @@ public protocol PictureAnalyzing: Sendable {
 
 extension PictureAnalyzing {
     public func labels(_ pictures: [URL]) async throws -> [String] { [] }
+
+    public func analyze(page pictures: [URL]) async throws -> PictureOutcome {
+        try await analyze(pictures)
+    }
 }
 
 /// How the analysis queue behaves. Defaults suit the app; tests inject an analyser and shrink
@@ -40,6 +47,9 @@ public struct AnalysisConfiguration: Sendable {
     /// How often a paused queue with pictures left re-checks the conditions. macOS says when they
     /// change (`MachineWatch`); this is for a change it did not tell.
     public var pausedPoll: Duration
+    /// How long after the start the pictures that waited before it are left, unless one is added
+    /// meanwhile. The app gives its first window that time: an update can have thousands to read.
+    public var afterStart: Duration = .zero
     /// Non-nil pauses the queue: Low Power Mode, a serious or critical thermal state.
     public var pauseReason: @Sendable () -> IngestPauseReason?
 
@@ -73,16 +83,33 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
         guard let text = found.text.value else {
             return .failed(found.text.failure?.description ?? "no text reading")
         }
+        var result = Self.result(found, textMethod: text.method)
+        (result.text, result.textTruncated) = (text.text, text.truncated)
+        result.languages = text.languages
+        return .done(result)
+    }
+
+    public func analyze(page pictures: [URL]) async throws -> PictureOutcome {
+        let (image, problem) = Self.load(pictures)
+        guard let image else { return .failed(problem) }
+        let found = try await analyzer.analyze(image: image, parts: [.vector, .tags])
+        // What it looks like is what it is read for: when only the time ran out it is tried again.
+        if let failure = found.vector.failure, failure.kind == .timedOut {
+            return .failed(failure.description)
+        }
+        return .done(Self.result(found, textMethod: LibraryStore.wordsOnPages))
+    }
+
+    /// All but the text.
+    private static func result(_ found: ItemAnalysis, textMethod: String) -> AnalysisResult {
         let tags = found.tags.value.flatMap { try? JSONEncoder().encode($0) }
-        return .done(
-            AnalysisResult(
-                text: text.text, textMethod: text.method, textTruncated: text.truncated,
-                languages: text.languages,
-                tags: tags.flatMap { String(data: $0, encoding: .utf8) },
-                tagsMethod: found.tags.value?.method, vector: found.vector.value?.bytes,
-                vectorMethod: found.vector.value?.method,
-                vectorDimensions: found.vector.value?.dimension ?? 0,
-                labels: Self.labels(from: found.labels)))
+        return AnalysisResult(
+            text: "", textMethod: textMethod,
+            tags: tags.flatMap { String(data: $0, encoding: .utf8) },
+            tagsMethod: found.tags.value?.method, vector: found.vector.value?.bytes,
+            vectorMethod: found.vector.value?.method,
+            vectorDimensions: found.vector.value?.dimension ?? 0,
+            labels: Self.labels(from: found.labels))
     }
 
     public func labels(_ pictures: [URL]) async throws -> [String] {
@@ -177,6 +204,9 @@ final class AnalysisWorker: Sendable {
 
     private func loop() async {
         let locator = MediaLocator(store: store)
+        if configuration.afterStart > .zero {
+            await wakeup.wait(after: wakeup.count, atMost: configuration.afterStart)
+        }
         var backlog: AnalysisBacklog?
         var announcedIdle = false
         while !Task.isCancelled {
@@ -244,14 +274,24 @@ final class AnalysisWorker: Sendable {
     private static func pictures(of item: AnalysisCandidate, _ locator: MediaLocator) async
         -> [URL]
     {
-        let first: MediaVariant = item.kind == .video ? .poster : .original
+        // A PDF is opened by ingest alone, which drew its first page.
+        let own: [MediaVariant] = item.isPDF ? [] : [item.kind == .video ? .poster : .original]
         var pictures: [URL] = []
-        let variants: [MediaVariant] =
-            item.previewsAreEarlier ? [.original] : [first, .thumb1536, .thumb768, .thumb256]
-        for variant in variants {
+        let previews: [MediaVariant] = [.thumb1536, .thumb768, .thumb256]
+        for variant in item.previewsAreEarlier ? (item.isPDF ? [] : [.original]) : own + previews {
             if let url = await locator.locate(item.id, variant) { pictures.append(url) }
         }
         return pictures
+    }
+
+    /// What is kept of the reading of a PDF's first page: no text, since a search would find its words
+    /// here and on the page, as often misread as not; and no label that all pages of text have.
+    private static func ofPage(_ found: AnalysisResult) -> AnalysisResult {
+        var result = found
+        (result.text, result.textTruncated, result.languages) = ("", false, [])
+        result.textMethod = LibraryStore.wordsOnPages
+        result.labels = found.labels.map(PictureLabels.ofPage)
+        return result
     }
 
     private enum Reading { case whole, labelsLeft }
@@ -263,7 +303,8 @@ final class AnalysisWorker: Sendable {
         let outcome: PictureOutcome
         do {
             outcome = try await Bounded.run(within: configuration.itemLimit) {
-                try await analyzer.analyze(pictures)
+                try await item.isPDF
+                    ? analyzer.analyze(page: pictures) : analyzer.analyze(pictures)
             }
         } catch is CancellationError {
             throw CancellationError()
@@ -272,7 +313,8 @@ final class AnalysisWorker: Sendable {
         }
         try Task.checkCancellation()
         switch outcome {
-        case .done(let result):
+        case .done(let found):
+            let result = item.isPDF ? Self.ofPage(found) : found
             if try await store.recordAnalysis(
                 item.id, result, of: item.originalPath, turn: item.turn)
             {
@@ -310,7 +352,8 @@ final class AnalysisWorker: Sendable {
         }
         try Task.checkCancellation()
         if try await store.recordLabels(
-            item.id, labels, of: item.originalPath, turn: item.turn)
+            item.id, item.isPDF ? PictureLabels.ofPage(labels) : labels, of: item.originalPath,
+            turn: item.turn)
         {
             finished(item.id)
         }

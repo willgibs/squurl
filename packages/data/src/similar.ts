@@ -23,8 +23,8 @@ export const LIKE_MOST = SIMILAR_LIMIT_MAX;
 
 /**
  * Whether an item has a picture to compare: its `analysis` is pending or done. The contract gives
- * `analysis` to every item with a still picture of its own and leaves it off notes, files (a PDF
- * or a document too: only its preview is a picture) and links without one, and both cores compare
+ * `analysis` to every item with a still picture of its own, a PDF's first page among them, and
+ * leaves it off notes, other files and links without one, and both cores compare
  * exactly the items they read (the Mac core's `items.similar` answers no picture for the rest).
  * A `mime` says nothing here: a file has one. A picture that could not be read (`failed`) has
  * nothing to compare either.
