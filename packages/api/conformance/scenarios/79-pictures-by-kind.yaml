@@ -157,7 +157,7 @@ steps:
             "${note}",
           ],
       }
-    note: a picture, a GIF and a video are read for their palette (analysis); documents, links and notes never are; a link with no picture has no size (0 by 0), as a file nothing could measure, and so has a note, which says how much text it holds (scenario 80); no other kind says that
+    note: a picture, a GIF, a video and a PDF's page are read for their palette (analysis); other documents, links and notes never are; a link with no picture has no size (0 by 0), as a file nothing could measure, and so has a note, which says how much text it holds (scenario 80); no other kind says that
     expect:
       result:
         items:
@@ -184,7 +184,7 @@ steps:
               height: 100,
               mime: application/pdf,
               fileName: page.pdf,
-              analysis: { $absent: true },
+              analysis: { $any: true },
             }
           - { kind: image, width: 3, height: 5, mime: image/png, analysis: { $any: true } }
           - { kind: file, width: 0, height: 0, mime: text/plain, analysis: { $absent: true } }

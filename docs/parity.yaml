@@ -496,6 +496,17 @@ features:
       - apps/workbench/tests/interaction/reading.spec.ts
       - native/Tests/SquurlIntelligenceTests/OnThisMacTests.swift
       - native/Tests/SquurlIngestTests/ColourTests.swift
+  - id: reading.pdfs
+    area: reading
+    does: "A saved PDF is found the way a picture is: by the colors of its first page, By Color and through More Like This, and by the words on every page. A page that cannot be read costs its own words only."
+    tests:
+      - packages/api/conformance/scenarios/111-pdf-pages.yaml
+      - packages/api/conformance/scenarios/118-pdf-as-a-picture.yaml
+      - native/Tests/SquurlCoreTests/PDFPictureTests.swift
+      - native/Tests/SquurlIngestTests/PDFPagesTests.swift
+      - native/Tests/SquurlIngestTests/PDFWordsTests.swift
+      - native/Tests/SquurlMCPTests/ReadPDFToolTests.swift
+      - packages/core-mock/src/pdf.test.ts
   - id: agents.permission
     area: agents
     does: "Agents are off until turned on. Each app asks once, and a person chooses Read, Add or Organize, and can pause or remove it."

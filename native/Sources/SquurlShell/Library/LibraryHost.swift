@@ -56,7 +56,8 @@ public final class LibraryHost: Sendable {
             let told: any Error = isFull ? StoreError.diskFull : error
             throw creating ? LibraryNotCreated(underlying: told) : told
         }
-        let analysis = reading?.configuration ?? AnalysisConfiguration()
+        var analysis = reading?.configuration ?? AnalysisConfiguration()
+        analysis.afterStart = .seconds(3)
         var ingest = IngestConfiguration()
         ingest.isQuiet = { !PersonAtWork.shared.isAtWork }
         let core = Core(store: store, ingest: ingest, analysis: analysis) { message in

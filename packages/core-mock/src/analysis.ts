@@ -25,12 +25,19 @@ export const MOCK_PALETTE_KEYWORD = "Squurl palette";
 const LABELS_MAX = 12;
 const LABEL_MAX = 64;
 
-/** Kinds with a still picture of their own; a link has one when it carries its page's (`isPage`). */
+const isPdf = (row: ItemRow): boolean => row.mime === "application/pdf";
+
+/**
+ * Kinds with a still picture of their own; a link has one when it carries its page's (`isPage`), a
+ * PDF when its first page can be shown.
+ */
 const PICTURE_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
 
 /** Whether an item has a picture to read. */
 export function isRead(row: ItemRow): boolean {
-  return isPage(row) || (PICTURE_KINDS.has(row.kind) && row.ingest !== "no_preview");
+  return (
+    isPage(row) || ((PICTURE_KINDS.has(row.kind) || isPdf(row)) && row.ingest !== "no_preview")
+  );
 }
 
 interface Reading {
@@ -177,7 +184,16 @@ export function pngLabels(bytes: Uint8Array): string[] {
  * palette the Swift core finds in the pixels. A test affordance of the mock only, like `pngText`.
  */
 export function pngPalette(bytes: Uint8Array): PaletteEntry[] | undefined {
-  const entries = pngChunk(bytes, MOCK_PALETTE_KEYWORD).matchAll(/([0-9A-F]{6}) (\d{1,4})/g);
+  return paletteIn(pngChunk(bytes, MOCK_PALETTE_KEYWORD));
+}
+
+/** The same of a PDF's first page, from a line of the file: `%Squurl palette: BA6C73 900, ...`. */
+export function pdfPalette(bytes: Uint8Array): PaletteEntry[] | undefined {
+  return paletteIn(new RegExp(`%${MOCK_PALETTE_KEYWORD}: (.*)`).exec(latin1(bytes))?.[1] ?? "");
+}
+
+function paletteIn(text: string): PaletteEntry[] | undefined {
+  const entries = text.matchAll(/([0-9A-F]{6}) (\d{1,4})/g);
   const palette = [...entries].map(([, color, share]) => ({
     color: Number.parseInt(color as string, 16),
     share: Number(share),
@@ -311,14 +327,16 @@ export class MockAnalysis {
   }
 
   /** A new item: pending when it has a picture (failed when the mock could not measure it). */
-  begin(row: ItemRow, bytes?: Uint8Array): void {
+  begin(row: ItemRow, file?: Uint8Array): void {
     // As the real core: a video it cannot read but keeps by its name has no picture to read.
     if (!isRead(row)) return;
+    // No text is read from the picture of a PDF's page: its words are on its pages (`MockPages`).
+    const bytes = isPdf(row) ? undefined : file;
+    const palette = file && (isPdf(row) ? pdfPalette(file) : pngPalette(file));
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";
     const labels = bytes ? pngLabels(bytes) : [];
-    const palette = bytes && pngPalette(bytes);
     this.readings.set(row.id, {
       ...reading(state, text, text ? ["en"] : [], labels),
       pixels,

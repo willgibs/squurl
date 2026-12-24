@@ -45,7 +45,7 @@ A step has exactly one of `call`, `await`, `disconnect`, `connect`, `advanceDays
 | `as` | which client sends it (default `app`) |
 | `batch` | the request's `batchId`, for undo; usually `"${var}"` |
 | `await` | an event name: wait until the client `as` has received one, not used by an earlier `await`, that matches `expect.event`. Events are hints, so only scenarios about events wait. |
-| `within` | for `await`: milliseconds to wait (default 20000) |
+| `within` | for `await`: milliseconds to wait (default 20000). For a `call`: it is sent again until its answer is the one in `expect.result`, for at most this long, for what more than one event leads up to. |
 | `disconnect` | a client key (not `app`): its connection closes, as when its program quits. Nothing reconnects it unless a later step sends as it. |
 | `connect` | a `later` client: it connects now. The answer is an envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a pending client's request is up), or the ACCESS_DENIED error its refusal becomes. |
 | `advanceDays` | the core's injected clock moves forward this many days (fractions allowed): the mock's clock, or the file `squurl rpc --stdio --fake-clock` reads. As when a day passes with the library open, the core runs its daily check (the thirty-day rules) before its next request. |
