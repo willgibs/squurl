@@ -110,6 +110,24 @@ import Testing
         #expect(AppearanceExtractor.extract(from: corner).palette.first.map { $0.l < 5 } == true)
     }
 
+    /// Its size in whole pixels is not quite its shape, and yet no row of the tile shows at an edge.
+    @Test(arguments: ["0 0 30 20", "0 0 24 17", "0 0 1000 333", "0 0 17 24"])
+    func aFullGroundReachesBothSides(_ box: String) async throws {
+        let reader = SVGReader(.drawing, calm: false, rest: .seconds(5))
+        defer { reader.close() }
+        let ground = Drawing.svg(
+            ##"<rect width="100%" height="100%" fill="#123"/>"##, #"viewBox="\#(box)""#)
+        let look = try await reader.ask(
+            .look(longEdge: 1536), of: try file("ground.svg", ground), limit: .seconds(20))
+        let image = look.image
+        let pixels = try #require(image.dataProvider?.data) as Data
+        let (w, h) = (image.width, image.height)
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[y * image.bytesPerRow + x * 4 + 3] }
+        for (x, y) in [(0, h / 2), (w - 1, h / 2), (w / 2, 0), (w / 2, h - 1)] {
+            #expect(alpha(x, y) > 127, "\(x), \(y) of \(w) by \(h)")
+        }
+    }
+
     @Test func oneThatBeginsWithNothingIsShownWhenThereIsSomething() async throws {
         let reader = SVGReader(.drawing, calm: false, rest: .seconds(5))
         defer { reader.close() }
