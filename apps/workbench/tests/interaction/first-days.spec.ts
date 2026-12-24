@@ -100,11 +100,20 @@ test("go once and come back once while a frame is drawn over the cards", async (
   await page.mouse.move(x, y);
   await page.mouse.down();
   const count = page.locator(".sq-shell-selection[data-open]");
+  const fading = () =>
+    page
+      .locator(".sq-first-days")
+      .evaluate((el) => el.getAnimations().some((a) => a instanceof CSSTransition));
   for (let i = 0; i < 3; i++) {
     await page.mouse.move(card.x + 20, card.y + 20, { steps: 4 });
     await expect(count).toBeAttached();
+    // They fade, and are seen until the fade ends: a frame drawn faster than that hides nothing.
+    await expect(ways(page)).toHaveCount(0);
     await page.mouse.move(x - 20, y - 20, { steps: 4 });
     await expect(count).toHaveCount(0);
+    // None is selected, the frame is still drawn: they have not set out to come back. (A return cut
+    // short within one frame is not in what was seen.)
+    expect(await fading()).toBe(false);
   }
   await page.mouse.up();
   await expect(ways(page)).toBeVisible();

@@ -21,6 +21,8 @@ declare global {
       answer?: (op: "copy" | "none") => void;
       fail?: (why: Error) => void;
     };
+    /** Lets a core that holds back its records answer. */
+    __answerRecords?: () => void;
   }
 }
 
@@ -206,9 +208,19 @@ test.describe("with a host that drags out", () => {
     await expect.poll(async () => (await writes(page)).length).toBeGreaterThan(0);
   });
 
+  /** Everything selected and the grid at its top. */
+  async function selectAll(page: Page): Promise<void> {
+    const first = page.locator(".sq-shell-grid [role='option'][data-idx]").first();
+    await expect(first).toBeVisible();
+    await card(page, Number(await first.getAttribute("data-idx"))).click();
+    await page.keyboard.press("Home");
+    await expect(card(page, 0)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+  }
+
   /**
-   * One save with three hundred notes added over it, everything selected and the grid at its top: the
-   * grid has shown the save, which now lies far below. Returns its id.
+   * One save with three hundred notes added over it: the grid has shown the save, which now lies far
+   * below. Returns its id.
    */
   async function farDown(
     page: Page,
@@ -231,27 +243,31 @@ test.describe("with a host that drags out", () => {
     await expect
       .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? 0))
       .toBeGreaterThan(300);
-    const first = page.locator(".sq-shell-grid [role='option'][data-idx]").first();
-    await expect(first).toBeVisible();
-    await card(page, Number(await first.getAttribute("data-idx"))).click();
-    await page.keyboard.press("Home");
-    await expect(card(page, 0)).toBeVisible();
-    await page.keyboard.press("ControlOrMeta+a");
     return id;
   }
+
+  const recordHeld = (page: Page, id: string) =>
+    page.evaluate((id) => !!window.__squurlShell?.grid?.controller.records?.get(id as never), id);
 
   test("a link whose record is not loaded yet goes as a link when everything is dragged out", async ({
     page,
   }) => {
     const url = "https://example.com/far-down";
     const linkId = await farDown(page, { kind: "url", url, title: "Far down" });
-    // No record is held, as after the page lost touch with the core: only cards in view are read again.
-    await page.evaluate(() => window.__squurlShell?.grid?.controller.invalidateRecords("all"));
-    const loaded = (id: string) =>
-      page.evaluate((id) => !!window.__squurlShell?.grid?.controller.records?.get(id as never), id);
-    expect(await loaded(linkId)).toBe(false);
+    // All is opened again, as at launch: the grid reads the records of the cards it shows, and the
+    // link is not one of them.
+    await page.getByRole("link", { name: /^Inbox/ }).click();
+    await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.getByRole("link", { name: "All", exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? 0))
+      .toBeGreaterThan(300);
+    await selectAll(page);
     await lift(page, 0);
-    expect(await loaded(linkId)).toBe(false);
+    expect(await recordHeld(page, linkId)).toBe(false);
     await fire(page, 0, "pointermove", -30, 300);
     await expect.poll(() => outCalls(page)).toBe(1);
     const call = (await page.evaluate(() => window.__dragOut?.calls[0])) as {
@@ -266,10 +282,58 @@ test.describe("with a host that drags out", () => {
     expect(await writes(page)).toEqual([]);
   });
 
+  test("a link dragged out before the core has answered for its record waits, and goes as a link", async ({
+    page,
+  }) => {
+    // The core takes its time over records from here on.
+    await page.evaluate(() => {
+      const real = window.__dragMock?.client;
+      if (!real) return;
+      const call = real.call.bind(real) as (c: string, ...a: unknown[]) => Promise<unknown>;
+      const answered = new Promise<void>((resolve) => {
+        window.__answerRecords = resolve;
+      });
+      real.call = ((command: string, ...args: unknown[]) =>
+        command === "items.get"
+          ? answered.then(() => call(command, ...args))
+          : call(command, ...args)) as typeof real.call;
+    });
+    const url = "https://example.com/just-saved";
+    const id = await page.evaluate(async (url) => {
+      const r = await window.__dragMock?.client.call("items.add", {
+        inputs: [{ kind: "url", url, title: "Just saved" }],
+      });
+      const o = r?.outcomes[0];
+      return o && "id" in o ? String(o.id) : "";
+    }, url);
+    const at = () =>
+      page.evaluate(
+        (id) => window.__squurlShell?.grid?.controller.rows.indexOf(id as never) ?? -1,
+        id,
+      );
+    await expect.poll(at).toBeGreaterThanOrEqual(0);
+    const idx = await at();
+    await expect(card(page, idx)).toBeVisible();
+    await lift(page, idx);
+    await fire(page, idx, "pointermove", -30, 300);
+    await expect(stack(page)).toHaveCount(0);
+    expect(await recordHeld(page, id)).toBe(false);
+    expect(await outCalls(page)).toBe(0);
+    await page.evaluate(() => window.__answerRecords?.());
+    await expect.poll(() => outCalls(page)).toBe(1);
+    expect(await page.evaluate(() => window.__dragOut?.calls[0])).toMatchObject({
+      items: [],
+      links: [{ url, title: "Just saved" }],
+      notes: [],
+      pressed: { kind: "links", index: 0 },
+    });
+  });
+
   test("a note that another client changed while it was off screen goes out with its new words", async ({
     page,
   }) => {
     const noteId = await farDown(page, { kind: "note", text: "as it was" });
+    await selectAll(page);
     const held = () =>
       page.evaluate((id) => {
         const records = window.__squurlShell?.grid?.controller.records;
@@ -304,7 +368,8 @@ test.describe("with a host that drags out", () => {
       const ctl = window.__squurlShell?.grid?.controller;
       return [0, 1].map((i) => String(ctl?.rows.idAt(i)));
     });
-    // No record is held, and the core refuses to read them.
+    // Any record may be out of date, as after the page lost touch with the core, which now refuses to
+    // read them: what they were says nothing about what goes out.
     await page.evaluate(() => {
       window.__squurlShell?.grid?.controller.records?.invalidate("all");
       const real = window.__dragMock?.client;
