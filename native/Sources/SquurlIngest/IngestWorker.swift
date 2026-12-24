@@ -513,8 +513,11 @@ public actor IngestWorker {
         try? await Task.sleep(for: configuration.backlogStart)
         do {
             let known = try await store.palettesRenewed()
-            guard known.rule < Self.palettesRule || known.last != nil else { return }
-            var last = known.rule == Self.palettesRule ? known.last : nil
+            // By a later rule a newer Squurl has gone through them, or has begun to.
+            guard known.rule <= Self.palettesRule else { return }
+            let isBegun = known.rule == Self.palettesRule
+            if isBegun, known.last == nil { return }
+            var last = isBegun ? known.last : nil
             while true {
                 try await quiet()
                 let some = try await store.storedPalettes(before: last, limit: Self.palettesAtOnce)

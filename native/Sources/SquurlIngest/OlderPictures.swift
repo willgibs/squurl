@@ -20,10 +20,14 @@ extension IngestPipeline {
     }
 
     /// The vivid color of a picture that was read without one, from a preview: not the smallest, for
-    /// what is thin or small has lost its color there to how a preview is stored.
+    /// what is thin or small has lost its color there to how a preview is stored. Nil as well where
+    /// iCloud has taken all of them off this Mac: reading one would download it, and the same for
+    /// every picture of the library.
     func vividSpot(of id: ItemID) async -> VividSpot? {
         let previews: [MediaVariant] = [.thumb768, .thumb1536, .thumb256]
-        guard let preview = previews.lazy.compactMap({ layout.existing(id, $0) }).first
+        guard
+            let preview = previews.lazy.compactMap({ layout.existing(id, $0) })
+                .first(where: { !store.isAway($0) })
         else { return nil }
         return try? await IngestExecutor.run(limit: limit) {
             AppearanceExtractor.vividSpot(
