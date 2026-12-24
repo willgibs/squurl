@@ -10,6 +10,13 @@ What Squurl 1.0 writes, every later version reads. Squurl updates often and you 
 - A library written by a newer Squurl is refused with one sentence, "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.", and nothing in it changes: no file is removed or rewritten, and the only files that may be added are an empty lock file, `squurl.lock`, and SQLite's shared-memory index, `squurl.db-shm`, when either was missing, which every reader of a database updates. That holds whether the newer version raised `formatVersion` or only added a migration. (`native/Tests/SquurlShellTests/NewerLibraryTests.swift` › `aNewerManifestIsRefusedAndNothingChanges`, `aNewerDatabaseIsRefusedAndNothingChanges`, `aRefusedOpenAddsOnlyAnEmptyLockAndTheSharedMemoryIndex`)
 - Libraries written by released versions are kept in this repository and opened by every build. Every release that adds a migration adds its own, and none is ever removed. (`native/Tests/Fixtures/libraries/`, `FixtureLibraryTests`)
 
+## A collection saved as one file
+
+- A file that holds a collection, "Smart ring.squurl", can be sent to someone whose Squurl is older than the one that made it. A Squurl that cannot open it says so, "“Smart ring” was made by a newer Squurl", keeps nothing of it, and leaves it where it is. 1.0 opens none. (`packages/api/conformance/scenarios/115-collection-file.yaml`, on both cores; `apps/workbench/tests/interaction/newer-collection.spec.ts`; `native/Tests/SquurlCoreTests/FolderWatcherTests.swift` › `aCollectionSavedAsAFileStaysWhereItIsAndIsNotAskedAboutAgain`)
+- Two things tell such a file, and every version writes both, since 1.0 looks for nothing else: (`InboxImporterTests.swift` › `aCollectionSavedAsAFileIsRefusedByPath`; `native/Tests/SquurlShellTests/FileIntakeTests.swift` › `aCollectionSavedAsAFileIsSaid`)
+  - Its name ends in `.squurl`, in capitals or not. Its type is `com.squurl.collection`.
+  - It is a ZIP whose first entry is named `squurl.json`. So its first 41 bytes hold `50 4B 03 04` at 0, the name's length `0B 00` at 26, and `squurl.json` at 30. The rest of the 41 may be anything, and nothing after them is read. They tell a file whose ending was lost on the way.
+
 ## The Core API
 
 - The Core API has a semantic version, `API_VERSION`. (`packages/api/src/contract.test.ts` › `every command declares scope, mutation and MCP exposure, in a known namespace`)
