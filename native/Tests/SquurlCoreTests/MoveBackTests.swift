@@ -459,6 +459,68 @@ import Testing
         await h.core.stop()
     }
 
+    @Test func whatCouldNotGoOnEndsBeforeAnotherStarts() async throws {
+        var h = try Harness()
+        let dir = h.dir
+        let app = try await h.session()
+        let years = try Given.fill(dir, Given.many(420)).appending(path: "Years")
+        let move = try await Self.bring(h, years, by: app)
+        let isFull = Mutex(true)
+        h.core.moves.atPart.withLock {
+            $0 = { at in
+                if at == 2, isFull.withLock({ $0 }) { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+        }
+        #expect(try await !Self.undo(app, move.batchId).ok)
+        #expect(try await Self.listed(h, move.id)?.end == .failed)
+        isFull.withLock { $0 = false }
+
+        // The same folder again: half of it is still there, and on its way out.
+        let next = try await Given.ready(h, years)
+        let first = try await app.send("moves.start", ["id": next.id.rawValue])
+        #expect(first.reason == "move_running")
+        if !first.ok {
+            #expect(try await Given.until(h.core.moves, move.id, [.ended]).end == .takenBack)
+            #expect(try await app.send("moves.start", ["id": next.id.rawValue]).ok)
+        }
+        _ = try await Given.until(h.core.moves, next.id, [.ended])
+        #expect(try await h.core.store.counts().library == 420)
+        await h.core.stop()
+        try await h.core.store.close()
+
+        h = try Harness(reopening: dir)
+        try await h.core.start()
+        _ = try await h.core.moves.list()
+        for one in await h.core.moves.goingBack.values { _ = try? await one.value }
+        #expect(try await h.core.store.counts().library == 420, "what was brought in since stays")
+        await h.core.stop()
+    }
+
+    @Test func askedAgainAfterAFailureItGoesOnWhateverWasChanged() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let root = try Given.fill(h.dir, Given.many(420))
+        let move = try await Self.bring(h, root.appending(path: "Years"), by: app)
+        let isFull = Mutex(true)
+        h.core.moves.atPart.withLock {
+            $0 = { at in
+                if at == 3, isFull.withLock({ $0 }) { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+        }
+        #expect(try await !Self.undo(app, move.batchId).ok)
+        isFull.withLock { $0 = false }
+        // As few are left as go in one piece otherwise.
+        let left = try await Self.items(h)
+        #expect(left.count == 200)
+        try await app.send("items.update", ["id": left[0], "title": "Teal chair"])
+        #expect(try await Self.undo(app, move.batchId).ok)
+        #expect(try await Self.items(h) == [left[0]])
+        #expect(
+            try await Self.listed(h, move.id)?.back
+                == API.MoveBack(total: 420, done: 420, stayed: 1))
+        #expect(try await h.core.store.moveNotes().isEmpty)
+    }
+
     @Test func inABatchOfAnotherClientItIsRefusedBeforeItBegins() async throws {
         let h = try Harness()
         let app = try await h.session()
@@ -476,6 +538,28 @@ import Testing
         #expect(try await h.core.store.moveNotes().allSatisfy { $0.state == .cameIn })
         #expect(try await Self.undo(app, move.batchId).ok)
         #expect(try await h.core.store.counts().library == 0)
+    }
+
+    @Test func itDoesNotGoOnComingInWhileItIsLookedThrough() async throws {
+        var h = try Harness()
+        let dir = h.dir
+        let root = try Given.fill(dir, Given.many(600))
+        var app = try await h.session()
+        let move = try await Self.bringUntilCutShort(h, root.appending(path: "Years"), 400, app)
+
+        h = try Harness(reopening: dir)
+        app = try await h.session()
+        let moves = h.core.moves
+        _ = try await moves.list()
+        let undoing = Task { [app] in try await Self.undo(app, move.batchId).ok }
+        while await moves.goingBack.isEmpty { await Task.yield() }
+        let started = try await app.send("moves.start", ["id": move.id.rawValue])
+        #expect(started.reason == "move_running")
+        #expect(try await undoing.value)
+        if started.ok { _ = try? await moves.stop(move.id) }
+        #expect(try await h.core.store.counts().library == 0)
+        #expect(try await h.core.store.moveNotes().isEmpty)
+        #expect(try await Self.listed(h, move.id)?.end == .takenBack)
     }
 
     /// Undone, done again, and undone once more, as Command-Z does it: by the batch of what is there.
