@@ -222,7 +222,12 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const { trashedBoards } = p;
   const withBoards = inTrash && trashedBoards !== null;
   const deleting = inTrash ? p.deleting : undefined;
-  const line = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
+  const { closest } = rows;
+  const closestLine = usePart(smallPart, closest !== null)?.closestLine;
+  const here = view !== "all" || search.kinds.length > 0 || search.chips.length > 0;
+  const nearLine = closest && closestLine ? closestLine(closest, here) : null;
+  const ownLine = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
+  const line = nearLine ?? ownLine;
   // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
   // there whenever the Trash holds anything (also while searching or showing some kinds).
   const lineShown =
@@ -234,7 +239,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     at.like && likeAnswer && status.state === "ready" && !error
       ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
       : null;
-  const byColor = at.query?.sort === "by_color";
+  // What comes closest has an order of its own.
+  const byColor = at.query?.sort === "by_color" && !closest;
   const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
   const ColorStrip = usePart(smallPart, byColor)?.ColorStrip;
   // A collection's name, and the line under it, take the room they measure; so do the boards in
@@ -247,8 +253,14 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   };
 
   // A new grid for each form of what stands over it, and for each swap of the samples.
-  const gridKey = `${collection || withBoards ? "headed" : line ? "lined" : "plain"}:${p.generation}`;
-  const says = deleting ? <span className="sq-shell-deleting">{deleting}</span> : line;
+  const gridKey = `${collection || withBoards ? "headed" : ownLine ? "lined" : "plain"}:${p.generation}`;
+  const says = deleting ? (
+    <span className="sq-shell-deleting">{deleting}</span>
+  ) : nearLine ? (
+    <span role="status">{nearLine}</span>
+  ) : (
+    line
+  );
   const emptyTrash = deleting ? undefined : (
     <Button
       variant="neutral"
@@ -278,7 +290,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           area={area}
           onRoom={setHeadRoom}
         >
-          {agentLine ? (
+          {nearLine ? (
+            says
+          ) : agentLine ? (
             <CollectionLineContent
               line={agentLine}
               only={

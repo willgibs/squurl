@@ -90,11 +90,11 @@ export function chipName(c: Condition, ctx: ChipContext): string | null {
   }
 }
 
-/** A chip's words: "Color F05A28" for a color (round 14), "From Cursor" for a session. */
+/** A chip's words: "Orange" or "Color F05A28" for a color (round 14), "From Cursor" for a session. */
 export function chipText(c: Condition, name: string): string {
   switch (c.type) {
     case "color":
-      return `Color ${name}`;
+      return c.word ? name : `Color ${name}`;
     case "batch":
       return `From ${name}`;
     case "like":

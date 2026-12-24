@@ -439,3 +439,40 @@ describe("a core that is replaced while the grid loads", () => {
     expect(rest.nextCursor).toBeNull();
   });
 });
+
+describe("a search whose words no item has together", () => {
+  const library = () =>
+    new MockLibrary({
+      library: {
+        collections: [],
+        items: ["Oak chair", "Glass lamp"].map((title, i) => ({
+          ...{ title, age: i, width: 10, height: 10 },
+          palette: [{ color: 0x7d7f7a, share: 1000 }],
+        })),
+      },
+    });
+
+  it("lists what comes closest and says so before the rows, until one has them all", async () => {
+    const client = createCoreClient(inProcessTransport(library().connect()));
+    const q = new ItemQuery(client, { filter: { text: "oak lamp shelf" }, sort: "best_match" });
+    const said: [string[] | undefined, number][] = [];
+    q.subscribeClosest(() => said.push([q.closest?.missing, q.rows().length]));
+    const page = await q.page(null, signal);
+    expect(page.total).toBe(2);
+    expect(said).toEqual([[["shelf"], 0]]);
+    const [id] = page.rows[0] as ViewRow;
+    await client.call("items.update", { id, title: "Oak lamp on a shelf" });
+    await q.refresh();
+    expect(q.closest).toBeNull();
+    expect(q.rows().map((row) => row[0])).toEqual([id]);
+    expect(said).toHaveLength(2);
+  });
+
+  it("does not take a typed form that names nothing for words", async () => {
+    const client = createCoreClient(inProcessTransport(library().connect()));
+    const filter = { text: "color:oak" };
+    const q = new ItemQuery(client, { filter, sort: "best_match" });
+    expect((await q.page(null, signal)).total).toBe(0);
+    expect(q.closest).toBeNull();
+  });
+});

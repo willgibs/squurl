@@ -14,7 +14,7 @@ export function useGridScroll(
   area: RefObject<HTMLElement | null>,
 ): void {
   useEffect(() => {
-    const scroller = area.current?.querySelector<HTMLElement>(".sq-shell-grid");
+    const scroller = area.current?.querySelector<HTMLElement>(".sq-grid");
     const el = head.current;
     if (!scroller || !el) return;
     const follow = () => {

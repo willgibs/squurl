@@ -260,7 +260,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       key: "said",
       choose: () => {
         p.onSearch(said.words ? `${said.words} ` : "");
-        add({ type: "color", color: said.color });
+        const { color, word } = said;
+        add({ type: "color", color, ...(word ? { word } : {}) });
       },
     });
   const open = !!List && rows.length > 0 && dates === null && colors === null;

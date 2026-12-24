@@ -15,7 +15,9 @@ declare global {
 const input = (page: Page) => page.locator("input[aria-label='Search this view']");
 const popover = (page: Page) => page.locator(".sq-shell-colors");
 const chip = (page: Page) =>
-  page.locator(".sq-search .sq-shell-search-chip").filter({ hasText: /^Color [0-9A-F]{6}$/ });
+  page
+    .locator(".sq-search .sq-shell-search-chip[data-removable]")
+    .filter({ has: page.locator(".sq-shell-search-chip-swatch") });
 const section = (page: Page, heading: string) =>
   popover(page).locator(`h3:text-is("${heading}") + *`);
 const swatchesOf = (page: Page, heading: string) =>
@@ -151,7 +153,7 @@ test("color: takes a color word, and offers the words a beginning grows into", a
   await input(page).fill("color:red");
   await expect(rows).toHaveText(["Red"]);
   await page.keyboard.press("Enter");
-  await expect(chip(page)).toHaveText("Color D32F2F");
+  await expect(chip(page)).toHaveText("Red");
   await expect(input(page)).toHaveValue("");
 });
 
@@ -318,7 +320,7 @@ test("a color's plain name is offered, and Return still searches for the word", 
   await expect(offer(page)).toHaveText("Color Orange↵");
   await expect(input(page)).toHaveAttribute("aria-activedescendant", /-0$/);
   await page.keyboard.press("Enter");
-  await expect(chip(page)).toHaveText("Color F28C28");
+  await expect(chip(page)).toHaveText("Orange");
   await expect(input(page)).toHaveValue("");
   await expect(input(page)).toBeFocused();
   await expect(offer(page)).toHaveCount(0);
@@ -335,7 +337,7 @@ test("the words beside a color stay words", async ({ page }) => {
   await input(page).fill("green packaging");
   await expect(offer(page)).toHaveAccessibleName("Color Green packaging");
   await offer(page).click();
-  await expect(chip(page)).toHaveText("Color 43A047");
+  await expect(chip(page)).toHaveText("Green");
   await expect(input(page)).toHaveValue("packaging ");
   await expect(input(page)).toBeFocused();
 });

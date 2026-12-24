@@ -330,7 +330,8 @@ describe("a color (round 14, R14-1 A)", () => {
     for (const words of ["color:red", "color:Red", "Color: RED ", "poster color:red"]) {
       const typed = typedForm(words);
       if (!typed) throw new Error(words);
-      expect(choices(typed, catalog), words).toEqual([{ condition: color(red), name: "Red" }]);
+      const condition = { ...color(red), word: "red" };
+      expect(choices(typed, catalog), words).toEqual([{ condition, name: "Red" }]);
       expect(searchWords(words, catalog), words).toBe(words.slice(0, typed.start));
       expect(choose({ words, conditions: [] }, typed, color(red)).conditions).toEqual([color(red)]);
     }
@@ -431,13 +432,25 @@ describe("a color (round 14, R14-1 A)", () => {
 describe("a color said in plain words", () => {
   const said = (words: string) => saidColor(words, []);
   it("finds the first, and what is left without it", () => {
-    expect(said("Teal")).toEqual({ color: 0x128c84, name: "Teal", words: "" });
+    expect(said("Teal")).toEqual({
+      color: 0x128c84,
+      word: "teal",
+      name: "Teal",
+      words: "",
+    });
     expect(said("old  green packaging red")).toEqual({
       color: 0x43a047,
+      word: "green",
       name: "Green",
       words: "old packaging red",
     });
     expect(said("#2f7d4f poster")).toEqual({ color: 0x2f7d4f, name: "2F7D4F", words: "poster" });
+  });
+  it("names a chip by the word it was asked for, and any other color by its number", () => {
+    const gray = parseColor("gray") ?? 0;
+    const name = (word?: string) =>
+      conditionName({ type: "color", color: gray, ...(word ? { word } : {}) }, catalog);
+    expect([name("gray"), name("grey"), name()]).toEqual(["Gray", "Grey", "8A8A8A"]);
   });
   it("takes no part of a word, and no digits without #", () => {
     for (const words of ["", "greenhouse", "facade", "2F7D4F", "#2f7d4", "#teal", "te al"])

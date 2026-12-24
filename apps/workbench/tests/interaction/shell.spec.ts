@@ -181,8 +181,8 @@ test("search filters the view in place and clears", async ({ page }) => {
   const search = page.getByRole("searchbox", { name: "Search this view" });
   await search.fill("ember");
   await expect.poll(() => total(page)).toBeLessThan(before);
-  await search.fill("zzzz-no-match");
-  await expect(page.getByText("No results for “zzzz-no-match”")).toBeVisible();
+  await search.fill("zzqx");
+  await expect(page.getByText("No results for “zzqx”")).toBeVisible();
   await page.getByRole("status").getByRole("button", { name: "Clear Search" }).click();
   await expect.poll(() => total(page)).toBe(before);
 });

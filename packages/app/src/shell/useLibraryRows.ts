@@ -1,6 +1,6 @@
 // What the core answers to the view (useLibraryView.ts): the live query, the grid's source, how far
 // it has loaded, and the changes that reach it while it shows.
-import type { Item, ItemID, SimilarState } from "@squurl/api/types";
+import type { ClosestAnswer, Item, ItemID, SimilarState } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type ItemQuery,
@@ -11,6 +11,7 @@ import {
   type ViewQuery,
 } from "@squurl/data";
 import { type RefObject, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import type { GridHandle } from "../grid/index.ts";
 import type { GridSource } from "../grid/source.ts";
 import { GRID_LOADING, type GridStatus, progressed } from "./firstFrame.ts";
@@ -25,6 +26,8 @@ export interface LibraryRows {
   error: unknown;
   /** How much of a "More Like This" the core gave, once it has answered. */
   likeAnswer: { state: SimilarState; got: number; asked: number } | null;
+  /** How the core took words that no item has together; null for matches. It speaks of the rows. */
+  closest: ClosestAnswer | null;
   /** The grid's own reports. */
   onProgress(loaded: number, total: number): void;
   onError(error: unknown): void;
@@ -65,6 +68,12 @@ export function useLibraryRows(o: {
       if (items.state)
         setLikeAnswer({ state: items.state, got: items.got, asked: items.like.limit });
     });
+  }, [items]);
+  // What was said stays until the next search is answered, as its line would blink at every letter.
+  const [closest, setClosest] = useState<ClosestAnswer | null>(null);
+  useEffect(() => {
+    // Drawn at once: the rows it speaks of are laid out under it, and not first where it will be.
+    return items?.subscribeClosest(() => flushSync(() => setClosest(items.closest)));
   }, [items]);
   // The limit is not part of the query: "Show 50 More" asks again in place.
   useEffect(() => {
@@ -114,6 +123,7 @@ export function useLibraryRows(o: {
     status,
     error,
     likeAnswer,
+    closest,
     onProgress: (loaded, total) =>
       change((l) => {
         const next = progressed(l.status, loaded, total);
