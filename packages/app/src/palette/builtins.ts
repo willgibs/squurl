@@ -17,6 +17,7 @@ import type { Appearance } from "../host.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
+  ALIKE_ORDERS,
   KINDS,
   ORDER_LABELS,
   ORDERS,
@@ -66,7 +67,8 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
   const offered = (o: (typeof orders)[number]) =>
     o === "alike"
       ? a.alike()
-      : ORDERS.some((s) => s === o) || a.searchOrders().some((s) => s === o);
+      : (a.alike() ? ALIKE_ORDERS : ORDERS).some((s) => s === o) ||
+        a.searchOrders().some((s) => s === o);
   const app = cleanName(a.openFile?.app ?? undefined);
   return [
     {

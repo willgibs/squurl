@@ -51,7 +51,7 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
  * The View menu's orders: the contract's `ItemSort`, one choice for the whole window. Most viewed
  * waits until the contract counts views (1.1.0): no command of 1.0.0 records one.
  */
-export const ORDERS = ["newest", "oldest"] as const satisfies readonly ItemSort[];
+export const ORDERS = ["newest", "oldest", "by_color"] as const satisfies readonly ItemSort[];
 /** The orders that belong to a search, which brings them (`searchOrders`). */
 export const SEARCH_ORDERS = ["nearest_color", "best_match"] as const satisfies readonly ItemSort[];
 export type SearchOrder = (typeof SEARCH_ORDERS)[number];
@@ -60,7 +60,14 @@ export const ORDER_LABELS: Record<(typeof ORDERS)[number] | SearchOrder, string>
   best_match: "Best Match",
   newest: "Newest First",
   oldest: "Oldest First",
+  by_color: "By Color",
 };
+
+/**
+ * The window's own orders where a "Like" chip rules. Its few pictures are put in another order
+ * here, by what their records say, and a place by color is the core's to give.
+ */
+export const ALIKE_ORDERS = ORDERS.filter((o) => o !== "by_color");
 
 /** Under a "Like" chip the Order holds "Most Alike" first. */
 export type ViewOrder = ItemSort | "alike";

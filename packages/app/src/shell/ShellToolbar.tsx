@@ -44,6 +44,7 @@ import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import {
   ALIKE_LABEL,
+  ALIKE_ORDERS,
   CARD_SIZE_LABELS,
   CARD_SIZES,
   type CardSize,
@@ -234,7 +235,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                         {ALIKE_LABEL}
                       </MenuItem>
                     ) : null}
-                    {[...(p.searchOrders ?? []), ...ORDERS].map((o) => (
+                    {[...(p.searchOrders ?? []), ...(p.alike ? ALIKE_ORDERS : ORDERS)].map((o) => (
                       <MenuItem
                         key={o}
                         icon={tick(o === p.order)}

@@ -817,6 +817,51 @@ describe("changeRows", () => {
   });
 });
 
+describe("replaceRows in another order", () => {
+  /** A hundred cards in two columns, 100 px tall with 0 px between, the grid scrolled to 1,000. */
+  async function scrolled() {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 300);
+    const a = manualSource(100);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 100), null);
+    ctl.handleScroll(1000);
+    return ctl;
+  }
+  const back = [...rowsFor(0, 100)].reverse();
+  const top = (ctl: GridController<number, { id: number }>, id: number) =>
+    (ctl.layout.rects[ctl.rows.indexOf(id) * 4 + 1] as number) - ctl.viewTop;
+
+  it("shows the top of the new order when nothing in view was chosen", async () => {
+    const ctl = await scrolled();
+    expect(ctl.replaceRows(back, 100, true)).toBe(true);
+    expect(ctl.scrollTop).toBe(0);
+    expect(ctl.rows.idAt(ctl.firstOnScreen())).toBe(99);
+    // The same rows as a change of what is there hold the first card in view instead.
+    const kept = await scrolled();
+    kept.replaceRows(back, 100);
+    expect(kept.scrollTop).toBeGreaterThan(0);
+  });
+
+  it("keeps the chosen card where it stands, and the selection", async () => {
+    const ctl = await scrolled();
+    ctl.click(22, { toggle: false, shift: false });
+    const before = top(ctl, 22);
+    ctl.replaceRows(back, 100, true);
+    expect(top(ctl, 22)).toBe(before);
+    expect(ctl.selection.has(22)).toBe(true);
+    expect(ctl.rows.idAt(ctl.focusIdx)).toBe(22);
+  });
+
+  it("lets go of a chosen card that is out of view", async () => {
+    const ctl = await scrolled();
+    ctl.click(22, { toggle: false, shift: false });
+    ctl.handleScroll(4000);
+    ctl.replaceRows(back, 100, true);
+    expect(ctl.scrollTop).toBe(0);
+  });
+});
+
 describe("replaceRows with select all", () => {
   it("does not select items another client adds after Select All", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });

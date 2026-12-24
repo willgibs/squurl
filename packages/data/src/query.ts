@@ -71,11 +71,15 @@ export interface RowPage {
   nextCursor: string | null;
 }
 
-/** `only`: nothing but these rows is different, each where it was. Without it anything may be. */
+/**
+ * `only`: nothing but these rows is different, each where it was. Without it anything may be.
+ * `reordered`: these are the rows in another order than the last (`ItemQuery.orderBy`).
+ */
 export type RowsListener = (
   rows: readonly ViewRow[],
   total: number,
   only?: readonly ViewRow[],
+  reordered?: boolean,
 ) => void;
 
 export interface ItemQueryOptions {
@@ -117,7 +121,8 @@ const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color
 
 /**
  * Whether what was read from a file can put its save in or out of a query, or in another place.
- * By the contract and the core only four conditions ask for any of it:
+ * By the contract and the core only one order and four conditions ask for any of it:
+ * - the order `by_color`: goes by the palette, which counts once the picture has been read.
  * - `kinds`: a save's kind is taken from its name until its file is read.
  * - `picture`: so is whether it has a picture of its own.
  * - `color`: found by the palette, and ordered by it (`nearest_color` exists only beside a color).
@@ -127,17 +132,25 @@ const FROM_FILES: ReadonlySet<ChangeEntity> = new Set(["item_media", "item_color
  * tags, its batch, and what the other orders go by (`addedAt`, `viewCount`). The size, which changes
  * how a row is laid out, orders and filters nothing.
  */
-export function filesDecide(filter: ItemFilter, entities: readonly ChangeEntity[]): boolean {
+export function filesDecide(
+  filter: ItemFilter,
+  entities: readonly ChangeEntity[],
+  sort?: ItemSort,
+): boolean {
   const read = entities.filter((e) => FROM_FILES.has(e));
   if (read.length === 0) return false;
-  if (filter.color !== undefined) return true;
+  if (filter.color !== undefined || sort === "by_color") return true;
   if (read.includes("item_text") && filter.text) return true;
   const media = read.some((e) => e !== "item_text");
   return media && (Boolean(filter.kinds?.length) || filter.picture !== undefined);
 }
 
-/** Which change entities can alter the rows of a query with this filter. */
-export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity[]): boolean {
+/** Which change entities can alter the rows of a query with this filter, in this order. */
+export function affectsQuery(
+  filter: ItemFilter,
+  entities: readonly ChangeEntity[],
+  sort?: ItemSort,
+): boolean {
   for (const e of entities) {
     if (e === "item" || e === "item_media" || e === "item_color") return true;
     // A batch's later change may tag an item or put it in a collection, which adds it.
@@ -153,8 +166,9 @@ export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity
     // Words match tag names, and a renamed tag changes only its own row.
     if ((e === "item_text" || e === "tag") && filter.text) return true;
     // A picture's reading (`analysis.ready`) comes as its text, its colors with it: until then the
-    // core finds it by none, so a search by color gains it now. (0 is a color: black.)
-    if (e === "item_text" && filter.color !== undefined) return true;
+    // core finds it by none, so a search by color gains it now. (0 is a color: black.) And in the
+    // order by color it stood at the end.
+    if (e === "item_text" && (filter.color !== undefined || sort === "by_color")) return true;
   }
   return false;
 }
@@ -195,15 +209,34 @@ export class ItemQuery {
   private readonly clock: Clock;
   /** Counts first-page loads, so a refresh that overlaps a reload is not applied. */
   private generation = 0;
+  private asked: ViewQuery;
+  /** The order of the rows in `base`. */
+  private inOrder: ItemSort;
 
   constructor(
     readonly client: CoreClient,
-    readonly query: ViewQuery,
+    query: ViewQuery,
     options: ItemQueryOptions = {},
   ) {
+    this.asked = query;
+    this.inOrder = query.sort;
     this.pageSize = options.pageSize ?? LIMITS.pageSize;
     this.clock = options.clock ?? systemClock;
     this.calm = new Calm(this.clock, () => void this.refresh());
+  }
+
+  get query(): ViewQuery {
+    return this.asked;
+  }
+
+  /**
+   * The same saves in another order: the rows stay as they are until all of them are here in it,
+   * so whoever shows them can move them to their new places.
+   */
+  orderBy(sort: ItemSort): Promise<void> {
+    if (sort === this.asked.sort) return Promise.resolve();
+    this.asked = { ...this.asked, sort };
+    return this.refresh();
   }
 
   /** True once the first load has every page. */
@@ -220,6 +253,7 @@ export class ItemQuery {
       this.generation++;
       this.loaded = false;
       this.had = new Set();
+      this.inOrder = this.asked.sort;
     }
     let res: Pick<ItemsQueryResult, "total" | "cursor">;
     let rows: readonly ViewRow[];
@@ -310,12 +344,12 @@ export class ItemQuery {
 
   /** Whether a change of these entities can alter the rows. */
   affectedBy(entities: readonly ChangeEntity[]): boolean {
-    return affectsQuery(this.query.filter, entities);
+    return affectsQuery(this.query.filter, entities, this.query.sort);
   }
 
   /** Whether what was read from a file can alter which saves the rows are, or their order. */
   protected decidedBy(entities: readonly ChangeEntity[]): boolean {
-    return filesDecide(this.query.filter, entities);
+    return filesDecide(this.query.filter, entities, this.query.sort);
   }
 
   // ------------------------------------------------------------ what changed
@@ -406,13 +440,13 @@ export class ItemQuery {
     return () => this.listeners.delete(listener);
   }
 
-  private emit(only?: readonly ViewRow[]): void {
+  private emit(only?: readonly ViewRow[], reordered = false): void {
     if (this.disposed) return;
     this.unsaid = !this.loaded;
     if (this.unsaid) return;
     const rows = this.rows();
     const total = this.total;
-    for (const l of this.listeners) l(rows, total, only);
+    for (const l of this.listeners) l(rows, total, only, reordered);
   }
 
   /** `rows` minus the pending optimistic removals. */
@@ -479,6 +513,7 @@ export class ItemQuery {
     const ended = this.calm.begin();
     const answered = [...this.due];
     this.due.clear();
+    const { sort } = this.query;
     let fresh: { rows: ViewRow[]; total: number };
     try {
       fresh = await this.fetchAll();
@@ -507,7 +542,9 @@ export class ItemQuery {
     this.base = fresh.rows;
     this.places = null;
     this.baseTotal = fresh.total;
-    if (changed || dropped) this.emit();
+    const reordered = sort !== this.inOrder;
+    this.inOrder = sort;
+    if (changed || dropped) this.emit(undefined, reordered);
     return true;
   }
 

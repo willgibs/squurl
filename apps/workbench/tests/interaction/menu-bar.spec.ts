@@ -62,6 +62,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "order.best_match": "Best Match:false",
     "order.newest": "Newest First:true:checked",
     "order.oldest": "Oldest First:true",
+    "order.by_color": "By Color:true",
     "kinds.all": "All Kinds:true:checked",
     "kinds.image": "Images:true",
     "kinds.gif": "GIFs:true",

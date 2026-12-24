@@ -47,8 +47,9 @@ export function useItemQuery(
   query: ViewQuery | null,
   like: LikeAsk | null = null,
 ): ItemQuery | null {
-  // A larger limit asks again in place (`SimilarQuery.more`), so it is not part of the key.
-  const key = query ? JSON.stringify([query, like && { id: like.id, sort: like.sort }]) : "";
+  // A larger limit asks again in place (`SimilarQuery.more`), and so does another order
+  // (`orderBy`), so neither is part of the key.
+  const key = query ? JSON.stringify([query.filter, like && { id: like.id, sort: like.sort }]) : "";
   const [current, setCurrent] = useState<{ client: CoreClient; query: ItemQuery } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the query's JSON.
   useEffect(() => {
@@ -60,7 +61,12 @@ export function useItemQuery(
     setCurrent({ client, query: q });
     return () => q.dispose();
   }, [client, key]);
-  return current?.client === client ? current.query : null;
+  const items = current?.client === client ? current.query : null;
+  const sort = query?.sort;
+  useEffect(() => {
+    if (items && sort) void items.orderBy(sort);
+  }, [items, sort]);
+  return items;
 }
 
 /** The value after it has been still for `ms`. */

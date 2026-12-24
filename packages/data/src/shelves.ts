@@ -5,6 +5,7 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Collection, CollectionID, Item, ItemID, ItemSort } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { Calm } from "./calm.ts";
 import type { ItemChange } from "./library.ts";
 import { rowsOf, type ViewRow } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
@@ -52,6 +53,9 @@ export class ShelfStore {
   /** When a shelf may be read again, and its failures in a row. */
   private readonly waits = new Map<CollectionID, { until: number; failures: number }>();
   private cancelWake: (() => void) | null = null;
+  /** Reads every shelf again while pictures are read, in the order by color. */
+  private readonly calm: Calm;
+  private roundEnded: (() => void) | null = null;
   private readonly off: () => void;
   private disposed = false;
   private version = 0;
@@ -62,6 +66,7 @@ export class ShelfStore {
     private readonly clock: Clock = systemClock,
   ) {
     this.off = events?.onItemsChanged((change) => this.onChange(change)) ?? (() => {});
+    this.calm = new Calm(clock, () => this.readAll());
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -116,6 +121,25 @@ export class ShelfStore {
   private onChange(change: ItemChange): void {
     this.touch(change.truncated ? undefined : change.itemIds);
     this.pump();
+    // In the order by color a picture just read can come onto a shelf it did not stand on, and which
+    // one is not said. Pictures are read several times a second, so all are asked again calmly.
+    if (this.order === "by_color" && change.entities.includes("item_text"))
+      this.calm[change.atOnce ? "soon" : "ask"](0);
+  }
+
+  private readAll(): void {
+    this.roundEnded?.();
+    this.roundEnded = this.calm.begin();
+    this.touch();
+    this.pump();
+    this.endRound();
+  }
+
+  /** The round is over once nothing is being read. */
+  private endRound(): void {
+    if (this.reading.size > 0) return;
+    this.roundEnded?.();
+    this.roundEnded = null;
   }
 
   private pump(): void {
@@ -173,6 +197,7 @@ export class ShelfStore {
     this.version++;
     for (const l of this.listeners) l();
     this.pump();
+    this.endRound();
   }
 
   /** The chosen cover leads its shelf, also when it stands further in than a shelf goes. */
@@ -188,6 +213,7 @@ export class ShelfStore {
   dispose(): void {
     this.disposed = true;
     this.cancelWake?.();
+    this.calm.stop();
     this.off();
     this.listeners.clear();
   }
