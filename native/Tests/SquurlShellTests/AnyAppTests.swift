@@ -143,6 +143,21 @@ import WebKit
         #expect(off.shortcut == nil)
     }
 
+    /// Another app had the key when Squurl started, and has quit since: opening Settings is enough.
+    @Test func aKeyThatIsFreeAgainIsTaken() async throws {
+        try shortcut().choose(.suggestion)
+        keys.gives = false
+        let one = shortcut()
+        one.start()
+        #expect(one.shortcut == .suggestion && !one.works)
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        one.register(on: bridge)
+        keys.gives = true
+        let said = try await bridge.answer(
+            BridgeRequest(command: "shell.anyAppShortcut", payload: "{}"))
+        #expect(one.works && keys.held == .suggestion && said.contains(#""works":true"#))
+    }
+
     @Test func damageReadsAsOff() throws {
         for text in ["", "[]", #"{"shortcut":{"code":"Space","modifiers":["hyper"]}}"#] {
             try Data(text.utf8).write(to: AnyAppShortcut.file(in: folder))

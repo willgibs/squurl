@@ -11,6 +11,7 @@ import WebKit
     typealias Stage = AnyAppPanelTests.Stage
 
     let stage = Stage()
+    let effects = FakeHostEffects()
 
     /// A page of the test's own that opens and takes keys as the real one does.
     static let page = """
@@ -35,7 +36,7 @@ import WebKit
                     configuration.websiteDataStore = .nonPersistent()
                     bridge.install(in: configuration)
                     return configuration
-                }, resolver: NoMediaResolver(), effects: { FakeHostEffects() },
+                }, resolver: NoMediaResolver(), effects: { effects },
                 preferences: { [:] }, connect: { nil }, showItem: { _ in }), stage: stage)
     }
 
@@ -216,6 +217,22 @@ import WebKit
         #expect(c.state == .away)
         c.toggle()
         #expect(c.state == .away)
+    }
+
+    /// Return, and Escape before the answer has come: the clipboard is left as it was, and Squurl stays
+    /// where it is.
+    @Test func nothingIsCopiedOnceItIsAway() async throws {
+        let c = try controller()
+        _ = try await opened(c)
+        try await ask(c, "shell.copyText", #"{"text":"one"}"#)
+        #expect(effects.copied == ["one"])
+        c.close()
+        for command in ["shell.copyText", "shell.copyPicture", "shell.beginFileDrag"] {
+            await #expect(throws: BridgeError.self) {
+                try await ask(c, command, #"{"text":"two"}"#)
+            }
+        }
+        #expect(effects.copied == ["one"])
     }
 
     /// Return before the panel is seen: it says "Copied" all the same, and gives the keys back.

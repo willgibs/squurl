@@ -161,6 +161,7 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
     if (e.key === "Escape") {
       e.preventDefault();
+      early.current = null;
       if (looking) setLooking(false);
       else host.close();
     } else if (e.key === "Enter") {

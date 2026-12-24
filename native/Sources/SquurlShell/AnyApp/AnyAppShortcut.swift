@@ -98,7 +98,12 @@ final class AnyAppShortcut {
     /// `shell.anyAppShortcut`, `shell.setAnyAppShortcut` and `shell.pauseAnyAppShortcut`
     /// (BRIDGE.md, "Squurl from any app").
     func register(on bridge: ShellBridge) {
-        bridge.register("shell.anyAppShortcut") { [weak self] _ in self?.state() ?? "null" }
+        bridge.register("shell.anyAppShortcut") { [weak self] _ in
+            guard let self else { return "null" }
+            // The app that had the key may have quit since.
+            if !works { takeKey() }
+            return state()
+        }
         bridge.register("shell.setAnyAppShortcut") { [weak self] payload in
             guard let self else { return "null" }
             do {

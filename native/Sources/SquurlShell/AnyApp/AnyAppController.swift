@@ -275,7 +275,8 @@ final class AnyAppController: NSObject {
         bridge.attach(to: webView)
         let native = NativeCommands(
             webView: webView, resolver: media, effects: surroundings.effects())
-        native.registerForPanel(on: bridge)
+        // An answer to Return can come after Escape: the person's clipboard is then left as it is.
+        native.registerForPanel(on: bridge) { [weak self] in self?.state != .away }
         panel.show(page: webView)
         panel.dismiss = { [weak self] in self?.close() }
         register(on: bridge)
@@ -316,8 +317,9 @@ final class AnyAppController: NSObject {
         }
         bridge.register("shell.anyAppShow") { [weak self] payload in
             let id = try HostInput.itemID(ShellPayload.decode(HostInput.Item.self, payload).itemId)
-            self?.close()
-            self?.surroundings.showItem(id)
+            guard let self, state != .away else { return "null" }
+            close()
+            surroundings.showItem(id)
             return "null"
         }
         // Read only: the panel keeps no choice of its own.
@@ -398,14 +400,20 @@ extension AnyAppController: WKNavigationDelegate {
 }
 
 extension NativeCommands {
-    /// What the panel's page may ask of the Mac: copying, and handing over a drag.
-    func registerForPanel(on bridge: ShellBridge) {
-        bridge.register("shell.copyText") { [weak self] in try self?.copyText($0) ?? "null" }
-        bridge.register("shell.copyPicture") { [weak self] in
-            try await self?.copyPicture($0) ?? "null"
+    /// What the panel's page may ask of the Mac while the panel is `up`: copying, and handing over a
+    /// drag.
+    func registerForPanel(on bridge: ShellBridge, while up: @escaping @MainActor () -> Bool) {
+        func add(
+            _ command: String,
+            _ body: @escaping @MainActor (NativeCommands, String) async throws -> String
+        ) {
+            bridge.register(command) { [weak self] payload in
+                guard let self, up() else { throw BridgeError.unavailable("the panel is away") }
+                return try await body(self, payload)
+            }
         }
-        bridge.register("shell.beginFileDrag") { [weak self] in
-            try await self?.beginFileDrag($0) ?? "null"
-        }
+        add("shell.copyText") { try $0.copyText($1) }
+        add("shell.copyPicture") { try await $0.copyPicture($1) }
+        add("shell.beginFileDrag") { try await $0.beginFileDrag($1) }
     }
 }
