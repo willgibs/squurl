@@ -1,4 +1,5 @@
 import AppKit
+import SquurlModels
 
 /// The system's drag picture for saves dragged out of the window, drawn as the page's stack
 /// (packages/app/src/grid/DragStack.tsx and its rules in shell.css), so nothing the person holds
@@ -163,8 +164,17 @@ enum DragPicture {
         let from = CGRect(
             x: (size.width - crop.width) / 2, y: (size.height - crop.height) / 2,
             width: crop.width, height: crop.height)
+        // A logo as on its card: on its tile, with some room around it (packages/app/src/grid/tile.ts).
+        let tile = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            .flatMap(ClearGround.behind)
+        if let tile {
+            cg.setFillColor(tile.color)
+            cg.fill(r)
+        }
         image.draw(
-            in: r, from: from, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+            in: tile == nil ? r : r.insetBy(dx: r.width * 0.06, dy: r.height * 0.06), from: from,
+            operation: tile == nil ? .copy : .sourceOver, fraction: 1, respectFlipped: true,
+            hints: nil)
         cg.restoreGState()
         cg.saveGState()
         cg.addPath(path)

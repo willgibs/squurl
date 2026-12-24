@@ -420,4 +420,39 @@ import Testing
             "items.similar", ["id": ids[0], "filter": ["color": 0]])
         #expect(similar.ok || similar.code != nil)
     }
+
+    /// A logo on nothing is found by its own ink. The color it says is that of its tile, by which
+    /// nothing is found.
+    @Test func aLogoIsFoundByItsInk() async throws {
+        let h = try Harness()
+        let folder = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../apps/workbench/src/shell/media/clear").standardizedFileURL
+        var ids: [String: String] = [:]
+        for name in ["logo-white", "logo-black", "logo-blue"] {
+            ids[name] = try await h.core.ingest.add(
+                file: folder.appending(path: "\(name).png")
+            ).itemID.rawValue
+        }
+        try await h.core.ingest.start()
+        #expect(await h.core.ingest.waitUntilIdle())
+        // Only what has been read is looked at.
+        for id in ids.values {
+            try await h.core.store.recordAnalysis(
+                ItemID(unchecked: id), AnalysisResult(text: "", textMethod: "test"))
+        }
+        let app = try await h.session()
+        for (pick, want) in [
+            (0xFF_FFFF, ["logo-white"]), (0x0B_0B0C, ["logo-black"]), (0x1F_4FFF, ["logo-blue"]),
+            (0x80_8080, []),
+        ] {
+            let reply = try await app.send("items.query", ["filter": ["color": pick]])
+            #expect(reply.ok, "\(reply.json)")
+            #expect(Self.ids(reply) == want.compactMap { ids[$0] }, "\(want)")
+        }
+        let white = try #require(ids["logo-white"])
+        let got = try await app.send("items.get", ["ids": [white]])
+        let item = try #require((got.result["items"] as? [[String: Any]])?.first)
+        #expect(item["color"] as? Int == Int(ClearGround.dark.rgb))
+        await h.core.ingest.stop()
+    }
 }

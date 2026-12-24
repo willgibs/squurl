@@ -37,6 +37,9 @@ public struct IngestConfiguration: Sendable {
     public var backlogStart: Duration = .seconds(60)
     public var backlogPause: Duration = .seconds(2)
     public var backlogPoll: Duration = .seconds(15)
+    /// How long after the library was opened the pictures an earlier version looked at get the tiles
+    /// this one gives them (`tileOlderPictures`): once the first window has drawn.
+    public var tilesStart: Duration = .seconds(3)
 
     public init(
         concurrency: Int = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)),
@@ -299,6 +302,7 @@ public actor IngestWorker {
         }
         tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
         tasks.append(Task(priority: .utility) { [self] in await backlogLoop() })
+        tasks.append(Task(priority: .utility) { [self] in await tileOlderPictures() })
     }
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
@@ -413,6 +417,39 @@ public actor IngestWorker {
                 await progress.wait(after: progress.count, atMost: .seconds(1))
             }
             try? await Task.sleep(for: configuration.backlogPause)
+        }
+    }
+
+    /// The rule the tiles behind pictures go by: another number has every library looked through again.
+    static let tilesRule = 1
+
+    /// Gives the pictures of an earlier version the tile they are seen on, the newest first. Once in a
+    /// library's life; one that was not finished is begun again, and finds what was done.
+    private func tileOlderPictures() async {
+        try? await Task.sleep(for: configuration.tilesStart)
+        do {
+            guard try await store.tilesRule() < Self.tilesRule else { return }
+            var before: ItemID?
+            while true {
+                let some = try await store.maybeClear(before: before, limit: 200)
+                guard let last = some.last else { break }
+                for (id, color) in some {
+                    try Task.checkCancellation()
+                    while configuration.pauseReason() != nil {
+                        try await Task.sleep(for: configuration.backlogPoll)
+                    }
+                    guard let now = await pipeline.clearAppearance(of: id) else { continue }
+                    // What is clear was black to whatever read the picture, so on dark nothing changed.
+                    let changed = try await store.recolor(
+                        id, from: color, to: now.placeholder, now.palette,
+                        readAgain: now.placeholder != ClearGround.dark.rgb)
+                    if changed { hub.send(.appearance(id)) }
+                }
+                before = last.id
+            }
+            try await store.setTilesRule(Self.tilesRule)
+        } catch {
+            // The app quits, or the store is busy: at the next start.
         }
     }
 

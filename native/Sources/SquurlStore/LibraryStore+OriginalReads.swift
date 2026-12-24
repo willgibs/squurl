@@ -381,7 +381,7 @@ extension LibraryStore {
     }
 
     /// Has an item's picture read again, as one that never was.
-    private static func forgetReading(_ db: Database, _ id: String) throws {
+    static func forgetReading(_ db: Database, _ id: String) throws {
         try db.execute(sql: "DELETE FROM item_analysis WHERE item_id = ?", arguments: [id])
     }
 

@@ -1,10 +1,12 @@
 import CoreGraphics
 import Foundation
+import SquurlModels
 import SquurlStore
 
 /// The colour summary of an image.
 public struct Appearance: Sendable, Hashable {
-    /// `0xRRGGBB`: the average colour as seen from far away.
+    /// `0xRRGGBB`: what stands in the picture's place and behind it. The average colour, as seen from
+    /// far away, or for a picture with a clear ground the tile it is seen on (`ClearGround`).
     public var placeholder: UInt32
     /// Up to eight colours, strongest first.
     public var palette: [PaletteColor]
@@ -21,8 +23,9 @@ public enum AppearanceExtractor {
     static let minimumWeight = 0.01
 
     public static func extract(from image: CGImage) -> Appearance {
-        let pixels = samplePixels(image)
-        return extract(pixels: pixels)
+        var appearance = extract(pixels: samplePixels(image))
+        if let tile = ClearGround.behind(image) { appearance.placeholder = tile.rgb }
+        return appearance
     }
 
     /// RGBA8 straight-alpha pixels.
@@ -87,8 +90,12 @@ public enum AppearanceExtractor {
             | UInt32(encode(sum.b / total))
 
         // Palette: weighted k-means over the distinct opaque colours, in LAB.
+        // Of an icon of hairlines no pixel is that opaque once it is this small: then of those that
+        // are most so.
         var counts: [UInt32: Int] = [:]
-        for pixel in pixels where pixel.a >= 128 {
+        let most = Int(pixels.max { $0.a < $1.a }?.a ?? 0)
+        let least = most >= 128 ? 128 : most * 3 / 4
+        for pixel in pixels where Int(pixel.a) >= least {
             counts[UInt32(pixel.r) << 16 | UInt32(pixel.g) << 8 | UInt32(pixel.b), default: 0] += 1
         }
         let keys = counts.keys.sorted()  // dictionary order is random per process
