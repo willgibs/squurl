@@ -26,7 +26,13 @@ import {
   createCoreClient,
   type SquurlBridge,
 } from "@squurl/core-client";
-import { macMediaUrl, macPageUrl, macSmallPictures } from "./media.ts";
+import {
+  macMediaUrl,
+  macPageUrl,
+  macSmallPictures,
+  openedMediaUrl,
+  openedPageUrl,
+} from "./media.ts";
 
 export interface Boot {
   client: CoreClient;
@@ -433,6 +439,11 @@ export function macHost(bridge: SquurlBridge): HostServices {
     visitsPages: true,
     pageUrl: macPageUrl,
     smallPictures: macSmallPictures,
+    opened: (id) => ({
+      client: createCoreClient(bridgeTransport(bridge, id)),
+      mediaUrl: openedMediaUrl,
+      pageUrl: openedPageUrl,
+    }),
     quickLook: (ids, index) =>
       void call("shell.quickLook", {
         items: ids.map((id) => ({ id, variant: "original" })),

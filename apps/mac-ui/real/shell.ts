@@ -9,8 +9,9 @@
 //   `shell.` commands are answered as BRIDGE.md has them, and every other one is refused and kept in
 //   `refused`, which a walk has to expect;
 // - the media address: WebKit asks no test for a scheme it does not know, so the built files are
-//   served with that one prefix changed, and a file is found in the library by item and variant, as
-//   `MediaLocator` finds it. A page of a PDF, which the app draws itself, is not there.
+//   served with the scheme changed for this server's address, and a file is found in the library by
+//   item and variant, as `MediaLocator` finds it. A page of a PDF, which the app draws itself, is not
+//   there, nor is what a collection file that is looked around in holds.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -61,7 +62,7 @@ export function ours(
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const DIST = join(ROOT, "apps/mac-ui/dist");
-const MEDIA = "squurl-media://media/";
+const MEDIA = "squurl-media://";
 const SWIFT = join(ROOT, "native/Sources/SquurlShell");
 
 /** One piece of the app's Swift, by what stands around it. */
@@ -300,7 +301,7 @@ export class Shell {
   private read(file: string): { body: string | Buffer; asks: boolean } {
     if (extname(file) !== ".js") return { body: readFileSync(file), asks: false };
     const text = readFileSync(file, "utf8");
-    return { body: text.replaceAll(MEDIA, `${this.origin}media/`), asks: text.includes(MEDIA) };
+    return { body: text.replaceAll(MEDIA, this.origin), asks: text.includes(MEDIA) };
   }
 
   private async media(id: string, variant: string) {

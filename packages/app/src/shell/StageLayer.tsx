@@ -56,22 +56,23 @@ export interface StageLayerProps {
   room: number;
   /** That room as an opening picture will find it: asked before the stage has opened. Stable. */
   openingRoom(): number;
-  /** The Inspector's button, beside Close. */
-  inspector: InspectorSwitch;
+  /** The Inspector's button, beside Close; absent where there is no Inspector. */
+  inspector?: InspectorSwitch | undefined;
   /** What the host can do with an original; each is absent where it cannot. */
   openFile: ((id: ItemID) => void) | undefined;
   defaultApp: ((id: ItemID) => Promise<OpensIn>) | undefined;
   isTooLarge: ((id: ItemID) => Promise<boolean>) | undefined;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
-  onNote: PageNote["onSave"];
+  /** Absent, a note can be read and not written. */
+  onNote?: PageNote["onSave"] | undefined;
   /** Moves the save shown to the Trash, offered where its file is missing. */
   onTrash(): void;
   /** The save shown is dragged into another app; absent where the host cannot carry it. */
   onDragOut: StageDrag | undefined;
   /** Get Picture for a link that is open; absent where nothing visits a page. */
   pictures: { board: VisitsBoard; get(link: Item): void; stop(id: ItemID): void } | undefined;
-  /** For what is changed on the picture itself, its details. */
-  client: CoreClient;
+  /** For what is changed on the picture itself, its details; absent where nothing can be. */
+  client?: CoreClient | undefined;
   undo: UndoLog;
   announce(text: string): void;
   /** What stands around the save: the Inspector, in the focused view, told what stands on the
@@ -224,7 +225,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
         ...(kept ? { why: TOO_LARGE } : {}),
         onOpenLink: openAddress,
         picture,
-        ...(item?.kind === "note"
+        ...(item?.kind === "note" && p.onNote
           ? { note: { text: item.note ?? "", key: item.id, onSave: p.onNote } }
           : {}),
       }
@@ -324,12 +325,14 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
           onDragOut={p.onDragOut}
-          details={{
-            client: p.client,
-            undo: p.undo,
-            take: stage.take,
-            full: item ? mediaOf(item, "focus") : undefined,
-          }}
+          details={
+            p.client && {
+              client: p.client,
+              undo: p.undo,
+              take: stage.take,
+              full: item ? mediaOf(item, "focus") : undefined,
+            }
+          }
           announce={p.announce}
         />
       ) : null}

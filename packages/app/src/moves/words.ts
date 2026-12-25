@@ -100,6 +100,8 @@ export interface PanelWords {
   can: boolean;
   /** Another folder would do: the panel offers to choose one. */
   another?: boolean;
+  /** A newer Squurl could: the panel offers to look for one. */
+  newer?: boolean;
 }
 
 /** What the panel says of folders that are counted. */

@@ -8,7 +8,10 @@ import type { CardSize } from "./views.ts";
 export type MediaOf = (item: Item, use: MediaUse, at?: CardSize) => string | undefined;
 
 /** The host's addresses, each a new one (asked for again) once the item's media becomes ready. */
-export function useMedia(host: HostServices, store: LibraryStore | null): MediaOf {
+export function useMedia(
+  host: Pick<HostServices, "mediaUrl">,
+  store: LibraryStore | null,
+): MediaOf {
   return useCallback(
     (item, use, at) => withVersion(host.mediaUrl(item, use, at), store?.mediaVersion(item.id) ?? 0),
     [host, store],
@@ -23,7 +26,7 @@ export interface PageMedia {
 }
 
 export function usePageMedia(
-  host: HostServices,
+  host: Pick<HostServices, "pageUrl">,
   store: LibraryStore | null,
 ): PageMedia | undefined {
   return useMemo(() => {

@@ -1,25 +1,31 @@
-// Bringing in folders, over the window: the panel and the line, and who they belong to. A part of
+// Bringing in folders, over the window: the panel and the line, and who they belong to; and the page of a
+// collection file, which is looked around in before it is added. A part of
 // its own (shell/parts.ts), here just after the first screen, since a move that was cut short speaks
 // up by itself.
-import type { Collection, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { modalOpen } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { displayName } from "../collections/names.ts";
+import type { HostServices } from "../host.ts";
+import { usePart } from "../lazy.ts";
 import { useEvent } from "../shell/hooks.ts";
+import { openedPart } from "../shell/parts.ts";
 import type { Given } from "../shell/useIntake.tsx";
 import type { UndoLog } from "../shell/useUndoLog.ts";
+import type { CardSize } from "../shell/views.ts";
 import { FootLine, same } from "./FootLine.tsx";
 import { MovePanel } from "./MovePanel.tsx";
 import { useBrought } from "./names.ts";
-import { MovesStore } from "./store.ts";
+import { MovesStore, type OpenedFile } from "./store.ts";
 import {
   type InTheWay,
   type Into,
@@ -45,6 +51,16 @@ export interface MovesLayerProps {
   notice(title: string): void;
   /** Something lies over the page that the line stands on. */
   covered: boolean;
+  /** What is in a collection file, to look around in (`HostServices.opened`). */
+  opened: HostServices["opened"];
+  /** The card size there, as in the library. */
+  size: CardSize;
+  /** The page of a file stands over the window, or no longer does. */
+  onFile(open: boolean): void;
+  /** Looks for a newer Squurl; absent where this copy does not check for updates. */
+  onUpdate?: (() => void) | undefined;
+  /** What was in the file is in the library, in this collection. */
+  onAdded(collection: CollectionID): void;
   /** Asks for a folder; absent where there is no picker. */
   onChoose?: (() => void) | undefined;
   /** The line tells of a move, and of the reading of its colors, or no longer does. */
@@ -57,8 +73,9 @@ export interface MovesLayerProps {
 }
 
 export function MovesLayer(p: MovesLayerProps): ReactElement {
-  const { client, given, pending, undo, announce, notice, covered } = p;
+  const { client, given, pending, undo, announce, notice } = p;
   const nameOf = useEvent(p.nameOf);
+  const onAdded = useEvent(p.onAdded);
   const { remember } = useBrought(p.ownId);
   const [store] = useState(
     (): MovesStore =>
@@ -67,6 +84,7 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
           undo.record({ kind: "batch", id: move.batchId }, undefined, store.undoing(move)),
         nameOf,
         onHeard: remember,
+        onAdded,
         onFailed: notice,
         after: (ms, run) => {
           const timer = setTimeout(run, ms);
@@ -83,6 +101,30 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
     void store.look(given);
   }, [store, given]);
   useEffect(() => store.setPending(pending), [store, pending]);
+
+  // ---------------------------------------------------------------- a file's page
+
+  const file = snap.opened;
+  const isOpen = file !== null;
+  const OpenedPage = usePart(openedPart, isOpen);
+  // It shows what it showed while it goes.
+  const [page, setPage] = useState<{ file: OpenedFile; over: boolean } | null>(null);
+  if (file && page?.file !== file)
+    setPage({ file, over: page !== null && (page.over || page.file.move.id !== file.move.id) });
+  const fileId = page?.file.move.id;
+  const { opened: openedOf, onFile } = p;
+  const inFile = useMemo(() => (fileId && openedOf ? openedOf(fileId) : null), [fileId, openedOf]);
+  useEffect(() => {
+    // Let go before its page was here: there is nothing to see out.
+    if (!isOpen && !OpenedPage) setPage(null);
+  }, [isOpen, OpenedPage]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current === isOpen) return;
+    wasOpen.current = isOpen;
+    onFile(isOpen);
+  }, [onFile, isOpen]);
+  const covered = p.covered || isOpen;
 
   // ---------------------------------------------------------------- the panel
 
@@ -133,6 +175,26 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
 
   return (
     <>
+      {page && inFile && OpenedPage ? (
+        <OpenedPage
+          key={page.file.move.id}
+          file={page.file}
+          collection={inFile}
+          size={p.size}
+          over={page.over}
+          leaving={!isOpen}
+          onLeft={() => setPage(null)}
+          undo={undo}
+          announce={announce}
+          onAdd={(to) => void store.add(to)}
+          onShow={(id) => {
+            store.leaveFile();
+            onAdded(id);
+          }}
+          onDontAsk={() => store.dontAsk()}
+          onLeave={() => store.leaveFile()}
+        />
+      ) : null}
       {shown ? (
         <MovePanel
           words={shown}
@@ -143,6 +205,13 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
             (() => {
               store.dismiss();
               p.onChoose?.();
+            })
+          }
+          onUpdate={
+            p.onUpdate &&
+            (() => {
+              store.dismiss();
+              p.onUpdate?.();
             })
           }
           onClose={() => store.dismiss()}

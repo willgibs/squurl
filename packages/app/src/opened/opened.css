@@ -1,0 +1,99 @@
+/*
+ * A collection saved as a file, to look around in: a page over the whole window. What is in it stands as
+ * the library's own page does; two controls stand where the toolbar was.
+ */
+
+.sq-opened {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--sq-layer-modal) - 1);
+  outline: none;
+}
+/* Two pages full of pictures are never seen through one another. What was there goes under the ground
+   before anything of this page comes up on it, and this page has gone from it before it goes itself. */
+.sq-opened::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--sq-ground);
+  animation: sq-fade-in var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-opened[data-over]::before {
+  animation: none;
+}
+.sq-opened > :is(.sq-opened-area, .sq-opened-bar) {
+  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) var(--sq-dur-select) both;
+}
+.sq-opened[data-leaving] > :is(.sq-opened-area, .sq-opened-bar, .sq-morph) {
+  animation: sq-fade-out var(--sq-dur-hover-out) var(--sq-ease-standard) both;
+}
+.sq-opened[data-leaving]::before {
+  animation: sq-fade-out var(--sq-dur-crossfade) var(--sq-ease-standard) var(--sq-dur-hover-out)
+    both;
+}
+.sq-shell
+  .sq-opened[data-by-pointer]
+  .sq-grid-card:focus-visible:not([aria-selected="true"])::before {
+  box-shadow: none;
+}
+/* The window drags by its top, as it does by the toolbar. */
+.sq-opened-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: calc(2 * var(--sq-toolbar-top) + var(--sq-control-lg));
+}
+.sq-opened-area {
+  position: absolute;
+  inset: 0;
+}
+.sq-opened-bar {
+  position: absolute;
+  top: var(--sq-toolbar-top);
+  right: 28px;
+  left: var(--sq-window-controls-end);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sq-space-3);
+  height: var(--sq-control-lg);
+  pointer-events: none;
+}
+.sq-opened-bar > * {
+  flex: none;
+  pointer-events: auto;
+}
+.sq-opened-add {
+  display: flex;
+  align-items: center;
+  height: var(--sq-control-lg);
+  padding: 0 6px;
+  border-radius: var(--sq-radius-capsule);
+}
+
+.sq-popover.sq-opened-question {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  gap: var(--sq-space-2);
+  width: 320px;
+}
+.sq-opened-question > :is(.sq-popover-title, p) {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.sq-opened-question > .sq-popover-title {
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
+}
+.sq-opened-question > p {
+  margin: -6px 0 4px;
+  color: var(--sq-text-secondary);
+}
+.sq-opened-question .sq-button {
+  flex: none;
+  width: auto;
+}

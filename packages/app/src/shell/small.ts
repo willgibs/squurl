@@ -25,7 +25,6 @@ export { FirstDays } from "./FirstDays.tsx";
 export { keepFocus } from "./focusKept.ts";
 export { LikeEndLine } from "./LikeEnd.tsx";
 export { pictureCaption } from "./matchCaption.ts";
-export { NewerCollection } from "./NewerCollection.tsx";
 export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
 export { PictureCaption } from "./PictureCaption.tsx";
 export { RowMenu, RowName } from "./RowMenu.tsx";

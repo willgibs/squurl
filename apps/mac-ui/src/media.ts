@@ -38,7 +38,17 @@ const SVG = "image/svg+xml";
 export const macSmallPictures = (ids: readonly ItemID[], side: number): string =>
   `squurl-media://media/small/${side}?ids=${ids.map(encodeURIComponent).join(",")}`;
 
-export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
+/** Whose media: the library's, or those of a collection file that is looked around in (BRIDGE.md). */
+type Place = "media" | "opened";
+
+export const macMediaUrl = (item: Item, use: MediaUse) => mediaIn("media", item, use);
+export const macPageUrl = (item: Item, page: number, ask: PageAsk) =>
+  pageIn("media", item, page, ask);
+export const openedMediaUrl = (item: Item, use: MediaUse) => mediaIn("opened", item, use);
+export const openedPageUrl = (item: Item, page: number, ask: PageAsk) =>
+  pageIn("opened", item, page, ask);
+
+function mediaIn(place: Place, item: Item, use: MediaUse): string | undefined {
   // Text items (notes, links without a preview) have no media; their colour stands in. A picture has
   // one, also of a kind the system has no media type for (ICNS, EXR).
   if (!item.mime && item.kind !== "image") return undefined;
@@ -60,12 +70,12 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
           : DISPLAYABLE.has(mime)
             ? "original"
             : LARGE_VARIANT;
-  return `squurl-media://media/${encodeURIComponent(item.id)}/${variant}`;
+  return `squurl-media://${place}/${encodeURIComponent(item.id)}/${variant}`;
 }
 
 /** A page of a saved PDF, drawn by the shell when it is asked for (BRIDGE.md, media). */
-export function macPageUrl(item: Item, page: number, ask: PageAsk): string {
+function pageIn(place: Place, item: Item, page: number, ask: PageAsk): string {
   const what =
     "width" in ask ? `w${ask.width}` : `z${ask.scale}.${ask.x}.${ask.y}.${ask.w}.${ask.h}`;
-  return `squurl-media://media/${encodeURIComponent(item.id)}/page.${page}.${what}`;
+  return `squurl-media://${place}/${encodeURIComponent(item.id)}/page.${page}.${what}`;
 }

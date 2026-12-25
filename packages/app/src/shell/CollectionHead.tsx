@@ -36,6 +36,8 @@ export interface CollectionHeadProps {
   area: RefObject<HTMLElement | null>;
   /** The grid's top inset the head needs, before paint. */
   onRoom(px: number): void;
+  /** Said in place of how many items it shows. */
+  facts?: string | undefined;
   /** The line of an agent app that changed the collection. */
   children?: ReactNode;
 }
@@ -55,7 +57,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
   if (p.total !== null) {
     words.current = p.narrowed ? itemsShown(c.itemCount, p.total) : itemsShown(p.total);
   }
-  const facts = words.current ?? itemsShown(c.itemCount);
+  const facts = p.facts ?? words.current ?? itemsShown(c.itemCount);
 
   const parent = p.collections.find((x) => x.id === c.parentId);
   const inside = p.collections.filter((x) => x.parentId === c.id);

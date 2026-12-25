@@ -21,6 +21,8 @@ export {
   EVENT_NAMES,
   type InProcessOptions,
   inProcessTransport,
+  OPENED_EVENT,
+  OPENED_REQUEST,
   type SquurlBridge,
 } from "./transports.ts";
 

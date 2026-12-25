@@ -149,11 +149,12 @@ body:has(
 
 /* --------------------------------------------------------- coming and going */
 
-/* What comes next is laid out and drawn behind the start, in its place, and shows with it gone. */
-.sq-shell[data-start] .sq-shell-grid {
+/* What comes next is laid out and drawn behind the start, in its place, and shows with it gone. The page
+   of a collection file stands over the start and has a grid of its own. */
+.sq-shell[data-start] .sq-shell-grid-area .sq-shell-grid {
   visibility: hidden;
 }
-.sq-shell[data-start] .sq-shell-grid .sq-grid-card > img {
+.sq-shell[data-start] .sq-shell-grid-area .sq-grid-card > img {
   transition: none;
 }
 

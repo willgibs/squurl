@@ -1,7 +1,7 @@
 // Beside the counter in the focused view: which page of a PDF this is. The sign is also the way to
 // any other: pressed, or with Option Command G as in Preview, its number is a field. Return goes
 // there, Escape or leaving the field changes nothing.
-import { Glass, modalOpen, Tooltip } from "@squurl/ui";
+import { Glass, modalOver, Tooltip } from "@squurl/ui";
 import { BookOpen } from "lucide-react";
 import {
   type CSSProperties,
@@ -89,7 +89,9 @@ export function PageSign(p: {
     // From a field of the Inspector too, but not from what stands over the view.
     const t = e.target as HTMLElement;
     const over = t !== document.body && !layer()?.contains(t);
-    if (over || modalOpen() || document.querySelector("[role='menu']:not([hidden])")) return;
+    const on = layer();
+    if (over || (on && modalOver(on)) || document.querySelector("[role='menu']:not([hidden])"))
+      return;
     take(e);
     if (open) field.current?.select();
     else ask(t === document.body ? (layer() ?? null) : t);
