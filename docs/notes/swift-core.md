@@ -32,6 +32,8 @@
 - `F_GETPATH` of a file with hard links answers the name that was looked up last, by anyone, so it can lie in another folder. To be sure that nothing on a path is a link, open it with `O_NOFOLLOW_ANY`.
 
 ## Concurrency and timing
+- A decode that was given up on goes on to its end, minutes later on a busy Mac. Whatever it writes, or a folder it makes, goes through `Awaited.leave`, or it puts an old preview over a newer one and makes a library's folder again where it was moved from.
+- That other items were made does not show that the Mac has time: small pictures pass where a heavy one does not. `Decodes.macHasTime` measures it, and a test says it (`IngestConfiguration.hasTime`).
 - A task group waits for every child even after `cancelAll`; a blocked read or ImageIO call cannot be cancelled. Bound such work with a continuation resumed once (from work, timer or cancel handler) and abandon the stuck thread.
 - macOS can lose the wake-up of a thread blocked in `read` on an AF_UNIX socket after the peer's `shutdown(SHUT_WR)`. Never wait on a socket without a bound; `LineChannel` re-polls.
 - A test that `read`s a pipe must set `O_NONBLOCK`; a pipe to a child needs `F_SETNOSIGPIPE`, or the child's death kills the test runner.
