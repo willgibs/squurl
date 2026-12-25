@@ -1,0 +1,70 @@
+name: descriptions-and-colors
+description: >-
+  A description that names a color does not end the search for it: a picture that has the color is found
+  beside the one that is described, as it was before. As soon as an item has every word outside its
+  description the search is the usual one.
+layer: core
+covers: [descriptions.write, items.query]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            title: Glowing lamp,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAAAGnRFWHRTcXV1cmwgcGFsZXR0ZQBDQzZFMkEgMTAwMEMk+H4AAADOSURBVHja7dEBDQAACMOw60EcShGFj6fJFKy5HRUXCwALsAALsAALsAADFmABFmABFmABBizAAizAAizAAizAgAVYgAVYgAVYgAELsAALsAALsAADFmABFmABFmABFmDAAizAAizAAizAgAVYgAVYgAVYgAG7AFiABViABViABRiwAAuwAAuwAAswYAEWYAEWYAEWYAEGLMACLMACLMACDFiABViABViABRiwAAuwAAuwAAuwAAMWYAEWYAEWYAEGLMACLMACLMACDNiF5h5CT1IZdQQH4QAAAABJRU5ErkJggg==,
+          }
+    save: { glow: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${glow}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+          }
+    save: { bare: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${bare}" }, variants: { $contains: large } } }
+  - call: items.query
+    params: { filter: { text: orange lamp }, closest: true }
+    expect: { result: { total: 1, closest: { words: 2, most: 2, missing: [], colors: [orange] } } }
+  - call: descriptions.write
+    params: { descriptions: [{ id: "${bare}", words: A lamp under an orange cloth }] }
+    expect: { result: { outcomes: [{ status: written }] } }
+  - call: items.query
+    note: the lamp that is orange in its picture comes first, a title being nearer than a description
+    params: { filter: { text: orange lamp }, closest: true }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${glow}", { $any: true }, { $any: true }, { $any: true }]
+          - ["${bare}", { $any: true }, { $any: true }, { $any: true }]
+        closest: { words: 2, most: 2, missing: [], colors: [orange] }
+  - call: items.query
+    note: a search that does not ask for it finds the words alone
+    params: { filter: { text: orange lamp } }
+    expect: { result: { total: 1, closest: { $absent: true } } }
+  - call: items.query
+    note: no picture is that color, so there is nothing beside the words
+    params: { filter: { text: orange cloth }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows: [["${bare}", { $any: true }, { $any: true }, { $any: true }]]
+        closest: { $absent: true }
+  - call: items.update
+    params: { id: "${bare}", title: The orange lamp }
+  - call: items.query
+    params: { filter: { text: orange lamp }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows: [["${bare}", { $any: true }, { $any: true }, { $any: true }]]
+        closest: { $absent: true }

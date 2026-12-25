@@ -24,6 +24,12 @@
       ],
       "type": "string"
     },
+    "PictureVersion": {
+      "description": "A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one.",
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
     "SheetEntry": {
       "properties": {
         "id": {
@@ -41,6 +47,9 @@
           "maximum": 9007199254740991,
           "minimum": 1,
           "type": "integer"
+        },
+        "pictureVersion": {
+          "$ref": "#/$defs/PictureVersion"
         },
         "plays": {
           "type": "boolean"

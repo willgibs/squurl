@@ -5,6 +5,7 @@ export * from "./clients.ts";
 export * from "./collection-file.ts";
 export * from "./collections.ts";
 export * from "./commands.ts";
+export * from "./descriptions.ts";
 export * from "./details.ts";
 export * from "./envelope.ts";
 export * from "./events.ts";

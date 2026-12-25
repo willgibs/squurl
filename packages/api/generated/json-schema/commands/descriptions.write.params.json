@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "DescriptionInput": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "pictureVersion": {
+          "$ref": "#/$defs/PictureVersion"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "words"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "LanguageTag": {
+      "description": "A language (BCP 47), with its script and its region where they matter: en, pt-BR, zh-Hans, es-419.",
+      "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$",
+      "type": "string"
+    },
+    "PictureVersion": {
+      "description": "A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one.",
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Say of up to 50 items what their pictures show, each in one or two plain sentences of at most 300 characters, or take the description away (null). The person's own words are never changed by anybody else, and another agent's only with replace. Answers what became of each.",
+  "properties": {
+    "descriptions": {
+      "items": {
+        "$ref": "#/$defs/DescriptionInput"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+    },
+    "language": {
+      "$ref": "#/$defs/LanguageTag"
+    },
+    "replace": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "descriptions"
+  ],
+  "title": "descriptions.write",
+  "type": "object"
+}

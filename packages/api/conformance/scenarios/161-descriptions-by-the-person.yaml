@@ -1,0 +1,98 @@
+name: descriptions-by-the-person
+description: >-
+  The person's own words lie over an agent's: they are the ones that stand, no agent changes them, not
+  with replace either, and undoing what the agent did is not refused because of them. Taken away by the
+  person, a description is not wanted any more, until that is undone.
+covers: [descriptions.write, history.undo]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+          }
+    save: { one: result.outcomes.0.id, two: result.outcomes.1.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${two}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: helper
+    params:
+      { descriptions: [{ id: "${one}", words: A lighthouse }, { id: "${two}", words: A windmill }] }
+    expect: { result: { outcomes: [{ status: written }, { status: written }] } }
+    save: { run: result.activityId }
+  - call: descriptions.write
+    note: the same words are nobody's correction
+    params: { descriptions: [{ id: "${one}", words: A lighthouse }] }
+    expect: { result: { outcomes: [{ status: unchanged }], activityId: null } }
+  - call: descriptions.write
+    note: a correction and a removal; what the person writes may hold an address
+    params:
+      descriptions:
+        - { id: "${one}", words: "A water tower, see https://example.com/tower" }
+        - { id: "${two}", words: null }
+    expect: { result: { outcomes: [{ status: written }, { status: removed }] } }
+    save: { corrected: result.activityId }
+  - call: items.get
+    params: { ids: ["${one}", "${two}"] }
+    expect:
+      result:
+        items:
+          - description:
+              {
+                words: "A water tower, see https://example.com/tower",
+                origin: user,
+                madeBy: { clientKind: app },
+              }
+          - description: { $absent: true }
+  - call: items.query
+    params: { filter: { text: lighthouse } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { text: windmill } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 0 } }
+  - call: descriptions.write
+    as: helper
+    params:
+      replace: true
+      descriptions: [{ id: "${one}", words: A lighthouse }, { id: "${two}", words: A windmill }]
+    expect:
+      result:
+        outcomes: [{ status: kept, reason: by_person }, { status: kept, reason: by_person }]
+        activityId: null
+  - call: history.undo
+    as: helper
+    note: the agent takes back its own run, and the person's words stay
+    params: { target: { kind: activity, id: "${run}" } }
+    expect: { result: { undone: ["${run}"] } }
+    save: { unrun: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${one}", "${two}"] }
+    expect:
+      { result: { items: [{ description: { origin: user } }, { description: { $absent: true } }] } }
+  - call: history.undo
+    as: helper
+    params: { target: { kind: activity, id: "${unrun}" } }
+    expect: { result: { undone: ["${unrun}"] } }
+  - call: history.undo
+    note: without the person's words what the agent wrote stands again, and is found again
+    params: { target: { kind: activity, id: "${corrected}" } }
+    expect: { result: { undone: ["${corrected}"] } }
+  - call: items.query
+    params: { filter: { text: windmill } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: tower } }
+    expect: { result: { total: 0 } }

@@ -65,6 +65,13 @@ export const sentence = {
       update: "Edited a detail of 1 item",
       remove: "Removed a detail from 1 item",
     })[change],
+  described: (written: number, removed: number): string => {
+    const pictures = (n: number) => `${n} picture${n === 1 ? "" : "s"}`;
+    if (written === 0) return `Removed the description of ${pictures(removed)}`;
+    const said = `Described ${pictures(written)}`;
+    return removed === 0 ? said : `${said}, and removed the description of ${removed}`;
+  },
+  removedDescriptions: (n: number): string => `Removed ${n} description${n === 1 ? "" : "s"}`,
   itemState: (command: string, n: number): string => {
     switch (command) {
       case "items.trash":
@@ -160,7 +167,7 @@ export const sentence = {
 
 /**
  * The items a change's row operations touched, as `touchedBy` counts them: an item's own row,
- * its tags, its memberships and its details. The `batchId` filter reads the same rule.
+ * its tags, its memberships, its details and its description. The `batchId` filter reads the same rule.
  */
 export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()): Set<string> {
   for (const op of ops) {
@@ -169,7 +176,8 @@ export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()):
     else if (
       op.entity === "collection_item" ||
       op.entity === "item_tag" ||
-      op.entity === "item_detail"
+      op.entity === "item_detail" ||
+      op.entity === "item_description"
     ) {
       into.add(row.itemId as string);
     }

@@ -7,9 +7,10 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
-picture (see "Contact sheets"), points at parts of one (see "Details"), visits the page of a link
-for its picture when the person asks (see "The picture of a link"), says where the library is
-(see "Where the library is") and keeps a search under a name (see "Kept searches").
+picture (see "Contact sheets"), points at parts of one (see "Details"), says what one shows (see
+"Descriptions"), visits the page of a link for its picture when the person asks (see "The picture of
+a link"), says where the library is (see "Where the library is") and keeps a search under a name (see
+"Kept searches").
 
 ## Versions
 
@@ -135,8 +136,8 @@ not exactly that level's collections, or a `searches.reorder` whose are not exac
 from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `collections.fileFacts`
-or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+`command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `descriptions.removeAll`,
+`collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -290,7 +291,8 @@ note (a note's text), author, file name, source title, source address (`sourceUr
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
 the text read from its picture, what its picture shows (its `labels`; see "Picture analysis";
 an item whose analysis is pending is not found by that text yet), the words on a PDF's pages
-(see "The pages of a PDF") and the words of its details (see "Details"). Each word may stand in
+(see "The pages of a PDF"), the words of its details (see "Details") and its description, which is
+read more strictly (see "Descriptions"). Each word may stand in
 another of these texts, on another page and in another detail; words typed together stand together
 on one page and in one detail.
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
@@ -361,9 +363,12 @@ place where the word stands:
 | its title, its note, the names of its tags | 0 | 1 |
 | its author, file name, source title, source address, a link's own `url`, the words of its details | 2 | 3 |
 | the text read from its picture, what its picture shows, the words on a PDF's pages | 4 | 5 |
+| its description | 6 | 6 |
 
 The numbers are added up over the words and the smallest sum comes first; equal sums follow
-`newest` (added time, then id, both descending). So `car` lists a title with `car`, then one with
+`newest` (added time, then id, both descending). A description has one number for both, so an item found by its description alone
+comes after every item that has any of the words in another text, however many are asked for. So
+`car` lists a title with `car`, then one with
 `cards`, then a picture in which `car` was read. Addresses and file names stand apart from the
 title because they are full of words nobody chose (`gallery`, `shop`, `design`). What a whole word
 is follows from the rule above: `cafe` is all of `Café`, and `card` is only the beginning of
@@ -378,7 +383,9 @@ word at all (`!!!`) finds nothing, in this order as in any other, and is no erro
 **What comes closest.** A search finds only items that have every word, and one whose words nothing
 has together finds nothing. `items.query` with `closest: true` (since 1.1.0) goes on from there, and
 only from there: as soon as one item has every word, only such items are listed and the answer is the
-usual one. The other conditions are never loosened: an item outside the collection, the time or
+usual one. A description alone does not end the search for a color: when only their descriptions give
+the items found every word, those that have a color word by their picture's color are listed with them,
+as they are in a library without descriptions. The other conditions are never loosened: an item outside the collection, the time or
 `filter.color` is not listed, and what is said of the words is said of the items they admit.
 
 First the color words are read as colors. When an item then has every word, all that do are listed
@@ -400,8 +407,8 @@ before. The rule today:
   the whole word counts (`red` is not `redwood`), and the item also has it when its picture has
   that color, by the rule of `filter.color`.
 - Items with more of the words come first; then those with more words that are not color words; then by
-  where the words stand, the smallest sum first: the places of "Best match", 6 for a color the picture
-  has and 7 for one that only its vivid color is; then the item one of whose words the fewest items
+  where the words stand, the smallest sum first: the places of "Best match", 7 for a color the picture
+  has and 8 for one that only its vivid color is; then the item one of whose words the fewest items
   have; then the item whose picture is nearest to the colors asked for; then `newest`.
 - How near a picture is to a color has no limit here, so of four chairs the teal ones are nearest to
   "green chair". It is the smallest CIEDE2000 distance, in tenths, between the color asked for and the
@@ -423,7 +430,8 @@ items too), and `missing`. Each match lists in `fields` the item's texts in whic
 the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
 `source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names),
 `imageText` (the text read from its picture), `label` (what its picture shows), `pageText`
-(the words on a PDF's pages, since 1.1.0) and `detail` (the words of its details, since 1.1.0). An item none
+(the words on a PDF's pages, since 1.1.0), `detail` (the words of its details, since 1.1.0) and
+`description` (since 1.1.0). An item none
 of whose texts match has empty `fields`, and so has every item when the text has no words (white
 space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
@@ -440,7 +448,7 @@ matcher over each text, so the two cores agree as the search does (`text-pairs.j
 With `pageText` comes `page`: the number of the page to open and a snippet of it, cut as above.
 It is the first page that holds every word of the text; when no page does, the first that holds
 any of them. With `detail` comes `detail`: the id of one of its details and a snippet of its words,
-chosen and cut in the same way.
+chosen and cut in the same way. With `description` comes `description`: a snippet of it, and whose it is.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -814,6 +822,66 @@ fills itself, and nothing is ever put into one.
   is as it was in the newer one.
 - *In the feed* it is a `search`, its key its id. `touched.searchIds` names the ones a change touched.
 
+**Descriptions** (since 1.1.0). What an item's picture shows, in a sentence or two, for whoever looks
+for it later by what they remember, and for whoever cannot see it. It is not a tag, a title or a note
+and never becomes one. `Item.description` holds the words, who wrote them (`origin`, `madeBy`), when, and
+their language if it was given; it is absent when there is none.
+
+- *Two layers.* An item has at most one description by an agent (or the command line, which counts as
+  one here; later perhaps by this Mac itself, `auto`), and over it at most one word of the person's own:
+  their text, or that there is to be none. The person's is what stands when there is one. Only what
+  stands is returned, and only that is searched. No other client changes the person's (`kept`,
+  `by_person`), and since it is a row of its own, undoing what an agent wrote is not refused because a
+  person corrected some of it.
+- *Which items.* Those with a still picture of their own, the ones that carry `analysis`: an image, a
+  video by its still, a PDF by its first page, a link by the picture of its page. Others are refused
+  (`no_picture`).
+- *Writing.* `descriptions.write` takes up to `DESCRIPTIONS_MAX` (50), needs organize, and is one
+  activity. Each is judged by itself and has an outcome; one that is kept or refused does not stop the
+  others. An item named twice makes the whole call INVALID. `null`, or a text with nothing left in it,
+  takes a description away: an agent its own, the person whatever stands, and then nobody else writes
+  there until that is undone. The app writes the person's own words, every other client an agent's.
+- *What another agent wrote* is kept (`by_another`) unless `replace` is set or it is of an earlier
+  picture.
+- *What is kept of a text.* Every run of white space becomes one space, characters nobody can see go
+  (see "Text nobody can see"), and what is left is at most `DESCRIPTION_MAX` (300) characters:
+  longer is `too_long`, never cut. From an agent a text with a web or a mail address is refused
+  (`address`): one with `://`, with a word beginning with `www.`, or with a name that goes on as an
+  address does (`example.com/a`, `example.com?a`, `example.com:80`). A name alone (`example.com`) may
+  stand, as on a poster. `conformance/description-pairs.json` holds the rule.
+- *The language* (`language`) is a `LanguageTag`: a language, with its script and its region where they
+  matter (`en`, `pt-BR`, `zh-Hans`). Anything else makes the call INVALID, since it would be a text that
+  is neither cleaned nor judged.
+- *Hidden and trashed items* are described by the person only (`out_of_reach`). A description goes to
+  the trash and back with its item and is deleted forever with it.
+- *Another picture.* When the item's file is replaced, or a link gets another picture or none, the words
+  stay and are still found, with `earlierPicture: true`.
+- *The picture that was looked at.* It can be replaced between a look and the words. So whoever is
+  handed a picture gets a short mark of it, `pictureVersion` (`items.sheet`, `items.media`), and may
+  send it back with the words. When the item has another picture by then, the words are kept as said of
+  the earlier one (`written`, with the reason `earlier_picture`) and the item is still `wanted`; words
+  that already stand for the picture it has are not written over (`kept`, `earlier_picture`). While
+  previews of a new picture are still being made, what is handed out is the one before, and its mark
+  says so. Without a mark the words count as said of the picture the item has. The shim keeps the marks
+  of what an agent has looked at and sends them by itself (docs/protocols/mcp.md).
+- *Which are left.* `filter.description` `written` admits items with a description, `wanted` those an
+  agent may still describe: in the library (never hidden or trashed, whatever the scope), with a
+  picture, without a word of the person's, and with no description or one of an earlier picture. While
+  a file was replaced and no preview shows what it holds now, its item is not wanted, and what an
+  agent writes then counts as written for the picture before.
+- *Removing all.* `descriptions.removeAll` takes away what agents wrote, everywhere, and leaves the
+  person's: at most `DESCRIPTIONS_REMOVE_MAX` (1,000) a call, so that no other write waits long. `left`
+  says how many are still there; whoever wants them all gone calls it again in the same batch.
+  Only `app` and `cli` may use it (SCOPE_DENIED `person_only`).
+- *In a search* a description is read last (see "Best match") and more strictly, for it is prose: a word
+  finds the same word there, its plural and its singular, and from five letters on a word it begins. So
+  `car` does not find "carved". Korean joins its particles to a word, so there a word of three parts of
+  syllables begins another (`나무` finds "나무가", `꽃` finds "꽃이"). In Japanese and Chinese each
+  sign is a word of its own ("Text search"), so a word of one or two signs is found wherever they stand
+  side by side (`灯` and `台灯` in "一盏台灯").
+- Like a detail it leaves the item's `rev` and `updatedAt` alone. In the feed it is an
+  `item_description`, its key the item's id and `written` or `own`, joined by "/".
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -946,7 +1014,7 @@ is kept with it as it was then: `clientName` is the name the client had and `cli
 when the activity was written, so a later rename does not rewrite the history and a removed
 client's activity still says what kind of client it was. `touched` says what the change touched,
 as ids (a client resolves the names it shows): `items`, how many items it added, edited, moved,
-tagged, gave a detail or took out of a collection; `collectionIds`, the collections it created, edited, deleted
+tagged, described, gave a detail or took out of a collection; `collectionIds`, the collections it created, edited, deleted
 or changed the membership of; `tagIds`, the tags it attached, detached, created, edited, renamed or
 deleted; `boardIds`, the boards it made, renamed, trashed, restored or changed anything on, and `searchIds`, the kept searches it made, changed, moved or
 deleted, each absent when there are none. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
@@ -983,7 +1051,7 @@ American English; "item" or "items" with the number that really changed; a colle
 named as it was at that moment, each name cut to 60 characters (59 and "…", counted as a reader
 sees them: a joined emoji, a flag or a letter with its accent is one); at most three tag
 names, then "and 2 more"; never an item's title, address, note or file name, nor the words of a
-detail.
+detail or a description.
 
 | Command | `summary` |
 |---|---|
@@ -1010,6 +1078,8 @@ detail.
 | `searches.update` | Edited search Teal packaging (its name after the change) |
 | `searches.reorder` | Reordered searches |
 | `searches.delete` | Deleted search Teal packaging |
+| `descriptions.write` | Described 50 pictures; Removed the description of 1 picture; for both: Described 48 pictures, and removed the description of 2 |
+| `descriptions.removeAll` | Removed 204 descriptions (Removed 1 description) |
 | `boards.create` | Created board Vessels; with items on it: Created board Vessels with 7 items |
 | `boards.update` | Renamed board Vessels to Urns |
 | `boards.applyOps` | Edited board Vessels |

@@ -32,6 +32,9 @@
           "pattern": "^\\/",
           "type": "string"
         },
+        "pictureVersion": {
+          "$ref": "#/$defs/PictureVersion"
+        },
         "variant": {
           "$ref": "#/$defs/MediaVariant"
         },
@@ -58,6 +61,12 @@
         "large",
         "original"
       ],
+      "type": "string"
+    },
+    "PictureVersion": {
+      "description": "A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one.",
+      "maxLength": 64,
+      "minLength": 1,
       "type": "string"
     }
   },

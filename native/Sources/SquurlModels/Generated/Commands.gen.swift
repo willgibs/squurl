@@ -129,6 +129,12 @@ extension API {
         public static let detailsMax = 50
         /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).
         public static let detailsWordsMax = 20000
+        /// The most code points in one description (DESCRIPTION_MAX).
+        public static let descriptionMax = 300
+        /// The most descriptions one descriptions.write takes (DESCRIPTIONS_MAX).
+        public static let descriptionsMax = 50
+        /// The most descriptions one descriptions.removeAll removes.
+        public static let descriptionsRemoveMax = 1000
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -196,7 +202,7 @@ extension API {
             public static let info = CommandInfo(name: "items.pageText", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
-        /// Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.
+        /// Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details, its description), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.
         public enum ItemsMatches: APICommand {
             public typealias Params = API.ItemsMatchesParams
             public typealias Result = API.ItemsMatchesResult
@@ -439,6 +445,20 @@ extension API {
             public typealias Params = API.SearchesDeleteParams
             public typealias Result = API.SearchesDeleteResult
             public static let info = CommandInfo(name: "searches.delete", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Say of up to 50 items what their pictures show, each in one or two plain sentences of at most 300 characters, or take the description away (null). The person's own words are never changed by anybody else, and another agent's only with replace. Answers what became of each.
+        public enum DescriptionsWrite: APICommand {
+            public typealias Params = API.DescriptionsWriteParams
+            public typealias Result = API.DescriptionsWriteResult
+            public static let info = CommandInfo(name: "descriptions.write", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// Remove the descriptions that agents wrote, also of hidden and trashed items, at most 1000 a call: call it again until `left` is 0. The person's own stay. Undoable. Only for the app and the command line.
+        public enum DescriptionsRemoveAll: APICommand {
+            public typealias Params = API.DescriptionsRemoveAllParams
+            public typealias Result = API.DescriptionsRemoveAllResult
+            public static let info = CommandInfo(name: "descriptions.removeAll", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
         /// List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.
@@ -830,6 +850,8 @@ extension API {
             SearchesUpdate.info,
             SearchesReorder.info,
             SearchesDelete.info,
+            DescriptionsWrite.info,
+            DescriptionsRemoveAll.info,
             BoardsList.info,
             BoardsGet.info,
             BoardsCreate.info,

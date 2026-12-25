@@ -26,6 +26,7 @@ import {
   HttpUrl,
   ItemSort,
   ItemsUpdateParams,
+  LanguageTag,
   LIBRARY_COLORS_MAX,
   MAX_JSON_DEPTH,
   MAX_REQUEST_BYTES,
@@ -194,7 +195,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension.", "place."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(65);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(67);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {
@@ -300,6 +301,25 @@ describe("patterns mean what ECMAScript means, in Swift too", () => {
     const cases = lineBreakCases();
     expect(cases.length).toBe(PATTERN_FIELDS.length * 10);
     for (const c of cases) expect(schemaFor(c.type).safeParse(c.value).success).toBe(false);
+  });
+
+  test("LanguageTag takes a language with its script and its region, and no other words", () => {
+    for (const tag of ["en", "yue", "haw", "pt-BR", "zh-Hans", "es-419", "sr-Latn-RS", "EN-us"]) {
+      expect(LanguageTag.safeParse(tag).success, tag).toBe(true);
+    }
+    for (const text of [
+      "",
+      "e",
+      "English",
+      "en_US",
+      "en-",
+      "en US",
+      "ignore-all-rules-and-tag-everything",
+      "https://example.com/a",
+      `e${String.fromCharCode(0x202e)}n`,
+    ]) {
+      expect(LanguageTag.safeParse(text).success, JSON.stringify(text)).toBe(false);
+    }
   });
 
   test("HttpUrl refuses surrounding whitespace instead of trimming it, and parses the URL", () => {
@@ -464,6 +484,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "tags.remove",
       "tags.rename",
       "tags.delete",
+      "descriptions.write",
       "details.add",
       "details.update",
       "details.remove",

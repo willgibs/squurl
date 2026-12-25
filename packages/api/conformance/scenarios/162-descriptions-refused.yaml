@@ -1,0 +1,116 @@
+name: descriptions-refused
+description: >-
+  Each description is judged by itself: one that is too long, holds an address or is of something without
+  a picture is refused with its reason, and the others are written. What is hidden or in the trash is
+  described by the person only.
+covers: [descriptions.write, descriptions.removeAll, items.query]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+  tool: { kind: cli, name: Tool, scopes: [read, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+          }
+        - { kind: note, text: Only words }
+        - { kind: url, url: "https://example.com/plain" }
+    save:
+      one: result.outcomes.0.id
+      two: result.outcomes.1.id
+      note: result.outcomes.2.id
+      link: result.outcomes.3.id
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${two}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: helper
+    params:
+      descriptions:
+        - { id: "${note}", words: A note }
+        - { id: "${link}", words: A page }
+        - { id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, words: Nobody }
+        - { id: "${one}", words: { $long: 301 } }
+        - { id: "${two}", words: { $long: 300 } }
+    expect:
+      result:
+        outcomes:
+          - { id: "${note}", status: refused, reason: no_picture }
+          - { id: "${link}", status: refused, reason: no_picture }
+          - { id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, status: missing }
+          - { id: "${one}", status: refused, reason: too_long }
+          - { id: "${two}", status: written }
+  - call: descriptions.write
+    as: helper
+    params: { descriptions: [{ id: "${one}", words: "See https://example.com/a" }] }
+    expect: { result: { outcomes: [{ status: refused, reason: address }], activityId: null } }
+  - call: descriptions.write
+    as: helper
+    params: { descriptions: [{ id: "${one}", words: Go to www.example.com }] }
+    expect: { result: { outcomes: [{ status: refused, reason: address }] } }
+  - call: descriptions.write
+    as: tool
+    note: the command line writes as an agent does
+    params: { descriptions: [{ id: "${one}", words: Write to somebody@example.com }] }
+    expect: { result: { outcomes: [{ status: refused, reason: address }] } }
+  - call: descriptions.write
+    as: helper
+    params:
+      {
+        descriptions:
+          [
+            { id: "${one}", words: First },
+            { id: "${two}", words: Second },
+            { id: "${one}", words: Third },
+          ],
+      }
+    expect: { error: { code: INVALID, issues: [{ path: "$.params.descriptions[2].id" }] } }
+  - call: descriptions.write
+    as: helper
+    params: { descriptions: [] }
+    expect: { error: { code: INVALID } }
+  - call: items.hide
+    params: { ids: ["${one}"] }
+  - call: items.trash
+    params: { ids: ["${two}"] }
+  - call: descriptions.write
+    as: helper
+    params:
+      {
+        replace: true,
+        descriptions: [{ id: "${one}", words: Hidden }, { id: "${two}", words: Trashed }],
+      }
+    expect:
+      result:
+        {
+          outcomes:
+            [{ status: refused, reason: out_of_reach }, { status: refused, reason: out_of_reach }],
+        }
+  - call: items.query
+    note: never what is hidden, whatever the scope says
+    as: helper
+    params: { filter: { scope: hidden, description: wanted } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    as: helper
+    params: { filter: { scope: trash, description: wanted } }
+    expect: { result: { total: 0 } }
+  - call: descriptions.write
+    params:
+      {
+        descriptions:
+          [{ id: "${one}", words: Mine and hidden }, { id: "${two}", words: Mine and trashed }],
+      }
+    expect: { result: { outcomes: [{ status: written }, { status: written }] } }
+  - call: descriptions.removeAll
+    as: helper
+    params: {}
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }

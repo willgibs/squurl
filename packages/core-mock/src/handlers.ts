@@ -59,6 +59,15 @@ import { boardHandlers, checkRoom } from "./boards.ts";
 import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { fileFacts, type SavedItem, saveFile } from "./collection-file.ts";
 import { colorMatch, libraryColors } from "./color.ts";
+import {
+  descriptionHandlers,
+  descriptionKey,
+  descriptionMatch,
+  descriptionText,
+  descriptionView,
+  isDescribed,
+  pictureVersion,
+} from "./descriptions.ts";
 import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
 import { fakeFetch, fakeVisit } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
@@ -138,6 +147,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
   const amount = textAmount(row);
   const pages = lib.pages.of(row)?.sizes.length;
   const details = detailsOf(lib, row.id);
+  const description = descriptionView(lib, row);
   return {
     ...rest,
     ...lib.sizeOf(row),
@@ -153,6 +163,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     tags,
     collectionIds,
     ...(details.length > 0 ? { details: details.map(detailView) } : {}),
+    ...(description ? { description } : {}),
   };
 }
 
@@ -252,17 +263,19 @@ function matches(
   }
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
   if (f.picture !== undefined && isRead(row) !== f.picture) return false;
+  if (f.description && !isDescribed(lib, row, f.description)) return false;
   if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
   if (f.color !== undefined && !colorMatch(lib.analysis.fields(row).palette, f.color)) return false;
   if (text === null) return false;
-  return !text || textMatches(text, searchTexts(lib, row).flat());
+  return !text || textMatches(text, searchTexts(lib, row).flat(), descriptionText(lib, row.id));
 }
 
 /**
  * An item's searchable texts in the groups `best_match` goes by: what a person writes of it, what
- * came with it or is said of a part of it, and what was read in its picture or its PDF.
+ * came with it or is said of a part of it, and what was read in its picture or its PDF. Its
+ * description stands apart (`descriptionText`).
  */
 function searchTexts(lib: MockLibrary, row: ItemRow): (string | undefined)[][] {
   const tagNames = lib.tables.item_tag
@@ -303,7 +316,9 @@ const KEY_WIDTH: Partial<Record<ItemSort, number>> = {
 };
 
 function sortKey(lib: MockLibrary, row: ItemRow, q: Query, text: string[]): number[] {
-  if (q.sort === "best_match") return [matchRank(text, searchTexts(lib, row)), -row.addedAt];
+  if (q.sort === "best_match") {
+    return [matchRank(text, searchTexts(lib, row), descriptionText(lib, row.id)), -row.addedAt];
+  }
   if (q.sort === "by_color") {
     return [colorPlace(lib.analysis.fields(row).palette), -row.addedAt];
   }
@@ -379,7 +394,7 @@ function itemsQuery(
       .filter((r) => matches(lib, r, query.filter, text, batch))
       .map((r) => ({ row: r, key: [sortKey(lib, r, query, text ?? []), r.id] as Key }))
       .sort((a, b) => compare(query, a.key, b.key));
-    if (all.length === 0 && p.closest && text) {
+    if (p.closest && text && goesBeyond(lib, query.filter, text, all)) {
       query = { ...query, closest: true };
       queryId = lib.rememberQuery(query);
     }
@@ -408,6 +423,23 @@ function itemsQuery(
   };
 }
 
+/**
+ * Whether a search goes on to what comes closest beyond what it `found`: when that is nothing, and for
+ * a color word also when only their descriptions gave the items found every word, and pictures that
+ * have the color complete the search beside them.
+ */
+function goesBeyond(
+  lib: MockLibrary,
+  filter: ItemFilter,
+  text: string[],
+  found: { row: ItemRow }[],
+): boolean {
+  if (found.length === 0) return true;
+  if (found.some(({ row }) => textMatches(text, searchTexts(lib, row).flat()))) return false;
+  const says = closest(filter.text ?? "", candidates(lib, filter))?.says;
+  return says?.most === says?.words && !!says?.colors.length;
+}
+
 /** The items a filter admits, whatever its words, as `closest` reads them. */
 function candidates(lib: MockLibrary, filter: ItemFilter) {
   const batch = batchItems(lib, filter);
@@ -418,6 +450,7 @@ function candidates(lib: MockLibrary, filter: ItemFilter) {
       id: row.id,
       addedAt: row.addedAt,
       groups: searchTexts(lib, row),
+      description: descriptionText(lib, row.id),
       palette: lib.analysis.fields(row).palette,
     }));
 }
@@ -1025,6 +1058,7 @@ function itemsSheet(ctx: Context, p: ParamsOf<"items.sheet">): ResultOf<"items.s
         ...(name ? { name } : {}),
         plays: row.kind === "video" || row.kind === "gif" || (row.duration ?? 0) > 0,
         shows: sheetShows(row),
+        ...(sheetShows(row) === "picture" ? { pictureVersion: pictureVersion(row) } : {}),
       };
     }),
     missing,
@@ -1095,6 +1129,7 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
       height,
       byteSize:
         original && row.byteSize !== undefined ? row.byteSize : Math.ceil((width * height) / 8),
+      pictureVersion: pictureVersion(row),
     });
   }
   return { media, missing, pending };
@@ -1189,6 +1224,8 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
         add("collection_item", `${m.collectionId}/${id}`);
       for (const t of lib.tables.item_tag.forItem(id)) add("item_tag", `${id}/${t.tagId}`);
       for (const d of lib.tables.item_detail.forItem(id)) add("item_detail", `${id}/${d.id}`);
+      for (const d of lib.tables.item_description.forItem(id))
+        add("item_description", descriptionKey(d));
       for (const [k, r] of lib.tables.external_ref) if (r.itemId === id) add("external_ref", k);
     } else if (op.entity === "collection") {
       for (const [k] of lib.tables.collection_item.forOwner(id)) add("collection_item", k);
@@ -1869,6 +1906,11 @@ export const handlers: Handlers = {
         const detail = field === "detail" ? detailMatch(query, details) : undefined;
         if (detail) match.detail = detail;
       }
+      const description = descriptionMatch(query, lib, row.id);
+      if (description) {
+        match.fields.push("description");
+        match.description = description;
+      }
       result.matches.push(match);
     }
     return result;
@@ -2304,6 +2346,7 @@ export const handlers: Handlers = {
 
   ...detailHandlers,
   ...searchHandlers,
+  ...descriptionHandlers,
   ...boardHandlers,
   "history.undo": historyUndo,
   "sync.changes": syncChanges,
