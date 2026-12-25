@@ -1,9 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
+import { lacks } from "../helpers/access.ts";
 import { listStories, openStory } from "../helpers/story.ts";
 
 // Every control and picture in every story has a name a screen reader can say. Playwright's own
 // ARIA snapshot computes the accessible names (no audit library); a line for a named role with
-// no name after it is a control nobody can tell apart from its neighbours.
+// no name after it is a control nobody can tell apart from its neighbours. Nor can two of one name be
+// told apart; and each control can be pressed in 24 by 24 px, wears the one focus ring, uncut, and is
+// not one of so many stops that Tab never gets anywhere (helpers/access.ts).
 
 const NAMED = [
   "button",
@@ -48,6 +51,9 @@ function unnamed(snapshot: string): string[] {
   return out;
 }
 
+/** One round of Tab. A list that needs more is one stop, with the arrows inside (packages/ui, oneStop.ts). */
+const MOST_STOPS = 45;
+
 const stories = listStories();
 test.describe.configure({ mode: "parallel" });
 // What fails here is a name, and the message has it.
@@ -56,13 +62,14 @@ test.use({ trace: "off" });
 // One page goes from story to story. Each is a new document, and nothing here acts on it; a page of
 // its own for each would compile the whole bundle again, which takes longer than all that is asked.
 let page: Page;
+const ringsSeen = new Set<string>();
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
 });
 test.afterAll(() => page?.close());
 
 for (const story of stories) {
-  test(`every control is named: ${story.id}`, async () => {
+  test(`every control is named and can be used: ${story.id}`, async () => {
     // As the screenshot matrix allows: the library's busy state settles only after its retries.
     test.setTimeout(120_000);
     // The window the screenshot matrix gives the story: a narrow layout names other controls.
@@ -77,5 +84,11 @@ for (const story of stories) {
     const extra = portals > 0 ? await page.locator("body").ariaSnapshot() : "";
     const missing = [...new Set([...unnamed(snap), ...unnamed(extra)])];
     expect(missing, `unnamed in ${story.id}`).toEqual([]);
+    const { small, twins, stops, ringless } = await lacks(page, ringsSeen);
+    expect.soft(small, "pressed in less than 24 by 24 px: give it the class sq-reach").toEqual([]);
+    // A sheet of one part in all its states has them side by side under one name.
+    if (!story.id.startsWith("ui-")) expect.soft(twins, "two of one name in one group").toEqual([]);
+    expect.soft(stops, "stops of Tab").toBeLessThanOrEqual(MOST_STOPS);
+    expect.soft(ringless, "no focus ring, or a ring that is cut off").toEqual([]);
   });
 }
