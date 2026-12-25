@@ -29,6 +29,67 @@ import Testing
         #expect(JSON.string("é🙂").serialized(forData: true) == "\"é🙂\"")
     }
 
+    /// Some clients show `structuredContent` to the model as it is.
+    @Test func structuredContentHoldsWhatAPersonSees() async throws {
+        let unseen = String(repeating: "\u{E0061}", count: 40) + "\u{FE0F}\u{FE0E}\u{200B}"
+        let id = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        let item: JSON = [
+            "id": .string(id), "kind": "image", "title": .string("Teal\(unseen) chair \(family)"),
+            "note": .string("one\(unseen)\r\n\ttwo\n\n\(unseen)three"),
+            "sourceUrl": "https://a.example/x\u{200B}y?q=\u{200E}1",
+            "url": "https://fa.example/\u{645}\u{6CC}\u{200C}\u{62E}",
+            "labels": [.string("chair\(unseen)")],
+        ]
+        let h = harness(FakeLink { _, _ in ["items": [item], "missing": []] })
+        let result = await h.call("get_items", ["ids": [.string(id)]])
+        let seen = try #require(result.structured["items"]?.array?.first)
+        #expect(seen["title"] == .string("Teal chair \(family)"))
+        #expect(seen["note"] == "one\r\n\ttwo\n\nthree")
+        #expect(seen["labels"] == ["chair"])
+        // An address still opens the page it stood for; one in its own script is as it was.
+        #expect(seen["sourceUrl"] == "https://a.example/x%E2%80%8By?q=%E2%80%8E1")
+        #expect(seen["url"] == item["url"])
+        // The data block says that there is more, and hides none of it.
+        #expect(result.parsedDataBlock?["items"]?.array?.first?["title"] == item["title"])
+        #expect(
+            !result.dataBlock.unicodeScalars.contains { $0.properties.isDefaultIgnorableCodePoint })
+
+        let refused = harness(
+            FakeLink { _, _ in
+                [
+                    "$error": [
+                        "code": "NOT_FOUND", "message": .string("no \(unseen)x"),
+                        "retryable": false,
+                    ]
+                ]
+            })
+        let error = await refused.call("list_collections").json["structuredContent"]?.serialized()
+        #expect(
+            error?.unicodeScalars.contains { $0.properties.isDefaultIgnorableCodePoint } == false)
+    }
+
+    /// A tag's name comes back from an agent as it was given, without what nobody can see.
+    @Test func aTagIsFoundByTheNameAnAgentWasGiven() async throws {
+        let link = FakeLink { command, _ in
+            command == "tags.list"
+                ? [
+                    "tags": [
+                        ["id": "tag_1", "name": "Te\u{200B}al"], ["id": "tag_2", "name": "Chair"],
+                    ]
+                ]
+                : ["total": 0, "rows": [], "cursor": .null]
+        }
+        let h = harness(link)
+        let names = await h.call("list_tags").structured["tags"]?.array?.compactMap {
+            $0["name"]?.string
+        }
+        #expect(names == ["Teal", "Chair"])
+        _ = await h.call("search_items", ["tags": ["teal", "chair"]])
+        let asked = link.sent.withLock { $0.last { $0.command == "items.query" }?.params }
+        #expect(asked?["filter"]?["tagIds"] == ["tag_1", "tag_2"])
+    }
+
     @Test func unknownArgumentsAreRefusedBeforeAnyCall() async {
         let link = FakeLink()
         let h = harness(link)

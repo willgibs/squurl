@@ -530,7 +530,8 @@ enum ReadTools {
 
 /// Tag lookups by name, for tools that take names (`search_items`, `organize_items`).
 enum TagNames {
-    /// The id of the tag with this name: an exact match first, then one ignoring case.
+    /// The id of the tag with this name: an exact match first, then one ignoring case, then the one
+    /// that an agent was given this name for (`JSON.asSeen`).
     static func find(_ name: String, _ context: Context) async throws -> JSON? {
         try await lookup(context)(name)
     }
@@ -541,7 +542,10 @@ enum TagNames {
         return { name in
             if let exact = tags.first(where: { $0["name"]?.string == name }) { return exact["id"] }
             let folded = name.lowercased()
-            return tags.first(where: { $0["name"]?.string?.lowercased() == folded })?["id"]
+            if let same = tags.first(where: { $0["name"]?.string?.lowercased() == folded }) {
+                return same["id"]
+            }
+            return tags.first(where: { $0["name"]?.asSeen.string?.lowercased() == folded })?["id"]
         }
     }
 }
