@@ -94,7 +94,8 @@ async function still(page: Page): Promise<void> {
 test("one push of a wheel turns one page, however far it goes, and so do three", async ({
   page,
 }) => {
-  for (const by of [420, 610, 800]) {
+  // A page is 684 px on: 700 ends just past the next one's own place, and 2000 nearly three pages on.
+  for (const by of [420, 610, 700, 800, 2000]) {
     // The first push after it opened: the page that comes into view is laid out under the scroll.
     await read(page);
     await atRest(page, 1);
@@ -113,18 +114,19 @@ test("one push of a wheel turns one page, however far it goes, and so do three",
 });
 
 /** Two fingers on a trackpad: many small pushes, and after a flick ever smaller ones. */
-async function pushes(page: Page, many: readonly number[]): Promise<number> {
-  for (const by of many) {
+async function pushes(page: Page, many: readonly number[], held = -1): Promise<number> {
+  for (const [i, by] of many.entries()) {
     await page.mouse.wheel(0, by);
-    await page.waitForTimeout(12);
+    await page.waitForTimeout(i === held ? 300 : 12);
   }
   await still(page);
   return many.reduce((sum, by) => sum + by, 0);
 }
 const FLICK = [5, 18, 35, 50, 50, 44, 39, 34, 30, 26, 23, 20, 18, 16, 14, 12, 11, 9, 8, 7, 6, 5, 4];
 const DRAG = Array.from({ length: 60 }, () => 8);
+const LONG = Array.from({ length: 125 }, () => 16);
 
-test("a flick with its momentum turns one page, and so does a slow drag past the middle", async ({
+test("a flick turns one page, a slow drag past the middle too, and a long one several", async ({
   page,
   browserName,
 }) => {
@@ -138,6 +140,12 @@ test("a flick with its momentum turns one page, and so does a slow drag past the
   await atRest(page, 2);
   await pushes(page, DRAG);
   await atRest(page, 3);
+  // One that falters once, so that the strip sets out for the page before the rest of it comes.
+  await pushes(page, FLICK, 5);
+  await atRest(page, 4);
+  // And a long one goes as far as the fingers do: 2000 px are nearly three pages.
+  await pushes(page, LONG);
+  await atRest(page, 7);
 });
 
 test("zoomed in, two fingers move the page by just as much as they do", async ({ page }) => {
