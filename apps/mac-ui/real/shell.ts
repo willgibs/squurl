@@ -18,7 +18,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { spoiledPreview } from "./spoil.ts";
 
 /**
@@ -96,6 +96,8 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+const LATE_MS = 1500;
+
 /** What a build without the update feed answers. */
 const NO_UPDATES = {
   phase: "off",
@@ -122,6 +124,10 @@ export class Shell {
   /** The kinds of first screen the page said it has drawn, one for each time it was opened. */
   readonly drawn: string[] = [];
   readonly given: Given = { files: [], folders: [], dropped: [] };
+  /** The menu bar's items as the page last described them, by the command each runs. */
+  private menu = new Map<string, { enabled: boolean }>();
+  /** A built file whose name matches comes `LATE_MS` after it is asked for, as on a slow start. */
+  late: RegExp | null = null;
   /** `preferences.json`, which outlives the page. */
   private readonly preferences: Record<string, string> = {};
   private readonly pngs = new Map<string, Promise<Buffer>>();
@@ -143,6 +149,7 @@ export class Shell {
   async open(page: Page): Promise<void> {
     await this.serve();
     this.page = page;
+    this.menu.clear();
     await page.exposeFunction("squurlShellStandIn", (message: { cmd: string; payload: string }) =>
       this.answer(message.cmd, message.payload).then(
         (reply) => ({ reply }),
@@ -162,6 +169,20 @@ export class Shell {
   /** One of the core's events, for the page. */
   tell(event: unknown): void {
     this.waiting.push(["core.event", JSON.stringify(event)]);
+    void this.deliver();
+  }
+
+  /** Chooses an item of the menu bar as soon as the page lets it be chosen. */
+  async choose(command: string): Promise<void> {
+    await expect
+      .poll(() => this.menu.get(command)?.enabled, `${command} can be chosen in the menu bar`)
+      .toBe(true);
+    this.say("shell.menuCommand", { command });
+  }
+
+  /** One of the shell's own events, as BRIDGE.md has them. */
+  say(event: string, payload: unknown): void {
+    this.waiting.push([event, JSON.stringify(payload)]);
     void this.deliver();
   }
 
@@ -220,9 +241,13 @@ export class Shell {
         return JSON.stringify({ name: "Preview" });
       case "shell.updateState":
         return JSON.stringify(NO_UPDATES);
-      // Sent and forgotten: the menu bar, the window's buttons and the look are the Mac's.
+      case "shell.setMenuItems": {
+        const { items } = said as { items: { command: string; enabled: boolean }[] };
+        this.menu = new Map(items.map((item) => [item.command, item]));
+        return "null";
+      }
+      // Sent and forgotten: the window's buttons and the look are the Mac's.
       case "shell.setAppearance":
-      case "shell.setMenuItems":
       case "shell.setWindowButtons":
       case "shell.hideWindowButtons":
       case "shell.presentingBoard":
@@ -255,7 +280,9 @@ export class Shell {
       }
       const file = join(DIST, path === "/" ? "index.html" : path);
       if (path.includes("..") || !existsSync(file)) return void send(404);
-      send(200, TYPES[extname(file)], this.read(file).body);
+      const answer = () => send(200, TYPES[extname(file)], this.read(file).body);
+      if (this.late?.test(path)) setTimeout(answer, LATE_MS);
+      else answer();
     });
     this.server = server;
     await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
