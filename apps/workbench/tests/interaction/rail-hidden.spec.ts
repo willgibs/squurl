@@ -354,6 +354,62 @@ for (const [what, width] of [
     await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
   });
 
+/** What stands in the middle of a page, at its right end or runs off it, page by page. */
+const STANDS = {
+  "app-boards--bare": [".sq-shell-state-title", ".sq-shell-state .sq-button"],
+  "app-trash--empty": [".sq-shell-state-title", ".sq-shell-state-text"],
+  "app-trash--open": [".sq-shell-view-line .sq-button"],
+  "app-agents-at-work--collection-opened": [
+    ".sq-shell-head-name",
+    ".sq-shell-view-line .sq-button",
+  ],
+  "app-first-launch--empty-with-collection": [".sq-shell-start-title", ".sq-shell-start-try"],
+  "app-rediscover--young": [".sq-shell-state-title"],
+  "app-sort--choosing": [".sq-sort-count", ".sq-sort-bar-glass"],
+  "app-collections--board": [".sq-shelf-picture", ".sq-shelf-edge[data-dir='1']"],
+};
+for (const [story, stands] of Object.entries(STANDS))
+  test(`nothing jumps as the sidebar turns, also halfway: ${story}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await openStory(page, story);
+    for (const what of stands) await expect(page.locator(what).first()).toBeVisible();
+    // The movement begins in the press, so what is read right after that is its first frame. What
+    // is on its way by then is held for that long: it would go on between the two looks.
+    const { jumps, off } = await page.evaluate(async (stands) => {
+      const at = () => [
+        ...stands.map((what) => document.querySelector(what)?.getBoundingClientRect().left ?? NaN),
+        // Where the first shelf ends, or the window before that.
+        Math.min(
+          innerWidth,
+          document.querySelector(".sq-shelf-strip")?.getBoundingClientRect().right ?? innerWidth,
+        ),
+      ];
+      // A shelf that is whole in the wider window has no button at its end.
+      const between = (a: number[], b: number[]) =>
+        Math.max(...a.map((v, i) => Math.abs(v - (b[i] as number)) || 0));
+      const running = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation));
+      const first = at();
+      const jumps: number[] = [];
+      for (const label of ["Hide Sidebar", "Show Sidebar", "Hide Sidebar", "Show Sidebar"]) {
+        const held = running();
+        for (const a of held) {
+          a.pause();
+          a.currentTime = Number(a.currentTime);
+        }
+        const was = at();
+        document.querySelector<HTMLElement>(`:not([inert] *)[aria-label='${label}']`)?.click();
+        jumps.push(between(at(), was));
+        for (const a of held) if (a.playState === "paused") a.play();
+        for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+      }
+      await Promise.all(running().map((a) => a.finished.catch(() => {})));
+      return { jumps, off: between(at(), first) };
+    }, stands);
+    for (const jump of jumps) expect(jump, `${jumps}`).toBeLessThan(1);
+    // The sidebar is there again, and all of it stands where it began.
+    expect(off).toBeLessThan(1);
+  });
+
 test("a page that is scrolled stays where it is as the sidebar goes and comes", async ({
   page,
 }) => {
