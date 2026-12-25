@@ -6,8 +6,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('checks on {0}'
 # place counts.
 # scripts/checks.ts maps changed files to checks, so nothing runs that a change cannot affect.
 #
-# - A pull request runs what its landing waits for: the Swift tests and smoke.
-# - Main runs the same two after landings, over whatever landed since each last passed on the files main
+# - A pull request runs what its landing waits for: the Swift tests, smoke and the walks on the real core.
+# - Main runs the same after landings, over whatever landed since each last passed on the files main
 #   has (scripts/main-checks.ts). One run at a time: a landing that arrives meanwhile waits, the newest
 #   replacing the one before it, and the next run covers them together. A red one names the landings it
 #   covers. Landings may lean on this: a smoke pass is not asked for again after a clean rebase.
@@ -113,7 +113,8 @@ jobs:
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     # scripts/checks-github.ts reads a run back by these names and by the steps named `just <check>`.
-    name: ${{ matrix.job.name }}
+    # That is not matrix.job.name, which is the machine's and stays the same for its build cache.
+    name: ${{ join(matrix.job.checks, ' + ') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,6 +141,7 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then pnpm exec playwright install webkit chromium
             else pnpm exec playwright install --with-deps chromium; fi
           fi
+          if ${{ contains(matrix.job.checks, 'real') }}; then pnpm exec playwright install webkit; fi
 
       # Building everything from nothing is most of what smoke takes: 690 s, against 324 s from a cache.
       # Main's own runs keep one a day; the release check never reads it. The builders compare times, and
@@ -179,6 +181,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'smoke') }}
         timeout-minutes: 25
         run: .github/watch.sh just smoke
+      - name: just real
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'real') }}
+        timeout-minutes: 10
+        run: .github/watch.sh just real
       # WORKBENCH_MINUTES ends the tests themselves first: they still say what failed and what never ran,
       # which a step that is cut off does not.
       - name: just ui-test webkit 1/2
@@ -237,6 +243,7 @@ jobs:
           name: failed pictures and traces (${{ strategy.job-index }})
           path: |
             apps/workbench/.ui-out/results
+            apps/mac-ui/test-results
             apps/site/test-results
             apps/extension/test-results
           if-no-files-found: ignore

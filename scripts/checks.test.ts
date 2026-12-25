@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
-import { checkOf, type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
+import { called, checkOf, type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
 import { type Answer, type Commit, line, standing } from "./main-checks.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -29,17 +29,24 @@ describe("the checks a change needs", () => {
     [
       "the Swift core",
       ["native/Sources/SquurlCore/Core.swift"],
-      ["swift", "smoke"],
+      ["swift", "smoke", "real"],
       ["extension-real"],
     ],
     ["the smoke script", ["native/App/scripts/smoke-debug.sh"], ["smoke"], []],
-    ["the contract", ["packages/api/src/index.ts"], ["swift", "smoke"], [...BROWSER]],
+    ["the contract", ["packages/api/src/index.ts"], [...LANDING], [...BROWSER]],
     ["a conformance scenario", ["packages/api/conformance/scenarios/a.json"], ["swift"], []],
-    ["the bridge's end in the page", ["apps/mac-ui/src/hosts.ts"], ["smoke"], []],
+    ["the bridge's end in the page", ["apps/mac-ui/src/hosts.ts"], ["smoke", "real"], []],
+    ["a walk on the real core", ["apps/mac-ui/real/details.walk.ts"], ["real"], []],
+    [
+      "how the walks start it",
+      ["packages/api/conformance/adapters/stdio.ts"],
+      ["swift", "real"],
+      [],
+    ],
     [
       "what the interface asks of the core",
       ["packages/data/src/query.ts", "packages/app/src/shell/Shell.tsx"],
-      ["smoke"],
+      ["smoke", "real"],
       ["ui-test", "ui-snap", "site-test"],
     ],
     [
@@ -53,9 +60,9 @@ describe("the checks a change needs", () => {
     ["an interaction test", ["apps/workbench/tests/interaction/grid.spec.ts"], [], ["ui-test"]],
     ["the site", ["apps/site/src/site.css"], [], ["site-test"]],
     ["the extension", ["apps/extension/src/background.ts"], [], ["extension-real"]],
-    ["the lockfile", ["pnpm-lock.yaml"], ["smoke"], [...BROWSER]],
+    ["the lockfile", ["pnpm-lock.yaml"], ["smoke", "real"], [...BROWSER]],
     ["the recipes", ["justfile"], [...LANDING], [...NIGHTLY]],
-    ["the jobs themselves", [".github/workflows/checks.yml"], ["smoke"], []],
+    ["the jobs themselves", [".github/workflows/checks.yml"], ["smoke", "real"], []],
     ["a file no rule names", ["new-folder/thing.bin"], [...LANDING], [...NIGHTLY]],
     ["a package that is gone", ["packages/gone/src/index.ts"], [], []],
     ["nothing", [], [], []],
@@ -110,6 +117,15 @@ describe("the jobs on GitHub's Macs", () => {
     }
   });
 
+  it("keep the name the build cache goes by, and are called by what they were asked for", () => {
+    const workflow = readFileSync(`${ROOT}.github/workflows/checks.yml`, "utf8");
+    for (const native of ["swift", "smoke"]) expect(workflow).toContain(`job.name == '${native}'`);
+    for (const asked of [["smoke"], ["real"], ["smoke", "real"]])
+      expect(jobsFor(asked)).toEqual([{ on: "macos-26", name: "smoke", checks: asked }]);
+    expect(workflow).toMatch(/^ {4}name: \$\{\{ join\(matrix\.job\.checks, ' \+ '\) \}\}$/m);
+    expect(called(["smoke", "real"])).toBe("smoke + real");
+  });
+
   it("run the interaction tests whole, in every engine they are written for", () => {
     const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
     const config = read("apps/workbench/playwright.config.ts");
@@ -161,6 +177,19 @@ describe("a run read back", () => {
       "ui-snap": "failed",
       "site-test": "passed",
     });
+  });
+
+  it("tells the walks' answer beside smoke's, whichever of the two is red", () => {
+    const steps = [step("just smoke", "failure"), step("just real", "success")];
+    expect(states(job("smoke + real", { conclusion: "failure", steps }))).toEqual({
+      smoke: "failed",
+      real: "passed",
+    });
+    expect(states(job("smoke + real", neverStarted))).toEqual({
+      smoke: "not-run",
+      real: "not-run",
+    });
+    expect(states(job("smoke"))).toEqual({ smoke: "passed" });
   });
 
   it("says not run, never passed, of a job that got no machine", () => {
