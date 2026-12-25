@@ -1,8 +1,9 @@
 import type { LibraryStore } from "@squurl/data";
 import { useEffect, useMemo, useState } from "react";
 import type { HostServices, LibraryCopy, LibraryFailure } from "../host.ts";
+import { usePart } from "../lazy.ts";
 import type { DamagedChoice } from "../place/useChoice.ts";
-import { offeredCopy } from "./copyWords.ts";
+import { smallPart } from "./parts.ts";
 import type { ErrorStateProps } from "./States.tsx";
 
 /**
@@ -67,11 +68,13 @@ export function useLibraryFailure(
         : undefined,
     [failure, revealLibrary],
   );
+  // Its words come while the copies are looked through.
+  const offeredCopy = usePart(smallPart, failed)?.offeredCopy;
   const copy = useMemo(
     () =>
-      (newest && openLibraryCopy && offeredCopy(newest, () => openLibraryCopy(newest.date))) ||
+      (newest && openLibraryCopy && offeredCopy?.(newest, () => openLibraryCopy(newest.date))) ||
       undefined,
-    [newest, openLibraryCopy],
+    [newest, openLibraryCopy, offeredCopy],
   );
   const offers = chosen
     ? { ...chosen, onBack: () => setChosen(null) }
