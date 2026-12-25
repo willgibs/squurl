@@ -103,7 +103,9 @@ import Testing
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())
         #expect(tries.taken() == 1)
-        #expect(try await h.store.ingestTarget(id)?.state == .failed)
+        // Nothing is said against it: its picture is still to come.
+        let target = try #require(try await h.store.ingestTarget(id))
+        #expect(target.state == .pending && target.isGivenUpOn)
         #expect(try await h.store.pdfPages(id)?.pages == nil)
         await h.worker.stop()
 

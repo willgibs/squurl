@@ -214,6 +214,9 @@ enum IngestExecutor {
     /// Whether a person is waiting for all that the task does: `run` is then above the queue's own.
     @TaskLocal static var isWatched = false
 
+    /// Knows of every decode for the item the task is at work on.
+    @TaskLocal static var decodes: Decodes?
+
     /// `qos`: higher for what a person waits for, which on a busy Mac takes several times as long at
     /// the queue's own.
     static func run<T: Sendable>(
@@ -221,13 +224,23 @@ enum IngestExecutor {
         _ body: @escaping @Sendable () throws -> T
     ) async throws -> T {
         let qos = qos ?? (isWatched ? .userInitiated : .utility)
-        return try await race(limit: limit) { once in
-            queue.async(qos: qos, flags: .enforceQoS) {
-                // What waited for a thread until its caller had gone is not begun.
-                guard !once.isDecided else { return }
-                once.resume(with: Result { try autoreleasepool { try body() } })
+        let decodes = decodes
+        let work: @Sendable () throws -> T = {
+            if let decodes { return try decodes.doing(body) }
+            return try body()
+        }
+        do {
+            return try await race(limit: limit) { once in
+                queue.async(qos: qos, flags: .enforceQoS) {
+                    // What waited for a thread until its caller had gone is not begun.
+                    guard !once.isDecided else { return }
+                    once.resume(with: Result { try autoreleasepool { try work() } })
+                }
+                return nil
             }
-            return nil
+        } catch let error as IngestError {
+            if case .timedOut = error, let decodes { throw decodes.verdict(error) }
+            throw error
         }
     }
 
@@ -236,9 +249,14 @@ enum IngestExecutor {
     static func deadline<T: Sendable>(
         limit: Duration = defaultLimit, _ body: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        try await race(limit: limit) { once in
+        let decodes = decodes
+        let work: @Sendable () async throws -> T = {
+            if let decodes { return try await decodes.waiting(body) }
+            return try await body()
+        }
+        return try await race(limit: limit) { once in
             let task = Task {
-                do { once.resume(with: .success(try await body())) } catch {
+                do { once.resume(with: .success(try await work())) } catch {
                     once.resume(with: .failure(error))
                 }
             }

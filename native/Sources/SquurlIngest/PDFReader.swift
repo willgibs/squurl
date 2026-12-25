@@ -95,7 +95,7 @@ final class PDFReader: Sendable {
         func sure<Answer>(_ question: PDFQuestion<Answer>) async throws -> Answer {
             do { return try await ask(question) } catch let trouble as PDFTrouble {
                 switch trouble {
-                case .noHelper, .ended(memory: true): throw trouble
+                case .noHelper, .notNow, .ended(memory: true): throw trouble
                 case .ended, .tooSlow: break
                 }
             } catch is IngestError {}
@@ -245,7 +245,7 @@ final class PDFReader: Sendable {
                 guard isWanted() else { throw CancellationError() }
                 // What it had kept of earlier pages may have been the most of it.
                 if trouble == .ended(memory: true), old != nil { continue }
-                if case .noHelper(let why) = trouble { say(why) }
+                if let why = trouble.passing { say(why) }
                 throw trouble
             }
         }
@@ -260,7 +260,7 @@ final class PDFReader: Sendable {
         else {
             let trouble = "its file cannot be read now"
             say(trouble)
-            throw PDFTrouble.noHelper(trouble)
+            throw PDFTrouble.notNow(trouble)
         }
     }
 
@@ -273,7 +273,7 @@ final class PDFReader: Sendable {
                 reading: file.path)
         } catch .tooSlow {
             // It has not looked at the PDF yet, so that is not to blame.
-            throw .noHelper(PDFTool.late)
+            throw .notNow(PDFTool.late)
         }
         guard child.walled || !walled else { throw .noHelper("it started without its sandbox") }
         state.withLock { $0.child = (child, file) }
@@ -314,7 +314,7 @@ struct PDFHeard: Sendable {
     /// however soon it brought its helper down: another has to be started for each. What kept the
     /// helper from its work is not the PDF's, and counts for nothing.
     fileprivate mutating func count(_ time: Duration, of limit: Duration) {
-        if case .noHelper = trouble { return }
+        if trouble?.passing != nil { return }
         let least = trouble == nil ? .zero : limit / 10
         beyond += max(least, min(time, limit) - limit / IngestPipeline.pagesAtOnce)
     }

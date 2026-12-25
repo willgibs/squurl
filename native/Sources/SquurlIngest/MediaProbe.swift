@@ -6,18 +6,22 @@ import SquurlModels
 import SquurlStore
 import UniformTypeIdentifiers
 
-/// Why ingest gave up on a file. `unreadable` is permanent: retrying will not help.
-/// `timedOut` (a decoder stalled) is retried like other transient errors, up to the limit.
+/// Why a step of ingest came to nothing. `unreadable` is what the file is, and trying again will not
+/// help. Every other says nothing of the file: it is tried again, soon and then later
+/// (`LaterTries`).
 public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(String)
     case encodeFailed(String)
     case timedOut(Duration)
+    /// The Mac could not see to it just now.
+    case notNow(String)
 
     public var description: String {
         switch self {
         case .unreadable(let reason): "unreadable: \(reason)"
         case .encodeFailed(let reason): "encode failed: \(reason)"
         case .timedOut(let limit): "decoding took longer than \(limit)"
+        case .notNow(let reason): "not done: \(reason)"
         }
     }
 
