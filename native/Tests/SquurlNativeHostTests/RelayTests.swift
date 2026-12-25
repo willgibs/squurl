@@ -291,12 +291,13 @@ private final class HalfAnApp: Sendable {
     }
 
     func stop() {
-        let isFirst = isOver.withLock { over in
+        let isFirst = isOver.withLock { over -> Bool in
             defer { over = true }
             return !over
         }
-        if isFirst { shutdown(listener, SHUT_RDWR) }
-        if isFirst { close(listener) }
+        guard isFirst else { return }
+        shutdown(listener, SHUT_RDWR)
+        close(listener)
     }
 
     private func serve(_ point: RelayTests.Point) {

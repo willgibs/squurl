@@ -230,7 +230,8 @@ struct DebugSessionBinaryTests {
         }
         var length = UInt32(message.count).littleEndian
         input.fileHandleForWriting.write(Data(bytes: &length, count: 4) + message)
-        for _ in 0..<400 {
+        // A host waits ten seconds for a service that says nothing, before it answers.
+        for _ in 0..<1200 {
             let frame: Data? = received.withLock { data in
                 guard data.count >= 4 else { return nil }
                 let size = Int(data.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })

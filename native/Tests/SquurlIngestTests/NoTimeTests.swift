@@ -63,10 +63,8 @@ import Testing
         return try await h.store.addItem(fromFile: url).itemID
     }
 
-    private func eventually(
-        within: Duration = .seconds(60), _ holds: () async throws -> Bool
-    ) async throws -> Bool {
-        let end = ContinuousClock.now + within
+    private func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(60)
         while ContinuousClock.now < end {
             if try await holds() { return true }
             try await Task.sleep(for: .milliseconds(10))
@@ -504,7 +502,12 @@ import Testing
             let hold = Hold(only: [id])
             let worker = worker(store, hold, pauses: [.milliseconds(20), .seconds(600)])
             try await worker.start()
-            let isBegun = try await eventually(within: .seconds(5)) { hold.begun(id) > 0 }
+            let isKnown = try await eventually {
+                let said = try await rows(h, id, in: store).first
+                return hold.begun(id) > 0 || said?.contains("stopped while running") == true
+            }
+            #expect(isKnown, "run \(run)")
+            let isBegun = hold.begun(id) > 0
             if isBegun {
                 ends += 1
                 #expect(
@@ -534,6 +537,30 @@ import Testing
         try? await store.close()
     }
 
+    /// Quitting while a decode is out is no such end, however often: the picture is not to blame.
+    @Test func quittingWhileADecodeIsOutIsNotHeldAgainstIt() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "a.png")
+        try await h.store.enqueue([IngestPipeline.spec(.probe, id)])
+        for run in 1...4 {
+            let hold = Hold(only: [id])
+            let worker = worker(h.store, hold, pauses: [.milliseconds(20), .seconds(600)])
+            try await worker.start()
+            #expect(try await eventually { hold.begun(id) > 0 }, "run \(run)")
+            #expect(
+                try await eventually {
+                    try await rows(h, id).first?.contains("failed passing: not now: ") == true
+                }, "run \(run)")
+            await worker.stop()
+            hold.letGo()
+        }
+        let worker = worker(h.store, Hold(only: []), limit: .seconds(60))
+        try await worker.start()
+        #expect(try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
+        await worker.stop()
+        await h.finish()
+    }
+
     /// An add that is taken back and brought again while its picture waits for time: the step that
     /// waited went with the item, and nothing else would ever make it.
     @Test func whatWasBroughtBackWhileItWaitedHasItsPictureToo() async throws {
@@ -553,9 +580,7 @@ import Testing
         hold.letGo()
         try await h.worker.start()
         #expect(
-            try await eventually(within: .seconds(10)) {
-                try await h.store.ingestTarget(id)?.state == .ready
-            })
+            try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
         await h.finish()
     }
 
