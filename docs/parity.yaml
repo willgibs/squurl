@@ -297,7 +297,7 @@ features:
       - apps/workbench/tests/interaction/pick-color.spec.ts
   - id: view.details
     area: view
-    does: "Point at a part of the open picture and say why: a drag draws the frame after + Detail, D or Add Detail in the palette, and the arrows place it without a pointer. The Inspector lists the parts with a crop and their words, the picture shows their corners under the pointer, and a press goes there and back. Words, frame and removal can be undone. It works on pictures, SVGs, pages of links and pages of PDFs; a video shows those an agent made."
+    does: "Point at a part of the open picture and say why: a drag draws the frame after + Detail, D or Add Detail in the palette, and the arrows place it without a pointer. The Inspector lists the parts with a crop and their words, the picture shows their corners under the pointer, and a press goes there and back. Words, frame and removal can be undone. It works on pictures, SVGs, pages of links and pages of PDFs, and on the frame a video stands on, where each is there again while that frame is."
     by_hand: "The glide under a trackpad's pinch and scroll in the app, a frame drawn with a trackpad, and VoiceOver on the list and while the arrows move a frame."
     tests:
       - packages/app/src/pointed/places.test.ts

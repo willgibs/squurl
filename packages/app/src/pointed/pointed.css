@@ -59,9 +59,13 @@
 .sq-morph[data-pointed] .sq-focus-stage {
   cursor: var(--sq-pointed-cursor);
 }
-/* A frame is drawn up to the picture's edge: nothing stands in its way there. */
-.sq-shell .sq-morph[data-making] .sq-focus-edge {
+/* A frame is drawn up to the picture's edge: nothing stands in its way there. A video's bar goes
+ * too, and the small sign says which frame it is. */
+.sq-shell .sq-morph[data-making] :is(.sq-focus-edge, .sq-focus-video) {
   visibility: hidden;
+}
+.sq-shell .sq-morph[data-making] .sq-focus-controls > .sq-focus-sign {
+  opacity: 1;
 }
 
 /* -------------------------------------------------------------- beside a part */
@@ -235,7 +239,9 @@
   background: var(--sq-fill-control);
   font: var(--sq-type-caption);
   font-variant-numeric: tabular-nums;
-  color: var(--sq-text-secondary);
+  /* It is all that tells one moment from another, and the quiet ink is too faint on the current row
+   * of a list that stands on dark glass. */
+  color: var(--sq-text-primary);
 }
 .sq-pointed-said {
   position: relative;
