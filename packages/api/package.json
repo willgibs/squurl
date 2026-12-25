@@ -13,6 +13,7 @@
     "./page-card": "./src/page-card.ts",
     "./invisible": "./src/invisible.ts",
     "./text-search": "./src/text-search.ts",
+    "./search-days": "./src/search-days.ts",
     "./search-words": "./src/search-words.ts",
     "./conformance": "./conformance/index.ts"
   },
