@@ -3,9 +3,17 @@
 // later is instant and the page's first load does not carry it.
 import { closeMenus, modalOpen } from "@squurl/ui";
 import { Command } from "lucide-react";
-import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { usePart } from "../lazy.ts";
 import { palettePart } from "../shell/parts.ts";
+import { type Early, NOTHING_YET, typedEarly, typeIn } from "./early.ts";
 import type { PaletteProps } from "./Palette.tsx";
 import { usePaletteCommands } from "./registry.ts";
 
@@ -22,6 +30,28 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
   // palette itself. Never while a consent prompt is up, and never mid-composition.
   const openRef = useRef(open);
   openRef.current = open;
+  /** What was typed since the palette was asked for; null once its field has it, or it is not wanted. */
+  const early = useRef<Early | null>(null);
+  const ask = useCallback(() => {
+    early.current = NOTHING_YET;
+    setOpen(true);
+  }, []);
+  const takeBack = useCallback(() => {
+    early.current = null;
+    setOpen(false);
+  }, []);
+  useEffect(() => {
+    // Code that does not come must not keep the keys.
+    if (open) palettePart.load().catch(takeBack);
+  }, [open, takeBack]);
+  // After the palette's own effect, which gives its field the focus.
+  useLayoutEffect(() => {
+    // Its code can come while a menu still closes for it: then what was typed waits on.
+    if (!open || !Palette) return;
+    const typed = early.current;
+    early.current = null;
+    if (typed) typeIn(document.activeElement, typed);
+  }, [open, Palette]);
   // View › Command Palette… (never listed in the palette itself: it is open there).
   usePaletteCommands([
     {
@@ -30,12 +60,20 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
       shortcut: ["⌘", "K"],
       icon: Command,
       available: () => !openRef.current,
-      run: () => setOpen(true),
+      run: ask,
       order: 120,
     },
   ]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (early.current !== null && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.isComposing) return;
+        early.current = typedEarly(early.current, e.key);
+        if (early.current === null) takeBack();
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
       if (e.key.toLowerCase() !== "k" || e.isComposing) return;
       if (modalOpen()) return;
@@ -45,16 +83,20 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
       if (e.repeat) return;
       // A menu (Base UI, modal) holds focus while open: it closes first and the palette opens once
       // it has let go, so focus goes back to its trigger when the palette closes.
-      if (openRef.current) setOpen(false);
+      if (openRef.current) takeBack();
       else {
+        early.current = NOTHING_YET;
         closeMenus(() => {
-          if (!modalOpen()) setOpen(true);
+          // Escape can have taken it back meanwhile.
+          if (early.current === null) return;
+          if (modalOpen()) early.current = null;
+          else setOpen(true);
         });
       }
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, []);
+  }, [takeBack]);
 
   const onOpenChange = useCallback((next: boolean) => setOpen(next), []);
   return Palette ? <Palette {...props} open={open} onOpenChange={onOpenChange} /> : null;
