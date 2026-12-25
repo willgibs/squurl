@@ -209,6 +209,8 @@ struct SchemaObject: Hashable {
                 let isPlain =
                     inside.first.map { !("0"..."9").contains($0) } == true
                     && inside.allSatisfy(isPartOfName)
+                    // No keywords to SQLite, and yet values without the quotes.
+                    && name != "true" && name != "false"
                     && sqlite3_keyword_check(name, Int32(name.utf8.count)) == 0
                 out.append(isPlain ? name : "\"" + name)
             case _ where isPartOfName(next):
@@ -275,6 +277,10 @@ extension LibraryStore {
             guard mixed.isEmpty else {
                 throw StoreError.integrityCheckFailed(
                     mixed.map { "values of another type in \($0)" })
+            }
+            if options.firstLook == .stranger, !sound.missing.isEmpty {
+                throw StoreError.integrityCheckFailed(
+                    sound.missing.map { "\($0.object.type) \($0.object.name) is missing" })
             }
             return sound
         }

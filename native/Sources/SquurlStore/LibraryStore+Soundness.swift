@@ -19,6 +19,8 @@ extension LibraryStore {
         /// Whether SQLite saw a value that its column does not hold. It does not say so of every one
         /// (`tablesOfMixedValues` does), nor whether the table is ours.
         var hasOddValues = false
+        /// Indexes and triggers of ours that are not there, or not as they were made.
+        var missing: [Part] = []
     }
 
     /// The search indexes, and the rows of the library that each has an entry for.
@@ -79,7 +81,8 @@ extension LibraryStore {
                 searchIndexes: searchIndexNames, isUnreadable: true,
                 hasOddValues: sound.hasOddValues)
         }
-        try checkTablesAreAsMade(db)
+        try checkParts(db, &sound)
+        guard !sound.isUnreadable else { return sound }
         // An entry that was never made, or never taken out, is nothing SQLite could know of.
         for (index, rows) in searchIndexes where !sound.searchIndexes.contains(index) {
             guard try db.tableExists("\(index)_docsize") else { continue }
@@ -160,6 +163,7 @@ extension LibraryStore {
                 if sound.isUnreadable { try cutOutSearchIndexes(db) }
                 let ids = try mendIDs(db)
                 try db.inTransaction {
+                    try makeAgain(db, sound.missing)
                     // The values change it.
                     if !sound.isUnreadable { try makeAgain(db, searchIndexes: sound.searchIndexes) }
                     var mended = try mendValues(db, now: now)
@@ -211,11 +215,23 @@ extension LibraryStore {
         }
     }
 
-    /// Whether each table of ours is there, with each column by its name and its key. One changed letter in
-    /// what the database says of itself is enough for it not to be, SQLite calls that whole, and what
-    /// reads or writes such a column ends the app or fails. Nothing else is a reason: a library that
-    /// would work is not kept closed.
-    private static func checkTablesAreAsMade(_ db: Database) throws {
+    // MARK: What it is made of
+
+    /// An index or a trigger of ours, and the statement that makes it.
+    struct Part: Hashable {
+        var object: SchemaObject
+        var sql: String
+    }
+
+    /// Looks at what of ours a database should have by the migrations it has seen. Our own migrations
+    /// say it, run anew. One changed letter in what the database says of itself is enough for something
+    /// to be gone, and SQLite calls that whole.
+    ///
+    /// Without a table, or a column by its name, or a key, what reads or writes it ends the app or fails:
+    /// that is damage. Nothing else is, so that no library that would work is kept closed. An index or a
+    /// trigger that is gone, or is not what it was, is told to be made again: nothing else would show
+    /// that a search index is no longer fed. So is a search index of which a table is gone.
+    private static func checkParts(_ db: Database, _ sound: inout Soundness) throws {
         try checkMigrationsCanBeRead(db)
         let migrator = Schema.migrator()
         let applied = try migrator.appliedMigrations(db)
@@ -229,19 +245,49 @@ extension LibraryStore {
             return Set(
                 columns.map { $0.name.lowercased() } + keys.map { "key \($0.name.lowercased())" })
         }
-        let ours = try made(by: migrator, upTo: last) { db in
-            try String.fetchAll(
+        let (tables, search, parts) = try made(by: migrator, upTo: last) { db in
+            let tables = try String.fetchAll(
+                db, sql: "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            let statements = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT name FROM sqlite_master
-                    WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE %' ORDER BY name
+                    SELECT name, sql FROM sqlite_master
+                    WHERE type IN ('index', 'trigger') AND sql IS NOT NULL
                     """
-            ).filter { !searchTables.contains($0) }.map { ($0, try columns($0, db)) }
+            ).map { ($0["name"] as String, $0["sql"] as String) }
+            let byName = Dictionary(uniqueKeysWithValues: statements)
+            return (
+                try tables.filter { !searchTables.contains($0) }.map { ($0, try columns($0, db)) },
+                tables.filter(searchTables.contains),
+                try SchemaObject.all(in: db).compactMap { object in
+                    byName[object.name].map { Part(object: object, sql: $0) }
+                }
+            )
         }
-        let problems = try ours.filter { table, needed in
+        let problems = try tables.filter { table, needed in
             try !db.tableExists(table) || !needed.isSubset(of: columns(table, db))
         }.map { "table \($0.0) is not as it was made" }
         guard problems.isEmpty else { throw StoreError.integrityCheckFailed(problems) }
+        if try !search.allSatisfy({ try db.tableExists($0) }) { sound.isUnreadable = true }
+        let there = Set(try SchemaObject.all(in: db))
+        sound.missing = parts.filter { !there.contains($0.object) }
+        if sound.isUnreadable || sound.missing.contains(where: { $0.object.type == "trigger" }) {
+            // Nobody knows since when they were not fed.
+            sound.searchIndexes = searchIndexNames
+        }
+    }
+
+    /// Makes indexes and triggers of ours again, each in the place of what has its name.
+    static func makeAgain(_ db: Database, _ missing: [Part]) throws {
+        for part in missing {
+            let (kind, name) = (part.object.type, part.object.name.quotedDatabaseIdentifier)
+            do {
+                try db.execute(sql: "DROP \(kind) IF EXISTS \(name)")
+                try db.execute(sql: part.sql)
+            } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
+                throw StoreError.integrityCheckFailed(["two rows where there can be one"])
+            }
+        }
     }
 
     /// Reads what our migrations make, up to `last`, in a database of its own in memory.
