@@ -25,7 +25,7 @@ import Testing
         let place = MovePlace(steps: [.init(name: "Posters", rank: 0)])
         let part = try await store.bringIn(
             [
-                MovedFile(url: picture, date: nil, addedAt: clock.now, place: place)
+                MovedFile(url: picture, date: nil, addedAt: clock.now, places: [place])
             ], of: note, noted: { _, _ in nil })
         guard case .added(let id)? = part.outcomes.first else { throw CancellationError() }
         return (note.batch, try #require(try await store.originalFileURL(for: id)))

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import GRDB
 import SquurlIngest
@@ -12,6 +13,9 @@ actor FolderMoves {
     /// Files in one group: one transaction, one activity and one `changes` event.
     static let groupFiles = 100
     static let groupBytes: Int64 = 500_000_000
+    /// Rows in one group. Items with many tags and places come in smaller groups, so that no other
+    /// write waits long for one, nor for its undo.
+    static let groupRows = 400
     /// What the previews of one picture and its rows take, about (170 KB on the sample pictures, a
     /// tenth of which take 320), and what a move leaves free.
     static let previewBytes: Int64 = 250_000
@@ -72,12 +76,22 @@ actor FolderMoves {
         }
         let library = LibraryStore.realPath(store.package.root.path) ?? store.package.root.path
         let (given, folders) = try Self.check(paths, library: library)
+        let isEagle = withoutDownloading { folders.contains(where: GivenFile.isEagleLibrary) }
+        if isEagle, given.count > 1 {
+            throw CoreError(
+                .invalid, "Bring an Eagle library in by itself.",
+                details: ["reason": .string("one_library")])
+        }
         for other in kept where [.looking, .ready, .ended].contains(other.move.state) {
             putAway(other.move.id)
         }
-        let names = folders.map { FolderWalk.title(($0 as NSString).lastPathComponent) }
+        let names = folders.map {
+            isEagle
+                ? FolderWalk.eagleName($0) : FolderWalk.title(($0 as NSString).lastPathComponent)
+        }
         let move = API.Move(
-            id: .generate(), state: .looking, names: Array(names.prefix(20)), given: names.count,
+            id: .generate(), state: .looking, from: isEagle ? .eagle : nil,
+            names: Array(names.prefix(20)), given: names.count,
             into: into, found: API.MoveFound(images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0),
             leftOut: API.MoveLeftOut(
                 other: 0, cloud: 0, cloudFolders: 0, links: 0, packages: 0, unreadable: 0),
@@ -90,7 +104,10 @@ actor FolderMoves {
         return move
     }
 
-    func start(_ id: API.MoveID, by caller: API.CallerInfo) async throws -> API.Move {
+    /// `starsAsTags`: for an Eagle library. One that goes on does as it was first told.
+    func start(
+        _ id: API.MoveID, starsAsTags: Bool = false, by caller: API.CallerInfo
+    ) async throws -> API.Move {
         try await load()
         try await goOnWithWhatFailed()
         guard let at = index(id) else { throw CoreError.notFound("move", id.rawValue) }
@@ -125,6 +142,7 @@ actor FolderMoves {
                 clientKind: caller.kind.rawValue, clientName: caller.name, paths: kept[at].paths,
                 into: kept[at].move.into, startedAt: Int64(started.timeIntervalSince1970 * 1000),
                 move: "")
+            kept[at].note?.starsAsTags = starsAsTags
         }
         let move = kept[at].move
         let previous = running
@@ -185,23 +203,29 @@ actor FolderMoves {
         let walk = await FolderWalk.run(
             paths, into: target, limits: .init(library: library), isStopped: { stop.why != nil },
             told: { [weak self] walk in
-                let (found, leftOut) = (walk.found, walk.leftOut)
-                Task { await self?.counted(id, found, leftOut) }
+                let (found, leftOut, noPlace) = (walk.found, walk.leftOut, walk.eagle?.noPlace)
+                Task { await self?.counted(id, found, leftOut, noPlace) }
             })
         guard let walk, let at = index(id) else { return }
         kept[at].walk = walk
+        kept[at].move.from = walk.eagle == nil ? nil : .eagle
         kept[at].move.found = walk.found
         kept[at].move.leftOut = walk.leftOut
+        kept[at].move.noPlace = walk.eagle?.noPlace
         kept[at].move.progress.total = walk.files.count
         kept[at].move.state = .ready
         look(at: at)
         tell(id)
     }
 
-    private func counted(_ id: API.MoveID, _ found: API.MoveFound, _ leftOut: API.MoveLeftOut) {
+    private func counted(
+        _ id: API.MoveID, _ found: API.MoveFound, _ leftOut: API.MoveLeftOut,
+        _ noPlace: API.MoveNoPlace?
+    ) {
         guard let at = index(id), kept[at].move.state == .looking else { return }
         kept[at].move.found = found
         kept[at].move.leftOut = leftOut
+        kept[at].move.noPlace = noPlace
         tell(id)
     }
 
@@ -211,9 +235,11 @@ actor FolderMoves {
         let room = room(for: walk.files[...], roots: kept[at].paths)
         kept[at].move.room = room
         kept[at].move.blocked =
-            walk.files.isEmpty
-            ? .nothingFound
-            : walk.isTooMany ? .tooManyFiles : room.needed > room.free ? .noRoom : nil
+            walk.eagle?.isUnreadable == true
+            ? .libraryUnreadable
+            : walk.files.isEmpty
+                ? .nothingFound
+                : walk.isTooMany ? .tooManyFiles : room.needed > room.free ? .noRoom : nil
     }
 
     private func room(for files: ArraySlice<FolderWalk.File>, roots: [String]) -> API.MoveRoom {
@@ -246,9 +272,12 @@ actor FolderMoves {
                 isStopped: { stop.why != nil }, told: { _ in })
             guard let at = index(id) else { return }
             guard let walk else { return await end(id, .stopped) }
+            // A library without its list of folders is as good as gone.
+            if walk.eagle?.isUnreadable == true { return await end(id, .folderGone) }
             kept[at].walk = walk
             kept[at].move.found = walk.found
             kept[at].move.leftOut = walk.leftOut
+            kept[at].move.noPlace = walk.eagle?.noPlace
         }
         guard let at = index(id), let walk = kept[at].walk, var note = kept[at].note else { return }
         // From here on an end of Squurl leaves the move cut short.
@@ -264,14 +293,16 @@ actor FolderMoves {
         var rank = 0
         while next < walk.files.count {
             if stop.why != nil { return await end(id, .stopped) }
-            let group = Self.group(walk.files, from: next)
+            let group = Self.group(walk, from: next)
             let room = room(for: walk.files[group], roots: paths)
             // Less than what was to be left free is still room for a group; nothing to spare is not.
             if room.needed - Int(Self.spareBytes) > room.free - Int(Self.spareBytes / 10) {
                 return await end(id, .noRoom)
             }
-            let shown = await Self.look(at: walk, group)
-            let files = zip(group, shown).filter(\.1).map { index, _ in
+            let looks = await Self.look(at: walk, group, starsAsTags: note.starsAsTags == true)
+            let shown = looks.map { $0 != nil }
+            let files = zip(group, looks).compactMap { index, words -> MovedFile? in
+                guard let words else { return nil }
                 let file = walk.files[index]
                 return MovedFile(
                     url: walk.url(file),
@@ -279,7 +310,7 @@ actor FolderMoves {
                         ? Date(timeIntervalSince1970: Double(file.date) / 1000) : nil,
                     addedAt: Date(
                         timeIntervalSince1970: Double(note.startedAt - Int64(index)) / 1000),
-                    place: walk.place(file))
+                    places: walk.places(file), details: words.details, tags: words.tags)
             }
             // A folder that went away is no folder full of files that cannot be read.
             if files.count < group.count, !Self.areThere(paths) {
@@ -449,7 +480,7 @@ actor FolderMoves {
                 continue
             }
             let file = walk.files[index]
-            let folder = (walk.folders[Int(file.folder)].path as NSString).lastPathComponent
+            let folder = walk.folderName(file)
             kept[at].files[group, default: []].append(
                 API.MoveFile(
                     name: String(file.name.prefix(255)), folder: String(folder.prefix(255)),
@@ -551,26 +582,50 @@ actor FolderMoves {
         return (given, folders)
     }
 
-    private static func group(_ files: [FolderWalk.File], from start: Int) -> Range<Int> {
+    static func group(_ walk: FolderWalk, from start: Int) -> Range<Int> {
         var end = start
         var bytes: Int64 = 0
-        while end < files.count, end - start < groupFiles, end == start || bytes < groupBytes {
-            bytes += files[end].size
+        var rows = 0
+        while end < walk.files.count, end - start < groupFiles,
+            end == start || (bytes < groupBytes && rows < groupRows)
+        {
+            bytes += walk.files[end].size
+            rows += walk.folders[Int(walk.files[end].folder)].rows
             end += 1
         }
         return start..<end
     }
 
-    /// Whether each is what its name says, by its first bytes.
-    private static func look(at walk: FolderWalk, _ group: Range<Int>) async -> [Bool] {
+    /// What is said of each beside its file, or nil when it is not what its name says, by its first
+    /// bytes, or its record in an Eagle library cannot be read.
+    private static func look(
+        at walk: FolderWalk, _ group: Range<Int>, starsAsTags: Bool
+    ) async -> [FolderWalk.Words?] {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
-                done.resume(
-                    returning: withoutDownloading {
-                        group.map { GivenFile.look(at: walk.url(walk.files[$0])) == .shown }
-                    })
+                let looks = withoutDownloading { () -> [FolderWalk.Words?] in
+                    let words =
+                        walk.eagle == nil
+                        ? group.map { _ in FolderWalk.Words() }
+                        : walk.eagleWords(group, starsAsTags: starsAsTags)
+                    return zip(group, words).map { index, words in
+                        let url = walk.url(walk.files[index])
+                        return isInPlace(url.path) && GivenFile.look(at: url) == .shown
+                            ? words : nil
+                    }
+                }
+                done.resume(returning: looks)
             }
         }
+    }
+
+    /// Whether a file is there with no link on the way to it: one that became a link since is not
+    /// opened, wherever it leads.
+    static func isInPlace(_ path: String) -> Bool {
+        let file = Darwin.open(path, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK)
+        guard file >= 0 else { return errno != ELOOP }
+        Darwin.close(file)
+        return true
     }
 
     /// Whether each is where it was: a folder that became a link leads somewhere else.
@@ -622,7 +677,9 @@ enum MoveHandlers {
         API.MoveResult(move: try await moves(call).look(params.paths, into: params.into))
     }
     static func start(_ call: Call, _ params: API.MovesStartParams) async throws -> API.MoveResult {
-        API.MoveResult(move: try await moves(call).start(params.id, by: call.caller))
+        API.MoveResult(
+            move: try await moves(call).start(
+                params.id, starsAsTags: params.starsAsTags == true, by: call.caller))
     }
     static func stop(_ call: Call, _ params: API.MoveParams) async throws -> API.MoveResult {
         API.MoveResult(move: try await moves(call).stop(params.id))

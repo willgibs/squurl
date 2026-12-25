@@ -3,7 +3,6 @@ description: >-
   One whose list of folders is damaged cannot start, one beside other folders is refused, and one that
   lies in a given folder is passed over. Without being asked for, stars make no tags.
 covers: [moves.look, moves.start]
-mockOnly: true
 steps:
   - call: moves.look
     params: { paths: ["${given}/Damaged.library"] }

@@ -182,6 +182,13 @@ enum HTTPURL {
     static let forbiddenInHost: Set<Unicode.Scalar> = Set(
         (0...0x20).compactMap(Unicode.Scalar.init) + ["\u{7F}"] + "#%/<>?@\\^|".unicodeScalars)
 
+    /// Whether the contract takes it as an address: its pattern, and what is checked below.
+    static func isValid(_ text: String) -> Bool {
+        var issues: [API.ValidationIssue] = []
+        check(text, at: "$", into: &issues)
+        return issues.isEmpty && FolderWatcher.isHTTPAddress(text)
+    }
+
     static func check(_ text: String?, at path: String, into issues: inout [API.ValidationIssue]) {
         guard let text else { return }
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(),

@@ -9,10 +9,10 @@ struct BringIn: AsyncParsableCommand {
         commandName: "bring-in",
         abstract: "Count the pictures in whole folders and, with --yes, bring them in.",
         discussion:
-            "The folders become collections. Their files are copied, and nothing in the folders changes. Without --yes it only says what they hold."
+            "The folders become collections. Their files are copied, and nothing in the folders changes. Without --yes it only says what they hold. A library of the app Eagle comes in the same way, by itself, with the folders, tags, notes and addresses its items have there."
     )
 
-    @Argument(help: "Folders, and files beside them.")
+    @Argument(help: "Folders, and files beside them; or one Eagle library.")
     var paths: [String]
 
     @Option(name: .long, help: "The collection they go into, by name or id.")
@@ -21,10 +21,14 @@ struct BringIn: AsyncParsableCommand {
     @Flag(name: .long, help: "Bring them in.")
     var yes = false
 
+    @Flag(name: .long, help: "Keep the stars of an Eagle library as tags, such as \"5 stars\".")
+    var starsAsTags = false
+
     @OptionGroup var global: GlobalOptions
 
     func run() async throws {
-        let request = CLI.BringInRequest(paths: paths, collection: collection, starts: yes)
+        let request = CLI.BringInRequest(
+            paths: paths, collection: collection, starts: yes, starsAsTags: starsAsTags)
         throw ExitCode(await global.cli().bringIn(request))
     }
 }
@@ -34,6 +38,7 @@ extension CLI {
         var paths: [String]
         var collection: String?
         var starts = false
+        var starsAsTags = false
         /// Relative paths are made absolute against this folder.
         var folder = FileManager.default.currentDirectoryPath
     }
@@ -56,14 +61,16 @@ extension CLI {
                 if output.json {
                     printJSON(["move": move])
                 } else {
-                    Self.counted(move).forEach(say)
+                    Self.counted(move, keepsStars: request.starsAsTags).forEach(say)
                 }
                 // Nothing was brought in: the count is put away, as nobody is to start it later.
                 _ = try await call("moves.stop", ["id": id])
                 return move["blocked"] == nil || !request.starts ? 0 : 7
             }
-            if !output.json { Self.counted(move).forEach(say) }
-            move = Self.move(try await call("moves.start", ["id": id]))
+            if !output.json { Self.counted(move, keepsStars: request.starsAsTags).forEach(say) }
+            var start: [String: Any] = ["id": id]
+            if request.starsAsTags { start["starsAsTags"] = true }
+            move = Self.move(try await call("moves.start", start))
             move = try await follow(id, move, while: "moving")
             if output.json { printJSON(["move": move]) } else { say(Self.ended(move)) }
             guard move["end"] as? String == "done" else { return 1 }
@@ -124,13 +131,15 @@ extension CLI {
     }
 
     /// The count, then what is left out, a line each.
-    static func counted(_ move: [String: Any]) -> [String] {
+    static func counted(_ move: [String: Any], keepsStars: Bool = false) -> [String] {
         let found = [
             (count(move, "found", "images"), "picture", "pictures"),
             (count(move, "found", "videos"), "video", "videos"),
             (count(move, "found", "pdfs"), "PDF", "PDFs"),
         ].filter { $0.0 > 0 }.map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
         let folders = count(move, "found", "folders")
+        let tagged = count(move, "found", "tagged")
+        let noted = count(move, "found", "noted")
         let size = ByteCountFormatter.string(
             fromByteCount: Int64(count(move, "found", "bytes")), countStyle: .file)
         var lines = [
@@ -138,6 +147,7 @@ extension CLI {
                 ? "No pictures, videos or PDFs."
                 : "\(found.joined(separator: ", ")) in \(folders) \(folders == 1 ? "folder" : "folders"), \(size)."
         ]
+        if tagged + noted > 0 { lines.append("\(tagged) with tags, \(noted) with a note.") }
         let out = [
             (count(move, "leftOut", "other"), "other file", "other files"),
             (count(move, "leftOut", "cloud"), "file only in iCloud", "files only in iCloud"),
@@ -151,13 +161,30 @@ extension CLI {
                 count(move, "leftOut", "unreadable"), "that could not be read",
                 "that could not be read"
             ),
+            (count(move, "leftOut", "trashed"), "in Eagle’s trash", "in Eagle’s trash"),
+            (count(move, "leftOut", "locked"), "in a locked folder", "in locked folders"),
         ].filter { $0.0 > 0 }.map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
         if !out.isEmpty { lines.append("Left out: \(out.joined(separator: ", ")).") }
+        let stays = [
+            (keepsStars ? 0 : count(move, "noPlace", "stars"), "with stars", "with stars"),
+            (count(move, "noPlace", "comments"), "with comments", "with comments"),
+            (count(move, "noPlace", "smartFolders"), "smart folder", "smart folders"),
+        ].filter { $0.0 > 0 }.map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
+        if !stays.isEmpty {
+            let stars = !keepsStars && count(move, "noPlace", "stars") > 0
+            lines.append(
+                "Squurl has no place for: \(stays.joined(separator: ", "))."
+                    + (stars ? " --stars-as-tags keeps the stars as tags." : ""))
+        }
         switch move["blocked"] as? String {
         case "too_many_files"?:
             lines.append(
                 "That is more than \(API.Limits.moveFilesMax) files. Bring in the folders inside it one at a time."
             )
+        case "library_unreadable"?:
+            return [
+                "Its list of folders is damaged, or has not finished syncing. Open the library in Eagle once, then bring it in again."
+            ]
         case "no_room"?:
             let bytes = {
                 ByteCountFormatter.string(

@@ -14,14 +14,24 @@ public struct MovedFile: Sendable {
     public var date: Date?
     /// Its place among the others of its move, by their dates.
     public var addedAt: Date
-    /// Nil for a file that was given by itself.
-    public var place: MovePlace?
+    /// None for a file that was given by itself.
+    public var places: [MovePlace]
+    /// What is said of it, for an item that is new.
+    public var details: ItemDetails
+    /// Its tags, the person's own, which one that is there already gets as well.
+    public var tags: [String]
 
-    public init(url: URL, date: Date?, addedAt: Date, place: MovePlace?) {
+    public init(
+        url: URL, date: Date?, addedAt: Date, places: [MovePlace],
+        details: ItemDetails = ItemDetails(), tags: [String] = []
+    ) {
         self.url = url
         self.date = date
         self.addedAt = addedAt
-        self.place = place
+        self.places = places
+        self.details = details
+        self.details.capturedAt = date
+        self.tags = tags
     }
 }
 
@@ -96,6 +106,8 @@ public struct MoveNote: Codable, Sendable, Hashable {
     public var clientName: String?
     public var paths: [String]
     public var into: CollectionID?
+    /// The stars of an Eagle library become tags.
+    public var starsAsTags: Bool?
     public var startedAt: Int64
     /// The move as its clients see it, encoded by the core.
     public var move: String
@@ -195,7 +207,7 @@ extension LibraryStore {
         var prepared: [Result<PreparedItem, StoreError>] = []
         for file in files {
             if isStopped() { break }
-            var input = NewItem(.file(file.url), details: ItemDetails(capturedAt: file.date))
+            var input = NewItem(.file(file.url), details: file.details)
             input.isFound = true
             let one = await prepare(input, isStopped: isStopped)
             if case .failure(.stopped) = one { break }
@@ -211,6 +223,7 @@ extension LibraryStore {
                 tx -> ([MovedOutcome], MoveNote) in
                 var note = note
                 var collections = MovedCollections(into: note.into)
+                var tags = MovedTags()
                 var outcomes: [MovedOutcome] = []
                 var changed = 0
                 for (file, entry) in zip(files, ready) {
@@ -246,10 +259,16 @@ extension LibraryStore {
                     case .there(let known, _): id = known
                     case .failed, .noRoom: continue
                     }
-                    let collection = try collections.id(of: file.place, &tx, &note)
-                    let filed =
-                        try collection.map { try collections.file(id, into: $0, &tx) } ?? false
-                    if isNew || filed { changed += 1 }
+                    var isChanged = isNew
+                    // Without a place of its own it goes where the move goes.
+                    for place in file.places.isEmpty ? [nil] : file.places.map(Optional.some) {
+                        guard let collection = try collections.id(of: place, &tx, &note) else {
+                            continue
+                        }
+                        if try collections.file(id, into: collection, &tx) { isChanged = true }
+                    }
+                    if try tags.give(file.tags, to: id, &tx) { isChanged = true }
+                    if isChanged { changed += 1 }
                     outcomes.append(outcome)
                 }
                 tx.summary = ActivitySentence.broughtIn(changed)
@@ -295,12 +314,57 @@ extension LibraryStore {
     }
 }
 
+/// The tags a group of files has, found by their names or made.
+private struct MovedTags {
+    private var known: [String: String] = [:]
+
+    /// False when the item had all of them. One it has from an agent stays the agent's.
+    mutating func give(_ names: [String], to item: ItemID, _ tx: inout WriteTx) throws -> Bool {
+        var isGiven = false
+        for name in names {
+            guard let name = LibraryStore.clean(name) else { continue }
+            let id = try self.id(of: name, &tx)
+            let key: SQLRow = ["item_id": .text(item.rawValue), "tag_id": .text(id)]
+            guard try tx.fetchRow("item_tags", key: key) == nil else { continue }
+            var row = key
+            row["origin"] = .text(TagOrigin.user.rawValue)
+            row["confidence"] = .null
+            row["added_at"] = .int(tx.now)
+            try tx.insert("item_tags", row)
+            isGiven = true
+        }
+        return isGiven
+    }
+
+    private mutating func id(of name: String, _ tx: inout WriteTx) throws -> String {
+        let key = LibraryStore.tagKey(name)
+        if let id = known[key] { return id }
+        let there = try String.fetchOne(
+            tx.db, sql: "SELECT id FROM tags WHERE name_key = ?", arguments: [key])
+        let id = there ?? TagID.generate(at: Date(millis: tx.now)).rawValue
+        if there == nil {
+            try tx.insert(
+                "tags",
+                [
+                    "id": .text(id), "name": .text(name), "name_key": .text(key),
+                    // Named, so that a color it was given since is seen as a change.
+                    "color": .null, "created_at": .int(tx.now),
+                ])
+        }
+        known[key] = id
+        return id
+    }
+}
+
 /// The collections a group of files goes into, found by their names or made.
 private struct MovedCollections {
     let into: CollectionID?
     private var known: [MovePlace: CollectionID] = [:]
     /// The last position in each collection. Asked for once: a folder can hold tens of thousands.
     private var last: [CollectionID: Double] = [:]
+    /// The collections in one another, or at the top, by the names they are found by. Read once: a
+    /// group from an Eagle library can go to a hundred places.
+    private var inside: [CollectionID?: (byName: [String: CollectionID], last: Double)] = [:]
 
     init(into: CollectionID?) { self.into = into }
 
@@ -330,23 +394,18 @@ private struct MovedCollections {
         return filed
     }
 
-    private func find(
+    private mutating func find(
         _ step: MovePlace.Step, in parent: CollectionID?, _ tx: inout WriteTx,
         _ note: inout MoveNote
     ) throws -> CollectionID {
-        let siblings = try Row.fetchAll(
-            tx.db,
-            sql:
-                "SELECT id, name, position FROM collections WHERE parent_id IS ? ORDER BY position",
-            arguments: [parent?.rawValue])
-        if let same = siblings.first(where: { Self.isSame($0["name"], step.name) }) {
-            return CollectionID(unchecked: same["id"])
-        }
+        let siblings = try inside[parent] ?? Self.read(tx.db, in: parent)
+        inside[parent] = siblings
+        if let same = siblings.byName[Self.folded(step.name)] { return same }
         // After those that were there, in the order of their names: they are made as their first
         // pictures come, which is another.
         let beside = parent?.rawValue ?? ""
         let last: Double =
-            note.positions[beside] ?? siblings.last.map { $0["position"] as Double } ?? 0
+            note.positions[beside] ?? siblings.last
         note.positions[beside] = last
         let id = CollectionID.generate(at: Date(millis: tx.now))
         try tx.insert(
@@ -358,12 +417,28 @@ private struct MovedCollections {
                 "cover_item_id": .null, "color": .null, "created_at": .int(tx.now),
                 "updated_at": .int(tx.now),
             ])
+        inside[parent]?.byName[Self.folded(step.name)] = id
         return id
     }
 
+    private static func read(_ db: Database, in parent: CollectionID?) throws -> (
+        byName: [String: CollectionID], last: Double
+    ) {
+        let rows = try Row.fetchAll(
+            db.cachedStatement(
+                sql: """
+                    SELECT id, name, position FROM collections WHERE parent_id IS ? ORDER BY position
+                    """), arguments: [parent?.rawValue])
+        return (
+            Dictionary(
+                rows.map { (folded($0["name"]), CollectionID(unchecked: $0["id"])) },
+                uniquingKeysWith: { first, _ in first }),
+            rows.last?["position"] ?? 0
+        )
+    }
+
     /// As the Finder tells names apart on a disk that does not mind capitals.
-    private static func isSame(_ one: String, _ other: String) -> Bool {
-        one.precomposedStringWithCanonicalMapping.lowercased()
-            == other.precomposedStringWithCanonicalMapping.lowercased()
+    private static func folded(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased()
     }
 }

@@ -51,6 +51,49 @@ struct MovedThings {
         return (collection, item)
     }
 
+    /// The item a row files or tags.
+    private static func item(of row: LibraryStore.InsertedRow) -> String? {
+        guard ["collection_items", "item_tags"].contains(row.table),
+            case .text(let item)? = row.key["item_id"]
+        else { return nil }
+        return item
+    }
+
+    /// The item or the collection to name, or to leave, when a row was changed since.
+    static func thing(of row: LibraryStore.InsertedRow) -> String? { item(of: row) ?? id(row) }
+
+    /// All but the tags it made. Those stay when they are in use (`isTagInUse`), and so never keep a
+    /// move from being undone.
+    static func held(_ rows: [LibraryStore.InsertedRow]) -> [LibraryStore.InsertedRow] {
+        rows.filter { $0.table != "tags" }
+    }
+
+    /// Whether `op` would take away a tag of the move's that is a word of the library's by now: something
+    /// else has it, or somebody renamed or colored it. What the move tagged has lost it before.
+    static func isTagInUse(
+        _ db: Database, _ op: RowOp, _ inserted: [LibraryStore.InsertedRow]
+    ) throws -> Bool {
+        guard case .delete("tags", let key) = op, case .text(let id)? = key["id"] else {
+            return false
+        }
+        let isGiven = try Bool.fetchOne(
+            db.cachedStatement(sql: "SELECT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = ?)"),
+            arguments: [id])
+        if isGiven == true { return true }
+        guard let made = inserted.first(where: { $0.table == "tags" && $0.key == key }) else {
+            return false
+        }
+        // One that is gone needs no taking away either.
+        guard
+            let now = try Row.fetchOne(
+                db.cachedStatement(sql: "SELECT name, color FROM tags WHERE id = ?"),
+                arguments: [id])
+        else { return true }
+        return ["name", "color"].contains {
+            !WriteTx.same(SQLValue(now[$0] as DatabaseValue), made.row[$0] ?? .null)
+        }
+    }
+
     static func id(_ row: LibraryStore.InsertedRow) -> String? {
         if case .text(let id)? = row.key["id"] { id } else { nil }
     }
@@ -85,7 +128,17 @@ struct MovedThings {
             }
             throw StoreError.undoConflict("items row is gone")
         }
-        guard let id = Self.id(row) else { return }
+        if row.table == "item_tags", let item = Self.item(of: row),
+            case .text(let tag)? = row.key["tag_id"]
+        {
+            // Somebody took the tag off, or deleted it.
+            guard try !Self.isThere(db, tagging: item, with: tag) else { return }
+            if try Self.isThere(db, "items", item) {
+                throw StoreError.undoChanged(table: "items", id: item, column: "tags")
+            }
+            throw StoreError.undoConflict("items row is gone")
+        }
+        guard row.table != "tags", let id = Self.id(row) else { return }
         guard try Self.isThere(db, row.table, id) else {
             throw StoreError.undoConflict("\(row.table) row is gone")
         }
@@ -149,7 +202,7 @@ struct MovedThings {
                     """), arguments: [rev])
         if writer?["batch_id"] as String? == batch { return }
         // Its own, which an undo brought back since.
-        if ["collection_items", "collections"].contains(place),
+        if ["collection_items", "item_tags", "collections"].contains(place),
             try LibraryStore.wasWritten(db, by: batch, place, id)
         {
             return
@@ -192,6 +245,13 @@ struct MovedThings {
                     """), arguments: [collection, item]) ?? false
     }
 
+    static func isThere(_ db: Database, tagging item: String, with tag: String) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: "SELECT EXISTS (SELECT 1 FROM item_tags WHERE item_id = ? AND tag_id = ?)"),
+            arguments: [item, tag]) ?? false
+    }
+
     static func isEmpty(_ db: Database, collection id: String) throws -> Bool {
         try Bool.fetchOne(
             db.cachedStatement(
@@ -220,11 +280,12 @@ extension LibraryStore {
                 let row = try Row.fetchOne(
                     db.cachedStatement(
                         sql: """
-                            SELECT COUNT(DISTINCT iif(entity = 'items', entity_id,
-                                    substr(entity_id, instr(entity_id, '/') + 1))) AS touched,
+                            SELECT COUNT(DISTINCT CASE entity WHEN 'items' THEN entity_id
+                                    WHEN 'item_tags' THEN substr(entity_id, 1, instr(entity_id, '/') - 1)
+                                    ELSE substr(entity_id, instr(entity_id, '/') + 1) END) AS touched,
                                 COUNT(iif(entity = 'items', 1, NULL)) AS items
-                            FROM changes
-                            WHERE activity_id = ? AND entity IN ('items', 'collection_items')
+                            FROM changes WHERE activity_id = ?
+                                AND entity IN ('items', 'collection_items', 'item_tags')
                             """), arguments: [part])
                 let (touched, items): (Int, Int) =
                     row.map { ($0["touched"], $0["items"]) } ?? (0, 0)
@@ -278,7 +339,7 @@ extension LibraryStore {
                 guard let row = try Self.toUndo(db, part),
                     let inserted = try ActivityJournals.inserted(db, by: part.rawValue)
                 else { return 0 }
-                try Self.checkUnchanged(db, inserted, of: part)
+                try Self.checkUnchanged(db, MovedThings.held(inserted), of: part)
                 try MovedThings(row, inserted, force: force).check(db)
                 return inserted.count { $0.table == "items" }
             }
@@ -372,8 +433,7 @@ extension LibraryStore {
         let things = MovedThings(row, journal.inserted, force: force)
         let covers = try MovedThings.covers(db)
         var (items, collections) = (Set<String>(), Set<String>())
-        for one in journal.inserted {
-            let filing = MovedThings.filing(one)
+        for one in MovedThings.held(journal.inserted) {
             do {
                 if leaving { throw StoreError.undoConflict("left") }
                 try checkUnchanged(db, [one], of: part)
@@ -383,7 +443,7 @@ extension LibraryStore {
                 if one.table == "collections" {
                     MovedThings.id(one).map { _ = collections.insert($0) }
                 } else {
-                    (filing?.item ?? MovedThings.id(one)).map { _ = items.insert($0) }
+                    MovedThings.thing(of: one).map { _ = items.insert($0) }
                 }
             }
         }
@@ -400,6 +460,13 @@ extension LibraryStore {
                 guard !items.contains(item),
                     try MovedThings.isThere(db, filing: item, in: text("collection_id"))
                 else { continue }
+            case "item_tags":
+                let item = text("item_id")
+                guard !items.contains(item),
+                    try MovedThings.isThere(db, tagging: item, with: text("tag_id"))
+                else { continue }
+            case "tags":
+                if try MovedThings.isTagInUse(db, op, journal.inserted) { continue }
             case "items":
                 guard !items.contains(text("id")), try MovedThings.isThere(db, table, text("id"))
                 else { continue }

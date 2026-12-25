@@ -4,7 +4,6 @@ description: >-
   there. What lies in its trash or in a locked folder stays out, a picture that is there already keeps
   its own words, stars become tags when they are asked for, and one undo takes all of it back.
 covers: [moves.look, moves.start]
-mockOnly: true
 steps:
   - call: moves.look
     params: { paths: ["${given}/Shelf"] }

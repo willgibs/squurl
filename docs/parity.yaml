@@ -97,6 +97,15 @@ features:
       - packages/app/src/moves/words.test.ts
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
+  - id: capture.eagle
+    area: capture
+    does: "A library of the app Eagle comes in with the folders, tags, notes, addresses and dates its items have there, from `squurl bring-in` too. It is only read, as a stranger's: nothing outside it is opened, and what is damaged is counted. Its trash and its locked folders stay out, what Squurl has no place for is said, its stars become tags when asked, and the undo of the move takes all of it back."
+    by_hand: "A real Eagle library: ours are made after Eagle's public documentation. On a Mac with Eagle on it, dropping one, and choosing one with Bring In a Folder…, where the Mac may show it as one file. One that is only in iCloud."
+    tests:
+      - packages/api/conformance/scenarios/134-eagle-library.yaml
+      - packages/api/conformance/scenarios/135-eagle-library-refused.yaml
+      - native/Tests/SquurlCoreTests/EagleLibraryTests.swift
+      - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.folders
     area: capture
     does: "Squurl adds what appears in the folders it is told to watch, and what an iPhone's shortcut leaves in iCloud Drive."

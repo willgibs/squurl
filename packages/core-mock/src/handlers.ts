@@ -1132,8 +1132,7 @@ function hungOn(
  */
 function withoutTagsInUse(lib: MockLibrary, target: ActivityRow): ActivityRow {
   if (target.command !== "moves.start") return target;
-  const batch = lib.tables.activities.filter((a) => a.batchId === target.batchId);
-  const own = new Set(batch.flatMap((a) => a.ops.map((op) => `${op.entity}/${op.key}`)));
+  const own = new Set(target.ops.map((op) => `${op.entity}/${op.key}`));
   const ops = target.ops.filter((op) => {
     if (op.entity !== "tag" || op.before) return true;
     const isSame = lib.tables.tag.get(op.key)?.rev === op.after?.rev;

@@ -358,11 +358,11 @@ extension LibraryStore {
                 let journal = try journals[target.rawValue]
                     ?? ActivityJournals.read(db, of: target.rawValue)
             else { throw StoreError.notFound(target.rawValue) }
-            try Self.checkUnchanged(db, journal.inserted, of: target)
             // Also what did a move again: it is undone as the move is.
-            if try Self.commandUndone(db, row) == Self.moveKind {
-                try MovedThings(row, journal.inserted, force: force).check(db)
-            }
+            let isMove = try Self.commandUndone(db, row) == Self.moveKind
+            try Self.checkUnchanged(
+                db, isMove ? MovedThings.held(journal.inserted) : journal.inserted, of: target)
+            if isMove { try MovedThings(row, journal.inserted, force: force).check(db) }
             let inverse = journal.inverse
             var tx = WriteTx(
                 db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
@@ -370,6 +370,7 @@ extension LibraryStore {
             tx.trashDates = TrashDates(undoing: target)
             if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
             for op in inverse.reversed() {
+                if isMove, try MovedThings.isTagInUse(db, op, journal.inserted) { continue }
                 try tx.apply(Self.withDigestOfItsFile(op, db, package))
             }
             guard !tx.isEmpty else { continue }
