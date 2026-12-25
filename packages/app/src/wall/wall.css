@@ -1,0 +1,92 @@
+/* See Everything (Everything.tsx). The page says where it is: `data-wall` is `zooming` on the way
+ * between the grid and here, `everything` while it stands, and absent otherwise. */
+.sq-wall canvas,
+.sq-wall-list {
+  position: absolute;
+  visibility: hidden;
+}
+.sq-wall canvas {
+  pointer-events: none;
+}
+[data-wall] > .sq-wall canvas {
+  visibility: visible;
+}
+[data-wall="everything"] > .sq-wall > .sq-wall-list {
+  visibility: visible;
+  outline: none;
+  cursor: default;
+}
+
+/* The grid lies under it as it was, and what stands over the grid belongs to that. */
+[data-wall="everything"] > :not(.sq-wall) {
+  visibility: hidden;
+}
+/* A search that found nothing says so over what has fallen back, and that goes further back. */
+[data-wall="everything"]:has(> .sq-shell-state:not(.sq-shell-loading)) canvas {
+  opacity: 0.45;
+}
+[data-wall="everything"] > .sq-shell-state:not(.sq-shell-loading) {
+  z-index: 1;
+  visibility: visible;
+}
+[data-wall="zooming"] > :not(.sq-wall, .sq-grid) {
+  opacity: var(--sq-wall-near, 0);
+}
+/* A card on its way: its small picture is drawn under it, and its own comes over that. */
+[data-wall="zooming"] > .sq-grid {
+  pointer-events: none;
+}
+[data-wall="zooming"] .sq-grid-card:not([data-words]) {
+  background-color: transparent;
+  box-shadow: none;
+}
+/* The grid's own focus is somewhere else until it is the page again. */
+[data-wall] .sq-grid-card:focus-visible {
+  outline: none;
+}
+
+.sq-wall-mark {
+  position: absolute;
+  pointer-events: none;
+}
+.sq-wall-mark[data-key] {
+  z-index: 1;
+  outline: 2px solid var(--sq-accent);
+  outline-offset: 1px;
+}
+.sq-wall-near {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-overlay-shadow);
+  pointer-events: none;
+}
+.sq-wall-mark[data-key] + .sq-wall-near {
+  outline: 2px solid var(--sq-accent);
+  outline-offset: 1px;
+}
+.sq-wall-near > img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+/* Under the picture and never on it: a name can be read beside anything. */
+.sq-wall-near-name {
+  display: block;
+  overflow: hidden;
+  padding: 6px 10px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What has no picture is its words. */
+.sq-wall-near-name:only-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

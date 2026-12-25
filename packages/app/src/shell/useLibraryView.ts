@@ -68,7 +68,9 @@ export function useLibraryView(o: {
   const [mode, setMode] = useState<Mode>(o.initial.mode ?? "library");
   const [view, setView] = useState<ViewId>(o.initial.view ?? "all");
   const [board, setBoard] = useState<BoardID | null>(o.initial.board ?? null);
+  const [came, setCame] = useState(0);
   const showView = useCallback((v: ViewId) => {
+    setCame((n) => n + 1);
     setView(v);
     setMode("library");
     setBoard(null);
@@ -108,7 +110,7 @@ export function useLibraryView(o: {
     return r;
   }, []);
 
-  const ordered = useOrderedQuery(search, view, mode === "library");
+  const ordered = useOrderedQuery(search, view, mode === "library", came);
   return {
     mode,
     view,
