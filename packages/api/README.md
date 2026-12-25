@@ -1520,7 +1520,9 @@ and what is asked about before it leaves, `notes`, `details` and `places`. `coll
 it. Notes on items and details stay out unless `notes` and `details` ask for them. Where a picture or a
 video was taken is taken out of it unless `places` asks for it; every file it was taken out of is read
 again, and one that still says it stays out (`leftOut.places`), as does one of a kind it cannot be taken
-out of. Hidden items, items whose file is gone and files Squurl does not show stay out and are counted. A
+out of. A video of any other kind than MP4 and QuickTime (MTS, MKV, WebM, AVI) can say its place in ways
+Squurl does not read: it goes along, and `unchecked` counts those. A PDF and an SVG are not looked at.
+Hidden items, items whose file is gone and files Squurl does not show stay out and are counted. A
 collection inside of which nothing goes along is not named. What else is written in a file, such as the day
 and the camera, goes along with it.
 Nothing in the library changes, and nothing is recorded.

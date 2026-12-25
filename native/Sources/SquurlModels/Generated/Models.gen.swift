@@ -4280,12 +4280,14 @@ extension API {
         public var items: Int
         public var byteSize: Int
         public var leftOut: CollectionFileLeftOut
+        public var unchecked: Int
 
-        public init(path: String, items: Int, byteSize: Int, leftOut: CollectionFileLeftOut) {
+        public init(path: String, items: Int, byteSize: Int, leftOut: CollectionFileLeftOut, unchecked: Int) {
             self.path = path
             self.items = items
             self.byteSize = byteSize
             self.leftOut = leftOut
+            self.unchecked = unchecked
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -4293,6 +4295,7 @@ extension API {
             APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
             self.leftOut.validate(at: path + ".leftOut", into: &issues)
+            APICheck.number(Double(self.unchecked), at: path + ".unchecked", min: 0, max: 9007199254740991, into: &issues)
         }
     }
 

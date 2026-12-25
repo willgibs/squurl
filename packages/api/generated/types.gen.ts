@@ -884,6 +884,7 @@ export interface CollectionsSaveFileResult {
   items: number;
   byteSize: number;
   leftOut: CollectionFileLeftOut;
+  unchecked: number;
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. */

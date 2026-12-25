@@ -80,5 +80,10 @@ export const CollectionsSaveFileResult = named(
     items: Count,
     byteSize: Count,
     leftOut: CollectionFileLeftOut,
+    /**
+     * Videos that went along although Squurl cannot tell whether they say where they were taken: it reads
+     * that in MP4 and QuickTime files alone. 0 when `places` was asked for.
+     */
+    unchecked: Count,
   }),
 );

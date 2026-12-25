@@ -310,9 +310,14 @@ export function saveFile(
       items: items.length,
       byteSize: rows.reduce((sum, { row }) => sum + sizeOf(row), 0),
       leftOut,
+      unchecked: p.places ? 0 : rows.filter(({ row }) => isUnread(row.mime)).length,
     },
   };
 }
+
+/** A video whose place Squurl does not read. */
+const isUnread = (mime: string | undefined): boolean =>
+  mime?.startsWith("video/") === true && !["video/mp4", "video/quicktime"].includes(mime);
 
 // Against the library ----------------------------------------------------------
 
