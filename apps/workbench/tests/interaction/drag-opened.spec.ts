@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { chosenText } from "../helpers/chosen.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The opened picture dragged into another app: past the window's edge it is handed to the host, as
@@ -163,4 +164,30 @@ test("where the host carries nothing a drag does nothing", async ({ page }) => {
   await fire(page, "pointerup", x + 60, y + 60);
   expect(await stack(page).count()).toBe(0);
   await expect(page.locator(".sq-morph[data-open]")).toBeVisible();
+});
+
+// From here on the mouse is the browser's own, which chooses text as it is dragged.
+
+test("nothing is chosen as text on the way out, and the next click beside it closes", async ({
+  page,
+}) => {
+  await open(page);
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 20, y + 10);
+  await expect(carried(page)).toHaveCount(1);
+  await page.mouse.move(-60, y, { steps: 12 });
+  await expect.poll(() => calls(page)).toHaveLength(1);
+  expect(await chosenText(page)).toBeNull();
+  await expect(carried(page)).toHaveCount(0);
+  await expect(picture(page)).toHaveCSS("opacity", "1");
+  // Let go in the other app: the page hears of it beside itself (ShellWebView.endPress).
+  await page.mouse.move(-10, -10);
+  await page.mouse.up();
+  await page.evaluate(() => window.__dragOut?.answer?.("copy"));
+  expect(await chosenText(page)).toBeNull();
+  const left = (await picture(page).boundingBox())?.x ?? 0;
+  await page.mouse.click(left - 12, y);
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });

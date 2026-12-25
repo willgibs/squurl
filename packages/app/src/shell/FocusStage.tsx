@@ -722,6 +722,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     drag.current = null;
+    // The words chosen beside it are let go. WebKit does so by itself; and a field that keeps the focus
+    // through the press, as the words of a detail do, keeps its caret.
+    if (!isTextField(document.activeElement)) getSelection()?.removeAllRanges();
     if (lens.current?.over() || pointed.current?.down(e)) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
