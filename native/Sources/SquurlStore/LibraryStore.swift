@@ -20,8 +20,9 @@ public final class LibraryStore: Sendable {
         public var clock: @Sendable () -> Date
         /// Test hook: migrations appended after the shipped ones.
         var extraMigrations: [(String, @Sendable (Database) throws -> Void)] = []
-        /// Test hook: run on each connection to the database as it opens.
-        var prepare: (@Sendable (Database) throws -> Void)?
+        /// Run on each connection to the database as it opens: tests and `squurl-bench` count what
+        /// SQLite does there.
+        package var prepare: (@Sendable (Database) throws -> Void)?
         /// Test hook: run at each step of making a library.
         var atCreateStep: (@Sendable (CreateStep) -> Void)?
 
