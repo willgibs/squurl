@@ -221,13 +221,15 @@ extension LibraryStore {
 
     /// Squurl was closed: what is still out ends with it, and did not end it.
     public func forgetDecodesOut() async throws {
-        try await pool.write { db in
-            try db.execute(
-                sql: """
-                    UPDATE jobs SET payload = json_remove(payload, '$.out')
-                    WHERE state = 'failed' AND kind LIKE 'ingest.%' AND \(Self.isOut)
-                    """)
-        }
+        try await pool.write { try Self.forgetDecodesOut(in: $0) }
+    }
+
+    private static func forgetDecodesOut(in db: Database) throws {
+        try db.execute(
+            sql: """
+                UPDATE jobs SET payload = json_remove(payload, '$.out')
+                WHERE state = 'failed' AND kind LIKE 'ingest.%' AND \(isOut)
+                """)
     }
 
     /// Startup recovery: only one process owns a library, so any job still marked running died
@@ -237,12 +239,37 @@ extension LibraryStore {
     /// A decode can end Squurl long after its job was given up on for now, and that job is tried again
     /// with its attempts forgotten. So the ends of Squurl that a job was at work at are counted beside
     /// them (`stops` in its payload), and `maxAttempts` of those are as many as it gets.
+    ///
+    /// `wasEnded`: false when Squurl was closed, and only had no room to say so in the rows. Then none
+    /// of this is held against any of them.
     @discardableResult
-    public func recoverRunningJobs(prefix: String, maxAttempts: Int) async throws -> Int {
+    public func recoverRunningJobs(
+        prefix: String, maxAttempts: Int, wasEnded: Bool = true
+    ) async throws -> Int {
         let now = clock().millis
         return try await pool.write { db in
             let like = Self.likePrefix(prefix)
+            guard wasEnded else {
+                try Self.forgetDecodesOut(in: db)
+                try db.execute(
+                    sql: """
+                        UPDATE jobs SET state = 'queued', attempts = MAX(attempts - 1, 0),
+                            updated_at = ? WHERE state = 'running' AND kind LIKE ? ESCAPE '\\'
+                        """, arguments: [now, like])
+                return db.changesCount
+            }
             let stops = "COALESCE(json_extract(\(Self.payload), '$.stops'), 0)"
+            // Given up on for good before its ends were counted. A full disk left the same words, as
+            // nobody could write that the step had come to an end, so each has one try more, in its turn
+            // among those that wait (`nextParked`). One that does end Squurl has had its last with that.
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET last_error = '\(Self.passing)\(Self.stopped)',
+                        payload = json_set(\(Self.payload), '$.stops', ?2 - 1)
+                    WHERE state = 'failed' AND kind LIKE ?1 ESCAPE '\\'
+                        AND kind NOT IN \(Self.helperKinds) AND last_error = '\(Self.stopped)'
+                        AND json_extract(\(Self.payload), '$.stops') IS NULL
+                    """, arguments: [like, maxAttempts])
             try db.execute(
                 sql: """
                     UPDATE jobs SET payload = json_set(json_remove(\(Self.payload), '$.out'),
@@ -257,6 +284,7 @@ extension LibraryStore {
                     UPDATE jobs SET state = 'failed', last_error = '\(Self.stopped)',
                         updated_at = ?
                     WHERE state = 'running' AND kind LIKE ? ESCAPE '\\' AND attempts >= ?
+                        AND kind IN \(Self.helperKinds)
                     """, arguments: [now, like, maxAttempts])
             try db.execute(
                 sql: """

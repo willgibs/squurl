@@ -160,18 +160,20 @@ enum DerivedEncoder {
     static func write(
         _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
         quality: Double, heic: HEICEncoder? = .standard,
-        awaited: Awaited = Awaited()
+        awaited: Awaited = Awaited(),
+        put: (Data, URL) throws -> Void = { try $0.write(to: $1) }
     ) throws -> String {
         let image = try Rendering.normalized(image)
         let (folder, temporaries) = try awaited.leave {
             (try layout.prepareFolder(for: id), try layout.prepareTemporaryFolder())
         }
         let base = folder.appending(path: variant.rawValue)
+        // Written by us and not by ImageIO, which does not say when the disk is full.
         func save(_ bytes: Data, _ ext: String) throws -> String {
             let final = base.appendingPathExtension(ext)
             let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
             defer { try? FileManager.default.removeItem(at: temporary) }
-            try bytes.write(to: temporary)
+            try put(bytes, temporary)
             try awaited.leave {
                 guard rename(temporary.path, final.path) == 0 else {
                     throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
