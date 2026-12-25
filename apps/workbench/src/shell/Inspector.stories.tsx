@@ -6,6 +6,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyHost, storyMediaUrl } from "./fakeHost.ts";
+import { leavable } from "./leavable.ts";
 import { storyAgent } from "./storyAgent.ts";
 
 declare global {
@@ -444,7 +445,7 @@ function InspectorStory(setup: Setup): ReactElement {
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     };
     const agent = storyAgent(library);
-    return { library, client, agent };
+    return { library, client: leavable(client), agent };
   });
   const [host] = useState(() => {
     const h = storyHost(plainHost, setup.host, setup.seen ? { "notes.imageTextSeen": "true" } : {});
