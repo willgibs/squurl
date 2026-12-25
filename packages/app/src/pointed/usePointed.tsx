@@ -233,8 +233,10 @@ export function usePointed(p: PointedOnStage): Pointed {
   const here = p.page === null ? details : details.filter((d) => d.place.page === p.page);
   // A video is gone into, but no frame is drawn on it: what it shows changes under one.
   const can = p.shows && p.item !== null && p.item.kind !== "video" && p.client !== undefined;
-  const live = useRef({ details, here, can });
-  live.current = { details, here, can };
+  // On a video each is of a moment of its own, or of its still: none is there to be pressed.
+  const pressable = p.item?.kind === "video" ? NONE : here;
+  const live = useRef({ details, here: pressable, can });
+  live.current = { details, here: pressable, can };
   const find = (id: DetailID | null) => live.current.details.find((d) => d.id === id);
 
   const making = () => now.current.asked || now.current.hand !== null;
@@ -497,7 +499,6 @@ export function usePointed(p: PointedOnStage): Pointed {
 
   const down = (e: ReactPointerEvent): boolean => {
     mine.current = making();
-    pressed.current = e.detail > 1 ? pressed.current : null;
     if (!mine.current) return false;
     const P = props.current;
     const { hand: h } = now.current;
@@ -572,6 +573,7 @@ export function usePointed(p: PointedOnStage): Pointed {
     return true;
   };
   const click = (e: ReactMouseEvent): boolean => {
+    if (e.detail <= 1) pressed.current = null;
     if (mine.current || making()) {
       mine.current = false;
       return true;
@@ -759,7 +761,6 @@ export function usePointed(p: PointedOnStage): Pointed {
   const strengthOf = (d: ItemDetail, i: number): number => {
     if (quiet || p.idle || !p.shows) return 0;
     if (d.id === hot || d.id === gone) return 1;
-    // On a video each is of its own moment.
     if (gone || N.byList || !N.over || p.item?.kind === "video") return 0;
     return QUIET * (clear[i] ?? 0);
   };

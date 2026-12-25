@@ -36,7 +36,10 @@ const WORDS_MOST = 400;
 export function PointedList({ item, pointed }: { item: Item; pointed: On }): ReactElement | null {
   const { on, open, hot, gone, fresh } = pointed;
   const list = useRef<HTMLUListElement>(null);
-  const all = item.details ?? [];
+  // One with neither a picture nor words has nothing to show, until its picture is back.
+  const all = (item.details ?? []).filter(
+    (d) => d.words || d.place.at !== undefined || on.crop(d) !== null,
+  );
   const shown = all.slice(0, rowsShown(all.length, open));
 
   // One just made shows where it landed.
