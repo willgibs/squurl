@@ -140,11 +140,11 @@ public enum TakenPlace {
                 count += 1
                 // Nobody looks at that many, and nobody says that they are clean.
                 if count > mostImages { return true }
-                let options = [kCGImageSourceShouldCache: false] as CFDictionary
-                let one = Data(bytes: bytes.baseAddress! + at, count: bytes.count - at)
-                if let source = CGImageSourceCreateWithData(one as CFData, options),
-                    !Self.names(source, 0).isEmpty
-                {
+                // Not copied: a file can hold many, and each goes on to its end.
+                let one = Data(
+                    bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes.baseAddress! + at),
+                    count: bytes.count - at, deallocator: .none)
+                if let (source, _) = MediaProbe.imageSource(one), !Self.names(source, 0).isEmpty {
                     return true
                 }
                 next = at + 3
