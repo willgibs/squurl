@@ -4,6 +4,10 @@ import SquurlShellChecks
 
 // Top-level code in main.swift runs on the main actor. The global keeps the delegate alive.
 
+// A write to a program that is gone, a helper or a client of the socket, fails and does not end the
+// app. What it starts has the signal as ever: Process gives every one back, and PDFChild does too.
+signal(SIGPIPE, SIG_IGN)
+
 // First of all, so a SIGTERM or SIGINT during launch quits as Quit does instead of killing the
 // app. The handler runs from the main queue, which drains only once the app runs, by which time
 // the delegate is set.
