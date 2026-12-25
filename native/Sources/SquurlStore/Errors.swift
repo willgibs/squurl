@@ -25,7 +25,7 @@ public enum StoreError: Error, Hashable, Sendable {
     case undoConflict(String)
     /// The same, of a record that has a name of its own: what to tell the person was changed.
     case undoChanged(table: String, id: String, column: String)
-    /// The work was stopped before this input was read.
+    /// The work was stopped before this input was read, or before what it brought was written.
     case stopped
     /// Another client added rows on top of what the undo would remove; `force` removes them too.
     case undoDependsOnLater(String)

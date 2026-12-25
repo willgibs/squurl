@@ -266,6 +266,44 @@ private struct HeldReaders {
         #expect(sites.urls.isEmpty)
     }
 
+    /// Stop comes at the last moment there is: the picture is drawn, its file lies in its place and the
+    /// rows are written. Nothing of it is kept, and the link can be visited again.
+    @Test(arguments: [true, false])
+    func whatWasStoppedIsNotKept(_ picture: Bool) async throws {
+        let sites = ScriptedTransport { url, sink in
+            if picture { return Self.page(url, sink) }
+            sink.append(FakeFetchTransport.page("<title>T</title>"))
+            return Self.answer(200)
+        }
+        let h = try harness(sites)
+        let app = try await h.session()
+        let id = try await links(app, ["https://site.example/"])[0]
+        let batch = BatchID.generate()
+        let (stopped, token, store) = (Sent<Int>(), app.token, h.core.store)
+        store.atAddStep.withLock {
+            $0 = { [weak core = h.core] step in
+                guard step == .inserted, let core else { return }
+                stopped.add(core.visits.stop(session: token, batch: batch))
+            }
+        }
+        let result = try await app.send("items.fetchPicture", ["id": id], batch: batch).result
+        store.atAddStep.withLock { $0 = nil }
+        #expect(stopped.take() == [1])
+        #expect(result["picture"] as? String == "stopped" && result["titled"] as? Bool == false)
+        let left = try await item(app, id)
+        #expect(left["width"] as? Int == 0 && left["title"] == nil)
+        let files = FileManager.default.enumerator(atPath: store.package.originalsURL.path)
+        #expect((files?.allObjects as? [String] ?? []).allSatisfy { !$0.contains(".") })
+        #expect(try await store.activity(limit: 5).map(\.kind) == ["items.add"])
+        let noted = try await store.pool.read {
+            try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM incoming")
+        }
+        #expect(noted == 0)
+        #expect(await h.core.visitor.places.load == (0, 0) && h.core.visits.count == 0)
+        #expect(try await visit(app, id) == (picture ? "added" : "none", nil))
+        #expect(try await item(app, id)["title"] as? String == "T")
+    }
+
     // MARK: What a person did meanwhile
 
     /// A link that a person threw away while it waited its turn is not visited.
