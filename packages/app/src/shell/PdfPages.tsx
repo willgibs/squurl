@@ -38,10 +38,6 @@ const RESTS_ON_A_PAGE = true;
 const STOPS = 30;
 /** Movement is over once nothing has moved for this long: then the part on screen is asked for. */
 const REST_MS = 140;
-/** A snap this soon after another page came, and this far in one step, px, is WebKit's early one: its
- * own way to a page takes many. */
-const SNAP_MS = 90;
-const SNAPPED = 60;
 /** This close to its place a page is at rest. */
 const CLOSE = 4;
 /** A push of the wheel over a control turns the page from here, in px. */
@@ -189,6 +185,8 @@ export interface PdfPagesProps {
   ref: Ref<PagesHandle>;
 }
 
+const movedBy = (r: Rect, y: number): Rect => ({ ...r, y: r.y + y });
+
 /** To a neighbor, or back to Fit; and to a view that was asked for, as a picture goes there. */
 const TURN: Pace = { duration: duration.barIn, easing: ease.travel };
 const THERE = springEasing(SPRING_MORPH);
@@ -316,6 +314,9 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   /** What the next layout is to show; without it the page shown stays where it was. */
   const aim = useRef<{ page: number; view: View | null } | null>({ page: p.start, view: null });
   const last = useRef(strip);
+  /** Where the strip stood when it was last heard of, the page its last step set out from, and the page
+   * it last rested on. */
+  const stood = useRef({ top: 0, from: p.start, rested: p.start });
   const settle = useCallback(() => {
     const el = box.current;
     if (!el) return;
@@ -340,39 +341,60 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     el.scrollLeft = left;
     el.scrollTop = top;
     now.current.page = to.page;
+    stood.current = { top: el.scrollTop, from: to.page, rested: to.page };
     look();
   }, [look, s, doc.count]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new strip is what moves the pages.
   useLayoutEffect(settle, [strip]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only coming to rest gives the snap back.
   useLayoutEffect(() => {
-    if (resting) box.current?.style.removeProperty("scroll-snap-type");
+    const el = box.current;
+    if (!resting || !el) return;
+    const top = el.scrollTop;
+    el.style.removeProperty("scroll-snap-type");
+    // Given back, it snaps at once: what a push had left over is seen to go.
+    const by = el.scrollTop - top;
+    const { page } = now.current;
+    stood.current = { top: el.scrollTop, from: page, rested: page };
+    if (by !== 0 && zoom === null) glide(page, movedBy(drawn(page), by));
   }, [resting]);
 
-  /** Where the strip stood at the scroll before, and when that one brought another page. */
-  const stood = useRef({ top: 0, turned: 0 });
-  /**
-   * A mouse's wheel at Fit in WebKit: it goes on by what was pushed, and the snap to a page follows
-   * a tenth of a second later, counted from where the strip stands by then. Anything that is laid out
-   * meanwhile, as the page that comes into view is, snaps at once. The late one would then go a page
-   * too far. So the page that stands there is the push's answer: it is seen to come as it does by
-   * the keys, and nothing snaps until the strip rests.
-   */
   const scrolled = () => {
-    const el = box.current;
-    const { page: was, strip, zoom } = now.current;
-    const { top, turned } = stood.current;
+    const from = now.current.page;
     look();
-    if (!el) return;
-    const at = now.current.page;
-    const time = performance.now();
-    stood.current = { top: el.scrollTop, turned: at === was ? turned : time };
-    const by = el.scrollTop - top;
-    if (zoom !== null || time - turned > SNAP_MS) return;
-    if (Math.abs(by) < SNAPPED || Math.abs(el.scrollTop - strip.rest(at)) > 1) return;
-    el.style.scrollSnapType = "none";
-    const is = drawn(at);
-    glide(at, { ...is, y: is.y + by });
+    stood.current = { ...stood.current, from, top: box.current?.scrollTop ?? 0 };
   };
+  /**
+   * A mouse's wheel at Fit in WebKit snaps twice. Whatever is laid out in the strip meanwhile, as the
+   * page that comes into view is, puts it on the nearest page at once; and a tenth of a second after the
+   * last push it goes on to the next page from wherever it stands by then, which is one too many. So the
+   * page the layout put it on is the push's answer: it is seen to come as it does by the keys, and
+   * nothing snaps until the strip rests. That it was the layout is known by looking right after
+   * something was put in, before anything else can have moved the strip.
+   */
+  const laid = useEffectEvent(() => {
+    const el = box.current;
+    const { strip, zoom } = now.current;
+    if (!el || zoom !== null || el.style.scrollSnapType === "none") return;
+    const { top, from, rested } = stood.current;
+    const by = el.scrollTop - top;
+    const at = strip.at(el.scrollTop + el.clientHeight / 2);
+    if (Math.abs(by) < 1 || Math.abs(el.scrollTop - strip.rest(at)) > 1 || at === rested) return;
+    el.style.scrollSnapType = "none";
+    if (Math.abs(at - from) <= 1) return glide(at, movedBy(drawn(at), by));
+    // One push turns one page, however far it goes.
+    const dir = Math.sign(at - from);
+    aim.current = { page: from + dir, view: null };
+    settle();
+    glide(from + dir, movedBy(drawn(from + dir), dir * strideTo(from)));
+  });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const seen = new MutationObserver(() => laid());
+    seen.observe(el, { subtree: true, childList: true, attributes: true });
+    return () => seen.disconnect();
+  }, []);
 
   /** How far a page is from the one shown, in px. */
   const strideTo = (n: number) =>
