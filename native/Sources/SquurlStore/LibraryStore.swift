@@ -301,14 +301,23 @@ public final class LibraryStore: Sendable {
                     ?? true
             // The first look was one as well.
             let sound = checkDue && !isLookedAt ? try pool.unsafeRead(check) : looked
-            // Squurl did not end as it should. It can have ended at a value it could not read, and
-            // would again, each time it is started. A library that comes back from somewhere can say
-            // that it was closed whatever it holds.
-            let mayBeMixed =
-                isLookedAt
-                ? options.firstLook == .own : sound.hasOddValues || !closedCleanly && !creating
-            let mixed = mayBeMixed ? try pool.unsafeRead(tablesOfMixedValues) : []
-            if sound.isUnreadable || !mixed.isEmpty {
+            let migrator = Schema.migrator(extra: options.extraMigrations)
+            let needsMending = try pool.unsafeRead { db in
+                let migrates =
+                    try !migrator.appliedIdentifiers(db).isEmpty
+                    && !migrator.hasCompletedMigrations(db)
+                // Squurl did not end as it should. It can have ended at a value it could not read, and
+                // would again, each time it is started. A library that comes back from somewhere can
+                // say that it was closed whatever it holds. A migration reads and moves whole tables,
+                // and goes no further where a row names one that is not there.
+                let mayBeMixed =
+                    isLookedAt
+                    ? options.firstLook == .own
+                    : sound.hasOddValues || !closedCleanly && !creating || migrates
+                return try mayBeMixed && !tablesOfMixedValues(db).isEmpty
+                    || migrates && hasLostReferences(db)
+            }
+            if sound.isUnreadable || needsMending {
                 guard mended == nil else {
                     throw StoreError.integrityCheckFailed(["what was mended is not whole"])
                 }
@@ -325,7 +334,6 @@ public final class LibraryStore: Sendable {
                 }
             }
 
-            let migrator = Schema.migrator(extra: options.extraMigrations)
             let (superseded, applied, complete) = try pool.read { db in
                 (
                     try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db),

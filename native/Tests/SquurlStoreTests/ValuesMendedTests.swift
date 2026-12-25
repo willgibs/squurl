@@ -132,31 +132,32 @@ import Testing
         try await store.close()
     }
 
-    /// As many of them as SQLite would name at most do not hide what is damage.
-    @Test func whatIsDamageIsNotHiddenByThem() async throws {
+    /// As many of them as SQLite would name at most hide neither damage nor a search index that disagrees.
+    @Test func whatElseIsWrongIsNotHiddenByThem() async throws {
         let dir = try TempDir()
         let clock = TestClock(Date())
         let package = try await Made.made(dir, clock)
-        try Made.changeWithTool(
-            package.databaseURL,
-            """
-            CREATE TABLE last (n INTEGER);
-            INSERT INTO last VALUES (1);
-            PRAGMA writable_schema = ON;
-            UPDATE sqlite_master SET sql = 'CREATE TABLE last (n INTEGER CHECK (n > 1))'
-            WHERE name = 'last';
-            PRAGMA writable_schema = RESET;
+        let many = """
             CREATE TABLE extra (n TEXT);
             INSERT INTO extra WITH RECURSIVE c(x) AS (SELECT 1 UNION SELECT x + 1 FROM c WHERE x < 200)
             SELECT x FROM c;
             PRAGMA writable_schema = ON;
             UPDATE sqlite_master SET sql = 'CREATE TABLE extra (n INTEGER)' WHERE name = 'extra';
             PRAGMA writable_schema = RESET;
-            """)
-        let queue = try DatabaseQueue(
-            path: package.databaseURL.path, configuration: .searchWords)
-        defer { try? queue.close() }
-        #expect(throws: StoreError.self) { try queue.unsafeRead(LibraryStore.check) }
+            """
+        func check() throws -> LibraryStore.Soundness {
+            let queue = try DatabaseQueue(
+                path: package.databaseURL.path, configuration: .searchWords)
+            defer { try? queue.close() }
+            return try queue.unsafeRead(LibraryStore.check)
+        }
+        try Made.changeWithTool(package.databaseURL, many)
+        try Made.Disagreement.rowMissing.make(package)
+        let sound = try check()
+        #expect(sound.hasOddValues && sound.searchIndexes == ["item_search"])
+        // A page of the items that a fault of the disk left unreadable.
+        try Made.Disagreement.rowMissing.spoil("items", package)
+        #expect(throws: StoreError.self) { try check() }
     }
 
     /// What cannot be read is left out, and the row stays: with nothing, with what its column has by
@@ -234,52 +235,6 @@ import Testing
         try await again.forgetMended()
         #expect(try await again.mended() == nil)
         try await again.close()
-    }
-
-    /// Every table we have, in a library of every version, whatever the version made of it.
-    @Test func anyTableOfAnyVersionIsMended() async throws {
-        let names = try FileManager.default.contentsOfDirectory(
-            atPath: FixtureLibraryTests.fixtures.path
-        ).filter { !$0.hasPrefix(".") }
-        for name in names {
-            let dir = try TempDir()
-            let clock = TestClock(Date())
-            let package = try Made.copy(ofFixture: name, in: dir)
-            let queue = try DatabaseQueue(
-                path: package.databaseURL.path, configuration: .searchWords)
-            let tables = try await queue.writeWithoutTransaction { db in
-                // A fault of a disk asks nobody either.
-                try db.execute(sql: "PRAGMA foreign_keys = OFF")
-                let tables = try String.fetchAll(
-                    db,
-                    sql: """
-                        SELECT name FROM sqlite_master WHERE type = 'table'
-                        AND sql NOT LIKE 'CREATE VIRTUAL TABLE %' AND name NOT LIKE 'sqlite_%'
-                        AND name <> 'grdb_migrations'
-                        """
-                ).filter { !LibraryStore.searchTables.contains($0) }
-                for table in tables {
-                    // A value that is no part of the key and has no index of its own to upset.
-                    for column in try db.columns(in: table).map(TypedColumn.init)
-                    where !column.isKey && column.name != "id" && column.kind != nil {
-                        try? db.execute(
-                            sql: """
-                                UPDATE \(table) SET \(column.name) = x'FFFE'
-                                WHERE rowid = (SELECT min(rowid) FROM \(table))
-                                """)
-                    }
-                }
-                return tables
-            }
-            try queue.close()
-            try? FileManager.default.removeItem(at: package.cleanCloseURL)
-            #expect(tables.count > 10)
-            let store = try LibraryStore.open(at: package.root, options: clock.options)
-            let left = try await store.pool.read(LibraryStore.tablesOfMixedValues)
-            #expect(left.isEmpty, "\(name)")
-            #expect(try await store.mended() != nil, "\(name)")
-            try await store.close()
-        }
     }
 
     /// Which migrations ran is no place to guess: one that runs twice is worse than a copy.

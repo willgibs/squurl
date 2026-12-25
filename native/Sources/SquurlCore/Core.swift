@@ -189,8 +189,8 @@ public final class Core: Sendable {
                 log(
                     """
                     Values in the library could not be read. \(mended.read) were read as what they \
-                    should be, \(mended.reset) were set anew and \(mended.removed) rows were taken \
-                    out. The library as it was is kept among its copies.
+                    should be, \(mended.reset) were set anew, \(mended.removed) rows were taken out \
+                    and \(mended.again) are made again. The library as it was is kept among its copies.
                     """)
                 // Nothing the person would miss.
                 if mended.lost == 0 { try? await store.forgetMended() }

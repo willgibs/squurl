@@ -1,0 +1,334 @@
+import Foundation
+import GRDB
+import SquurlModels
+import Testing
+
+@testable import SquurlStore
+
+/// A fault of a disk asks no column what it holds. Whichever it meets, and whether it leaves another
+/// type or another letter, the library opens, and what is whole is never touched.
+@Suite struct EveryColumnMendedTests {
+    typealias Made = SearchIndexAgainTests
+
+    static var fixtures: [String] {
+        get throws {
+            try FileManager.default.contentsOfDirectory(
+                atPath: FixtureLibraryTests.fixtures.path
+            ).filter { !$0.hasPrefix(".") }.sorted()
+        }
+    }
+
+    // MARK: Faults
+
+    enum Fault: String, CaseIterable {
+        /// A value of another type than the column says.
+        case type
+        /// One of the right type that breaks the column's rule.
+        case rule
+    }
+
+    /// The first row of a table, and how it is found.
+    struct Spot {
+        let table: String
+        let place: String
+        let arguments: StatementArguments
+
+        init?(_ table: String, _ db: Database) throws {
+            self.table = table
+            let hasNoRowID = try Bool.fetchOne(
+                db, sql: "SELECT wr FROM pragma_table_list(?)", arguments: [table])
+            guard hasNoRowID == true else {
+                place = "rowid = ?"
+                guard
+                    let id = try Int64.fetchOne(db, sql: "SELECT min(rowid) FROM \(table)")
+                else { return nil }
+                arguments = [id]
+                return
+            }
+            let keys = try db.primaryKey(table)
+            place = keys.columns.map { "\($0) = ?" }.joined(separator: " AND ")
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT \(keys.columns.joined(separator: ", ")) FROM \(table)")
+            else { return nil }
+            arguments = StatementArguments(row.databaseValues)
+        }
+
+        /// False when the column cannot hold such a fault.
+        func spoil(_ column: TypedColumn, _ fault: Fault, _ db: Database) throws -> Bool {
+            let values =
+                switch (fault, column.kind) {
+                case (.type, .blob): ["'words'"]
+                case (.type, _): ["x'FFFE'"]
+                case (.rule, .text): ["''", "'usgr'"]
+                case (.rule, _): ["-1", "9", "2000000"]
+                }
+            guard fault == .type || column.rule != nil else { return false }
+            for value in values {
+                do {
+                    try db.execute(
+                        sql: "UPDATE \(table) SET \(column.name) = \(value) WHERE \(place)",
+                        arguments: arguments)
+                } catch let error as DatabaseError where error.resultCode == .SQLITE_MISMATCH {
+                    // The number of a row is nothing but a number.
+                    return false
+                }
+                let isSpoilt = try Bool.fetchOne(
+                    db,
+                    sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE \(column.isBroken ?? "0"))")
+                if isSpoilt == true { return true }
+            }
+            return false
+        }
+    }
+
+    /// Something in each table that the newest of the fixtures has nothing in.
+    private static let more = """
+        INSERT INTO item_media (item_id, idx, kind, path, width, rev)
+            SELECT id, 0, 'image', 'a.png', 4, 1 FROM items LIMIT 1;
+        INSERT INTO dismissed_social VALUES ('web', '1', 1, 1);
+        INSERT INTO external_refs VALUES ('web', '1', 'item', 'itm_1', NULL, NULL, 1, 1, NULL);
+        INSERT INTO pending_removals VALUES ('a', 1);
+        INSERT INTO incoming VALUES ('a', 'b', 1, 'c');
+        INSERT INTO jobs (kind, item_id, created_at, updated_at, rev)
+            SELECT 'ingest.probe', id, 1, 1, 0 FROM items LIMIT 1;
+        INSERT INTO item_details
+            (id, item_id, x, y, w, h, words, made_by, created_at, updated_at, rev)
+            SELECT 'det_1', id, 1, 1, 5, 5, 'Grain', 'cli_1', 1, 1, 1 FROM items LIMIT 1;
+        INSERT INTO searches VALUES ('sch_1', 'Lamps', 1, 'lamp', '{}', NULL, 1, 1, 1);
+        """
+
+    /// A closed fixture that is only read and rolled back here.
+    private static func database(_ name: String, _ dir: TempDir) throws -> DatabaseQueue {
+        let package = try Made.copy(ofFixture: name, in: dir)
+        return try DatabaseQueue(path: package.databaseURL.path, configuration: .searchWords)
+    }
+
+    // MARK: Tests
+
+    /// Each column by itself, so that none hides behind another that took its row away.
+    @Test func eachColumnOfEachTable() async throws {
+        let dir = try TempDir()
+        let queue = try Self.database("searches-2026-12", dir)
+        defer { try? queue.close() }
+        try await queue.writeWithoutTransaction { db in
+            try #require(try Schema.migrator().hasCompletedMigrations(db), "there is a newer one")
+            try db.execute(sql: Self.more)
+            var reached: [Fault: Set<String>] = [:]
+            var (every, ruled, numbers) = (Set<String>(), Set<String>(), Set<String>())
+            for (table, columns) in try LibraryStore.ourTables(db) where table != "grdb_migrations"
+            {
+                for column in columns {
+                    let name = "\(table).\(column.name)"
+                    every.insert(name)
+                    if column.rule != nil { ruled.insert(name) }
+                    for fault in Fault.allCases where fault == .type || column.rule != nil {
+                        try db.inTransaction {
+                            // A fault asks neither what a column may hold, nor who names it.
+                            try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
+                            try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
+                            let spot = try #require(try Spot(table, db), "\(table) is empty")
+                            let isSpoilt = try spot.spoil(column, fault, db)
+                            try db.execute(sql: "PRAGMA ignore_check_constraints = OFF")
+                            guard isSpoilt else {
+                                if fault == .type { numbers.insert(name) }
+                                return .rollback
+                            }
+                            reached[fault, default: []].insert(name)
+                            let mended = try LibraryStore.mendValues(db, now: Date())
+                            #expect(
+                                mended.read + mended.lost + mended.again > 0, "\(name) \(fault)")
+                            #expect(try LibraryStore.tablesOfMixedValues(db).isEmpty, "\(name)")
+                            #expect(
+                                try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty,
+                                "\(name) \(fault)")
+                            #expect(
+                                try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"],
+                                "\(name) \(fault)")
+                            return .rollback
+                        }
+                    }
+                }
+            }
+            #expect(
+                numbers == [
+                    "changes.seq", "item_details.rid", "items.rid", "jobs.id", "page_text.rid",
+                ])
+            #expect(reached[.type] == every.subtracting(numbers))
+            #expect(reached[.rule] == ruled)
+            print("Of another type:", reached[.type, default: []].sorted().joined(separator: ", "))
+            print("Against its rule:", reached[.rule, default: []].sorted().joined(separator: ", "))
+        }
+    }
+
+    /// Every table of every version at once, whatever that version made of it, and as it is opened.
+    @Test(arguments: Fault.allCases) func anyTableOfAnyVersion(_ fault: Fault) async throws {
+        for name in try Self.fixtures {
+            let dir = try TempDir()
+            let clock = TestClock(Date())
+            let queue = try Self.database(name, dir)
+            let spoilt = try await queue.writeWithoutTransaction { db in
+                try db.execute(
+                    sql: "PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON")
+                var spoilt = 0
+                for (table, columns) in try LibraryStore.ourTables(db)
+                where table != "grdb_migrations" {
+                    guard let spot = try Spot(table, db) else { continue }
+                    // The rest of the row would be looked for by another key.
+                    for column in columns where !column.isKey {
+                        if try spot.spoil(column, fault, db) { spoilt += 1 }
+                    }
+                }
+                return spoilt
+            }
+            try queue.close()
+            #expect(spoilt >= (fault == .type ? 40 : 2), "\(name)")
+            let package = LibraryPackage(root: dir.libraryURL)
+            try? FileManager.default.removeItem(at: package.cleanCloseURL)
+            let store = try LibraryStore.open(at: package.root, options: clock.options)
+            let (mixed, lost) = try await store.pool.read { db in
+                (
+                    try LibraryStore.tablesOfMixedValues(db),
+                    try LibraryStore.hasLostReferences(db)
+                )
+            }
+            #expect(mixed.isEmpty && !lost, "\(name)")
+            let kept = try await store.keptBeforeMending()
+            #expect(kept != package.snapshotsURL, "\(name)")
+            try await store.close()
+        }
+    }
+
+    /// A whole library is never written anew, whichever version made it and however Squurl ended.
+    @Test func aWholeLibraryOfAnyVersionIsLeftAsItIs() async throws {
+        for name in try Self.fixtures {
+            let dir = try TempDir()
+            let clock = TestClock(Date())
+            let package = try Made.copy(ofFixture: name, in: dir)
+            try? FileManager.default.removeItem(at: package.cleanCloseURL)
+            let before = try LibraryStore.snapshots(libraryAt: package.root).map(\.url)
+            let store = try LibraryStore.open(at: package.root, options: clock.options)
+            #expect(try await store.mended() == nil, "\(name)")
+            try await store.close()
+            // Before a migration there is a copy, as ever.
+            let made = try LibraryStore.snapshots(libraryAt: package.root)
+                .filter { !before.contains($0.url) }
+            #expect(made.allSatisfy { $0.reason == .premigration }, "\(name)")
+        }
+    }
+
+    /// Every rule that our tables have is known, with all that it says.
+    @Test func everyRuleIsRead() throws {
+        let sql = """
+            CREATE TABLE t (
+                "a" TEXT NOT NULL DEFAULT 'x, (y' CHECK (a IN ('(', 'it''s', 'b')),
+                b INTEGER, c REAL CHECK (c IS NULL OR (c > 0 AND c + b <= 5)),
+                PRIMARY KEY (a, b)
+            ) WITHOUT ROWID
+            """
+        #expect(
+            LibraryStore.rules(in: sql) == [
+                "a": "a IN ('(', 'it''s', 'b')", "c": "c IS NULL OR (c > 0 AND c + b <= 5)",
+            ])
+        let queue = try DatabaseQueue(configuration: .searchWords)
+        try Schema.migrator().migrate(queue)
+        try queue.read { db in
+            let written = try String.fetchAll(
+                db, sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND sql LIKE '%CHECK%'"
+            ).reduce(0) { $0 + $1.ranges(of: /CHECK\s*\(/).count }
+            let read = try LibraryStore.ourTables(db).flatMap(\.columns).compactMap(\.rule).count
+            #expect(read == written && read > 15)
+        }
+    }
+
+    /// SQLite's own check finds a broken rule, also in a library that was closed as it should be, and
+    /// what a person made stays.
+    @Test func aBrokenRuleIsNoDamage() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let store = try makeStore(dir, clock: clock)
+        let id = try await store.addItem(fromFile: dir.png("a.png")).itemID
+        _ = try await store.addTag(named: "teal", to: [id])
+        try await store.close()
+        let package = LibraryPackage(root: dir.libraryURL)
+        try Made.change(
+            package,
+            """
+            PRAGMA ignore_check_constraints = ON;
+            UPDATE items SET ingest_state = 'ready';
+            UPDATE item_tags SET origin = 'usgr', confidence = 7;
+            UPDATE clients SET kind = 'apq';
+            INSERT INTO searches VALUES ('sch_1', '', 1, '', '{}', NULL, 1, 1, 1);
+            INSERT INTO item_details
+                (id, item_id, x, y, w, h, page, moment, words, made_by, created_at, updated_at, rev)
+                SELECT 'det_1', id, -5, 7, 10, 10, 0, -1, 'Grain', 'c', 1, 1, 1 FROM items
+                UNION ALL SELECT 'det_2', id, 1, 1, 0, 9, 1, 1, NULL, 'c', 1, 1, 1 FROM items;
+            INSERT INTO item_colors SELECT id, 9, '#000000', 0, 0, 0, 1, 0 FROM items;
+            INSERT INTO item_analysis (item_id, state, analyzed_at) SELECT id, 'dome', 1 FROM items;
+            """)
+        // The check of the day is due.
+        clock.advance(25 * 3600)
+
+        let opened = try LibraryStore.open(at: package.root, options: clock.options)
+        typealias One = ValuesMendedTests
+        #expect(
+            try await One.row(opened, ["origin", "confidence"], from: "item_tags")
+                == ["'user'", "NULL"])
+        #expect(
+            try await One.row(opened, ["name", "words"], from: "searches") == [
+                "'Untitled'", "NULL",
+            ])
+        #expect(
+            try await One.row(
+                opened, ["id", "x", "y", "w", "h", "page", "moment", "words"], from: "item_details")
+                == ["'det_1'", "0", "0", "1000000", "1000000", "NULL", "NULL", "'Grain'"])
+        #expect(try await One.row(opened, ["kind"], from: "clients") == ["'app'"])
+        // Read again from the picture.
+        #expect(try await One.row(opened, ["ingest_state"]) == ["'pending'"])
+        for table in ["item_colors", "item_analysis"] {
+            #expect(try await One.row(opened, ["item_id"], from: table) == ["no row"])
+        }
+        let mended = try #require(try await opened.mended())
+        #expect((mended.read, mended.reset, mended.removed) == (0, 7, 1))
+        #expect(mended.again == 3)
+        #expect(
+            try One.kept(package, mended.kept) { db in
+                try String.fetchAll(db, sql: "SELECT origin FROM item_tags")
+            } == ["usgr"])
+        try await opened.close()
+    }
+
+    /// No migration ends where a row names one that is not there, so the next version would not open the
+    /// library any more.
+    @Test func whatNamesNothingKeepsNoVersionOut() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try Made.copy(ofFixture: "pages-2026-12", in: dir)
+        let lost = """
+            PRAGMA foreign_keys = OFF;
+            UPDATE item_tags SET item_id = 'itm_gone'
+            WHERE item_id = (SELECT min(item_id) FROM item_tags);
+            UPDATE board_nodes SET item_id = 'itm_gone'
+            WHERE id = (SELECT min(id) FROM board_nodes WHERE item_id IS NOT NULL);
+            """
+        try Made.change(package, lost)
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        let mended = try #require(try await store.mended())
+        #expect((mended.read, mended.reset, mended.removed) == (0, 1, 1))
+        let (tags, things) = try await store.pool.read { db in
+            (
+                try Int.fetchOne(db, sql: "SELECT count(*) FROM item_tags"),
+                try Int.fetchOne(db, sql: "SELECT count(*) FROM board_nodes")
+            )
+        }
+        #expect(tags == 1 && things == 3)
+        try await store.forgetMended()
+        try await store.close()
+        // Nothing reads it wrongly, so it waits until it is in the way.
+        try Made.change(
+            package, "PRAGMA foreign_keys = OFF; UPDATE item_tags SET tag_id = 'tag_gone'")
+        let again = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await again.mended() == nil)
+        try await again.close()
+    }
+}
