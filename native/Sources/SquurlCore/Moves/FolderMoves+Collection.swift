@@ -48,17 +48,19 @@ extension FolderMoves {
     }
 
     /// Without a link on the way to it: what is brought in is not read through one.
-    private func folder(_ id: API.MoveID) -> URL {
+    func folder(_ id: API.MoveID) -> URL {
         let root = store.package.root.path
         return URL(filePath: LibraryStore.realPath(root) ?? root, directoryHint: .isDirectory)
             .appending(
                 path: "tmp/\(Self.openedFolder)/\(id.rawValue)", directoryHint: .isDirectory)
     }
 
-    /// Takes away what came out of a file.
+    /// Takes away what came out of a file, and the library that was made to look around in it.
     func removeOpened(_ id: API.MoveID) {
         let package = store.package
+        let made = looks.removeValue(forKey: id)
         Task.detached(priority: .utility) {
+            try? await made?.value.close()
             package.removeTemporary("\(Self.openedFolder)/\(id.rawValue)")
         }
     }
@@ -320,7 +322,7 @@ extension FolderMoves {
         return (try? await store.collections())?.first { $0.id == into }?.parentID != nil
     }
 
-    private static func group(_ contents: CollectionFileReader.Contents, from start: Int)
+    static func group(_ contents: CollectionFileReader.Contents, from start: Int)
         -> Range<Int>
     {
         let items = contents.record.items
@@ -336,7 +338,7 @@ extension FolderMoves {
         return start..<end
     }
 
-    private static func file(
+    static func file(
         _ at: Int, of contents: CollectionFileReader.Contents, _ note: MoveNote, isNested: Bool,
         _ ingest: IngestWorker
     ) async -> MovedFile {

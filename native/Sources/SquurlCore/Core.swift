@@ -46,6 +46,10 @@ public final class Core: Sendable {
     let pictures: BoardPictureFiles
     /// The folders a person brings in.
     let moves: FolderMoves
+    /// How the pictures are made, here and in a collection file that is looked around in.
+    let pictureMaking: IngestConfiguration
+    /// What happens in such a file, for the app.
+    let openedEvents = EventHub<(id: String, event: Data)>(limit: 1024)
     /// Whose contact sheet is drawn next (`items.sheet`).
     let sheetTurns = SheetTurns()
     /// Services stopped first by `stop()` (the Inbox importer).
@@ -133,6 +137,7 @@ public final class Core: Sendable {
         self.lastCopyCheck = Mutex(expiryClock?())
         var configuration = configuration
         configuration.log = log
+        self.pictureMaking = configuration
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.pages = PageArtist(
             store: store, tool: configuration.pdfs, drawing: configuration.drawings, log: log)
@@ -556,6 +561,7 @@ public final class Core: Sendable {
             return Array(subscribers.values)
         }
         for subscriber in all { subscriber.events.finish() }
+        openedEvents.finish()
         pictures.removeAll(closing: true)
     }
 
