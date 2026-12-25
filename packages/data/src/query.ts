@@ -252,6 +252,34 @@ export class ItemQuery {
     return this.refresh();
   }
 
+  /** Another list of the same saves with the rows this one has; null while they are not all here. */
+  copy(): ItemQuery | null {
+    if (!this.loaded || this.running || this.disposed) return null;
+    const made = new ItemQuery(this.client, this.asked);
+    made.base = [...this.base];
+    made.baseTotal = this.baseTotal;
+    made.loaded = true;
+    return made;
+  }
+
+  /**
+   * The order of another list of the same saves, whose rows are all here already: these take them at
+   * once and nothing is read. False when they could not be taken, and `orderBy` has to read them.
+   */
+  takeOrder(other: ItemQuery): boolean {
+    const { filter, sort } = other.query;
+    const same = JSON.stringify(filter) === JSON.stringify(this.asked.filter);
+    if (!same || sort === this.asked.sort || this.disposed) return false;
+    if (!this.loaded || this.running || !other.loaded || other.running) return false;
+    this.asked = { ...this.asked, sort };
+    this.inOrder = sort;
+    this.base = [...other.base];
+    this.baseTotal = other.baseTotal;
+    this.places = null;
+    this.emit(undefined, true);
+    return true;
+  }
+
   /** True once the first load has every page. */
   get complete(): boolean {
     return this.loaded;
