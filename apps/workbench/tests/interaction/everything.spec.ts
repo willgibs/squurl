@@ -1,0 +1,330 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// See Everything: every thing of the view in the window at once, by color, and back to the grid as it
+// was left. The canvas says nothing to a test, so these go by what a person is told: the list, the
+// thing that is pointed at, and the grid that is there afterwards.
+
+const button = (page: Page) => page.getByRole("button", { name: "See Everything" });
+const wall = (page: Page) => page.getByRole("listbox", { name: "Everything, by color" });
+const thing = (page: Page) => wall(page).getByRole("option");
+const at = (page: Page) =>
+  page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>(".sq-shell-grid-area");
+    return area?.dataset.wall ?? "grid";
+  });
+const reads = (page: Page, what: string) => expect.poll(() => at(page)).toBe(what);
+const grid = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    if (!ctl) throw new Error("no grid");
+    return {
+      first: String(ctl.rows.idAt(0)),
+      count: ctl.rows.count,
+      top: ctl.scrollTop,
+      columns: ctl.layout.cols,
+      focused: ctl.focusIdx < 0 ? null : String(ctl.rows.idAt(ctl.focusIdx)),
+    };
+  });
+const answer = (page: Page, sort: "newest" | "by_color") =>
+  page.evaluate(async (sort) => {
+    const r = await window.__everything?.client.call("items.query", { sort });
+    return (r?.rows ?? []).map(([id]) => String(id));
+  }, sort);
+/** What was asked of the core since the story opened. */
+const asked = (page: Page, command: string) =>
+  page.evaluate((c) => window.__everything?.asked.filter((a) => a === c).length ?? 0, command);
+const kept = (page: Page) =>
+  page.evaluate(() => window.__storyPreferencesKept?.initial["library.order"] ?? null);
+
+async function open(page: Page): Promise<void> {
+  await button(page).click();
+  await reads(page, "everything");
+}
+
+test("the button shows all of it, and Escape is back at the same place", async ({ page }) => {
+  await openStory(page, "app-everything--museum");
+  await page.evaluate(() => window.__squurlShell?.grid?.controller.scrollBy(900));
+  const before = await grid(page);
+  await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+  await open(page);
+  await expect(button(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(wall(page)).toBeFocused();
+  // The grid is out of sight and out of reach.
+  await expect(page.getByRole("listbox", { name: "Library" })).toHaveCount(0);
+  await page.keyboard.press("Home");
+  await expect(thing(page)).toHaveAttribute("aria-posinset", "1");
+  await expect(thing(page)).toHaveAttribute("aria-setsize", String(before.count));
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+  const after = await grid(page);
+  expect(after).toMatchObject({ first: before.first, top: before.top, count: before.count });
+  await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+  // Most who go in come out again: it is still there, and nothing is read a second time.
+  await open(page);
+  const pictures = () =>
+    page.evaluate(() =>
+      Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
+    );
+  // All but the note and the link.
+  await expect.poll(pictures, { timeout: 20_000 }).toBe(before.count - 2);
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+  const read = [await asked(page, "items.query"), await asked(page, "items.get")];
+  await open(page);
+  expect([await asked(page, "items.query"), await asked(page, "items.get")]).toEqual(read);
+});
+
+test("arrows go from picture to picture by name, and Return goes in by color for this visit", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  await page.keyboard.press("Home");
+  const names = new Set<string>();
+  for (const key of ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"]) {
+    await page.keyboard.press(key);
+    await expect(thing(page)).not.toHaveAccessibleName(/^Item \d/);
+    names.add((await thing(page).getAttribute("aria-label")) ?? "");
+  }
+  expect(names.size).toBe(4);
+  const chosen = await thing(page).getAttribute("aria-label");
+  await page.keyboard.press("Enter");
+  await reads(page, "grid");
+  const inside = await grid(page);
+  expect(inside.first).toBe((await answer(page, "by_color"))[0]);
+  await expect(page.locator(".sq-grid-card:focus")).toHaveAccessibleName(chosen ?? "");
+  // It is a visit: the order that is kept is the one from before, and All is that again.
+  expect(await kept(page)).toBeNull();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  const newest = await answer(page, "newest");
+  await expect.poll(async () => (await grid(page)).first).toBe(newest[0]);
+});
+
+test("a press on a picture goes to that picture", async ({ page }) => {
+  await openStory(page, "app-everything--by-color");
+  await open(page);
+  const box = await wall(page).boundingBox();
+  if (!box) throw new Error("no wall");
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6);
+  await expect(thing(page)).not.toHaveAccessibleName(/^Item \d/);
+  const chosen = await thing(page).getAttribute("aria-label");
+  await page.mouse.down();
+  await page.mouse.up();
+  await reads(page, "grid");
+  const card = page.locator(".sq-grid-card:focus");
+  await expect(card).toHaveAccessibleName(chosen ?? "");
+  await expect(card).toBeInViewport();
+});
+
+test("a pinch goes through the sizes to everything and in again, and a little one goes back", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--by-color");
+  await page.mouse.move(800, 450);
+  const pinch = async (by: number[]) => {
+    await page.keyboard.down("Control");
+    for (const d of by) await page.mouse.wheel(0, d);
+    await page.keyboard.up("Control");
+  };
+  // Fingers apart: from Small to Medium.
+  const small = (await grid(page)).columns;
+  await pinch([-15, -15]);
+  await expect.poll(async () => (await grid(page)).columns).toBeLessThan(small);
+  await page.waitForTimeout(250);
+  // Together again, and only a little further.
+  await pinch([15, 15]);
+  await expect.poll(async () => (await grid(page)).columns).toBe(small);
+  await page.waitForTimeout(250);
+  await pinch([6]);
+  await reads(page, "grid");
+  await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+  await pinch([40, 40, 40]);
+  await reads(page, "everything");
+  await pinch([-40, -40, -40]);
+  await reads(page, "grid");
+  await expect(button(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("one notch of a mouse's wheel with Control is enough, there and back", async ({ page }) => {
+  await openStory(page, "app-everything--by-color");
+  await page.mouse.move(800, 450);
+  const notch = async (by: number) => {
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, by);
+    await page.keyboard.up("Control");
+  };
+  await notch(100);
+  await reads(page, "everything");
+  await page.waitForTimeout(250);
+  await notch(-100);
+  await reads(page, "grid");
+});
+
+test("Command with minus and plus are the same steps", async ({ page }) => {
+  await openStory(page, "app-everything--museum");
+  await page.keyboard.press("Meta+Equal");
+  const medium = (await grid(page)).columns;
+  await page.keyboard.press("Meta+Minus");
+  await expect.poll(async () => (await grid(page)).columns).toBeGreaterThan(medium);
+  await page.keyboard.press("Meta+Minus");
+  await reads(page, "everything");
+  await page.keyboard.press("Meta+Equal");
+  await reads(page, "grid");
+  // And 0 is all of it from any size, and back.
+  await page.keyboard.press("Meta+Equal");
+  await page.keyboard.press("Meta+0");
+  await reads(page, "everything");
+  await page.keyboard.press("Meta+0");
+  await reads(page, "grid");
+});
+
+test("the button stands for the view: not where all is in sight, and a search leaves it", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--few");
+  await expect(page.locator(".sq-grid-card")).toHaveCount(4);
+  await expect(button(page)).toHaveCount(0);
+
+  await openStory(page, "app-everything--museum");
+  await expect(button(page)).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search the library" }).fill("vase");
+  await expect.poll(async () => (await grid(page)).count).toBeLessThan(20);
+  await expect(button(page)).toBeVisible();
+});
+
+test("a search lights what it finds: the arrows go among that, and Return goes in to it", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  const all = (await grid(page)).count;
+  const field = page.getByRole("searchbox", { name: "Search the library" });
+  await field.fill("vase");
+  await expect.poll(async () => (await grid(page)).count).toBeLessThan(20);
+  // It stays open at every letter, and what is typed goes on into the field.
+  expect(await at(page)).toBe("everything");
+  await expect(field).toBeFocused();
+  const found = (await grid(page)).count;
+  expect(found).toBeGreaterThan(1);
+  expect(found).toBeLessThan(all);
+  await wall(page).focus();
+  await page.keyboard.press("Home");
+  await expect(thing(page)).toHaveAttribute("aria-setsize", String(found));
+  await expect(thing(page)).not.toHaveAccessibleName(/^Item \d/);
+  const first = await thing(page).getAttribute("aria-label");
+  await page.keyboard.press("End");
+  await expect(thing(page)).toHaveAttribute("aria-posinset", String(found));
+  await page.keyboard.press("Home");
+  await expect(thing(page)).toHaveAccessibleName(first ?? "");
+  await page.keyboard.press("Enter");
+  await reads(page, "grid");
+  expect((await grid(page)).count).toBe(found);
+  await expect(page.locator(".sq-grid-card:focus")).toHaveAccessibleName(first ?? "");
+  // Out again with the search still there, then without it: all of it is lit again.
+  await open(page);
+  await field.fill("");
+  await wall(page).focus();
+  await page.keyboard.press("Home");
+  await expect(thing(page)).toHaveAttribute("aria-setsize", String(all));
+  await field.fill("zzzz nothing");
+  await expect(page.getByText("No results for")).toBeVisible();
+  expect(await at(page)).toBe("everything");
+});
+
+test("nothing hidden or in the Trash is there, and what is hidden meanwhile goes", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  await page.keyboard.press("End");
+  const size = async () => Number(await thing(page).getAttribute("aria-setsize"));
+  const before = await size();
+  const [gone] = await answer(page, "by_color");
+  await page.evaluate(
+    (id) => window.__everything?.client.call("items.hide", { ids: [id as never] } as never),
+    gone,
+  );
+  await expect.poll(size).toBe(before - 1);
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+  await page.getByRole("link", { name: "Hidden", exact: true }).click();
+  await expect(page.locator(".sq-grid-card")).toHaveCount(1);
+  await expect(button(page)).toHaveCount(0);
+  // Out of sight on purpose: there is no way to it here, by no key and no pinch.
+  await page.keyboard.press("Meta+0");
+  await page.keyboard.press("Meta+Minus");
+  await page.mouse.move(800, 450);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 50);
+  await page.mouse.wheel(0, 50);
+  await page.keyboard.up("Control");
+  await page.waitForTimeout(400);
+  expect(await at(page)).toBe("grid");
+});
+
+test("what is selected in the grid is left alone while it is out of sight", async ({ page }) => {
+  await openStory(page, "app-everything--museum");
+  await page.locator(".sq-grid-card").first().focus();
+  await page.keyboard.press("Meta+a");
+  // Without a selection it stays in the page, inert and out of sight.
+  const selected = page.locator(".sq-shell-selection[data-open]");
+  await expect(selected).toBeVisible();
+  const { count } = await grid(page);
+  await open(page);
+  await expect(selected).toHaveCount(0);
+  // Nor does a browser act in its place: on Backspace some leave the page.
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Meta+a");
+  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
+  expect(await at(page)).toBe("everything");
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+  await expect(selected).toBeVisible();
+  expect((await grid(page)).count).toBe(count);
+});
+
+test("with less motion it is there without a flight", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openStory(page, "app-everything--museum");
+  const flights = await page.evaluate(async () => {
+    let most = 0;
+    const area = document.querySelector<HTMLElement>(".sq-shell-grid-area");
+    document.querySelector<HTMLElement>('[aria-label="See Everything"]')?.click();
+    while (area?.dataset.wall !== "everything") {
+      most += area?.dataset.wall === "zooming" ? 1 : 0;
+      await new Promise(requestAnimationFrame);
+    }
+    return most;
+  });
+  expect(flights).toBe(0);
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+});
+
+test("a picture that is ready only later comes to its place", async ({ page }) => {
+  const late = "**/samples/grid/**";
+  const asked = new Set<string>();
+  await page.route(late, (route) => {
+    asked.add(route.request().url());
+    return route.fulfill({ status: 404 });
+  });
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  const pictures = () =>
+    page.evaluate(() =>
+      Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
+    );
+  // Every one was asked for, but for the note and the link, and had none.
+  const { count } = await grid(page);
+  await expect.poll(() => asked.size, { timeout: 20_000 }).toBe(count - 2);
+  await page.waitForTimeout(300);
+  expect(await pictures()).toBe(0);
+  await page.unroute(late);
+  const [one, two] = await answer(page, "by_color");
+  await page.evaluate(
+    (ids) => window.__everything?.library.mediaReady(ids as never[], ["thumbnail"]),
+    [one, two],
+  );
+  await expect.poll(pictures).toBe(2);
+});

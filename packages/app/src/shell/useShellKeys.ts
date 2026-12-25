@@ -12,6 +12,7 @@ import { sortKey } from "../sort/keys.ts";
 import type { Sort } from "../sort/useSort.ts";
 import { isMeta, isTextField, take } from "./keys.ts";
 import { stageKey } from "./stageKeys.ts";
+import type { EverythingState } from "./useEverything.ts";
 import type { FileCommands } from "./useFileCommands.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { LibraryView } from "./useLibraryView.ts";
@@ -46,6 +47,8 @@ export function useShellKeys(o: {
     tidy: RefObject<(() => void) | null>;
     close(): void;
   } | null;
+  /** Everything in the view at once, and the steps of size that lead there. */
+  everything: EverythingState;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
   undoLatest(): void;
@@ -166,6 +169,24 @@ export function useShellKeys(o: {
       return;
     }
     if (view.mode !== "library" || o.sort.session || rediscover.on) return;
+    // As 0 shows all of an open picture, this shows all of the view.
+    if (plainMeta && stage.id === null && key === "0") {
+      if (!e.repeat) o.everything.choice?.toggle();
+      e.preventDefault();
+      return;
+    }
+    // Out and in as a pinch goes: "=" is the plus key without Shift.
+    if (meta && !e.altKey && stage.id === null && ["-", "=", "+"].includes(e.key)) {
+      o.everything.zoom(e.key === "-" ? -1 : 1);
+      e.preventDefault();
+      return;
+    }
+    // What is selected in the grid is out of sight: nothing acts on it there, and nothing else does in
+    // the page's place. A browser would select the page's words, or leave the page with Backspace.
+    if (o.everything.open) {
+      if ((meta && key === "a") || e.key === "Backspace" || e.key === "Delete") e.preventDefault();
+      return;
+    }
     const some = selection.count > 0;
     if (meta && !e.shiftKey && key === "a") {
       grid.current?.controller.selectAll();

@@ -1,0 +1,85 @@
+// Everything in a view at once, by color (packages/app/src/wall): on the museum's pictures, on many
+// saves made up by the mock, and where there is nothing to go to.
+import { App, type HostServices } from "@squurl/app";
+import { samplePicture } from "@squurl/app/sample";
+import "@squurl/app/styles.css";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useEffect, useState } from "react";
+import museum from "../../museum/library.json";
+import { storyPreferences } from "./fakeHost.ts";
+
+declare global {
+  interface Window {
+    /** Test hook: the story's core, its client, and the commands the app has sent. */
+    __everything?: { library: MockLibrary; client: CoreClient; asked: string[] };
+  }
+}
+
+const FILES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
+
+interface Setup {
+  /** That many saves made up by the mock instead of the museum's. */
+  many?: number;
+  /** That many of the museum's. */
+  few?: number;
+  order?: string;
+}
+
+function EverythingStory({ many, few, order }: Setup): ReactElement {
+  const [env, setEnv] = useState<{ client: CoreClient; host: HostServices }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made once per story.
+  useEffect(() => {
+    const given = few ? { ...museum, items: museum.items.slice(0, few) } : museum;
+    const library = new MockLibrary(
+      many ? { items: many, seed: 7 } : { library: given, analysis: "manual" },
+    );
+    const client = createCoreClient(inProcessTransport(library.connect()));
+    const host: HostServices = {
+      mediaUrl: (item, use, size) => {
+        const file = item.sourceUrl && FILES.get(item.sourceUrl);
+        return file ? samplePicture(file, use, size) : undefined;
+      },
+      preferences: storyPreferences({
+        "grid.cardSize": '"small"',
+        ...(order ? { "library.order": JSON.stringify(order) } : {}),
+      }),
+    };
+    const inputs = [
+      { kind: "note", text: "The green of old bronze, next to a warm red." },
+      { kind: "url", url: "https://example.com/pigments", title: "A history of pigments" },
+    ] as const;
+    void client
+      .call("items.add", { inputs: few ? [] : [...inputs] })
+      .catch(() => {})
+      .then(() => {
+        const asked: string[] = [];
+        const { call } = client;
+        client.call = ((command, ...rest) => {
+          asked.push(command);
+          return call.call(client, command, ...rest);
+        }) as typeof call;
+        window.__everything = { library, client, asked };
+        setEnv({ client, host });
+      });
+  }, []);
+  if (!env) return <div data-settling="" />;
+  return <App client={env.client} host={env.host} initial={{}} />;
+}
+
+export default {
+  title: "App/Everything",
+  component: EverythingStory,
+  parameters: { layout: "fullscreen" },
+  // Drawn by the graphics card, whose last bits differ from Mac to Mac: looked at, not compared.
+  tags: ["no-snap"],
+} satisfies Meta<typeof EverythingStory>;
+type Story = StoryObj<typeof EverythingStory>;
+
+export const Museum: Story = {};
+export const ByColor: Story = { args: { order: "by_color" } };
+/** All of them are in the window as it is. */
+export const Few: Story = { args: { few: 4 } };
+export const EightThousand: Story = { args: { many: 8000 } };
+export const FiftyThousand: Story = { args: { many: 50_000 } };
