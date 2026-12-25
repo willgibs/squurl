@@ -210,6 +210,8 @@ export class GridController<Id, R> {
   /** The cards that faded in with the newest rows or the newest entrance. */
   private fades: Animation[] = [];
   hiddenId: Id | null = null;
+  /** Something lies over the whole grid: its cards are in new places at once, for nobody sees them go. */
+  covered = false;
 
   sel: SelectionState<Id> = { selection: Selection.none(), anchor: -1 };
   focusIdx = -1;
@@ -652,7 +654,7 @@ export class GridController<Id, R> {
     }
     // Cards still coming in are in their places before the rest changes round them.
     this.endEntrance();
-    const animate = !this.opts.reducedMotion && this.scroller !== null;
+    const animate = !this.opts.reducedMotion && !this.covered && this.scroller !== null;
     const oldViewTop = this.viewTop;
     const old = this.layout;
     const idAt = (i: number) => this.rows.idAt(i);
@@ -1062,6 +1064,17 @@ export class GridController<Id, R> {
     this.scrollToRange(r.y, r.h, align);
   }
 
+  /** Scrolls so that a card's middle stands `y` under the viewport's top, as near as the ends let it. */
+  bringTo(idx: number, y: number): void {
+    if (idx < 0 || idx >= this.layout.count) return;
+    const r = this.placeOf(idx);
+    const to = Math.round(toScroll(this.mapping, r.y + r.h / 2 - y + this.padTop));
+    const top = clamp(to, 0, this.maxScrollTop());
+    // Not a fling past what lies between, which would hold the pictures back.
+    this.lastScroll = { t: performance.now(), top };
+    this.writeScroll(top);
+  }
+
   /** Relative scroll (lasso autoscroll). Returns the applied delta in scroll px. */
   scrollBy(dy: number): number {
     const s = clamp(this.scrollTop + dy, 0, this.maxScrollTop());
@@ -1084,7 +1097,7 @@ export class GridController<Id, R> {
   setColumns(cols: number, force = false): void {
     const n = clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
     if (!force && n === this.opts.columns && n === this.layout.cols) return;
-    this.relayout(n, !this.opts.reducedMotion && this.scroller !== null);
+    this.relayout(n, !this.opts.reducedMotion && !this.covered && this.scroller !== null);
   }
 
   /**
