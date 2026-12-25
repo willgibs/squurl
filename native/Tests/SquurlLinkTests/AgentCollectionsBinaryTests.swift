@@ -423,6 +423,7 @@ struct AgentCollectionsBinaryTests {
             #expect(
                 outcomes.count == 25 && outcomes.allSatisfy { $0["status"] as? String == "added" })
         }
+        try await rig.previewsReady()
     }
 
     /// A JPEG drawn from `seed`: a gradient, a few shapes and bars like a layout.
