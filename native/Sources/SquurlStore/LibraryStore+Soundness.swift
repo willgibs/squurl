@@ -79,6 +79,7 @@ extension LibraryStore {
                 searchIndexes: searchIndexNames, isUnreadable: true,
                 hasOddValues: sound.hasOddValues)
         }
+        try checkTablesAreAsMade(db)
         // An entry that was never made, or never taken out, is nothing SQLite could know of.
         for (index, rows) in searchIndexes where !sound.searchIndexes.contains(index) {
             guard try db.tableExists("\(index)_docsize") else { continue }
@@ -206,6 +207,39 @@ extension LibraryStore {
             try makeAgain(db, searchIndexes: searchIndexNames)
             return .commit
         }
+    }
+
+    /// Whether each table of ours is there, with each column by its name and its key. One changed letter in
+    /// what the database says of itself is enough for it not to be, SQLite calls that whole, and what
+    /// reads or writes such a column ends the app or fails. Nothing else is a reason: a library that
+    /// would work is not kept closed.
+    private static func checkTablesAreAsMade(_ db: Database) throws {
+        try checkMigrationsCanBeRead(db)
+        let migrator = Schema.migrator()
+        let applied = try migrator.appliedMigrations(db)
+        guard let last = applied.last, try !migrator.hasBeenSuperseded(db),
+            applied == Array(migrator.migrations.prefix(applied.count))
+        else { return }
+        /// Its columns, and those of its key once more as such.
+        func columns(_ table: String, _ db: Database) throws -> Set<String> {
+            let columns = try db.columns(in: table)
+            let keys = columns.filter { $0.primaryKeyIndex > 0 }
+            return Set(
+                columns.map { $0.name.lowercased() } + keys.map { "key \($0.name.lowercased())" })
+        }
+        let ours = try made(by: migrator, upTo: last) { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT name FROM sqlite_master
+                    WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE %' ORDER BY name
+                    """
+            ).filter { !searchTables.contains($0) }.map { ($0, try columns($0, db)) }
+        }
+        let problems = try ours.filter { table, needed in
+            try !db.tableExists(table) || !needed.isSubset(of: columns(table, db))
+        }.map { "table \($0.0) is not as it was made" }
+        guard problems.isEmpty else { throw StoreError.integrityCheckFailed(problems) }
     }
 
     /// Reads what our migrations make, up to `last`, in a database of its own in memory.

@@ -406,8 +406,9 @@ import Testing
         #expect(try rows(package) == before)
     }
 
-    /// One letter in the id of a picture. The index has it as it was.
-    @Test func anIdIsReadFromItsIndex() async throws {
+    /// Its table and the index of it each have an item's id. Where one letter differs, the one that others
+    /// name is right, whether the other still looks like an id or not.
+    @Test(arguments: ["!", "7", "Z"]) func anIdIsReadFromItsIndex(_ letter: String) async throws {
         let dir = try TempDir()
         let clock = TestClock(Date())
         let package = try Made.copy(ofFixture: "searches-2026-12", in: dir)
@@ -430,8 +431,10 @@ import Testing
         var bytes = try Data(contentsOf: package.databaseURL)
         // In the table its kind comes right after it.
         let row = Data(try #require(own).utf8)
-        let place = try #require(bytes.range(of: row)).lowerBound
-        bytes[place + 12] = UInt8(ascii: "!")
+        let place = try #require(bytes.range(of: row)).lowerBound + 27
+        let other = try #require(letter.utf8.first)
+        try #require(bytes[place] != other)
+        bytes[place] = other
         try bytes.write(to: package.databaseURL)
         try? FileManager.default.removeItem(at: package.cleanCloseURL)
 
@@ -443,8 +446,65 @@ import Testing
         try await store.close()
     }
 
+    /// Ids were written by every version and will be by others. How one looks is no reason to touch it.
+    @Test func idsOfAnotherFormAreLeftAsTheyAre() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try Made.copy(ofFixture: "searches-2026-12", in: dir)
+        let queue = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: .searchWords)
+        /// All that is written in our tables but what Squurl notes at each opening.
+        @Sendable func all(_ db: Database) throws -> [String: [String]] {
+            var all: [String: [String]] = [:]
+            for (table, columns) in try LibraryStore.ourTables(db) where table != "settings" {
+                let values = columns.map { "quote(\($0.name))" }.joined(separator: " || ' ' || ")
+                all[table] = try String.fetchAll(
+                    db, sql: "SELECT \(values) FROM \(table) NOT INDEXED ORDER BY 1")
+            }
+            return all
+        }
+        let before = try await queue.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA foreign_keys = OFF")
+            try Self.withoutTriggers(db) {
+                for (table, columns) in try LibraryStore.ourTables(db)
+                where !Self.isNotAsked(table) && table != "settings" {
+                    for column in columns where column.kind == .text {
+                        for prefix in ["itm", "col", "tag", "brd", "nod", "det", "sch", "act"] {
+                            try db.execute(
+                                sql: """
+                                    UPDATE \(table) SET \(column.name) =
+                                        replace(\(column.name), '\(prefix)_01', '\(prefix)-of old ')
+                                    WHERE instr(\(column.name), '\(prefix)_01')
+                                    """)
+                        }
+                    }
+                }
+            }
+            return try all(db)
+        }
+        try queue.close()
+        #expect(before["items"]?.first?.contains("itm-of old ") == true)
+        #expect(before["item_tags"]?.first?.contains("tag-of old ") == true)
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
+        let copies = try LibraryStore.snapshots(libraryAt: package.root).count
+
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await store.mended() == nil)
+        let after = try await store.pool.read { try all($0) }
+        for (table, rows) in before { #expect(after[table] == rows, "\(table)") }
+        #expect(try store.snapshots().count == copies)
+        try await store.close()
+    }
+
     /// The person is told that the library is damaged, and offered its copies.
-    @Test func aChangedNameInTheSchemaIsDamage() async throws {
+    @Test(arguments: [
+        ("settings", "key TEXT", "kez TEXT"), ("collections", "updated_at", "updAted_ao"),
+        ("item_tags", "rev INTEGER", "rex INTEGER"),
+        ("items", "INTEGER PRIMARY KEY", "INTEGER PRIMlRY KEY"),
+    ])
+    func aChangedNameInTheSchemaIsDamage(_ table: String, _ own: String, _ changed: String)
+        async throws
+    {
         let dir = try TempDir()
         let clock = TestClock(Date())
         let package = try await Made.made(dir, clock)
@@ -452,11 +512,32 @@ import Testing
             package.databaseURL,
             """
             PRAGMA writable_schema = ON;
-            UPDATE sqlite_master SET sql = replace(sql, 'key TEXT', 'kez TEXT')
-            WHERE name = 'settings';
+            UPDATE sqlite_master SET sql = replace(sql, '\(own)', '\(changed)')
+            WHERE name = '\(table)';
             """)
-        #expect(throws: StoreError.integrityCheckFailed(["table settings is not as it was made"])) {
+        try FileManager.default.removeItem(at: package.cleanCloseURL)
+        #expect(throws: StoreError.integrityCheckFailed(["table \(table) is not as it was made"])) {
             try LibraryStore.open(at: package.root, options: clock.options)
         }
+    }
+
+    /// What would work is not kept closed: a column more, one that says something else of itself.
+    @Test func whatElseTheSchemaSaysIsNoDamage() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try await Made.made(dir, clock)
+        try Made.change(
+            package, "ALTER TABLE items ADD COLUMN more TEXT; CREATE TABLE another (a);")
+        try Made.changeWithTool(
+            package.databaseURL,
+            """
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET sql = replace(sql, 'updated_at INTEGER', 'UPDATED_at INTEGES')
+            WHERE name = 'collections';
+            """)
+        try FileManager.default.removeItem(at: package.cleanCloseURL)
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await store.mended() == nil)
+        try await store.close()
     }
 }

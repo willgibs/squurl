@@ -316,7 +316,8 @@ public final class LibraryStore: Sendable {
                     isLookedAt
                     ? options.firstLook == .own
                     : sound.hasOddValues || !closedCleanly && !creating || migrates
-                return try mayBeMixed && !tablesOfMixedValues(db).isEmpty
+                return try mayBeMixed
+                    && (!tablesOfMixedValues(db).isEmpty || !idsThatDiffer(db).isEmpty)
                     || migrates && hasLostReferences(db)
             }
             if sound.isUnreadable || needsMending {

@@ -188,33 +188,32 @@ extension LibraryStore {
         }
         return try ours.filter { !searchTables.contains($0.name) }.compactMap { name, sql in
             guard try db.tableExists(name) else { return nil }
-            var rules = rules(in: sql)
-            rules["id"] = rules["id"] ?? idRule(name)
+            let rules = rules(in: sql)
             return (name, try db.columns(in: name).map { TypedColumn($0, rule: rules[$0.name]) })
         }
     }
 
-    /// What the id of a table's rows begins with. One with another letter in it is refused wherever it is
-    /// asked for, and all that is asked for beside it.
+    // MARK: Ids
+
+    /// What the ids of a table's rows begin with.
     private static let idPrefixes = [
         "items": ItemID.prefix, "collections": CollectionID.prefix, "tags": TagID.prefix,
         "boards": BoardID.prefix, "board_nodes": NodeID.prefix, "item_details": DetailID.prefix,
         "searches": SearchID.prefix, "activity": ActivityID.prefix, "clients": ClientID.prefix,
     ]
 
-    /// `PrefixedID.init(_:)` in SQL: a prefix and the 26 characters of a ULID.
-    private static func idRule(_ table: String) -> String? {
-        idPrefixes[table].map { prefix in
-            let rest = String(repeating: "[0-9A-HJKMNP-TV-Z]", count: 25)
-            return "id GLOB '\(prefix)_[0-7]\(rest)'"
-        }
+    /// A row that has one id, and another in the index of its table. How an id looks is no reason to
+    /// touch it: it has to be found twice, and differ.
+    struct TwoIDs {
+        let table: String
+        let place: Int64
+        let own: DatabaseValue
+        let indexed: String
     }
 
-    /// The right ids of rows whose own is broken, as the index of each table still has them.
-    private static func idsInIndexes(_ db: Database) throws -> [(table: String, row: Row)] {
-        try ourTables(db).flatMap { table, columns -> [(table: String, row: Row)] in
-            guard let rule = idRule(table),
-                let broken = columns.first(where: { $0.name == "id" })?.isBroken,
+    static func idsThatDiffer(_ db: Database) throws -> [TwoIDs] {
+        try ourTables(db).flatMap { table, _ -> [TwoIDs] in
+            guard idPrefixes[table] != nil,
                 let index = try String.fetchOne(
                     db,
                     sql: """
@@ -223,17 +222,56 @@ extension LibraryStore {
                         """, arguments: [table])
             else { return [] }
             let from = table.quotedDatabaseIdentifier
-            // Answered from the index alone, where it is asked for by its name.
+            // `there` is answered from the index alone, where it is asked for by its name.
             return try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT rowid AS place, id FROM \(from) INDEXED BY \(index.quotedDatabaseIdentifier)
-                    WHERE typeof(id) = 'text' AND \(rule)
-                        AND rowid IN (SELECT rowid FROM \(from) NOT INDEXED WHERE \(broken))
+                    SELECT here.rowid AS place, here.id AS own, there.id AS indexed
+                    FROM \(from) AS there INDEXED BY \(index.quotedDatabaseIdentifier)
+                    CROSS JOIN \(from) AS here NOT INDEXED
+                    WHERE here.rowid = there.rowid AND here.id IS NOT there.id
+                        AND typeof(there.id) = 'text'
                     """
-            ).map { (table, $0) }
+            ).map {
+                TwoIDs(table: table, place: $0["place"], own: $0["own"], indexed: $0["indexed"])
+            }
         }
     }
+
+    /// Whether the id in the index is the right one: others name it, and nobody the row's own. The form
+    /// decides only where that does not.
+    private static func isRightInIndex(_ two: TwoIDs, _ references: [Reference], _ db: Database)
+        throws
+        -> Bool
+    {
+        func isThere(_ table: String, _ column: String, _ id: DatabaseValue) throws -> Bool {
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM \(table.quotedDatabaseIdentifier) NOT INDEXED
+                        WHERE \(column.quotedDatabaseIdentifier) = ?)
+                    """, arguments: [id]) == true
+        }
+        func isNamed(_ id: DatabaseValue) throws -> Bool {
+            try references.contains {
+                try $0.names == two.table && isThere($0.table, $0.column, id)
+            } || isThere("changes", "entity_id", id)
+        }
+        func isWellFormed(_ id: DatabaseValue) -> Bool {
+            guard case .string(let text) = id.storage, let prefix = idPrefixes[two.table] else {
+                return false
+            }
+            return text.hasPrefix("\(prefix)_") && ULID.isValid(text.dropFirst(prefix.count + 1))
+        }
+        let indexed = two.indexed.databaseValue
+        // Another row has it, so it is the index that is wrong.
+        guard try !isThere(two.table, "id", indexed) else { return false }
+        let (isOwnNamed, isIndexedNamed) = (try isNamed(two.own), try isNamed(indexed))
+        guard isOwnNamed == isIndexedNamed else { return isIndexedNamed }
+        return isWellFormed(indexed) && !isWellFormed(two.own)
+    }
+
+    // MARK: Rules
 
     /// The rule of each column that has one, out of the statement that makes a table of ours. It stands
     /// behind the column's name and type, as `CHECK (…)`.
@@ -283,21 +321,27 @@ extension LibraryStore {
     /// what the column has without one, else the row goes. In a transaction.
     static func mendValues(_ db: Database, now: Date) throws -> Mended {
         try checkMigrationsCanBeRead(db)
-        let broken = Set(try tablesOfMixedValues(db))
-        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
-        let ids = broken.isEmpty ? [] : try idsInIndexes(db)
+        let (broken, differing) = (Set(try tablesOfMixedValues(db)), try idsThatDiffer(db))
+        guard try !broken.isEmpty || !differing.isEmpty || hasLostReferences(db) else {
+            return Mended()
+        }
+        // One fault leaves one. With many it is the index that is wrong.
+        let references = try references(db)
+        let ids =
+            differing.count > 100
+            ? [] : try differing.filter { try isRightInIndex($0, references, db) }
         // Before anything is taken for lost: a row that is there is not found through a damaged index.
         try makeIndexesAgain(db)
-        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
+        guard try !broken.isEmpty || !ids.isEmpty || hasLostReferences(db) else { return Mended() }
         var (mended, toMakeAgain) = (Mended(), Set<String>())
         // A value is first read as its type, and only then asked about its rule.
         try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
         defer { try? db.execute(sql: "PRAGMA ignore_check_constraints = OFF") }
-        for (table, row) in ids {
+        for two in ids {
             try db.execute(
-                sql:
-                    "UPDATE OR IGNORE \(table.quotedDatabaseIdentifier) SET id = ? WHERE rowid = ?",
-                arguments: [row["id"] as String, row["place"] as Int64])
+                sql: """
+                    UPDATE OR IGNORE \(two.table.quotedDatabaseIdentifier) SET id = ? WHERE rowid = ?
+                    """, arguments: [two.indexed, two.place])
             mended.read += db.changesCount
         }
         for (table, columns) in try ourTables(db) where broken.contains(table) {
@@ -492,6 +536,8 @@ extension LibraryStore {
     private struct Reference {
         let table: String
         let column: String
+        /// The table of the other one.
+        let names: String
         /// The row stands without it.
         let isLoose: Bool
         /// In SQL: that nothing is there.
@@ -506,7 +552,7 @@ extension LibraryStore {
                 guard let to = row["to"] as String? else { return nil }
                 let (column, other): (String, String) = (row["from"], row["table"])
                 return Reference(
-                    table: table, column: column,
+                    table: table, column: column, names: other,
                     isLoose: (row["on_delete"] as String) == "SET NULL",
                     isLost: """
                         \(column.quotedDatabaseIdentifier) IS NOT NULL
