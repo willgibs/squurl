@@ -120,6 +120,11 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.saveBoardPDF` | a board's PDF | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
 | `shell.stopBoardPDF` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
 | `shell.dragBoardPicture` | `{picture, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the picture was made |
+| `shell.giveKeptPicture` | `{jpeg: string}` (base64), or `null` | `{width, height}` once it is taken; `null` for `null`, which lets go of it. `bad_request` for anything but one JPEG of at most 20 MiB, 8,192 px a side and 32 Mi pixels (below, "A picture the page drew") |
+| `shell.saveKeptPicture` | `{}` (not read) | `{saved: boolean}`: the save panel as a sheet, false when canceled. `unavailable` when none was given |
+| `shell.copyKeptPicture` | `{}` (not read) | `{copied: true}`: its file and its image data are on the general pasteboard |
+| `shell.dragKeptPicture` | `{grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends |
+| `shell.shareKeptPicture` | `{x, y}` | `{shown: true}` once the share picker is up |
 | `shell.openFile` | `{itemId: string}` | `{opened: true}` once the original is handed to its default app; `{opened: false}` once it is shown in Finder instead, because it is not a file that is opened from Squurl (below, "Files that are opened"); `failed` when the system refused, `unavailable` when there is no file. The card's menu says "Could not open the file." |
 | `shell.defaultApp` | `{itemId: string}` | `{name: string \| null, opens: boolean}`: the display name (without ".app") of the app the Mac opens the original with, null when there is none; `opens` is false for a file that is not opened from Squurl. The page asks for each item: two that are said to be of one kind need not be |
 | `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder; when the library did not open, whatever is at the place it was tried. `unavailable` when nothing is there |
@@ -210,6 +215,10 @@ with everything that is on the board, and takes a snapshot of the page once it a
 One board is drawn at a time, for at most 30 s when a program asked and two minutes when the person did, and a person's comes before a program's. The web view goes with its board. One that is given up tells its asker at once and is kept until WebKit has answered whatever it was asked, since a view let go of before that takes the app down when its process ends. The next board begins beside it. While two are finishing none begins, and after a minute of that a board is refused as busy.
 
 **Out of the app.** The page names a picture as `{id, frameId?, scale, background, name, version}`: `boards.picture`'s own parameters, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the board. The host keeps one picture ready. The page asks for it with `shell.readyBoardPicture` as the pointer comes near the preview, since a drag must begin while the button is down and drawing takes up to a few seconds; Copy, Save and a drag with the same six fields use that one. Another picture asked for ends the drawing of the one before, unless something is being done with it. A picture that was handed out lies in the process's folder of dragged files until the app quits. `busy` and `failed` carry the core's plain sentence, for the log; without a library these are `unavailable`.
+
+## A picture the page drew
+
+Everything in a view at once is drawn by the page on a canvas, so its picture comes from there. The page sends bytes and says nothing about them: no name, no place, no type. The shell reads them as one plain JPEG within bounds, draws its pixels anew and writes those to a file of its own, named here ("Everything, 25 December 2026.jpg"). So nothing that was hidden in the bytes leaves the app, and no page can choose a path. It lies in the process's folder of dragged files; what nobody took goes when the next is given or the page lets go of it, the others when the app quits.
 
 ## A board's PDF
 

@@ -274,7 +274,7 @@ extension NativeCommands {
     }
 
     /// A copy beside its place first, so that a file already there is whole until the new one is.
-    @concurrent private static func put(_ file: URL, at place: URL) async throws {
+    @concurrent static func put(_ file: URL, at place: URL) async throws {
         let files = FileManager.default
         do {
             let beside = try files.url(
@@ -332,7 +332,7 @@ extension NativeCommands {
     }
 
     /// The picture as large as it is held, not as large as it is.
-    private static func small(_ file: URL) -> NSImage? {
+    static func small(_ file: URL) -> NSImage? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
             let image = CGImageSourceCreateThumbnailAtIndex(
                 source, 0,
