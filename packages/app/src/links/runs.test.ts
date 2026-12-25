@@ -1,6 +1,7 @@
 import type { ApiError, Item, ItemID, ItemsFetchPictureResult } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { describe, expect, test, vi } from "vitest";
+import { onLeaving, watchChanges } from "../leaving.ts";
 import { VisitsBoard, wantsPicture } from "./board.ts";
 import { LinkRuns, named, type Run } from "./runs.ts";
 import type { Tally } from "./words.ts";
@@ -175,4 +176,24 @@ test("a picture can be asked for a link on the web that has none", () => {
     link("a", undefined, { kind: "image" }),
   ])
     expect(wantsPicture(not)).toBe(false);
+});
+
+describe("when the window is about to lose its library", () => {
+  test("the visits are stopped: none is begun, none is waited for, and none is told as not saved", async () => {
+    vi.stubGlobal("document", { activeElement: null });
+    const c = core();
+    const { client, leave } = watchChanges(c.client);
+    const runs = new LinkRuns(client, new VisitsBoard(), { onEnded() {} });
+    const off = onLeaving("items.fetchPicture", () => runs.stopAll());
+    runs.press({ links: [link("open")], on: "page" });
+    runs.press({ links: ["a", "b", "c", "d", "e", "f"].map((s) => link(s)), on: "cards" });
+    const begun = [...c.asked];
+    expect(begun).toEqual(["open", "a", "b", "c", "d"]);
+    expect(await leave(1000)).toEqual([]);
+    expect(c.asked).toEqual(begun);
+    expect(c.stopped).toEqual([...c.batches]);
+    expect(runs.get()?.tally).toMatchObject({ going: false, stopped: true });
+    off();
+    vi.unstubAllGlobals();
+  });
 });
