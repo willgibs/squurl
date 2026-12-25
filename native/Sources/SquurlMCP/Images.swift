@@ -100,11 +100,13 @@ enum ImageTools {
         for (entry, shownFirst) in zip(entries, shownAll) {
             guard let id = entry["id"] else { continue }
             var shown = shownFirst
+            var seen = entry
             if size == "original", shown.block == nil {
                 // Too big or not JPEG/PNG: the large variant instead, and say so.
                 let large = try await context.call(
                     "items.media", mediaParams([id], variant: "large"))
                 if let fallback = large["media"]?.array?.first {
+                    seen = fallback
                     shown = await show(fallback, variant: "large", context)
                     shown.record = shown.record?.setting("fallbackFrom", "original")
                 } else {
@@ -114,6 +116,7 @@ enum ImageTools {
                 }
             }
             if let block = shown.block, let record = shown.record {
+                context.seen.note([seen])
                 blocks.append(block)
                 images.append(record)
             } else {
