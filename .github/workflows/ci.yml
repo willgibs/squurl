@@ -55,4 +55,24 @@ jobs:
       - run: just lint-js
       - run: pnpm test
       - run: pnpm build
+      # What a pull request adds to the code the window loads before its first screen, by module: a notice on
+      # the run where something grew. It compares with the list main's last run kept, and never fails.
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'pull_request'
+        with:
+          path: apps/mac-ui/node_modules/.cache/first-screen-main.json
+          key: first-screen-of-main-${{ github.sha }}
+          restore-keys: first-screen-of-main-
+      - name: What the first screen loads more
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node apps/mac-ui/first-screen.ts apps/mac-ui/node_modules/.cache/first-screen-main.json
+      - name: Name main's list
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: cp apps/mac-ui/node_modules/.cache/first-screen.json apps/mac-ui/node_modules/.cache/first-screen-main.json
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: apps/mac-ui/node_modules/.cache/first-screen-main.json
+          key: first-screen-of-main-${{ github.sha }}
       - run: just parity
