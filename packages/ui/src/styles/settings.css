@@ -925,6 +925,10 @@
     background: var(--sq-fill-control);
     color: var(--sq-icon-default);
   }
+  .sq-tags-clear:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
   .sq-tags-count {
     flex: none;
     font: var(--sq-type-caption);

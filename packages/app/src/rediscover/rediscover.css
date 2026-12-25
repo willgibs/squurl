@@ -207,7 +207,8 @@
   box-shadow: var(--sq-card-shadow-hover);
   transition-duration: var(--sq-dur-hover-in);
 }
-.sq-rediscover-tile:focus-visible {
+/* Over the edge of a page's tile and of one with words, which are drawn as shadows too. */
+.sq-rediscover-rows .sq-rediscover-tile:focus-visible {
   outline: none;
   box-shadow: var(--sq-focus-ring);
 }
