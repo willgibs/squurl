@@ -47,6 +47,13 @@ export interface TooltipProps {
 }
 
 /**
+ * Whether what has just got the focus got it by the keyboard. It can stand inside the trigger, as a
+ * chip's button does whose hint is the whole chip's.
+ */
+export const byKeyboard = (focused: EventTarget | null): boolean =>
+  focused instanceof Element && focused.matches(":focus-visible");
+
+/**
  * Whether the pointer has rested on a control for `delay`, or the keyboard is on it, while there
  * is no code yet to open its hint (popupPart.tsx). Once there is, Base UI's trigger sees the rest.
  */
@@ -65,7 +72,7 @@ function useEarlyHint(delay: number) {
       resting.current = setTimeout(() => setAsked(true), delay);
     },
     onFocus: (e: FocusEvent<HTMLElement>) => {
-      if (!popupPart.ready() && e.currentTarget.matches(":focus-visible")) setAsked(true);
+      if (!popupPart.ready() && byKeyboard(e.target)) setAsked(true);
     },
     onMouseLeave: leave,
     onPointerDown: leave,
