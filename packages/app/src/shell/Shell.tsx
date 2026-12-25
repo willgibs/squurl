@@ -1318,7 +1318,12 @@ export function Shell({
         <main ref={area} className="sq-shell-grid-area">
           {away ? (
             AwayPart && away.place.state !== "opening" ? (
-              <AwayPart place={away.place} client={real} chooseLibrary={realHost.chooseLibrary} />
+              <AwayPart
+                place={away.place}
+                earlier={away.earlier}
+                client={real}
+                chooseLibrary={realHost.chooseLibrary}
+              />
             ) : (
               <LoadingState />
             )

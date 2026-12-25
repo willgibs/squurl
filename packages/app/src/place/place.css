@@ -13,6 +13,26 @@
   max-width: 380px;
   text-wrap: balance;
 }
+/* However many there are, what follows them stays in the window. */
+.sq-away-others {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(380px, 100%);
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.sq-away-others > button {
+  flex: none;
+  max-width: 100%;
+}
+/* A library can have a long name too. */
+.sq-away-others span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Its room is kept, so that nothing moves as it comes. */
 .sq-away-refused {
   min-height: 2lh;

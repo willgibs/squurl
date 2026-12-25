@@ -58,17 +58,44 @@ export interface EarlierWords {
   forget: { title: string; text: string };
 }
 
-/** The row in Settings › General. */
+/** “Main” on T7: a library by its file and its disk, which are all a person has to tell it by. */
+export function earlierName({ displayPath, disk }: EarlierLibrary): string {
+  const file = displayPath.split("/").at(-1) ?? "";
+  const name = file.replace(/\.squurllibrary$/, "") || file;
+  return `“${named(name)}” on ${disk && !disk.own ? named(disk.name) : "this Mac"}`;
+}
+
+/** What opens each on the page for a missing library: two of one name are told apart by their folder. */
+export function openWords(
+  all: readonly EarlierLibrary[],
+): { id: EarlierLibrary["id"]; label: string }[] {
+  const names = all.map(earlierName);
+  return all.map((one, i) => {
+    const name = names[i] ?? "";
+    const folder = folderOf(one.displayPath);
+    const isAlone = names.indexOf(name) === names.lastIndexOf(name);
+    const where = isAlone || folder === null ? "" : `, in “${named(folder)}”`;
+    return { id: one.id, label: `Open ${name}${where}` };
+  });
+}
+
+/** Its row in Settings › General. */
 export function earlierWords(earlier: EarlierLibrary): EarlierWords {
   const { disk, there } = earlier;
+  const name = earlierName(earlier);
+  // Two can have the same name on the same disk.
+  const folder = folderOf(earlier.displayPath);
+  const inFolder = folder === null ? "" : `in the folder “${named(folder)}”`;
   const other = disk && !disk.own ? named(disk.name) : null;
-  const away = other ? `${other} is not connected.` : "It is not there now.";
+  const away = other
+    ? `${other} is not connected.`
+    : `It is not ${inFolder || "where it was"} now.`;
   return {
-    title: other ? `The library on ${other}` : "The library before this one",
+    title: name,
     forget: {
-      title: other ? `Forget the library on ${other}?` : "Forget the library before this one?",
+      title: `Forget ${name}?`,
       text: "It stays where it is, with everything in it. Squurl no longer leads back to it.",
     },
-    detail: there ? "It was missing, and can be opened again. This one stays where it is." : away,
+    detail: there ? `It is ${inFolder || "there"}, and can be opened again.` : away,
   };
 }

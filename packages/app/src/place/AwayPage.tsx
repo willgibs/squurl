@@ -1,22 +1,24 @@
 // The window while the library is somewhere else: its own words in the middle, and nothing around
 // them that needs a library.
-import type { LibraryPlace } from "@squurl/api/types";
+import type { EarlierLibrary, LibraryPlace } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Button, Dialog, DialogClose, DialogContent, Icon } from "@squurl/ui";
 import { FolderSearch, HardDrive } from "lucide-react";
 import { type ReactElement, useRef, useState } from "react";
 import { onlyFirstReturn } from "../shell/keys.ts";
 import { errorText } from "../shell/messages.ts";
-import { awayWords, newLibraryText } from "./words.ts";
+import { awayWords, newLibraryText, openWords } from "./words.ts";
 
 export interface AwayPageProps {
   place: LibraryPlace;
+  /** Those that were left for another. The ones that are there can be opened from here. */
+  earlier: readonly EarlierLibrary[];
   client: CoreClient;
   /** The Mac's open panel for a library; absent where there is none. */
   chooseLibrary?: (() => Promise<string | null>) | undefined;
 }
 
-export function AwayPage({ place, client, chooseLibrary }: AwayPageProps): ReactElement {
+export function AwayPage({ place, earlier, client, chooseLibrary }: AwayPageProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // One thing at a time: what opens a library ends this page.
@@ -34,11 +36,30 @@ export function AwayPage({ place, client, chooseLibrary }: AwayPageProps): React
     }
   };
   const words = awayWords(place);
+  const others = openWords(earlier.filter((one) => one.there));
   return (
     <div className="sq-shell-state sq-away" role="status">
       <Icon icon={place.state === "disk_away" ? HardDrive : FolderSearch} size={28} />
       <h2 className="sq-shell-state-title">{words.title}</h2>
       <p className="sq-shell-state-text">{words.text}</p>
+      {/* First what needs no looking for. */}
+      {others.length > 0 ? (
+        <div className="sq-away-others">
+          {others.map(({ id, label }) => (
+            <Button
+              key={id}
+              size="sm"
+              onClick={(e) => {
+                if (e.detail > 1) return;
+                void once(() => client.call("place.openEarlier", { id }));
+              }}
+              onKeyDown={onlyFirstReturn}
+            >
+              <span>{label}</span>
+            </Button>
+          ))}
+        </div>
+      ) : null}
       <div className="sq-shell-state-actions">
         {chooseLibrary ? (
           <Button

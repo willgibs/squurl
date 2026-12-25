@@ -31,8 +31,8 @@ export interface GeneralPageProps {
   activityLine: string;
   /** The line under "Backups": when the last one was made, or since when and why there is none. */
   backupLine: string;
-  /** Another library that was missing when this one was opened, and the way back to it. */
-  earlier?: EarlierLibraryView | undefined;
+  /** Other libraries that were left for another, and the way back to each. */
+  earlier?: readonly EarlierLibraryView[] | undefined;
   /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
   /** The shortcut for Squurl from any app; absent where the host has no such thing. */
@@ -41,8 +41,9 @@ export interface GeneralPageProps {
   updates?: UpdatesGroupView | undefined;
 }
 
-/** The row of a library that was missing: what it is, and what can be done about it. */
+/** The row of a library that was left for another: what it is, and what can be done about it. */
 export interface EarlierLibraryView {
+  id: string;
   title: string;
   detail: string;
   /** Opens it again; absent while it cannot be opened. */
@@ -326,7 +327,9 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           detail={props.contents}
           end={<span className="sq-settings-value">{props.size}</span>}
         />
-        {props.earlier ? <EarlierLibraryRow view={props.earlier} /> : null}
+        {props.earlier?.map((view) => (
+          <EarlierLibraryRow key={view.id} view={view} />
+        ))}
       </div>
       <h2 className="sq-agents-h2">Keeping</h2>
       <div className="sq-agents-panel">

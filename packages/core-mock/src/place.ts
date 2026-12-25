@@ -75,6 +75,12 @@ export class MockPlace {
     this.tell();
   }
 
+  /** A library that was left for another, as a story has it from the start. */
+  leave(path: string): void {
+    this.earlier.push({ id: this.lib.makeId<EarlierID>("ear"), path, lost: false });
+    this.tell();
+  }
+
   /** Takes a disk off the Mac, by its name. */
   disconnect(name: string): void {
     this.away.add(name);

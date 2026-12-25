@@ -276,18 +276,19 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
   };
 }
 
-/** The library that was missing, and the way back to it. */
+/** A library that was left for another, and the way back to it. */
 function earlierRow(
   earlier: EarlierLibrary,
   client: CoreClient,
   refused: (why: string) => void,
 ): EarlierLibraryView {
   const run = (command: "place.openEarlier" | "place.forgetEarlier") => () => {
-    client.call(command, {}).catch((error: unknown) => refused(errorText(error)));
+    client.call(command, { id: earlier.id }).catch((error: unknown) => refused(errorText(error)));
   };
   const words = earlierWords(earlier);
   return {
     ...words,
+    id: earlier.id,
     onOpen: earlier.there ? run("place.openEarlier") : undefined,
     forget: { ...words.forget, onForget: run("place.forgetEarlier") },
   };
@@ -737,11 +738,9 @@ export function Settings({
           onShowLocation={
             revealLibrary && !isMissing ? () => void revealLibrary().catch(() => {}) : undefined
           }
-          earlier={
-            where?.earlier
-              ? earlierRow(where.earlier, client, (why) => toasts.add({ title: why }))
-              : undefined
-          }
+          earlier={where?.earlier.map((one) =>
+            earlierRow(one, client, (why) => toasts.add({ title: why })),
+          )}
           contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
           size={sizeWords(facts.storage)}
           appearance={{ value: appearance, onChange: chooseAppearance }}

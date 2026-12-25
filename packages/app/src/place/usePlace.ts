@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 
 export interface WhereItIs {
   place: LibraryPlace;
-  /** The library that was missing when this one was opened in its stead. */
-  earlier: EarlierLibrary | null;
+  /** The libraries that were left for another, the last first. */
+  earlier: readonly EarlierLibrary[];
 }
 
 export interface PlaceNow {
@@ -43,14 +43,13 @@ export function usePlace(client: CoreClient): PlaceNow {
     const off = client.subscribe((event) => {
       if (event.event !== "place.changed") return;
       told = true;
-      setState((before) => heard(before, { place: event.place, earlier: event.earlier ?? null }));
+      setState((before) => heard(before, { place: event.place, earlier: event.earlier ?? [] }));
     });
     const ask = () => {
       told = false;
       client.call("place.get", {}).then(
         ({ place, earlier }) => {
-          if (live && !told)
-            setState((before) => heard(before, { place, earlier: earlier ?? null }));
+          if (live && !told) setState((before) => heard(before, { place, earlier: earlier ?? [] }));
         },
         () => {},
       );

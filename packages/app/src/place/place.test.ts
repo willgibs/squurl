@@ -3,7 +3,7 @@ import { CoreError } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import { type LeftAt, startAgain } from "./leftAt.ts";
 import { heard, isAway, type PlaceNow } from "./usePlace.ts";
-import { awayWords, earlierWords, newLibraryText } from "./words.ts";
+import { awayWords, earlierWords, newLibraryText, openWords } from "./words.ts";
 
 const plain = (text: string) => text.replaceAll(/[\u2068\u2069]/g, "");
 const own = { name: "Macintosh HD", own: true };
@@ -58,29 +58,47 @@ test("a new library says what becomes of the other", () => {
 });
 
 test("the way back in Settings", () => {
-  const earlier: EarlierLibrary = { displayPath: "/Volumes/T7/M", disk: t7, there: false };
-  expect(plain(earlierWords(earlier).title)).toBe("The library on T7");
-  expect(plain(earlierWords(earlier).detail)).toBe("T7 is not connected.");
-  expect(earlierWords({ ...earlier, there: true }).detail).toContain("can be opened again");
-  expect(earlierWords({ displayPath: "~/M", there: false }).title).toBe(
-    "The library before this one",
-  );
+  const earlier: EarlierLibrary = {
+    id: "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" as EarlierLibrary["id"],
+    displayPath: "/Volumes/T7/Kept/Main.squurllibrary",
+    disk: t7,
+    there: false,
+  };
+  const said = (more: Partial<EarlierLibrary> = {}) => {
+    const { title, detail, forget } = earlierWords({ ...earlier, ...more });
+    return [title, detail, forget.title].map(plain);
+  };
+  expect(said()).toEqual(["“Main” on T7", "T7 is not connected.", "Forget “Main” on T7?"]);
+  // Two of the same name on the same disk are told apart by their folder.
+  expect(said({ there: true })[1]).toBe("It is in the folder “Kept”, and can be opened again.");
+  const mine = { displayPath: "~/Pictures/Squurl/Main 2.squurllibrary", disk: own };
+  expect(said(mine).slice(0, 2)).toEqual([
+    "“Main 2” on this Mac",
+    "It is not in the folder “Squurl” now.",
+  ]);
+  expect(said({ displayPath: "~/M" })[0]).toBe("“M” on T7");
+  const twin = { ...earlier, displayPath: "/Volumes/T7/Old/Main.squurllibrary" };
+  expect(openWords([earlier, twin]).map((one) => plain(one.label))).toEqual([
+    "Open “Main” on T7, in “Kept”",
+    "Open “Main” on T7, in “Old”",
+  ]);
+  expect(openWords([earlier]).map((one) => plain(one.label))).toEqual(["Open “Main” on T7"]);
 });
 
 test("the window begins again when a library went or came, and only then", () => {
   let now: PlaceNow = { now: null, turn: 0 };
   const turns = (["open", "open", "disk_away", "not_there", "opening", "open"] as const).map(
     (state) => {
-      now = heard(now, { place: at(state), earlier: null });
+      now = heard(now, { place: at(state), earlier: [] });
       return now.turn;
     },
   );
   expect(turns).toEqual([0, 0, 1, 1, 1, 2]);
   // The one that went and the one that came were both missed: another is open all the same.
-  const missed = heard(now, { place: at("open", { displayPath: "~/New" }), earlier: null });
+  const missed = heard(now, { place: at("open", { displayPath: "~/New" }), earlier: [] });
   expect(missed.turn).toBe(3);
   // Away from the start: the window is there already, and only says so.
-  expect(heard({ now: null, turn: 0 }, { place: at("disk_away"), earlier: null }).turn).toBe(0);
+  expect(heard({ now: null, turn: 0 }, { place: at("disk_away"), earlier: [] }).turn).toBe(0);
 });
 
 test("the same library is found where it was left, also on a disk with another name", () => {
@@ -91,7 +109,7 @@ test("the same library is found where it was left, also on a disk with another n
   };
   const at = (state: LibraryPlace["state"], displayPath: string) => ({
     place: { state, displayPath },
-    earlier: null,
+    earlier: [],
   });
   expect(startAgain(left, at("open", left.displayPath))).toBe(left);
   expect(startAgain(left, at("open", "/Volumes/T7 1/Kept/Main.squurllibrary"))).toBe(left);

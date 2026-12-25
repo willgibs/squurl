@@ -23,10 +23,12 @@ interface Setup {
   path?: string;
   /** Its disk is away, or it is not where it was. */
   is: "open" | "away" | "gone" | "another";
+  /** Libraries that were left for another, the last first. */
+  earlier?: readonly string[];
 }
 
 /** The library on a disk that goes and comes: `window.__away.library.service.place` does both. */
-function AwayStory({ disk = "T7", path, is }: Setup): ReactElement {
+function AwayStory({ disk = "T7", path, is, earlier = [] }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ library: museum, name: "Library" });
     const { place } = library.service;
@@ -38,6 +40,7 @@ function AwayStory({ disk = "T7", path, is }: Setup): ReactElement {
     if (is === "away") place.disconnect(disk);
     if (is === "gone") place.lose();
     if (is === "another") place.lose("another_library");
+    for (const left of earlier) place.leave(left);
     const mine = { library, chosen: null };
     window.__away = mine;
     const client: CoreClient = createCoreClient(inProcessTransport(library.connect()));
@@ -76,3 +79,13 @@ export const OnThisMac: Story = {
 };
 export const AnotherInItsPlace: Story = { args: { is: "another" } };
 export const Open: Story = { args: { is: "open" }, tags: ["no-snap"] };
+const LEFT = [
+  "~/Pictures/Squurl/Main.squurllibrary",
+  "~/Desktop/Everything for the exhibition in autumn, first and second selection.squurllibrary",
+  "/Volumes/Archive/Main.squurllibrary",
+];
+export const OthersAreThere: Story = { args: { is: "away", earlier: LEFT } };
+export const OpenWithOthers: Story = {
+  args: { is: "open", earlier: LEFT },
+  tags: ["no-snap"],
+};

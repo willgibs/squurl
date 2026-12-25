@@ -95,12 +95,12 @@ test("a new library is asked about first, and the other is not lost", async ({ p
   await expect(heading(page, "Your library is on")).toHaveCount(0);
 
   await page.keyboard.press("Meta+,");
-  const row = page.locator(".sq-settings-row").filter({ hasText: "The library on" });
+  const row = page.locator(".sq-settings-row").filter({ hasText: "“Main” on" });
   await expect(row).toContainText("is not connected");
   await expect(row.getByRole("button", { name: "Open" })).toHaveCount(0);
   // Forgetting is asked about, and a cancel forgets nothing.
   await row.getByRole("button", { name: "Forget…" }).click();
-  const forget = page.getByRole("dialog", { name: "Forget the library on" });
+  const forget = page.getByRole("dialog", { name: "Forget “Main” on" });
   await expect(forget).toContainText("with everything in it");
   await forget.getByRole("button", { name: "Cancel" }).click();
   await expect(row).toBeVisible();
@@ -110,6 +110,38 @@ test("a new library is asked about first, and the other is not lost", async ({ p
   await expect(heading(page, "General")).toHaveCount(0);
   await page.keyboard.press("Meta+,");
   await expect(page.getByText("/Volumes/T7/Pictures/Main.squurllibrary").first()).toBeAttached();
-  // It is open again, so nothing is remembered.
+  // It is open again, and in the other one there was nothing to remember it for.
   await expect(row).toHaveCount(0);
+});
+
+test("the libraries that were left can be opened while none is open", async ({ page }) => {
+  await openStory(page, "app-library-away--others-are-there");
+  await expect(heading(page, "Your library is on")).toBeVisible();
+  const buttons = page.locator(".sq-away button");
+  await expect(buttons).toHaveCount(5);
+  // First what needs no looking for, then the panel, then a new one. One on a disk that is away is
+  // not offered here.
+  await expect(buttons.first()).toContainText("Open “Main” on this Mac");
+  await expect(buttons.nth(3)).toHaveText("Choose Library…");
+  await expect(buttons.last()).toHaveText("New Library…");
+  // A long name stays in its button.
+  for (const button of await buttons.all())
+    expect((await button.boundingBox())?.width ?? 999).toBeLessThanOrEqual(380);
+  await buttons.first().click();
+  await expect(heading(page, "Your library is on")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-toolbar-wrap")).toHaveCount(1);
+});
+
+test("Settings has a row for each library that was left, and forgets one alone", async ({
+  page,
+}) => {
+  await openStory(page, "app-library-away--open-with-others");
+  await expect(page.locator(".sq-grid [data-idx]").first()).toBeVisible();
+  await page.keyboard.press("Meta+,");
+  const rows = page.locator(".sq-settings-row").filter({ hasText: "Forget…" });
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).getByRole("button", { name: "Forget…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Forget", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("“Main” on this Mac");
 });
