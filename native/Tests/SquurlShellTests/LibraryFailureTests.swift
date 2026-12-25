@@ -24,6 +24,8 @@ import Testing
             "The \u{201C}snapshots\u{201D} folder in your library is a link to another place. Put a real folder there, then try again.",
         .notALibrary:
             "There is a folder where your library should be, but Squurl cannot read it as a library.",
+        .notOurs:
+            "This library holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed.",
         .notAllowed:
             "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again.",
         .notCreated: "Squurl could not make a library in your Pictures folder.",
@@ -62,7 +64,7 @@ import Testing
         #expect(!message.contains("/"))
         for name in [
             "libraryLocked", "newerFormat", "integrityCheckFailed", "unsafeFolder",
-            "notALibrary", "folderNotUsable", "Error", "Domain",
+            "notALibrary", "notOurs", "folderNotUsable", "Error", "Domain",
         ] {
             #expect(!message.contains(name))
         }
@@ -192,6 +194,7 @@ import Testing
             (StoreError.folderIsAFile("snapshots"), .damaged),
             (StoreError.folderIsAFile("T.squurllibrary"), .notALibrary),
             (StoreError.folderNotUsable("derived"), .notAllowed),
+            (StoreError.notOurs("trigger x"), .notOurs),
             (StoreError.integrityCheckFailed(["x"]), .damaged),
             (LibraryNotCreated(underlying: posix(EACCES)), .notCreated),
             (StoreError.diskFull, .diskFull),

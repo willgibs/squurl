@@ -82,6 +82,9 @@ public enum StoreError: Error, Hashable, Sendable {
     /// The library's `snapshots`, `originals` or `derived` entry (its name is attached) is a
     /// symbolic link, so the library is not opened; nothing in it was changed.
     case unsafeFolder(String)
+    /// The library holds something Squurl did not make (what, for the log), so it is not opened;
+    /// nothing in it was changed (`OpenOptions.firstLook`).
+    case notOurs(String)
     /// The library's `snapshots`, `originals` or `derived` entry is a plain file, not a folder.
     case folderIsAFile(String)
     /// The entry is a folder this user cannot read and write. Who owns it is not a reason.
@@ -101,6 +104,7 @@ extension StoreError: CustomStringConvertible {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
         case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
+        case .notOurs(let what): return "the library holds \(what), which Squurl did not make"
         case .snapshotNotWhole: return "snapshotNotWhole"
         case .diskFull: return "diskFull"
         case .stopped: return "stopped"

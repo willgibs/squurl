@@ -291,6 +291,7 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case locked, newer, damaged, other
         case linkedFolder = "linked-folder"
         case notALibrary = "not-a-library"
+        case notOurs = "not-ours"
         case notAllowed = "not-allowed"
         case notCreated = "not-created"
         case diskFull = "disk-full"
@@ -320,6 +321,7 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case .newerFormat: return (.newer, nil)
         case .integrityCheckFailed: return (.damaged, nil)
         case .notALibrary: return (.notALibrary, nil)
+        case .notOurs: return (.notOurs, nil)
         case .diskFull: return (.diskFull, nil)
         case .folderNotUsable: return (.notAllowed, nil)
         // A file where a folder inside the library should be; otherwise where the library is.
@@ -365,6 +367,8 @@ public struct LibraryOpenFailure: Sendable, Equatable {
             "The \u{201C}\(folder ?? "")\u{201D} folder in your library is a link to another place. Put a real folder there, then try again."
         case .notALibrary:
             "There is a folder where your library should be, but Squurl cannot read it as a library."
+        case .notOurs:
+            "This library holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed."
         case .notAllowed:
             "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
         case .diskFull:

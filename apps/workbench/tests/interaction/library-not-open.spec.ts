@@ -40,6 +40,11 @@ const CASES: [string, string, string[]][] = [
     ["Try Again", "Show in Finder"],
   ],
   [
+    "not-ours",
+    "This library holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed.",
+    ["Try Again", "Show in Finder"],
+  ],
+  [
     "not-allowed",
     "Squurl is not allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
     ["Try Again", "Show in Finder"],

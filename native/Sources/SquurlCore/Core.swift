@@ -195,6 +195,13 @@ public final class Core: Sendable {
                 // Nothing the person would miss.
                 if mended.lost == 0 { try? await store.forgetMended() }
             }
+            // How many and of which kind, never what they are called.
+            if let strange = try? await store.countStrangeObjects(), !strange.isEmpty {
+                let kinds = strange.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+                log(
+                    "The library’s database holds what Squurl did not make: \(kinds.joined(separator: ", ")). It is open all the same."
+                )
+            }
         }
         // A move that was being taken back goes on by itself.
         Task(priority: .utility) { [moves] in try? await moves.load() }

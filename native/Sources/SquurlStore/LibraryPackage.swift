@@ -40,9 +40,22 @@ public struct LibraryPackage: Hashable, Sendable {
     static let manifestMaxBytes = 1 << 20
 
     /// At most `maxBytes + 1` bytes of a file: enough to refuse an oversized one unread.
+    /// An ordinary file alone: a link can name any file, and a pipe keeps its reader waiting.
     static func read(_ url: URL, maxBytes: Int) throws -> Data {
-        let handle = try FileHandle(forReadingFrom: url)
+        let file = open(
+            url.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            // As a `FileHandle` says it: that nobody allowed it is no word about the file.
+            if [.EACCES, .EPERM].contains(code) { throw CocoaError(.fileReadNoPermission) }
+            throw POSIXError(code)
+        }
+        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         defer { try? handle.close() }
+        var info = stat()
+        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            throw POSIXError(.EFTYPE)
+        }
         return try handle.read(upToCount: maxBytes + 1) ?? Data()
     }
 

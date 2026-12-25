@@ -11,12 +11,24 @@ import Synchronization
 /// Later lanes (thumbnails, palettes, OCR, embeddings, the command bus) add methods in their
 /// own extensions; existing signatures do not need to change for them.
 public final class LibraryStore: Sendable {
+    /// Whose a library is that a person chose. What could do something in it keeps it closed either
+    /// way; what is only broken is mended in their own.
+    public enum FirstLook: Sendable {
+        /// One of theirs, in another place than it was. Somebody else may have had it meanwhile.
+        case own
+        case stranger
+    }
+
     /// Options for opening a library.
     public struct OpenOptions: Sendable {
         /// Whether the core looks for a due daily snapshot as soon as it starts (opening never
         /// takes one). Without it the first look comes an hour later, which suits a library just
         /// made: a copy of nothing would put the first real one off for a day.
         public var dailySnapshot: Bool
+        /// Set when a person chose the library and it is not simply the one of last time. It is looked
+        /// at before anything is written into it (`checkIsOurs`), and refused with `notOurs` when it
+        /// holds what Squurl did not make.
+        public var firstLook: FirstLook?
         /// The time source. Tests pass a fixed clock.
         public var clock: @Sendable () -> Date
         /// Test hook: migrations appended after the shipped ones.
@@ -153,6 +165,10 @@ public final class LibraryStore: Sendable {
         let package = LibraryPackage(root: url)
         let manifest: LibraryManifest
         let lock: LibraryLock
+        if options.firstLook != nil, !creating {
+            try package.checkFolders()
+            try package.checkNothingLeadsOut()
+        }
         do {
             manifest = try package.readManifest()
             guard manifest.formatVersion <= Schema.formatVersion else {
@@ -191,6 +207,8 @@ public final class LibraryStore: Sendable {
         }
         // Before anything is written: a linked folder would take the writes (and the pruning).
         try package.checkFolders()
+        let isLookedAt = options.firstLook != nil && !creating
+        let looked = isLookedAt ? try checkIsOurs(package, options) : Soundness()
         if !creating { try finishRestore(package) }
         // Then, still before anything is written: a database a newer Squurl migrated is left as
         // it is. After the folders, since this reader leaves its marks in `squurl.db-shm`.
@@ -227,10 +245,14 @@ public final class LibraryStore: Sendable {
                 !closedCleanly
                 || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
                     ?? true
-            let sound = checkDue ? try pool.unsafeRead(check) : Soundness()
+            // The first look was one as well.
+            let sound = checkDue && !isLookedAt ? try pool.unsafeRead(check) : looked
             // Squurl did not end as it should. It can have ended at a value it could not read, and
-            // would again, each time it is started.
-            let mayBeMixed = sound.hasOddValues || !closedCleanly && !creating
+            // would again, each time it is started. A library that comes back from somewhere can say
+            // that it was closed whatever it holds.
+            let mayBeMixed =
+                isLookedAt
+                ? options.firstLook == .own : sound.hasOddValues || !closedCleanly && !creating
             let mixed = mayBeMixed ? try pool.unsafeRead(tablesOfMixedValues) : []
             if sound.isUnreadable || !mixed.isEmpty {
                 guard mended == nil else {
@@ -242,8 +264,11 @@ public final class LibraryStore: Sendable {
                     package, manifest, options: options, creating: creating, lock: lock,
                     mended: sound)
             }
-            if !sound.searchIndexes.isEmpty {
-                try pool.write { db in try makeAgain(db, searchIndexes: sound.searchIndexes) }
+            if isLookedAt || !sound.searchIndexes.isEmpty {
+                try pool.write { db in
+                    try makeAgain(db, searchIndexes: sound.searchIndexes)
+                    if isLookedAt { try makeIndexesAgain(db) }
+                }
             }
 
             let migrator = Schema.migrator(extra: options.extraMigrations)
@@ -278,7 +303,7 @@ public final class LibraryStore: Sendable {
                 {
                     try renewFeedEpoch(db)
                 }
-                if checkDue {
+                if checkDue || isLookedAt {
                     // Bookkeeping, not a synced change: written directly with rev 0.
                     try db.execute(
                         sql: """
@@ -296,7 +321,7 @@ public final class LibraryStore: Sendable {
             removeOpeningNotes(package)
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                options: options, lock: lock, ranIntegrityCheck: checkDue,
+                options: options, lock: lock, ranIntegrityCheck: checkDue || isLookedAt,
                 searchIndexesMadeAgain: (mended ?? sound).searchIndexes,
                 unfinishedAdds: unfinished,
                 backup: BackupRecord(lastAt: copied, remembered: failing))
@@ -353,7 +378,7 @@ public final class LibraryStore: Sendable {
     }
 
     /// A damaged database is reported as an integrity failure, so the app offers a restore.
-    private static func damaged(_ error: DatabaseError) -> StoreError? {
+    static func damaged(_ error: DatabaseError) -> StoreError? {
         guard error.resultCode == .SQLITE_NOTADB || error.resultCode == .SQLITE_CORRUPT else {
             return nil
         }
