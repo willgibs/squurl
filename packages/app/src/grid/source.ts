@@ -13,7 +13,8 @@ export interface LayoutPage<Id> {
 export interface GridSource<Id, R> {
   /**
    * What these rows were searched for, "" or absent with nothing. Another search shows from its
-   * first row; any other new source brings the focused card back into view, if it was in view.
+   * first row; any other new source brings the focused card back into view, if it was in view. Its
+   * later pages are asked for once they are wanted (`GridController.wanted`).
    */
   search?: string;
   /** One page of layout rows. `cursor` is null for the first page. */
@@ -34,12 +35,18 @@ export async function loadAllPages<Id>(
   onPage: (page: LayoutPage<Id>) => void,
   /** Where to start: null for the first page, or the cursor of a page that failed. */
   from: string | null = null,
+  /** Between the first page and those after it. */
+  pause?: () => Promise<void>,
 ): Promise<void> {
   let cursor: string | null = from;
   do {
     const page: LayoutPage<Id> = await source.page(cursor, signal);
     signal.throwIfAborted();
     onPage(page);
+    if (cursor === null && page.nextCursor !== null && pause) {
+      await pause();
+      signal.throwIfAborted();
+    }
     cursor = page.nextCursor;
   } while (cursor !== null);
 }
