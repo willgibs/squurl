@@ -7,7 +7,7 @@ import Testing
 
 /// Who may ask for any of it.
 @Suite struct CollectionFileDoorTests {
-    @Test(arguments: [API.ClientKind.agent, .extension])
+    @Test(arguments: [API.ClientKind.agent, .extension, .phone])
     func nobodyButThePersonMakesOrOpensOne(_ kind: API.ClientKind) async throws {
         let h = try Harness()
         let app = try await h.session()
