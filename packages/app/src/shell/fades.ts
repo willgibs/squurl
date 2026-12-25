@@ -31,7 +31,12 @@ export function useFades(
       mark();
     };
     watchLines();
-    const lines = new MutationObserver(watchLines);
+    const lines = new MutationObserver((changes) => {
+      // One that has left counts as of no size, high up in the page, where a frame cannot tell of it.
+      for (const { removedNodes } of changes)
+        for (const gone of removedNodes) if (gone instanceof Element) watch.unobserve(gone);
+      watchLines();
+    });
     lines.observe(el, { childList: true });
     return () => {
       el.removeEventListener("scroll", mark);
