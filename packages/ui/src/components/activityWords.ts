@@ -36,6 +36,27 @@ export function changeWords(c: Pick<ActivityChangeView, "command" | "summary" | 
   return WORDS[c.command] || "Changed your library";
 }
 
+/** Folders that were brought in, by their names (untrusted): the first of the `given`. */
+export interface BroughtIn {
+  names: readonly string[];
+  given: number;
+  from?: "folders" | "eagle" | undefined;
+}
+
+/**
+ * What came in and how many: "Brought in “Posters” and “Type”, 310 items", "Brought in “Posters” and
+ * 3 more, …", "Brought in the Eagle library “Work”, …".
+ */
+export function broughtInWords(items: number, { names, given, from }: BroughtIn): string {
+  const [first = "", second = ""] = names.map(
+    (name) => `“${cleanUntrustedText(name, 44) || "Folder"}”`,
+  );
+  const what =
+    given > 2 ? `${first} and ${given - 1} more` : second ? `${first} and ${second}` : first;
+  const n = `${items.toLocaleString("en-US")} ${items === 1 ? "item" : "items"}`;
+  return `Brought in ${from === "eagle" ? "the Eagle library " : ""}${what}, ${n}`;
+}
+
 /**
  * Whether the pointer is on an Undo of a feed: the list then keeps still for an agent's reads,
  * which change nothing (the store's `holdReads`).

@@ -1,7 +1,7 @@
 // What the agents button opens: the apps that are connected, what they did since this window opened,
 // with Undo on a change, and Pause; with none connected, that, and the way to connect one.
-import type { ActivityID } from "@squurl/api/types";
-import type { ActivityChange, ActivityStore } from "@squurl/data";
+import type { UndoTarget } from "@squurl/api/types";
+import { type ActivityChange, type ActivityStore, undoKey } from "@squurl/data";
 import {
   AgentMark,
   Button,
@@ -33,7 +33,7 @@ interface AgentDone {
   /** "<App> · 2 min ago". */
   who: string;
   /** A change and its undo; null for a batch of reads only. */
-  change: { id: ActivityID; undone?: "you" | "app" | undefined; pending: boolean } | null;
+  change: { undo: UndoTarget; undone?: "you" | "app" | undefined; pending: boolean } | null;
 }
 
 /**
@@ -46,7 +46,7 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
   rows: readonly AgentDone[];
   /** Activity holds something. */
   history: boolean;
-  undo(id: ActivityID): void;
+  undo(target: UndoTarget): void;
 } {
   const activity = useActivity(client, open);
   // "How long ago" moves on while the popover is open.
@@ -60,24 +60,28 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
   // The button is drawn again with each event, and this with it.
   const seen = watch?.getSnapshot().rows ?? [];
   const changes = new Map<string, ActivityChange>();
-  for (const s of activity.snap?.sessions ?? []) for (const c of s.changes) changes.set(c.id, c);
+  const sessions = (activity.snap?.sessions ?? []).filter((s) => s.clientKind !== "app");
+  for (const s of sessions)
+    for (const c of s.changes) for (const id of c.whole?.parts ?? [c.id]) changes.set(id, c);
   const now = watch?.now() ?? Date.now();
   const rows: AgentDone[] = [];
   for (const r of seen) {
     const c = r.activityId ? changes.get(r.activityId) : undefined;
     // A read has no words of its own: it waits for the history's, as the feed shows it.
     if (r.read && !c && !r.summary) continue;
+    // What the library recorded in parts is undone whole.
+    const undo: UndoTarget | null = c?.whole
+      ? { kind: "batch", id: c.whole.batchId }
+      : r.activityId
+        ? { kind: "activity", id: r.activityId }
+        : null;
     rows.push({
       key: r.key,
       words: agentRowWords(r, c),
       who: `${agentName(r.clientName)} · ${agentAgo(now - r.at)}`,
       change:
-        r.activityId && !r.read
-          ? {
-              id: r.activityId,
-              undone: c?.undone,
-              pending: activity.snap?.undoing.has(`activity:${r.activityId}`) ?? false,
-            }
+        undo && !r.read
+          ? { undo, undone: c?.undone, pending: activity.snap?.undoing.has(undoKey(undo)) ?? false }
           : null,
     });
   }
@@ -96,12 +100,12 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
   // The feed's undo: one per change at a time; a refusal leaves the row as it was.
   const sending = useRef(new Set<string>());
   const undo = useCallback(
-    (id: ActivityID) => {
-      const key = `activity:${id}`;
+    (target: UndoTarget) => {
+      const key = undoKey(target);
       if (!history || sending.current.has(key)) return;
       sending.current.add(key);
       history
-        .undo({ kind: "activity", id })
+        .undo(target)
         .finally(() => sending.current.delete(key))
         .then(
           (back) => {
@@ -115,7 +119,7 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
 
   return {
     rows,
-    history: rows.length > 0 || (activity.snap?.sessions.length ?? 0) > 0,
+    history: rows.length > 0 || sessions.length > 0,
     undo,
   };
 }
@@ -235,7 +239,13 @@ export function AgentsPanel({
   );
 }
 
-function Done({ row, onUndo }: { row: AgentDone; onUndo: (id: ActivityID) => void }): ReactElement {
+function Done({
+  row,
+  onUndo,
+}: {
+  row: AgentDone;
+  onUndo: (target: UndoTarget) => void;
+}): ReactElement {
   const c = row.change;
   return (
     <li className="sq-shell-agents-row" data-pending={c?.pending ? "" : undefined}>
@@ -253,7 +263,7 @@ function Done({ row, onUndo }: { row: AgentDone; onUndo: (id: ActivityID) => voi
           aria-disabled={c.pending || undefined}
           aria-busy={c.pending || undefined}
           onClick={() => {
-            if (!c.pending) onUndo(c.id);
+            if (!c.pending) onUndo(c.undo);
           }}
           onKeyDown={(e) => {
             if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();

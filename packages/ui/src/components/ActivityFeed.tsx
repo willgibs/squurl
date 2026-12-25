@@ -1,4 +1,4 @@
-import { History, Terminal, Undo2 } from "lucide-react";
+import { History, Terminal, Undo2, UserRound } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import type { DrawnSession } from "./activityRows.ts";
-import { changeWords, WORDS } from "./activityWords.ts";
+import { type BroughtIn, broughtInWords, changeWords, WORDS } from "./activityWords.ts";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
@@ -24,6 +24,8 @@ import { lastUsed, shortDate, timeOfDay } from "./when.ts";
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
 // when the app undid the change itself). A history that could not be read shows one panel in place
 // of the list (board R13-2, A), never "Nothing yet", which would be false.
+// Folders that were brought in are one row and one Undo, whoever brought them: the head has it, always
+// in sight, since there is no smaller piece to choose. The person's own stand under "You".
 // A read is a row without Undo ("Reading changes nothing"); a session of reads only says "read
 // only" and has no "Undo Session"; elsewhere a session counts its changes only. The host passes the
 // sentence on how long activity is kept (the number is the contract's). Times follow the person's
@@ -46,6 +48,10 @@ export interface ActivityChangeView {
   undid?: { command?: string | undefined; summary?: string | undefined } | undefined;
   /** A read: it changed nothing, so it has no Undo. */
   read?: { calls: number; items: number } | undefined;
+  /** It was recorded in several activities, and is undone by its session alone. */
+  whole?: { items: number } | undefined;
+  /** Some of it is undone, and the rest is not. */
+  partlyUndone?: boolean | undefined;
 }
 
 /** One session (a batch) of one app, newest change first. */
@@ -54,7 +60,8 @@ export interface ActivitySessionView {
   clientId: string;
   /** Untrusted. */
   clientName: string;
-  clientKind: "agent" | "cli";
+  /** app: the person's own. */
+  clientKind: "agent" | "cli" | "app";
   startedAt: string;
   changes: readonly ActivityChangeView[];
   /** Its app's pairing time, while another app's name reads the same: the header adds the date. */
@@ -68,6 +75,8 @@ export interface ActivityFeedProps {
   /** Undos on their way, as `activity:<id>` or `batch:<id>`: shown as pending, nothing undone yet. */
   undoing: ReadonlySet<string>;
   onUndo: (target: ActivityUndo) => void;
+  /** What folders were brought in, by the batch, where that is known. */
+  brought?: ReadonlyMap<string, BroughtIn> | undefined;
   /** error: the history could not be read; a panel with Try again, never "Nothing yet". */
   status?: "loading" | "ready" | "error" | undefined;
   /** Try again on that panel: reads the history again; while that read is on its way, it waits. */
@@ -113,8 +122,9 @@ export function undoneWords(
 
 /**
  * "Today, 9:38 PM · 3 changes", "Tuesday, 2:05 PM · read only", "Nov 2, 9:12 AM · 2 changes" (in
- * the person's locale): a session counts its changes, never its reads. While its app's name reads
- * the same as another's, the pairing date follows: "· paired Nov 12" (board R13-2 A).
+ * the person's locale): a session counts its changes, never its reads, and says no number of folders
+ * that were brought in, which are all there is of it. While its app's name reads the same as
+ * another's, the pairing date follows: "· paired Nov 12" (board R13-2 A).
  */
 export function sessionWhen(
   s: ActivitySessionView,
@@ -126,19 +136,27 @@ export function sessionWhen(
   const at = time(s.startedAt, timeZone, locale);
   const n = s.changes.filter((c) => !c.read).length;
   const count = n === 0 ? "read only" : `${n} ${n === 1 ? "change" : "changes"}`;
-  const paired = s.pairedAt ? shortDate(s.pairedAt, timeZone, locale) : "";
-  return `${day === at ? "Today" : day}, ${at} · ${count}${paired ? ` · paired ${paired}` : ""}`;
+  const paired = s.pairedAt ? `paired ${shortDate(s.pairedAt, timeZone, locale)}` : "";
+  const said = [`${day === at ? "Today" : day}, ${at}`, onlyWhole(s) ? "" : count, paired];
+  return said.filter(Boolean).join(" · ");
 }
 
 function shown(name: string): string {
   return cleanUntrustedText(name) || "Unnamed app";
 }
 
+/** The one change of a session, when that is folders that were brought in, or the undo of it. */
+const onlyWhole = (s: ActivitySessionView): ActivityChangeView | null =>
+  s.changes.length === 1 && s.changes[0]?.whole ? s.changes[0] : null;
+
+const whose = (s: ActivitySessionView) => (s.clientKind === "app" ? "You" : shown(s.clientName));
+
 function Tile({ s }: { s: ActivitySessionView }): ReactElement {
+  const Picture = { cli: Terminal, app: UserRound, agent: null }[s.clientKind];
   return (
     <span className="sq-activity-tile" data-kind={s.clientKind} aria-hidden="true">
-      {s.clientKind === "cli" ? (
-        <Terminal size={12} strokeWidth={1.5} absoluteStrokeWidth focusable="false" />
+      {Picture ? (
+        <Picture size={12} strokeWidth={1.5} absoluteStrokeWidth focusable="false" />
       ) : (
         tileLetter(s.clientName)
       )}
@@ -186,7 +204,14 @@ function UndoButton({
 /** A session with "Undo Session": it holds a change that is not undone. */
 const undoable = (s: ActivitySessionView) => s.changes.some((c) => !c.read && !c.undone);
 /** A change with its own Undo. An app's own undo has none: undoing it would redo the change. */
-const hasUndo = (c: ActivityChangeView) => !c.read && !c.undone && !c.undid;
+const hasUndo = (c: ActivityChangeView) => !c.read && !c.undone && !c.undid && !c.whole;
+
+const wordsOf = (c: ActivityChangeView, brought?: BroughtIn) =>
+  c.undid
+    ? undidWords(c.undid)
+    : c.whole && brought
+      ? broughtInWords(c.whole.items, brought)
+      : changeWords(c);
 
 /**
  * A row of the list, which takes the focus its button had when that goes (undone, by the person or
@@ -211,7 +236,9 @@ function Session({
   props: ActivityFeedProps;
 }): ReactElement {
   const id = useId();
-  const name = shown(s.clientName);
+  const name = whose(s);
+  const only = onlyWhole(s);
+  const brought = props.brought?.get(s.batchId);
   const changed = s.changes.some((c) => !c.read);
   const left = undoable(s);
   const sessionPending = props.undoing.has(`batch:${s.batchId}`);
@@ -243,10 +270,10 @@ function Session({
           <UndoButton
             className="sq-activity-undo-session"
             pending={sessionPending}
-            label={`Undo Session of ${name}`}
+            label={only ? `Undo: ${wordsOf(only, brought)}` : `Undo Session of ${name}`}
             onUndo={() => props.onUndo({ kind: "batch", id: s.batchId })}
           >
-            Undo Session
+            {only ? "Undo" : "Undo Session"}
           </UndoButton>
         )}
       </div>
@@ -256,8 +283,12 @@ function Session({
       >
         {drawn.rows.map(({ at, before }) => {
           const c = s.changes[at] as ActivityChangeView;
-          const words = c.undid ? undidWords(c.undid) : changeWords(c);
-          const undone = c.undone ? undoneWords(c, props.timeZone, props.locale) : null;
+          const words = wordsOf(c, brought);
+          const undone = c.undone
+            ? undoneWords(c, props.timeZone, props.locale)
+            : c.partlyUndone
+              ? (["Partly undone", null, ""] as const)
+              : null;
           const pending = !c.read && (sessionPending || props.undoing.has(`activity:${c.id}`));
           return (
             <li
@@ -405,7 +436,9 @@ function List(
 ): ReactElement | null {
   if (props.status === "error") return <Unreadable level={props.level} onRetry={props.onRetry} />;
   if (props.sessions.length > 0) return <Sessions key={props.of} {...props} />;
-  return (props.status ?? "ready") === "ready" ? <Empty kept={props.kept} /> : null;
+  return (props.status ?? "ready") === "ready" ? (
+    <Empty kept={props.kept} onPage={props.of !== undefined} />
+  ) : null;
 }
 
 /**
@@ -477,12 +510,15 @@ function Unreadable({
   );
 }
 
-function Empty({ kept }: { kept?: string | undefined }): ReactElement {
+function Empty({ kept, onPage }: { kept?: string | undefined; onPage: boolean }): ReactElement {
   return (
     <div className="sq-agents-panel sq-activity-empty">
       <span className="sq-agents-strong">Nothing yet</span>
       <span className="sq-agents-sub">
-        What agents do appears here, each change with Undo.{kept ? ` ${kept}` : ""}
+        {onPage
+          ? "What agents do and the folders you bring in appear here, each with Undo."
+          : "What agents do appears here, each change with Undo."}
+        {kept ? ` ${kept}` : ""}
       </span>
     </div>
   );
@@ -494,7 +530,8 @@ export const RECENT_SESSIONS = 3;
 /** "Recent activity", the right-hand column of the Agents page (R8-6 A). */
 export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => void }): ReactElement {
   const id = useId();
-  const recent = props.sessions.slice(0, RECENT_SESSIONS);
+  // It stands on the page about agents: what the person did is on the Activity page.
+  const recent = props.sessions.filter((s) => s.clientKind !== "app").slice(0, RECENT_SESSIONS);
   return (
     <section aria-labelledby={id} className="sq-activity sq-agents-section">
       <div className="sq-agents-h2-row">
@@ -557,7 +594,8 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
             Activity
           </h1>
           <p className="sq-agents-lede">
-            Everything agents did in your library, newest first. Undo one change or a whole session.
+            Everything agents did in your library, and every folder you brought in, newest first.
+            Undo one change or a whole session.
             {props.kept ? ` ${props.kept}` : ""}
           </p>
         </div>

@@ -10,7 +10,7 @@ import {
   createCoreClient,
   inProcessTransport,
 } from "@squurl/core-client";
-import { MockLibrary } from "@squurl/core-mock";
+import { type MockFile, MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
 import { storyHost, storyMediaUrl } from "./fakeHost.ts";
@@ -49,6 +49,10 @@ declare global {
       untagAll(): Promise<void>;
       /** Every tag, by name: its name and the ids of the saves that carry it. */
       tags(): Promise<{ name: string; itemCount: number; saves: string[] }[]>;
+      /** Folders come in, by the window itself or the command line, until they are all there. */
+      bringIn(who: "window" | "squurl", ...names: string[]): Promise<void>;
+      /** Quits and opens again: another window on the same library, with what the host kept. */
+      reopen(): void;
       /** The next call of a command is refused as the core refuses it. */
       refuse(command: string, error: { code: string; message: string; details?: object }): void;
     };
@@ -56,6 +60,24 @@ declare global {
 }
 
 const DAY = 86_400_000;
+
+/** What lies on the disk: folders of pictures, and an Eagle library of one. */
+const FOLDERS: Readonly<Record<string, number>> = {
+  Posters: 250,
+  Inspiration: 1240,
+  Type: 40,
+  Maps: 40,
+  Lamps: 40,
+  "Site Photos": 40,
+};
+const DISK: readonly MockFile[] = [
+  ...Object.entries(FOLDERS).flatMap(([name, n]) =>
+    Array.from({ length: n }, (_, i) => ({ path: `${name}/${i}.jpg` })),
+  ),
+  { path: "Work.library/metadata.json", text: '{ "folders": [] }' },
+  { path: "Work.library/images/K.info/metadata.json", text: '{ "name": "chair", "ext": "jpg" }' },
+  { path: "Work.library/images/K.info/chair.jpg" },
+];
 
 function SettingsInAppStory({
   access = false,
@@ -82,6 +104,8 @@ function SettingsInAppStory({
   /** Settings opens on General the first time, as in the app; otherwise these stories start on Agents. */
   general?: boolean;
 }): ReactElement {
+  /** The window that was opened after the first, and which one it is. */
+  const [again, setAgain] = useState<{ host: HostServices; nth: number } | null>(null);
   const [env] = useState(() => {
     const library = new MockLibrary({
       items: 24,
@@ -173,7 +197,7 @@ function SettingsInAppStory({
       }) as CoreClient["call"],
     };
     let controls: SettingsControls | null = null;
-    const host: HostServices = {
+    const services: HostServices = {
       mediaUrl: storyMediaUrl,
       connectSettings: (c) => {
         controls = c;
@@ -245,6 +269,34 @@ function SettingsInAppStory({
       refuse: (command, error) => {
         refusing.set(command, error as ConstructorParameters<typeof CoreError>[0]);
       },
+      bringIn: async (by, ...names) => {
+        const who =
+          by === "window"
+            ? real
+            : createCoreClient(
+                inProcessTransport(
+                  library.connect({ kind: "cli", name: by, scopes: ["read", "add", "organize"] }),
+                ),
+              );
+        // The window follows what comes in once its part for that is there.
+        while (!sent.get("moves.list")) await new Promise((r) => setTimeout(r, 20));
+        const root = library.give(DISK);
+        const paths = names.map((name) => `${root}/${name}`);
+        const { id } = (await who.call("moves.look", { paths })).move;
+        const reach = async (state: string) => {
+          const is = async () =>
+            (await who.call("moves.list", {})).moves.find((m) => m.id === id)?.state;
+          while ((await is()) !== state) await new Promise((r) => setTimeout(r, 5));
+        };
+        await reach("ready");
+        await who.call("moves.start", { id });
+        await reach("ended");
+      },
+      reopen: () => {
+        const host = storyHost(services, false, window.__storyPreferencesKept?.initial);
+        sent.clear();
+        setAgain((was) => ({ host, nth: (was?.nth ?? 0) + 1 }));
+      },
       setupText: async (setup) => (await real.call("clients.setupText", { setup })).text,
       release: (command) => {
         const waiting = holding.get(command) ?? [];
@@ -252,10 +304,15 @@ function SettingsInAppStory({
         for (const resolve of waiting) resolve();
       },
     };
-    return { client, host: storyHost(host) };
+    return { client, host: storyHost(services) };
   });
   return (
-    <App client={env.client} host={env.host} initial={general ? {} : { settings: "agents" }} />
+    <App
+      key={again?.nth}
+      client={env.client}
+      host={again?.host ?? env.host}
+      initial={general ? {} : { settings: "agents" }}
+    />
   );
 }
 

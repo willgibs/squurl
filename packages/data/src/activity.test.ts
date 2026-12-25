@@ -1,4 +1,4 @@
-import type { BatchID, CollectionID } from "@squurl/api/types";
+import type { ActivityID, BatchID, CollectionID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -861,5 +861,97 @@ describe("who undid what, and twins (board R13-2 A)", () => {
       ["bat_2", "2026-11-12T09:00:00Z"],
       ["bat_1", "2026-11-11T09:00:00Z"],
     ]);
+  });
+});
+
+describe("folders that were brought in", () => {
+  /** However busy the machine is: what is waited for always comes. */
+  const SOON = { timeout: 10_000 };
+  /** `who` brings `n` files in; answers the batch once all of them are there. */
+  async function bringIn(lib: MockLibrary, who: CoreClient, n: number): Promise<BatchID> {
+    const files = Array.from({ length: n }, (_, i) => ({ path: `Trip ${n}/${i}.jpg` }));
+    const root = lib.give(files);
+    const { move } = await who.call("moves.look", { paths: [`${root}/Trip ${n}`] });
+    const now = async () =>
+      (await who.call("moves.list", {})).moves.find((m) => m.id === move.id)?.state;
+    await vi.waitFor(async () => expect(await now()).toBe("ready"), SOON);
+    await who.call("moves.start", { id: move.id });
+    await vi.waitFor(async () => expect(await now()).toBe("ended"), SOON);
+    return move.batchId;
+  }
+  const shown = (store: ActivityStore) =>
+    store.getSnapshot().sessions.map((s) => [s.clientKind, ...s.changes.map((c) => c.summary)]);
+
+  it("are one change, whoever brought them, that is undone whole", async () => {
+    const { lib, app, store, agent, create } = setup();
+    await create(agent("Claude Desktop"), "Posters");
+    await bringIn(lib, agent("squurl", "cli"), 250);
+    const mine = await bringIn(lib, app, 1240);
+    await store.start();
+    expect(shown(store)).toEqual([
+      ["app", "Brought in 1,240 items"],
+      ["cli", "Brought in 250 items"],
+      ["agent", "Created collection Posters"],
+    ]);
+    // The person is no app to filter by.
+    expect(store.getSnapshot().apps.map((a) => a.name)).toEqual(["Claude Desktop", "squurl"]);
+    const change = store.getSnapshot().sessions[0]?.changes[0];
+    expect(change?.whole?.parts).toHaveLength(13);
+    expect(change?.whole?.batchId).toBe(mine);
+    await store.undo({ kind: "batch", id: mine });
+    const after = store.getSnapshot().sessions;
+    expect(after).toHaveLength(3);
+    expect(after[0]?.changes).toMatchObject([{ undone: "you", summary: "Brought in 1,240 items" }]);
+  });
+
+  it("have the number of all of it on the first page, however few of its parts that holds", async () => {
+    const { lib, store, agent, create, app } = setup(2);
+    const claude = agent("Claude Desktop");
+    await create(claude, "Before");
+    await bringIn(lib, agent("squurl", "cli"), 530);
+    await store.start();
+    expect(shown(store)[0]).toEqual(["cli", "Brought in 530 items"]);
+    while (store.getSnapshot().hasMore) await store.loadMore();
+    expect(shown(store).slice(1)).toEqual([["agent", "Created collection Before"]]);
+    // And one that comes in while the list is open.
+    await bringIn(lib, app, 330);
+    await vi.waitFor(() => expect(shown(store)[0]).toEqual(["app", "Brought in 330 items"]), SOON);
+    expect(shown(store)).toHaveLength(3);
+  });
+
+  it("are one change as well where a tool took them back", async () => {
+    const { lib, store, agent } = setup(2);
+    const cli = agent("squurl", "cli");
+    const batch = await bringIn(lib, cli, 340);
+    await store.start();
+    await cli.call("history.undo", { target: { kind: "batch", id: batch } });
+    await vi.waitFor(
+      () =>
+        expect(shown(store)).toEqual([
+          ["cli", "Undid: Brought in 340 items"],
+          ["cli", "Brought in 340 items"],
+        ]),
+      SOON,
+    );
+    expect(store.getSnapshot().sessions[1]?.changes[0]).toMatchObject({
+      undone: "app",
+      undoneByName: "squurl",
+    });
+  });
+
+  it("say when only a part of it is undone", async () => {
+    const { lib, app, store } = setup();
+    const batch = await bringIn(lib, app, 150);
+    const { activities } = await app.call("history.list", { batchId: batch });
+    expect(activities).toHaveLength(2);
+    await app.call("history.undo", {
+      target: { kind: "activity", id: activities[0]?.id as ActivityID },
+    });
+    await store.start();
+    const change = store.getSnapshot().sessions[0]?.changes[0];
+    expect(change).toMatchObject({ summary: "Brought in 150 items", partlyUndone: true });
+    expect(change?.undone).toBeUndefined();
+    await store.undo({ kind: "batch", id: batch });
+    expect(store.getSnapshot().sessions[0]?.changes[0]).toMatchObject({ undone: "you" });
   });
 });

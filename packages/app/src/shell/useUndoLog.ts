@@ -68,6 +68,8 @@ export interface UndoLog {
    * when it is there, so Cmd+Z does not send it again.
    */
   takeBack(change: UndoTarget, apart: Apart): void;
+  /** A change of the person's own library was undone from somewhere else: nothing sends it again. */
+  tookBack(change: UndoTarget): void;
   /** Undoes the latest change of the library that shows, or of the board that is open. */
   undoLatest(): void;
   canUndo(): boolean;
@@ -130,6 +132,7 @@ export function useUndoLog(o: {
         void session.record(shown, activityIds, { board, gesture: true }),
       join: (board, activityIds) => session.join(shown, board, activityIds),
       takeBack: (change, apart) => session.takeBack(real, change, apart),
+      tookBack: (change) => session.tookBack(real, change),
       undoLatest: () => session.undoLatest(shown, openBoard()),
       canUndo: () => session.latest(shown, openBoard()) !== undefined,
       redoLatest: () => session.redoLatest(shown, openBoard()),
@@ -300,12 +303,24 @@ export class UndoSession {
     return true;
   }
 
-  takeBack(on: CoreClient, target: UndoTarget, apart: Apart): void {
-    const known = this.logs
+  private known(on: CoreClient, target: UndoTarget): Change | undefined {
+    return this.logs
       .get(on)
       ?.findLast((c) => c.targets.some((t) => t.kind === target.kind && t.id === target.id));
-    const change = known ?? this.record(on, target, { apart });
+  }
+
+  takeBack(on: CoreClient, target: UndoTarget, apart: Apart): void {
+    const change = this.known(on, target) ?? this.record(on, target, { apart });
     if (change) this.run(change);
+  }
+
+  tookBack(on: CoreClient, target: UndoTarget): void {
+    const change = this.known(on, target);
+    if (!change || change.undone) return;
+    change.undone = true;
+    this.withdraw(change);
+    this.outdate();
+    this.changed();
   }
 
   latest(on: CoreClient, board: BoardID | null): Change | undefined {
