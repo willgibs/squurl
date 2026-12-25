@@ -207,20 +207,39 @@ export function otherNumber(word: string): string[] {
 }
 
 /**
- * Where a phrase stands in a text's words: its words in order, side by side, the last one
- * started by the phrase's last word, or that word's plural or singular (`whole`: the same as it).
- * Returns the index of each place's first word.
+ * How the last word of a phrase is looked for. begins: it starts a word, or is the plural or the
+ * singular of one. whole: it is a word. description: as begins, but a word it starts counts only
+ * from five letters on (in Korean from three parts of its syllables), for a description is prose,
+ * where "car" starts "carved" (README, "Descriptions").
  */
-function places(phrase: string, own: WordSpan[], whole = false): number[] {
+export type Reading = "begins" | "whole" | "description";
+const LETTERS_IN_A_DESCRIPTION = 5;
+/** Korean's: a word is read as the parts of its syllables, and a particle is joined to its end. */
+const PARTS_IN_A_DESCRIPTION = 3;
+const HANGUL_PARTS = /^[\u1100-\u11ff]+$/;
+
+/** Whether a word of a search is long enough to begin another in a description. */
+const beginsInProse = (word: string): boolean =>
+  Array.from(word).length >=
+  (HANGUL_PARTS.test(word) ? PARTS_IN_A_DESCRIPTION : LETTERS_IN_A_DESCRIPTION);
+
+/**
+ * Where a phrase stands in a text's words: its words in order, side by side, the last one as
+ * `reading` says. Returns the index of each place's first word.
+ */
+function places(phrase: string, own: WordSpan[], reading: Reading = "begins"): number[] {
   const parts = phrase.split(" ");
   const last = parts.length - 1;
-  const others = whole ? [] : otherNumber(parts[last] ?? "");
+  const asked = parts[last] ?? "";
+  const others = reading === "whole" ? [] : otherNumber(asked);
+  const starts = reading === "begins" || (reading === "description" && beginsInProse(asked));
   const found: number[] = [];
   for (let i = 0; i + last < own.length; i++) {
     if (
       parts.every((p, j) => {
         const word = own[i + j]?.word ?? "";
-        return j === last && !whole ? word.startsWith(p) || others.includes(word) : word === p;
+        if (word === p) return true;
+        return j === last && ((starts && word.startsWith(p)) || others.includes(word));
       })
     ) {
       found.push(i);
@@ -230,20 +249,35 @@ function places(phrase: string, own: WordSpan[], whole = false): number[] {
 }
 
 /** Every query phrase stands in one of the item's searchable texts, in any order. */
-export function textMatches(query: string[], texts: (string | undefined)[]): boolean {
+export function textMatches(
+  query: string[],
+  texts: (string | undefined)[],
+  description?: string,
+): boolean {
   const own = texts.map((t) => (t ? wordSpans(t) : []));
-  return query.every((q) => own.some((w) => places(q, w).length > 0));
+  const said = description ? wordSpans(description) : [];
+  return query.every(
+    (q) => own.some((w) => places(q, w).length > 0) || places(q, said, "description").length > 0,
+  );
 }
 
 /**
  * What `best_match` orders an item by, the smallest first (API README, "Best match"). `groups`
  * holds the item's texts by how near they are to the person, the nearest first. Each query phrase
  * counts by the first group where it stands: twice that group's number, and one more when no word
- * there is the same, but one begins with it or is its plural or singular. The item is one that `textMatches` finds.
+ * there is the same, but one begins with it or is its plural or singular. One that stands in the
+ * description alone counts twice the number of groups, however it stands there: so an item found by
+ * its description alone always comes after one that has any of the words in another text. The item is
+ * one that `textMatches` finds.
  */
-export function matchRank(query: string[], groups: (string | undefined)[][]): number {
+export function matchRank(
+  query: string[],
+  groups: (string | undefined)[][],
+  description?: string,
+): number {
   const words = groupWords(groups);
-  return query.reduce((rank, q) => rank + (placeIn(q, words) ?? 0), 0);
+  const said = description ? wordSpans(description) : undefined;
+  return query.reduce((rank, q) => rank + (placeIn(q, words, false, said) ?? 0), 0);
 }
 
 /** The words of an item's texts, in their groups. */
@@ -253,23 +287,34 @@ export function groupWords(groups: (string | undefined)[][]): WordSpan[][][] {
 
 /**
  * Where a query phrase first stands: twice the number of the first group that has it, and one more
- * when no word there is the same (`whole`: only the same counts). Null when it stands nowhere.
+ * when no word there is the same (`whole`: only the same counts). In `said`, the words of the
+ * description, alone: twice how many groups there are. Null when it stands nowhere.
  */
-export function placeIn(phrase: string, words: WordSpan[][][], whole = false): number | null {
-  const at = words.findIndex((texts) => texts.some((w) => places(phrase, w, whole).length > 0));
-  if (at < 0) return null;
-  return 2 * at + (words[at]?.some((w) => places(phrase, w, true).length > 0) ? 0 : 1);
+export function placeIn(
+  phrase: string,
+  words: WordSpan[][][],
+  whole = false,
+  said: WordSpan[] = [],
+): number | null {
+  const stands = (own: WordSpan[], reading: Reading) => places(phrase, own, reading).length > 0;
+  const at = words.findIndex((texts) => texts.some((w) => stands(w, whole ? "whole" : "begins")));
+  if (at < 0) return stands(said, whole ? "whole" : "description") ? 2 * words.length : null;
+  return 2 * at + (words[at]?.some((w) => stands(w, "whole")) ? 0 : 1);
 }
 
 /**
  * The first place in a text where some query phrase stands, from its first word to its last
  * (places that overlap it are one, as the index's highlight makes them), or undefined.
  */
-export function firstMatch(query: string[], text: string | undefined): WordSpan | undefined {
+export function firstMatch(
+  query: string[],
+  text: string | undefined,
+  reading: Reading = "begins",
+): WordSpan | undefined {
   if (!text || query.length === 0) return undefined;
   const own = wordSpans(text);
   const found = query
-    .flatMap((q) => places(q, own).map((i) => [i, i + q.split(" ").length - 1] as const))
+    .flatMap((q) => places(q, own, reading).map((i) => [i, i + q.split(" ").length - 1] as const))
     .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const first = found[0];
   if (!first) return undefined;
@@ -292,11 +337,15 @@ export function firstMatch(query: string[], text: string | undefined): WordSpan 
  * Every place in a text where some query phrase stands, in the text's order, in code points
  * (`end` is past the last), places that overlap or nest made one. For marking what was found.
  */
-export function matchRanges(query: string[], text: string): { start: number; end: number }[] {
+export function matchRanges(
+  query: string[],
+  text: string,
+  reading: Reading = "begins",
+): { start: number; end: number }[] {
   const own = wordSpans(text);
   const found = query
     .flatMap((q) =>
-      places(q, own).map((i) => ({
+      places(q, own, reading).map((i) => ({
         start: own[i]?.start ?? 0,
         end: own[i + q.split(" ").length - 1]?.end ?? 0,
       })),

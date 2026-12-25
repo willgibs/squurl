@@ -18,6 +18,7 @@ import type {
   TagOrigin,
 } from "@squurl/api/types";
 import { type BoardNodeRow, type BoardRow, isRelease, isUpkeep, linkGone } from "./board-rows.ts";
+import type { DescriptionRow } from "./descriptions.ts";
 import type { DetailRow } from "./details.ts";
 import type { Ingest } from "./media.ts";
 
@@ -125,6 +126,7 @@ export interface Rows {
   tag: TagRow;
   item_tag: ItemTagRow;
   item_detail: DetailRow;
+  item_description: DescriptionRow;
   external_ref: ExternalRefRow;
   board: BoardRow;
   board_node: BoardNodeRow;
@@ -298,6 +300,7 @@ export class Tables {
   readonly tag = new Map<string, TagRow>();
   readonly item_tag = new LinkMap<ItemTagRow>((t) => t.tagId);
   readonly item_detail = new LinkMap<DetailRow>((d) => d.itemId);
+  readonly item_description = new LinkMap<DescriptionRow>((d) => d.itemId);
   readonly external_ref = new Map<string, ExternalRefRow>();
   readonly board = new Map<string, BoardRow>();
   readonly board_node = new Map<string, BoardNodeRow>();
@@ -501,7 +504,12 @@ function onlyRenewed(tables: Tables, op: RowOp, current: AnyRow): boolean {
  */
 export function clash(tables: Tables, ops: RowOp[]): string | undefined {
   for (const { entity, key } of ops) {
-    if (entity === "item_detail" || entity === "item_tag" || entity === "collection_item") {
+    if (
+      entity === "item_detail" ||
+      entity === "item_description" ||
+      entity === "item_tag" ||
+      entity === "collection_item"
+    ) {
       const hung = tables[entity].get(key);
       if (hung && !tables.item.has(hung.itemId)) return `the item of ${entity} ${key} is gone`;
     }

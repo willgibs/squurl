@@ -12,6 +12,14 @@
       "type": "string",
       "x-id-prefix": "col"
     },
+    "DescriptionFilter": {
+      "description": "written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one.",
+      "enum": [
+        "written",
+        "wanted"
+      ],
+      "type": "string"
+    },
     "ItemFilter": {
       "properties": {
         "addedAfter": {
@@ -32,6 +40,9 @@
         },
         "color": {
           "$ref": "#/$defs/RGB24"
+        },
+        "description": {
+          "$ref": "#/$defs/DescriptionFilter"
         },
         "kinds": {
           "items": {

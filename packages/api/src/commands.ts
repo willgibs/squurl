@@ -64,6 +64,12 @@ import {
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
+  DescriptionsRemoveAllParams,
+  DescriptionsRemoveAllResult,
+  DescriptionsWriteParams,
+  DescriptionsWriteResult,
+} from "./descriptions.ts";
+import {
   DetailsAddParams,
   DetailsAddResult,
   DetailsRemoveParams,
@@ -137,7 +143,14 @@ import {
   LibraryStorageParams,
   LibraryStorageResult,
 } from "./library.ts";
-import { DETAILS_MAX, DETAILS_WORDS_MAX, TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
+import {
+  DESCRIPTION_MAX,
+  DESCRIPTIONS_MAX,
+  DESCRIPTIONS_REMOVE_MAX,
+  DETAILS_MAX,
+  DETAILS_WORDS_MAX,
+  TRASH_DAYS_BEFORE_DELETION,
+} from "./limits.ts";
 import {
   MoveParams,
   MoveResult,
@@ -205,6 +218,7 @@ export const NAMESPACES = [
   "tags",
   "details",
   "searches",
+  "descriptions",
   "boards",
   "moves",
   "history",
@@ -340,7 +354,7 @@ export const commands = [
   command({
     name: "items.matches",
     summary:
-      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
+      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details, its description), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
     params: ItemsMatchesParams,
     result: ItemsMatchesResult,
     scope: "read",
@@ -695,6 +709,26 @@ export const commands = [
       "Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.",
     params: SearchesDeleteParams,
     result: SearchesDeleteResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "descriptions.write",
+    summary: `Say of up to ${DESCRIPTIONS_MAX} items what their pictures show, each in one or two plain sentences of at most ${DESCRIPTION_MAX} characters, or take the description away (null). The person's own words are never changed by anybody else, and another agent's only with replace. Answers what became of each.`,
+    params: DescriptionsWriteParams,
+    result: DescriptionsWriteResult,
+    scope: "organize",
+    mutates: true,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "descriptions.removeAll",
+    summary: `Remove the descriptions that agents wrote, also of hidden and trashed items, at most ${DESCRIPTIONS_REMOVE_MAX} a call: call it again until \`left\` is 0. The person's own stay. Undoable. Only for the app and the command line.`,
+    params: DescriptionsRemoveAllParams,
+    result: DescriptionsRemoveAllResult,
     scope: "organize",
     mutates: true,
     mcp: false,

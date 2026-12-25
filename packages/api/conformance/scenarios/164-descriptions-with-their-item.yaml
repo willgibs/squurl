@@ -1,0 +1,125 @@
+name: descriptions-with-their-item
+description: >-
+  A description goes to the trash and back with its item and is deleted forever with it. One written for
+  a picture that was replaced says so and is wanted anew. Removing all of them takes away the agents' and
+  leaves the person's, and can be undone.
+covers: [descriptions.write, descriptions.removeAll, history.undo, items.update, sync.changes]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+  other: { kind: agent, name: Other, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    as: helper
+    params:
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+            }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+    save: { link: result.outcomes.0.id, picture: result.outcomes.1.id, brought: result.activityId }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${picture}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: other
+    params:
+      {
+        descriptions:
+          [
+            { id: "${link}", words: A page about ferns },
+            { id: "${picture}", words: A small gray tile },
+          ],
+      }
+    expect: { result: { outcomes: [{ status: written }, { status: written }] } }
+  - call: history.undo
+    as: helper
+    note: another agent's work hangs on it
+    params: { target: { kind: activity, id: "${brought}" } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - call: items.update
+    params: { id: "${link}", picture: null }
+  - call: items.get
+    note: the words stay, of a picture that is gone
+    params: { ids: ["${link}"] }
+    expect:
+      {
+        result:
+          {
+            items: [{ width: 0, description: { words: A page about ferns, earlierPicture: true } }],
+          },
+      }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 0 } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+            }
+    expect: { result: { outcomes: [{ status: duplicate, picture: added }] } }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect:
+      { result: { total: 1, rows: [["${link}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: descriptions.write
+    as: helper
+    note: of an earlier picture, so without replace
+    params: { descriptions: [{ id: "${link}", words: A page about mosses }] }
+    expect: { result: { outcomes: [{ status: written }] } }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect:
+      {
+        result:
+          {
+            items:
+              [{ description: { words: A page about mosses, earlierPicture: { $absent: true } } }],
+          },
+      }
+  - call: descriptions.write
+    params: { descriptions: [{ id: "${picture}", words: Our kitchen floor }] }
+  - call: descriptions.removeAll
+    params: {}
+    expect: { result: { removed: 2, left: 0, activityId: { $type: string } } }
+    save: { cleared: result.activityId }
+  - call: descriptions.removeAll
+    params: {}
+    expect: { result: { removed: 0, left: 0, activityId: null } }
+  - call: items.get
+    params: { ids: ["${link}", "${picture}"] }
+    expect:
+      result:
+        {
+          items:
+            [{ description: { $absent: true } }, { description: { words: Our kitchen floor } }],
+        }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect: { result: { activities: [{ summary: Removed 2 descriptions }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${cleared}" } }
+  - call: items.query
+    params: { filter: { text: mosses } }
+    expect: { result: { total: 1 } }
+  - call: items.trash
+    params: { ids: ["${picture}"] }
+  - call: items.query
+    params: { filter: { scope: trash, text: kitchen } }
+    expect: { result: { total: 1 } }
+  - call: items.deleteForever
+    params: { ids: ["${picture}"] }
+    expect: { result: { deleted: 1 } }
+  - call: items.query
+    params: { filter: { scope: all, text: kitchen } }
+    expect: { result: { total: 0 } }

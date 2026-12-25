@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "details", "searches", "boards", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "details", "searches", "descriptions", "boards", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
 
 /** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
 export const commandNames = [
@@ -60,6 +60,8 @@ export const commandNames = [
   "searches.update",
   "searches.reorder",
   "searches.delete",
+  "descriptions.write",
+  "descriptions.removeAll",
   "boards.list",
   "boards.get",
   "boards.create",
@@ -187,7 +189,7 @@ export const commandTable = {
   },
   "items.matches": {
     name: "items.matches",
-    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
+    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details, its description), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
     scope: "read",
     mutates: false,
     mcp: true,
@@ -460,6 +462,22 @@ export const commandTable = {
   "searches.delete": {
     name: "searches.delete",
     summary: "Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "descriptions.write": {
+    name: "descriptions.write",
+    summary: "Say of up to 50 items what their pictures show, each in one or two plain sentences of at most 300 characters, or take the description away (null). The person's own words are never changed by anybody else, and another agent's only with replace. Answers what became of each.",
+    scope: "organize",
+    mutates: true,
+    mcp: true,
+    layer: "core",
+  },
+  "descriptions.removeAll": {
+    name: "descriptions.removeAll",
+    summary: "Remove the descriptions that agents wrote, also of hidden and trashed items, at most 1000 a call: call it again until `left` is 0. The person's own stay. Undoable. Only for the app and the command line.",
     scope: "organize",
     mutates: true,
     mcp: false,
@@ -907,6 +925,8 @@ export interface CommandMap {
   "searches.update": { params: T.SearchesUpdateParams; result: T.SearchResult };
   "searches.reorder": { params: T.SearchesReorderParams; result: T.SearchesReorderResult };
   "searches.delete": { params: T.SearchesDeleteParams; result: T.SearchesDeleteResult };
+  "descriptions.write": { params: T.DescriptionsWriteParams; result: T.DescriptionsWriteResult };
+  "descriptions.removeAll": { params: T.DescriptionsRemoveAllParams; result: T.DescriptionsRemoveAllResult };
   "boards.list": { params: T.BoardsListParams; result: T.BoardsListResult };
   "boards.get": { params: T.BoardsGetParams; result: T.BoardsGetResult };
   "boards.create": { params: T.BoardsCreateParams; result: T.BoardsCreateResult };

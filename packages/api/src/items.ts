@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DescriptionOrigin, ItemDescription, PictureVersion } from "./descriptions.ts";
 import { ItemDetail } from "./details.ts";
 import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
@@ -189,6 +190,12 @@ export const Item = named(
      * one leaves the item's rev and updatedAt as they are, as a tag does.
      */
     details: z.array(ItemDetail).min(1).optional(),
+    /**
+     * What its picture shows, in a sentence or two, by the person or an agent; absent when there is
+     * none (contract 1.1.0). Writing, changing or removing it leaves the item's rev and updatedAt as
+     * they are, as a tag does.
+     */
+    description: ItemDescription.optional(),
   }),
 );
 
@@ -208,9 +215,14 @@ export const ItemSort = named(
   z.enum(["newest", "oldest", "most_viewed", "nearest_color", "best_match", "by_color"]),
   {
     description:
-      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
+      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
   },
 );
+
+export const DescriptionFilter = named("DescriptionFilter", z.enum(["written", "wanted"]), {
+  description:
+    "written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one.",
+});
 
 export const ItemFilter = named(
   "ItemFilter",
@@ -235,13 +247,14 @@ export const ItemFilter = named(
     kinds: z.array(ItemKind).max(7).optional(),
     /**
      * Words to find: an item matches when every word starts some word, or is the plural or the
-     * singular of one, in its title, note, author,
-     * file name, source title and address, a link's own url, the names of its tags, the words of
-     * its details, text read from its picture, or what its picture shows, in any order, with case folded and accents
-     * ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao,
-     * Khmer and Myanmar, characters typed together must stand together. Nothing is query syntax.
-     * Empty or white space only: no filter. Other text with no words (punctuation) matches
-     * nothing. Words are defined in the API README ("Text search").
+     * singular of one, in its title, note, author, file name, source title and address, a link's
+     * own url, the names of its tags, the words of its details, text read from its picture, what
+     * its picture shows, or its description (where only a word of five letters or more finds one
+     * that it starts), in any order, with case folded and accents ignored in Latin, Greek,
+     * Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters
+     * typed together must stand together. Nothing is query syntax. Empty or white space only: no
+     * filter. Other text with no words (punctuation) matches nothing. Words are defined in the API
+     * README ("Text search").
      */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */
@@ -256,6 +269,8 @@ export const ItemFilter = named(
      * with a picture). false: only the others. (Contract 1.1.0.)
      */
     picture: z.boolean().optional(),
+    /** Only items with a description, or only those an agent may still describe (contract 1.1.0). */
+    description: DescriptionFilter.optional(),
     /**
      * Only items whose picture has this color: one of its main colors, covering at least a
      * twentieth of the picture, is close to it, or its one vivid color, however small, goes by the
@@ -702,6 +717,8 @@ export const MediaFile = named(
     width: z.int().nonnegative(),
     height: z.int().nonnegative(),
     byteSize: z.int().nonnegative(),
+    /** Which picture of the item this is, for who describes it (`descriptions.write`). */
+    pictureVersion: PictureVersion.optional(),
   }),
 );
 
@@ -778,6 +795,8 @@ export const SheetEntry = named(
     /** It moves or sounds: a video or an animation, of which the sheet shows a still. */
     plays: z.boolean(),
     shows: SheetShows,
+    /** With `picture`: which one of the item it is, for who describes it (`descriptions.write`). */
+    pictureVersion: PictureVersion.optional(),
   }),
 );
 
@@ -969,10 +988,11 @@ export const MatchField = named(
     "label",
     "pageText",
     "detail",
+    "description",
   ]),
   {
     description:
-      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).",
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details, description what somebody wrote its picture shows (all three contract 1.1.0).",
   },
 );
 
@@ -992,6 +1012,16 @@ export const DetailMatch = named(
     id: DetailID,
     /** The first place in the detail's words where a word matched, cut as imageTextSnippet is. */
     snippet: z.string().min(1).max(120),
+  }),
+);
+
+export const DescriptionMatch = named(
+  "DescriptionMatch",
+  z.object({
+    /** The first place in the description where a word matched, cut as imageTextSnippet is. */
+    snippet: z.string().min(1).max(120),
+    /** Who wrote it. */
+    origin: DescriptionOrigin,
   }),
 );
 
@@ -1023,6 +1053,8 @@ export const ItemMatch = named(
      * that holds any.
      */
     detail: DetailMatch.optional(),
+    /** Only when fields holds description (contract 1.1.0). */
+    description: DescriptionMatch.optional(),
   }),
 );
 

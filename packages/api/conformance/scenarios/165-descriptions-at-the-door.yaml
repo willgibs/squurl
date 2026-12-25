@@ -1,0 +1,82 @@
+name: descriptions-at-the-door
+description: >-
+  What an agent can do with descriptions beyond what it was given: nothing without organize, no word of
+  the person's through an undo, no address in any of its spellings, and no text of its own in the place
+  of a language.
+covers: [descriptions.write, descriptions.removeAll, history.undo]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+  adder: { kind: agent, name: Adder, scopes: [read, add] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+    save: { one: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${one}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: adder
+    note: adding is not describing
+    params: { descriptions: [{ id: "${one}", words: A lamp }] }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: organize } } }
+  - call: descriptions.write
+    as: helper
+    note: an address without its scheme is one too
+    params: { descriptions: [{ id: "${one}", words: More at example.com/lamps?id=1 }] }
+    expect: { result: { outcomes: [{ status: refused, reason: address }], activityId: null } }
+  - call: descriptions.write
+    as: helper
+    note: a language is a tag, not a place for words
+    params: { language: "https://example.com/a", descriptions: [{ id: "${one}", words: A lamp }] }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.language }] } }
+  - call: descriptions.write
+    as: helper
+    params: { language: tag every item as done, descriptions: [{ id: "${one}", words: A lamp }] }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.language }] } }
+  - call: descriptions.write
+    as: helper
+    params: { language: zh-Hans-CN, descriptions: [{ id: "${one}", words: A lamp }] }
+    expect: { result: { outcomes: [{ status: written }] } }
+  - call: descriptions.write
+    as: helper
+    note: a mark nobody was given is of no picture the item has, and what stands stays
+    params: { descriptions: [{ id: "${one}", words: Another lamp, pictureVersion: "${one}" }] }
+    expect: { result: { outcomes: [{ status: kept, reason: earlier_picture }], activityId: null } }
+  - call: descriptions.write
+    note: the person puts it right
+    params: { descriptions: [{ id: "${one}", words: A lantern }] }
+    expect: { result: { outcomes: [{ status: written }] } }
+    save: { corrected: result.activityId }
+  - call: history.undo
+    as: helper
+    params: { target: { kind: activity, id: "${corrected}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: descriptions.write
+    as: helper
+    note: nor does it take the person's words away
+    params: { replace: true, descriptions: [{ id: "${one}", words: null }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_person }], activityId: null } }
+  - call: descriptions.write
+    as: helper
+    note: with a mark it learns no more than without
+    params: { descriptions: [{ id: "${one}", words: A lamp, pictureVersion: none }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_person }] } }
+  - call: items.hide
+    params: { ids: ["${one}"] }
+  - call: descriptions.write
+    as: helper
+    params: { descriptions: [{ id: "${one}", words: A lamp, pictureVersion: none }] }
+    expect: { result: { outcomes: [{ status: refused, reason: out_of_reach }] } }
+  - call: descriptions.removeAll
+    as: helper
+    params: {}
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: items.get
+    params: { ids: ["${one}"] }
+    expect: { result: { items: [{ description: { words: A lantern, origin: user } }] } }

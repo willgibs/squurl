@@ -31,6 +31,8 @@ export const CHANGES: ReadonlySet<CommandName> = new Set([
   "details.add",
   "details.update",
   "details.remove",
+  "descriptions.write",
+  "descriptions.removeAll",
   "boards.create",
   "boards.update",
   "boards.trash",

@@ -1,0 +1,148 @@
+name: descriptions
+description: >-
+  An agent says in a sentence what a picture shows. The words are the item's description, not its title,
+  a tag or a note: they are found, they say who wrote them, and the item's own revision stays. What
+  another agent wrote is kept unless replace is set.
+covers: [descriptions.write, items.get, items.query, items.matches]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+  other: { kind: agent, name: Other, scopes: [read, organize] }
+  reader: { kind: agent, name: Reader, scopes: [read] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+          }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+            title: Untouched,
+          }
+        - { kind: note, text: Only words }
+    save: { lamp: result.outcomes.0.id, bare: result.outcomes.1.id, note: result.outcomes.2.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${bare}" }, variants: { $contains: large } } }
+  - call: items.query
+    note: what an agent may describe, newest first; a note has no picture
+    as: helper
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 2 } }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    save: { rev: result.items.0.rev, updated: result.items.0.updatedAt }
+  - call: descriptions.write
+    as: reader
+    params: { descriptions: [{ id: "${lamp}", words: A lamp }] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: descriptions.write
+    as: helper
+    note: white space of any kind is one space
+    params:
+      language: en
+      descriptions:
+        - { id: "${lamp}", words: "  A round paper lantern\n over a quiet   table.\t" }
+    expect:
+      result:
+        outcomes: [{ id: "${lamp}", status: written, reason: { $absent: true } }]
+        activityId: { $type: string }
+    save: { wrote: result.activityId }
+  - call: items.get
+    params: { ids: ["${lamp}"] }
+    expect:
+      result:
+        items:
+          - rev: "${rev}"
+            updatedAt: "${updated}"
+            title: { $absent: true }
+            note: { $absent: true }
+            tags: []
+            description:
+              words: A round paper lantern over a quiet table.
+              origin: agent
+              madeBy: { clientName: Helper, clientKind: agent }
+              writtenAt: { $type: string }
+              language: en
+              earlierPicture: { $absent: true }
+  - call: items.query
+    params: { filter: { text: quiet lantern } }
+    expect:
+      { result: { total: 1, rows: [["${lamp}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.matches
+    params: { text: lanterns, ids: ["${lamp}", "${bare}"] }
+    expect:
+      result:
+        matches:
+          - fields: [description]
+            description: { snippet: A round paper lantern over a quiet table., origin: agent }
+          - { fields: [], description: { $absent: true } }
+  - call: items.query
+    params: { filter: { description: written } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect:
+      { result: { total: 1, rows: [["${bare}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: descriptions.write
+    as: helper
+    note: the same again changes nothing
+    params:
+      {
+        language: en,
+        descriptions: [{ id: "${lamp}", words: A round paper lantern over a quiet table. }],
+      }
+    expect: { result: { outcomes: [{ status: unchanged }], activityId: null } }
+  - call: descriptions.write
+    as: other
+    params:
+      {
+        descriptions:
+          [{ id: "${lamp}", words: A lampshade }, { id: "${bare}", words: A gray square }],
+      }
+    expect:
+      result:
+        {
+          outcomes: [{ status: kept, reason: by_another }, { status: written }],
+          activityId: { $type: string },
+        }
+  - call: descriptions.write
+    as: other
+    note: nor does another agent take it away
+    params: { descriptions: [{ id: "${lamp}", words: null }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_another }], activityId: null } }
+  - call: descriptions.write
+    as: other
+    params: { replace: true, descriptions: [{ id: "${lamp}", words: A lampshade }] }
+    expect: { result: { outcomes: [{ status: written }] } }
+  - call: items.query
+    note: the words before are gone from the search
+    params: { filter: { text: lantern } }
+    expect: { result: { total: 0 } }
+  - call: descriptions.write
+    as: helper
+    note: its own, so without replace, and an empty text is as good as none
+    params: { descriptions: [{ id: "${bare}", words: "  " }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_another }] } }
+  - call: descriptions.write
+    as: other
+    params: { descriptions: [{ id: "${bare}", words: null }, { id: "${lamp}", words: A shade }] }
+    expect: { result: { outcomes: [{ status: removed }, { status: written }] } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect:
+      result:
+        activities:
+          [
+            {
+              summary: "Described 1 picture, and removed the description of 1",
+              touched: { items: 2 },
+            },
+          ]
+  - call: items.get
+    params: { ids: ["${bare}"] }
+    expect: { result: { items: [{ description: { $absent: true } }] } }
