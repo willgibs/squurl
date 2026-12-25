@@ -73,9 +73,25 @@ public enum GivenFile: Sendable, Hashable {
         guard lstat(url.path(percentEncoded: false), &facts) == 0,
             facts.st_mode & S_IFMT == S_IFDIR
         else { return false }
+        // The Mac shows one as a file where Eagle is installed.
+        if withoutDownloading({ isEagleLibrary(url.path(percentEncoded: false)) }) { return true }
         // A URL made from the name alone, so that nothing it remembers answers.
         let fresh = URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
         return (try? fresh.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
+    }
+
+    /// Whether a folder is a library of the app Eagle: `Name.library`, with its list of folders in
+    /// `metadata.json` and a folder for each picture in `images`. Others may be called that as well.
+    public static func isEagleLibrary(_ path: String) -> Bool {
+        let path = path.hasSuffix("/") ? String(path.dropLast()) : path
+        guard (path as NSString).pathExtension.lowercased() == "library" else { return false }
+        func isThere(_ name: String, _ kind: mode_t) -> Bool {
+            var info = stat()
+            return lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == kind
+        }
+        // The second is how an older macOS leaves a file that is only in iCloud.
+        return isThere("images", S_IFDIR)
+            && (isThere("metadata.json", S_IFREG) || isThere(".metadata.json.icloud", S_IFREG))
     }
 
     private static let atOnce = 8

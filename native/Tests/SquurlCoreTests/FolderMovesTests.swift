@@ -147,19 +147,20 @@ import Testing
             h.dir, ["Work.library/images/K1.info/a.gif", "Work.library/images/K2.info/b.gif"])
         let library = root.appending(path: "Work.library")
         // Called one, and a folder like any other.
-        #expect(!FolderWalk.isEagleLibrary(library.path))
+        #expect(!GivenFile.isEagleLibrary(library.path))
         let plain = try await Self.ready(h, library)
         #expect(plain.found.images == 2)
+        #expect(plain.from == nil)
 
         let list = library.appending(path: "metadata.json")
         try FileManager.default.createDirectory(at: list, withIntermediateDirectories: true)
-        #expect(!FolderWalk.isEagleLibrary(library.path), "a folder is no list")
+        #expect(!GivenFile.isEagleLibrary(library.path), "a folder is no list")
         try FileManager.default.removeItem(at: list)
         try Data().write(to: list)
         let move = try await Self.ready(h, library)
-        #expect(move.blocked == .nothingFound)
-        #expect(move.leftOut.packages == 1)
-        #expect(move.found == API.MoveFound(images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0))
+        #expect(move.from == .eagle)
+        #expect(move.blocked == .libraryUnreadable)
+        #expect(move.found.images == 0)
         await #expect(throws: CoreError.self) {
             _ = try await h.core.moves.start(move.id, by: Self.caller(h))
         }
@@ -167,10 +168,10 @@ import Testing
         // Its list is only in iCloud, as an older macOS leaves it.
         try FileManager.default.moveItem(
             at: list, to: library.appending(path: ".metadata.json.icloud"))
-        #expect(FolderWalk.isEagleLibrary(library.path))
+        #expect(GivenFile.isEagleLibrary(library.path))
         let other = root.appending(path: "Work")
         try FileManager.default.moveItem(at: library, to: other)
-        #expect(!FolderWalk.isEagleLibrary(other.path))
+        #expect(!GivenFile.isEagleLibrary(other.path))
     }
 
     @Test func tooManyFilesAreRefusedAndNotListed() async throws {
@@ -187,7 +188,7 @@ import Testing
     // MARK: The person's folders
 
     /// Everything the disk says of what lies in a folder, but for when it was last read.
-    private static func facts(_ folder: URL) throws -> [String: String] {
+    static func facts(_ folder: URL) throws -> [String: String] {
         var facts: [String: String] = [:]
         for name in try FileManager.default.subpathsOfDirectory(atPath: folder.path) + ["."] {
             let path = folder.path + "/" + name
@@ -316,7 +317,7 @@ import Testing
         let file = folder.appending(path: "a.gif")
         let asked = Mutex(0)
         let part = try await store.bringIn(
-            [MovedFile(url: file, date: nil, addedAt: Date(), place: nil)], of: note,
+            [MovedFile(url: file, date: nil, addedAt: Date(), places: [])], of: note,
             isStopped: {
                 // Before the file, and then as its bytes are hashed.
                 let times: Int = asked.withLock { times in

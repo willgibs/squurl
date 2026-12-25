@@ -39,7 +39,7 @@ import Testing
                 MovedFile(
                     url: given.appending(path: "\(group)\(n).png"), date: nil,
                     addedAt: clock,
-                    place: MovePlace(steps: [.init(name: "Group \(group)", rank: group)]))
+                    places: [MovePlace(steps: [.init(name: "Group \(group)", rank: group)])])
             }
             note = try await store.bringIn(
                 files, of: note,
@@ -103,7 +103,7 @@ import Testing
                 MovedFile(
                     url: folder.appending(path: "Given/\(group)\(n).png"), date: nil,
                     addedAt: clock,
-                    place: MovePlace(steps: [.init(name: "Group \(group)", rank: group)]))
+                    places: [MovePlace(steps: [.init(name: "Group \(group)", rank: group)])])
             }
             note = try await store.bringIn(files, of: note, noted: { note, _ in note }).note
         }

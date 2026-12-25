@@ -71,11 +71,13 @@ import Testing
         }
 
         func bringIn(
-            _ paths: [String], collection: String? = nil, yes: Bool = false, json: Bool = false
+            _ paths: [String], collection: String? = nil, yes: Bool = false, json: Bool = false,
+            starsAsTags: Bool = false
         ) async -> (code: Int32, printed: Printed) {
             let printed = Printed()
             var request = CLI.BringInRequest(paths: paths, collection: collection, starts: yes)
             request.folder = base
+            request.starsAsTags = starsAsTags
             let cli = CLI(link: cliLink(location), output: printed.output(json: json))
             return (await cli.bringIn(request), printed)
         }
@@ -119,6 +121,46 @@ import Testing
         let undone = Printed()
         let cli = CLI(link: cliLink(rig.location), output: undone.output())
         #expect(await cli.undo(.last, force: false) == 0)
+        await rig.stop()
+    }
+
+    @Test func anEagleLibraryComesInWithItsStars() async throws {
+        let rig = try await Rig()
+        try rig.fill("In", 3)
+        let library = rig.base + "/Work.library"
+        func write(_ json: [String: Any], _ path: String) throws {
+            try JSONSerialization.data(withJSONObject: json)
+                .write(to: URL(fileURLWithPath: library + "/" + path))
+        }
+        for n in 0..<3 {
+            let folder = library + "/images/K\(n).info"
+            try FileManager.default.createDirectory(
+                atPath: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(
+                atPath: rig.base + "/In/\(n)/\(n).gif", toPath: folder + "/\(n).gif")
+            let more: [String: Any] =
+                [["star": 5, "tags": ["chair"]], ["annotation": "Ulm"], ["isDeleted": true]][n]
+            try write(
+                ["name": "\(n)", "ext": "gif"].merging(more) { a, _ in a },
+                "images/K\(n).info/metadata.json")
+        }
+        try write(["folders": [Any](), "smartFolders": [["name": "Red"]]], "metadata.json")
+        let counted = await rig.bringIn(["Work.library"])
+        #expect(counted.code == 0)
+        #expect(
+            Array(counted.printed.out.dropFirst()) == [
+                "1 with tags, 1 with a note.", "Left out: 1 in Eagle’s trash.",
+                "Squurl has no place for: 1 with stars, 1 smart folder. --stars-as-tags keeps the stars as tags.",
+            ])
+        let brought = await rig.bringIn(["Work.library"], yes: true, starsAsTags: true)
+        #expect(brought.printed.out.last == "added 2, already there 0, failed 0")
+        #expect(try await rig.core.store.tags().map(\.name) == ["5 stars", "chair"])
+
+        #expect(await rig.bringIn(["Work.library", "In"]).code == 8)
+        try Data().write(to: URL(fileURLWithPath: library + "/metadata.json"))
+        let damaged = await rig.bringIn(["Work.library"], yes: true)
+        #expect(damaged.code == 7)
+        #expect(damaged.printed.out.count == 1)
         await rig.stop()
     }
 

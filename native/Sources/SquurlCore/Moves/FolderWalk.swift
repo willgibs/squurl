@@ -18,8 +18,14 @@ struct FolderWalk: Sendable {
 
     struct Folder: Sendable {
         var path: String
-        /// Its collection, by the names, the outer first.
-        var place: [String]
+        /// The collections of its files, each by the names, the outer first: one, or none for files
+        /// that were given by themselves. An item of Eagle's has a folder of its own, and can lie in
+        /// several.
+        var places: [[String]]
+        /// What it is called, when that is not what the disk says.
+        var name: String?
+        /// About how many rows each of its files writes: itself, its places and its tags.
+        var rows = 2
     }
 
     /// Given by the person, or passed over.
@@ -29,16 +35,18 @@ struct FolderWalk: Sendable {
         var library: String?
     }
 
-    private(set) var folders: [Folder] = []
+    var folders: [Folder] = []
     private(set) var files: [File] = []
-    private(set) var found = API.MoveFound(images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0)
-    private(set) var leftOut = API.MoveLeftOut(
+    var found = API.MoveFound(images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0)
+    var leftOut = API.MoveLeftOut(
         other: 0, cloud: 0, cloudFolders: 0, links: 0, packages: 0, unreadable: 0)
     /// There are more files than a move brings in; the walk ended there.
     private(set) var isTooMany = false
     private(set) var places: [[String]: MovePlace] = [:]
+    /// What an Eagle library has beside its files (FolderWalk+Eagle.swift); nil for folders.
+    var eagle: Eagle?
 
-    private enum Kind { case image, video, pdf, other, unnamed }
+    enum Kind { case image, video, pdf, other, unnamed }
     private var kinds: [String: Kind] = [:]
     private let limits: Limits
 
@@ -83,15 +91,17 @@ struct FolderWalk: Sendable {
                     index = known
                 } else {
                     index = Int32(folders.count)
-                    folders.append(Folder(path: folder, place: []))
+                    folders.append(Folder(path: folder, places: []))
                     loose[folder] = index
                 }
                 _ = take((path as NSString).lastPathComponent, info, in: index)
                 continue
             }
-            // Its folders are Eagle's own, one for each picture.
-            guard !Self.isEagleLibrary(path) else {
-                leftOut.packages += 1
+            // Its folders on the disk are Eagle's own, one for each picture. It is given alone.
+            if GivenFile.isEagleLibrary(path) {
+                guard walkEagle(path, into: into, isStopped: isStopped, told: told) else {
+                    return false
+                }
                 continue
             }
             // Its own files, and the folders that wait, with the names on the way to each.
@@ -106,7 +116,7 @@ struct FolderWalk: Sendable {
                     case .top: folder.names.isEmpty ? [own] : Array(folder.names.prefix(2))
                     }
                 let index = Int32(folders.count)
-                folders.append(Folder(path: folder.path, place: place))
+                folders.append(Folder(path: folder.path, places: place.isEmpty ? [] : [place]))
                 let before = files.count
                 waiting += entries(of: folder.path, index, names: folder.names)
                 if files.count > before { found.folders += 1 }
@@ -181,8 +191,8 @@ struct FolderWalk: Sendable {
         }
     }
 
-    /// Counts one file. False once there are too many.
-    private mutating func take(_ name: String, _ info: stat, in folder: Int32) -> Bool {
+    /// Counts one file, of its own date or of `date`. False once there are too many.
+    mutating func take(_ name: String, _ info: stat, in folder: Int32, date: Int64? = nil) -> Bool {
         switch info.st_mode & S_IFMT {
         case S_IFLNK:
             leftOut.links += 1
@@ -217,12 +227,14 @@ struct FolderWalk: Sendable {
         }
         found.bytes += Int(info.st_size)
         files.append(
-            File(name: name, folder: folder, date: Self.date(info), size: Int64(info.st_size)))
+            File(
+                name: name, folder: folder, date: date ?? Self.date(info), size: Int64(info.st_size)
+            ))
         return true
     }
 
     /// By the name's ending, each asked of the system once.
-    private mutating func kind(of name: String) -> Kind {
+    mutating func kind(of name: String) -> Kind {
         let ext = (name as NSString).pathExtension.lowercased()
         guard !ext.isEmpty else { return .unnamed }
         if let known = kinds[ext] { return known }
@@ -240,22 +252,9 @@ struct FolderWalk: Sendable {
         let ext = (name as NSString).pathExtension.lowercased()
         guard !ext.isEmpty else { return false }
         // The Finder need not know either as one.
-        if ext == "squurllibrary" || isEagleLibrary(path) { return true }
+        if ext == "squurllibrary" || GivenFile.isEagleLibrary(path) { return true }
         let url = URL(fileURLWithPath: path, isDirectory: true)
         return (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
-    }
-
-    /// Whether a folder is a library of Eagle's: `Name.library`, with its list of folders in
-    /// `metadata.json` and a folder for each picture in `images`. Others may be called that as well.
-    static func isEagleLibrary(_ path: String) -> Bool {
-        guard (path as NSString).pathExtension.lowercased() == "library" else { return false }
-        func isThere(_ name: String, _ kind: mode_t) -> Bool {
-            var info = stat()
-            return lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == kind
-        }
-        // The second is how an older macOS leaves a file that is only in iCloud.
-        return isThere("images", S_IFDIR)
-            && (isThere("metadata.json", S_IFREG) || isThere(".metadata.json.icloud", S_IFREG))
     }
 
     /// The older of the two dates, made and changed, in milliseconds; 0 when neither says anything:
@@ -264,15 +263,22 @@ struct FolderWalk: Sendable {
     {
         [info.st_birthtimespec, info.st_mtimespec]
             .map { Int64($0.tv_sec) * 1000 + Int64($0.tv_nsec) / 1_000_000 }
-            .filter { $0 > 443_750_400_000 && $0 <= now }
+            .filter { isDate($0, now: now) }
             .min() ?? 0
+    }
+
+    static func isDate(_ millis: Int64, now: Int64) -> Bool {
+        millis > 443_750_400_000 && millis <= now
     }
 
     /// A folder's name as the Finder shows it (a slash is stored as a colon), as a collection's.
     static func title(_ name: String) -> String {
+        collectionName(name.replacingOccurrences(of: ":", with: "/"))
+    }
+
+    static func collectionName(_ name: String) -> String {
         // Composed: a disk may keep an accent as a character of its own, which would count twice.
         let shown = name.precomposedStringWithCanonicalMapping
-            .replacingOccurrences(of: ":", with: "/")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         var title = ""
         var units = 0
@@ -284,7 +290,7 @@ struct FolderWalk: Sendable {
         return title.isEmpty ? "Folder" : title
     }
 
-    /// The newest picture first, and the collections in the Finder's order.
+    /// The newest picture first, and the collections in the Finder's order, or in Eagle's.
     private mutating func settle() {
         files.sort { a, b in
             if a.date != b.date { return a.date > b.date }
@@ -293,21 +299,24 @@ struct FolderWalk: Sendable {
             }
             return a.name < b.name
         }
-        let used = Set(files.map { folders[Int($0.folder)].place }).filter { !$0.isEmpty }
-        let order: (String, String) -> Bool = {
-            $0.localizedStandardCompare($1) == .orderedAscending
+        let used = files.reduce(into: Set<[String]>()) { used, file in
+            for place in folders[Int(file.folder)].places { used.insert(place) }
         }
-        let outer = Set(used.map { $0[0] }).sorted(by: order)
-        let outerRank = Dictionary(uniqueKeysWithValues: zip(outer, 0...))
-        let inner = Dictionary(grouping: used.filter { $0.count > 1 }, by: { $0[0] })
-            .mapValues { $0.map { $0[1] }.sorted(by: order) }
+        let theirs = eagle?.order
+        let order: ([String], [String]) -> Bool = { a, b in
+            if let theirs { return theirs[a, default: .max] < theirs[b, default: .max] }
+            return (a.last ?? "").localizedStandardCompare(b.last ?? "") == .orderedAscending
+        }
+        let outer = Set(used.map { [$0[0]] }).sorted(by: order)
+        var ranks = Dictionary(uniqueKeysWithValues: zip(outer, 0...))
+        for (_, inside) in Dictionary(grouping: used.filter { $0.count > 1 }, by: { $0[0] }) {
+            for (rank, place) in inside.sorted(by: order).enumerated() { ranks[place] = rank }
+        }
         for place in used {
-            var steps = [MovePlace.Step(name: place[0], rank: outerRank[place[0]] ?? 0)]
-            if place.count > 1 {
-                let rank = inner[place[0]]?.firstIndex(of: place[1]) ?? 0
-                steps.append(MovePlace.Step(name: place[1], rank: rank))
-            }
-            places[place] = MovePlace(steps: steps)
+            places[place] = MovePlace(
+                steps: place.indices.map { at in
+                    MovePlace.Step(name: place[at], rank: ranks[Array(place[...at])] ?? 0)
+                })
         }
     }
 
@@ -315,5 +324,14 @@ struct FolderWalk: Sendable {
         URL(fileURLWithPath: folders[Int(file.folder)].path + "/" + file.name, isDirectory: false)
     }
 
-    func place(_ file: File) -> MovePlace? { places[folders[Int(file.folder)].place] }
+    /// Where a file goes; nowhere of its own when it was given by itself.
+    func places(_ file: File) -> [MovePlace] {
+        folders[Int(file.folder)].places.compactMap { places[$0] }
+    }
+
+    /// What the folder of a file is called.
+    func folderName(_ file: File) -> String {
+        let folder = folders[Int(file.folder)]
+        return folder.name ?? (folder.path as NSString).lastPathComponent
+    }
 }
