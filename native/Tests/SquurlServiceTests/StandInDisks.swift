@@ -102,13 +102,18 @@ final class StandInDisks: Volumes {
             held.wait()
             held.signal()
         }
-        return [own] + disks.withLock { $0.values.filter(\.isThere) }.map(volume)
+        return now
+    }
+
+    private var now: [Volume] {
+        [own] + disks.withLock { $0.values.filter(\.isThere) }.map(volume)
     }
 
     func volume(of path: String) -> Volume? {
         guard LibraryWhereabouts.isThere(path) else { return nil }
         let real = self.path(URL(filePath: path))
-        return all().first { !$0.own && (real == $0.top || real.hasPrefix($0.top + "/")) } ?? own
+        // As the real one, this asks no other disk.
+        return now.first { !$0.own && (real == $0.top || real.hasPrefix($0.top + "/")) } ?? own
     }
 
     func watch(_ watcher: any VolumeWatcher) -> any Sendable {

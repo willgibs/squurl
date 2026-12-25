@@ -226,7 +226,8 @@ import Testing
         for _ in 0..<400 where await !found().contains(#""total":2"#) {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(await found().contains(#""total":2"#), "\(await found().prefix(300))")
+        let last = await found()
+        #expect(last.contains(#""total":2"#), "\(last.prefix(300))")
         await rig.stop()
     }
 }
