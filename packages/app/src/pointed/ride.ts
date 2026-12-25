@@ -11,6 +11,8 @@ export interface Travel {
   readonly easing: string;
   /** ms */
   readonly duration: number;
+  /** What moves the picture, for what joins it later: its clock starts with its first drawn frame. */
+  readonly by?: Animation;
 }
 
 /** What rides says which point of the picture it stands at, in fractions. */
@@ -30,7 +32,8 @@ export function ride(
 ): void {
   const { from, to, easing, duration } = way;
   const gone = performance.now() - way.began;
-  if (!layer || (!starts && gone >= duration)) return;
+  const over = way.by ? !["running", "paused"].includes(way.by.playState) : gone >= duration;
+  if (!layer || (!starts && over)) return;
   for (const el of layer.querySelectorAll<HTMLElement>(`[${RIDES}]`)) {
     const on = riding.get(el);
     if (on?.way === way) continue;
@@ -42,9 +45,20 @@ export function ride(
       duration,
       easing,
     });
-    if (!starts) anim.currentTime = gone;
+    // One begun in the same moment as the picture's is drawn with it from the same frame on.
+    if (!starts && way.by) follow(anim, way.by);
+    else if (!starts) anim.currentTime = gone;
     riding.set(el, { way, anim });
   }
+}
+
+/** Puts one animation on another's clock, at once or when that one begins. */
+function follow(anim: Animation, by: Animation): void {
+  const join = () => {
+    if (by.startTime !== null && anim.playState !== "idle") anim.startTime = by.startTime;
+  };
+  if (by.startTime !== null) join();
+  else by.ready.then(join, () => {});
 }
 
 /** Everything stands where it is. */
