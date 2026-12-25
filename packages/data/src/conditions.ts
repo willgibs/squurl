@@ -3,6 +3,16 @@
 // core's filter from it. Plain functions, no page and no React: the search capsule and the
 // command palette use the same ones. The core never sees a typed form, only the filter.
 
+import {
+  type Day,
+  type DaySpan,
+  dayBounds,
+  dayParts,
+  ordered,
+  rangeDays,
+  type SearchRangeName,
+  today,
+} from "@squurl/api/search-days";
 import { COLOR_WORDS } from "@squurl/api/search-words";
 import type {
   BatchID,
@@ -13,17 +23,9 @@ import type {
   RGB24,
   TagID,
 } from "@squurl/api/types";
-import {
-  addDays,
-  type Day,
-  dayOf,
-  dayParts,
-  dayText,
-  type SearchClock,
-  today,
-  utcDay,
-  wallClock,
-} from "./days.ts";
+import { dayText, type SearchClock } from "./days.ts";
+
+export { ordered } from "@squurl/api/search-days";
 
 export const DATE_RANGES = ["today", "last7", "last30", "thisYear", "beforeThisYear"] as const;
 /** A range is kept as its name and worked out again each time the query runs. */
@@ -37,10 +39,7 @@ export const DATE_LABELS: Record<DateRange, string> = {
 };
 
 /** Chosen dates (round 13): local days, To included; either end may be left open. */
-export interface DateSpan {
-  from?: Day;
-  to?: Day;
-}
+export type DateSpan = DaySpan;
 
 export type Condition =
   | { type: "tag"; id: TagID }
@@ -414,64 +413,24 @@ export function likeOf(list: readonly Condition[]): ItemID | null {
   return c?.type === "like" ? c.id : null;
 }
 
-const HOUR = 3_600_000;
-/**
- * The instant a local day starts, from the calendar (never by adding 24 hours). A day whose
- * midnight does not exist in the zone starts at its first local moment; one whose midnight
- * comes twice starts at the first.
- */
-function dayStart(day: Day, timeZone: string | undefined): number {
-  const [y, m, d] = dayParts(day);
-  const wall = utcDay(y, m, d).getTime();
-  let best = Number.POSITIVE_INFINITY;
-  for (const probe of [wall - 36 * HOUR, wall, wall + 36 * HOUR]) {
-    const offset = wallClock(probe, timeZone) - Math.floor(probe / 1000) * 1000;
-    const t = wall - offset;
-    if (wallClock(t, timeZone) >= wall && t < best) best = t;
-  }
-  return best;
-}
-
-/** The two ends in order: a To before the From is swapped with it. */
-export function ordered(span: DateSpan): DateSpan {
-  const { from, to } = span;
-  if (from !== undefined && to !== undefined && to < from) return { from: to, to: from };
-  return { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) };
-}
-
-/**
- * Local days as the core's bounds, To included: `addedAfter` is the instant From starts less
- * 1 ms (the contract's bound is strict), `addedBefore` the instant the day after To starts.
- */
-export function spanBounds(
+/** Chosen days as the core's bounds. */
+export const spanBounds = (
   span: DateSpan,
   clock: Pick<SearchClock, "timeZone">,
-): Pick<ItemFilter, "addedAfter" | "addedBefore"> {
-  const { from, to } = ordered(span);
-  const iso = (t: number) => new Date(t).toISOString();
-  return {
-    ...(from === undefined ? {} : { addedAfter: iso(dayStart(from, clock.timeZone) - 1) }),
-    ...(to === undefined ? {} : { addedBefore: iso(dayStart(addDays(to, 1), clock.timeZone)) }),
-  };
-}
+): Pick<ItemFilter, "addedAfter" | "addedBefore"> => dayBounds(span, clock.timeZone);
+
+/** The contract's name for each range. */
+const RANGES: Record<DateRange, SearchRangeName> = {
+  today: "today",
+  last7: "last_7_days",
+  last30: "last_30_days",
+  thisYear: "this_year",
+  beforeThisYear: "before_this_year",
+};
 
 /** A preset's days, worked out from today. */
-export function rangeSpan(range: DateRange, clock: SearchClock): DateSpan {
-  const day = today(clock);
-  const [y] = dayParts(day);
-  switch (range) {
-    case "today":
-      return { from: day };
-    case "last7":
-      return { from: addDays(day, -6) };
-    case "last30":
-      return { from: addDays(day, -29) };
-    case "thisYear":
-      return { from: dayOf(y, 0, 1) };
-    case "beforeThisYear":
-      return { to: dayOf(y - 1, 11, 31) };
-  }
-}
+export const rangeSpan = (range: DateRange, clock: SearchClock): DateSpan =>
+  rangeDays(RANGES[range], clock);
 
 /** A date range as the core's bounds, by whole days in the time zone. */
 export function rangeBounds(
