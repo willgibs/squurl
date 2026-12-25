@@ -99,7 +99,7 @@ struct ImporterInbox: InboxCommands {
         do { return try importer.discard(params) } catch { throw Self.service(error.error) }
     }
 
-    func importWaiting() async { await importer.scan() }
+    func importWaiting() async -> Bool { await importer.importWaiting() }
 
     static func service(_ error: API.ApiError) -> ServiceError {
         ServiceError(

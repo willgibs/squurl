@@ -321,7 +321,7 @@ import Testing
             struct Boom: Error {}
             throw Boom()
         }
-        func importWaiting() async {}
+        func importWaiting() async -> Bool { true }
     }
 
     @Test func inboxCommandsGoToTheHostsImporter() async throws {

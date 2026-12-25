@@ -116,6 +116,22 @@ import Testing
         #expect(f.service.activeExtension() == nil)
     }
 
+    /// The library is open and was not looked through yet, so what is queued has to wait.
+    @Test func offWhileTheQueueHasToWaitKeepsTheClientUntilItWasImported() async throws {
+        let f = try Self.fixture()
+        let inbox = OrderedInbox(service: f.service, app: f.app)
+        inbox.takes.withLock { $0 = false }
+        f.service.setInbox(inbox)
+        #expect(await Self.set(f, "chrome", true).ok)
+        #expect(await Self.set(f, "chrome", false).ok)
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(f.service.activeExtension() != nil, "what is still queued has nobody to run as")
+        inbox.takes.withLock { $0 = true }
+        await f.service.libraryCame()
+        #expect(inbox.calls == ["active", "active"])
+        #expect(f.service.activeExtension() == nil)
+    }
+
     /// Whom a queued save runs as: the one active client the extension's browsers share.
     @Test func theActiveExtensionIsTheOneClientAndOnlyWhileItStands() async throws {
         let f = try Self.fixture()
@@ -633,9 +649,10 @@ import Testing
 private final class InterruptedInbox: InboxCommands {
     let service: ClientService
     init(service: ClientService) { self.service = service }
-    func importWaiting() async {
+    func importWaiting() async -> Bool {
         service.setLibrary(nil, missing: .diskAway)
         service.setInbox(nil)
+        return true
     }
     func failed() async throws -> API.InboxFailedResult { API.InboxFailedResult(entries: []) }
     func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult {
@@ -649,6 +666,8 @@ private final class InterruptedInbox: InboxCommands {
 /// An Inbox that notes, when asked to import, whether the extension's client was still active.
 final class OrderedInbox: InboxCommands {
     private let seen = Mutex<[String]>([])
+    /// Whether the library can take what is queued.
+    let takes = Mutex(true)
     let service: ClientService
     let app: ClientIdentity
     init(service: ClientService, app: ClientIdentity) {
@@ -657,7 +676,7 @@ final class OrderedInbox: InboxCommands {
     }
     var calls: [String] { seen.withLock { $0 } }
 
-    func importWaiting() async {
+    func importWaiting() async -> Bool {
         let list = Data(#"{"v":1,"id":"i-1","command":"clients.list","params":{}}"#.utf8)
         let clients = Response(await service.handle(list, caller: app)).result?["clients"]
         let record = (clients as? [[String: Any]] ?? []).first {
@@ -665,6 +684,7 @@ final class OrderedInbox: InboxCommands {
         }
         let state = record?["state"] as? String ?? "none"
         seen.withLock { $0.append(state) }
+        return takes.withLock { $0 }
     }
     func failed() async throws -> API.InboxFailedResult { API.InboxFailedResult(entries: []) }
     func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult {

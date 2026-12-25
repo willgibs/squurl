@@ -145,6 +145,11 @@ final class TestLibrary: OpenedLibrary {
                 : try .open(at: url, options: options))
     }
 
+    init(_ url: URL, over core: Core) {
+        self.url = url
+        self.core = core
+    }
+
     func close() async {
         await core.stop()
         try? await core.store.close()
