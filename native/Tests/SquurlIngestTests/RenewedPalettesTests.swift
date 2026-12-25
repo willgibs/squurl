@@ -40,15 +40,17 @@ import Testing
         return ids
     }
 
-    static func worker(_ store: LibraryStore, quiet: @escaping @Sendable () -> Bool = { true })
-        -> IngestWorker
-    {
+    static func worker(
+        _ store: LibraryStore, quiet: @escaping @Sendable () -> Bool = { true },
+        adjust: (inout IngestConfiguration) -> Void = { _ in }
+    ) -> IngestWorker {
         var configuration = IngestConfiguration(pauseReason: { nil })
         configuration.tilesStart = .zero
         configuration.backlogStart = .zero
         configuration.backlogPause = .zero
         configuration.backlogPoll = .milliseconds(10)
         configuration.isQuiet = quiet
+        adjust(&configuration)
         return IngestWorker(store: store, configuration: configuration)
     }
 

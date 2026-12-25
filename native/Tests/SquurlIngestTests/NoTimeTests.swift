@@ -42,14 +42,16 @@ import Testing
 
     private func worker(
         _ store: LibraryStore, _ hold: Hold, limit: Duration = .milliseconds(200),
+        pauses: [Duration] = [.milliseconds(20)], hasTime: Bool = false,
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil }
     ) -> IngestWorker {
         var configuration = IngestConfiguration(
             retryDelays: [0.01], errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
             reconcileInterval: .milliseconds(200), decodeLimit: limit, pauseReason: pause)
-        configuration.laterPauses = [.milliseconds(20)]
+        configuration.laterPauses = pauses
         configuration.laterGap = .milliseconds(1)
         configuration.decodeBegins = { hold($0) }
+        configuration.hasTime = { hasTime }
         return IngestWorker(store: store, configuration: configuration)
     }
 
@@ -60,8 +62,10 @@ import Testing
         return try await h.store.addItem(fromFile: url).itemID
     }
 
-    private func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
+    private func eventually(
+        within: Duration = .seconds(60), _ holds: () async throws -> Bool
+    ) async throws -> Bool {
+        let end = ContinuousClock.now + within
         while ContinuousClock.now < end {
             if try await holds() { return true }
             try await Task.sleep(for: .milliseconds(10))
@@ -70,8 +74,10 @@ import Testing
     }
 
     /// What the rows say, which is what a Squurl reads that does not know of waiting.
-    private func rows(_ h: Harness, _ id: ItemID) async throws -> [String] {
-        try await h.store.pool.read { db in
+    private func rows(_ h: Harness, _ id: ItemID, in store: LibraryStore? = nil) async throws
+        -> [String]
+    {
+        try await (store ?? h.store).pool.read { db in
             try String.fetchAll(
                 db,
                 sql: """
@@ -158,34 +164,30 @@ import Testing
         await h.finish()
     }
 
-    /// Others have time and one has not, again and again: it is left alone until the next start, and in
-    /// the third run for good. A decode that never comes back costs one thread in each.
+    /// The Mac has time and one picture has not, again and again: it is left alone until the next start,
+    /// and in the third run for good. A decode that never comes back costs one thread in each.
     @Test func oneThatNeverComesBackIsLeftAloneInTheEnd() async throws {
         let h = try Harness()
         let stuck = try await picture(h, "stuck.png")
         let hold = Hold(only: [stuck])
         defer { hold.letGo() }
         try await h.store.enqueue([IngestPipeline.spec(.probe, stuck)])
-        var others = 0
         for run in 1...3 {
-            let worker = worker(h.store, hold)
+            let worker = worker(h.store, hold, hasTime: true)
             try await worker.start()
             // What the last run said of it goes with its first try in this one.
             #expect(try await eventually { hold.begun(stuck) == run })
             let end = run < 3 ? "left alone" : "unreadable"
-            for _ in 0..<200 where try await rows(h, stuck).first?.contains(end) != true {
-                others += 1
-                let other = try await picture(h, "\(others).png", others)
-                try await worker.enqueue([other])
-                #expect(
-                    try await eventually {
-                        try await h.store.ingestTarget(other)?.state == .ready
-                    })
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            #expect(try await rows(h, stuck).first?.contains(end) == true, "run \(run)")
+            #expect(
+                try await eventually { try await rows(h, stuck).first?.contains(end) == true },
+                "run \(run)")
             #expect(try await h.store.ingestTarget(stuck)?.state == .failed)
             #expect(await worker.waitUntilIdle())
+            // Others have theirs meanwhile.
+            let other = try await picture(h, "\(run).png", run)
+            try await worker.enqueue([other])
+            #expect(
+                try await eventually { try await h.store.ingestTarget(other)?.state == .ready })
             try await Task.sleep(for: .milliseconds(200))
             #expect(hold.begun(stuck) == run)
             await worker.stop()
@@ -268,20 +270,259 @@ import Testing
         await h.worker.stop()
         let hold = Hold()
         defer { hold.letGo() }
-        let decodes = Decodes(most: .seconds(60), begins: { hold(id) })
         let pipeline = IngestPipeline(
             store: h.store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)),
             drawings: SVGReader(.drawing, calm: true, rest: .seconds(5)),
-            limit: .milliseconds(50))
-        await IngestExecutor.$decodes.withValue(decodes) {
-            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
-                _ = try await pipeline.clearAppearance(of: id)
+            limit: .milliseconds(50), decodeBegins: { hold($0) })
+        await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
+            _ = try await pipeline.clearAppearance(of: id)
+        }
+        // The first is still out, and gets no second beside it.
+        await #expect(throws: IngestPipeline.stillOut) {
+            _ = try await pipeline.vividSpot(of: id)
+        }
+        #expect(hold.begun(id) == 1)
+        await h.finish()
+    }
+
+    /// What is said of `id` when a later try comes to nothing, as the worker takes it, while other
+    /// items are made ready before each.
+    private func afterLaterTries(
+        _ h: Harness, _ id: ItemID, _ error: IngestError, times: Int, runs: Int = 0,
+        others: Int = 0, hasTime: Bool = false
+    ) async throws -> String? {
+        try await h.store.enqueue([IngestPipeline.spec(.small, id)])
+        let row = try #require(
+            try await h.store.claimJobs(prefix: "ingest.", limit: 1).first { $0.itemID == id })
+        let job = JobRecord(
+            id: row.id, kind: row.kind, itemID: id,
+            payload: #"{"force":false,"once":true,"later":true,"runs":\#(runs)}"#, attempts: 1,
+            priority: IngestPipeline.Step.later)
+        try await h.store.failJob(row.id, error: LibraryStore.waiting + "\(error)")
+        let worker = worker(
+            h.store, Hold(only: []), limit: .seconds(60), pauses: [.seconds(600)], hasTime: hasTime)
+        try await worker.start()
+        for n in 0..<times {
+            if n < others {
+                let other = try await picture(h, "other\(n).png", n + 1)
+                try await worker.enqueue([other])
+                #expect(await worker.waitUntilIdle())
             }
-            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
-                _ = try await pipeline.vividSpot(of: id)
-            }
+            await worker.handleFailure(job, error, turn: 0)
+        }
+        await worker.stop()
+        return try await rows(h, id).first
+    }
+
+    /// Small pictures pass on a busy Mac where a heavy one does not. That is no word on the heavy one: it
+    /// is still told as to come, and tried again.
+    @Test func thatOthersPassedIsNotHeldAgainstOne() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "heavy.png")
+        let said = try await afterLaterTries(
+            h, id, .timedOut(.seconds(240)), times: 6, runs: 2, others: 6)
+        #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
+        #expect(try await h.store.ingestTarget(id)?.state == .pending)
+        await h.finish()
+    }
+
+    /// Three runs in which the Mac had time and it had not say nothing for good of a picture whose
+    /// decodes came to their end, only too late.
+    @Test func oneThatOnlyComesTooLateIsNeverGivenUpOnForGood() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "slow.png")
+        let said = try await afterLaterTries(
+            h, id, .timedOut(.seconds(240)), times: 4, runs: 2, hasTime: true)
+        #expect(said?.hasPrefix("failed failed passing: left alone: ") == true, "\(said ?? "")")
+        #expect(try await h.store.nextParked(tried: [], over: []) != nil)
+        await h.finish()
+    }
+
+    /// A file that comes to nothing by itself each time ends, also in a library nothing is added to and
+    /// on a Mac that never has time.
+    @Test func oneThatFailsByItselfEnds() async throws {
+        let h = try Harness()
+        for (runs, end) in [(0, "passing: left alone: "), (2, "unreadable: ")] {
+            let id = try await picture(h, "odd\(runs).png", runs)
+            let said = try await afterLaterTries(
+                h, id, .encodeFailed("jpg encoding failed"), times: 3, runs: runs)
+            #expect(said?.hasPrefix("failed failed " + end) == true, "\(said ?? "")")
         }
         await h.finish()
+    }
+
+    /// What macOS itself says it has none of just now comes back, however long that takes.
+    @Test func aDecoderThatIsNotToBeHadIsWaitedFor() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "video.png")
+        let said = try await afterLaterTries(
+            h, id, .notNow("no decoder for the video"), times: 30, hasTime: true)
+        #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
+        await h.finish()
+    }
+
+    /// What plays videos may have ended because of another that was looked at beside this one. Alone in
+    /// its later try, it was this one: it does not end it again and again.
+    @Test func aVideoThatEndsWhatPlaysItIsTriedOnceMoreAlone() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "ends.png")
+        let said = try await afterLaterTries(h, id, .playerEnded, times: 1)
+        #expect(said?.hasPrefix("failed failed unreadable: ") == true, "\(said ?? "")")
+        await h.finish()
+    }
+
+    /// Given up on, a decode still goes on to its end. By then other content lies there and has its
+    /// previews, or the library lies in another place: what comes too late changes nothing.
+    @Test func whatComesTooLateLeavesNothingBehind() async throws {
+        let scratch = try Scratch()
+        let layout = DerivedLayout(package: LibraryPackage(root: scratch.libraryURL))
+        let id = ItemID.generate()
+        let (old, new) = (
+            Fixtures.image(width: 300, height: 200), Fixtures.image(width: 90, height: 60)
+        )
+        let (isUp, ended) = (Spared(), Spared())
+        func late() async {
+            ended.set(false)
+            isUp.set(true)
+            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
+                try await IngestExecutor.run(limit: .milliseconds(50)) { awaited in
+                    defer { ended.set(true) }
+                    // Decoded, and then without a processor.
+                    while isUp.now { usleep(1000) }
+                    _ = try DerivedEncoder.write(
+                        old, layout: layout, id: id, variant: .thumb256, quality: 0.7,
+                        awaited: awaited)
+                }
+            }
+        }
+        await late()
+        _ = try DerivedEncoder.write(
+            new, layout: layout, id: id, variant: .thumb256, quality: 0.7)
+        let file = try #require(layout.existing(id, .thumb256))
+        let before = try Data(contentsOf: file)
+        isUp.set(false)
+        #expect(try await eventually { ended.now })
+        #expect(try Data(contentsOf: file) == before)
+
+        await late()
+        try FileManager.default.moveItem(
+            at: scratch.libraryURL, to: scratch.file("Moved.squurllibrary"))
+        isUp.set(false)
+        #expect(try await eventually { ended.now })
+        #expect(!FileManager.default.fileExists(atPath: scratch.libraryURL.path))
+    }
+
+    /// The looks through older pictures: one whose preview never comes back is passed over once others
+    /// had time and it had not, and the older ones have theirs.
+    @Test func oneOlderPictureDoesNotHoldUpAllTheOthers() async throws {
+        let h = try Harness()
+        let ids = try await RenewedPalettesTests.older(
+            h, [RenewedPalettesTests.radio(), RenewedPalettesTests.radio(0x2B_6C_E0)])
+        let count = try await h.store.palette(of: ids[0]).count
+        // The newest first, so this one is in the way.
+        let hold = Hold(only: [ids[1]])
+        defer { hold.letGo() }
+        let worker = RenewedPalettesTests.worker(
+            h.store,
+            adjust: {
+                // Time enough for the other one, on any Mac.
+                $0.decodeLimit = .seconds(4)
+                $0.laterPauses = [.milliseconds(20)]
+                $0.hasTime = { true }
+                $0.decodeBegins = { hold($0) }
+            })
+        try await worker.start()
+        try await RenewedPalettesTests.waitUntilDone(h.store)
+        #expect(try await h.store.palette(of: ids[0]).count == count + 1)
+        #expect(hold.begun(ids[1]) == 1)
+        await worker.stop()
+        await h.finish()
+    }
+
+    /// A picture that ends Squurl itself, long after it was given up on for now: Squurl ends with it at
+    /// three starts, and not at each.
+    @Test func onePictureEndsSquurlThreeTimesAtMost() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "ends.png")
+        try await h.store.enqueue([IngestPipeline.spec(.probe, id)])
+        var store = h.store
+        var ends = 0
+        for run in 1...7 {
+            let hold = Hold(only: [id])
+            let worker = worker(store, hold, pauses: [.milliseconds(20), .seconds(600)])
+            try await worker.start()
+            let isBegun = try await eventually(within: .seconds(5)) { hold.begun(id) > 0 }
+            if isBegun {
+                ends += 1
+                #expect(
+                    try await eventually {
+                        try await rows(h, id, in: store).first?.contains(
+                            "failed passing: not now: ") == true
+                    })
+            }
+            // What the disk holds in the moment Squurl is gone.
+            let copy = h.scratch.file("\(run).squurllibrary")
+            try FileManager.default.copyItem(at: store.package.root, to: copy)
+            let database = LibraryPackage(root: copy).databaseURL
+            for end in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: database.path + end)
+            }
+            try await store.pool.writeWithoutTransaction { db in
+                try db.execute(sql: "VACUUM INTO ?", arguments: [database.path])
+            }
+            hold.letGo()
+            await worker.stop()
+            try? await store.close()
+            store = try LibraryStore.open(at: copy)
+            if !isBegun { break }
+        }
+        #expect(ends == 3)
+        #expect(try await rows(h, id, in: store) == ["failed failed stopped while running"])
+        try? await store.close()
+    }
+
+    /// An add that is taken back and brought again while its picture waits for time: the step that
+    /// waited went with the item, and nothing else would ever make it.
+    @Test func whatWasBroughtBackWhileItWaitedHasItsPictureToo() async throws {
+        let h = try Harness()
+        let hold = Hold()
+        defer { hold.letGo() }
+        let id = try await picture(h, "a.png")
+        let first = worker(h.store, hold, pauses: [.seconds(600)])
+        try await first.enqueue([id])
+        try await first.start()
+        #expect(
+            try await eventually { try await rows(h, id).first?.contains("passing") == true })
+        await first.stop()
+        let add = try #require(try await h.store.activity().first { $0.kind == "items.add" })
+        let undo = try #require(try await h.store.undo(add.id))
+        try await h.store.undo(undo)
+        hold.letGo()
+        try await h.worker.start()
+        #expect(
+            try await eventually(within: .seconds(10)) {
+                try await h.store.ingestTarget(id)?.state == .ready
+            })
+        await h.finish()
+    }
+
+    /// One item's step may be between two decodes while another's begins. Its next decode is known of
+    /// all the same, or one that never comes back would get another thread at each try.
+    @Test func whatIsAtWorkIsKnownOfWhenAnotherItemIsTakenUp() async throws {
+        func target(_ id: ItemID) -> IngestTarget {
+            IngestTarget(
+                id: id, kind: .image, originalURL: nil, originalPath: "originals/\(id.rawValue)",
+                fileExtension: "png", state: .pending, isGivenUpOn: false, turn: 0, isShown: false)
+        }
+        let (a, b) = (target(.generate()), target(.generate()))
+        let hold = Hold()
+        defer { hold.letGo() }
+        let book = DecodeBook(most: .seconds(60)) { hold($0) }
+        let decodes = book.of(a.id, a)
+        _ = book.of(b.id, b)
+        Thread.detachNewThread { decodes.doing {} }
+        #expect(try await eventually { hold.begun(a.id) == 1 })
+        #expect(book.of(a.id, a).isOut)
     }
 
     /// A Mac that saves its battery or is too hot is not asked to try again.
@@ -315,6 +556,8 @@ import Testing
         for code in [AVError.Code.decoderTemporarilyUnavailable, .outOfMemory] {
             #expect(MediaProbe.failure(AVError(code))?.hadNoTime == true)
         }
+        let reset = AVError(_nsError: NSError(domain: AVFoundationErrorDomain, code: -11819))
+        #expect(MediaProbe.failure(reset) == .playerEnded)
         #expect(MediaProbe.failure(AVError(.fileFormatNotRecognized)) == nil)
         #expect(MediaProbe.failure(AVError(.decodeFailed)) == nil)
     }
@@ -338,26 +581,25 @@ import Testing
         var tries = tries()
         var pauses = [tries.pause]
         for _ in 0..<4 {
-            _ = tries.failed(a)
+            _ = tries.failed(a, isStrike: false)
             pauses.append(tries.pause)
         }
         #expect(pauses == [1, 1, 5, 15, 15].map { .seconds($0) })
         tries.made(b, isLater: true)
         #expect(tries.pause == .milliseconds(1))
-        _ = tries.failed(a)
+        _ = tries.failed(a, isStrike: false)
         #expect(tries.pause == .seconds(1))
     }
 
-    @Test func onlyOthersThatHadTimeAreHeldAgainstOne() {
+    @Test func onlyStrikesAreHeldAgainstOne() {
         var tries = tries()
-        for _ in 0..<20 {
-            let isOver = tries.failed(a)
+        for _ in 0..<200 {
+            let isOver = tries.failed(a, isStrike: false)
             #expect(!isOver)
         }
         #expect(tries.order == [a] && tries.over.isEmpty)
         for round in 1...3 {
-            tries.made(b, isLater: false)
-            let isOver = tries.failed(a)
+            let isOver = tries.failed(a, isStrike: true)
             #expect(isOver == (round == 3))
         }
         #expect(tries.order.isEmpty && tries.over == [a])
@@ -368,7 +610,7 @@ import Testing
 
     @Test func theOneThatWaitedLongestIsNext() {
         var tries = tries()
-        for id in [a, b, a] { _ = tries.failed(id) }
+        for id in [a, b, a] { _ = tries.failed(id, isStrike: false) }
         #expect(tries.order == [b, a])
     }
 }
