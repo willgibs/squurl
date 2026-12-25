@@ -61,6 +61,7 @@ steps:
         items: 4
         byteSize: { $gte: 2 }
         leftOut: { hidden: 1, missing: 0, otherKinds: 0, places: 0 }
+        unchecked: 0
   - call: collections.saveFile
     params: { id: "${chairs}", path: "${given}/Chairs.squurl", notes: true, details: true }
     expect: { error: { code: CONFLICT, details: { reason: exists } } }

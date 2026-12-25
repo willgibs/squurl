@@ -51,13 +51,19 @@
     "path": {
       "minLength": 1,
       "type": "string"
+    },
+    "unchecked": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [
     "path",
     "items",
     "byteSize",
-    "leftOut"
+    "leftOut",
+    "unchecked"
   ],
   "type": "object"
 }
