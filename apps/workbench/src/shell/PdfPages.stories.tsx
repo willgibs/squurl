@@ -106,8 +106,11 @@ interface Setup {
 function PdfStory({ items = 14, board = false }: Setup): ReactElement {
   const [{ client, host, library }] = useState(() => {
     const library = new MockLibrary({ items, seed: 11 });
-    // The first picture has its preview, and of the second none could be made.
-    const [drawn, bare] = [...library.tables.item.values()].filter((i) => i.kind === "image");
+    // The newest picture has its preview, and of the one before it none could be made. They stand in
+    // the first screenful, right after the PDFs.
+    const [drawn, bare] = [...library.tables.item.values()]
+      .filter((i) => i.kind === "image")
+      .toSorted((a, b) => b.addedAt - a.addedAt);
     if (drawn) drawn.title = "Drawn picture";
     if (bare) Object.assign(bare, { title: "Bare picture", color: undefined });
     const host: HostServices = {
