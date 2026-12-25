@@ -474,6 +474,8 @@ What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at
 
 The first pictures of the sample library stand at the window's foot, from 57.5% of its height down (60% under 896 px), in the columns the grid would give them. They are asked for after the first frame and rise together once they can be drawn. "Try the Sample Library" is the one glass button over them.
 
+While a panel stands over the page (a question, an app that asks to connect, the palette) the words and the button make way in 120 ms and the pictures stay. They come back once it has gone, 160 ms. When folders come in after it, they stay away, except for someone on the keyboard, who sees what has the focus.
+
 The grid is already in its place behind the start, hidden. What comes next is laid out and decoded there, and then the start goes in one step, so nothing is measured or moved twice:
 
 - **The samples:** the pictures travel from where they stood to their places, 260/32 spring, as the words fade (120 ms) and the sidebar and toolbar arrive (from 140 ms).
