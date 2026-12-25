@@ -7,7 +7,8 @@ import WebKit
 /// shell only needs the answer.
 public protocol MediaResolver: Sendable {
     /// The file for `ref` that Squurl's own views may draw, or nil if there is none. Must never
-    /// return a file the library does not own, nor the original of an SVG.
+    /// return a file the library does not own, nor the original of an SVG or of a picture that would
+    /// take too much memory (`MediaProbe.isTooLargeToShow`).
     func resolve(_ ref: MediaRef) async -> URL?
     /// The file for `ref` to be handed on, whatever it is: to Finder, Quick Look, another app or a
     /// drag. Never to a view of Squurl's.

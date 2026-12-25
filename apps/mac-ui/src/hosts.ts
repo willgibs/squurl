@@ -477,6 +477,12 @@ export function macHost(bridge: SquurlBridge): HostServices {
       if (answer.opens === false) return false;
       return typeof answer.name === "string" && answer.name !== "" ? answer.name : null;
     },
+    isTooLarge: async (id) => {
+      const answer = JSON.parse(
+        await bridge.request("shell.defaultApp", JSON.stringify({ itemId: id })),
+      ) as { tooLarge?: unknown };
+      return answer.tooLarge === true;
+    },
     share: async ({ items, urls, text }, { x, y }) => {
       await bridge.request(
         "shell.share",

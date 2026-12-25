@@ -265,7 +265,12 @@ public struct LibraryMediaResolver: MediaResolver {
 
     public func resolve(_ ref: MediaRef) async -> URL? {
         guard let file = await stored(ref), !MediaProbe.isNamedSVG(file) else { return nil }
-        return file
+        // The previews are ours, and a video's original is asked for part by part.
+        guard ref.variant == "original",
+            MediaContentType.forFile(file).hasPrefix("image/"),
+            await MediaProbe.isTooLargeToShow(file)
+        else { return file }
+        return nil
     }
 
     public func stored(_ ref: MediaRef) async -> URL? {

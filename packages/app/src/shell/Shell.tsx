@@ -1798,6 +1798,7 @@ export function Shell({
           inspector={label}
           openFile={openFile}
           defaultApp={fileCommands.menu.defaultApp}
+          isTooLarge={host.isTooLarge}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
           pictures={pictures.stage}

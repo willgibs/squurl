@@ -240,6 +240,11 @@ export interface HostServices {
    */
   defaultApp?(id: ItemID): Promise<OpensIn>;
   /**
+   * Whether an item's original is a picture that would take too much memory to be shown in the
+   * window. The host never hands one over; it opens in another app as any file does.
+   */
+  isTooLarge?(id: ItemID): Promise<boolean>;
+  /**
    * Shows the system's share picker at a page point, for originals, links and a note's text
    * (`shell.share`). Resolves once the picker is up; absent in a browser.
    */

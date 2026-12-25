@@ -25,6 +25,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     copyPicture: _copyPicture,
     openFile: _openFile,
     defaultApp: _defaultApp,
+    isTooLarge: _isTooLarge,
     share: _share,
     visitsPages: _visitsPages,
     ...rest

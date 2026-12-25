@@ -23,7 +23,8 @@ export type PageCase =
   | "post"
   | "file"
   | "fileLong"
-  | "video";
+  | "video"
+  | "large";
 
 interface Setup {
   open: PageCase | null;
@@ -122,6 +123,12 @@ const CASES: [PageCase, Partial<Item> & Record<string, unknown>, [number, number
     { kind: "video", fileName: "clip.avi", mime: "video/avi", duration: 2, byteSize: 117_000 },
     [640, 360],
   ],
+  // Its header was refused, so the core knows no size of it.
+  [
+    "large",
+    { kind: "image", fileName: "station-map.png", mime: "image/png", byteSize: 291_000 },
+    [0, 0],
+  ],
 ];
 
 /** The newest saves become the cases the real core makes. */
@@ -181,7 +188,8 @@ const BROKEN = "data:image/png;base64,AAAA";
 
 const mediaUrl: HostServices["mediaUrl"] = (it) => {
   if (it.kind === "note" || it.kind === "url" || it.kind === "post") return undefined;
-  if (it.kind === "file" || (it.kind === "video" && it.fileName === "clip.avi")) return BROKEN;
+  if (it.kind === "file" || it.fileName === "clip.avi" || it.fileName === "station-map.png")
+    return BROKEN;
   return art(it);
 };
 
@@ -280,7 +288,8 @@ async function drive(setup: Setup, ids: Record<PageCase, ItemID>): Promise<void>
     await animationsDone();
   }
   await until(() => document.querySelector(".sq-focus-page, .sq-focus-failed"));
-  if ((setup.open === "file" || setup.open === "fileLong") && !setup.browser && !setup.missing) {
+  const isFile = setup.open === "file" || setup.open === "fileLong" || setup.open === "large";
+  if (isFile && !setup.browser && !setup.missing) {
     // The app's name arrives once `defaultApp` answers.
     await until(() =>
       document.querySelector(".sq-focus-page .sq-button")?.textContent?.match(/^Open in (?!def)/),
@@ -298,7 +307,13 @@ function FocusPagesStory(setup: Setup): ReactElement {
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), missing);
     const { hold, release, add, ready } = client;
     window.__focusWithoutPictures = { ids, hold, release, add, ready };
-    const host = storyHost({ mediaUrl: setup.asked ? askedUrl : mediaUrl }, !setup.browser);
+    const host = storyHost(
+      {
+        mediaUrl: setup.asked ? askedUrl : mediaUrl,
+        isTooLarge: (id) => Promise.resolve(id === ids.large),
+      },
+      !setup.browser,
+    );
     return { client, ids, host };
   });
   const [driving, setDriving] = useState(true);
@@ -347,6 +362,8 @@ export const File: Story = { args: { open: "file" } };
 export const FileLongName: Story = { args: { open: "fileLong" } };
 /** In a browser, which cannot open a file: there are no buttons. */
 export const FileInBrowser: Story = { args: { open: "file", browser: true } };
+/** A picture that would take too much memory: the file it is, why it is not seen, and its way out. */
+export const TooLarge: Story = { args: { open: "large" } };
 /** A file whose original is missing: MF1's panel, not the file's page. */
 export const MissingFile: Story = { args: { open: "file", missing: true } };
 /** The window at its smallest (720 by 500), the Inspector hidden: the note fits the room. */

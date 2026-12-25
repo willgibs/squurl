@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
@@ -25,7 +26,7 @@ import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote, PagePicture } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
-import { type FocusPage, pageOf } from "./focusPage.ts";
+import { type FocusPage, filePage, pageOf } from "./focusPage.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf, PageMedia } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
@@ -38,6 +39,8 @@ import type { CardSize } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
 
 const never = () => () => {};
+/** What the page of such a picture says. */
+const TOO_LARGE = "This picture is too large to show here";
 
 export interface StageLayerProps {
   stage: Stage;
@@ -58,6 +61,7 @@ export interface StageLayerProps {
   /** What the host can do with an original; each is absent where it cannot. */
   openFile: ((id: ItemID) => void) | undefined;
   defaultApp: ((id: ItemID) => Promise<OpensIn>) | undefined;
+  isTooLarge: ((id: ItemID) => Promise<boolean>) | undefined;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
   onNote: PageNote["onSave"];
   /** Moves the save shown to the Trash, offered where its file is missing. */
@@ -153,18 +157,36 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   const { own } = files;
   useEffect(() => own?.onFound((ids) => showFull(ids)), [own]);
 
+  // A picture that would take too much memory is never sent here: it is a file that opens elsewhere.
+  const { isTooLarge } = p;
+  const failed = item?.kind === "image" && stage.pictureFailed === item.id ? item.id : null;
+  const [tooLarge, setTooLarge] = useState<ItemID | null>(null);
+  useEffect(() => {
+    if (!failed || !isTooLarge) return;
+    let gone = false;
+    isTooLarge(failed)
+      .then((yes) => !gone && yes && setTooLarge(failed))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [failed, isTooLarge]);
+  const kept = failed !== null && tooLarge === failed;
+
   // A save with no picture opens as what it is: a note's words, a link's address, a file's type and
   // name. A missing file's panel wins over every page.
   // A PDF whose pages are counted is read, also where its own picture had not come as it opened.
   const read = !!paper && p.pageMedia !== undefined;
   const page =
     item && !missing && !read
-      ? pageOf(
-          item,
-          !mediaOf(item, "card", p.size) ||
-            stage.pictureFailed === item.id ||
-            !!grid.current?.showsWords(item.id, item),
-        )
+      ? kept
+        ? filePage(item)
+        : pageOf(
+            item,
+            !mediaOf(item, "card", p.size) ||
+              stage.pictureFailed === item.id ||
+              !!grid.current?.showsWords(item.id, item),
+          )
       : null;
   const { openFile, defaultApp, onReveal } = p;
   const file = useMemo<PageFile>(
@@ -199,6 +221,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     ? {
         page,
         file,
+        ...(kept ? { why: TOO_LARGE } : {}),
         onOpenLink: openAddress,
         picture,
         ...(item?.kind === "note"

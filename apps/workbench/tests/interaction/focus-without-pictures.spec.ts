@@ -336,6 +336,30 @@ test("a file that is not opened from Squurl is shown in Finder alone", async ({ 
   await expect(page.locator(".sq-focus-page .sq-button")).toHaveText(["Show in Finder"]);
 });
 
+test("a picture too large to be shown says so, and opens in its app", async ({ page }) => {
+  await useFakeHost(page);
+  await openStory(page, story("too-large"));
+  const panel = page.locator(".sq-focus-page[data-kind='file']");
+  await expect(panel).toContainText("station-map.png");
+  await expect(panel).toContainText("This picture is too large to show here");
+  await expectZoomOff(page);
+  const id = await idOf(page, "large");
+  await panel.getByRole("button", { name: "Open in Preview" }).click();
+  await panel.getByRole("button", { name: "Show in Finder" }).click();
+  await expect
+    .poll(async () => (await calls(page)).filter(([c]) => c === "openFile" || c === "reveal"))
+    .toEqual([
+      ["openFile", id],
+      ["reveal", id],
+    ]);
+  // The next save is shown as ever, and back again it still says so.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".sq-focus-page")).toHaveCount(0);
+  await expect(page.locator(".sq-morph-image")).toHaveCSS("visibility", "visible");
+  await page.keyboard.press("ArrowLeft");
+  await expect(panel).toContainText("This picture is too large to show here");
+});
+
 test("in a browser a file has no buttons", async ({ page }) => {
   await openStory(page, story("file-in-browser"));
   await expect(page.locator(".sq-focus-page")).toContainText("moodboard-assets.zip");

@@ -131,6 +131,28 @@ public enum MediaProbe {
         return (tile, length)
     }
 
+    /// Whether a picture is one that no preview is made of because of its size (`checkPixelBudget`), by
+    /// its header. A view of ours would need the same memory for it. False for what is no picture, and
+    /// when the header was not read in time.
+    public static func isTooLargeToShow(_ url: URL) async -> Bool {
+        // Somebody waits for the picture.
+        let tooLarge = try? await IngestExecutor.run(limit: .seconds(5), qos: .userInitiated) {
+            guard let (source, type) = imageSource(url),
+                let properties = CGImageSourceCopyPropertiesAtIndex(
+                    source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
+                    as? [CFString: Any],
+                let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                let height = properties[kCGImagePropertyPixelHeight] as? Int
+            else { return false }
+            do {
+                try checkPixelBudget(
+                    type: type, width: width, height: height, properties: properties)
+                return false
+            } catch { return true }
+        }
+        return tooLarge ?? false
+    }
+
     /// Types ImageIO can decode.
     static let decodableTypes = Set(CGImageSourceCopyTypeIdentifiers() as? [String] ?? [])
 
