@@ -50,6 +50,8 @@ export interface Mounted {
   readonly inner: HTMLElement;
   node: BoardNode | null;
   item: BoardItem | undefined;
+  /** Which asking of the host its name is from (`nameAgain`). */
+  named: number;
   face: ItemFace | null;
   x: number;
   y: number;
@@ -171,6 +173,8 @@ export class NodeLayer {
   /** Words whose ink is to be looked at, and whether all are. */
   readonly #uninked = new Set<NodeID>();
   #inkAll = true;
+  /** Counts up as the host is to be asked for names again. */
+  #asking = 0;
   /** Another number whenever the ink of something may have become another. */
   inkTurn = 0;
   #grounds = new Grounds(new BoardDoc());
@@ -348,7 +352,10 @@ export class NodeLayer {
       m.total = reading.size;
     }
     const item = doc.itemOf(n);
-    if (m.node === n && m.item === item && !resized) return;
+    if (m.node === n && m.item === item && !resized) {
+      if (m.named !== this.#asking) this.#name(m, n, scene);
+      return;
+    }
     if (n.text) this.#uninked.add(n.id);
     const before = m.node;
     m.node = n;
@@ -368,10 +375,21 @@ export class NodeLayer {
       drawArrow(m, n, m.strokes);
       this.#uninked.add(n.id);
     }
+    this.#name(m, n, scene);
+  }
+
+  /** What a thing is called, which is what a screen reader says of it. */
+  #name(m: Mounted, n: BoardNode, { doc, kept }: NodeScene): void {
+    m.named = this.#asking;
     const held = n.frameId && doc.get(n.frameId)?.frame?.title.trim();
-    const own = scene.kept.has(n.id) ? "Being saved" : nameOf(n, item && this.#opts.name?.(item));
+    const own = kept.has(n.id) ? "Being saved" : nameOf(n, m.item && this.#opts.name?.(m.item));
     const name = held ? `${own}, in ${held}` : own;
-    if (el.getAttribute("aria-label") !== name) el.setAttribute("aria-label", name);
+    if (m.el.getAttribute("aria-label") !== name) m.el.setAttribute("aria-label", name);
+  }
+
+  /** The host may know more names than it did: a board is made before its items' records are here. */
+  nameAgain(): void {
+    this.#asking += 1;
   }
 
   #paint(doc: BoardDoc): ReadonlyMap<NodeID, number> {
@@ -409,6 +427,7 @@ export class NodeLayer {
       inner,
       node: null,
       item: undefined,
+      named: -1,
       face: null,
       x: Number.NaN,
       y: Number.NaN,

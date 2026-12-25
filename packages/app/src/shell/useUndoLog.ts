@@ -113,8 +113,10 @@ export function useUndoLog(o: {
       { on = shown, description, onUndone, board = openBoard() ?? undefined } = {},
     ) => {
       const change = session.record(on, undoable, { onUndone, board });
-      if (change) session.offer(change, title, "Undo", description);
-      else toasts.add({ title, ...(description ? { description } : {}) });
+      if (change) {
+        change.says = title;
+        session.offer(change, title, "Undo", description);
+      } else toasts.add({ title, ...(description ? { description } : {}) });
     },
     [toasts, session, shown, openBoard],
   );
@@ -174,6 +176,8 @@ export interface Change extends About {
   undone: boolean;
   /** Counts up with each undo, for the order Redo goes in; 0 for what cannot be done again. */
   undoneAt: number;
+  /** What its toast said was done: heard again as it is undone, for who does not see it go. */
+  says?: string;
   /** The core refused its undo last time because of what happened to it since. */
   refused?: boolean;
   /** The toast that offers it, closed once it is sent. */
@@ -193,6 +197,9 @@ const targetsOf = (undoable: Undoable): UndoTarget[] =>
 
 /** What was done to a change since, which can be taken back: after that it can be undone again. */
 const PASSES: ReadonlySet<unknown> = new Set(["changed_since", "depends_on_later"]);
+
+const heard = (done: "Undone" | "Redone", { says }: Change): string =>
+  says ? `${done}: ${says}` : done;
 
 /** Why the core refused, after "Could not undo: " or "Could not redo: ". */
 const why = (e: unknown, what: "undo" | "redo"): string =>
@@ -444,7 +451,7 @@ export class UndoSession {
       (said) => {
         change.refused = false;
         change.onUndone?.();
-        this.announce(said ?? "Undone");
+        this.announce(said ?? heard("Undone", change));
       },
       (e: unknown) => {
         change.undoneAt = 0;
@@ -494,7 +501,7 @@ export class UndoSession {
           change.refused = false;
           change.undone = false;
           this.changed();
-          this.announce("Redone");
+          this.announce(heard("Redone", change));
         },
         (e: unknown) => {
           if (!leavesLog(change, e)) change.undoneAt = at;
