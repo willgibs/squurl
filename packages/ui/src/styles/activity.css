@@ -143,10 +143,15 @@
     color: var(--sq-text-secondary);
   }
   .sq-activity-link {
+    border-radius: var(--sq-radius-key);
     font: var(--sq-type-caption);
     font-weight: var(--sq-weight-medium);
     color: var(--sq-text-primary);
     cursor: default;
+  }
+  .sq-activity-link:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
   }
   .sq-activity-empty {
     display: flex;
@@ -164,7 +169,6 @@
     align-self: flex-start;
     min-width: 0;
     max-width: 100%;
-    overflow: hidden;
   }
   .sq-activity-filter .sq-segment {
     max-width: 160px;

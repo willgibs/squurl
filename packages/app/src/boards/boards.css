@@ -834,8 +834,9 @@ img.sq-board-moving {
 .sq-trashed-boards {
   display: flex;
   gap: var(--sq-space-4);
-  margin: 8px 0 0 -2px;
-  padding: 0 var(--sq-grid-gutter) 4px 0;
+  /* Room for the ring of a cover, which it would cut. */
+  margin: 4px 0 0 -6px;
+  padding: 4px var(--sq-grid-gutter) 4px 4px;
   overflow-x: auto;
   list-style: none;
   pointer-events: auto;

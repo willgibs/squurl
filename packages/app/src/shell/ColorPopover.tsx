@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -58,6 +59,7 @@ export function ColorPopover(p: ColorPopoverProps): ReactElement {
   const [library, setLibrary] = useState<readonly RGB24[] | "loading" | "refused">(
     p.load ? "loading" : "refused",
   );
+  const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const sampling = useRef(false);
   const load = useRef(p.load);
@@ -74,8 +76,10 @@ export function ColorPopover(p: ColorPopoverProps): ReactElement {
   // It takes the focus on opening, so Tab walks its swatches and Escape reaches it.
   useLayoutEffect(() => root.current?.focus(), []);
 
-  const swatches = (colors: readonly RGB24[]) => (
-    <div className="sq-shell-colors-row">
+  // A color can be in both rows: the row's name is what tells the two apart by ear.
+  const swatches = (colors: readonly RGB24[], heading: string) => (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset takes its name from a legend only.
+    <div role="group" aria-labelledby={heading} className="sq-shell-colors-row">
       {colors.map((c) => (
         <Swatch key={c} color={c} on={c === p.current} onChoose={p.onChoose} />
       ))}
@@ -108,20 +112,24 @@ export function ColorPopover(p: ColorPopoverProps): ReactElement {
     >
       {library === "refused" ? null : (
         <>
-          <h3 className="sq-shell-colors-head">Colors in your library</h3>
+          <h3 id={`${id}-library`} className="sq-shell-colors-head">
+            Colors in your library
+          </h3>
           {library === "loading" ? (
             <div className="sq-shell-colors-row" data-settling="" />
           ) : library.length === 0 ? (
             <p className="sq-shell-text-muted">No colors read yet.</p>
           ) : (
-            swatches(library)
+            swatches(library, `${id}-library`)
           )}
         </>
       )}
       {p.recent.length > 0 ? (
         <>
-          <h3 className="sq-shell-colors-head">Recent</h3>
-          {swatches(p.recent)}
+          <h3 id={`${id}-recent`} className="sq-shell-colors-head">
+            Recent
+          </h3>
+          {swatches(p.recent, `${id}-recent`)}
         </>
       ) : null}
       {sample ? (

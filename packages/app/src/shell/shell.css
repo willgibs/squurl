@@ -394,6 +394,12 @@
 .sq-shell-agent-words:hover {
   background: var(--sq-fill-control-on-glass);
 }
+.sq-shell-agent-words:focus-visible,
+.sq-shell-agents-link:focus-visible,
+button.sq-first-days-way:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
 .sq-shell-agent-text {
   display: flex;
   min-width: 0;
@@ -2808,6 +2814,10 @@ button.sq-focus-pages-sign:focus-visible,
 }
 .sq-shell-search-keep:hover {
   background: var(--sq-fill-control);
+}
+.sq-shell-search-keep:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
 }
 
 /* The name of a kept search, written where it stands: the letters do not move as the field comes. */
