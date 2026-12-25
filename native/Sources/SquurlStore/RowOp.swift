@@ -477,7 +477,8 @@ struct WriteTx {
             try update(table, key: key, set: values, expect: expect)
         case .delete(let table, let key): try delete(table, key: key)
         case .link(let table, let key, let column, let target):
-            guard let row = try fetchRow(table, key: key), (row[column] ?? .null) == .null,
+            guard Schema.isLink(table, column), let row = try fetchRow(table, key: key),
+                (row[column] ?? .null) == .null,
                 try Self.exists(db, table, column, target, in: row)
             else { return }
             try setLink(table, row, column, to: target)
@@ -496,7 +497,10 @@ struct WriteTx {
         _ = try recordChange(table: table, key: key, op: "upsert")
         let (clause, keyArguments) = whereClause(key)
         try db.cachedStatement(
-            sql: "UPDATE \(table.quotedDatabaseIdentifier) SET \(column) = ? WHERE \(clause)"
+            sql: """
+                UPDATE \(table.quotedDatabaseIdentifier)
+                SET \(column.quotedDatabaseIdentifier) = ? WHERE \(clause)
+                """
         ).execute(arguments: [value.databaseValue] + keyArguments)
         forward.append(
             .update(

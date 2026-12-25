@@ -92,8 +92,7 @@ extension LibraryStore {
             file.mark = try await Self.fileWork {
                 let file = incoming
                 let temporary = file.partialURL(package)
-                try FileManager.default.createDirectory(
-                    at: temporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try package.makeFolder(temporary.deletingLastPathComponent())
                 do { try write(temporary) } catch {
                     // A disk that filled up leaves the part that fitted.
                     unlink(temporary.path)

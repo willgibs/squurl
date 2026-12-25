@@ -101,8 +101,7 @@ extension LibraryStore {
         do {
             let placed = try await Self.fileWork { () throws -> FileMark? in
                 let folder = destination.deletingLastPathComponent()
-                try FileManager.default.createDirectory(
-                    at: folder, withIntermediateDirectories: true)
+                try package.makeFolder(folder)
                 let partial = PartialFiles.begin()
                 defer { PartialFiles.finished(partial) }
                 let temporary = folder.appending(path: partial)
