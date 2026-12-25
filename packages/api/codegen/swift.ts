@@ -520,6 +520,8 @@ export class SwiftEmitter {
       moveFilesMax: number;
       moveNamesMax: number;
       moveWholeMax: number;
+      collectionFileItemsMax: number;
+      collectionFileBytesMax: number;
       colorMatchMinShare: number;
       colorMatchDistance: number;
       libraryColorsMax: number;
@@ -593,6 +595,10 @@ export class SwiftEmitter {
       `    public static let moveNamesMax = ${limits.moveNamesMax}`,
       "    /// A move that touched more items than this is taken back in parts (MOVE_WHOLE_MAX).",
       `    public static let moveWholeMax = ${limits.moveWholeMax}`,
+      "    /// The most items in a collection saved as one file (COLLECTION_FILE_ITEMS_MAX).",
+      `    public static let collectionFileItemsMax = ${limits.collectionFileItemsMax}`,
+      "    /// The most bytes of such a file (COLLECTION_FILE_BYTES_MAX).",
+      `    public static let collectionFileBytesMax = ${limits.collectionFileBytesMax}`,
       "    /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).",
       `    public static let colorMatchMinShare = ${limits.colorMatchMinShare}`,
       "    /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).",

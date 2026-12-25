@@ -43,6 +43,12 @@ import {
   ClientsUpdateParams,
 } from "./clients.ts";
 import {
+  CollectionsFileFactsParams,
+  CollectionsFileFactsResult,
+  CollectionsSaveFileParams,
+  CollectionsSaveFileResult,
+} from "./collection-file.ts";
+import {
   CollectionResult,
   CollectionsAddItemsParams,
   CollectionsAddItemsResult,
@@ -518,6 +524,29 @@ export const commands = [
     mcp: false,
     layer: "core",
   }),
+  // A collection as one file. Only the app and the command line: it writes to the person's disk.
+  command({
+    name: "collections.fileFacts",
+    summary:
+      "What a collection saved as one file would hold: how many items, about how large, how many have notes, details or a place where they were taken, and what stays out. Only the app and the command line.",
+    params: CollectionsFileFactsParams,
+    result: CollectionsFileFactsResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "collections.saveFile",
+    summary:
+      "Save a collection, with the collections inside it, as one file that somebody else's Squurl opens. Notes, details and places stay out unless they are asked for. Refused INVALID nothing_to_save, too_many_items, too_large, inside_library or not_writable, and CONFLICT exists or no_room. Only the app and the command line.",
+    params: CollectionsSaveFileParams,
+    result: CollectionsSaveFileResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
   command({
     name: "collections.removeItems",
     summary: "Take items out of a collection. The items stay in the library.",
@@ -804,7 +833,7 @@ export const commands = [
   command({
     name: "moves.look",
     summary:
-      "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. Refused INVALID not_a_folder, disk_root, home_folder, inside_library or one_library. Only the app and the command line.",
+      "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. So does a collection saved as one file: what it holds is taken out and looked at, and the answer says at once when it cannot be opened. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, one_library, one_file, not_there, not_a_collection, newer_format, damaged or too_large, and CONFLICT no_room. Only the app and the command line.",
     params: MovesLookParams,
     result: MoveResult,
     scope: "read",
@@ -815,7 +844,7 @@ export const commands = [
   command({
     name: "moves.start",
     summary:
-      "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable or folder_gone. Only the app and the command line.",
+      "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. A collection file asks where it goes when the library has a collection of its name: refused name_taken, with sameName in the details, until into or asNew says so. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable, folder_gone or name_taken. Only the app and the command line.",
     params: MovesStartParams,
     result: MoveResult,
     scope: "organize",

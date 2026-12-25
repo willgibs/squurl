@@ -298,6 +298,13 @@ export const LINK_PICTURE_MAX_SIDE = 4096;
 /** The most files one move brings in (`moves.look`), however many folders they lie in. */
 export const MOVE_FILES_MAX = 100_000;
 
+/**
+ * The most items in a collection saved as one file (`collections.saveFile`), and the most bytes of it.
+ * The file is a plain ZIP, whose sizes and places are 32 bits wide: 4 GB is as far as they reach.
+ */
+export const COLLECTION_FILE_ITEMS_MAX = 2000;
+export const COLLECTION_FILE_BYTES_MAX = 4_000_000_000;
+
 /** The most paths `moves.look` takes: as many files as one drop on the window can have. */
 export const MOVE_PATHS_MAX = 10_000;
 

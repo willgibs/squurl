@@ -1,0 +1,41 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Save a collection, with the collections inside it, as one file that somebody else's Squurl opens. Notes, details and places stay out unless they are asked for. Refused INVALID nothing_to_save, too_many_items, too_large, inside_library or not_writable, and CONFLICT exists or no_room. Only the app and the command line.",
+  "properties": {
+    "details": {
+      "type": "boolean"
+    },
+    "id": {
+      "$ref": "#/$defs/CollectionID"
+    },
+    "notes": {
+      "type": "boolean"
+    },
+    "path": {
+      "maxLength": 1024,
+      "minLength": 2,
+      "pattern": "^\\/",
+      "type": "string"
+    },
+    "places": {
+      "type": "boolean"
+    },
+    "replace": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "path"
+  ],
+  "title": "collections.saveFile",
+  "type": "object"
+}

@@ -21,7 +21,8 @@ import Testing
                 """
                 library.info library.colors items.query items.get items.media items.sheet items.imageText
                 items.pages items.pageText items.matches items.similar items.stopPictures
-                collections.list tags.list searches.list boards.list boards.get boards.picture boards.pdf moves.look
+                collections.list collections.fileFacts collections.saveFile tags.list searches.list
+                boards.list boards.get boards.picture boards.pdf moves.look
                 moves.list moves.files history.list sync.changes
                 """
             ),

@@ -23,6 +23,7 @@ import type {
   ClosestAnswer,
   Collection,
   CollectionID,
+  DetailID,
   Item,
   ItemFilter,
   ItemID,
@@ -56,6 +57,7 @@ import {
 } from "./board-rows.ts";
 import { boardHandlers, checkRoom } from "./boards.ts";
 import { CLOSEST_KEYS, closest } from "./closest.ts";
+import { fileFacts, type SavedItem, saveFile } from "./collection-file.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
 import { fakeFetch, fakeVisit } from "./fetch.ts";
@@ -514,6 +516,13 @@ function describe(
   }
 }
 
+/** The same, where a file given by its path is a picture that lies on the mock's disk: what it holds. */
+function describeIn(ctx: Context, input: AddInput): ReturnType<typeof describe> {
+  const described = describe(input, ctx.client.kind !== "app");
+  const color = input.kind === "file" ? ctx.lib.moves.colorAt(input.path) : undefined;
+  return color ? { ...described, contentKey: `moved:${color}` } : described;
+}
+
 /** Only the app and the CLI may name a file for the core to read (see AddFileInput). */
 function checkInput(ctx: Context, input: AddInput): void {
   if (input.kind === "file" && ctx.client.kind !== "app" && ctx.client.kind !== "cli") {
@@ -528,8 +537,10 @@ function checkInput(ctx: Context, input: AddInput): void {
   if (isCollectionFile(input)) {
     throw new MockError(
       "INVALID",
-      "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
-      { reason: "collection_file" },
+      "a collection saved as a file is no item; open it in Squurl to add it",
+      {
+        reason: "collection_file",
+      },
     );
   }
   if (ctx.client.kind !== "app" && isProgram(input)) {
@@ -680,7 +691,7 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
   const id = ctx.lib.makeId<ItemID>("itm");
   const row = tx.put("item", id, {
     id,
-    ...describe(input, ctx.client.kind !== "app"),
+    ...describeIn(ctx, input),
     addedAt: tx.now,
     updatedAt: tx.now,
     rev: 0,
@@ -736,7 +747,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
         if (!("kind" in input)) return { status: "failed", index, error: input };
         let described: ReturnType<typeof describe>;
         try {
-          described = describe(input, ctx.client.kind !== "app");
+          described = describeIn(ctx, input);
         } catch (error) {
           if (!(error instanceof MockError)) throw error;
           const { code, message, details } = error;
@@ -824,8 +835,62 @@ export function bringing(lib: MockLibrary): Bringing {
     // The tags are the person's own, whichever of the two clients brings them.
     tag: (tx, item, name) => tagItem(tx, item, ensureTag({ lib }, tx, name).row.id, "user"),
     arrived: (items) => announceMedia(lib, items),
+    known: (item) => findByContent(lib, savedKey(item))?.id,
+    add(tx, item, addedAt) {
+      const id = lib.makeId<ItemID>("itm");
+      const { title, author, note, source: sourceUrl, sourceTitle } = item;
+      const details = Object.fromEntries(
+        Object.entries({ title, author, note, sourceUrl, sourceTitle }).filter(([, v]) => v),
+      );
+      const described = describe(
+        item.kind === "note"
+          ? { kind: "note", text: item.text ?? "", ...details }
+          : item.kind === "link"
+            ? { kind: "url", url: item.url ?? "", ...details }
+            : { kind: "file", path: `/${item.name}`, ...details },
+        false,
+      );
+      const row = tx.put("item", id, {
+        id,
+        ...described,
+        ...item.facts,
+        contentKey: savedKey(item),
+        addedAt,
+        updatedAt: tx.now,
+        rev: 0,
+      });
+      lib.analysis.begin(row, undefined);
+      lib.pages.begin(row, undefined);
+      return id;
+    },
+    restore(tx, item) {
+      const row = tx.get("item", item);
+      if (row?.trashedAt === undefined) return false;
+      const { trashedAt: _at, trashedBy: _by, ...rest } = row;
+      tx.put("item", item, { ...rest, updatedAt: tx.now });
+      return true;
+    },
+    point(tx, item, details, by) {
+      if (!by || !isRead(tx.get("item", item) as ItemRow)) return;
+      const madeBy = { clientId: by.id, clientName: by.name, clientKind: by.kind };
+      for (const { place, words } of details) {
+        const id = lib.makeId<DetailID>("det");
+        const at = { createdAt: tx.now, updatedAt: tx.now };
+        const said = words ? { words } : {};
+        tx.put("item_detail", `${item}/${id}`, {
+          ...{ id, itemId: item, place, ...said, madeBy, ...at },
+          rev: 0,
+        });
+      }
+    },
   };
 }
+
+/** What an item of a collection file is known by: the same as if it had been added here. */
+const savedKey = (item: SavedItem): string =>
+  item.kind === "note" && item.text !== undefined
+    ? `note:${contentHash(textBytes(item.text))}`
+    : item.key;
 
 /** The page to open for a search: the first with every word of it, else the first with any. */
 function pageToOpen(query: string[], words: string[]): ItemMatch["page"] {
@@ -1666,6 +1731,18 @@ export const handlers: Handlers = {
   },
 
   "items.add": itemsAdd,
+
+  "collections.fileFacts": ({ lib, client }, p) => {
+    lib.moves.personOnly(client);
+    return fileFacts(lib, p);
+  },
+  "collections.saveFile": ({ lib, client }, p) => {
+    lib.moves.personOnly(client);
+    const { saved, result } = saveFile(lib, p);
+    if (!lib.moves.write(p.path, saved, p.replace === true))
+      throw new MockError("CONFLICT", "There is a file of this name.", { reason: "exists" });
+    return result;
+  },
 
   "moves.look": ({ lib, client }, p) => lib.moves.look(client, p),
   "moves.start": ({ lib, client }, p) => lib.moves.start(client, p),
