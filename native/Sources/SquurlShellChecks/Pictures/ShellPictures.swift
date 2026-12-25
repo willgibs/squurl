@@ -136,6 +136,8 @@ enum ShellPictures {
         _ = try await walk.page(empty)
         try await folders(&walk, host: host, seed: seed)
         _ = try await walk.page(empty)
+        try await collectionFile(&walk, host: host, seed: seed, ingestIdle: ingestIdle)
+        _ = try await walk.page(empty)
         await walk.everywhere(["empty-boards": emptyBoards])
         // The seeding watches the grid.
         _ = try await walk.page(toLibrary)

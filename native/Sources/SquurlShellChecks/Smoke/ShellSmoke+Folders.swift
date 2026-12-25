@@ -34,17 +34,8 @@ extension ShellSmoke {
         (host.webView as? ShellWebView)?.dropped?(pasteboard)
         let out = try await evaluate(
             in: host, boardTools + folderChecks, ["ceiling": boardMilliseconds])
-        let late = out["timedOut"] as? [String] ?? []
         func compare(_ name: String, _ wanted: KeyValuePairs<String, String>) {
-            let wrong = wanted.compactMap { key, value in
-                out[key] as? String == value ? nil : "\(key): \(out[key] ?? "nothing")"
-            }
-            let end =
-                late.isEmpty
-                ? "" : "; timed out: \(late.joined(separator: ", ")); \(out["saw"] ?? "")"
-            check(
-                name, wrong.isEmpty,
-                (wrong.isEmpty ? "as it should be" : wrong.joined(separator: "; ")) + end)
+            Self.compare(out, name, wanted, check)
         }
         compare(
             "a folder dropped by its path is counted and asked about before anything is copied",
@@ -66,7 +57,24 @@ extension ShellSmoke {
             ])
     }
 
-    private static func plain(width: Int, height: Int, hue: CGFloat) -> Data? {
+    /// Holds what the page found against `wanted`, as one check.
+    static func compare(
+        _ out: [String: Any], _ name: String, _ wanted: KeyValuePairs<String, String>,
+        _ check: (String, Bool, String) -> Void
+    ) {
+        let late = out["timedOut"] as? [String] ?? []
+        let wrong = wanted.compactMap { key, value in
+            out[key] as? String == value ? nil : "\(key): \(out[key] ?? "nothing")"
+        }
+        let end =
+            late.isEmpty
+            ? "" : "; timed out: \(late.joined(separator: ", ")); \(out["saw"] ?? "")"
+        check(
+            name, wrong.isEmpty,
+            (wrong.isEmpty ? "as it should be" : wrong.joined(separator: "; ")) + end)
+    }
+
+    static func plain(width: Int, height: Int, hue: CGFloat) -> Data? {
         let picture = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
