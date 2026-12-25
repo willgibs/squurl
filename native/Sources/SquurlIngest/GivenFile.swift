@@ -47,7 +47,8 @@ public enum GivenFile: Sendable, Hashable {
     }
 
     /// The same for each of `files`, in their order. Several at once, off the cooperative pool, since
-    /// they can lie on a slow disk; those not looked at `within` that time go by their names.
+    /// they can lie on a slow disk; those not looked at `within` that time go by their names. One whose
+    /// name says nothing is not refused for that: the library finds out what it is.
     public static func look(at files: [URL], within: Duration = .seconds(10)) async -> [GivenFile] {
         let end = ContinuousClock.now + within
         return await withTaskGroup(of: (Int, GivenFile).self) { group in
@@ -56,11 +57,11 @@ public enum GivenFile: Sendable, Hashable {
                 if at >= atOnce, let (done, kind) = await group.next() { found[done] = kind }
                 group.addTask {
                     let left = end - ContinuousClock.now
-                    guard left > .zero else { return (at, named(file.lastPathComponent)) }
+                    guard left > .zero else { return (at, unseen(file.lastPathComponent)) }
                     let kind = try? await IngestExecutor.run(limit: left, qos: .userInitiated) {
                         look(at: file)
                     }
-                    return (at, kind ?? named(file.lastPathComponent))
+                    return (at, kind ?? unseen(file.lastPathComponent))
                 }
             }
             for await (done, kind) in group { found[done] = kind }
@@ -127,6 +128,14 @@ public enum GivenFile: Sendable, Hashable {
             if isItem { return true }
         }
         return false
+    }
+
+    /// By the name, for one that nobody came to look at.
+    private static func unseen(_ name: String) -> GivenFile {
+        let kind = named(name)
+        guard kind == .other else { return kind }
+        let type = UTType(filenameExtension: (name as NSString).pathExtension.lowercased())
+        return type?.isDynamic == false ? .other : .shown
     }
 
     private static let atOnce = 8

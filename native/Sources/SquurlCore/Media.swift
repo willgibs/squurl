@@ -25,6 +25,16 @@ enum MediaVariants {
         }
     }
 
+    /// How large a preview is by what is known of the item, for one that was not measured in time.
+    static func size(_ variant: MediaVariant, of record: ItemRecord) -> (width: Int, height: Int) {
+        let (width, height) = (Double(record.width), Double(record.height))
+        let edge: Double = variant == .thumb256 ? 256 : 1536
+        guard width > 0, height > 0 else { return (0, 0) }
+        let scale = edge / max(width, height)
+        let used = SquurlIngest.isDrawn(mime: record.mimeType) ? scale : min(1, scale)
+        return (max(1, Int((width * used).rounded())), max(1, Int((height * used).rounded())))
+    }
+
     static func mime(ofDerived url: URL) -> String {
         switch url.pathExtension.lowercased() {
         case "heic": "image/heic"
@@ -76,8 +86,8 @@ extension Handlers {
                 (width, height) = (record.width, record.height)
                 mime = record.mimeType ?? "application/octet-stream"
             } else {
-                let measured = await call.core.measure(url)
-                (width, height) = (measured?.width ?? 0, measured?.height ?? 0)
+                let known = MediaVariants.size(wanted, of: record)
+                (width, height) = await call.core.measure(url) ?? known
                 mime = MediaVariants.mime(ofDerived: url)
             }
             media.append(

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import GRDB
 import SquurlModels
@@ -257,6 +258,32 @@ import Testing
         await h.finish()
     }
 
+    /// The looks through older pictures are noted as done for good. One that had no time is no look.
+    @Test func anOlderPictureThatWasNotLookedAtInTimeIsNotPassedOver() async throws {
+        let h = try Harness()
+        try await h.worker.start()
+        let id = try await picture(h, "a.png")
+        try await h.worker.enqueue([id])
+        #expect(await h.worker.waitUntilIdle())
+        await h.worker.stop()
+        let hold = Hold()
+        defer { hold.letGo() }
+        let decodes = Decodes(most: .seconds(60), begins: { hold(id) })
+        let pipeline = IngestPipeline(
+            store: h.store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)),
+            drawings: SVGReader(.drawing, calm: true, rest: .seconds(5)),
+            limit: .milliseconds(50))
+        await IngestExecutor.$decodes.withValue(decodes) {
+            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
+                _ = try await pipeline.clearAppearance(of: id)
+            }
+            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
+                _ = try await pipeline.vividSpot(of: id)
+            }
+        }
+        await h.finish()
+    }
+
     /// A Mac that saves its battery or is too hot is not asked to try again.
     @Test func whileTheMacIsSparedNothingIsTriedAgain() async throws {
         let h = try Harness()
@@ -279,6 +306,23 @@ import Testing
         #expect(try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
         await worker.stop()
         await h.finish()
+    }
+}
+
+/// What macOS says that is no word on the file.
+@Suite struct PassingFailureTests {
+    @Test func aDecoderThatIsNotThereIsNotTheVideosFault() {
+        for code in [AVError.Code.decoderTemporarilyUnavailable, .outOfMemory] {
+            #expect(MediaProbe.failure(AVError(code))?.hadNoTime == true)
+        }
+        #expect(MediaProbe.failure(AVError(.fileFormatNotRecognized)) == nil)
+        #expect(MediaProbe.failure(AVError(.decodeFailed)) == nil)
+    }
+
+    @Test func tooManyOpenFilesAreNotThePicturesFault() {
+        #expect(MediaProbe.failure(opening: EMFILE)?.hadNoTime == true)
+        #expect(MediaProbe.failure(opening: ENOENT) == nil)
+        #expect(MediaProbe.failure(opening: EACCES) == nil)
     }
 }
 

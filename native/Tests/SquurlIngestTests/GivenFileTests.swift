@@ -128,6 +128,9 @@ import UniformTypeIdentifiers
         #expect(await GivenFile.look(at: files, within: .seconds(300)) == expected)
         let byName = files.map { $0 == picture ? GivenFile.other : .shown }
         #expect(await GivenFile.look(at: files, within: .zero) == byName)
+        // A picture that is dropped without an ending is one all the same.
+        let bare = [try self.picture("bare", .png, seed: 2), scratch.file("a.zqzq")]
+        #expect(await GivenFile.look(at: bare, within: .zero) == [.shown, .shown])
         #expect(await GivenFile.look(at: []) == [])
     }
 

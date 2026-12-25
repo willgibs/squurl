@@ -117,7 +117,11 @@ public enum MediaProbe {
             || hint?.conforms(to: .audiovisualContent) == true
 
         if let result = try await IngestExecutor.run(
-            limit: limit, qos: qos, { try image(url, size: size) })
+            limit: limit, qos: qos,
+            {
+                try checkOpens(url)
+                return try image(url, size: size)
+            })
         {
             return result
         }
@@ -205,7 +209,8 @@ public enum MediaProbe {
     /// What a picture sent with a link is, from its header; nil for bytes a link cannot carry:
     /// another kind of file, one that moves, one too large. Throws when it was not told in time.
     static func linkPicture(_ bytes: Data, limit: Duration) async throws -> LinkPictureFacts? {
-        try await IngestExecutor.run(limit: limit) {
+        // Somebody waits for the link.
+        try await IngestExecutor.run(limit: limit, qos: .userInitiated) {
             let options = [kCGImageSourceShouldCache: false] as CFDictionary
             guard let source = CGImageSourceCreateWithData(bytes as CFData, options),
                 let type = CGImageSourceGetType(source) as String?,
@@ -368,7 +373,38 @@ public enum MediaProbe {
             throw CancellationError()
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            throw IngestError.unreadable("not a playable video (\(error.localizedDescription))")
+            throw failure(error)
+                ?? .unreadable("not a playable video (\(error.localizedDescription))")
         }
+    }
+
+    // MARK: What is the Mac's
+
+    /// What says nothing of the video: there was no decoder left, no memory, or the service that plays
+    /// videos was just started anew. Nil for everything else.
+    static func failure(_ error: any Error) -> IngestError? {
+        guard let code = (error as? AVError)?.code else { return nil }
+        // The last two have no name on the Mac: media services were reset, an operation interrupted.
+        guard
+            [.decoderTemporarilyUnavailable, .outOfMemory].contains(code)
+                || [-11819, -11847].contains(code.rawValue)
+        else { return nil }
+        return .notNow("no decoder for the video (\(code.rawValue))")
+    }
+
+    /// Throws when the file cannot be opened because too many are, or for want of memory. Any other that
+    /// cannot be opened is told by what its reader makes of it.
+    private static func checkOpens(_ url: URL) throws {
+        let file = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard file < 0 else {
+            close(file)
+            return
+        }
+        if let failure = failure(opening: errno) { throw failure }
+    }
+
+    static func failure(opening error: Int32) -> IngestError? {
+        [EMFILE, ENFILE, ENOMEM, EAGAIN, EINTR].contains(error)
+            ? .notNow("the file did not open (errno \(error))") : nil
     }
 }

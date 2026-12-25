@@ -159,10 +159,12 @@ public struct SheetArtist: Sendable {
                         } catch let error as CancellationError {
                             throw error
                         } catch IngestError.timedOut {
-                            // A busy Mac may be all it is. Asked for again while this one is
-                            // still out, it is `stillHeld`, and so `broken`.
+                            // A busy Mac may be all it is. Asked for again long after while this
+                            // one is still out, it is `stillHeld`, and so `broken`.
                             return (index, .notYet, late: true)
                         } catch SheetThreads.Refusal.tooManyLost {
+                            return (index, .notYet, late: false)
+                        } catch SheetThreads.Refusal.heldForNow {
                             return (index, .notYet, late: false)
                         } catch {
                             return (index, .broken, late: false)

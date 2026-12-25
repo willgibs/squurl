@@ -773,3 +773,11 @@ struct IngestPipeline: Sendable {
         layout.removeStale(id, variant, keeping: ext)
     }
 }
+
+extension SquurlIngest {
+    /// Whether the previews of such a file are drawn at their size, however small it says it is: a page,
+    /// an SVG. Those of every other picture are never larger than it.
+    public static func isDrawn(mime: String?) -> Bool {
+        mime == "application/pdf" || mime == "image/svg+xml"
+    }
+}

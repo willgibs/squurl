@@ -635,7 +635,8 @@ public actor IngestWorker {
                     while configuration.pauseReason() != nil {
                         try await Task.sleep(for: configuration.backlogPoll)
                     }
-                    guard let now = await pipeline.clearAppearance(of: id) else { continue }
+                    let looked = try await patiently { try await pipeline.clearAppearance(of: id) }
+                    guard let now = looked else { continue }
                     // What is clear was black to whatever read the picture, so on dark nothing changed.
                     let changed = try await store.recolor(
                         id, from: color, to: now.placeholder, now.palette,
@@ -674,7 +675,10 @@ public actor IngestWorker {
                 var made: [(from: LibraryStore.StoredPalette, to: [PaletteColor])] = []
                 for stored in some {
                     try Task.checkCancellation()
-                    guard let spot = await pipeline.vividSpot(of: stored.id) else { continue }
+                    let looked = try await patiently {
+                        try await pipeline.vividSpot(of: stored.id)
+                    }
+                    guard let spot = looked else { continue }
                     let colors = spot.into(stored.colors)
                     if colors != stored.colors { made.append((stored, colors)) }
                 }
@@ -690,6 +694,17 @@ public actor IngestWorker {
         } catch {
             // The app quits, or the store is busy: at the next start.
         }
+    }
+
+    /// Asks again while the Mac has no time, at last at the next start: a picture that is passed over is
+    /// passed over for good.
+    private func patiently<T>(_ look: () async throws -> T?) async throws -> T? {
+        for pause in configuration.laterPauses {
+            do { return try await look() } catch let error as IngestError where error.hadNoTime {
+                try await Task.sleep(for: pause)
+            }
+        }
+        return try await look()
     }
 
     /// Returns once nobody is at work, nothing saves the battery and no picture waits for its previews.

@@ -72,6 +72,45 @@ import Testing
         await h.core.stop()
     }
 
+    /// A preview that could not be measured in time has the size the item gives it, and never none.
+    @Test func aPreviewIsNeverToldAsNothingWide() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await ContactSheetTests.add(
+            app,
+            [
+                [
+                    "kind": "data", "mime": "image/png",
+                    "base64": try ContactSheetTests.picture(640, 480),
+                ],
+                [
+                    "kind": "data", "mime": "application/pdf", "fileName": "a.pdf",
+                    "base64": PDFPictureTests.pdf("0.85 0.42 0.08", "Kiln")
+                        .base64EncodedString(),
+                ],
+            ])
+        #expect(await h.core.waitUntilIngestIdle())
+        for variant in ["thumbnail", "large"] {
+            let ask: [String: Any] = ["ids": ids, "variant": variant]
+            func sizes(_ reply: Reply) -> [[Int]] {
+                (reply.result["media"] as? [[String: Any]] ?? []).map {
+                    [$0["width"] as? Int ?? -1, $0["height"] as? Int ?? -1]
+                }
+            }
+            let measured = sizes(try await app.send("items.media", ask))
+            #expect(measured.count == 2)
+            for (id, size) in zip(ids, measured) {
+                let record = try #require(
+                    try await h.core.store.items([ItemID(unchecked: id)]).first)
+                let wanted: MediaVariant = variant == "large" ? .thumb1536 : .thumb256
+                let told = MediaVariants.size(wanted, of: record)
+                #expect([told.width, told.height] == size, "\(variant)")
+            }
+        }
+        await h.core.stop()
+    }
+
     /// Who waits for what is added: the person at the app or in the browser, and with a share of their
     /// own the programs. What the host brings in from a folder nobody sits and waits for.
     @Test func whoAddsSomethingSaysHowSoonItIsMade() async throws {
