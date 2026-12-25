@@ -942,6 +942,10 @@ export interface ExtensionSetBrowserResult {
   browser: ExtensionBrowser;
 }
 
+/** What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning. */
+export type FetchedPicture = "added" | "kept" | "none" | "unusable" | "failed" | "stopped";
+export const FetchedPictureValues = ["added", "kept", "none", "unusable", "failed", "stopped"] as const;
+
 /** Lowercase #rrggbb. */
 export type HexColor = string;
 
@@ -1178,6 +1182,17 @@ export interface ItemsEmptyTrashResult {
   activityId: ActivityID | null;
 }
 
+export interface ItemsFetchPictureParams {
+  id: ItemID;
+}
+
+export interface ItemsFetchPictureResult {
+  picture: FetchedPicture;
+  titled: boolean;
+  error?: ApiError | undefined;
+  activityId: ActivityID | null;
+}
+
 export interface ItemsGetParams {
   ids: ItemID[];
 }
@@ -1299,6 +1314,14 @@ export interface ItemsStateResult {
   unchanged: ItemID[];
   missing: ItemID[];
   activityId: ActivityID | null;
+}
+
+export interface ItemsStopPicturesParams {
+  batchId: BatchID;
+}
+
+export interface ItemsStopPicturesResult {
+  stopped: number;
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. Empty strings are stored as cleared. */

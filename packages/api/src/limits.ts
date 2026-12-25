@@ -108,6 +108,23 @@ export const FETCH_FAILURE_REASONS = [
 ] as const;
 export type FetchFailureReason = (typeof FETCH_FAILURE_REASONS)[number];
 
+/**
+ * One visit to the page of a saved link for its picture, `items.fetchPicture`
+ * (packages/api/README.md, "The picture of a link"):
+ *
+ * - 1 MiB of the page: its head is what is read, and some carry their styles before it says
+ *   anything. Reading ends with the head, wherever that is.
+ * - 10 MiB of the picture, for a photograph a portfolio names whole.
+ * - 20 seconds for the page and the picture together, redirects included.
+ * - Four visits at once in one library, and one at a time to a host.
+ * - Under 200 pixels on its longer side a picture is an icon, and not used.
+ */
+export const VISIT_PAGE_MAX_BYTES = 1024 * 1024;
+export const VISIT_PICTURE_MAX_BYTES = 10 * 1024 * 1024;
+export const VISIT_TIMEOUT_MS = 20_000;
+export const VISITS_AT_ONCE = 4;
+export const VISIT_PICTURE_MIN_SIDE = 200;
+
 /** UTF-8 length of a string, without encoding it. */
 export function utf8Length(s: string): number {
   let n = 0;

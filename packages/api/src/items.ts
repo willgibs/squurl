@@ -28,6 +28,11 @@ export {
   SHEET_SIDE_DEFAULT,
   SHEET_SIDE_MAX,
   SHEET_SIDE_MIN,
+  VISIT_PAGE_MAX_BYTES,
+  VISIT_PICTURE_MAX_BYTES,
+  VISIT_PICTURE_MIN_SIDE,
+  VISIT_TIMEOUT_MS,
+  VISITS_AT_ONCE,
 } from "./limits.ts";
 
 import {
@@ -564,6 +569,60 @@ export const ItemsUpdateResult = named(
     item: Item,
     /** Null when the patch changed nothing. */
     activityId: ActivityID.nullable(),
+  }),
+);
+
+// items.fetchPicture, items.stopPictures -----------------------------------
+
+export const ItemsFetchPictureParams = named(
+  "ItemsFetchPictureParams",
+  z.object({
+    /**
+     * A link: an item of kind url or post. Any other item, and a link kept as a file, fails with
+     * INVALID and details.reason not_a_link.
+     */
+    id: ItemID,
+  }),
+);
+
+export const FetchedPicture = named(
+  "FetchedPicture",
+  z.enum(["added", "kept", "none", "unusable", "failed", "stopped"]),
+  {
+    description:
+      "What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning.",
+  },
+);
+
+export const ItemsFetchPictureResult = named(
+  "ItemsFetchPictureResult",
+  z.object({
+    picture: FetchedPicture,
+    /** The link had no title and has the page's now. Also true without a picture. */
+    titled: z.boolean(),
+    /**
+     * With failed and unusable, why: FETCH_FAILED with the reasons of a url input's download
+     * (API README, "Fetching a url input"), for the page or for its picture.
+     */
+    error: ApiError.optional(),
+    /** Undoes the picture and the title together; null when the link is as it was. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
+export const ItemsStopPicturesParams = named(
+  "ItemsStopPicturesParams",
+  z.object({
+    /** The batch the items.fetchPicture requests were made in. */
+    batchId: BatchID,
+  }),
+);
+
+export const ItemsStopPicturesResult = named(
+  "ItemsStopPicturesResult",
+  z.object({
+    /** How many visits were cut off or kept from beginning. */
+    stopped: z.int().nonnegative(),
   }),
 );
 

@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Stop the visits asked for in one batch: those on their way are cut off, and the others never begin. What has come stays. Only the app.",
+  "properties": {
+    "batchId": {
+      "$ref": "#/$defs/BatchID"
+    }
+  },
+  "required": [
+    "batchId"
+  ],
+  "title": "items.stopPictures",
+  "type": "object"
+}

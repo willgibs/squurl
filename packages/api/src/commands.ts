@@ -97,6 +97,8 @@ import {
   ItemsDeleteForeverResult,
   ItemsEmptyTrashParams,
   ItemsEmptyTrashResult,
+  ItemsFetchPictureParams,
+  ItemsFetchPictureResult,
   ItemsGetParams,
   ItemsGetResult,
   ItemsImageTextParams,
@@ -116,6 +118,8 @@ import {
   ItemsSimilarParams,
   ItemsSimilarResult,
   ItemsStateResult,
+  ItemsStopPicturesParams,
+  ItemsStopPicturesResult,
   ItemsUpdateParams,
   ItemsUpdateResult,
 } from "./items.ts";
@@ -343,6 +347,28 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.fetchPicture",
+    summary:
+      "Visit the page of a saved link once, and give the link the picture that page offers for sharing, and its title when the link has none. A link that has a picture is not visited. Only the app, when the person asks.",
+    params: ItemsFetchPictureParams,
+    result: ItemsFetchPictureResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "items.stopPictures",
+    summary:
+      "Stop the visits asked for in one batch: those on their way are cut off, and the others never begin. What has come stays. Only the app.",
+    params: ItemsStopPicturesParams,
+    result: ItemsStopPicturesResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({
