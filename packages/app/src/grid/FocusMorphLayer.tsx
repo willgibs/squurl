@@ -9,7 +9,7 @@ import {
   useRef,
 } from "react";
 import type { Rect } from "./layout.ts";
-import { FocusMorph, type MorphHost, type MorphOptions } from "./morph.ts";
+import { FocusMorph, type MorphHost, type MorphOptions, type PictureFlight } from "./morph.ts";
 import { backFromLayer, TabRound } from "./TabRound.tsx";
 
 export interface FocusMorphHandle<Id> {
@@ -23,8 +23,9 @@ export interface FocusMorphHandle<Id> {
   readonly busy: boolean;
   /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
   focus(): void;
-  /** Shows the open image at `r` (zoomed or moved), gliding there if asked; null rests it. */
-  setView(r: Rect | null, glide?: boolean): void;
+  /** Shows the open image at `r` (zoomed or moved), gliding there if asked; null rests it. Answers
+   * with its way, if it is seen to go one. */
+  setView(r: Rect | null, glide?: boolean): PictureFlight | null;
   /** The open image element, for the stage's own attributes. */
   readonly image: HTMLImageElement | null;
 }
@@ -108,7 +109,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback, still) => get()?.go(id, src, fallback, still),
       standStill: () => morph.current?.standStill(),
-      setView: (r, glide) => morph.current?.setView(r, glide),
+      setView: (r, glide) => morph.current?.setView(r, glide) ?? null,
       get image() {
         return image.current;
       },

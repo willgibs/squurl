@@ -22,8 +22,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Pace, PictureFlight } from "../grid/morph.ts";
 import type { HostServices } from "../host.ts";
-import type { Travel } from "../pointed/ride.ts";
 import { isSvg, isUndrawn } from "./details.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
@@ -185,12 +185,12 @@ export interface PdfPagesProps {
   /** What stands on a page and scrolls with it, drawn over it at `at`. */
   over?: ((page: number, at: Rect) => ReactNode) | undefined;
   /** The page shown sets out from one place in the window to another. */
-  onGlide?: ((way: Travel) => void) | undefined;
+  onGlide?: ((way: PictureFlight) => void) | undefined;
   ref: Ref<PagesHandle>;
 }
 
 /** To a neighbor, or back to Fit; and to a view that was asked for, as a picture goes there. */
-const TURN = { duration: duration.barIn, easing: ease.travel };
+const TURN: Pace = { duration: duration.barIn, easing: ease.travel };
 const THERE = springEasing(SPRING_MORPH);
 
 export function PdfPages(p: PdfPagesProps): ReactElement {
@@ -278,7 +278,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
    * there already, so a next key or a scroll starts from the right place. */
   const { onGlide } = p;
   const glide = useCallback(
-    (n: number, from: Rect, { duration, easing }: Pick<Travel, "duration" | "easing"> = TURN) => {
+    (n: number, from: Rect, { duration, easing }: Pace = TURN) => {
       const el = box.current;
       gliding.current?.cancel();
       gliding.current = null;
@@ -299,7 +299,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       );
       gliding.current = anim;
       const to = { ...r, x: r.x - el.scrollLeft, y: r.y - el.scrollTop };
-      onGlide?.({ from, to, duration, easing, by: anim });
+      onGlide?.({ from, to, by: anim, pace: { duration, easing } });
       anim.finished.then(
         () => {
           if (gliding.current !== anim) return;
@@ -462,7 +462,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   const landing = useRef<{
     page: number;
     from: Rect;
-    way: Pick<Travel, "duration" | "easing">;
+    way: Pace;
   } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: after the layout of a new zoom only.
   useLayoutEffect(() => {

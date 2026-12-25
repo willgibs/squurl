@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { PictureFlight } from "../grid/morph.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { isTextField } from "../shell/keys.ts";
 import { errorText } from "../shell/messages.ts";
@@ -61,7 +62,7 @@ import {
   showsCorner,
   viewOf,
 } from "./places.ts";
-import { cancelRides, ride, type Travel } from "./ride.ts";
+import { cancelRides, ride } from "./ride.ts";
 import {
   AT_REST,
   type CropSource,
@@ -211,7 +212,7 @@ export interface Pointed {
   /** The person moved the picture themselves: there is no way back to keep. */
   left(): void;
   /** What stands on the stage goes the picture's way with it. */
-  rides(way: Travel): void;
+  rides(way: PictureFlight): void;
   /** The corners on a page, or on the picture, drawn at `rect` of what holds them. */
   marks(page: number | null, rect: Rect): ReactElement | null;
   /** What stands beside a part, over all of the picture. */
@@ -737,7 +738,7 @@ export function usePointed(p: PointedOnStage): Pointed {
   ]);
 
   /** The picture's way, for the corners that come while it is on it. */
-  const way = useRef<(Travel & { began: number }) | null>(null);
+  const way = useRef<PictureFlight | null>(null);
 
   // Another item has other details. What was being written for the one before is kept.
   const item = useRef(p.itemKey);
@@ -776,14 +777,14 @@ export function usePointed(p: PointedOnStage): Pointed {
 
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const layer = () => props.current.root();
-  const rides = (t: Travel): void => {
-    way.current = { ...t, began: performance.now() };
-    ride(layer(), way.current, true);
+  const rides = (t: PictureFlight): void => {
+    way.current = t;
+    ride(layer(), t);
     clearTimeout(settled.current);
-    settled.current = setTimeout(() => lookAgain(), t.duration + 20);
+    settled.current = setTimeout(() => lookAgain(), t.pace.duration + 20);
   };
   useLayoutEffect(() => {
-    if (way.current) ride(layer(), way.current, false);
+    if (way.current) ride(layer(), way.current);
   });
   useEffect(() => () => clearTimeout(settled.current), []);
 

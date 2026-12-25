@@ -29,6 +29,22 @@ export interface MorphHost<Id> {
   setHidden(id: Id | null): void;
 }
 
+/** The open picture on its way from one place to another, and the animation that moves it. */
+export interface PictureFlight {
+  readonly from: Rect;
+  readonly to: Rect;
+  readonly by: Animation;
+  /** Its easing and its ms as they were given: read back from the animation, an engine has rounded
+   * them. */
+  readonly pace: Pace;
+}
+
+/** How long a way takes, and by which easing. */
+export interface Pace {
+  readonly duration: number;
+  readonly easing: string;
+}
+
 export interface MorphElements {
   /** Fixed, full-window layer. */
   root: HTMLElement;
@@ -373,10 +389,10 @@ export class FocusMorph<Id> {
    * Shows the open image at `r` (zoomed or moved) rather than where it rests; null rests it. A
    * transform only, no layout. An opening flight still running ends where it is. `glide` takes it
    * there from where it is with the flight's own spring (its room changed), at once under reduced
-   * motion.
+   * motion. Answers with the way it takes, for what goes with it; null where it is simply there.
    */
-  setView(r: Rect | null, glide = false): void {
-    if (!this.open_ || this.id === null) return;
+  setView(r: Rect | null, glide = false): PictureFlight | null {
+    if (!this.open_ || this.id === null) return null;
     const from = glide && !this.still && !this.reduced() ? this.currentRect() : null;
     if (this.flight) {
       const settling = this.busy_;
@@ -389,7 +405,10 @@ export class FocusMorph<Id> {
     }
     this.view = r;
     this.el.image.style.transform = r ? transformFor(r, this.base) : "";
-    if (from) this.fly(from, r ?? this.base);
+    if (!from) return null;
+    const to = r ?? this.base;
+    const by = this.fly(from, to);
+    return { from, to, by, pace: springEasing(this.opts.spring ?? SPRING_MORPH) };
   }
 
   /** Where the open image rests: its opening place. */
