@@ -28,6 +28,7 @@ import WebKit
         LibraryCopyCommands(copies: LibraryCopies(url: root, library: library)) {}
             .register(on: bridge)
         LibraryFailureCommands(library: library) {}.register(on: bridge)
+        LibraryMendedCommands(library: library, effects: FakeHostEffects()).register(on: bridge)
         return bridge
     }
 

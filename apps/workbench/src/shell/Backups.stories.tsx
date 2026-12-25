@@ -1,6 +1,6 @@
-// What a person hears of the library's daily copies once they have failed for days: the note at
-// the rail's foot, and the toast that stands in for it while the rail is hidden. Settings' row is
-// in Settings.stories.tsx.
+// What a person hears of the library's daily copies once they have failed for days, and of a library
+// that was mended as it opened: the note at the rail's foot, and the toast that stands in for it
+// while the rail is hidden. Settings' row is in Settings.stories.tsx.
 import type { BackupState, TransientPlace } from "@squurl/api/types";
 import { App, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -17,6 +17,8 @@ declare global {
      * when it does not, as the app next asks.
      */
     __backupMock?: { set(backup: BackupState, comesBack?: boolean): void };
+    /** Test hook: each time the person was told of what was left out, whether they asked to see it. */
+    __toldOfMended?: boolean[];
   }
 }
 
@@ -29,6 +31,8 @@ interface Setup {
   place?: TransientPlace;
   /** An update is ready as well. */
   update?: boolean;
+  /** Part of the library was left out as it opened. */
+  leftOut?: boolean;
   /** The same failure was read in another library. */
   toldElsewhere?: boolean;
 }
@@ -62,6 +66,7 @@ function BackupsStory({
   pending = 0,
   place,
   update = false,
+  leftOut = false,
   toldElsewhere = false,
 }: Setup): ReactElement {
   const [env] = useState(() => {
@@ -89,6 +94,12 @@ function BackupsStory({
       },
       update ? READY : { ...READY, phase: "idle", available: null },
     );
+    if (leftOut) {
+      host.libraryMended = async () => true;
+      host.libraryMendedTold = async (show) => {
+        window.__toldOfMended = [...(window.__toldOfMended ?? []), show];
+      };
+    }
     return { client, host };
   });
   return <App client={env.client} host={env.host} />;
@@ -126,6 +137,13 @@ export const RailHiddenSmall: Story = {
   args: { backup: NO_ACCESS, hidden: true },
   tags: SMALL,
 };
+/** Part of the library was left out as it opened: said once, before anything else. */
+export const LeftOut: Story = { args: { leftOut: true } };
+export const LeftOutSmall: Story = {
+  args: { leftOut: true, pending: 1240 },
+  tags: SMALL,
+};
+export const LeftOutRailHidden: Story = { args: { leftOut: true, hidden: true } };
 /** For the interaction tests: an update is ready too, and waits. */
 export const WithUpdate: Story = { args: { update: true }, tags: ["no-snap"] };
 /** For the interaction tests: copies work, and an update is ready while the rail is hidden. */

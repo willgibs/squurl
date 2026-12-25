@@ -303,6 +303,13 @@ export interface HostServices {
   openLibraryCopy?(date: string): Promise<void>;
   /** Why the library did not open; `undefined` when it is open (the Mac app). */
   libraryFailure?(): Promise<LibraryFailure | undefined>;
+  /**
+   * Whether part of the library could not be read and was left out as it opened, and the person was
+   * not told of it yet (the Mac app).
+   */
+  libraryMended?(): Promise<boolean>;
+  /** The person was told, and with `show` wants to see the library's database as it was. */
+  libraryMendedTold?(show: boolean): Promise<void>;
   /** Starts the app again ("Try Again" on the failure screen); resolves before it quits. */
   relaunch?(): Promise<void>;
   /**

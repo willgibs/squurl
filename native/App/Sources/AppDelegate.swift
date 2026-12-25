@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var resolver: any MediaResolver = NoMediaResolver()
         var copies: LibraryCopies?
         var failures: LibraryFailureCommands?
+        var mended: LibraryMendedCommands?
         if case .library(let url) = choice {
             let reading = checks?.reading
             let library = Task {
@@ -127,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.library = library
             copies = LibraryCopies(url: url, library: library)
             failures = LibraryFailureCommands(library: library) { [weak self] in self?.relaunch() }
+            mended = LibraryMendedCommands(library: library)
             let service = AppService.start(
                 library: library, paths: paths,
                 developmentExtension: checks?.hasDevelopmentExtension == true
@@ -228,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             commands.register(on: host.bridge)
         }
         failures?.register(on: host.bridge)
+        mended?.register(on: host.bridge)
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
         checks?.hostWillStart(host)

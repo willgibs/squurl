@@ -175,3 +175,30 @@ test("another toast has its turn, and the one about backups is there again after
   await settled(page);
   await expect(toast(page)).toContainText("Backups are not working");
 });
+
+const LEFT_OUT =
+  "Squurl left that part out, and kept the library as it was in its “snapshots” folder.";
+const toldOf = (page: Page) => page.evaluate(() => window.__toldOfMended ?? []);
+
+test("what was left out of the library is told once, before that its copies fail", async ({
+  page,
+}) => {
+  await openStory(page, "app-backups--left-out");
+  await expect(note(page)).toContainText(LEFT_OUT);
+  await expect(announcer(page)).toHaveText(`Part of your library could not be read. ${LEFT_OUT}`);
+  expect(await toldOf(page)).toEqual([]);
+  await note(page).getByRole("button", { name: "Show in Finder" }).click();
+  expect(await toldOf(page)).toEqual([true]);
+  await expect(note(page)).toContainText("Backups are not working");
+  await expect(note(page)).not.toContainText(LEFT_OUT);
+});
+
+test("while the rail is hidden it is a toast that stays until it is put away", async ({ page }) => {
+  await openStory(page, "app-backups--left-out-rail-hidden");
+  await expect(toast(page)).toContainText(LEFT_OUT);
+  await page.waitForTimeout(300);
+  expect(await toldOf(page)).toEqual([]);
+  await dismissToast(page);
+  await expect.poll(() => toldOf(page)).toEqual([false]);
+  await expect(toast(page)).toContainText("Backups are not working");
+});

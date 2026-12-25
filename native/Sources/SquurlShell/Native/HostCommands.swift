@@ -350,3 +350,43 @@ public final class LibraryFailureCommands {
         return ShellPayload.encode(["relaunching": true])
     }
 }
+
+/// `shell.libraryMended` and `shell.libraryMendedTold`: values that could not be read were left out as
+/// the library opened, and the window says so once. Registered only when the app opens a library.
+@MainActor
+public final class LibraryMendedCommands {
+    let library: Task<LibraryHost, any Error>
+    let effects: any HostEffects
+
+    public init(
+        library: Task<LibraryHost, any Error>, effects: any HostEffects = SystemHostEffects()
+    ) {
+        self.library = library
+        self.effects = effects
+    }
+
+    public func register(on bridge: ShellBridge) {
+        bridge.register("shell.libraryMended") { [self] _ in await mended() }
+        bridge.register("shell.libraryMendedTold") { [self] in try await told($0) }
+    }
+
+    struct Told: Decodable { var show: Bool }
+
+    /// `{}` → `{leftOut}`: whether anything was, and the person was not told of it yet.
+    func mended() async -> String {
+        let mended = try? await library.value.store.mended()
+        return ShellPayload.encode(["leftOut": (mended?.lost ?? 0) > 0])
+    }
+
+    /// `{show}` → `{told: true}`: it is not said again, and with `show` the database as it was is
+    /// selected in Finder.
+    func told(_ payload: String) async throws -> String {
+        let show = try ShellPayload.decode(Told.self, payload).show
+        guard let store = try? await library.value.store else {
+            throw BridgeError.unavailable("the library is not open")
+        }
+        if show { effects.reveal(try await store.keptBeforeMending()) }
+        try await store.forgetMended()
+        return ShellPayload.encode(["told": true])
+    }
+}
