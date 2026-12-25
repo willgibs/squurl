@@ -18,21 +18,33 @@ struct SearchAsks: Hashable, Sendable {
     /// one. What the search asks for cannot be told then.
     var isNewer = false
 
+    /// Nothing was added before this, so a filter that asks for it finds nothing.
+    private static let beforeAnything = Date(timeIntervalSince1970: 0)
+
     init(words: String?, conditions: [API.SearchCondition]) {
         self.words = words
         self.conditions = conditions
     }
 
-    /// Reads the `conditions` column. A condition that is not one of the contract's is not lost: the
-    /// column is written again only when somebody sets the conditions anew.
+    /// Reads the `conditions` column. A condition that is not one of the contract's, or that says more
+    /// than this version reads of it, is not known, and neither is another one of what a search has
+    /// one of. None is lost: the column is written again only when somebody sets the conditions anew.
     init(words: String?, stored: String) {
         self.words = words
+        conditions = []
         let list = try? JSONDecoder().decode([API.JSONValue].self, from: Data(stored.utf8))
-        conditions = (list ?? []).compactMap { value in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? JSONDecoder().decode(API.SearchCondition.self, from: data)
+        isNewer = list == nil
+        var seen = Set<String>()
+        for value in list ?? [] {
+            guard let condition = API.SearchCondition(known: value),
+                condition.once.map({ seen.insert($0).inserted }) ?? true,
+                conditions.count(where: { $0.type == condition.type }) < Self.mostIDs
+            else {
+                isNewer = true
+                continue
+            }
+            conditions.append(condition)
         }
-        isNewer = list.map { $0.count != conditions.count } ?? true
     }
 
     /// The `conditions` column.
@@ -48,8 +60,9 @@ struct SearchAsks: Hashable, Sendable {
     }
 
     /// What the search comes to at a moment, as `items.query` takes it. One that asks for something
-    /// unknown finds nothing, rather than more than was asked for.
-    func filter(at now: Date, in zone: TimeZone) -> API.ItemFilter {
+    /// unknown, or for the like of a picture that is gone, finds nothing, rather than more than was
+    /// asked for: the filter has no word for either.
+    func filter(at now: Date, in zone: TimeZone, likeIsGone: Bool) -> API.ItemFilter {
         var filter = API.ItemFilter()
         filter.text = words
         var tags: [TagID] = []
@@ -72,7 +85,7 @@ struct SearchAsks: Hashable, Sendable {
         }
         if !tags.isEmpty { filter.tagIds = tags }
         if !collections.isEmpty { filter.collectionIds = collections }
-        if isNewer { filter.addedBefore = Date(timeIntervalSince1970: 0) }
+        if isNewer || likeIsGone { filter.addedBefore = Self.beforeAnything }
         return filter
     }
 
@@ -95,6 +108,8 @@ public struct SearchRecord: Hashable, Sendable, Identifiable {
     public var words: String?
     /// What it asks for besides its words, each with the name of what it names now.
     public var conditions: [API.SearchCondition]
+    /// The order it was kept with, while it can be had with what the search asks for: an undo can
+    /// leave the order of a color without its color.
     public var sort: API.ItemSort?
     public var position: Double
     public var createdAt: Date
@@ -213,11 +228,13 @@ extension LibraryStore {
             {
                 set["conditions"] = .text(try asks.stored())
             }
-            let sorted = (row["sort"] as String?).flatMap(API.ItemSort.init(rawValue:))
+            let sorted: String? = row["sort"]
             if case .set(let sort) = patch.sort {
                 if let sort, let why = asks.refusal(of: sort) { throw Self.refused(".sort", why) }
-                if sort != sorted { set["sort"] = .of(sort?.rawValue) }
-            } else if let sorted, !asks.isNewer, asks.refusal(of: sorted) != nil {
+                if sort?.rawValue != sorted { set["sort"] = .of(sort?.rawValue) }
+            } else if !asks.isNewer, let sort = sorted.flatMap(API.ItemSort.init(rawValue:)),
+                asks.refusal(of: sort) != nil
+            {
                 // The order goes with the color or the words it was the order of.
                 set["sort"] = .null
             }
@@ -268,6 +285,18 @@ extension LibraryStore {
         }.1
     }
 
+    /// Refuses an undo that takes away the last thing a search asks for, when what it asked for
+    /// besides was taken away since: a search that asks for nothing would find everything.
+    static func checkSearches(_ db: Database, _ ids: Set<String>) throws {
+        for id in ids.sorted() {
+            let row = try Row.fetchOne(
+                db, sql: "SELECT words, conditions FROM searches WHERE id = ?", arguments: [id])
+            guard let row, SearchAsks(words: row["words"], stored: row["conditions"]).isEmpty
+            else { continue }
+            throw StoreError.undoConflict("search \(id) would ask for nothing")
+        }
+    }
+
     // MARK: Reading
 
     private static func search(_ db: Database, _ id: SearchID, _ now: Date) throws -> SearchRecord {
@@ -285,14 +314,17 @@ extension LibraryStore {
         let asks = rows.map { SearchAsks(words: $0["words"], stored: $0["conditions"]) }
         let names = try SearchNames(db, asks.flatMap(\.conditions))
         return zip(rows, asks).map { row, asks in
-            SearchRecord(
+            let sort = (row["sort"] as String?).flatMap(API.ItemSort.init(rawValue:))
+            let likeIsGone = asks.like.map { names[$0.rawValue] == nil } ?? false
+            return SearchRecord(
                 id: SearchID(unchecked: row["id"]), name: row["name"], words: asks.words,
                 conditions: asks.conditions.map(names.answered),
-                sort: (row["sort"] as String?).flatMap(API.ItemSort.init(rawValue:)),
+                sort: sort.flatMap { asks.refusal(of: $0) == nil ? $0 : nil },
                 position: row["position"], createdAt: Date(millis: row["created_at"]),
                 updatedAt: Date(millis: row["updated_at"]), rev: row["rev"],
-                filter: asks.filter(at: now, in: .autoupdatingCurrent), likeID: asks.like,
-                isNewer: asks.isNewer)
+                filter: asks.filter(
+                    at: now, in: .autoupdatingCurrent, likeIsGone: likeIsGone),
+                likeID: asks.like, isNewer: asks.isNewer)
         }
     }
 
@@ -319,15 +351,7 @@ extension LibraryStore {
                     API.ValidationIssue(
                         path: "$.params.conditions[\(index)]\(end)", message: message))
             }
-            // Of these a search has one: a range and chosen days are both its date.
-            let once: String? =
-                switch condition {
-                case .tag, .collection: nil
-                case .added, .dates: "date"
-                case .like: "picture to be like"
-                default: condition.type
-                }
-            if let once, !seen.insert(once).inserted {
+            if let once = condition.once, !seen.insert(once).inserted {
                 refuse("a search has one \(once) condition")
             }
             let bare = condition.unnamed
@@ -345,12 +369,7 @@ extension LibraryStore {
                         API.KindsCondition(kinds: kinds.kinds.filter { once.insert($0).inserted }))
                 )
             case .dates(let dates):
-                if dates.from == nil, dates.to == nil { refuse("dates need a first or a last day") }
-                for (name, day) in [("from", dates.from), ("to", dates.to)] {
-                    if let day, !SearchDays.isDay(day) {
-                        refuse("is no day in the calendar", at: ".\(name)")
-                    }
-                }
+                for fault in dates.faults { refuse(fault.message, at: fault.end) }
                 out.append(bare)
             default: out.append(bare)
             }
@@ -415,7 +434,45 @@ private struct SearchNames {
     }
 }
 
+extension API.DatesCondition {
+    /// What is wrong with its days, each with the end it is wrong at.
+    fileprivate var faults: [(end: String, message: String)] {
+        if from == nil, to == nil { return [("", "dates need a first or a last day")] }
+        return [("from", from), ("to", to)].compactMap { name, day in
+            guard let day, !SearchDays.isDay(day) else { return nil }
+            return (".\(name)", "is no day in the calendar")
+        }
+    }
+}
+
 extension API.SearchCondition {
+    /// A condition as it is stored, or nil when this version does not know all of it: written again
+    /// it has to say the same (what is left out could be the word "not"), and it has to be one that
+    /// could be kept.
+    fileprivate init?(known value: API.JSONValue) {
+        guard let data = try? JSONEncoder().encode(value),
+            let condition = try? JSONDecoder().decode(Self.self, from: data),
+            let written = try? JSONEncoder().encode(condition),
+            (try? JSONDecoder().decode(API.JSONValue.self, from: written)) == value
+        else { return nil }
+        var issues: [API.ValidationIssue] = []
+        condition.validate(at: "$", into: &issues)
+        if case .dates(let dates) = condition, !dates.faults.isEmpty { return nil }
+        guard issues.isEmpty else { return nil }
+        self = condition
+    }
+
+    /// What a search has one of, when it is such a condition: a range and chosen days are both its
+    /// date.
+    fileprivate var once: String? {
+        switch self {
+        case .tag, .collection: nil
+        case .added, .dates: "date"
+        case .like: "picture to be like"
+        default: type
+        }
+    }
+
     /// The id it asks for, when it is one that can go.
     fileprivate var named: String? {
         switch self {
@@ -433,6 +490,22 @@ extension API.SearchCondition {
         case .collection(let collection): .collection(API.CollectionCondition(id: collection.id))
         case .like(let like): .like(API.LikeCondition(id: like.id))
         default: self
+        }
+    }
+}
+
+extension WriteTx {
+    /// The kept searches this put back or changed.
+    var searches: [String] {
+        forward.compactMap { op in
+            let id: SQLValue? =
+                switch op {
+                case .insert("searches", let row): row["id"]
+                case .update("searches", let key, _, _): key["id"]
+                default: nil
+                }
+            guard case .text(let text)? = id else { return nil }
+            return text
         }
     }
 }
