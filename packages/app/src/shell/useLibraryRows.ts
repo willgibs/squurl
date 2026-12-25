@@ -22,6 +22,8 @@ export interface LibraryRows {
   items: ItemQuery | null;
   /** What `status` answers, as `askedOf` says it: an answer to another search is none to this. */
   asked: string;
+  /** It answers what the window asks for now, not still what it asked for before. */
+  isCurrent: boolean;
   source: GridSource<ItemID, Item> | null;
   status: GridStatus;
   /** The rows are those of what is searched for now, not still of the search before it. */
@@ -173,6 +175,7 @@ export function useLibraryRows(o: {
   return {
     items,
     asked,
+    isCurrent: items !== null && asked === now,
     source,
     status,
     answered: source?.search === o.searched && !waitingForRows(status),

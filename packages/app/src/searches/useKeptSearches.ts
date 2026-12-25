@@ -19,7 +19,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import type { BoardStart } from "../boards/useBoards.ts";
 import { doWith } from "../shell/acts.ts";
 import { smallPart } from "../shell/parts.ts";
-import { askedOf, type LibraryRows } from "../shell/useLibraryRows.ts";
+import type { LibraryRows } from "../shell/useLibraryRows.ts";
 import type { LibraryView } from "../shell/useLibraryView.ts";
 import { viewSearch } from "../shell/useSearchConditions.tsx";
 import type { UndoLog } from "../shell/useUndoLog.ts";
@@ -117,8 +117,7 @@ export function useKeptSearches(o: {
   const ofSession = batchOf(asked.conditions) !== null;
   const keepable =
     (view === "all" || collection !== null || tag !== null) && asksSomething && !ofSession;
-  const answered =
-    search.rests && rows.status.state === "ready" && rows.asked === askedOf(at.query, at.like);
+  const answered = search.rests && rows.status.state === "ready" && rows.isCurrent;
   const found = rows.status.total > 0 && rows.closest === null;
   // It comes with the answer and not with a letter, stays while the next answer is on its way, and
   // goes when one finds nothing.
