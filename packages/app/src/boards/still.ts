@@ -37,8 +37,12 @@ export interface LaidStill {
   scale: number;
 }
 
-/** What a picture stands on. "None" is what a light one looks like with its ground taken away. */
+/**
+ * What a picture stands on. "None" is what a light one looks like with its ground taken away. It is
+ * marked as handed out, on which Increase Contrast has no say (tokens.css).
+ */
 export function setGround(el: HTMLElement, background: BoardBackground, frame: boolean): void {
+  el.dataset.handedOut = "";
   el.dataset.scheme = background === "dark" ? "dark" : "light";
   el.dataset.ground = background === "none" ? "none" : frame ? "frame" : "board";
 }

@@ -515,10 +515,12 @@
   }
 }
 
-/* 7. Increase Contrast: the quiet words, the lines and the fills are told apart at a glance. */
+/* 7. Increase Contrast: the quiet words, the lines and the fills are told apart at a glance. Not in what
+   is handed out, a board's picture or PDF: others get it as it is, whatever its maker's display is
+   set to. */
 @media (prefers-contrast: more) {
   :root,
-  [data-scheme="light"] {
+  [data-scheme="light"]:not([data-handed-out]) {
     --sq-accent: var(--sq-ref-ember-600);
     --sq-text-secondary: var(--sq-ref-grey-750);
     --sq-text-tertiary: var(--sq-ref-grey-700);
@@ -537,7 +539,7 @@
     --sq-opacity-disabled: 0.55;
   }
   :root[data-scheme="dark"],
-  [data-scheme="dark"] {
+  [data-scheme="dark"]:not([data-handed-out]) {
     --sq-accent: var(--sq-ref-ember-400);
     --sq-text-secondary: var(--sq-ref-grey-200);
     --sq-text-tertiary: var(--sq-ref-grey-300);

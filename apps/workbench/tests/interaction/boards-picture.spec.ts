@@ -69,6 +69,28 @@ test("each choice is seen in the picture, and is what is asked for", async ({ pa
   expect((await asked(page, "ready")).at(-1)?.picture).toBeNull();
 });
 
+test("others get the picture as it is, whatever its maker's display is set to", async ({
+  page,
+}) => {
+  await open(page, "open-mac");
+  const looks = (inside: string) =>
+    page.locator(`${inside} .sq-node *, ${inside} .sq-node`).evaluateAll((all) =>
+      all.map((el) => {
+        const { color, backgroundColor, boxShadow } = getComputedStyle(el);
+        return [color, backgroundColor, boxShadow].join(" | ");
+      }),
+    );
+  const [picture, board] = [".sq-board-export-picture", ".sq-board-host"];
+  const before = { picture: await looks(picture), board: await looks(board) };
+  expect(before.picture.length).toBeGreaterThan(10);
+  await page.emulateMedia({ contrast: "more" });
+  await expect.poll(async () => (await looks(board)).join()).not.toBe(before.board.join());
+  expect(await looks(picture)).toEqual(before.picture);
+  // Laid out anew it is the same.
+  for (const ground of ["Dark", "Light"]) await choose(page, ground);
+  await expect.poll(() => looks(picture)).toEqual(before.picture);
+});
+
 test("a frame that is chosen is what the panel begins with", async ({ page }) => {
   await openStory(page, "app-boards--open-heap");
   await expect(surface(page)).toBeFocused();

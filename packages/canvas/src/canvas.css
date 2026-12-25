@@ -198,7 +198,7 @@
   color: var(--sq-hex-ink);
 }
 @media (prefers-contrast: more) {
-  .sq-node--color .sq-node__face {
+  .sq-node--color .sq-node__face:not([data-handed-out] *) {
     color: var(--sq-hex-ink-more);
   }
 }
