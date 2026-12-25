@@ -86,13 +86,16 @@ extension LibraryStore {
     /// In SQL: that a date is before the one given, and can be true.
     static func isPast(_ date: String) -> String { "\(date) >= \(firstDate) AND \(date) < ?" }
 
-    /// The items in the Trash, oldest id first: those trashed before `date`, or all of them. Nothing can
-    /// have been trashed before it was saved, so such a date counts no days. With a clock that was wrong
-    /// it stays too long, and a person can empty the Trash.
+    /// In SQL: that something came to the Trash at a date or before it, and not before it was `made`.
+    /// Nothing can have, so such a date counts no days. With a clock that was wrong it stays too long, and
+    /// a person can empty the Trash.
+    private static func isTrashed(_ made: String) -> String {
+        "trashed_at >= \(firstDate) AND trashed_at >= \(made) AND trashed_at <= ?"
+    }
+
+    /// The items in the Trash, oldest id first: those trashed at or before `date`, or all of them.
     static func trashed(_ db: Database, before date: Int64? = nil) throws -> [Deletion.Trashed] {
-        let those =
-            date == nil
-            ? "trashed_at IS NOT NULL" : "\(isPast("trashed_at")) AND trashed_at >= added_at"
+        let those = date == nil ? "trashed_at IS NOT NULL" : isTrashed("added_at")
         // `+id`: found among the trashed ones and sorted, not by walking every item in order.
         return try Row.fetchAll(
             db, sql: "SELECT id, trashed_at FROM items WHERE \(those) ORDER BY +id",
@@ -164,7 +167,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT id FROM boards
-                    WHERE \(Self.isPast("trashed_at")) AND trashed_at >= created_at ORDER BY id
+                    WHERE \(Self.isTrashed("created_at")) ORDER BY id
                     """, arguments: [trashCutoff])
             return (ids, [], [])
         }
