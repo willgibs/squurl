@@ -94,9 +94,11 @@ public struct LibraryPackage: Hashable, Sendable {
         // before it is decoded (it is a few hundred bytes when the app writes it).
         let data: Data
         do { data = try Self.read(manifestURL, maxBytes: Self.manifestMaxBytes) } catch let error
-            as CocoaError where error.code == .fileReadNoPermission
+            as CocoaError
+            where [.fileReadNoPermission, .fileWriteNoPermission].contains(error.code)
         {
-            // It may well be one: macOS did not allow its disk, or its folder is somebody else's.
+            // It may well be one: macOS did not allow its disk, or its folder is somebody else's. A
+            // `FileHandle` says "write" for a file it may not read.
             throw error
         } catch { throw StoreError.notALibrary(root.lastPathComponent) }
         guard JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil else {

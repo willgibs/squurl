@@ -71,7 +71,8 @@ import Testing
         try FileManager.default.moveItem(at: mac.usual, to: elsewhere)
         seat.lookAgain()
         #expect(try await soon { await seat.get().place.state == .notThere })
-        #expect(library.isClosed)
+        // Whoever draws from it hears that first, then it is closed.
+        #expect(try await soon { library.isClosed })
         #expect(!mac.there(mac.usual))
         if seat.now == nil {
             _ = try await seat.open(.init(path: elsewhere.path(percentEncoded: false)))
