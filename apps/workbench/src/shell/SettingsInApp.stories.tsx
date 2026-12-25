@@ -14,6 +14,7 @@ import { type MockFile, MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
 import { storyHost, storyMediaUrl } from "./fakeHost.ts";
+import { leavable } from "./leavable.ts";
 
 declare global {
   interface Window {
@@ -304,7 +305,7 @@ function SettingsInAppStory({
         for (const resolve of waiting) resolve();
       },
     };
-    return { client, host: storyHost(services) };
+    return { client: leavable(client), host: storyHost(services) };
   });
   return (
     <App
