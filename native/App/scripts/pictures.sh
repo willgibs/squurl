@@ -4,6 +4,7 @@
 # a person's through the Core API and writes one PNG of its window per state, in Light and Dark at
 # three widths, with contact sheets and MISSING.txt (ShellPictures.swift). The window is never on
 # screen and the app never takes the focus. Leaves nothing running and removes the temporary folder.
+# SQUURL_PICTURES_FOLDER=<folder> brings in that folder in place of the one made here; it is only read.
 # Usage: native/App/scripts/pictures.sh [pattern] [path/to/Debug/Squurl.app]
 # A pattern (a regular expression) draws only the pictures whose names match, e.g. 'focus-.*-light-default'.
 # Output: docs/private/pictures/<yyyy-mm-dd-hhmm>/ in the main checkout (not in git).
@@ -136,6 +137,23 @@ data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
 data += b"".join(b"%010d 00000 n \n" % o for o in offsets)
 data += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
 open(pdf, "wb").write(data)
+# A person's own folder of pictures, for Bring In a Folder…: one folder for each collection of the
+# set, one in another, the rest loose, a month between them; and under Archive older ones, enough
+# that they are seen on their way (the same pictures with other bytes at their end).
+folder = os.environ.get("SQUURL_PICTURES_FOLDER") or os.path.join(fixtures, "Inspiration")
+if not os.path.exists(folder):
+    outside = {c["name"]: c.get("parent", "") for c in sets}
+    def put(i, where, n, more=b""):
+        os.makedirs(os.path.join(folder, where), exist_ok=True)
+        file = os.path.join(folder, where, i["title"].replace("/", ":") + ".webp")
+        with open(file, "wb") as f: f.write(open(path(i), "rb").read() + more)
+        os.utime(file, (n, n))
+    for n, i in enumerate(items):
+        name = (i.get("collections") or [""])[0]
+        put(i, os.path.join(outside.get(name, ""), name), 1.76e9 - n * 30 * 86400)
+        for year in range(5):
+            put(i, f"Archive/{2014 - year}", 1.41e9 - (n + year * len(items)) * 86400, b"%d" % year)
+    open(os.path.join(folder, "Read me first.txt"), "w").write("Old jobs are under Archive.")
 unknown = os.path.join(fixtures, "Palette export.sqx")
 open(unknown, "wb").write(bytes((i * 37 + 11) % 256 for i in range(4096)))
 json.dump({
@@ -171,7 +189,7 @@ json.dump({
     # As design tools write them, and one that is cut short.
     "svgs": sorted(glob.glob(os.path.abspath("apps/workbench/src/shell/media/svg/*.svg"))),
     "undrawn": undrawn,
-    "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare),
+    "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare), "folder": folder,
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))
 EOF

@@ -1,0 +1,259 @@
+/* Bringing in folders: the panel that asks (MovePanel.tsx) and the line at the window's foot
+   (MoveLine.tsx). Unlayered, as shell.css. */
+
+/* ------------------------------------------------------------------- panel */
+
+.sq-move-lead {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: var(--sq-numeric);
+}
+.sq-move-left-out {
+  margin: 4px 0 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+/* -------------------------------------------------------------------- line */
+
+/* The toast's place, about the middle of what the sidebar leaves. */
+.sq-move-line {
+  position: absolute;
+  right: var(--sq-grid-gutter);
+  bottom: 24px;
+  left: var(--sq-grid-left);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: bottom var(--sq-dur-bar-in) var(--sq-ease-travel);
+}
+.sq-move-line[data-covered] {
+  visibility: hidden;
+}
+.sq-shell[data-rail-hidden] > .sq-move-line,
+.sq-shell[data-start="whole"] > .sq-move-line {
+  left: var(--sq-grid-gutter);
+}
+/* The selection's bar has the foot: the line stands over it, and a toast over both. */
+.sq-shell:has(> .sq-shell-selection[data-open]) > .sq-move-line {
+  bottom: calc(24px + var(--sq-control-xl) + var(--sq-space-2));
+}
+body:has(.sq-move-line[data-open]:not([data-covered])) .sq-toast-viewport {
+  bottom: calc(24px + var(--sq-control-lg) + var(--sq-space-2));
+}
+body:has(.sq-move-line[data-open]:not([data-covered]))
+  .sq-toast-viewport[data-above-selection-bar] {
+  bottom: calc(24px + var(--sq-control-xl) + var(--sq-control-lg) + 2 * var(--sq-space-2));
+}
+/* An empty library's one button makes way: what the person brings comes in its place. */
+.sq-shell[data-start]:has(> .sq-move-line[data-open]) .sq-shell-start-try {
+  visibility: hidden;
+}
+
+.sq-move-capsule {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--sq-control-lg);
+  /* Two rows of words keep the corners of one. */
+  border-radius: calc(var(--sq-control-lg) / 2);
+  overflow: clip;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-on-glass);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(var(--sq-rise-bar));
+  transition:
+    transform var(--sq-dur-bar-out) var(--sq-ease-travel),
+    opacity var(--sq-dur-bar-out) var(--sq-ease-travel);
+}
+.sq-move-line[data-open] > .sq-move-capsule {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--sq-dur-bar-in);
+}
+@starting-style {
+  .sq-move-line[data-open] > .sq-move-capsule {
+    opacity: 0;
+    transform: translateY(var(--sq-rise-bar));
+  }
+}
+.sq-move-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  width: max-content;
+  max-width: 100%;
+  min-height: var(--sq-control-lg);
+  padding: 0 4px 0 16px;
+  box-sizing: border-box;
+  animation: sq-move-words-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+@keyframes sq-move-words-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-move-words {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, auto) auto;
+  justify-content: start;
+  align-items: baseline;
+  gap: 2px var(--sq-space-2);
+  min-width: 0;
+  padding: 8px 0;
+}
+.sq-move-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--sq-weight-medium);
+  text-overflow: ellipsis;
+  text-wrap: balance;
+}
+.sq-move-title:not(:has(+ .sq-move-count)) {
+  grid-column: 1 / -1;
+}
+.sq-move-count {
+  display: inline-grid;
+  color: var(--sq-text-on-glass-muted);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+}
+.sq-move-count > span {
+  grid-area: 1 / 1;
+}
+.sq-move-count > span:last-child {
+  visibility: hidden;
+}
+/* A second row: what is said in passing, and the two groups that can be seen by name. */
+.sq-move-more {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 2px var(--sq-space-3);
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-move-group {
+  border-radius: var(--sq-radius-key);
+  color: inherit;
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--sq-line-in-capsule);
+  text-underline-offset: 3px;
+}
+.sq-move-group:hover,
+.sq-move-group[data-popup-open] {
+  color: var(--sq-text-on-glass);
+  text-decoration-color: currentColor;
+}
+.sq-move-group:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-move-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.sq-move-acts > .sq-button {
+  padding-inline: 10px;
+}
+.sq-move-ring {
+  flex: none;
+  margin-left: -4px;
+  rotate: -90deg;
+}
+.sq-move-ring > circle {
+  fill: none;
+  stroke: var(--sq-line-in-capsule);
+  stroke-width: 2;
+}
+.sq-move-ring > circle:last-child {
+  stroke: currentColor;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 260ms linear;
+}
+
+/* ----------------------------------------------------------------- arrival */
+
+/* Many come in at once, over what stood there (controller.ts, WAVE_FROM): nothing shows through one,
+   be its picture there or still on its way. */
+.sq-shell .sq-grid[data-wave] {
+  --sq-card-placeholder-fallback: color-mix(in srgb, var(--sq-text-primary) 5%, var(--sq-ground));
+}
+.sq-shell .sq-grid[data-wave] .sq-grid-card > img {
+  transition: none;
+}
+
+/* ------------------------------------------------------------------- names */
+
+.sq-move-names {
+  width: 340px;
+  padding-inline: 8px;
+}
+.sq-move-names > :first-child {
+  padding-inline: 8px;
+}
+.sq-move-names-list {
+  max-height: min(320px, 50vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sq-move-names-list > li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 30px;
+}
+.sq-move-name {
+  display: flex;
+  gap: var(--sq-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 7px 8px;
+  border-radius: var(--sq-radius-row);
+  font: var(--sq-type-ui);
+  text-align: start;
+}
+.sq-move-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-move-name > span:last-child {
+  flex: none;
+  max-width: 40%;
+  color: var(--sq-text-secondary);
+}
+button.sq-move-name:hover {
+  background: var(--sq-fill-current);
+}
+button.sq-move-name:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--sq-accent);
+}
+.sq-move-names-coming {
+  height: 90px;
+}
+.sq-move-names-note {
+  margin: 0;
+  padding: 0 8px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-move-line,
+  .sq-move-ring > circle:last-child {
+    transition: none;
+  }
+}

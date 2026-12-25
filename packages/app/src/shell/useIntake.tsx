@@ -19,6 +19,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -53,6 +54,12 @@ export interface Incoming {
   into?: DropInto | null;
   /** Used when the host gave nothing. */
   links?: readonly IngestLink[];
+}
+
+/** Folders a person gave, with what came beside them, for the part that brings them in (../moves). */
+export interface Given {
+  readonly paths: readonly string[];
+  readonly into?: CollectionID | undefined;
 }
 
 /** What was saved of it: files, else addresses. */
@@ -101,6 +108,8 @@ interface Dragging {
 export interface Intake {
   /** Add: the host's picker, or the browser's. */
   choose(): void;
+  /** Bring In a Folder…; absent where the host names no folders. */
+  chooseFolders: (() => void) | undefined;
   dragging: Dragging | null;
   /** For IntakeLayer. */
   label: RefObject<HTMLDivElement | null>;
@@ -134,8 +143,10 @@ export function useIntake(o: {
   toasts: Toasts;
   /** For Show, on the toast of an add made while the samples show. */
   showOwn: Revealer["showOwn"];
+  /** Takes what came with a folder in it: it is counted, and then asked about. */
+  bringIn(given: Given): void;
 }): Intake {
-  const { real, host, samplesOpen, files, toast, toasts, showOwn } = o;
+  const { real, host, samplesOpen, files, toast, toasts, showOwn, bringIn } = o;
   const [dragging, setDragging] = useState<Dragging | null>(null);
   // Where the pointer is, and the words that follow it: moved straight on the element, never by a
   // render.
@@ -157,6 +168,12 @@ export function useIntake(o: {
       const before = files?.mark() ?? 0;
       try {
         const named = native ? await native() : null;
+        if (named?.folders?.length) {
+          // On a board as well: a folder goes into the library, with what came beside it.
+          bringIn({ paths: named.paths, ...(collectionId ? { into: collectionId } : {}) });
+          named.done?.();
+          return null;
+        }
         const links = named?.links ?? (named ? [] : pageLinks);
         const count = named ? named.paths.length || links.length : dropped.length || links.length;
         if (!fits(count)) {
@@ -202,7 +219,7 @@ export function useIntake(o: {
       }
       return { files: fromFiles, links: fromLinks };
     },
-    [real, files, toast],
+    [real, files, toast, bringIn],
   );
 
   const add = useCallback(
@@ -347,25 +364,32 @@ export function useIntake(o: {
   // Held while the host's picker is open: every Add (the toolbar, the palette, the menu bar, the
   // start's button) passes here, so a second one asks for no second panel.
   const choosing = useRef(false);
+  const ask = useCallback(
+    (picker: () => Promise<HostFiles>) => {
+      if (choosing.current) return;
+      choosing.current = true;
+      const release = () => {
+        choosing.current = false;
+      };
+      // Released when the picker settles (chosen, canceled or refused), and however the add ends.
+      void add({ native: () => picker().finally(release) }).finally(release);
+    },
+    [add],
+  );
   const choose = useCallback(() => {
-    if (!host) {
-      input.current?.click();
-      return;
-    }
-    if (choosing.current) return;
-    choosing.current = true;
-    const release = () => {
-      choosing.current = false;
-    };
-    // Released when the picker settles (chosen, canceled or refused), and however the add ends.
-    void add({ native: () => host.choose().finally(release) }).finally(release);
-  }, [add, host]);
+    if (host) ask(() => host.choose());
+    else input.current?.click();
+  }, [ask, host]);
+  const chooseFolders = useMemo(() => {
+    const picker = host?.chooseFolders;
+    return host && picker && (() => ask(() => picker.call(host)));
+  }, [ask, host]);
   const addChosen = useCallback(
     (chosen: readonly IngestFile[]) => void add({ files: chosen }),
     [add],
   );
 
-  return { choose, dragging, label, point, input, addChosen, newer, newerSaid };
+  return { choose, chooseFolders, dragging, label, point, input, addChosen, newer, newerSaid };
 }
 
 const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({

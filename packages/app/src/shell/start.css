@@ -178,6 +178,11 @@
   --sq-start-arrive: 360ms;
   --sq-start-wait: 500ms;
 }
+/* The first pictures of whole folders rise, and the window is there as they come to rest. */
+.sq-shell[data-start-gone="folders"] {
+  --sq-start-arrive: 380ms;
+  --sq-start-wait: 260ms;
+}
 /* The capsule opens to the left from Add, and what it holds comes in with the rest. */
 .sq-shell[data-start-gone] .sq-toolbar-actions > .sq-icon-button:not(.sq-shell-agents-button),
 .sq-shell[data-start-gone] .sq-toolbar-actions > .sq-divider-v {

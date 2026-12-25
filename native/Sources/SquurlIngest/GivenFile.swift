@@ -15,6 +15,9 @@ public enum GivenFile: Sendable, Hashable {
     case shown
     /// A collection saved as one file (`CollectionFile`).
     case collection
+    /// A folder, whose pictures come in as collections (`moves.look`). One that the Mac shows as a
+    /// file, such as an app or a Photos library, is none.
+    case folder
     case other
 
     /// What `shown` files are called, for whoever has to say it before there is a file.
@@ -32,6 +35,8 @@ public enum GivenFile: Sendable, Hashable {
     /// bring down first: what is wrong with it is for the add to say.
     public static func look(at file: URL) -> GivenFile {
         let name = file.lastPathComponent
+        // Asked of the disk alone, so that a folder macOS lets nobody look into is one as well.
+        if isFolder(file) { return .folder }
         switch start(of: file.path(percentEncoded: false)) {
         case .unread: return named(name)
         case .noFile: return .other
@@ -63,6 +68,16 @@ public enum GivenFile: Sendable, Hashable {
         }
     }
 
+    private static func isFolder(_ url: URL) -> Bool {
+        var facts = stat()
+        guard lstat(url.path(percentEncoded: false), &facts) == 0,
+            facts.st_mode & S_IFMT == S_IFDIR
+        else { return false }
+        // A URL made from the name alone, so that nothing it remembers answers.
+        let fresh = URL(filePath: url.path(percentEncoded: false), directoryHint: .isDirectory)
+        return (try? fresh.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true
+    }
+
     private static let atOnce = 8
 
     /// By the name alone, for a file that is not opened.
@@ -77,7 +92,7 @@ public enum GivenFile: Sendable, Hashable {
     private enum Start {
         /// The first kilobyte, where a PDF says that it is one.
         case bytes(Data)
-        /// A folder, an app, a pipe.
+        /// An app, a link to a folder, a pipe.
         case noFile
         case unread
     }

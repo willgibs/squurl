@@ -3,6 +3,7 @@
 
 import {
   EyeOff,
+  FolderInput,
   GalleryVerticalEnd,
   Image as ImageIcon,
   Inbox,
@@ -37,6 +38,8 @@ export interface ShellCommandActions {
   showView(view: FixedView): void;
   setSize(size: CardSize): void;
   add(): void;
+  /** Bring In a Folder…; absent where the host names no folders. */
+  bringIn?: (() => void) | undefined;
   /** Undoes this session's latest change; `canUndo` says whether there is one. */
   undo(): void;
   canUndo(): boolean;
@@ -93,6 +96,15 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       icon: Plus,
       run: a.add,
       order: 20,
+    },
+    {
+      id: "library.bringIn",
+      label: "Bring In a Folder…",
+      keywords: ["import", "folders", "add", "directory"],
+      icon: FolderInput,
+      available: () => a.bringIn !== undefined,
+      run: () => a.bringIn?.(),
+      order: 21,
     },
     {
       // The empty library's third button, and its way back (Help › Sample Library).

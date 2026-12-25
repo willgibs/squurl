@@ -102,7 +102,7 @@ import UniformTypeIdentifiers
         #expect(GivenFile.look(at: try put("short.zip", head.dropLast())) == .other)
     }
 
-    /// A folder, an app and a pipe are no files. One that cannot be read goes by its name, and the
+    /// A folder is one whatever it is called; an app, which is a folder too, and a pipe are no files. One that cannot be read goes by its name, and the
     /// add says what is wrong with it.
     @Test func whatCannotBeReadGoesByItsName() async throws {
         let folder = scratch.file("Pictures.png")
@@ -115,7 +115,7 @@ import UniformTypeIdentifiers
         let gone = ["gone.PNG", "gone.pdf", "gone.dng", "gone.mkv", "gone.svg", "gone.ai"]
         let files = [folder, app, pipe] + (gone + ["gone.zip", "gone"]).map(scratch.file)
         let expected: [GivenFile] =
-            [.other, .other, .other] + gone.map { _ in .shown } + [.other, .other]
+            [.folder, .other, .other] + gone.map { _ in .shown } + [.other, .other]
         #expect(await GivenFile.look(at: files, within: .seconds(300)) == expected)
         #expect(await GivenFile.look(at: [scratch.file("x.squurl")]) == [.collection])
     }

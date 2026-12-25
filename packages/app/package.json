@@ -36,6 +36,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@squurl/core-mock": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "22.20.5",
     "@types/react": "19.3.0",

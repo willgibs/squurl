@@ -26,6 +26,10 @@ export const smallPart = lazyPart(() => import("./small.ts"));
 
 /** What is done to chosen saves: the bar at the window's foot, a card's menus, and the drag. */
 export const chosenPart = lazyPart(() => import("./chosen.ts"));
+/** Bringing in folders: the panel that asks, and the line at the window's foot. */
+export const movesPart = lazyPart(() =>
+  import("../moves/MovesLayer.tsx").then((m) => m.MovesLayer),
+);
 
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
@@ -46,5 +50,6 @@ export const SHELL_PARTS = [
   sortPart,
   smallPart,
   boardPart,
+  movesPart,
   alivePart,
 ] as const;

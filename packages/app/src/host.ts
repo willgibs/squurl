@@ -473,6 +473,11 @@ export interface HostFiles {
    * are not added. The browser never sets it.
    */
   readonly unsupported?: readonly string[];
+  /**
+   * Those of `paths` that are folders: they are brought in as collections, with the files beside
+   * them. The browser never sets it.
+   */
+  readonly folders?: readonly string[];
   /** Called once the files are added (or failed), so the host can remove temporary copies. */
   done?(): void;
 }
@@ -484,6 +489,8 @@ export interface HostIntake {
   paste(): Promise<HostFiles>;
   /** Asks for files with the system's open panel (the Add button). */
   choose(): Promise<HostFiles>;
+  /** Asks for folders alone (Bring In a Folder…). Absent in a browser, which names no folder. */
+  chooseFolders?(): Promise<HostFiles>;
   /** Files opened with the app (its Dock icon, Open With, the Services item), once. */
   opened?(): Promise<HostFiles>;
   /** Calls `listener` when there are opened files to take; returns the unsubscribe. */
