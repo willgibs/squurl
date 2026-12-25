@@ -31,7 +31,32 @@ declare global {
   }
 }
 
-const plainHost: HostServices = { mediaUrl: storyMediaUrl };
+/**
+ * The poster the stories open, drawn from the five colors its strip shows (`BOARD`). Without a file the
+ * engine draws a gray frame of its own there, cut off at the rounded corners.
+ */
+function poster(): string {
+  const [blue, orange, cream, navy, sand] = BOARD.map((c) => `#${c.toString(16).padStart(6, "0")}`);
+  const words = (y: number, size: number, text: string) =>
+    `<text x="120" y="${y}" font-size="${size}">${text}</text>`;
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2000" viewBox="0 0 1600 2000">
+      <rect width="1600" height="2000" fill="${blue}"/>
+      <path d="M1600 560A800 800 0 0 0 800 1360H1600Z" fill="${orange}"/>
+      <path d="M0 1360H800A800 800 0 0 1 0 2000Z" fill="${cream}"/>
+      <rect x="800" y="1360" width="800" height="640" fill="${navy}"/>
+      <path d="M800 2000A400 400 0 0 1 1600 2000Z" fill="${sand}"/>
+      <g fill="${cream}" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700">
+        ${words(300, 220, "Harbor")}${words(520, 220, "Festival")}${words(640, 64, "June 12–14")}
+      </g>
+    </svg>`,
+  )}`;
+}
+
+const plainHost: HostServices = {
+  mediaUrl: (item, use, size) =>
+    item.mime === "image/png" ? poster() : storyMediaUrl(item, use, size),
+};
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
