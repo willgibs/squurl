@@ -130,7 +130,10 @@ export interface HostServices {
    * quiet marker, so nothing pretends to be real.
    */
   sample?: boolean;
-  /** The window draws its own controls at the top left (the Mac app); keep that corner clear. */
+  /**
+   * The window draws its own controls at the top left (the Mac app); keep that corner clear. False: it
+   * has none (a browser), and nothing is kept clear. Absent, the corner is clear and nothing is in it.
+   */
   windowControls?: boolean;
   /**
    * The first real screen (the library, the welcome, an error, or the collections) has been

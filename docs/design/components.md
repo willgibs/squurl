@@ -75,6 +75,10 @@ The agent button in the actions capsule shows a 16 px line icon in `--icon-defau
 
 The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
 
+With the sidebar away its toggle comes first: at 92 px, after the window's own three buttons, or at 28 px in a browser's window, which has none (`windowControls` in `host.ts`).
+
+A window under 560 px wide is only ever a browser's (`small-window.css`). One row cannot hold it all there, so the mode switcher stands at the window's foot, 24 px up and in the middle, by its three names. The top row keeps the toggle at the left and the search button, View and Add at the right. The opened search has that row to itself, the selection's bar takes the switcher's place, and a toast stands over it. A finger rests on nothing: the sidebar goes when a row in it, or the page beside it, was tapped.
+
 ## 3. Sidebar rail and row
 
 ```css
