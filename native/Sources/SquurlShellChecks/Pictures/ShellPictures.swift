@@ -84,6 +84,11 @@ enum ShellPictures {
         // In the window list, so the page runs as it does for a person, but never seen.
         UnseenWindow.orderIn(window, size: NSSize(width: 1200, height: 800))
         var walk = Walk(webView: webView, window: window, folder: folder)
+        // The picture of everything as the app wrote it, beside the picture of its panel.
+        walk.onTaken = { name in
+            guard name.hasPrefix("everything-kept"), let kept = host.keptPicture else { return }
+            try? FileManager.default.copyItem(at: kept, to: folder.appending(path: "\(name).jpg"))
+        }
         if let only = ProcessInfo.processInfo.environment["SQUURL_PICTURES_ONLY"] {
             walk.missing.append("only the pictures matching \(only) were asked for")
         }
@@ -259,6 +264,8 @@ enum ShellPictures {
         let folder: URL
         var taken: [(name: String, file: URL)] = []
         var missing: [String] = []
+        /// Told the name of each picture once it is written, with its state still on the page.
+        var onTaken: (String) -> Void = { _ in }
         /// Every picture that was asked for and is not there, whatever kept it.
         var undrawn: [(state: String, name: String)] = []
         /// What `MISSING.txt` said before this launch.
@@ -449,6 +456,7 @@ enum ShellPictures {
             try ContactSheets.png(of: image, size: webView.bounds.size, ground: window)
                 .write(to: file)
             taken.append((name, file))
+            onTaken(name)
         }
 
         static let allReached = "Every state was reached.\n"

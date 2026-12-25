@@ -940,6 +940,15 @@ extension ShellPictures {
             return P.done(
               await P.until(() => P.all("[data-wall=everything]").length, 8000), "it did not open");
             """),
+        "everything-kept": body(
+            """
+            P.cmd("everything.see");
+            if (!(await P.until(() => P.all("[data-wall=everything]").length, 8000)))
+              return P.done(false, "it did not open");
+            P.all("button[aria-label='Keep as Picture']")[0]?.click();
+            const made = () => P.all(".sq-wall-keep img").some((img) => img.naturalWidth > 0);
+            return P.done(await P.until(made, 30000), "the picture was not made");
+            """),
         "focus-picture": body("return P.focus(I.picture);"),
         "focus-picture-inspector": inspector("I.picture"),
         "focus-note": body("return P.focus(I.note);"),
