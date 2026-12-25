@@ -88,6 +88,12 @@ public final class Core: Sendable {
     /// Since when a due snapshot has been put off by a burst of writes.
     private let copyPutOffSince = Mutex<Date?>(nil)
     private let copyTask = Mutex<Task<Void, Never>?>(nil)
+    /// The look through the database that the opening put off.
+    private let lookTask = Mutex<Task<LookOutcome, Never>?>(nil)
+    /// How long after a look that the disk did not let through the next one begins.
+    private let lookAgainAfter = Duration.seconds(60)
+    /// How long a change by an agent or the command line waits for that look. Lowered only by tests.
+    let waitsForLook = Mutex(Duration.seconds(10))
     /// Downloads in flight by session, so closing a session or stopping the core cancels them.
     private let downloads = Mutex<Downloads>(Downloads())
     struct Downloads {
@@ -175,6 +181,41 @@ public final class Core: Sendable {
     /// Starts background work (the ingest worker). Call once the library is open.
     public func start() async throws {
         // First, since the rest can fail: a library whose ingest did not start is copied too.
+        let isLookedThrough = store.isLookedThrough
+        if isLookedThrough { startTidying() } else { startLook() }
+        // A move that was being taken back goes on by itself.
+        Task(priority: .utility) { [moves] in try? await moves.load() }
+        // Downloads left by a session that died are never used.
+        store.package.removeTemporary("fetch")
+        // Nor what was taken out of a collection file that nobody added: it is there still.
+        store.package.removeTemporary(FolderMoves.openedFolder)
+        pictures.removeAll(closing: false)
+        try await ingest.start()
+        if isLookedThrough { analysis.start() }
+        settling.start { [weak self] id in await self?.readChanged(id) ?? .missing }
+        originals.start(store.package.originalsURL) { [weak self] batch, root in
+            await self?.originalsChanged(batch, root: root)
+        }
+        let look = Task(priority: .utility) { [weak self] () -> Void in
+            await self?.lookForChangedOriginals()
+        }
+        originalsTask.withLock { $0 = look }
+        // Opening the library ran the thirty-day rules once; from now on, once a day.
+        let interval = expiryInterval
+        let task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                await self.runExpiry()
+            }
+        }
+        expiryTask.withLock { $0 = task }
+    }
+
+    /// What goes by itself and copies the library or takes something away. It waits until the
+    /// database was looked through: a copy of a damaged one could push out a good one, and what a
+    /// damaged one does not name may be needed.
+    private func startTidying() {
         startCopies()
         Task(priority: .utility) { [store, log] in
             let count = await store.removeUnfinishedAdds()
@@ -203,39 +244,56 @@ public final class Core: Sendable {
                 )
             }
         }
-        // A move that was being taken back goes on by itself.
-        Task(priority: .utility) { [moves] in try? await moves.load() }
-        // Downloads left by a session that died are never used.
-        store.package.removeTemporary("fetch")
-        // Nor what was taken out of a collection file that nobody added: it is there still.
-        store.package.removeTemporary(FolderMoves.openedFolder)
-        pictures.removeAll(closing: false)
-        try await ingest.start()
-        analysis.start()
-        settling.start { [weak self] id in await self?.readChanged(id) ?? .missing }
-        originals.start(store.package.originalsURL) { [weak self] batch, root in
-            await self?.originalsChanged(batch, root: root)
-        }
-        let look = Task(priority: .utility) { [weak self] () -> Void in
-            await self?.lookForChangedOriginals()
-        }
-        originalsTask.withLock { $0 = look }
-        // Opening the library ran the thirty-day rules once; from now on, once a day.
-        let interval = expiryInterval
-        let task = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
-                guard !Task.isCancelled, let self else { return }
-                await self.runExpiry()
+    }
+
+    /// Looks through the database behind everything else, on a thread of its own, and then begins
+    /// what waited for that, the reading of pictures too.
+    private func startLook() {
+        let task = Task(priority: .utility) { [weak self, store, isQuiet, lookAgainAfter] in
+            var outcome = LookOutcome.stopped
+            var wait = lookAgainAfter
+            while true {
+                outcome = await withCheckedContinuation { done in
+                    DispatchQueue.global(qos: .utility).async {
+                        done.resume(returning: store.lookThrough(givesWay: { !isQuiet() }))
+                    }
+                }
+                guard outcome == .stopped, !Task.isCancelled else { break }
+                // The disk did not answer, say, or is full. The longer that lasts, the more rarely
+                // the whole database is read for nothing.
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled else { break }
+                wait = min(wait * 2, .seconds(3600))
             }
+            guard outcome == .passed, !Task.isCancelled, let self else { return outcome }
+            await runExpiry()
+            guard !Task.isCancelled else { return outcome }
+            startTidying()
+            analysis.start()
+            return outcome
         }
-        expiryTask.withLock { $0 = task }
+        lookTask.withLock { $0 = task }
+    }
+
+    /// Returns once the database was looked through, or found damaged, or the core has stopped before
+    /// that. Whoever opened the library closes it when it is damaged.
+    public func lookedThrough() async -> LookOutcome {
+        await lookTask.withLock { $0 }?.value ?? .passed
+    }
+
+    /// Runs `then` once the database was looked through, at once when it was. Never when it is damaged,
+    /// or closes before that. For a core that has started.
+    public func onceLookedThrough(_ then: @escaping @Sendable () -> Void) {
+        guard !store.isLookedThrough else { return then() }
+        Task(priority: .utility) { [weak self] in
+            if await self?.lookedThrough() == .passed { then() }
+        }
     }
 
     /// Looks after the daily snapshot for as long as the core runs, behind everything else: at
     /// once when the host asked for that, then whenever the last look said to look again. Nothing
-    /// waits for it. The first look needs no quiet minute: nothing was written since the library
-    /// opened, and what starting up writes next can wait for tomorrow's copy.
+    /// waits for it. The first look needs no quiet minute: little was written since the library
+    /// opened, and who opens Squurl for half a minute at a time would never have a copy.
     private func startCopies() {
         let atOnce = store.dailySnapshotAtStart
         let later = copyCheckInterval
@@ -360,6 +418,7 @@ public final class Core: Sendable {
 
     /// Runs the thirty-day rules now and tells subscribers what changed.
     func runExpiry() async {
+        guard store.isLookedThrough else { return }
         do {
             let outcome = try await store.runThirtyDayRules()
             _ = try? await store.giveBackUndoneMoves()
@@ -479,6 +538,11 @@ public final class Core: Sendable {
         }
         for task in tasks { task.cancel() }
         visits.stopAll()
+        // It starts the copies and the reading of pictures, so it ends before they do.
+        store.endLook()
+        let through = lookTask.withLock { $0 }
+        through?.cancel()
+        _ = await through?.value
         expiryTask.withLock { $0?.cancel() }
         copyTask.withLock { $0?.cancel() }
         await analysis.stop()

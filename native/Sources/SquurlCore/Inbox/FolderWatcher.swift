@@ -15,7 +15,9 @@ import Synchronization
 /// could not be read, the library could not write) is tried again less and less often, for a week;
 /// one refused for what it is waits until it changes. `trash` moves a file to the Trash only once
 /// the library holds its copy, safely (`LibraryStore.safelyHolds`); any other file stays where the
-/// person put it.
+/// person put it. Nothing is added before the library was looked through
+/// (`LibraryStore.isLookedThrough`): should it be damaged, the files wait for the one that takes its
+/// place.
 ///
 /// A pass follows a change in a folder, and each pass says whether another has to follow it
 /// unasked: soon for a file still growing, in a minute for what no change will tell of (a folder
@@ -198,7 +200,7 @@ public final class FolderWatcher: Sendable {
             }
         }
         state.withLock { s in (s.service, s.loop) = (token, loop) }
-        kick.yield()
+        core.onceLookedThrough { kick.yield() }
     }
 
     /// Stops watching and waits for the pass in progress. Every watch is closed.
@@ -309,7 +311,8 @@ public final class FolderWatcher: Sendable {
         await gate.acquire()
         defer { gate.release() }
         let (folders, stopped) = state.withLock { s in (s.newer ? [] : s.folders, s.stopped) }
-        guard !stopped else { return }
+        // `start()` sees to it that a pass follows the look.
+        guard !stopped, core.store.isLookedThrough else { return }
         dropWatches(notOf: folders)
         var again = Again.no
         for folder in folders {
