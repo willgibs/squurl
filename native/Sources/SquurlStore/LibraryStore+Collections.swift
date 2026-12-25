@@ -13,6 +13,36 @@ extension LibraryStore {
         try await pool.read { db in try Self.collectionInfos(db, ids) }
     }
 
+    /// How many items that are not in the Trash a collection or a tag has, by the table that links
+    /// them: an expression, and what its statement begins with. For `all` of them each is counted
+    /// where it is listed, less those of the Trash, and no other item is looked up; the few of one
+    /// are looked up instead of the whole Trash.
+    private static func memberCount(
+        in table: String, _ column: String, of id: String, all: Bool
+    ) -> (with: String, sql: String) {
+        guard all else {
+            return (
+                "",
+                """
+                (SELECT COUNT(*) FROM \(table) m JOIN items i ON i.id = m.item_id
+                 WHERE m.\(column) = \(id) AND i.trashed_at IS NULL)
+                """
+            )
+        }
+        return (
+            """
+            WITH trashed AS MATERIALIZED (
+                SELECT m.\(column) AS id, COUNT(*) AS count
+                FROM items i CROSS JOIN \(table) m ON m.item_id = i.id
+                WHERE i.trashed_at IS NOT NULL GROUP BY m.\(column))
+            """,
+            """
+            (SELECT COUNT(*) FROM \(table) m WHERE m.\(column) = \(id))
+            - coalesce((SELECT count FROM trashed WHERE trashed.id = \(id)), 0)
+            """
+        )
+    }
+
     static func collectionInfos(_ db: Database, _ ids: [CollectionID]?) throws -> [CollectionInfo] {
         var filter = ""
         var arguments = StatementArguments()
@@ -22,12 +52,13 @@ extension LibraryStore {
                 "WHERE c.id IN (\(Array(repeating: "?", count: ids.count).joined(separator: ", ")))"
             arguments = StatementArguments(ids.map(\.rawValue))
         }
+        let count = memberCount(
+            in: "collection_items", "collection_id", of: "c.id", all: ids == nil)
         return try Row.fetchAll(
             db,
             sql: """
-                SELECT c.*, (SELECT COUNT(*) FROM collection_items ci
-                             JOIN items i ON i.id = ci.item_id
-                             WHERE ci.collection_id = c.id AND i.trashed_at IS NULL) AS item_count
+                \(count.with)
+                SELECT c.*, \(count.sql) AS item_count
                 FROM collections c \(filter)
                 ORDER BY coalesce((SELECT position FROM collections p WHERE p.id = c.parent_id),
                                   c.position),
@@ -283,11 +314,12 @@ extension LibraryStore {
                     "WHERE t.id IN (\(Array(repeating: "?", count: ids.count).joined(separator: ", ")))"
                 arguments = StatementArguments(ids.map(\.rawValue))
             }
+            let count = Self.memberCount(in: "item_tags", "tag_id", of: "t.id", all: ids == nil)
             return try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT t.*, (SELECT COUNT(*) FROM item_tags it JOIN items i ON i.id = it.item_id
-                                 WHERE it.tag_id = t.id AND i.trashed_at IS NULL) AS item_count
+                    \(count.with)
+                    SELECT t.*, \(count.sql) AS item_count
                     FROM tags t \(filter) ORDER BY t.name_key, t.id
                     """, arguments: arguments
             ).map { row in

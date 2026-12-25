@@ -126,7 +126,7 @@ import Testing
         },
         Work(
             "how many pictures wait to be read",
-            grows: ["SELECT count(*) FROM items WHERE (kind IN": everyPicture]
+            grows: ["AS one": everyPicture]
         ) { _ = try await $0.analysisPendingCount() },
         Work("the end of the change feed") { _ = try await $0.feedCursor() },
         Work("the changes just made") {
@@ -314,6 +314,55 @@ import Testing
                 "\(name): \(few.later) steps with 4,000 pictures, \(many.later) with 12,000")
             #expect(!many.sql.contains { $0.contains("SELECT COUNT(*) FROM items") }, "\(name)")
             print("[steps] \(name): the first page \(many.first), the two after it \(many.later)")
+        }
+    }
+
+    /// A window asks for these after every change, of others' too. Counting in an index takes a few
+    /// steps an item, and looking each item up several times as many.
+    @Test func theSidebarsCountsLookUpNoItem() async throws {
+        let pictures = 4_000
+        let library = try await Library(pictures: pictures)
+        try await library.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO tags (id, name, created_at, rev) VALUES (:tag, 'often', 0, 0);
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT id, :tag, 'user', 0, 0 FROM items;
+                    """, arguments: ["tag": Self.bigTag.rawValue])
+        }
+        let asked: [(name: String, most: Int, run: @Sendable (LibraryStore) async throws -> Void)] =
+            [
+                ("the items", 5, { _ = try await $0.counts() }),
+                ("the collections", 7, { _ = try await $0.collectionInfos() }),
+                ("the tags", 7, { _ = try await $0.tagInfos() }),
+                ("what waits to be read", 14, { _ = try await $0.analysisPendingCount() }),
+            ]
+        for (name, most, run) in asked {
+            let steps = try await library.steps(of: Work("", run)).values.reduce(0, +)
+            #expect(steps < most * pictures, "\(name): \(steps) steps")
+        }
+
+        // What each count says, with items that are hidden, in the Trash and both.
+        let store = library.store
+        _ = try await store.setItemState(.hidden, true, ids: Library.ids(1...6))
+        _ = try await store.setItemState(.trashed, true, ids: Library.ids(4...8))
+        let counts = try await store.counts()
+        let trash = try await store.queryLayout(ItemFilter(scope: .trash)).total
+        let hidden = try await store.queryLayout(ItemFilter(scope: .hidden)).total
+        #expect(counts.trashed == trash && trash == Library.few + 5)
+        #expect(counts.hidden == hidden && hidden == Library.few + 3)
+        #expect(counts.library == pictures - trash - hidden)
+        for info in try await store.collectionInfos() {
+            let page = try await store.queryLayout(ItemFilter(scope: .all, collections: [info.id]))
+            #expect(info.itemCount == page.total && page.total > 0, "\(info.name)")
+            let one = try await store.collectionInfos([info.id])
+            #expect(one == [info])
+        }
+        for info in try await store.tagInfos() {
+            let page = try await store.queryLayout(ItemFilter(scope: .all, tags: [info.id]))
+            #expect(info.itemCount == page.total && page.total > 0, "\(info.name)")
+            let one = try await store.tagInfos([info.id])
+            #expect(one == [info])
         }
     }
 
