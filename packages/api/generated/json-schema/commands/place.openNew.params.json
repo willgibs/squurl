@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Makes a new, empty library in the usual place and opens it; the one that is missing is not touched, wherever it is. Only while none is open. Refused CONFLICT library_open or not_opened.",
+  "properties": {},
+  "title": "place.openNew",
+  "type": "object"
+}

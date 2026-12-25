@@ -104,6 +104,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "DetailsRemoveResult": return try body(API.DetailsRemoveResult.self)
     case "DetailsUpdateParams": return try body(API.DetailsUpdateParams.self)
     case "DetailsUpdateResult": return try body(API.DetailsUpdateResult.self)
+    case "EarlierLibrary": return try body(API.EarlierLibrary.self)
     case "Event": return try body(API.Event.self)
     case "ExtensionBrowser": return try body(API.ExtensionBrowser.self)
     case "ExtensionBrowsersParams": return try body(API.ExtensionBrowsersParams.self)
@@ -170,6 +171,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "LibraryColorsResult": return try body(API.LibraryColorsResult.self)
     case "LibraryInfoParams": return try body(API.LibraryInfoParams.self)
     case "LibraryInfoResult": return try body(API.LibraryInfoResult.self)
+    case "LibraryPlace": return try body(API.LibraryPlace.self)
     case "LibraryStorageParams": return try body(API.LibraryStorageParams.self)
     case "LibraryStorageResult": return try body(API.LibraryStorageResult.self)
     case "LinkPictureInput": return try body(API.LinkPictureInput.self)
@@ -195,6 +197,22 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "PageText": return try body(API.PageText.self)
     case "PairingRequest": return try body(API.PairingRequest.self)
     case "PaletteEntry": return try body(API.PaletteEntry.self)
+    case "PlaceDisk": return try body(API.PlaceDisk.self)
+    case "PlaceForgetEarlierParams": return try body(API.PlaceForgetEarlierParams.self)
+    case "PlaceForgetEarlierResult": return try body(API.PlaceForgetEarlierResult.self)
+    case "PlaceGetParams": return try body(API.PlaceGetParams.self)
+    case "PlaceGetResult": return try body(API.PlaceGetResult.self)
+    case "PlaceLookParams": return try body(API.PlaceLookParams.self)
+    case "PlaceOpenEarlierParams": return try body(API.PlaceOpenEarlierParams.self)
+    case "PlaceOpenNewParams": return try body(API.PlaceOpenNewParams.self)
+    case "PlaceOpenParams": return try body(API.PlaceOpenParams.self)
+    case "PlaceResult": return try body(API.PlaceResult.self)
+    case "Relocation": return try body(API.Relocation.self)
+    case "RelocationEnd": return try body(API.RelocationEnd.self)
+    case "RelocationParams": return try body(API.RelocationParams.self)
+    case "RelocationResult": return try body(API.RelocationResult.self)
+    case "RelocationRoom": return try body(API.RelocationRoom.self)
+    case "RelocationWait": return try body(API.RelocationWait.self)
     case "SheetEntry": return try body(API.SheetEntry.self)
     case "SheetPicture": return try body(API.SheetPicture.self)
     case "SyncChangesParams": return try body(API.SyncChangesParams.self)
@@ -380,6 +398,22 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:extension.browsers": return try body(API.ResponseEnvelope<API.ExtensionBrowsersResult>.self)
     case "request:extension.setBrowser": return try body(API.RequestEnvelope<API.ExtensionSetBrowserParams>.self)
     case "response:extension.setBrowser": return try body(API.ResponseEnvelope<API.ExtensionSetBrowserResult>.self)
+    case "request:place.get": return try body(API.RequestEnvelope<API.PlaceGetParams>.self)
+    case "response:place.get": return try body(API.ResponseEnvelope<API.PlaceGetResult>.self)
+    case "request:place.look": return try body(API.RequestEnvelope<API.PlaceLookParams>.self)
+    case "response:place.look": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
+    case "request:place.move": return try body(API.RequestEnvelope<API.RelocationParams>.self)
+    case "response:place.move": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
+    case "request:place.stop": return try body(API.RequestEnvelope<API.RelocationParams>.self)
+    case "response:place.stop": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
+    case "request:place.open": return try body(API.RequestEnvelope<API.PlaceOpenParams>.self)
+    case "response:place.open": return try body(API.ResponseEnvelope<API.PlaceResult>.self)
+    case "request:place.openNew": return try body(API.RequestEnvelope<API.PlaceOpenNewParams>.self)
+    case "response:place.openNew": return try body(API.ResponseEnvelope<API.PlaceResult>.self)
+    case "request:place.openEarlier": return try body(API.RequestEnvelope<API.PlaceOpenEarlierParams>.self)
+    case "response:place.openEarlier": return try body(API.ResponseEnvelope<API.PlaceResult>.self)
+    case "request:place.forgetEarlier": return try body(API.RequestEnvelope<API.PlaceForgetEarlierParams>.self)
+    case "response:place.forgetEarlier": return try body(API.ResponseEnvelope<API.PlaceForgetEarlierResult>.self)
     default: return nil
     }
 }
@@ -396,6 +430,7 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (LibraryID.prefix, "lib"),
     (API.MoveID.prefix, "mov"),
     (NodeID.prefix, "nod"),
+    (API.RelocationID.prefix, "rel"),
     (TagID.prefix, "tag"),
     (API.WatchedFolderID.prefix, "wf"),
 ]

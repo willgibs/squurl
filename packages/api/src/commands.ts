@@ -142,6 +142,19 @@ import {
   MovesLookParams,
   MovesStartParams,
 } from "./moves.ts";
+import {
+  PlaceForgetEarlierParams,
+  PlaceForgetEarlierResult,
+  PlaceGetParams,
+  PlaceGetResult,
+  PlaceLookParams,
+  PlaceOpenEarlierParams,
+  PlaceOpenNewParams,
+  PlaceOpenParams,
+  PlaceResult,
+  RelocationParams,
+  RelocationResult,
+} from "./place.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
   SyncChangesParams,
@@ -165,7 +178,7 @@ import {
 } from "./tags.ts";
 
 /**
- * Command namespaces. A command's noun must be one of these. `clients`, `inbox`, `app` and
+ * Command namespaces. A command's noun must be one of these. `clients`, `inbox`, `app`, `place` and
  * `extension` belong to the app-level service, and so does `library.storage`.
  */
 export const NAMESPACES = [
@@ -182,6 +195,7 @@ export const NAMESPACES = [
   "clients",
   "inbox",
   "extension",
+  "place",
 ] as const;
 
 export interface CommandDef<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {
@@ -1042,6 +1056,94 @@ export const commands = [
     summary: "Turns the extension on or off in one browser.",
     params: ExtensionSetBrowserParams,
     result: ExtensionSetBrowserResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.get",
+    summary:
+      "Where the library is, whether it is open and which disk it waits for, and its move to another place if there is one. Answered also while no library is open.",
+    params: PlaceGetParams,
+    result: PlaceGetResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.look",
+    summary:
+      "Counts what would move to a folder, on this disk or another; nothing is changed. The answer comes at once, still looking: place.changed says when it is ready, and blocked why it cannot go there. Refused INVALID not_a_folder, CONFLICT library_closed or relocation_running.",
+    params: PlaceLookParams,
+    result: RelocationResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.move",
+    summary:
+      "Moves the library there, or goes on with a move that was cut short. The library stays in use, and is whole at one of the two places at every moment. Refused CONFLICT not_ready, relocation_running or the word in blocked.",
+    params: RelocationParams,
+    result: RelocationResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.stop",
+    summary:
+      "Ends a move of the library: it stays where it is, and what was copied is removed. Puts away one that is ready or has ended. Refused CONFLICT too_late once the library is at its new place and the old one is on its way out.",
+    params: RelocationParams,
+    result: RelocationResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.open",
+    summary:
+      "Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.",
+    params: PlaceOpenParams,
+    result: PlaceResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.openNew",
+    summary:
+      "Makes a new, empty library in the usual place and opens it; the one that is missing is not touched, wherever it is. Only while none is open. Refused CONFLICT library_open or not_opened.",
+    params: PlaceOpenNewParams,
+    result: PlaceResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.openEarlier",
+    summary:
+      "Goes back to the library that was missing when another was opened in its stead. That other one stays where it is, and nothing is remembered of it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when there is none, CONFLICT disk_away, not_there, not_opened or relocation_running.",
+    params: PlaceOpenEarlierParams,
+    result: PlaceResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "place.forgetEarlier",
+    summary:
+      "Squurl no longer remembers the library that was missing. The library itself is not touched..",
+    params: PlaceForgetEarlierParams,
+    result: PlaceForgetEarlierResult,
     scope: "settings",
     mutates: false,
     mcp: false,
