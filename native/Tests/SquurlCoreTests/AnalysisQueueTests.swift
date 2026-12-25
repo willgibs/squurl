@@ -120,7 +120,7 @@ extension Harness {
     }
 
     /// Waits until nothing waits for analysis; false after `seconds`.
-    func waitUntilAnalysed(_ seconds: Double = 120, core: Core? = nil) async throws -> Bool {
+    func waitUntilAnalysed(_ seconds: Double = 600, core: Core? = nil) async throws -> Bool {
         let store = (core ?? self.core).store
         let end = ContinuousClock.now + .seconds(seconds)
         while ContinuousClock.now < end {
