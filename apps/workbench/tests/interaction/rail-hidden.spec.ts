@@ -283,6 +283,7 @@ async function film(page: Page, press: string): Promise<number[][]> {
             ".sq-mode",
             ".sq-shell-rail",
             ".sq-toolbar-actions",
+            ".sq-shell-grid",
           ].flatMap((what) => {
             const r = document.querySelector(what)?.getBoundingClientRect();
             return [Math.round(r?.left ?? -999), Math.round(r?.width ?? 0)];
@@ -330,11 +331,32 @@ for (const [what, width] of [
             Math.abs(to - from) / 2,
           );
       }
+      // The first column is whole: the grid's box never begins to the right of it.
+      for (const [n, left] of col(8).entries())
+        expect(left, `${press}, frame ${n}`).toBeLessThanOrEqual(col(0)[n] as number);
       // What stands at the other edge does not move.
       expect(new Set(col(6).map((v, n) => v + (col(7)[n] as number))).size).toBe(1);
     }
     await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
   });
+
+test("a page that is scrolled stays where it is as the sidebar goes and comes", async ({
+  page,
+}) => {
+  await open(page, SHOWN, 800, 1200);
+  const grid = page.locator(".sq-shell-grid");
+  const top = () => grid.evaluate((el) => el.scrollTop);
+  await grid.evaluate((el) => el.scrollTo({ top: 400 }));
+  await expect.poll(top).toBe(400);
+  for (const press of ["Hide Sidebar", "Show Sidebar"]) {
+    await page.getByRole("button", { name: press, exact: true }).click();
+    await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
+    // The card first in view keeps its place, so the page scrolls with the size of the cards alone.
+    expect(await top()).toBeGreaterThan(300);
+  }
+  // What the grid borrowed for the slide it gives back.
+  await expect.poll(() => grid.evaluate((el) => el.style.left + el.style.paddingLeft)).toBe("");
+});
 
 test("turned again and again, there is one sidebar, and it is the one to use", async ({ page }) => {
   await open(page, SHOWN, 800, 1440);

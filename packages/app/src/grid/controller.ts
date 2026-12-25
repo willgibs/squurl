@@ -259,6 +259,9 @@ export class GridController<Id, R> {
   private pendingRelayout: PendingRelayout | null = null;
   /** The next change of width glides (`glideNext`). */
   private gliding = false;
+  /** How far the scroller reaches to the left of the grid just now (`reachBack`). */
+  private reach = 0;
+  private reachTimer = 0;
   private pendingFocus = -1;
   /** The grid was given the focus before it had a card: the first to come takes it. */
   private firstTakesFocus = false;
@@ -339,6 +342,7 @@ export class GridController<Id, R> {
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
     this.endEntrance();
+    this.reachBack(0);
     this.scroller = null;
     this.layer = null;
   }
@@ -364,11 +368,11 @@ export class GridController<Id, R> {
   measure(): void {
     const el = this.scroller;
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    const w = el.clientWidth;
+    const box = this.boxOf(el);
+    const w = el.clientWidth - this.reach;
     const h = el.clientHeight;
     const was = this.box;
-    this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
+    this.box = box;
     this.setViewport(w, h, { x: was.left - this.box.left, y: was.top - this.box.top });
   }
 
@@ -387,10 +391,30 @@ export class GridController<Id, R> {
 
   /** Re-reads only the box (pointer down, before any writes). */
   measureBox(): void {
-    const el = this.scroller;
-    if (!el) return;
+    if (this.scroller) this.box = this.boxOf(this.scroller);
+  }
+
+  private boxOf(el: HTMLElement): { left: number; top: number } {
     const r = el.getBoundingClientRect();
-    this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
+    return { left: r.left + el.clientLeft + this.reach, top: r.top + el.clientTop };
+  }
+
+  /**
+   * The scroller cuts what is outside its box. Where that begins `px` further to the right than the
+   * cards stood, it reaches back to them until they are in their places. The room is padding, and
+   * no measure counts it: neither the layout nor who observes the scroller's size knows of it.
+   */
+  private reachBack(px: number): void {
+    clearTimeout(this.reachTimer);
+    if (px !== this.reach && this.scroller && this.layer) {
+      this.reach = px;
+      const by = (v: number) => (px ? `${v}px` : "");
+      Object.assign(this.scroller.style, { left: by(-px), paddingLeft: by(px) });
+      this.layer.style.left = by(px);
+    }
+    if (px === 0) return;
+    const { duration } = springEasing(SPRING_RELAYOUT);
+    this.reachTimer = window.setTimeout(() => this.reachBack(0), duration + 50);
   }
 
   /** `moved`: how far the box itself has gone from under its cards, which stood still. */
@@ -402,6 +426,7 @@ export class GridController<Id, R> {
       this.width = width;
       const cols = this.countOf(this.opts.columnsNow?.() ?? this.opts.columns);
       const glides = this.gliding || cols !== this.opts.columns;
+      if (this.gliding && this.animates) this.reachBack(Math.max(0, -(moved?.x ?? 0)));
       this.relayout(cols, glides && this.animates, moved);
     } else {
       this.refreshMapping();
