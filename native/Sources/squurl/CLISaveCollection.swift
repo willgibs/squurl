@@ -8,7 +8,7 @@ struct SaveCollection: AsyncParsableCommand {
         commandName: "save-collection",
         abstract: "Save a collection as one file that another Squurl opens.",
         discussion:
-            "The file has the collection's pictures, videos, PDFs, links and notes, with their titles, sources and tags. Notes on items, details and the places where pictures were taken stay out unless you ask for them. Hidden items always do."
+            "The file has the collection’s pictures, videos, PDFs, links and notes, with their titles, sources and tags. Notes on items, details and the places where pictures were taken stay out unless you ask for them. Hidden items always do."
     )
 
     @Argument(help: "The collection, by name or id.")
