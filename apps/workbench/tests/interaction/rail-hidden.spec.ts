@@ -383,3 +383,31 @@ test("turned again and again, there is one sidebar, and it is the one to use", a
   await hideToggle(page).click();
   await expect(rail(page)).toHaveCount(0);
 });
+
+test("chosen in the palette it slides as well, and leaves nothing behind", async ({ page }) => {
+  await open(page, SHOWN, 800, 1440);
+  await page.evaluate(() => {
+    const seen = { slides: 0 };
+    Object.assign(window, { __slides: seen });
+    new MutationObserver((changes) => {
+      for (const c of changes)
+        for (const n of c.addedNodes)
+          if (n instanceof Element && n.classList.contains("sq-shell-rail-likeness")) seen.slides++;
+    }).observe(document.querySelector(".sq-shell") as Element, { childList: true });
+  });
+  const slides = () =>
+    page.evaluate(() => (window as unknown as { __slides: { slides: number } }).__slides.slides);
+  for (const [name, left] of [
+    ["Hide Sidebar", 0],
+    ["Show Sidebar", 1],
+  ] as const) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type(name);
+    await expect(page.getByRole("option", { name })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(rail(page)).toHaveCount(left);
+    await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
+  }
+  // Only a sidebar that goes leaves a likeness of itself.
+  expect(await slides()).toBe(1);
+});
