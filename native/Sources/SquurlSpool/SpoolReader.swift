@@ -19,10 +19,18 @@ public struct ClaimedEntry: Sendable, Hashable {
     public var entry: SpoolEntry
     /// `processing/<id>/`, with links resolved: the session's only file root.
     public var folder: URL
+    /// The places of the inputs that are still to be added, when an earlier try added the others
+    /// (`Spool.keep`); nil for all.
+    public var left: [Int]?
 
     /// The command's params with each payload as the `data` input it was (or a `file` input
-    /// inside `folder` when it cannot be one): see `SpoolEntry.commandParams(folder:)`.
-    public var commandParams: [String: API.JSONValue] { entry.commandParams(folder: folder.path) }
+    /// inside `folder` when it cannot be one): see `SpoolEntry.commandParams(folder:)`. Only the inputs
+    /// that are `left`.
+    public var commandParams: [String: API.JSONValue] {
+        var entry = entry
+        if let left { entry.params = entry.command.keepInputs(entry.params, at: left) }
+        return entry.commandParams(folder: folder.path)
+    }
 }
 
 /// `failed/<id>/failure.json`. The document's `{ reason, message, at, inputs? }`, plus what the
@@ -35,6 +43,8 @@ struct FailureRecord: Codable, Hashable, Sendable {
     var source: API.InboxSource?
     var sourceApp: String?
     var createdAt: Date?
+    /// In `processing/`: the entry is tried again, and only `inputs` are left of it.
+    var waits: Bool?
 }
 
 extension Spool {
@@ -156,9 +166,15 @@ extension Spool {
         ClaimedEntry, SpoolFailure
     > {
         var names = Set(try folder.names())
-        // Ours, left by a failure interrupted before its move (or planted): never input.
+        // Ours: what a try left over (`keep`), or left by a failure interrupted before its move (or
+        // planted), which is never input.
+        var kept: [Int]?
         if names.remove(SpoolNames.failureFile) != nil {
-            try folder.removeTree(SpoolNames.failureFile)
+            if let record = record(in: folder), record.waits == true {
+                kept = record.inputs?.map(\.index)
+            } else {
+                try folder.removeTree(SpoolNames.failureFile)
+            }
         }
         guard names.remove(SpoolNames.entryFile) != nil else {
             throw SpoolFailure.bad("entry.json is missing")
@@ -196,9 +212,17 @@ extension Spool {
                 throw SpoolFailure.bad("\(name) is \(size) bytes, not the \(declared) declared")
             }
         }
+        let left = kept.map { Set($0).filter((0..<entry.inputCount).contains).sorted() }
         return .success(
             ClaimedEntry(
-                entry: entry, folder: URL(fileURLWithPath: try folder.path(), isDirectory: true)))
+                entry: entry, folder: URL(fileURLWithPath: try folder.path(), isDirectory: true),
+                left: left?.isEmpty == false ? left : nil))
+    }
+
+    private func record(in folder: Directory) -> FailureRecord? {
+        (try? folder.read(SpoolNames.failureFile, limit: Self.failureRecordBytes))
+            .flatMap { JSONGuard.nests($0, deeperThan: SpoolLimits.jsonDepth) ? nil : $0 }
+            .flatMap { try? APICoders.decoder().decode(FailureRecord.self, from: $0) }
     }
 
     // MARK: Finishing
@@ -220,6 +244,19 @@ extension Spool {
         try appendToLog(id, rootDirectory)
         try remove(id, from: processing)
         if let entry { imported?(entry) }
+    }
+
+    /// Notes in `processing/<id>`, which stays there to be tried again, that only the inputs in `failure`
+    /// are left of it. The others are in the library, and a person may have changed or deleted them
+    /// before the next try. An earlier Squurl takes the note for nothing and sends all inputs again.
+    public func keep(_ id: String, for failure: SpoolFailure) throws(SpoolIOError) {
+        let folder = try open(.processing, in: openRoot(create: false)).child(id, fixMode: true)
+        let record = FailureRecord(
+            reason: failure.reason, message: Self.clip(failure.message, 2000), at: now(),
+            inputs: Array(failure.inputs.prefix(SpoolLimits.inputs)), waits: true)
+        try? folder.removeTree(SpoolNames.failureFile)
+        try folder.create(SpoolNames.failureFile, try encode(record))
+        try folder.sync()
     }
 
     /// Moves `processing/<id>` to `failed/<id>` with `failure.json`. A folder of ours gets the
@@ -294,10 +331,7 @@ extension Spool {
         ((try? failed.names()) ?? []).filter(SpoolNames.isEntryID).compactMap { id in
             guard let info = try? failed.info(id) else { return nil }
             let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
-            let record = (try? failed.child(id))
-                .flatMap { try? $0.read(SpoolNames.failureFile, limit: Self.failureRecordBytes) }
-                .flatMap { JSONGuard.nests($0, deeperThan: SpoolLimits.jsonDepth) ? nil : $0 }
-                .flatMap { try? APICoders.decoder().decode(FailureRecord.self, from: $0) }
+            let record = (try? failed.child(id)).flatMap(record(in:))
             return Self.listed(id, record, modified: modified, fallbackSource: kind.source)
         }
     }
