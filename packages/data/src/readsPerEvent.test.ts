@@ -272,7 +272,6 @@ describe("what the grid reads for one event", () => {
   });
 
   it.each([
-    ["the kind", { kinds: ["video" as const] }, { kind: "video", width: 1920, height: 1080 }],
     ["whether it has a picture", { picture: false }, { kind: "file", width: 0, height: 0 }],
   ])(
     "where %s decides, every page is read at once and then at most once a second, last of all the end",
@@ -296,6 +295,25 @@ describe("what the grid reads for one event", () => {
       t.store.dispose();
     },
   );
+
+  it("where the kind decides, the saves named are read, at once and then at most once a second", async () => {
+    const t = await grid({ kinds: ["video"] });
+    await t.wait(CALM_MS);
+    t.reads();
+    const pictures = t.items.filter((id) => t.lib.tables.item.get(id)?.kind === "image");
+    const found = pictures.slice(10, 18);
+    const facts = { kind: "video", width: 1920, height: 1080 };
+    await t.read(found.slice(0, 1), facts);
+    expect(t.reads()).toEqual({ pages: 1, records: 1 });
+    for (const id of found.slice(1)) await t.read([id], facts);
+    expect(t.reads()).toEqual({ pages: 0, records: 0 });
+    await t.wait(CALM_MS);
+    // One call says they are videos; their places among so few rows are sooner read than looked for.
+    expect(t.reads()).toEqual({ pages: 2, records: 1 });
+    expect(t.q.rows().map((r) => r[0])).toEqual(expect.arrayContaining(found));
+    expect(t.q.rows()).toEqual(await t.held());
+    t.store.dispose();
+  });
 
   it("an event that does not name all it means, and a core that is back, are every page", async () => {
     const t = await grid();

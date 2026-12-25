@@ -3,7 +3,7 @@ import WebKit
 
 /// What the interface shows follows the real core: a tag renamed while an item that carries it is
 /// inspected and while a search finds it by that tag, a search with words in the order of how well
-/// they fit, and a save made while the grid's read fails. Nothing else happens meanwhile, so no
+/// they fit, and a save made while the grid's reads fail. Nothing else happens meanwhile, so no
 /// later change can hide a missed one.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, short so that the run's worst case and its
@@ -29,9 +29,10 @@ extension ShellSmoke {
             live["fits"] as? String == "car cards carved; cards carved car; carved car cards",
             text("fits") + note)
         check(
-            "a save made while the grid's read fails shows with nothing else happening",
-            live["refused"] as? Int == 1 && live["caughtUp"] as? Bool == true,
-            "\(text("refused")) read refused, "
+            "a save made while the grid's reads fail shows with nothing else happening",
+            live["refused"] as? String == "items.get, items.query"
+                && live["caughtUp"] as? Bool == true,
+            "refused: \(text("refused")), "
                 + (live["caughtUp"] as? Bool == true
                     ? "shown after \(text("ms")) ms" : "not shown") + note)
     }
@@ -122,14 +123,18 @@ extension ShellSmoke {
         field().blur();
         await until(() => holds(id), "the library after the search");
 
-        // The grid's next read is lost on its way; a note's save makes no picture, so its one
+        // The grid's next two reads are lost on their way: that of the save the change names, and
+        // that of its pages, which it makes instead. A note's save makes no picture, so its one
         // `changes` event is all that will ever ask for it.
         const client = window.__squurlBoot.client;
         const call = client.call;
-        out.refused = 0;
+        const refused = [];
         client.call = async (command, ...rest) => {
-          if (command === "items.query" && rest[0]?.limit >= 1000 && out.refused === 0) {
-            out.refused++;
+          const isNext = refused.length === 0
+            ? command === "items.get" && rest[0].ids.some((id) => !holds(id))
+            : refused.length === 1 && command === "items.query" && rest[0]?.limit >= 1000;
+          if (isNext) {
+            refused.push(command);
             throw new Error("smoke: this read is lost");
           }
           return call.call(client, command, ...rest);
@@ -140,6 +145,7 @@ extension ShellSmoke {
           const id = added.outcomes[0]?.id;
           out.caughtUp = await until(() => holds(id), "the new note in the grid", share);
           out.ms = Date.now() - from;
+          out.refused = refused.join(", ");
         } finally {
           client.call = call;
         }

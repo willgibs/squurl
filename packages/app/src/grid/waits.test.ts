@@ -70,6 +70,19 @@ test("what comes in below, and what goes, is not held up", async () => {
   expect(ctl.rows.indexOf("new0")).toBe(-1);
 });
 
+test("a row judged wrong and put right by the next read of every page moves no card in view", async () => {
+  const { ctl, places, come } = await scrolled(1500);
+  // Out of the rows above the view, at the start of it and in the middle of one.
+  const without = OLD.filter(([id]) => id !== "old5" && id !== "old9");
+  come(without);
+  const before = places();
+  expect(before.length).toBeGreaterThan(8);
+  come(OLD);
+  expect(places()).toEqual(before);
+  ctl.handleScroll(0);
+  expect(ctl.rows.rows.map((row) => row[0])).toEqual(OLD.map((row) => row[0]));
+});
+
 test("at the top nothing waits", async () => {
   const { ctl, come } = await scrolled(0);
   come([...news(5), ...OLD]);

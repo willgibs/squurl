@@ -6,6 +6,11 @@ import { ItemQuery } from "./query.ts";
  * are, so a count shown beside a search changes when that search's rows would.
  */
 export class ItemCount extends ItemQuery {
+  /** It has no rows that a save could come into. */
+  protected override get isPlain(): boolean {
+    return false;
+  }
+
   protected override async fetchPage(): Promise<ItemsQueryResult> {
     const { filter } = this.query;
     const { total } = await this.client.call("items.query", { filter, limit: 1 });
