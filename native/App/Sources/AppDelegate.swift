@@ -304,7 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path,
         ]
         do { try waiter.run() } catch { return }
-        NSApplication.shared.terminate(nil)
+        // From the run loop, as in `quit(on:)`: this runs inside the main queue's drain.
+        RunLoop.main.perform { NSApplication.shared.terminate(nil) }
     }
 
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
