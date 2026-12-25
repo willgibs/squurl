@@ -8,7 +8,7 @@ import { FSI, PDI, plural, VERSION_MAX } from "./messages.ts";
 /** Settings → General, "Backups and history" (round 16, R16-3): the days are the contract's, not settings. */
 export const TRASH_KEPT_LINE = `Deleted ${TRASH_DAYS} days after they were moved there.`;
 
-export const ACTIVITY_KEPT_LINE = `Kept for ${ACTIVITY_KEEP_DAYS} days on the Agents and Activity pages, for review and undo.`;
+export const ACTIVITY_KEPT_LINE = `Kept for ${ACTIVITY_KEEP_DAYS} days on the Activity page, for review and undo.`;
 
 /**
  * Settings → General, the line under "Size": what the library holds, then where the bytes are.

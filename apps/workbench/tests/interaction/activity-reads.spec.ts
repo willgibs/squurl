@@ -74,6 +74,6 @@ test("a read shows in Recent activity, and not under a pointer on Undo", async (
   await expect(rows(page)).toHaveCount(1);
   expect(await undo.boundingBox()).toEqual(at);
   await page.getByRole("heading", { level: 1, name: "Agents" }).hover();
-  await expect(rows(page)).toHaveCount(2, { timeout: 2000 });
-  await expect(rows(page).first()).toContainText("Reading changes nothing");
+  // The read is a session of its own, and the page shows the last one alone.
+  await expect(rows(page)).toHaveText([/Reading changes nothing/], { timeout: 2000 });
 });

@@ -21,6 +21,6 @@ test("General says the Trash and agent activity are kept for 30 days", async ({ 
     "Deleted 30 days after they were moved there.",
   );
   await expect(detailOf("Agent activity")).toHaveText(
-    "Kept for 30 days on the Agents and Activity pages, for review and undo.",
+    "Kept for 30 days on the Activity page, for review and undo.",
   );
 });
