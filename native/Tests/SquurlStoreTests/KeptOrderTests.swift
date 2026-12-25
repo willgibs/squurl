@@ -239,6 +239,20 @@ import Testing
         #expect(rest.total == old.count && rest.next == nil)
     }
 
+    /// Without words nothing fits better than anything else, also where a color narrows the list.
+    @Test func theBestMatchWithoutWordsIsTheNewest() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        var dice = Dice(state: 5)
+        _ = try await Self.fill(store, 40, &dice)
+        for text in [nil, "", " "] {
+            let filter = ItemFilter(text: text, color: Self.red)
+            let newest = try await store.queryLayout(filter, sort: .newest)
+            let best = try await store.queryLayout(filter, sort: .bestMatch, place: Self.place)
+            #expect(best.rows == newest.rows && newest.rows.count == 40)
+        }
+    }
+
     private static func order(_ run: Int, _ count: Int, _ text: String? = nil) -> KeptOrder {
         KeptOrder(
             run: run, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
