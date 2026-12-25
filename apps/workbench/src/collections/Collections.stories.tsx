@@ -10,6 +10,7 @@ import { LIMITS, SHELF_ITEMS } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyMediaUrl, withFakeHost } from "../shell/fakeHost.ts";
+import { leavable } from "../shell/leavable.ts";
 import { storyAgent } from "../shell/storyAgent.ts";
 
 declare global {
@@ -145,7 +146,7 @@ function CollectionsStory({
         library.connect({ kind: "agent", name: "Story agent" }).close();
       },
     };
-    return { client };
+    return { client: leavable(client) };
   });
   const [initial, setInitial] = useState<InitialState | null>(
     prepare ? null : { mode: "collections" },

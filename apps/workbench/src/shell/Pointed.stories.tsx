@@ -10,6 +10,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Meta } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyHost } from "./fakeHost.ts";
+import { leavable } from "./leavable.ts";
 import bounce from "./media/bounce.gif?url";
 import logo from "./media/clear/logo-white.png?url";
 import dusk from "./media/dusk.mp4?url";
@@ -347,7 +348,7 @@ function PointedStory(): ReactElement {
     const library = libraryOf();
     return {
       library,
-      client: createCoreClient(inProcessTransport(library.connect())),
+      client: leavable(createCoreClient(inProcessTransport(library.connect()))),
       agent: createCoreClient(inProcessTransport(library.connect({ kind: "agent" }))),
     };
   });

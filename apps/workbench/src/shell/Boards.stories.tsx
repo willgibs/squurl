@@ -31,6 +31,7 @@ import { type ReactElement, useEffect, useState } from "react";
 import { MUSEUM_BOARDS } from "../../museum/boards.ts";
 import museum from "../../museum/library.json";
 import { storyPreferences } from "./fakeHost.ts";
+import { leavable } from "./leavable.ts";
 import loopUrl from "./media/bounce.gif?url";
 import clipUrl from "./media/dusk.mp4?url";
 
@@ -293,7 +294,7 @@ function BoardsStory({
         }),
       ),
     );
-    return { library, core, client, host, sent, agent, gone };
+    return { library, core, client: leavable(client), host, sent, agent, gone };
   });
   const [ready, setReady] = useState<{ board?: BoardID } | null>(null);
   const [mount, setMount] = useState(0);
