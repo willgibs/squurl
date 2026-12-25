@@ -15,6 +15,11 @@ struct SavedCollection: Sendable, Hashable {
     static let maxTags = 200
     /// Different ones in the whole file: a stranger's words would else fill the library's own list.
     static let maxDifferentTags = 1000
+    /// Of the whole file: how often a tag may be given, and in how many collections beside its first an
+    /// item may be, all of them counted. Each is a row, and a file of a few megabytes would else make a
+    /// library larger by hundreds.
+    static let maxTagsGiven = 40_000
+    static let maxMorePlaces = 20_000
     /// As many as the words of one detail may be (DETAIL_WORDS_MAX).
     static let maxDetailWords = 2000
 
@@ -180,6 +185,7 @@ extension SavedCollection {
         inside = insides.map { Self.collection($0 as? [String: Any] ?? [:]) }
         var kept: [Int: Int] = [:]
         var tags = Set<String>()
+        var (tagsGiven, morePlaces) = (0, 0)
         for (at, row) in rows.enumerated() {
             guard let row = row as? [String: Any] else {
                 unreadable += 1
@@ -194,6 +200,10 @@ extension SavedCollection {
                     tags.insert(tag)
                     return false
                 }
+                item.tags = Array(item.tags.prefix(Self.maxTagsGiven - tagsGiven))
+                tagsGiven += item.tags.count
+                item.places = Array(item.places.prefix(1 + Self.maxMorePlaces - morePlaces))
+                morePlaces += item.places.count - 1
                 kept[at] = items.count
                 items.append(item)
             } catch {
@@ -261,7 +271,9 @@ extension SavedCollection {
     /// Without what nobody can see in it and what turns the direction of the rest, cut at a length; nil
     /// when nothing is left. `lines`: it may have several.
     static func text(_ value: Any?, atMost length: Int, lines: Bool = false) -> String? {
-        guard let value = value as? String else { return nil }
+        guard let whole = value as? String else { return nil }
+        // A file holds megabytes of it, and cleaning them takes a while: more than this is not looked at.
+        let value = String(whole.unicodeScalars.prefix(4 * length + 1000))
         let shown =
             lines
             ? value.replacingOccurrences(of: "\r\n", with: "\n").split(
@@ -271,12 +283,16 @@ extension SavedCollection {
         return EagleJSON.text(shown, atMost: length, lines: lines)
     }
 
-    /// An http or https address without a name and password.
+    /// An http or https address without a name and password. One with characters nobody can see is written
+    /// as a browser writes it, where they are seen.
     static func address(_ value: Any?) -> String? {
         guard let value = value as? String, value.utf8.count <= 4096, HTTPURL.isValid(value),
             let parts = URLComponents(string: value), parts.user == nil, parts.password == nil
         else { return nil }
-        return value
+        if InvisibleText.removeInvisible(value) == value { return value }
+        return parts.string.flatMap {
+            HTTPURL.isValid($0) && InvisibleText.removeInvisible($0) == $0 ? $0 : nil
+        }
     }
 }
 
