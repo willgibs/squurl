@@ -149,7 +149,8 @@ export interface PagesHandle {
   turn(dir: 1 | -1): void;
   /** To a page, or the last one if there are fewer: a neighbor glides in, any other is there. */
   to(page: number): void;
-  /** Draws `page` at a view; null, at rest at its Fit. `glide`: it is seen to go there. */
+  /** Draws `page` at a view; null, at rest at its Fit. `glide`: it is seen to go there. One further on
+   * than the next is turned to at once, as a page is, and sets out from where the one before it was. */
   show(view: View | null, page: number, glide?: boolean): void;
   /** Where a page is drawn in the window now, on its way or not. */
   drawn(page: number): Rect;
@@ -258,6 +259,21 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       h: r.h * by,
     };
   };
+  /** Where `n` would be drawn if it lay where page `of` does: moved and as far in as that one. */
+  const inPlaceOf = (of: number, n: number): Rect => {
+    const [is, was, to] = [
+      drawn(of),
+      openingRect(sizeOf(doc, of), s),
+      openingRect(sizeOf(doc, n), s),
+    ];
+    const by = is.w / was.w;
+    return {
+      x: is.x + by * (to.x - was.x),
+      y: is.y + by * (to.y - was.y),
+      w: by * to.w,
+      h: by * to.h,
+    };
+  };
   /** Brings `n` from where it was drawn to where it stands. Only the drawing travels: the strip is
    * there already, so a next key or a scroll starts from the right place. */
   const { onGlide } = p;
@@ -283,7 +299,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       );
       gliding.current = anim;
       const to = { ...r, x: r.x - el.scrollLeft, y: r.y - el.scrollTop };
-      onGlide?.({ from, to, duration, easing });
+      onGlide?.({ from, to, duration, easing, by: anim });
       anim.finished.then(
         () => {
           if (gliding.current !== anim) return;
@@ -382,8 +398,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     to: (page) => go(page, false),
     show(view, n, glides = false) {
       const away = Math.abs(n - now.current.page);
-      // One further on than the next is turned to at once, as a page is: there it sets out.
-      const stands = glides && away > 1 ? openingRect(sizeOf(doc, n), s) : drawn(n);
+      const stands = glides && away > 1 ? inPlaceOf(now.current.page, n) : drawn(n);
       const stride = glides && away === 1 ? strideTo(n) : Number.POSITIVE_INFINITY;
       const from = { ...stands, y: Math.max(-stride, Math.min(stride, stands.y)) };
       const way = glides ? THERE : TURN;

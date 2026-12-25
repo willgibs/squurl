@@ -242,12 +242,12 @@ test("back is the view before, also a closer one, and none once the person has m
 });
 
 /** What each frame shows: where the picture is, and how far its corners are from where they belong. */
-async function film(page: Page): Promise<void> {
-  await page.evaluate(() => {
+async function film(page: Page, of = ".sq-morph-image"): Promise<void> {
+  await page.evaluate((of) => {
     const log: { x: number; w: number; off: number }[] = [];
     Object.assign(window, { __film: log });
     const tick = () => {
-      const img = document.querySelector(".sq-morph-image");
+      const img = document.querySelector(of);
       const r = img?.getBoundingClientRect() ?? new DOMRect();
       let off = 0;
       for (const m of document.querySelectorAll<HTMLElement>(".sq-pointed-mark")) {
@@ -265,8 +265,13 @@ async function film(page: Page): Promise<void> {
       requestAnimationFrame(tick);
     };
     tick();
-  });
+  }, of);
 }
+/** The sizes it was seen at. One that is simply there has two, before and after; how many more a
+ * glide has is up to how many frames the machine draws. */
+const CUT = 2;
+const sizes = (frames: readonly { w: number }[]) =>
+  new Set(frames.map((f) => Math.round(f.w))).size;
 const filmed = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __film: { x: number; w: number; off: number }[] }).__film.splice(0),
@@ -282,8 +287,8 @@ test("it glides there with its corners, is turned round half way, and never jump
   await still(page);
   const there = await filmed(page);
   const widths = there.map((f) => f.w);
-  // On its way it is seen at many sizes, each larger than the one before.
-  expect(new Set(widths.map(Math.round)).size).toBeGreaterThan(8);
+  // On its way it is seen at sizes between, each larger than the one before.
+  expect(sizes(there)).toBeGreaterThan(CUT);
   widths.forEach((w, i) => {
     expect(w).toBeGreaterThanOrEqual((widths[i - 1] ?? 0) - 0.5);
   });
@@ -807,6 +812,30 @@ test("on a PDF each is on its page: going there turns to it, a new one is of the
   const made = (await kept(page, book)).at(-1);
   expect(made?.place.page).toBe(2);
   near(made?.place, 40 / two.width, 40 / two.height, 200 / two.width, 160 / two.height);
+});
+
+test("to another page and back it glides as well, the corners on their part in every frame", async ({
+  page,
+}) => {
+  await open(page, "Orchard Press brand book");
+  await expect(page.locator(".sq-pdf[data-up]")).toBeAttached();
+  await still(page);
+  await film(page, ".sq-pdf[data-up] .sq-pdf-page[data-shown]");
+  await crop(page, 2).click();
+  await still(page);
+  const there = await filmed(page);
+  expect(sizes(there)).toBeGreaterThan(CUT);
+  expect(Math.max(...there.map((f) => f.off))).toBeLessThan(1);
+  await page.keyboard.press("Escape");
+  await still(page);
+  const back = await filmed(page);
+  const widths = back.map((f) => f.w);
+  // The page before comes as far in as this one was, and goes out from there.
+  expect(sizes(back)).toBeGreaterThan(CUT);
+  widths.forEach((w, i) => {
+    expect(w).toBeLessThanOrEqual((widths[i - 1] ?? w) + 0.5);
+  });
+  expect(Math.max(...back.map((f) => f.off))).toBeLessThan(1);
 });
 
 test("a video's moment is gone to, a lost picture leaves the words, and neither offers a frame", async ({

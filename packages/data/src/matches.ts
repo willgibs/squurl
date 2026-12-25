@@ -1,7 +1,8 @@
 // Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
 // A card whose match came only from the text read in its picture, from a PDF's own pages or from what
-// somebody said of a part of its picture (a detail) carries a caption quoting it. A new title or tag can be a better reason, or an old one gone: after a change
-// the cards it touched are asked about again.
+// somebody said of a part of its picture (a detail) carries a caption quoting it. A new title or tag
+// can be a better reason, or an old one gone: after a change the cards it touched are asked about
+// again.
 import type { ChangeEntity, DetailID, ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
