@@ -8,7 +8,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.",
+  "description": "Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. Refused INVALID not_a_folder, disk_root, home_folder, inside_library or one_library. Only the app and the command line.",
   "properties": {
     "into": {
       "$ref": "#/$defs/CollectionID"

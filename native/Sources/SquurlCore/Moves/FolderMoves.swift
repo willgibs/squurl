@@ -621,7 +621,7 @@ enum MoveHandlers {
     static func look(_ call: Call, _ params: API.MovesLookParams) async throws -> API.MoveResult {
         API.MoveResult(move: try await moves(call).look(params.paths, into: params.into))
     }
-    static func start(_ call: Call, _ params: API.MoveParams) async throws -> API.MoveResult {
+    static func start(_ call: Call, _ params: API.MovesStartParams) async throws -> API.MoveResult {
         API.MoveResult(move: try await moves(call).start(params.id, by: call.caller))
     }
     static func stop(_ call: Call, _ params: API.MoveParams) async throws -> API.MoveResult {

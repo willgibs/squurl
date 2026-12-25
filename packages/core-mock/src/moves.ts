@@ -15,6 +15,7 @@ import type {
   MoveID,
   MoveLeftOut,
 } from "@squurl/api/types";
+import { isEagle, readEagle } from "./eagle.ts";
 import type { MockClient, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt } from "./media.ts";
 import { prefixUnits, sentence } from "./sentences.ts";
@@ -25,7 +26,7 @@ export const MOCK_GIVEN = "/Users/you/Given";
 /** Files in one part. */
 const PART = 100;
 /** Folders the Mac shows as one file. */
-const PACKAGE = /\.(app|photoslibrary|eaglelib|squurllibrary|bundle)$/i;
+const PACKAGE = /\.(app|photoslibrary|squurllibrary|bundle)$/i;
 const SPARE = 2_000_000_000;
 
 /** A file on the mock's disk. */
@@ -50,13 +51,24 @@ interface Found {
   name: string;
   folder: string;
   date: number;
-  /** The names of its collection, the outer first; none for a file given by itself. */
-  place: string[];
+  /** The names of each of its collections, the outer first; none for a file given by itself. */
+  places: string[][];
+  details?: MovedDetails;
+  tags?: string[];
+  stars?: number;
+}
+
+/** What an Eagle library says of an item. */
+export interface MovedDetails {
+  title?: string;
+  note?: string;
+  sourceUrl?: string;
 }
 
 interface Kept {
   move: Move;
   files: Found[];
+  starsAsTags: boolean;
   /** Every collection it may make, in the order they are to stand. */
   places: string[];
   /** The last position in each collection, or at the top, before it made any there. */
@@ -70,7 +82,12 @@ interface Kept {
 /** How a file becomes an item; the add's own way of doing it (handlers.ts). */
 export interface Bringing {
   existing(file: { path: string; key: string }): ItemID | undefined;
-  insert(tx: Tx, file: { path: string; key: string; at: number; addedAt: number }): ItemID;
+  insert(
+    tx: Tx,
+    file: { path: string; key: string; at: number; addedAt: number } & MovedDetails,
+  ): ItemID;
+  /** False when it has the tag already. */
+  tag(tx: Tx, item: ItemID, name: string): boolean;
   file(tx: Tx, collection: CollectionID, item: ItemID): boolean;
   arrived(items: ItemID[]): void;
 }
@@ -115,6 +132,7 @@ export class MockMoves {
     const row: Kept = kept ?? {
       move,
       files: [],
+      starsAsTags: false,
       places: [],
       last: new Map(),
       next: 0,
@@ -146,13 +164,22 @@ export class MockMoves {
     }
     if (folders.length === 0)
       throw new MockError("INVALID", "This is not a folder.", { reason: "not_a_folder" });
+    const disk = this.disked();
+    const from = folders.some((path) => isEagle(path, disk)) ? "eagle" : undefined;
+    if (from && paths.length > 1)
+      throw new MockError("INVALID", "Bring an Eagle library in by itself.", {
+        reason: "one_library",
+      });
     for (const other of this.kept.filter((k) => /^(looking|ready|ended)$/.test(k.move.state)))
       this.putAway(other);
-    const names = folders.map(nameOf);
+    const names = folders
+      .map(nameOf)
+      .map((name) => (from ? name.replace(/\.library$/i, "") : name));
     const kept: Kept = {
       move: {
         id: this.lib.makeId<MoveID>("mov"),
         state: "looking",
+        ...(from ? { from } : {}),
         names: names.slice(0, 20),
         given: names.length,
         ...(p.into ? { into: p.into } : {}),
@@ -162,6 +189,7 @@ export class MockMoves {
         batchId: this.lib.makeId<BatchID>("bat"),
       },
       files: [],
+      starsAsTags: false,
       places: [],
       last: new Map(),
       next: 0,
@@ -171,7 +199,9 @@ export class MockMoves {
     };
     this.kept.unshift(kept);
     const answer = structuredClone(kept.move);
-    this.later(kept, () => this.count(kept, paths));
+    this.later(kept, () =>
+      from ? this.countEagle(kept, paths[0] ?? "") : this.count(kept, paths),
+    );
     return { move: answer };
   }
 
@@ -187,6 +217,7 @@ export class MockMoves {
     if (move.state !== "ready" && move.state !== "cut_short")
       throw refuse("not_ready", "This move cannot start.");
     kept.client = client;
+    if (move.state === "ready") kept.starsAsTags = p.starsAsTags === true;
     move.state = "moving";
     move.startedAt ??= this.lib.iso(this.lib.now());
     this.tell(kept);
@@ -279,12 +310,81 @@ export class MockMoves {
     return this.disk.some((f) => `${this.root}/${f.path}`.startsWith(`${path}/`));
   }
 
+  private disked(): Map<string, MockFile> {
+    return new Map(this.disk.map((file) => [`${this.root}/${file.path}`, file]));
+  }
+
+  private countEagle(kept: Kept, path: string): void {
+    const { move } = kept;
+    const disk = this.disked();
+    const library = readEagle(path, disk);
+    const leftOut = { ...none(), trashed: 0, locked: 0 };
+    const found = { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0, tagged: 0, noted: 0 };
+    move.noPlace = { stars: 0, comments: 0, smartFolders: library?.smartFolders ?? 0 };
+    if (!library) {
+      if (disk.get(`${path}/metadata.json`)?.cloud) leftOut.cloud = 1;
+      Object.assign(move, { state: "ready", found, leftOut, blocked: "library_unreadable" });
+      this.tell(kept);
+      return;
+    }
+    const own = move.names[0] as string;
+    const nested = move.into && this.lib.tables.collection.get(move.into)?.parentId !== undefined;
+    const placed = (place: string[]) =>
+      (move.into ? place.slice(0, nested ? 0 : 1) : place).map(collectionName);
+    const { trashed, locked, cloud, unreadable } = library;
+    Object.assign(leftOut, { trashed, locked, cloud, unreadable });
+    const folders = new Set<string>();
+    for (const item of library.items) {
+      const { file, name, title, note, sourceUrl, tags, stars } = item;
+      const kind = this.kindOf(name);
+      if (file.cloud) leftOut.cloud++;
+      else if (!kind) leftOut.other++;
+      else {
+        found[kind]++;
+        found.bytes += file.size ?? 1000;
+        if (tags.length > 0) found.tagged++;
+        if (note) found.noted++;
+        if (stars > 0) move.noPlace.stars++;
+        if (item.hasComments) move.noPlace.comments++;
+        for (const id of item.folderIds) folders.add(id);
+        const places = item.places.length > 0 ? item.places : [[own]];
+        const date = item.date ?? (file.at ? Date.parse(file.at) : this.lib.now());
+        kept.files.push({
+          file,
+          path: `${this.root}/${file.path}`,
+          name,
+          folder: item.folder ?? own,
+          date,
+          places: [...new Map(places.map(placed).map((p) => [p.join("/"), p])).values()],
+          details: {
+            ...(title ? { title } : {}),
+            ...(note ? { note } : {}),
+            ...(sourceUrl ? { sourceUrl } : {}),
+          },
+          tags,
+          stars,
+        });
+      }
+    }
+    found.folders = folders.size;
+    // As they stand in Eagle, and last what is in no folder there.
+    kept.places = [...new Set([...library.places, [own]].map((p) => placed(p).join("/")))];
+    this.counted(kept, found, leftOut);
+  }
+
+  private kindOf(name: string): "images" | "videos" | "pdfs" | null {
+    const kind = kindOfExt(extOf(name));
+    if (extOf(name) === "pdf") return "pdfs";
+    return kind === "video" ? "videos" : kind === "image" || kind === "gif" ? "images" : null;
+  }
+
   private count(kept: Kept, paths: readonly string[]): void {
     const { move } = kept;
     const leftOut = none();
     const found: MoveFound = { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0 };
     const folders = new Set<string>();
     const packages = new Set<string>();
+    const disk = this.disked();
     const nested = move.into && this.lib.tables.collection.get(move.into)?.parentId !== undefined;
     for (const file of this.disk) {
       const path = `${this.root}/${file.path}`;
@@ -294,20 +394,20 @@ export class MockMoves {
       const name = nameOf(path);
       const within = inside.slice(0, -1);
       if (inside.some((part) => part.startsWith("."))) continue;
-      const bundle = within.findIndex((part) => PACKAGE.test(part));
+      const bundle = within.findIndex(
+        (part, i) =>
+          PACKAGE.test(part) || isEagle([given, ...within.slice(0, i + 1)].join("/"), disk),
+      );
       if (bundle >= 0) {
         packages.add(within.slice(0, bundle + 1).join("/"));
         continue;
       }
-      const kind = kindOfExt(extOf(name));
-      const pdf = extOf(name) === "pdf";
+      const kind = this.kindOf(name);
       if (file.link) leftOut.links++;
       else if (file.cloud) leftOut.cloud++;
-      else if (kind !== "image" && kind !== "gif" && kind !== "video" && !pdf) leftOut.other++;
+      else if (!kind) leftOut.other++;
       else {
-        if (pdf) found.pdfs++;
-        else if (kind === "video") found.videos++;
-        else found.images++;
+        found[kind]++;
         found.bytes += file.size ?? 1000;
         if (path !== given) folders.add(path.slice(0, -name.length - 1));
         const own = nameOf(given);
@@ -321,21 +421,27 @@ export class MockMoves {
               : within.length > 0
                 ? within.slice(0, 2)
                 : [own];
-        const names = place.map((part) => prefixUnits(part.trim(), 200) || "Folder");
         kept.files.push({
           file,
           path,
           name,
           folder: nameOf(path.slice(0, -name.length - 1)),
           date: file.at ? Date.parse(file.at) : this.lib.now(),
-          place: names,
+          places: [place.map(collectionName)],
         });
       }
     }
     leftOut.packages = packages.size;
     found.folders = folders.size;
+    kept.places = [...new Set(kept.files.flatMap((f) => f.places.map((p) => p.join("/"))))].sort(
+      order.compare,
+    );
+    this.counted(kept, found, leftOut);
+  }
+
+  private counted(kept: Kept, found: MoveFound, leftOut: MoveLeftOut): void {
+    const { move } = kept;
     kept.files.sort((a, b) => b.date - a.date || order.compare(a.path, b.path));
-    kept.places = [...new Set(kept.files.map((f) => f.place.join("/")))].sort(order.compare);
     const total = kept.files.length;
     const room = { needed: found.bytes + SPARE, free: 400_000_000_000 };
     const blocked =
@@ -362,7 +468,7 @@ export class MockMoves {
     this.lib.write(client, "moves.start", move.batchId, sentence.broughtIn, (tx) => {
       let changed = 0;
       files.forEach((found, i) => {
-        const { path, file, name, folder } = found;
+        const { path, file, name, folder, stars = 0 } = found;
         move.progress.done++;
         if (file.broken) {
           move.progress.failed++;
@@ -378,9 +484,16 @@ export class MockMoves {
             key,
             at: found.date,
             addedAt: start - kept.next - i,
+            ...found.details,
           });
-        const collection = this.collection(tx, kept, found.place);
-        const filed = collection !== undefined && this.bringing.file(tx, collection, item);
+        let filed = false;
+        for (const place of found.places) {
+          const collection = this.collection(tx, kept, place);
+          if (collection && this.bringing.file(tx, collection, item)) filed = true;
+        }
+        const tags = [...(found.tags ?? [])];
+        if (kept.starsAsTags && stars > 0) tags.push(`${stars} ${stars === 1 ? "star" : "stars"}`);
+        for (const tag of tags) if (this.bringing.tag(tx, item, tag)) filed = true;
         if (known) {
           move.progress.there++;
           kept.there.push({ name, folder, itemId: known });
@@ -458,3 +571,4 @@ export class MockMoves {
 }
 
 const nameOf = (path: string): string => path.split("/").pop() || path;
+const collectionName = (name: string): string => prefixUnits(name.trim(), 200) || "Folder";

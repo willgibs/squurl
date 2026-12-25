@@ -125,7 +125,7 @@ CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undon
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
-`folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
+`library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
@@ -1269,8 +1269,8 @@ stays in every case, and is whole. An `ended` move is kept until it is put away,
 **Paths.** At least one path is a folder; files beside it come in with it, in no collection (or in
 `into`). The checks, each refused INVALID with its `details.reason`: `not_a_folder` (no path is a
 folder that is there), `disk_root` (`/`; the top of another disk is taken), `home_folder` (the home
-folder itself), `inside_library` (the library's package or anything inside it). An `into` that does
-not exist is NOT_FOUND.
+folder itself), `inside_library` (the library's package or anything inside it), `one_library` (an
+Eagle library beside anything else). An `into` that does not exist is NOT_FOUND.
 
 **What comes in.** The pictures, videos and PDFs that a drop on the window takes, at any depth.
 Nothing is downloaded: a file or folder that is only in iCloud is counted under `leftOut.cloud` and
@@ -1293,6 +1293,37 @@ under `there`, also when its item is hidden or in the Trash, where it stays.
 **Dates.** An item's `capturedAt` is the older of its file's two dates, made and changed, when that is a
 time in the past. Within a move `addedAt` follows those dates, a millisecond apart and none later
 than the start, so `newest` shows the pictures of one move in the order of their own dates.
+
+**An Eagle library.** The app Eagle keeps a library as a folder: `Work.library`, with its list of
+folders in `metadata.json`, and in `images` a folder for each item, which holds the file, perhaps a
+preview, and a `metadata.json` of its own. A folder with that ending, that list and that `images` is
+one, whatever else is in it. It is only read, and nothing outside it is ever opened. What is known of
+it comes from Eagle's public documentation, so a field that is missing or has another shape is passed
+over, and never keeps an item out. Given by itself it makes a move with `from: "eagle"`, its name in
+`names` without the ending. Within a given folder it is passed over, and counted under
+`leftOut.packages`.
+
+- An item comes into the collection of each folder it is in there. Folders nest as those on a disk do
+  (see "Collections"): the third level goes into the second, and `into` puts all of it one level down.
+  Collections it makes stand in Eagle's order; last comes one with the library's name, for items that
+  are in no folder.
+- Its note, its address (`sourceUrl`, only an http or https one) and its tags come along, each cut at the
+  contract's length. The tags are the person's own (`origin: "user"`). Its name becomes the title only
+  when its file is called something else. `capturedAt`, and with it the order within the move, is when
+  it came into Eagle; without that it is the file's date.
+- An item the library has already gets the collections and the tags. Its own title, note and address
+  stay as they are, also when they are empty.
+- What lies in Eagle's trash stays out (`leftOut.trashed`), and so does what is in a folder with a
+  password (`leftOut.locked`), also when it is in an open one as well: Eagle hides it, and here everybody
+  who sees the library would see it.
+- `noPlace` counts what Squurl has no place for, among the items that come in: `stars` and `comments`;
+  and `smartFolders`. `moves.start` with `starsAsTags` keeps the stars as tags, "1 star" to "5 stars".
+- When its list of folders cannot be read, the move is blocked, `library_unreadable`: without its folders
+  it is not what was asked for. An item whose record or file cannot be read is counted under
+  `leftOut.unreadable`, or under `progress.failed` when that shows only as it comes in.
+
+Tags take part in the undo below: those it gave go, and so do those it made. One of these that somebody
+gave to something else since, or changed, stays, and keeps nothing from being undone.
 
 **Activity and undo.** What comes in is recorded in parts, each an activity `moves.start` with the
 sentence "Brought in 100 items", all in the move's `batchId`: `history.undo` of the batch takes the

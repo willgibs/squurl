@@ -1,0 +1,62 @@
+name: an Eagle library that does not come in
+description: >-
+  One whose list of folders is damaged cannot start, one beside other folders is refused, and one that
+  lies in a given folder is passed over. Without being asked for, stars make no tags.
+covers: [moves.look, moves.start]
+mockOnly: true
+steps:
+  - call: moves.look
+    params: { paths: ["${given}/Damaged.library"] }
+    save: { damaged: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect:
+      result:
+        moves:
+          - {
+              state: ready,
+              from: eagle,
+              names: [Damaged],
+              blocked: library_unreadable,
+              leftOut: { cloud: 0 },
+            }
+  - call: moves.start
+    params: { id: "${damaged}" }
+    expect: { error: { code: CONFLICT, details: { reason: library_unreadable } } }
+  - call: moves.look
+    params: { paths: ["${given}/Work.library", "${given}/Inspiration"] }
+    expect: { error: { code: INVALID, details: { reason: one_library } } }
+  - call: moves.list
+    note: a look that is refused puts nothing away
+    expect: { result: { moves: [{ id: "${damaged}" }] } }
+  - call: moves.look
+    params: { paths: ["${given}/Shelf"] }
+    expect: { result: { move: { from: { $absent: true } } } }
+  - call: moves.list
+    within: 10000
+    expect:
+      { result: { moves: [{ state: ready, found: { images: 1 }, leftOut: { packages: 1 } }] } }
+  - call: collections.create
+    params: { name: Trip }
+    save: { trip: result.collection.id }
+  - call: moves.look
+    params: { paths: ["${given}/Work.library"], into: "${trip}" }
+    save: { id: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${id}", state: ready }] } }
+  - call: moves.start
+    params: { id: "${id}" }
+  - await: move.changed
+    expect: { event: { moveId: "${id}", move: { state: ended, end: done } } }
+  - call: collections.list
+    note: all of it one level down
+    expect:
+      result:
+        collections:
+          - { name: Trip }
+          - { name: Posters, parentId: "${trip}", itemCount: 2 }
+          - { name: Chairs, parentId: "${trip}", itemCount: 2 }
+          - { name: Work, parentId: "${trip}", itemCount: 1 }
+  - call: tags.list
+    expect: { result: { tags: [{ name: Seating }, { name: teal }] } }

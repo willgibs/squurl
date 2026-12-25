@@ -1420,11 +1420,13 @@ export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 export interface Move {
   id: MoveID;
   state: MoveState;
+  from?: MoveSource | undefined;
   names: string[];
   given: number;
   into?: CollectionID | undefined;
   found: MoveFound;
   leftOut: MoveLeftOut;
+  noPlace?: MoveNoPlace | undefined;
   room?: MoveRoom | undefined;
   blocked?: MoveBlock | undefined;
   progress: MoveProgress;
@@ -1442,9 +1444,9 @@ export interface MoveBack {
   stayed: number;
 }
 
-/** Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much). */
-export type MoveBlock = "nothing_found" | "too_many_files" | "no_room";
-export const MoveBlockValues = ["nothing_found", "too_many_files", "no_room"] as const;
+/** Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much). library_unreadable: the list of folders of an Eagle library is empty, damaged or only in iCloud (leftOut.cloud is then 1). */
+export type MoveBlock = "nothing_found" | "too_many_files" | "no_room" | "library_unreadable";
+export const MoveBlockValues = ["nothing_found", "too_many_files", "no_room", "library_unreadable"] as const;
 
 export interface MoveChangedEvent {
   event: "move.changed";
@@ -1474,6 +1476,8 @@ export interface MoveFound {
   pdfs: number;
   folders: number;
   bytes: number;
+  tagged?: number | undefined;
+  noted?: number | undefined;
 }
 
 /** Folders being brought in: "mov_" and a 26-character ULID. */
@@ -1487,6 +1491,15 @@ export interface MoveLeftOut {
   links: number;
   packages: number;
   unreadable: number;
+  trashed?: number | undefined;
+  locked?: number | undefined;
+}
+
+/** What an Eagle library holds that Squurl has no place for: it stays there. */
+export interface MoveNoPlace {
+  stars: number;
+  comments: number;
+  smartFolders: number;
 }
 
 /** One move. Fails with NOT_FOUND when moves.list does not have it. */
@@ -1511,6 +1524,10 @@ export interface MoveRoom {
   free: number;
 }
 
+/** What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. */
+export type MoveSource = "folders" | "eagle";
+export const MoveSourceValues = ["folders", "eagle"] as const;
+
 /** looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
 export type MoveState = "looking" | "ready" | "moving" | "taking_back" | "ended" | "cut_short";
 export const MoveStateValues = ["looking", "ready", "moving", "taking_back", "ended", "cut_short"] as const;
@@ -1534,6 +1551,11 @@ export interface MovesListResult {
 export interface MovesLookParams {
   paths: string[];
   into?: CollectionID | undefined;
+}
+
+export interface MovesStartParams {
+  id: MoveID;
+  starsAsTags?: boolean | undefined;
 }
 
 /** A thing on a board: "nod_" and a 26-character ULID. */

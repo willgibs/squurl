@@ -1,0 +1,136 @@
+name: an Eagle library
+description: >-
+  A library of the app Eagle comes in with the folders, tags, notes and addresses its items have
+  there. What lies in its trash or in a locked folder stays out, a picture that is there already keeps
+  its own words, stars become tags when they are asked for, and one undo takes all of it back.
+covers: [moves.look, moves.start]
+mockOnly: true
+steps:
+  - call: moves.look
+    params: { paths: ["${given}/Shelf"] }
+    save: { shelf: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${shelf}", state: ready }] } }
+  - call: moves.start
+    params: { id: "${shelf}" }
+  - await: move.changed
+    expect: { event: { moveId: "${shelf}", move: { state: ended } } }
+  - call: items.query
+    params: {}
+    save: { mine: result.rows.0.0 }
+  - call: items.update
+    params: { id: "${mine}", title: Mine, note: My own words. }
+  - call: moves.look
+    params: { paths: ["${given}/Work.library"] }
+    expect: { result: { move: { state: looking, from: eagle, names: [Work], given: 1 } } }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    note: >-
+      a font is another file; an item without its picture and one whose record breaks off cannot be read
+    expect:
+      result:
+        moves:
+          - id: "${id}"
+            state: ready
+            found: { images: 4, videos: 0, pdfs: 0, folders: 3, tagged: 3, noted: 2 }
+            leftOut: { other: 1, cloud: 0, packages: 0, unreadable: 2, trashed: 1, locked: 1 }
+            noPlace: { stars: 2, comments: 1, smartFolders: 1 }
+            blocked: { $absent: true }
+            progress: { total: 4, done: 0 }
+  - call: moves.start
+    params: { id: "${id}", starsAsTags: true }
+    expect: { result: { move: { state: moving, from: eagle } } }
+  - await: move.changed
+    expect:
+      event:
+        moveId: "${id}"
+        move:
+          {
+            state: ended,
+            end: done,
+            progress: { total: 4, done: 4, added: 3, there: 1, failed: 0 },
+          }
+  - call: collections.list
+    note: >-
+      as they stand in Eagle, and last what is in no folder there; the third level goes into the second
+    expect:
+      result:
+        collections:
+          - { name: Shelf, itemCount: 1 }
+          - { name: Posters, itemCount: 0, parentId: { $absent: true } }
+          - { name: Swiss, itemCount: 2, parentId: { $type: string } }
+          - { name: Chairs, itemCount: 2, parentId: { $absent: true } }
+          - { name: Work, itemCount: 1, parentId: { $absent: true } }
+    save:
+      {
+        shelfs: result.collections.0.id,
+        swiss: result.collections.2.id,
+        chairs: result.collections.3.id,
+      }
+  - call: tags.list
+    note: one word, however it is written; the first way stays
+    expect:
+      result:
+        tags:
+          - { name: 1 star, itemCount: 1 }
+          - { name: 5 stars, itemCount: 1 }
+          - { name: Seating, itemCount: 2 }
+          - { name: teal, itemCount: 2 }
+    save: { star: result.tags.0.id, seating: result.tags.2.id }
+  - call: items.query
+    params: { sort: newest }
+    expect: { result: { total: 4 } }
+    save: { a: result.rows.0.0, b: result.rows.1.0, c: result.rows.2.0 }
+  - call: items.get
+    note: a name is a title only when the file is called something else; an address is one of the web
+    params: { ids: ["${a}", "${b}", "${c}", "${mine}"] }
+    expect:
+      result:
+        items:
+          - fileName: teal-chair.gif
+            title: { $absent: true }
+            note: Seen in Ulm.
+            sourceUrl: https://example.com/chair
+            capturedAt: "2021-05-04T10:00:00.000Z"
+            collectionIds: { $len: 2 }
+            tags: { $len: 3 }
+          - title: Grid / Zurich
+            fileName: Grid _ Zurich.gif
+            sourceUrl: { $absent: true }
+            collectionIds: ["${swiss}"]
+            tags: { $len: 2 }
+          - { fileName: nowhere.gif, tags: { $len: 0 }, capturedAt: "2019-05-04T10:00:00.000Z" }
+          - title: Mine
+            note: My own words.
+            collectionIds: { $contains: "${chairs}" }
+            tags: [{ name: teal, origin: user }]
+  - call: moves.files
+    params: { id: "${id}", group: there }
+    expect: { result: { files: [{ name: again.gif, folder: Chairs, itemId: "${mine}" }] } }
+  - call: tags.add
+    params: { itemIds: ["${c}"], name: other }
+    save: { tagging: result.activityId }
+  - call: history.undo
+    note: a tag somebody gave to one of its items stands in the way
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${c}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${tagging}" } }
+  - call: tags.add
+    note: a tag of its that somebody gave to something else does not
+    params: { itemIds: ["${mine}"], name: SEATING }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: tags.list
+    note: that tag stays, the others it made go
+    expect: { result: { tags: [{ id: "${seating}", name: Seating, itemCount: 1 }] } }
+  - call: collections.list
+    expect: { result: { collections: [{ id: "${shelfs}", itemCount: 1 }] } }
+  - call: items.get
+    params: { ids: ["${mine}"] }
+    expect: { result: { items: [{ title: Mine, note: My own words., tags: [{ name: Seating }] }] } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 1 } }

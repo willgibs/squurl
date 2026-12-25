@@ -8,10 +8,13 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line. One move. Fails with NOT_FOUND when moves.list does not have it.",
+  "description": "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable or folder_gone. Only the app and the command line.",
   "properties": {
     "id": {
       "$ref": "#/$defs/MoveID"
+    },
+    "starsAsTags": {
+      "type": "boolean"
     }
   },
   "required": [
