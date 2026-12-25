@@ -33,7 +33,7 @@ import Testing
         let root = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await Self.library(
-            in: root, Self.shelf + " VALUES ('col_1', x'FF', 1, 0, 0, 1)")
+            in: root, Self.shelf + " VALUES ('col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', x'FF', 1, 0, 0, 1)")
         let effects = FakeHostEffects()
         let commands = LibraryMendedCommands(library: library, effects: effects)
         let host = try await library.library()
@@ -51,7 +51,9 @@ import Testing
         let root = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await Self.library(
-            in: root, Self.shelf + " VALUES ('col_1', CAST('Lamps' AS BLOB), 1, 0, 0, 1)")
+            in: root,
+            Self.shelf
+                + " VALUES ('col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', CAST('Lamps' AS BLOB), 1, 0, 0, 1)")
         let commands = LibraryMendedCommands(library: library, effects: FakeHostEffects())
         let host = try await library.library()
         #expect(await commands.mended() == #"{"leftOut":false}"#)

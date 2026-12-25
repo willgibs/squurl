@@ -98,16 +98,21 @@ import Testing
         let bytes: [UInt8]
 
         /// Half of them somewhere in the file, half in a page that holds what a person made or an index of
-        /// it. Nine of ten in one byte, and mostly in one bit of it.
+        /// it, where something is written: these libraries are small, and their pages mostly empty. Nine of
+        /// ten in one byte, and mostly in one bit of it.
         init(_ seed: Int, _ file: Data, _ fixture: String, _ pages: [Int], _ size: Int) {
             var dice = Dice(state: UInt64(truncatingIfNeeded: seed))
             self.seed = seed
             self.fixture = fixture
-            at =
-                Bool.random(using: &dice)
-                ? Int.random(in: 0..<file.count - 16, using: &dice)
-                : (pages.randomElement(using: &dice)! - 1) * size
-                    + Int.random(in: 0..<size - 16, using: &dice)
+            var at = Int.random(in: 0..<file.count - 16, using: &dice)
+            if Bool.random(using: &dice) {
+                for _ in 0..<100 {
+                    let page = pages.randomElement(using: &dice)! - 1
+                    at = page * size + Int.random(in: 0..<size - 16, using: &dice)
+                    if file[at] != 0 { break }
+                }
+            }
+            self.at = at
             switch Int.random(in: 0..<10, using: &dice) {
             case 0..<6: bytes = [file[at] ^ (1 << UInt8.random(in: 0..<8, using: &dice))]
             case 6..<9: bytes = [UInt8.random(in: 0...255, using: &dice)]
@@ -208,7 +213,7 @@ import Testing
             whole.append((name, try Data(contentsOf: url), pages, size, try #require(made)))
         }
 
-        var (opened, told, refused) = (0, 0, 0)
+        var (opened, changed, told, refused) = (0, 0, 0, 0)
         for seed in first..<first + count {
             let (name, file, pages, size, before) = whole[seed % whole.count]
             let fault = Fault(seed, file, name, pages, size)
@@ -226,13 +231,18 @@ import Testing
             opened += 1
             if lost { told += 1 }
             let differs = after.differs(from: before)
+            if !differs.isEmpty { changed += 1 }
             if fault.bytes.count == 1 { #expect(differs.count <= 1, "\(said): \(differs)") }
             #expect(after.rows.count >= before.rows.count || lost, "not told, \(said): \(differs)")
         }
         try? FileManager.default.removeItem(at: note)
         print(
-            "Of \(count) faults \(opened) libraries opened, \(told) told of a loss, \(refused) were refused."
-        )
+            """
+            Of \(count) faults \(refused) libraries were refused and \(opened) opened. In \(changed) of those \
+            something a person made was hit, and \(told) told of a loss.
+            """)
         #expect(opened > count / 2)
+        // Else most of them hit nothing, and the rest of this says little.
+        #expect(count < 100 || changed > count / 20)
     }
 }
