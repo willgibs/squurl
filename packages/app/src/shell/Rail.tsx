@@ -62,8 +62,8 @@ export interface RailProps {
   over: Over;
   view: ViewId;
   onView(view: ViewId): void;
-  /** Rediscover, which lies over the views: whether it is open, and what opens it. */
-  rediscover: { on: boolean; open(): void };
+  /** Rediscover, which lies over the views: its row, whether it is open, and what opens it. */
+  rediscover: { row: boolean; on: boolean; open(): void };
   collections: readonly Collection[];
   inboxCount: number | null;
   /** Hidden stands at the foot: something is hidden, or saves are being dragged. */
@@ -288,14 +288,16 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
         <div className="sq-shell-rail-list" data-drop-scroll="" ref={listRef}>
           <div className="sq-shell-rail-views">
             {FIXED_VIEWS.map(row)}
-            <RailLink
-              href="#rediscover"
-              icon={<Icon icon={GalleryVerticalEnd} />}
-              current={rediscover.on}
-              onNavigate={rediscover.open}
-            >
-              Rediscover
-            </RailLink>
+            {rediscover.row ? (
+              <RailLink
+                href="#rediscover"
+                icon={<Icon icon={GalleryVerticalEnd} />}
+                current={rediscover.on}
+                onNavigate={rediscover.open}
+              >
+                Rediscover
+              </RailLink>
+            ) : null}
           </div>
           {props.collections.length > 0 ? (
             <>

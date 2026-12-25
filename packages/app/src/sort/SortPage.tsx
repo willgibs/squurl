@@ -32,8 +32,8 @@ export interface SortPageProps {
   client: CoreClient;
   collections: SortWindow["collections"];
   mediaOf: MediaOf;
-  /** Leaves Sort for a few old saves: what an Inbox that is empty offers. */
-  onRediscover(): void;
+  /** Leaves Sort for a few old saves: what an Inbox that is empty offers, where there are any. */
+  onRediscover: (() => void) | undefined;
   /** What the Inspector takes at the right while it shows: the bar stays under the save. */
   right: number;
 }

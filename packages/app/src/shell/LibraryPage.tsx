@@ -180,7 +180,8 @@ export interface LibraryPageProps {
   onDragStart: DragOut["onStart"];
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
-  onRediscover(): void;
+  /** What an Inbox that is empty offers, where there is something to see. */
+  onRediscover: (() => void) | undefined;
   announce(text: string): void;
 }
 
@@ -398,7 +399,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           rows={rows}
           grid={grid}
           collection={collection}
-          onRediscover={p.snap?.info?.itemCount ? p.onRediscover : undefined}
+          onRediscover={p.onRediscover}
         />
       ) : null}
     </>

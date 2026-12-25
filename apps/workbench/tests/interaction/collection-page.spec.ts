@@ -5,7 +5,7 @@ import { openStory } from "../helpers/story.ts";
 // collections inside it, and the search field names it.
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search this view" });
+const field = (page: Page) => page.getByRole("searchbox", { name: /^Search / });
 const top = (page: Page) => page.evaluate(() => document.querySelector(".sq-grid")?.scrollTop);
 const cardTop = async (page: Page) =>
   (await page.locator(".sq-grid [data-idx='0']").boundingBox())?.y ?? -1;
@@ -38,7 +38,7 @@ test("names the collection and what is inside it; a press goes in, the parent's 
 test("only a collection has a name at its head", async ({ page }) => {
   await open(page, "playground");
   await expect(heading(page)).toHaveCount(0);
-  await expect(field(page)).toHaveAttribute("placeholder", "Search by text");
+  await expect(field(page)).toHaveAttribute("placeholder", "Search the library");
 });
 
 test("a search says how many it found, and the collection's own count comes back", async ({

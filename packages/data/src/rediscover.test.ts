@@ -4,7 +4,7 @@ import { changeState, undo } from "./actions.ts";
 import { MET_DAYS, SET_MOST } from "./chain.ts";
 import { addDays } from "./days.ts";
 import { DAY, type Given, given, held, NOW, quiet, type Save } from "./given.fixture.ts";
-import { Rediscover, type RediscoverMemory } from "./rediscover.ts";
+import { holdsOld, Rediscover, type RediscoverMemory } from "./rediscover.ts";
 import { MET_KEPT, type RediscoverKept, readKept } from "./rediscoverKept.ts";
 
 /** Keeps what is written as the app's preferences do: as text. */
@@ -198,6 +198,18 @@ describe("any library", () => {
     expect((await place(await given({}))).r.getSnapshot().young).not.toBeNull();
   });
 
+  it("holds something old from the day the first set can be made, hidden ones not counted", async () => {
+    const g = await given({
+      a: { days: 31 },
+      b: { days: 31 },
+      c: { days: 30 },
+    });
+    const holds = (days: number) =>
+      holdsOld(g.library.client, { now: new Date(NOW + days * DAY), timeZone: "UTC" });
+    expect([await holds(0), await holds(1)]).toEqual([false, true]);
+    await g.library.client.call("items.hide", { ids: [g.id("a")] });
+    expect(await holds(1)).toBe(false);
+  });
   it("starts the set on the day the first are ready, not before", async () => {
     const g = await given({ a: { days: 2 }, b: { days: 10 }, c: { days: 12 }, d: { days: 20 } });
     const p = await place(g, memory(), 20);

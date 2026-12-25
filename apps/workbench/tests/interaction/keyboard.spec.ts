@@ -209,7 +209,7 @@ test("search and its chips: a condition chosen and removed from the field, Escap
   browserName,
 }) => {
   await shell(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await tabTo(page, browserName, search);
   await page.keyboard.type("tag:");
   const list = page.getByRole("listbox", { name: "Tags" });

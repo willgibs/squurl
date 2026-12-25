@@ -277,7 +277,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           end={<span className="sq-settings-value">{props.size}</span>}
         />
       </div>
-      <h2 className="sq-agents-h2">Keeping</h2>
+      <h2 className="sq-agents-h2">Backups and history</h2>
       <div className="sq-agents-panel">
         <SettingsRow title="Backups" detail={props.backupLine} />
         <SettingsRow title="Items in the Trash" detail={props.trashLine} />

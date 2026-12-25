@@ -82,11 +82,7 @@ export const Segmented: Story = {
 function Searches({ tone }: { tone: Tone }) {
   return (
     <Stage tone={tone}>
-      <SearchField
-        label="Search the Library"
-        placeholder="Search by text, color or description"
-        shortcut="⌘K"
-      />
+      <SearchField label="Search the Library" placeholder="Search the library" shortcut="⌘K" />
       <SearchField label="Search the Library" defaultValue="poster grid" data-preview="focus" />
       <SearchField label="Search the Library" placeholder="Search">
         <Tag swatch="#E4422B" onRemove={() => {}} removeLabel="Remove color Vermilion">

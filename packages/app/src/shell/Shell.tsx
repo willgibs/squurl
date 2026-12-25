@@ -373,6 +373,7 @@ export function Shell({
     act,
     inspector,
     visits: at.visits,
+    settled: partsHere,
     focusGrid,
     clock: searchClock,
   });
@@ -975,6 +976,8 @@ export function Shell({
       selected: () => (rediscover.on ? 0 : selection.count),
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
+      inHidden: () => view === "hidden",
+      hide: () => void actOnSelection({ kind: view === "hidden" ? "unhide" : "hide" }),
       trash: trashSelection,
       reveal: revealFiles && {
         can: () => fileCommands.selected().length > 0,
@@ -1022,6 +1025,7 @@ export function Shell({
       },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
+      "selection.hide": { on: view === "hidden" },
     };
     return { closed, editing: isTextField(document.activeElement), turns };
   });
@@ -1058,11 +1062,12 @@ export function Shell({
   const settled =
     partsHere &&
     (!!error ||
-      mode !== "library" ||
-      (rows.status.state !== "loading" &&
-        snap?.status === "ready" &&
-        !counting &&
-        place !== undefined));
+      (rediscover.row !== undefined &&
+        (mode !== "library" ||
+          (rows.status.state !== "loading" &&
+            snap?.status === "ready" &&
+            !counting &&
+            place !== undefined))));
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
     [revealApp],
@@ -1126,10 +1131,13 @@ export function Shell({
     };
   }, []);
 
+  const rediscoverRow = rediscover.row === true;
   const railRediscover = useMemo(
-    () => ({ on: inRediscover, open: openRediscover }),
-    [inRediscover, openRediscover],
+    () => ({ row: rediscoverRow, on: inRediscover, open: openRediscover }),
+    [rediscoverRow, inRediscover, openRediscover],
   );
+  // An Inbox that is empty offers it where there is something to see.
+  const offerRediscover = rediscoverRow ? openRediscover : undefined;
   const boardsInTrash = inTrash && boardList.trashed.length > 0;
   const BoardPart = usePart(boardPart, mode === "boards" || at.board !== null || boardsInTrash);
   const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
@@ -1156,6 +1164,7 @@ export function Shell({
     [client, store, snap, samples.session, collections, posts, mediaOf, files, searchClock],
   );
   const [boardChosen, setBoardChosen] = useState(false);
+  const [barStands, setBarStands] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
     const id = shownBoard?.engine.doc.get(node)?.item?.itemId;
     if (shownBoard && BoardPart && id)
@@ -1195,7 +1204,7 @@ export function Shell({
         onOpen={open}
         onDragStart={dragOut.onStart}
         onSort={sort.open}
-        onRediscover={openRediscover}
+        onRediscover={offerRediscover}
         announce={announce}
       />
     ),
@@ -1261,7 +1270,7 @@ export function Shell({
     <ToastProvider
       toastManager={toasts}
       // The start's one button stands where the bar does.
-      aboveSelectionBar={at.board ? boardChosen : selection.count > 0 || sorting || start.button}
+      aboveSelectionBar={at.board ? boardChosen : barStands || sorting || start.button}
     >
       <div
         ref={shell}
@@ -1285,6 +1294,8 @@ export function Shell({
         {mode === "library" && Chosen ? (
           <Chosen.SelectionBar
             count={selection.count}
+            sole={selection.sole}
+            onStands={setBarStands}
             place={placeOf(view)}
             collections={collections}
             inCollection={openCollection}
@@ -1521,7 +1532,7 @@ export function Shell({
             collections={collections}
             mediaOf={mediaOf}
             right={pictureRoom(label.shown)}
-            onRediscover={openRediscover}
+            onRediscover={offerRediscover}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />
@@ -1556,6 +1567,7 @@ export function Shell({
             canRedo: undo.canRedo,
             focusSearch: searchLibrary,
             canSearch: () => !start.whole,
+            searchPlace: () => (at.board ? "the library" : search.props.place),
             selectAll: () => {
               const board = boardView.current;
               if (boardPanel.current?.selectAll()) return;

@@ -486,8 +486,7 @@ function Agents({ parts }: { parts: Parts }): ReactElement {
           </div>
           <h3 className="sub">Every change is listed</h3>
           <p className="text">
-            Searches and reads are listed too, as counts. Undo one change, or a whole session,
-            unless the same thing was changed since.
+            Searches and reads are listed too, as counts. Undo one change, or a whole session.
           </p>
         </div>
       </div>

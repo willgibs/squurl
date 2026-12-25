@@ -42,6 +42,7 @@ export function ModeSwitcher({
           key={item.id}
           href={item.href}
           className="sq-mode-link"
+          data-word={item.label}
           aria-current={item.id === current ? "page" : undefined}
           onClick={
             onNavigate

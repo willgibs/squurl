@@ -292,15 +292,15 @@ async function pressUndo(page: Page): Promise<void> {
   await page.keyboard.press("ControlOrMeta+z");
 }
 
-/** Hides the first save, then opens Settings on Tags again: a change before the ones made there. */
-async function openAfterHiding(page: Page): Promise<number> {
+/** Moves the first save to the Trash, then opens Settings on Tags again: a change before the ones made there. */
+async function openAfterTrashing(page: Page): Promise<number> {
   await open(page);
   await closeSettings(page);
   const before = await total(page);
   await page.locator(".sq-grid [role='option']").first().click();
   await page
     .getByRole("toolbar", { name: "Selection" })
-    .getByRole("button", { name: "Hide" })
+    .getByRole("button", { name: "Move to Trash" })
     .click();
   await expect.poll(() => total(page)).toBe(before - 1);
   await page.evaluate(() => window.__settingsMock?.controls()?.open("tags"));
@@ -311,7 +311,7 @@ async function openAfterHiding(page: Page): Promise<number> {
 test("Cmd+Z after Settings closes brings a deleted tag back and nothing else, then goes further back", async ({
   page,
 }) => {
-  const before = await openAfterHiding(page);
+  const before = await openAfterTrashing(page);
   const blue = (await tags(page)).find((t) => t.name === "blue");
   await trash(page, "blue").click();
   await expect.poll(() => tagNames(page)).not.toContain("blue");
@@ -328,7 +328,7 @@ test("Cmd+Z after Settings closes brings a deleted tag back and nothing else, th
 });
 
 test("the toast's Undo and then Cmd+Z undo a deleted tag once", async ({ page }) => {
-  const before = await openAfterHiding(page);
+  const before = await openAfterTrashing(page);
   await trash(page, "blue").click();
   await page
     .locator(".sq-toast")
@@ -338,7 +338,7 @@ test("the toast's Undo and then Cmd+Z undo a deleted tag once", async ({ page })
   await expect(row(page, "blue")).toBeVisible();
   expect(await sent(page, "history.undo")).toBe(1);
   await closeSettings(page);
-  // The tag is done with: this one is the hidden save's.
+  // The tag is done with: this one is the trashed save's.
   await pressUndo(page);
   await expect.poll(() => total(page)).toBe(before);
   expect(await sent(page, "history.undo")).toBe(2);
@@ -350,7 +350,7 @@ test("the toast's Undo and then Cmd+Z undo a deleted tag once", async ({ page })
 });
 
 test("Cmd+Z after Settings closes takes a rename back, and nothing else", async ({ page }) => {
-  const before = await openAfterHiding(page);
+  const before = await openAfterTrashing(page);
   await pencil(page, "blue").click();
   await field(page, "blue").fill("navy");
   await field(page, "blue").press("Enter");
@@ -391,7 +391,7 @@ test("an undo that failed can be tried again, by Cmd+Z and from its toast", asyn
 test("an undo the core refuses for good leaves Cmd+Z free for the change before it", async ({
   page,
 }) => {
-  const before = await openAfterHiding(page);
+  const before = await openAfterTrashing(page);
   await trash(page, "blue").click();
   await expect.poll(() => tagNames(page)).not.toContain("blue");
   await closeSettings(page);
@@ -457,7 +457,7 @@ test("“Manage tags…” in the Inspector's list opens Settings at Tags", asyn
 test("“Manage tags…” in the search's list of tags opens Settings at Tags", async ({ page }) => {
   await openStory(page, "app-search-chips--empty-first-time");
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
-  const input = page.locator("input[aria-label='Search this view']");
+  const input = page.locator(".sq-shell-search .sq-search-input");
   await input.fill("tag:ser");
   const manage = page.locator(".sq-shell-suggest").getByRole("option", { name: "Manage Tags…" });
   await expect(manage).toBeVisible();

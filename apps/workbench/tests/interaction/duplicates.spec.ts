@@ -60,9 +60,10 @@ test("a file already in the Trash says so", async ({ page }) => {
 });
 
 test("a file that is hidden says so", async ({ page }) => {
-  await dropThenMove(page, "hidden.png", 12, () =>
-    page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "Hide" }).click(),
-  );
+  await dropThenMove(page, "hidden.png", 12, async () => {
+    await page.getByRole("option", { selected: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Hide" }).click();
+  });
   await dropPng(page, "hidden.png", 12);
   await expect(page.getByText("hidden.png is already hidden")).toBeVisible();
 });

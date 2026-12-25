@@ -98,7 +98,7 @@ extension ShellSmoke {
           const c = window.__squurlShell?.grid?.controller;
           const texts = (selector) =>
             [...document.querySelectorAll(selector)].map((e) => e.textContent.trim()).join(" + ");
-          const search = document.querySelector("input[aria-label='Search this view']");
+          const search = document.querySelector(".sq-shell-search .sq-search-input");
           return [`${frames} frames in 0.5 s, ${document.visibilityState}`,
             c ? `grid ${c.rows.count} of ${c.total}${c.loading ? ", loading" : ""}${c.loadFailed ? ", failed" : ""}` : "no grid",
             `${document.querySelectorAll(".sq-grid [data-idx]").length} cards`,

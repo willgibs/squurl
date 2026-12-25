@@ -14,6 +14,7 @@ export type Place =
 const HERE: Record<Place, readonly string[]> = {
   selection: [
     "board.new",
+    "selection.hide",
     "selection.trash",
     "selection.reveal",
     "selection.openFile",

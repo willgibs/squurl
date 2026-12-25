@@ -266,7 +266,7 @@ const fiveThings = async ({ app, own, at, items }: Drive) => {
 export const Popover: Story = {
   args: { connected: ["Claude Desktop", "Cursor"], drive: fiveThings, open: "hover" },
 };
-/** Round 15: twelve apps at the smallest window; the apps and "Just now" scroll between the head
+/** Round 15: twelve apps at the smallest window; the apps and "Recent activity" scroll between the head
  * and the foot, which stay. */
 export const PopoverTwelveApps: Story = {
   tags: ["snap-width-720", "snap-height-500"],

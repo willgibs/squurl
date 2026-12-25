@@ -110,7 +110,7 @@ test("is cleared in the palette, and with the recent searches", async ({ page })
 
   await rail(page, "Posters").click();
   await rail(page, "All").click();
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.fill("bird");
   await search.press("Enter");
   await search.blur();

@@ -163,10 +163,10 @@ test("keys go from color to color, and it says which", async ({ page }) => {
 
 test("a page that does not scroll has none", async ({ page }) => {
   await open(page);
-  await page.locator("input[aria-label='Search this view']").fill("pigments");
+  await page.locator(".sq-shell-search .sq-search-input").fill("pigments");
   await expect.poll(() => page.locator(".sq-shell-grid [role='option']").count()).toBe(1);
   await expect(page.locator(".sq-color-strip")).toBeHidden();
-  await page.locator("input[aria-label='Search this view']").fill("");
+  await page.locator(".sq-shell-search .sq-search-input").fill("");
   await expect(strip(page)).toBeVisible();
 });
 

@@ -1,3 +1,4 @@
+import { matchByName } from "@squurl/data";
 import { describe, expect, it, vi } from "vitest";
 import { type WindowCommandActions, windowCommands } from "./builtins.ts";
 import { paletteCommands } from "./registry.ts";
@@ -51,6 +52,7 @@ describe("shellCommands", () => {
     redo: vi.fn(),
     canRedo: () => false,
     focusSearch: vi.fn(),
+    searchPlace: () => "the library",
     selectAll: vi.fn(),
     openFocused: vi.fn(),
     hasFocused: () => false,
@@ -76,6 +78,34 @@ describe("shellCommands", () => {
     const collections = available(actions({ mode: () => "collections" }));
     expect(collections).toContain("mode.library");
     expect(collections).not.toContain("selection.all");
+  });
+
+  it("names the search by where it looks, as its field does", () => {
+    const search = (place: string) =>
+      shellCommands(actions({ searchPlace: () => place })).find((c) => c.id === "view.search");
+    expect(["the library", "the Inbox", "Products"].map((p) => search(p)?.label)).toEqual([
+      "Search the Library",
+      "Search the Inbox",
+      "Search Products",
+    ]);
+  });
+
+  it("goes to every place by one verb, and finds each by show as well", () => {
+    const found = (text: string) =>
+      matchByName(shellCommands(actions()), text, (c) => [c.label, ...(c.keywords ?? [])], 8).map(
+        (c) => c.label,
+      );
+    expect(found("go to ")).toEqual([
+      "Go to Library",
+      "Go to Collections",
+      "Go to Boards",
+      "Go to All",
+      "Go to Inbox",
+      "Go to Hidden",
+      "Go to Trash",
+    ]);
+    expect(found("show inbox")).toEqual(["Go to Inbox"]);
+    expect(found("show ").filter((label) => label.startsWith("Go to "))).toHaveLength(4);
   });
 
   it("opens Rediscover, but not while it is open", () => {
@@ -136,6 +166,8 @@ describe("windowCommands", () => {
       selected: () => 2,
       inTrash: () => false,
       clearSelection: vi.fn(),
+      inHidden: () => false,
+      hide: vi.fn(),
       trash: vi.fn(),
       reveal: { can: () => true, run: vi.fn() },
       openFile: { can: () => true, run: vi.fn(), app: null },
@@ -172,6 +204,7 @@ describe("windowCommands", () => {
     for (const c of windowCommands(a)) c.run();
     expect(a.newCollection).toHaveBeenCalledTimes(1);
     expect(a.clearSelection).toHaveBeenCalledTimes(1);
+    expect(a.hide).toHaveBeenCalledTimes(1);
     expect(a.trash).toHaveBeenCalledTimes(1);
     expect(a.reveal?.run).toHaveBeenCalledTimes(1);
     expect(a.openFile?.run).toHaveBeenCalledTimes(1);
@@ -191,6 +224,9 @@ describe("windowCommands", () => {
   it("is available exactly where its control acts", () => {
     expect(can(actions(), "selection.trash")).toBe(true);
     expect(can(actions({ inTrash: () => true }), "selection.trash")).toBe(false);
+    expect(can(actions(), "selection.hide")).toBe(true);
+    expect(can(actions({ inTrash: () => true }), "selection.hide")).toBe(false);
+    expect(can(actions({ selected: () => 0 }), "selection.hide")).toBe(false);
     expect(can(actions({ selected: () => 0 }), "selection.none")).toBe(false);
     expect(can(actions({ inLibrary: () => false }), "selection.none")).toBe(false);
     expect(can(actions(), "selection.openFile")).toBe(false);
@@ -272,7 +308,18 @@ describe("windowCommands", () => {
     expect(windowCommands(actions({ kinds: () => [] })).some((c) => c.checked?.())).toBe(false);
   });
 
-  it("turns its labels with the state: the Inspector, the default app", () => {
+  it("finds a kind by what a person types, without the colon", () => {
+    const found = (text: string) =>
+      matchByName(windowCommands(actions()), text, (c) => [c.label, ...(c.keywords ?? [])], 8).map(
+        (c) => c.label,
+      );
+    expect(found("show videos")).toEqual(["Show: Videos"]);
+    expect(found("show all kinds")).toEqual(["Show: All Kinds"]);
+  });
+
+  it("turns its labels with the state: Hide, the Inspector, the default app", () => {
+    expect(byId(actions(), "selection.hide").label).toBe("Hide");
+    expect(byId(actions({ inHidden: () => true }), "selection.hide").label).toBe("Unhide");
     expect(byId(actions(), "focus.inspector").label).toBe("Show Inspector");
     expect(byId(actions({ inspector: "shown" }), "focus.inspector").label).toBe("Hide Inspector");
     expect(byId(actions(), "selection.openFile").label).toBe("Open in Default App");

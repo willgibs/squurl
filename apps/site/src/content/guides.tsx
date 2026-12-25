@@ -286,7 +286,7 @@ export function Agents({ pairing }: { pairing: string }): ReactElement {
       <Section id="undo" title="Undo what it did" fragment={<ActivitySession />}>
         <p className="doc-p">
           Settings, then Activity, lists every change agents made, newest first, kept on this Mac
-          for 30 days. Undo one change or a whole session, unless the same thing was changed since.
+          for 30 days. Undo one change or a whole session.
         </p>
       </Section>
       <Section
@@ -475,8 +475,8 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           Agent apps cannot reach your library until you turn on Allow agents and allow each app,
           once. You choose Read, Add or Organize. What an agent searches, looks at and changes is
-          listed in Activity for 30 days, and a change can be undone there unless the same thing was
-          changed again since. Turning agents off disconnects every app at once.
+          listed in Activity for 30 days, and a change can be undone there. Turning agents off
+          disconnects every app at once.
         </p>
         <p className="doc-p">
           An agent app may send what it reads to its own service, under its own terms.

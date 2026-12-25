@@ -15,7 +15,7 @@ import type { ActivityID, BatchID, ClientID, Event } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type AgentClock, markWorking, systemClock, WORKING_MS } from "./working.ts";
 
-/** How many rows "Just now" lists. */
+/** How many rows "Recent activity" lists. */
 export const AGENT_ROWS = 5;
 
 /** An app with a command under way or just answered. */

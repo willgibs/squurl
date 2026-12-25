@@ -77,7 +77,7 @@ test("By Color is the window's third order, kept, in the library, a collection a
   await expect.poll(() => ids(page)).toEqual(inside);
 
   // Words bring Best Match; By Color is there for them too and leaves the window's order alone.
-  await page.locator("input[aria-label='Search this view']").fill("the");
+  await page.locator(".sq-shell-search .sq-search-input").fill("the");
   await expect
     .poll(() => ids(page))
     .toEqual(await answer(page, "best_match", { collectionIds: [id], text: "the" }));

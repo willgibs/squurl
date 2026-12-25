@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Cmd+K opens and closes it from a text field, and focus goes back there", async ({ page }) => {
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.click();
   await open(page);
   // Nothing is asked of the core until the person types.
@@ -122,7 +122,7 @@ test("a collection opens its view", async ({ page }) => {
 
 test("a tag narrows the library, and the search field says so with a way out", async ({ page }) => {
   const before = await total(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   const capsule = page.locator(".sq-shell-toolbar .sq-search");
   await open(page);
   await page.keyboard.type("grain");
@@ -219,12 +219,12 @@ test("a command does what it says", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
   await open(page);
-  await page.keyboard.type("search this");
+  await page.keyboard.type("search the");
   await expect(
-    group(page, "Commands").getByRole("option", { name: /Search This View/ }),
+    group(page, "Commands").getByRole("option", { name: /Search the Library/ }),
   ).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
 });
 
 test("an older answer never replaces a newer one", async ({ page }) => {
@@ -263,11 +263,11 @@ test("Return before the answer on a command that focuses something: it gets focu
   // From Collections, so the search field exists only once the choice has been rendered.
   await open(page);
   await page.evaluate(() => window.__paletteMock?.hold("search this"));
-  await page.keyboard.type("search this");
+  await page.keyboard.type("search the");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toBeVisible();
   await page.evaluate(() => window.__paletteMock?.release("search this"));
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
 });
 
 test("no results says so, and input-method composition never chooses", async ({ page }) => {
@@ -292,7 +292,7 @@ test("Return before the answer: the save opens and focus lands on its card, not 
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.getByRole("searchbox", { name: "Search this view" }).click();
+  await page.getByRole("searchbox", { name: "Search the library" }).click();
   await open(page);
   await page.evaluate(() => window.__paletteMock?.hold("harbour"));
   await page.keyboard.type("harbour");
@@ -308,7 +308,7 @@ test("Return before the answer: the save opens and focus lands on its card, not 
   // has moved it (which a choice made from inside an effect used to do), nor left in the palette.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50))));
   const where = await page.evaluate(() => ({
-    search: document.activeElement?.getAttribute("aria-label") === "Search this view",
+    search: document.activeElement?.getAttribute("aria-label") === "Search the library",
     palette: !!document.activeElement?.closest("[data-palette]"),
   }));
   expect(where).toEqual({ search: false, palette: false });
@@ -408,7 +408,7 @@ test("closed, it is out of reach: no tab stop, no accessible node, no click take
   ]);
   expect(size).toEqual([page.viewportSize()?.width, page.viewportSize()?.height]);
   // Tab from the search field never lands inside it.
-  await page.getByRole("searchbox", { name: "Search this view" }).focus();
+  await page.getByRole("searchbox", { name: "Search the library" }).focus();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
     expect(await page.evaluate(() => !!document.activeElement?.closest("[data-palette]"))).toBe(
@@ -624,7 +624,7 @@ test("color:red makes a Color chip through the same search the hex form uses; a 
   await page.keyboard.press("Escape");
   await expect(palette(page)).toBeHidden();
   // The search bar's own empty result says the same.
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.fill("color:reddish");
   await expect(page.locator(".sq-grid-wrap, .sq-shell").getByText(hint).first()).toBeVisible();
   await search.fill("");
