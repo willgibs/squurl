@@ -51,8 +51,8 @@ import {
 export interface GridOptions {
   /** Column count, 2 to 8 in the library. */
   columns: number;
-  /** The count for a width, where a new width can bring another: both are then one layout. */
-  columnsFor?: ((width: number) => number) | undefined;
+  /** The count for the room there is now, where a new width can bring another: one layout for both. */
+  columnsNow?: (() => number) | undefined;
   /** Placeholder spacing; the design system will own these. */
   gap: number;
   padding: number;
@@ -400,7 +400,7 @@ export class GridController<Id, R> {
     this.viewportH = clientH;
     if (width !== this.width) {
       this.width = width;
-      const cols = this.countOf(this.opts.columnsFor?.(width) ?? this.opts.columns);
+      const cols = this.countOf(this.opts.columnsNow?.() ?? this.opts.columns);
       const glides = this.gliding || cols !== this.opts.columns;
       this.relayout(cols, glides && this.animates, moved);
     } else {
