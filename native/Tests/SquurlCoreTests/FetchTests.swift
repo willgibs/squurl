@@ -508,6 +508,40 @@ func readResponse(_ text: String, every size: Int = .max, limit: Int = 1000) asy
         #expect(interim.0.status == 200 && interim.1 == Data("ok".utf8))
     }
 
+    /// More than is gathered before a write, and in the pieces that a hostile server would send.
+    @Test func aBodyInManySmallPiecesIsWhole() async throws {
+        let body = String((0..<100_000).map { Character(Unicode.Scalar(UInt8(97 + $0 % 26))) })
+        let pieces = body.map { "1\r\n\($0)\r\n" }.joined()
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let whole = try await readResponse(
+            head + pieces + "0\r\n\r\n", every: 4096, limit: body.utf8.count)
+        #expect(whole.1 == Data(body.utf8))
+        await #expect(throws: FetchFailure.tooLarge) {
+            try await readResponse(
+                head + pieces + "0\r\n\r\n", every: 4096, limit: body.utf8.count - 1)
+        }
+        let length = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\n\r\n"
+        let dripped = try await readResponse(length + body, every: 7, limit: body.utf8.count)
+        #expect(dripped.1 == Data(body.utf8))
+    }
+
+    /// Of a page only the head is wanted: nothing is waited for once that is here, and what comes
+    /// after it can be broken.
+    @Test func aPageEndsWithItsHead() async throws {
+        let page = "<html><head><title>Teal chairs</title></head><body>"
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let piece = String(page.utf8.count, radix: 16) + "\r\n\(page)\r\n"
+        for rest in ["", "not a size\r\n", "ffffff\r\nmore of it"] {
+            for every in [1, 40, 4096] {
+                let sink = BodySink(page: 4096, orPicture: 4096)
+                var reader = HTTPResponseReader(source: Chunks(head + piece + rest, every: every))
+                let framing = try await reader.readHead().framing
+                try await reader.readBody(framing, into: sink)
+                #expect(sink.hasEnough, "\(rest) \(every)")
+            }
+        }
+    }
+
     @Test func theHeadIsReadAsHeaders() throws {
         let head = try HTTPResponseReader<Chunks>.parse(
             Data(
