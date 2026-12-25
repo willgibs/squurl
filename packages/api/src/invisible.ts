@@ -126,8 +126,9 @@ export function removeInvisible(text: string): string {
       if (before === BLACK_FLAG && left[end] === CANCEL_TAG) {
         for (let j = i; j <= end; j++) keep(left[j] ?? 0);
         i = end;
-      } else if (before === BLACK_FLAG) {
-        i = end - 1;
+      } else {
+        // Passed over at once: looked at again from each of its characters, a long run would take minutes.
+        i = Math.max(i, end - 1);
       }
       continue;
     }
