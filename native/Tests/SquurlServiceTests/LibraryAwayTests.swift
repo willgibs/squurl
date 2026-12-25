@@ -195,4 +195,38 @@ import Testing
         #expect(rig.service.service.activeExtension() == nil, "it is still let in")
         await rig.stop()
     }
+
+    /// A folder that is added while the library is away, as Settings allows: what comes into it from
+    /// then on is added when the library is back, and what lay in it before is not.
+    @Test func whatComesIntoAFolderAddedMeanwhileComesIn() async throws {
+        let rig = try await Rig()
+        try rig.mac.disks.take("Secret")
+        try await rig.until(.diskAway)
+        let drop = rig.mac.root.appending(path: "drop", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: drop, withIntermediateDirectories: true)
+        try Data("https://example.com/before".utf8).write(to: drop.appending(path: "before.txt"))
+        let added = try await rig.app(
+            "inbox.addFolder", #"{"path":"\#(drop.path(percentEncoded: false))"}"#)
+        #expect(added["status"] as? String == "ok", "\(added)")
+        for n in 0..<2 {
+            try Data("https://example.com/after-\(n)".utf8).write(
+                to: drop.appending(path: "after \(n).txt"))
+        }
+        try rig.mac.disks.bring("Secret")
+        try await rig.until(.open)
+        let session = try await rig.seat.library().core.openSession(
+            id: .generate(), name: "T", kind: .app, scopes: API.Scope.allCases)
+        func found() async -> String {
+            String(
+                decoding: await session.handle(
+                    Data(#"{"v":1,"id":"q","command":"items.query","params":{}}"#.utf8)),
+                as: UTF8.self)
+        }
+        // A file is read once it has been still for two seconds.
+        for _ in 0..<400 where await !found().contains(#""total":2"#) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await found().contains(#""total":2"#), "\(await found().prefix(300))")
+        await rig.stop()
+    }
 }

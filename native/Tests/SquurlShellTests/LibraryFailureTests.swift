@@ -140,6 +140,19 @@ import Testing
         try await Self.expect(url, root: root, .notAllowed)
     }
 
+    /// macOS asks before an app may read a removable disk. After "Don't Allow" the folder can be seen
+    /// and nothing in it read: that is the permission, and Settings is where it is given.
+    @Test func aLibraryThisUserMayNotRead() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.made(in: root)
+        chmod(url.appending(path: "library.json").path(percentEncoded: false), 0)
+        try await Self.expect(url, root: root, .notAllowed)
+        let error = try #require(await AppLibrary.test(at: url).failure())
+        #expect(
+            LibraryOpenFailure(error, onOtherDisk: true).sentence.contains("System Settings"))
+    }
+
     /// A create that fails, for a permission too, is "not created".
     @Test func aLibraryThatCouldNotBeMade() async throws {
         let root = try AppServiceTests.folder()
