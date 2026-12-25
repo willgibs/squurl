@@ -372,6 +372,9 @@ public final class InboxImporter: Sendable {
             do { try spool.keep(id, for: failure) } catch { log("inbox: \(id): \(error)") }
         }
         if isStopped, case .retry = outcome { return }
+        // Its library was moved, or went with its disk. That is no fault of the entry's: it stays in
+        // processing/ for the one that opens next.
+        if case .failed = outcome, !core.store.isInPlace { return }
         finish(id, outcome, entry: claimed.entry)
     }
 

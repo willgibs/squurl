@@ -10,6 +10,7 @@ import {
   pemBody,
 } from "./build-check.ts";
 import { CHECK_MS, Indicator } from "./indicator.ts";
+import { outcome } from "./last-save.ts";
 import { REASON_LINES, REASONS } from "./popup-view.ts";
 import {
   buildSave,
@@ -264,6 +265,16 @@ describe("state mapping", () => {
       kind: "saved",
       queued: true,
     });
+    // The app is open and its library is on a disk that is away.
+    const away = stateFromSave({ host: "queued", id, entry: "01J", why: "disk_away" }, id);
+    expect(away).toEqual({ kind: "saved", queued: true, away: true });
+    expect(badgeFor(away).title).toBe("Saved. Squurl will add it when its library is back.");
+    // About to open at another place, it is no more than busy.
+    const moving = stateFromSave({ host: "queued", id, entry: "01J", why: "moving" }, id);
+    expect(moving).toEqual({ kind: "saved", queued: true });
+    expect(badgeFor(moving).title).toBe("Saved. Squurl will add it as soon as it can.");
+    // It is on the disk, and that is the end of it here: nothing is asked again, or given up.
+    expect(outcome(moving)).toMatchObject({ phase: "queued" });
     expect(stateFromSave({ host: "queued", id: "other", entry: "01J" }, id)).toEqual(
       problem("bad_reply"),
     );

@@ -130,17 +130,24 @@ final class NativeHost: Sendable {
         switch await relay.link(token: token) {
         case .connected(let client):
             switch await relay.send(envelope, on: client) {
-            case .response(let response): return response
+            case .response(let response):
+                // The library went while this was connected, and nothing of the request was done: the
+                // capture is kept like one that comes after that.
+                if let why = Reply.missingLibrary(response), SpoolCommand(rawValue: command) != nil
+                {
+                    return spool(envelope, id: id, command: command, why: why)
+                }
+                return response
             case .timedOut: return Relay.timedOut(id)
             case .failed(let error):
                 await relay.forget(client)
                 return Self.reply(id, error)
             }
-        case .closed:
+        case .closed(let why):
             guard SpoolCommand(rawValue: command) != nil else {
                 return Reply.error(id, .appNotRunning, Reply.closedMessage, retryable: true)
             }
-            return spool(envelope, id: id, command: command)
+            return spool(envelope, id: id, command: command, why: why)
         case .silent:
             // Kept as for an app that is closed: the app takes it from there once it has time.
             guard SpoolCommand(rawValue: command) != nil else { return Reply.busy(id) }
@@ -150,10 +157,11 @@ final class NativeHost: Sendable {
         }
     }
 
-    /// Writes the capture to the spool; `queued` means it is on disk. `isOpen`: the app is there, only
-    /// too busy to answer.
-    private func spool(_ envelope: Data, id: String, command: String, isOpen: Bool = false) -> Data
-    {
+    /// Writes the capture to the spool; `queued` means it is on disk. `why`: the app is there and has no
+    /// library open. `isOpen`: the app is there, only too busy to answer.
+    private func spool(
+        _ envelope: Data, id: String, command: String, why: String? = nil, isOpen: Bool = false
+    ) -> Data {
         struct Envelope: Decodable { var params: API.JSONValue? }
         // Nesting is already bounded at the contract's 64, so this decode cannot run deep.
         guard let decoded = try? JSONDecoder().decode(Envelope.self, from: envelope) else {
@@ -162,7 +170,7 @@ final class NativeHost: Sendable {
         do throws(SpoolWriteError) {
             let draft = try SpoolDraft(
                 request: command, params: decoded.params ?? .object([:]), browser: config.browser)
-            return Reply.queued(id, entry: try config.spool.write(draft))
+            return Reply.queued(id, entry: try config.spool.write(draft), why: why)
         } catch {
             switch error {
             case .full where isOpen, .unwritable where isOpen: return Reply.busy(id)
@@ -214,8 +222,9 @@ final class NativeHost: Sendable {
             let library = client.welcome.library
             return Reply.status(
                 running: true, paired: true, library: (library.id, library.name), spooled: spooled)
-        case .closed:
-            return Reply.status(running: false, paired: true, library: nil, spooled: spooled)
+        case .closed(let why):
+            return Reply.status(
+                running: false, paired: true, library: nil, spooled: spooled, why: why)
         case .silent:
             return Reply.status(running: true, paired: true, library: nil, spooled: spooled)
         case .failed(let error):

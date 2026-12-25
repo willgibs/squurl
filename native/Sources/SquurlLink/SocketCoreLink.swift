@@ -268,6 +268,9 @@ public final class SocketCoreLink: CoreLink {
         switch error {
         case .unpaired(let canRequest):
             return .unpaired(canRequest: canRequest)
+        case .refused(let refusal) where refusal.reason == "library_closed":
+            return .noLibrary(
+                why: refusal.why.flatMap(LibraryMissing.init(rawValue:)), message: refusal.message)
         case .refused(let refusal):
             return .refused(reason: refusal.reason, message: refusal.message)
         case .closed(let reason?, let message) where reason == "agents_off" || reason == "revoked":

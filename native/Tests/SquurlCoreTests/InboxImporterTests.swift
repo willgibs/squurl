@@ -115,6 +115,41 @@ private final class Signal: Sendable {
 }
 
 @Suite struct InboxImporterTests {
+    /// The library's disk goes, or its folder is moved, before Squurl has heard of it. That is no
+    /// fault of what is being brought in: it waits, and comes in once, when the library is back.
+    @Test func anEntryWaitsWhenItsLibraryIsNotThereAnyMore() async throws {
+        let h = try Harness()
+        let place = h.core.store.package.root
+        let aside = h.dir.url.appending(path: "Elsewhere.squurllibrary")
+        let gone = Flag(false)
+        let inbox = importer(
+            h,
+            beforeCommand: { _ in
+                guard !gone.value else { return }
+                gone.value = true
+                try? FileManager.default.moveItem(at: place, to: aside)
+            })
+        let id = try inbox.spool.write(imageDraft(png, note: "kept"))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(gone.value)
+        #expect(names(inbox.spool, "failed").isEmpty, "a person has to find it and try again")
+        #expect(names(inbox.spool, "processing") == [id])
+        #expect(!FileManager.default.fileExists(atPath: place.path), "folders at the old place")
+        await inbox.stop()
+
+        try? FileManager.default.removeItem(at: place)
+        try FileManager.default.moveItem(at: aside, to: place)
+        let next = importer(h)
+        try await next.start()
+        await next.scan()
+        #expect(names(next.spool, "processing").isEmpty && names(next.spool, "failed").isEmpty)
+        let app = try await h.session()
+        let rows = try await app.send("items.query", [:])
+        #expect(rows.result["total"] as? Int == 2)
+        await next.stop()
+    }
+
     @Test func anEntryImportsAsTheExtensionClientWithItsSource() async throws {
         let h = try Harness()
         let inbox = importer(h)

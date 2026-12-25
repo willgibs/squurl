@@ -3,6 +3,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlSpool
+import Synchronization
 
 /// The app-level service over one library, put together here and nowhere else: the
 /// `ClientService`, the socket server joined to it, the Inbox importer and the folder watcher
@@ -30,10 +31,15 @@ import SquurlSpool
 /// With no library open, steps 6 to 8 are left out, there is no Inbox to answer for, and `hello`
 /// is refused `library_closed`.
 ///
+/// The library can go while Squurl runs, with its disk, and it or another can come (`detach`,
+/// `attach`). The lock, the registry and the socket stay. What is made over a core is made anew: the
+/// Inbox and the folders are in the support folder and on the person's disks, so what arrives in
+/// between waits there.
+///
 /// The end (`stop`): the socket first, so nobody new comes in; then the importer and the watcher,
 /// each of which waits for what it has begun, so nothing new is claimed while the library closes.
 /// The library closes after that, by whoever opened it.
-public final class ServiceComposition: Sendable {
+public final class ServiceComposition: LibraryServing {
     /// What the program that serves brings: where, and who hears of it.
     public struct Host: Sendable {
         /// Held from before the service is made.
@@ -60,64 +66,130 @@ public final class ServiceComposition: Sendable {
 
     public let service: ClientService
     public let join: ServiceJoin
-    /// Nil when no library is open.
-    public let importer: InboxImporter?
-    /// Adds what appears in the folders Squurl watches. Nil when no library is open.
-    public let watcher: FolderWatcher?
+    /// Nil while no library is open.
+    public var importer: InboxImporter? { part.withLock { $0?.importer } }
+    /// Adds what appears in the folders Squurl watches. Nil while no library is open.
+    public var watcher: FolderWatcher? { part.withLock { $0?.watcher } }
     private let server: SocketServer
     /// Kept for as long as this is: the server holds it only while it starts.
     private let lock: InstanceLock
+    private let opener: CoreOpener
+    private let folder: URL
+    private let log: @Sendable (String) -> Void
+    private let part: Mutex<LibraryPart?>
 
-    /// Serves `core`, or, when no library opened, only the refusals.
-    public init(core: Core?, host: Host) async throws {
+    /// What is made over one open library.
+    private struct LibraryPart {
+        let core: Core
+        let importer: InboxImporter
+        let watcher: FolderWatcher
+    }
+
+    /// Serves `core`, or, while no library is open, only the refusals: `missing` says why.
+    public init(core: Core?, missing: LibraryMissing? = nil, host: Host) async throws {
         lock = host.lock
-        var settings = host.service
-        settings.library = core?.store.package.root
-        let log = settings.log
-        let inbox = settings.folder.appending(path: "Inbox", directoryHint: .isDirectory)
-        let service = ClientService(settings)
+        let (inbox, log) = (host.service.folder, host.service.log)
+        (folder, self.log) = (inbox, log)
+        let service = ClientService(host.service)
         self.service = service
-        let importer = core.map { core in
-            InboxImporter(
-                core: core,
-                spool: Spool(
-                    root: inbox,
-                    imported: { entry in
-                        // The browser's last save moves to when the extension queued it.
-                        if let browser = entry.browser {
-                            service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
-                        }
-                    }),
-                clients: { Self.client(for: $0, of: service) }, log: log)
-        }
-        self.importer = importer
-        let watcher = core.map { core in
-            FolderWatcher(
-                core: core,
-                configuration: FolderWatcher.Configuration(
-                    stateFile: inbox.appending(path: "watch-state.json")),
-                arrived: { WatcherLink.arrived($0, service: service) }, log: log)
-        }
-        self.watcher = watcher
-        let join = ServiceJoin(
-            service: service, opener: CoreOpener(core: core), interface: host.interface)
+        let opener = CoreOpener(core: core, missing: missing)
+        self.opener = opener
+        let part = core.map { Self.part(over: $0, folder: inbox, service: service, log: log) }
+        self.part = Mutex(part)
+        service.setLibrary(core?.store.package.root, missing: missing)
+        let join = ServiceJoin(service: service, opener: opener, interface: host.interface)
         self.join = join
-        if let importer { service.setInbox(ImporterInbox(importer: importer)) }
+        if let part { service.setInbox(ImporterInbox(importer: part.importer)) }
 
         server = try SocketServer.start(
             location: host.socket, lock: host.lock, authenticator: join, sessions: join,
             onChange: { join.connectionChanged($0) })
         join.attach(server)
 
-        if let importer {
-            do { try await importer.start() } catch {
-                log("the Inbox importer did not start: \(error)")
-            }
+        if let part { await start(part) } else { await service.setFolderWatcher(atRest) }
+    }
+
+    private static func watchState(in folder: URL) -> URL {
+        folder.appending(path: "Inbox/watch-state.json")
+    }
+
+    private var atRest: WatcherAtRest {
+        WatcherAtRest(stateFile: Self.watchState(in: folder), log: log)
+    }
+
+    /// The importer and the watcher of a library, which do nothing yet.
+    private static func part(
+        over core: Core, folder: URL, service: ClientService,
+        log: @escaping @Sendable (String) -> Void
+    ) -> LibraryPart {
+        let inbox = folder.appending(path: "Inbox", directoryHint: .isDirectory)
+        let importer = InboxImporter(
+            core: core,
+            spool: Spool(
+                root: inbox,
+                imported: { entry in
+                    // The browser's last save moves to when the extension queued it.
+                    if let browser = entry.browser {
+                        service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
+                    }
+                }),
+            clients: { client(for: $0, of: service) }, log: log)
+        let watcher = FolderWatcher(
+            core: core,
+            configuration: FolderWatcher.Configuration(
+                stateFile: watchState(in: folder)),
+            arrived: { WatcherLink.arrived($0, service: service) }, log: log)
+        return LibraryPart(core: core, importer: importer, watcher: watcher)
+    }
+
+    /// Steps 6 and 7.
+    private func start(_ part: LibraryPart) async {
+        // Before the Inbox, which can take a while: a folder that is added meanwhile is looked at when
+        // it is added.
+        await service.setFolderWatcher(WatcherLink(watcher: part.watcher))
+        do { try await part.importer.start() } catch {
+            log("the Inbox importer did not start: \(error)")
         }
-        if let watcher {
-            watcher.start()
-            await service.setFolderWatcher(WatcherLink(watcher: watcher))
+        part.watcher.start()
+    }
+
+    /// A library has opened while none was: it is served from here on, in the order of the start.
+    public func attach(_ core: Core) async {
+        // The one at rest is through with the state file before the watcher reads it.
+        await service.setFolderWatcher(nil)
+        let part = Self.part(over: core, folder: folder, service: service, log: log)
+        self.part.withLock { $0 = part }
+        service.setLibrary(core.store.package.root)
+        service.setInbox(ImporterInbox(importer: part.importer))
+        opener.use(core)
+        await start(part)
+        await service.libraryCame()
+    }
+
+    /// The library is about to be closed: nobody new comes in, who is there is sent away, and
+    /// nothing more is brought in once this returns. Whoever asks meanwhile hears `why`.
+    public func detach(_ why: LibraryMissing) async {
+        opener.use(nil, missing: why)
+        join.libraryLeaves(why)
+        let part = self.part.withLock { part in
+            defer { part = nil }
+            return part
         }
+        // This first: with no Inbox to import from, and nothing said of why, turning the extension
+        // off would take the client that what is queued runs as.
+        service.setLibrary(nil, missing: why)
+        service.setInbox(nil)
+        await part?.importer.stop()
+        await part?.watcher.stop()
+        // The old one is told of a folder that is added until this one is, stopped or not: what comes
+        // into it from then on is new.
+        await service.setFolderWatcher(atRest)
+    }
+
+    /// Why no library is open, when that changes while none is.
+    public func missing(_ why: LibraryMissing?) {
+        opener.use(nil, missing: why)
+        service.setLibrary(nil, missing: why)
     }
 
     /// The last step of the start: turns the extension on in every browser found (`development`),

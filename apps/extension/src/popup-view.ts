@@ -71,6 +71,7 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
 const STATUS: Record<Connection, View["status"]> = {
   connected: { text: "Connected", on: true },
   closed: { text: "Squurl is closed", on: false },
+  away: { text: "The library is away", on: false },
   not_connected: { text: "Not connected", on: false },
   unknown: undefined,
 };
@@ -174,15 +175,18 @@ export function viewFor({
   const status = STATUS[connection];
   if (reading !== undefined) return readingView(status, reading);
   if (connection === "not_connected") return connect(status);
-  const reachable = connection === "connected" || connection === "closed";
-  const closed = connection === "closed";
+  const away = connection === "away";
+  const closed = connection === "closed" || away;
+  const reachable = connection === "connected" || closed;
   if (tab === "other") return { ...base(status, "", [OWN_PAGE]), rows: "off" };
   // While Squurl is closed with nothing saved this session, the items waiting for it are counted.
   // A save just queued keeps its own result, "Saved for later", with Open Squurl (decisions 5, 8).
   if (closed && waiting > 0 && last === undefined) {
     return {
       ...base(status, waitingTitle(waiting), [
-        "Squurl is closed. They arrive in your Inbox when it opens.",
+        away
+          ? "Squurl’s library is away. They arrive in your Inbox when it is back."
+          : "Squurl is closed. They arrive in your Inbox when it opens.",
       ]),
       actions: ["open"],
     };
@@ -228,10 +232,12 @@ export function viewFor({
     case "queued":
       return {
         ...base(status, "Saved for later", [
-          // Kept also when Squurl is open and had no time to answer.
-          connection === "connected"
-            ? "Squurl is open. It adds this to your Inbox by itself."
-            : "Squurl is closed. It will add this the next time it opens.",
+          // Kept also when Squurl is open, with no library or with no time to answer.
+          away
+            ? "Squurl’s library is away. It will add this when the library is back."
+            : connection === "connected"
+              ? "Squurl is open. It adds this to your Inbox by itself."
+              : "Squurl is closed. It will add this the next time it opens.",
           ...held,
         ]),
         row: row(last),

@@ -316,7 +316,8 @@ public final class SocketClient: Sendable {
                         SocketRefusal(
                             reason: object["reason"] as? String ?? "",
                             message: object["message"] as? String ?? "",
-                            supported: (object["supported"] as? [Any])?.compactMap(Control.integer))
+                            supported: (object["supported"] as? [Any])?.compactMap(Control.integer),
+                            why: object["why"] as? String)
                     ))
             case "bye":
                 return .failure(

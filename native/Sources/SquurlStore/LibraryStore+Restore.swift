@@ -31,6 +31,11 @@ extension LibraryStore {
     ) throws {
         let package = LibraryPackage(root: url)
         _ = try package.readManifest()
+        // A snapshot does not say in itself whose it is, and a library that was copied has snapshots of
+        // the same dates in both. So it goes back into the one in whose folder it lies, whoever asks.
+        guard let its = LibraryPackage.real(snapshot.url.deletingLastPathComponent()),
+            its == LibraryPackage.real(package.snapshotsURL)
+        else { throw StoreError.invalid("the snapshot is of another library") }
         let lock = try LibraryLock.acquire(package)
         defer { lock.release() }
         try finishRestore(package, afterStep: afterStep)

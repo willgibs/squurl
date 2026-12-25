@@ -21,7 +21,7 @@ import Testing
             try Data((Self.drawing + "<!-- \(name) -->").utf8).write(to: file)
             let id = try await host.store.addItem(fromFile: file).itemID
             let ref = MediaRef(id: id.rawValue, variant: "original")
-            let opening = OpeningLibraryMediaResolver(library: Task { host })
+            let opening = OpeningLibraryMediaResolver(library: .test(at: host.url) { _, _ in host })
             let panel = PanelMedia(opening)
             panel.give([id.rawValue], notAnyMore: [])
             for resolver in [host.mediaResolver, opening, panel] as [any MediaResolver] {

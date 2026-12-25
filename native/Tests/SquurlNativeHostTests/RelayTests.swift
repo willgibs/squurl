@@ -121,6 +121,8 @@ import Testing
         let status = json(await host.handle(Data(#"{"host":"status"}"#.utf8)))
         #expect(status["app"] as? String == "running")
         #expect(status["paired"] as? Bool == true)
+        // Nobody is told that a library is missing which is only slow.
+        #expect(reply["why"] == nil && status["why"] == nil)
         let other = failure(
             await host.handle(bytes(["v": 1, "id": "x-2", "command": "tags.list", "params": [:]])))
         #expect(other.code == "LIBRARY_LOCKED" && other.id as? String == "x-2")
@@ -136,6 +138,59 @@ import Testing
         #expect(place.entries().count == 1)
         await host.close()
         await later.close()
+    }
+
+    /// The library goes while the browser is connected. The capture is kept, and why is said; one that
+    /// a busy library refuses is told as that, with nothing said of a library that is missing.
+    @Test(arguments: ["disk_away", "not_there", "moving", ""])
+    func aLibraryThatGoesIsNotABusyOne(_ reason: String) async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        defer { app.stop() }
+        let host = place.host()
+        let first = json(await host.handle(add("x-1", [["kind": "url", "url": "https://e.com/"]])))
+        #expect(first["status"] as? String == "ok")
+        app.app.session.locked.withLock { $0 = reason }
+        let data = await host.handle(add("x-2", [["kind": "url", "url": "https://e.com/2"]]))
+        if reason.isEmpty {
+            #expect(failure(data).code == "LIBRARY_LOCKED")
+            #expect(place.entries().isEmpty)
+        } else {
+            let reply = json(data)
+            #expect(reply["host"] as? String == "queued" && reply["why"] as? String == reason)
+            #expect(place.entries().count == 1)
+        }
+        await host.close()
+    }
+
+    /// The library is on its way to another place for longer than anything on this road waits. Each
+    /// capture is kept the moment it comes, so nobody waits for the end, and none is given up.
+    @Test func aLongMoveKeepsEveryCapture() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        defer { app.stop() }
+        app.app.session.locked.withLock { $0 = "moving" }
+        var config = place.host().config
+        config.handshakeTimeout = .milliseconds(300)
+        let host = NativeHost(config: config)
+        for n in 1...4 {
+            let reply = json(
+                await host.handle(add("x-\(n)", [["kind": "url", "url": "https://e.com/\(n)"]])))
+            #expect(reply["host"] as? String == "queued" && reply["why"] as? String == "moving")
+            #expect(place.entries().count == n)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        // Asked once each: what is kept is the app's to bring in, and is not sent as well.
+        #expect(app.app.session.seen.withLock { $0.count } == 4)
+        app.app.session.locked.withLock { $0 = nil }
+        let next = json(await host.handle(add("x-5", [["kind": "url", "url": "https://e.com/5"]])))
+        #expect(next["status"] as? String == "ok")
+        #expect(place.entries().count == 4)
+        await host.close()
     }
 
     /// Where the app's answer can be held back, or its connection end, for one capture.

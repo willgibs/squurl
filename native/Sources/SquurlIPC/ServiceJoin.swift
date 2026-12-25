@@ -10,6 +10,12 @@ public protocol CoreSessionOpener: Sendable {
     /// Opens a core session as `client`: its registry id, its current name and scopes, and
     /// the host-only `allowedCommands`. Called again when the client's name or scopes change.
     func openSession(for client: ClientIdentity) async throws -> any SocketSession
+    /// Why none is open, when that is known.
+    func missing() async -> LibraryMissing?
+}
+
+extension CoreSessionOpener {
+    public func missing() async -> LibraryMissing? { nil }
 }
 
 /// Joins the app-level service (`ClientService`) to the socket transport: it is the server's
@@ -54,6 +60,9 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     private struct State {
         var server: SocketServer?
         var open: [ObjectIdentifier: Live] = [:]
+        /// Counts the libraries that were let go: a session made before the last is on one that is
+        /// closed.
+        var libraries = 0
     }
 
     /// `interface` hears the events that are the interface's alone (`client.presence` and the
@@ -229,10 +238,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     public func openSession(
         for client: SocketClientIdentity, hello: SocketHello, peer: SocketPeer
     ) async -> SocketSessionOpening {
-        guard let library = await opener.library() else {
-            return .refused(
-                SocketRefusal(reason: "library_closed", message: Self.libraryClosed))
-        }
+        let made = state.withLock { $0.libraries }
+        guard let library = await opener.library() else { return .refused(await closed()) }
         if let wanted = hello.library, wanted != library.id {
             return .refused(
                 SocketRefusal(reason: "library_mismatch", message: Self.libraryMismatch))
@@ -243,12 +250,33 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         let core: any SocketSession
         do { core = try await opener.openSession(for: identity) } catch {
             service.log("socket: opening a core session failed: \(error)")
-            return .refused(SocketRefusal(reason: "library_closed", message: Self.libraryClosed))
+            return .refused(await closed())
         }
         let session = JoinedSession(
-            service: service, opener: opener, identity: identity, first: core,
+            service: service, opener: opener, identity: identity, first: core, library: made,
             ticket: service.sessionOpened(identity), batches: batches, budgets: budgets)
         return .opened(session, library: library)
+    }
+
+    /// The answer to `hello` while no library is open.
+    private func closed() async -> SocketRefusal {
+        guard let missing = await opener.missing() else {
+            return SocketRefusal(reason: "library_closed", message: Self.libraryClosed)
+        }
+        return SocketRefusal(
+            reason: "library_closed", message: missing.message, why: missing.rawValue)
+    }
+
+    /// The library is being closed, and another may open: every client is sent away and finds out
+    /// with its next `hello`. By then `opener` has none.
+    public func libraryLeaves(_ why: LibraryMissing) {
+        let server = state.withLock { s in
+            s.libraries += 1
+            return s.server
+        }
+        for connection in server?.connections ?? [] {
+            connection.bye(reason: "library_changed", message: why.message)
+        }
     }
 
     // MARK: Directives
@@ -301,9 +329,16 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             // Before any request is read: a minted batch is announced on this connection.
             (connection.session as? JoinedSession)?.attach(connection)
             let identity = Self.identity(client, hello: hello)
-            state.withLock {
+            let current = state.withLock {
                 $0.open[ObjectIdentifier(connection)] = Live(
                     connection: connection, identity: identity, told: client.state.service)
+                return $0.libraries
+            }
+            // It came in while its library was being closed.
+            if let session = connection.session as? JoinedSession, session.library != current {
+                connection.bye(
+                    reason: "library_changed", message: LibraryMissing.moving.message)
+                return
             }
             if case .failure(let error) = service.checkAccess(identity),
                 let reason = error.reason, reason == .revoked || reason == .agentsOff
@@ -385,6 +420,8 @@ extension ServiceError {
 /// everything else to a core session opened with the client's current name and scopes.
 final class JoinedSession: SocketSession, SocketEventHold {
     let events: AsyncStream<Data>
+    /// Which library it is on (`ServiceJoin.State.libraries`).
+    let library: Int
     private let service: ClientService
     private let opener: any CoreSessionOpener
     private let identity: ClientIdentity
@@ -419,8 +456,10 @@ final class JoinedSession: SocketSession, SocketEventHold {
 
     init(
         service: ClientService, opener: any CoreSessionOpener, identity: ClientIdentity,
-        first: any SocketSession, ticket: SessionTicket, batches: Batches, budgets: RequestBudgets
+        first: any SocketSession, library: Int = 0, ticket: SessionTicket, batches: Batches,
+        budgets: RequestBudgets
     ) {
+        self.library = library
         self.batches = batches
         self.budgets = budgets
         self.service = service

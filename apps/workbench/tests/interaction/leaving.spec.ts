@@ -159,12 +159,13 @@ test("the name of a collection", async ({ page }) => {
 test("the name of a tag, in Settings", async ({ page }) => {
   await openStory(page, "app-settings-in-app--from-general");
   await page.evaluate(async () => {
+    // A name that no tag there had: the row of one that is gone can stand a moment longer.
     await window.__settingsMock?.untagAll();
-    await window.__settingsMock?.tag("blue", 6);
+    await window.__settingsMock?.tag("cobalt", 6);
     window.__settingsMock?.controls()?.open("tags");
   });
-  await page.getByRole("button", { name: "Rename “blue”", exact: true }).click();
-  await page.getByRole("textbox", { name: "Rename “blue”", exact: true }).fill("navy");
+  await page.getByRole("button", { name: "Rename “cobalt”", exact: true }).click();
+  await page.getByRole("textbox", { name: "Rename “cobalt”", exact: true }).fill("navy");
   expect(await leave(page)).toEqual([]);
   const names = await page.evaluate(async () =>
     (await window.__settingsMock?.tags())?.map((t) => t.name),

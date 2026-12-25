@@ -181,7 +181,7 @@ extension Core {
         case .newerFormat, .notALibrary, .notOurs, .integrityCheckFailed, .alreadyExists,
             .unsafeFolder,
             .folderIsAFile, .folderNotUsable, .snapshotNotWhole, .noRoomForCopy, .diskFull,
-            .unknownTable:
+            .diskReadOnly, .leadsOut, .unknownTable:
             return nil
         }
     }

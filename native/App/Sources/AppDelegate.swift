@@ -1,4 +1,6 @@
 import AppKit
+import SquurlIPC
+import SquurlService
 import SquurlShell
 import SquurlShellChecks
 import Synchronization
@@ -10,8 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let checks: ChecksRunner?
     private var host: ShellHost?
     private var updates: AppUpdates?
-    /// The one library and its core, opening in the background while the window loads.
-    private var library: Task<LibraryHost, any Error>?
+    /// The one library and its core, opening in the background while the window loads. It can go with
+    /// its disk and come back.
+    private var library: AppLibrary?
     /// The app-level service on the same core: the socket, pairing and the Inbox importer.
     private var service: Task<AppService?, Never>?
     private var events: Task<Void, Never>?
@@ -90,7 +93,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var choice = LibraryChoice.resolve(
             arguments: CommandLine.arguments, environment: environment)
-        if let checks { choice = checks.library(insteadOf: choice) }
+        // One named for this run, or a check's, is opened as it is, and where it is is not noted.
+        var isNamed = LibraryChoice.isNamed(
+            arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+        if let checks {
+            let own = checks.library(insteadOf: choice)
+            isNamed = isNamed || own != choice
+            choice = own
+        }
         if checks?.isTemporary != true {
             handOvers = SingleInstance.listen(paths.socket) { [weak self] in
                 MainActor.assumeIsolated {
@@ -119,14 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var mended: LibraryMendedCommands?
         if case .library(let url) = choice {
             let reading = checks?.reading
-            let library = Task {
-                let library = try await LibraryHost.open(at: url, reading: reading)
+            let library = AppLibrary.ofApp(
+                usual: url, support: isNamed ? nil : paths.supportFolder,
+                volumes: checks?.volumes(of: url) ?? SystemVolumes()
+            ) { url, how in
+                let library = try await LibraryHost.open(
+                    at: url, making: how.makes, reading: reading, options: how.options)
                 // Before anyone hears that it is open: a board may be asked for at once.
-                library.drawBoards(interfaceRoot: interfaceRoot, startURL: devServer)
+                await library.drawBoards(interfaceRoot: interfaceRoot, startURL: devServer)
                 return library
             }
             self.library = library
-            copies = LibraryCopies(url: url, library: library)
+            copies = LibraryCopies(library: library)
             failures = LibraryFailureCommands(library: library) { [weak self] in self?.relaunch() }
             mended = LibraryMendedCommands(library: library)
             let service = AppService.start(
@@ -139,15 +153,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let started = await service.value
                 self.servingBox.withLock { $0 = started }
             }
-            connection = CoreConnection(
-                session: Task { try await library.value.openAppSession() }, service: service)
-            resolver = OpeningLibraryMediaResolver(library: library, url: url)
-            Task { [opened] in
-                do {
-                    _ = try await library.value
-                    opened.libraryOpened()
-                } catch {
-                    opened.libraryUnavailable()
+            connection = CoreConnection(library: library, service: service)
+            resolver = OpeningLibraryMediaResolver(library: library)
+            Task { [weak self, opened] in
+                for await stand in library.stands() {
+                    self?.host?.libraryChanged()
+                    switch stand {
+                    case .open: opened.libraryOpened()
+                    case .missing: opened.libraryWent()
+                    case .failed: opened.libraryUnavailable()
+                    case .opening, .closed: break
+                    }
                 }
             }
         } else {
@@ -163,10 +179,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isDebugBuild: Self.isDebugBuild)
         configuration.sampleLibrary = choice == .sample
         if let library = self.library {
-            configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
-            configuration.boardPDF = { try await library.value.core.pdfForApp($0, drawn: $1) }
-            configuration.panelSession = { try await library.value.openAppSession() }
-            configuration.windowStaysClosed = { try? await library.value.store.letGoOfLists() }
+            configuration.boardPicture = { try await library.library().core.pictureForApp($0) }
+            configuration.boardPDF = {
+                try await library.library().core.pdfForApp($0, drawn: $1)
+            }
+            configuration.panelSession = { try await library.library().openAppSession() }
+            configuration.windowStaysClosed = { library.now?.store.letGoOfLists() }
         }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = checks?.isTemporary == true || sessionLibrary != nil
@@ -224,6 +242,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             phase: { [weak updates] in updates?.state.phase ?? .off },
             reason: { [weak updates] in updates?.state.reason })
         host.onQuit = { [weak self] in await self?.closeLibrary() }
+        // Its disk is ejected: what is being typed belongs to the library that goes with it.
+        library?.beforeLettingGo { @MainActor [weak host] limit in
+            _ = await host?.bridge.leaveFields(within: limit)
+        }
         events = connection?.forwardEvents(to: host.bridge)
         opened.register(on: host.bridge)
         if let copies {
@@ -274,6 +296,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.terminationReply() ?? .terminateNow
     }
 
+    /// Somebody may have put a missing library back in Finder, or moved the one that is open.
+    func applicationDidBecomeActive(_ notification: Notification) { library?.lookAgain() }
+
     /// Close Window keeps the app and the library running, like any document-less Mac app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
@@ -321,8 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let closed = await endsWithin(.seconds(15)) {
             // The socket and the importer stop before the library closes.
             await service?.value?.stop()
-            guard let open = try? await library.value else { return }
-            await open.close()
+            await library.close()
         }
         // What was not closed is in the library's own journal; the socket file goes even so.
         if !closed { servingNow?.stopServing() }

@@ -26,14 +26,16 @@ final class CoreServices: Sendable {
 }
 
 /// A first-come, first-served async lock: one holder at a time, awaiting rather than blocking.
-final class AsyncGate: Sendable {
+package final class AsyncGate: Sendable {
     private struct State {
         var busy = false
         var waiters: [CheckedContinuation<Void, Never>] = []
     }
     private let state = Mutex(State())
 
-    func acquire() async {
+    package init() {}
+
+    package func acquire() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let proceed = state.withLock { state in
                 if state.busy {
@@ -47,7 +49,7 @@ final class AsyncGate: Sendable {
         }
     }
 
-    func release() {
+    package func release() {
         let next = state.withLock { state -> CheckedContinuation<Void, Never>? in
             if state.waiters.isEmpty {
                 state.busy = false

@@ -286,3 +286,51 @@ public protocol InboxCommands: Sendable {
     /// person's saves without a word when the extension is turned off.
     func importWaiting() async
 }
+
+/// Why no library is open just now, though Squurl knows of one. What it says is for every client, so
+/// it names neither the disk nor a path.
+public enum LibraryMissing: String, Error, Hashable, Sendable {
+    /// It is on a disk that is not connected.
+    case diskAway = "disk_away"
+    /// Its disk is there, and it is not where it was.
+    case notThere = "not_there"
+    /// It is about to open at another place, or another library is about to take its place.
+    case moving
+
+    public var message: String {
+        switch self {
+        case .diskAway:
+            "Squurl’s library is on a disk that is not connected. Nothing can be read or saved until it is."
+        case .notThere:
+            "Squurl’s library is not where it was. It can be chosen again in Squurl’s window."
+        case .moving: "Squurl is about to open its library at another place. Try again in a moment."
+        }
+    }
+
+    /// The same for an agent, which is to tell the person.
+    public var forAgent: String {
+        switch self {
+        case .diskAway:
+            "Squurl’s library is on a disk that is not connected. Tell the user; nothing can be read or saved until it is."
+        case .notThere:
+            "Squurl’s library is not where it was. Tell the user; they can choose it again in Squurl’s window."
+        case .moving: "Squurl is about to open its library at another place. Try again shortly."
+        }
+    }
+
+    /// As the answer to a library command.
+    public var refusal: ServiceError {
+        ServiceError(
+            .libraryLocked, message, details: ["reason": .string(rawValue)], retryable: true)
+    }
+}
+
+/// The commands about where the library is (`place.get` and those that open another), answered by
+/// whoever holds it. Throw `ServiceError` for a refusal.
+public protocol PlaceCommands: Sendable {
+    func get() async -> API.PlaceGetResult
+    func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult
+    func openNew() async throws -> API.PlaceResult
+    func openEarlier(_ params: API.PlaceOpenEarlierParams) async throws -> API.PlaceResult
+    func forgetEarlier(_ params: API.PlaceForgetEarlierParams) async throws
+}

@@ -14,8 +14,8 @@ const names = (text: string, name: RegExp) => [...text.matchAll(name)].map((m) =
  */
 const NOT_BY_ITSELF = `
   acknowledgeUpdated anyAppClose anyAppCopied anyAppDrawn anyAppHeight anyAppOpened anyAppReady
-  anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardPDFDrawn checkForUpdates
-  chooseFolder copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
+  anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardPDFDrawn checkForUpdates chooseFolder
+  chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
   dragBoardPicture dragKeptPicture filesOpened giveKeptPicture libraryCopies libraryFailure
   libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy pasteFiles
   pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture relaunch releasePasted

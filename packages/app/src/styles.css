@@ -11,6 +11,7 @@
 @import "./shell/start.css";
 @import "./shell/small-window.css";
 @import "./moves/moves.css";
+@import "./place/place.css";
 @import "./collections/collections.css";
 @import "@squurl/canvas/canvas.css";
 @import "./boards/boards.css";

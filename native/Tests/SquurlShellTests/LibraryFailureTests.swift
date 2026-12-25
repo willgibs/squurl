@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlService
 import Testing
 
 @testable import SquurlShell
@@ -19,7 +20,7 @@ import Testing
             "Your library is open in another copy of Squurl or in another tool. Close it there, then try again.",
         .newer: NewerLibraryTests.sentence,
         .damaged:
-            "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder.",
+            "Part of your library is damaged, so Squurl keeps it closed. Your files are still in its folder.",
         .linkedFolder:
             "The \u{201C}snapshots\u{201D} folder in your library is a link to another place. Put a real folder there, then try again.",
         .notALibrary:
@@ -29,6 +30,8 @@ import Testing
         .notAllowed:
             "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again.",
         .notCreated: "Squurl could not make a library in your Pictures folder.",
+        .readOnly:
+            "This library is on a disk that can only be read, and Squurl has to write to it. Copy the library to this Mac, then choose the copy.",
         .diskFull:
             "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library\u{2019}s folder.",
         .other:
@@ -42,14 +45,14 @@ import Testing
     }
 
     /// The reason `shell.libraryFailure` answers and the message every service request gets.
-    static func answers(_ library: Task<LibraryHost, any Error>) async throws -> (
+    static func answers(_ library: AppLibrary) async throws -> (
         [String: String], String
     ) {
         let commands = LibraryFailureCommands(library: library) {}
         let failure = try #require(
             try JSONSerialization.jsonObject(with: Data(await commands.failure().utf8))
                 as? [String: String])
-        let error = await library.result.failure ?? StoreError.closed
+        let error = await library.failure() ?? StoreError.closed
         let reply = try #require(
             try JSONSerialization.jsonObject(
                 with: CoreConnection.openFailure(error, request: #"{"id":"t-1"}"#))
@@ -74,7 +77,7 @@ import Testing
     static func expect(
         _ url: URL, root: URL, _ reason: Reason, folder: String? = nil
     ) async throws {
-        let (failure, message) = try await answers(Task { try await LibraryHost.open(at: url) })
+        let (failure, message) = try await answers(.test(at: url))
         #expect(failure["reason"] == reason.rawValue)
         #expect(failure["folder"] == folder)
         expectPlain(message, reason, root: root)
@@ -141,6 +144,19 @@ import Testing
         try await Self.expect(url, root: root, .notAllowed)
     }
 
+    /// macOS asks before an app may read a removable disk. After "Don't Allow" the folder can be seen
+    /// and nothing in it read: that is the permission, and Settings is where it is given.
+    @Test func aLibraryThisUserMayNotRead() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.made(in: root)
+        chmod(url.appending(path: "library.json").path(percentEncoded: false), 0)
+        try await Self.expect(url, root: root, .notAllowed)
+        let error = try #require(await AppLibrary.test(at: url).failure())
+        #expect(
+            LibraryOpenFailure(error, onOtherDisk: true).sentence.contains("System Settings"))
+    }
+
     /// A create that fails, for a permission too, is "not created".
     @Test func aLibraryThatCouldNotBeMade() async throws {
         let root = try AppServiceTests.folder()
@@ -161,7 +177,7 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let error = NSError(domain: "made.up", code: 7)
-        let (failure, message) = try await Self.answers(Task { throw error })
+        let (failure, message) = try await Self.answers(.failing(error))
         #expect(failure == ["reason": "other"])
         Self.expectPlain(message, .other, root: root)
     }
@@ -186,6 +202,7 @@ import Testing
             (DatabaseError(resultCode: .SQLITE_READONLY_DBMOVED), .notAllowed),
             (DatabaseError(resultCode: .SQLITE_CANTOPEN), .other),
             (CocoaError(.fileWriteUnknown), .other),
+            (StoreError.diskReadOnly, .readOnly),
             (posix(ENOSPC), .other),
             (StoreError.alreadyExists("T"), .other),
             (StoreError.invalid("library name is empty"), .other),
@@ -205,6 +222,57 @@ import Testing
             #expect(failure.reason == reason, "\(error)")
             #expect(failure.folder == nil)
         }
+    }
+
+    /// What leads out of a library somebody else made is named, so that it can be put right, and its
+    /// name does nothing to the sentence it stands in.
+    @Test func whatLeadsOutIsNamed() {
+        let failure = LibraryOpenFailure(StoreError.leadsOut("originals/2026/12/lamp.png"))
+        #expect(failure.reason == .linkedFolder)
+        #expect(
+            failure.sentence
+                == "“\u{2068}originals/2026/12/lamp.png\u{2069}” in this library is a link to another place, so the library stays closed. Put the real file or folder there, then try again."
+        )
+        let turned = LibraryOpenFailure(StoreError.leadsOut("a\u{202E}b\n\u{2028}c\u{2069}"))
+        #expect(turned.sentence.hasPrefix("“\u{2068}ab c\u{2069}” in this library"))
+        let long = LibraryOpenFailure(
+            StoreError.leadsOut("originals/" + String(repeating: "x", count: 900) + "/end.png"))
+        #expect(long.sentence.count < 260 && long.sentence.contains("originals/xx"))
+        #expect(long.sentence.contains("/end.png\u{2069}”"))
+        #expect(!StoreError.leadsOut("Interiors 2026").description.contains("Interiors"))
+    }
+
+    /// A person opens it themselves while another one is open, or missing. "Your library" would be that
+    /// other one, so each sentence calls this one by its name.
+    @Test func whatAPersonOpensIsCalledByItsName() {
+        let errors: [any Error] = [
+            StoreError.libraryLocked, StoreError.newerFormat(found: 9, supported: 1),
+            StoreError.integrityCheckFailed([]), StoreError.unsafeFolder("snapshots"),
+            StoreError.leadsOut("originals/a.png"), StoreError.notALibrary("x"),
+            StoreError.notOurs("x"), StoreError.folderNotUsable("derived"), StoreError.diskFull,
+            StoreError.diskReadOnly, StoreError.nestingTooDeep,
+        ]
+        for error in errors {
+            for onOtherDisk in [false, true] {
+                let failure = LibraryOpenFailure(error, onOtherDisk: onOtherDisk, of: "Main")
+                let said = failure.sentence
+                #expect(said.contains("“\u{2068}Main\u{2069}”"), "\(said)")
+                for other in ["your library", "Your library", "his library", "the library"] {
+                    #expect(!said.contains(other), "\(said)")
+                }
+            }
+        }
+        #expect(
+            LibraryOpenFailure(StoreError.integrityCheckFailed([]), of: "Main").sentence
+                == "Part of “\u{2068}Main\u{2069}” is damaged, so Squurl keeps it closed. Your files are still in its folder."
+        )
+        // However long, and whatever it is made of.
+        let long = LibraryOpenFailure(
+            StoreError.libraryLocked,
+            of: "Every\u{202E}thing\n" + String(repeating: "x", count: 900))
+        #expect(long.sentence.hasPrefix("“\u{2068}Everything xxxx"))
+        #expect(long.sentence.contains("x…\u{2069}” is open in another"))
+        #expect(long.sentence.count < 160)
     }
 
     /// A full disk is told as that, from what the error says or from what the disk says when SQLite
@@ -251,8 +319,10 @@ import Testing
             (DatabaseError(resultCode: .SQLITE_FULL), .diskFull, 0),
             (StoreError.integrityCheckFailed(["x"]), .damaged, 1),
         ] as [(any Error, Reason, Int)] {
-            let library = Task { try await LibraryHost.open(at: url) { _ in throw error } }
-            #expect(await LibraryCopies(url: url, library: library).offered().count == copies)
+            let library = AppLibrary.test(at: url) { url, how in
+                try await LibraryHost.open(at: url, making: how.makes) { _, _ in throw error }
+            }
+            #expect(await LibraryCopies(library: library).offered().count == copies)
             let (failure, message) = try await Self.answers(library)
             #expect(failure == ["reason": reason.rawValue])
             Self.expectPlain(message, reason, root: root)
@@ -265,8 +335,8 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "T.squurllibrary", directoryHint: .isDirectory)
-        let library = Task {
-            try await LibraryHost.open(at: url) { url in
+        let library = AppLibrary.test(at: url) { url, how in
+            try await LibraryHost.open(at: url, making: how.makes) { url, _ in
                 var options = LibraryStore.OpenOptions(dailySnapshot: false)
                 options.prepare = { _ in throw DatabaseError(resultCode: .SQLITE_FULL) }
                 return try LibraryStore.create(at: url, name: "T", options: options)
@@ -286,16 +356,15 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try await LibraryOpenFailureTests.linkedLibrary(in: root)
-        let library = Task { try await LibraryHost.open(at: url) }
         let (native, effects) = hostCommands(
-            OpeningLibraryMediaResolver(library: library, url: url))
+            OpeningLibraryMediaResolver(library: .test(at: url)))
         #expect(try await native.revealLibrary() == #"{"shown":true}"#)
         #expect(effects.revealed == [url])
 
         // Nothing at the place: nothing to show.
         let gone = root.appending(path: "Gone.squurllibrary", directoryHint: .isDirectory)
-        let none = Task<LibraryHost, any Error> { throw StoreError.closed }
-        let (other, seen) = hostCommands(OpeningLibraryMediaResolver(library: none, url: gone))
+        let (other, seen) = hostCommands(
+            OpeningLibraryMediaResolver(library: .failing(StoreError.closed, at: gone)))
         await #expect(throws: BridgeError.self) { _ = try await other.revealLibrary() }
         #expect(seen.revealed.isEmpty)
     }
@@ -304,15 +373,15 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try await Self.made(in: root)
-        let library = Task { try await LibraryHost.open(at: url) }
+        let library = AppLibrary.test(at: url)
         let commands = LibraryFailureCommands(library: library) {}
         #expect(await commands.failure() == "{}")
-        await (try library.value).close()
+        await library.close()
     }
 
     @Test func tryAgainAsksTheRelaunchOnce() async throws {
         var relaunched = 0
-        let commands = LibraryFailureCommands(library: Task { throw StoreError.libraryLocked }) {
+        let commands = LibraryFailureCommands(library: .failing(StoreError.libraryLocked)) {
             relaunched += 1
         }
         let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
@@ -327,10 +396,13 @@ import Testing
     }
 }
 
-extension Result {
-    var failure: Failure? {
-        if case .failure(let error) = self { return error }
-        return nil
+extension LibrarySeat {
+    /// Why it did not open.
+    func failure() async -> (any Error)? {
+        do {
+            _ = try await library()
+            return nil
+        } catch { return error }
     }
 }
 
@@ -378,8 +450,7 @@ extension LibraryFailureTests {
             defer { try? FileManager.default.removeItem(at: root) }
             let url = root.appending(path: name, directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            let (failure, message) = try await Self.answers(
-                Task { try await LibraryHost.open(at: url) })
+            let (failure, message) = try await Self.answers(.test(at: url))
             #expect(failure == ["reason": "not-a-library"])
             #expect(message == Self.sentences[.notALibrary])
         }
@@ -388,7 +459,7 @@ extension LibraryFailureTests {
     /// Extra or malformed parameters are not read: the same answers, and one relaunch.
     @Test func oddRequestsAreAnsweredTheSame() async throws {
         var relaunched = 0
-        let commands = LibraryFailureCommands(library: Task { throw StoreError.libraryLocked }) {
+        let commands = LibraryFailureCommands(library: .failing(StoreError.libraryLocked)) {
             relaunched += 1
         }
         let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })

@@ -503,6 +503,12 @@ export function macHost(bridge: SquurlBridge): HostServices {
       };
       return typeof answer.path === "string" ? answer.path : null;
     },
+    chooseLibrary: async () => {
+      const answer = JSON.parse(await bridge.request("shell.chooseLibrary", "{}")) as {
+        path?: unknown;
+      };
+      return typeof answer.path === "string" ? answer.path : null;
+    },
     sampleColor: async () => {
       const answer = JSON.parse(await bridge.request("shell.sampleColor", "{}")) as {
         cancelled?: unknown;
@@ -514,14 +520,16 @@ export function macHost(bridge: SquurlBridge): HostServices {
     revealFolder: async (id) => {
       await bridge.request("shell.revealFolder", JSON.stringify({ id }));
     },
-    libraryCopies: async () => {
-      const answer = JSON.parse(await bridge.request("shell.libraryCopies", "{}")) as {
+    libraryCopies: async (chosen) => {
+      const asked = JSON.stringify(chosen ? { chosen } : {});
+      const answer = JSON.parse(await bridge.request("shell.libraryCopies", asked)) as {
         copies?: Awaited<ReturnType<NonNullable<HostServices["libraryCopies"]>>>;
       };
       return answer.copies ?? [];
     },
-    openLibraryCopy: async (date) => {
-      await bridge.request("shell.openLibraryCopy", JSON.stringify({ date }));
+    openLibraryCopy: async (date, chosen) => {
+      const asked = JSON.stringify(chosen ? { date, chosen } : { date });
+      await bridge.request("shell.openLibraryCopy", asked);
     },
     libraryFailure: async () => {
       type Failure = NonNullable<Awaited<ReturnType<NonNullable<HostServices["libraryFailure"]>>>>;

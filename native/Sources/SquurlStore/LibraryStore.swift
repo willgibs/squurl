@@ -79,6 +79,9 @@ public final class LibraryStore: Sendable {
     let keptOrders: KeptOrders
     let clock: @Sendable () -> Date
     let lock: LibraryLock
+    /// Some file systems give an open file another number than its path has: there nothing is said of
+    /// `isInPlace`.
+    private let tellsItsPlace: Bool
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
     let lastWrite: LastWrite
     /// `OpenOptions.dailySnapshot`, for the core.
@@ -113,6 +116,7 @@ public final class LibraryStore: Sendable {
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock
+        tellsItsPlace = lock.isHeld(at: package.lockURL.path)
         self.ranIntegrityCheck = ranIntegrityCheck
         self.searchIndexesMadeAgain = searchIndexesMadeAgain
         self.package = package
@@ -148,6 +152,56 @@ public final class LibraryStore: Sendable {
         options.atCreateStep?(.removing)
         try? FileManager.default.removeItem(at: package.root)
         options.atCreateStep?(.removed)
+    }
+
+    /// The id of the library at `url`, without opening it; nil when none can be read there.
+    public static func id(ofLibraryAt url: URL) -> LibraryID? {
+        try? LibraryPackage(root: url).readManifest().id
+    }
+
+    /// Whether nothing is in the closed library at `url`: no item, collection, board or search that was
+    /// kept, in the Trash either. Read from the file as it was left, so that nothing can come in after the answer. No
+    /// also when it cannot be told.
+    public static func isEmpty(closedLibraryAt url: URL) -> Bool {
+        let database = LibraryPackage(root: url).databaseURL
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.busyMode = .timeout(5)
+        configuration.label = "squurl.empty"
+        configuration.registerSearchWords()
+        // macOS leaves the `-wal` where it is at a close, and what it holds counts. Without one the
+        // file is read as immutable, as `refuseNewerDatabase` does.
+        let hasWAL = FileManager.default.fileExists(atPath: database.path + "-wal")
+        let isEmpty = try? DatabaseQueue(
+            path: hasWAL ? database.path : database.absoluteString + "?immutable=1",
+            configuration: configuration
+        ).read { db in
+            try ["items", "collections", "boards", "searches"].allSatisfy { table in
+                try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table))") == false
+            }
+        }
+        return isEmpty == true
+    }
+
+    /// Whether what lies at `url` is, or was, a library: its manifest or its database is there.
+    /// Folders alone are what is left of one, or what was written after it was moved. Yes also when
+    /// that cannot be told: to open it says what stands in the way.
+    public static func isLibrary(at url: URL) -> Bool {
+        let package = LibraryPackage(root: url)
+        return [package.manifestURL, package.databaseURL].contains {
+            var info = stat()
+            return stat($0.path, &info) == 0 || (errno != ENOENT && errno != ENOTDIR)
+        }
+    }
+
+    /// Whether the open library still lies where it was opened. Not when its folder was moved, when
+    /// another was put in its place, or when its disk went, even if that has come back since: what
+    /// is open then is of the disk that went, and answers nothing any more.
+    public var isInPlace: Bool { !tellsItsPlace || lock.isHeld(at: package.lockURL.path) }
+
+    /// Where the manifest of the library at `url` lies.
+    public static func manifest(ofLibraryAt url: URL) -> String {
+        LibraryPackage(root: url).manifestURL.path(percentEncoded: false)
     }
 
     /// Opens an existing library: finishes a restore that was cut short, refuses a newer format,
@@ -406,8 +460,11 @@ public final class LibraryStore: Sendable {
         copies.close()
         foldLog()
         try pool.close()
-        // Lets the next open skip `quick_check` if one ran in the last day.
-        FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+        // Lets the next open skip `quick_check` if one ran in the last day. Not in a library that has
+        // come to this place since, which was not the one closed: its disk may have been pulled.
+        if isInPlace {
+            FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+        }
         lock.release()
     }
 

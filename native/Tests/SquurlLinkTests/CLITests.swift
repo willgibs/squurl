@@ -424,6 +424,28 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(Set(ids.withLock { $0 }).count == 3)
     }
 
+    /// A library that is missing has the same code, and does not come back for waiting. One that is
+    /// about to open at another place does.
+    @Test(arguments: [("disk_away", 1), ("not_there", 1), ("moving", 3)])
+    func aMissingLibraryIsNotWaitedFor(_ reason: String, _ tries: Int) async throws {
+        let ids = Mutex<[String]>([])
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while let request = peer.read(within: 10), let id = request["id"] as? String {
+                ids.withLock { $0.append(id) }
+                peer.write(
+                    #"{"v":1,"id":"\#(id)","status":"error","error":{"code":"LIBRARY_LOCKED","message":"No.","retryable":true,"details":{"reason":"\#(reason)"}}}"#
+                )
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        var cli = CLI(link: cliLink(app.location), output: printed.output())
+        cli.lockedRetries = [.zero, .zero]
+        #expect(await cli.search(CLI.SearchRequest()) == 3)
+        #expect(ids.withLock { $0 }.count == tries)
+    }
+
     /// RATE_LIMITED: wait `retryAfterMs` and send again as a new request, writes too, for at
     /// most 30 seconds in all; then exit 9 with the app's message (cli.md).
     @Test(arguments: [2, 99])

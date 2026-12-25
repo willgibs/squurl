@@ -3,6 +3,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlStore
+import Synchronization
 
 // What the service asks of the core, each answered by the core's own part.
 
@@ -15,20 +16,34 @@ final class CoreSocketSession: SocketSession {
     func close() { session.close() }
 }
 
-/// Opens core sessions for the join, on the one `Core`.
-struct CoreOpener: CoreSessionOpener {
-    /// Nil when no library opened: the join then refuses `hello` with `library_closed`.
-    let core: Core?
+/// Opens core sessions for the join, on the one `Core` there is just now.
+final class CoreOpener: CoreSessionOpener {
+    private struct Now {
+        var core: Core?
+        var missing: LibraryMissing?
+    }
+    private let now: Mutex<Now>
+
+    init(core: Core?, missing: LibraryMissing?) {
+        now = Mutex(Now(core: core, missing: missing))
+    }
+
+    /// Nil while no library is open: the join then refuses `hello` with `library_closed`.
+    func use(_ core: Core?, missing: LibraryMissing? = nil) {
+        now.withLock { $0 = Now(core: core, missing: missing) }
+    }
+
+    func missing() async -> LibraryMissing? { now.withLock { $0.missing } }
 
     func library() async -> SocketLibrary? {
-        guard let store = core?.store else { return nil }
+        guard let store = now.withLock({ $0.core })?.store else { return nil }
         return SocketLibrary(
             id: store.manifest.id.rawValue, name: store.manifest.name,
             root: store.package.root.resolvingSymlinksInPath().path)
     }
 
     func openSession(for client: ClientIdentity) async throws -> any SocketSession {
-        guard let core else { throw StoreError.closed }
+        guard let core = now.withLock({ $0.core }) else { throw StoreError.closed }
         return CoreSocketSession(
             try await core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
@@ -41,20 +56,30 @@ struct CoreOpener: CoreSessionOpener {
 struct WatcherLink: FolderWatching {
     let watcher: FolderWatcher
 
-    func watch(_ places: [WatchedPlace]) async {
-        await watcher.watch(
-            places.map {
-                FolderWatcher.Folder(
-                    id: $0.id.rawValue, path: $0.path, trash: $0.trash,
-                    client: InboxClient(
-                        id: $0.clientId, name: $0.clientName, kind: .phone, scopes: $0.scopes))
-            })
+    func watch(_ places: [WatchedPlace]) async { await watcher.watch(places.map(Self.folder)) }
+
+    static func folder(_ place: WatchedPlace) -> FolderWatcher.Folder {
+        FolderWatcher.Folder(
+            id: place.id.rawValue, path: place.path, trash: place.trash,
+            client: InboxClient(
+                id: place.clientId, name: place.clientName, kind: .phone, scopes: place.scopes))
     }
 
     static func arrived(_ a: FolderWatcher.Arrival, service: ClientService) {
         service.folderArrived(
             API.WatchedFolderID(unchecked: a.folderId), count: a.count, itemIds: a.itemIds,
             at: a.at)
+    }
+}
+
+/// In the watcher's stead while no library is open: what comes into a folder that is added meanwhile
+/// is told from what lay in it before.
+struct WatcherAtRest: FolderWatching {
+    let stateFile: URL
+    let log: @Sendable (String) -> Void
+
+    func watch(_ places: [WatchedPlace]) async {
+        FolderWatcher.note(places.map(WatcherLink.folder), in: stateFile, log: log)
     }
 }
 

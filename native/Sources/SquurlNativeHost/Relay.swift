@@ -7,8 +7,8 @@ import SquurlModels
 actor Relay {
     enum Link {
         case connected(SocketClient)
-        /// No socket answered, or the app has no library open (`library_closed`).
-        case closed
+        /// No socket answered, or the app has no library open (`library_closed`), and why it has none.
+        case closed(why: String?)
         /// The app is there and did not come to answer `hello`, as on a Mac with too much to do. A
         /// request is only sent after that answer, so none was.
         case silent
@@ -97,9 +97,9 @@ actor Relay {
                 }
             }
             return .connected(client!)
-        case .failure(.appNotRunning): return .closed
+        case .failure(.appNotRunning): return .closed(why: nil)
         case .failure(.refused(let refusal)) where refusal.reason == "library_closed":
-            return .closed
+            return .closed(why: refusal.why)
         // What is left of this code: no answer in time, or a connection that ended before one.
         case .failure(let error) where error.code == .appNotRunning: return .silent
         case .failure(let error): return .failed(error)

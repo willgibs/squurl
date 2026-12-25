@@ -87,6 +87,8 @@ for (const story of stories) {
   const width = Number(story.tags.find((t) => t.startsWith("snap-width-"))?.slice(11)) || 1280;
   // A shorter one (the window at its smallest): `snap-height-<px>`.
   const height = Number(story.tags.find((t) => t.startsWith("snap-height-"))?.slice(12)) || 800;
+  // Words that go by today's date need the same day every time: `snap-day-<YYYY-MM-DD>`.
+  const day = story.tags.find((t) => t.startsWith("snap-day-"))?.slice(9);
   for (const scheme of schemes) {
     test.describe(`${story.id} ${scheme}`, () => {
       test.use({
@@ -100,6 +102,7 @@ for (const story of stories) {
         const reduced = `${story.id}--${scheme}--reduced.png`;
         const reducedPath = testInfo.snapshotPath(reduced, { kind: "screenshot" });
         const updating = ["all", "changed"].includes(testInfo.config.updateSnapshots);
+        if (day) await page.clock.setFixedTime(`${day}T15:00:00Z`);
 
         await open(page, story, scheme);
         await matches(page, testInfo, full);

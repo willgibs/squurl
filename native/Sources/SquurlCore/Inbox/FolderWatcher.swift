@@ -318,7 +318,8 @@ public final class FolderWatcher: Sendable {
             if !rearm(folder) { again = max(again, .inAWhile) }
             let ready = look(at: folder, &again)
             var start = 0
-            while start < ready.count {
+            // Between two batches it can stop: whoever ejects the library's disk waits for this.
+            while start < ready.count, !state.withLock({ $0.stopped }) {
                 let batch = Array(ready[start..<min(start + Self.batch, ready.count)])
                 start += Self.batch
                 if !(await add(batch, from: folder)) { break }
@@ -810,32 +811,51 @@ public final class FolderWatcher: Sendable {
         return .places(stored.folders)
     }
 
-    /// Writes the state file whole, a new 0600 file renamed into place, when it does not hold
-    /// what was seen already.
+    /// Writes the state file when it does not hold what was seen already.
     private func save() {
         let (places, saved, newer) = state.withLock { ($0.places, $0.saved, $0.newer) }
         guard !newer, places != saved else { return }
+        guard Self.write(places, to: configuration.stateFile) else {
+            log("watch-state.json cannot be written")
+            return
+        }
+        state.withLock { $0.saved = places }
+    }
+
+    /// Writes the state file whole, a new 0600 file renamed into place.
+    private static func write(_ places: [String: Place], to file: URL) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(Stored(v: Self.version, folders: places)) else {
-            return
+        guard let data = try? encoder.encode(Stored(v: version, folders: places)) else {
+            return false
         }
-        let target = configuration.stateFile.path(percentEncoded: false)
+        let target = file.path(percentEncoded: false)
         let temp = target + ".\(UUID().uuidString).tmp"
         let fd = open(temp, O_CREAT | O_EXCL | O_NOFOLLOW | O_WRONLY | O_CLOEXEC, 0o600)
-        guard fd >= 0 else {
-            log("watch-state.json cannot be written (\(errno))")
-            return
-        }
+        guard fd >= 0 else { return false }
         let written = data.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
         let synced = fsync(fd) == 0
         close(fd)
         guard written == data.count, synced, rename(temp, target) == 0 else {
             unlink(temp)
-            log("watch-state.json cannot be written")
-            return
+            return false
         }
-        state.withLock { $0.saved = places }
+        return true
+    }
+
+    /// Notes what lies in the folders that are new to the state file, while no library is open and so
+    /// nobody watches. Without it the first look at a folder that was added meanwhile would take all
+    /// that came into it since for what had been there before, and add none of it.
+    public static func note(
+        _ folders: [Folder], in file: URL, log: (String) -> Void = { _ in }
+    ) {
+        guard case .places(let before) = load(file) else { return }
+        var places = before
+        for folder in folders where places[folder.id]?.path != folder.path {
+            places[folder.id] = snapshot(folder.path).map { Place(path: folder.path, files: $0) }
+        }
+        guard places != before, !write(places, to: file) else { return }
+        log("watch-state.json cannot be written")
     }
 }
 

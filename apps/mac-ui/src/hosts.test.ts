@@ -258,6 +258,21 @@ test("choosing a folder and showing a watched one are shell commands; the page n
   expect(sample.revealFolder).toBeUndefined();
 });
 
+test("choosing a library is a panel of its own, and a cancel is null", async () => {
+  let answer = '{"path":"/Volumes/T7/Main.squurllibrary"}';
+  const { bridge, seen } = fakeBridge(async () => answer);
+  const host = macHost(bridge);
+  expect(await host.chooseLibrary?.()).toBe("/Volumes/T7/Main.squurllibrary");
+  answer = '{"path":null}';
+  expect(await host.chooseLibrary?.()).toBeNull();
+  expect(seen).toEqual([
+    ["shell.chooseLibrary", "{}"],
+    ["shell.chooseLibrary", "{}"],
+  ]);
+  const { host: sample } = sampleHost(createMockCore({ items: 0 }));
+  expect(sample.chooseLibrary).toBeUndefined();
+});
+
 test("Pick a color on screen… is the existing shell.sampleColor: a cancel is null", async () => {
   let answer = '{"cancelled":false,"r":0.94,"g":0.35,"b":0.16,"a":1,"hex":"#f05a28"}';
   const { bridge, seen } = fakeBridge(async () => answer);
