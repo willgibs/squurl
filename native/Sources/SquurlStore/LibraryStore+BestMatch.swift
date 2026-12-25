@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 
 // The order `ItemSort.bestMatch` (packages/api/README.md, "Best match").
 
@@ -47,15 +48,18 @@ extension LibraryStore {
             case .oldest: ("0", "added_at, id")
             case .mostViewed: ("-view_count", "place, id DESC")
             }
-        let rows = try Row.fetchCursor(
-            db,
-            sql: """
-                SELECT rid, \(place) AS place, added_at
-                FROM \(matching.source) WHERE \(matching.clause) ORDER BY \(sorted)
-                """, arguments: fit.arguments + matching.arguments)
         var entries: [KeptOrder.Entry] = []
-        while let row = try rows.next() {
-            entries.append(KeptOrder.Entry(rid: row[0], place: row[1], addedAt: row[2]))
+        try eachRow(
+            db,
+            """
+            SELECT rid, \(place) AS place, added_at
+            FROM \(matching.source) WHERE \(matching.clause) ORDER BY \(sorted)
+            """, fit.arguments + matching.arguments
+        ) { row in
+            entries.append(
+                KeptOrder.Entry(
+                    rid: sqlite3_column_int64(row, 0), place: sqlite3_column_int64(row, 1),
+                    addedAt: sqlite3_column_int64(row, 2)))
         }
         return entries
     }
