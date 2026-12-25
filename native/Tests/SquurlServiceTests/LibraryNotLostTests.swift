@@ -284,6 +284,22 @@ import Testing
         await seat.close()
     }
 
+    /// Ejected, and connected again a moment later: that is a person who wants it, and not the disk
+    /// that somebody is about to take away.
+    @Test func anEjectedDiskThatIsConnectedAgainOpensAtOnce() async throws {
+        let mac = try Mac()
+        let (id, _) = try await seats.onDisk(mac)
+        let seat = mac.start(leftAlone: .seconds(60))
+        _ = try await seat.library()
+        await mac.disks.ask("T7")
+        try mac.disks.take("T7")
+        #expect(try await soon { await seat.get().place.state == .diskAway })
+        try await Task.sleep(for: .milliseconds(50))
+        try mac.disks.bring("T7")
+        #expect(try await soon { seat.now?.core.store.manifest.id == id })
+        await seat.close()
+    }
+
     /// Ejected in the moment it comes back, while the library is about to open.
     @Test func anEjectWhileItComesBackWaitsForIt() async throws {
         let mac = try Mac()

@@ -76,6 +76,9 @@ test("the window begins again when a library went or came, and only then", () =>
     },
   );
   expect(turns).toEqual([0, 0, 1, 1, 1, 2]);
+  // The one that went and the one that came were both missed: another is open all the same.
+  const missed = heard(now, { place: at("open", { displayPath: "~/New" }), earlier: null });
+  expect(missed.turn).toBe(3);
   // Away from the start: the window is there already, and only says so.
   expect(heard({ now: null, turn: 0 }, { place: at("disk_away"), earlier: null }).turn).toBe(0);
 });

@@ -71,6 +71,46 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
 }
 
 @Suite struct FolderWatcherTests {
+    /// Whoever ejects the library's disk waits until nothing more is brought in. A folder with
+    /// thousands of files is left between two batches, and the rest comes in later, once.
+    @Test func aStopWaitsForOneBatchAndNoMore() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let first = watcher(h, w)
+        await first.watch([spec(drop)])
+        let count = FolderWatcher.batch * 2 + 5
+        for n in 0..<count {
+            try put(drop, "\(n).txt", Data("https://example.com/\(n)".utf8))
+        }
+        let stopping = Mutex<Task<Void, Never>?>(nil)
+        var c = first.configuration
+        c.now = { w.clock.withLock { $0 } }
+        let going = Mutex<FolderWatcher?>(nil)
+        let second = FolderWatcher(
+            core: h.core, configuration: c,
+            arrived: { arrival in
+                w.arrivals.withLock { $0.append(arrival) }
+                let watcher = going.withLock { $0 }
+                stopping.withLock { task in
+                    if task == nil { task = Task.detached { await watcher?.stop() } }
+                }
+                // Until the stop has been asked for; it then waits for this pass.
+                Thread.sleep(forTimeInterval: 0.2)
+            })
+        going.withLock { $0 = second }
+        await second.watch([spec(drop)])
+        await settle(second, w)
+        await stopping.withLock { $0 }?.value
+        #expect(w.arrivals.withLock { $0.map(\.count) } == [FolderWatcher.batch])
+        going.withLock { $0 = nil }
+
+        let third = watcher(h, w)
+        await third.watch([spec(drop)])
+        await settle(third, w)
+        #expect(try await total(h) == count)
+    }
+
     @Test func addsOnlyWhatAppearsAtTheTopLevelOnceItIsStill() async throws {
         let h = try Harness()
         let w = World()
