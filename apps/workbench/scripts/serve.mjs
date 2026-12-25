@@ -15,7 +15,19 @@ const types = {
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
   ".png": "image/png",
+  ".gif": "image/gif",
+  ".mp4": "video/mp4",
 };
+
+/** The first and last byte a request asks for, or null for all of them. A video can only be sought in
+ * where these are answered, as the app's own media scheme does. */
+function rangeOf(header, size) {
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(header ?? "");
+  if (!asked || (!asked[1] && !asked[2])) return null;
+  const start = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2]));
+  const end = asked[1] && asked[2] ? Math.min(size - 1, Number(asked[2])) : size - 1;
+  return start <= end ? { start, end } : null;
+}
 
 createServer((req, res) => {
   const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
@@ -29,6 +41,20 @@ createServer((req, res) => {
     res.writeHead(404).end("not found");
     return;
   }
-  res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
+  const { size } = statSync(file);
+  const headers = {
+    "content-type": types[extname(file)] ?? "application/octet-stream",
+    "accept-ranges": "bytes",
+  };
+  const range = rangeOf(req.headers.range, size);
+  if (range) {
+    const { start, end } = range;
+    headers["content-range"] = `bytes ${start}-${end}/${size}`;
+    headers["content-length"] = end - start + 1;
+    res.writeHead(206, headers);
+    createReadStream(file, range).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, "content-length": size });
   createReadStream(file).pipe(res);
 }).listen(port, "127.0.0.1", () => console.log(`workbench: http://127.0.0.1:${port}`));

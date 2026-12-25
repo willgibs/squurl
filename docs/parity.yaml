@@ -292,6 +292,7 @@ features:
     tests:
       - packages/app/src/pointed/places.test.ts
       - packages/app/src/pointed/ink.test.ts
+      - packages/app/src/pointed/kept.test.ts
       - packages/api/conformance/scenarios/130-details.yaml
       - packages/api/conformance/scenarios/131-details-refused.yaml
       - packages/api/conformance/scenarios/133-details-with-their-item.yaml

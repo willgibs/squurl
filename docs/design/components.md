@@ -290,7 +290,8 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - Where no row says its words, because the label is hidden or the list folded, they stand under the part as a tooltip.
 - A press on a crop or inside the corners takes the picture there, until the part has about half of the room and never past 200%. The same press or Escape goes back to the view before. The corners travel with the picture on its own spring and keep their size, and it can be turned round at any point of the way. With Reduce Motion it is there at once.
 - "+ Detail", D and Add Detail in the palette ask for a frame. The row of offers says what to do, with Cancel, or the line under the picture where the label is hidden. A frame in the hand has a hairline between its corners, and then a field for its words under it, or over it at the picture's foot. Return and a press elsewhere keep it, Escape drops it.
-- Only a removed one has a toast. "…" on a row lies over the end of its words, which fade under it.
+- Nobody's words are thrown away. One that has no room for another says so before there is a frame ("This picture has 50 details, the most it can hold"). What is not taken stays in its field or its row with the reason under it, in the caption's type, and is there again when the picture was left meanwhile.
+- Only a removed one has a toast. "…" on a row lies over the end of its words, which fade under it, under the pointer and for the keys.
 - A card found by the words of a detail quotes them, after a sign of four corners.
 
 **The lens** (a color picked from the picture): 11 by 11 of the picture's own pixels, 9 px each, in a ring of the color in the middle, and the value over it in a glass capsule.
