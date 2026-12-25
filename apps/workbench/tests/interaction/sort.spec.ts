@@ -557,6 +557,41 @@ test("Command-I shows the Inspector beside the save, for this time only", async 
   await expect(inspector).toBeHidden();
 });
 
+test("in the narrowest window, with the Inspector, all that the bar holds can be read and pressed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 820 });
+  await open(page);
+  await page.keyboard.press("Meta+i");
+  await expect(page.locator(".sq-shell-inspector")).toBeVisible();
+  const glass = page.locator(".sq-sort-bar-glass");
+  const railEnd = 204;
+  /** Every part of the bar is whole, inside it and beside the sidebar. */
+  const whole = () =>
+    glass.evaluate((el, railEnd) => {
+      const box = el.getBoundingClientRect();
+      return [...el.children].every((part) => {
+        const at = part.getBoundingClientRect();
+        const inside = at.left >= box.left && at.right <= box.right && at.bottom <= box.bottom;
+        return inside && at.left >= railEnd && at.width >= 100 && part.scrollWidth <= at.width + 1;
+      });
+    }, railEnd);
+  const name = bar(page).locator(".sq-sort-offer-name");
+  await expect(name).toHaveText("Vessels");
+  await expect.poll(() => name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect.poll(whole).toBe(true);
+  // Kept on the stage, it is Next and Choose.
+  await page.keyboard.press("Shift+2");
+  await expect(bar(page).getByRole("button", { name: "Next" })).toBeVisible();
+  await expect.poll(whole).toBe(true);
+  // The list opens beside the sidebar, not under it.
+  await page.keyboard.press("c");
+  await expect(field(page)).toBeFocused();
+  await expect
+    .poll(async () => (await page.locator(".sq-sort-list").boundingBox())?.x ?? 0)
+    .toBeGreaterThanOrEqual(railEnd);
+});
+
 test("keys that Sort has no use for do nothing behind it", async ({ page }) => {
   await open(page);
   const grid = () =>
