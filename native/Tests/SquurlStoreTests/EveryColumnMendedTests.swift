@@ -407,8 +407,10 @@ import Testing
     }
 
     /// Its table and the index of it each have an item's id. Where one letter differs, the one that others
-    /// name is right, whether the other still looks like an id or not.
-    @Test(arguments: ["!", "7", "Z"]) func anIdIsReadFromItsIndex(_ letter: String) async throws {
+    /// name is right, whether the other still looks like an id or not, and when it is the id of the picture
+    /// that was saved with it.
+    @Test(arguments: [(27, "!"), (27, "7"), (27, "Z"), (29, "R")])
+    func anIdIsReadFromItsIndex(_ at: Int, _ letter: String) async throws {
         let dir = try TempDir()
         let clock = TestClock(Date())
         let package = try Made.copy(ofFixture: "searches-2026-12", in: dir)
@@ -431,10 +433,13 @@ import Testing
         var bytes = try Data(contentsOf: package.databaseURL)
         // In the table its kind comes right after it.
         let row = Data(try #require(own).utf8)
-        let place = try #require(bytes.range(of: row)).lowerBound + 27
+        let place = try #require(bytes.range(of: row)).lowerBound + at
         let other = try #require(letter.utf8.first)
         try #require(bytes[place] != other)
         bytes[place] = other
+        let isNext = before.contains(
+            String(decoding: bytes[(place - at)...(place - at + 29)], as: UTF8.self))
+        #expect(isNext == (at == 29))
         try bytes.write(to: package.databaseURL)
         try? FileManager.default.removeItem(at: package.cleanCloseURL)
 
