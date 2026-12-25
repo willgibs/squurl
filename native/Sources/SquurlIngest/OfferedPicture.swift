@@ -34,20 +34,24 @@ extension IngestWorker {
 enum OfferedPicture {
     /// The longest side of one that is drawn anew.
     static let maxSide = 2048
-    /// The kinds of picture a page can name: those of a saved picture. Whatever else ImageIO knows is
-    /// left alone.
+    /// The most pixels of one that is drawn: those of a large photograph. A person's own file may have
+    /// many more, and a page is anybody's.
+    static let maxPixels = 64_000_000
+    /// The kinds of picture pages show. Whatever else ImageIO knows is left alone, though a person may
+    /// save it.
     private static let types: Set<String> = [
         UTType.jpeg.identifier, UTType.png.identifier, UTType.gif.identifier,
-        UTType.webP.identifier,
-        UTType.heic.identifier, UTType.heif.identifier, "public.avif", "public.avis",
-        UTType.tiff.identifier, UTType.bmp.identifier,
+        UTType.webP.identifier, "public.avif", "public.avis",
     ]
 
     /// Its first frame as a JPEG, or as a PNG where it is clear in places; nil for no picture. Blocking.
     static func drawn(_ bytes: Data) throws -> (Data, LinkPictureFacts)? {
-        guard let (source, type) = MediaProbe.imageSource(bytes), types.contains(type) else {
-            return nil
-        }
+        guard let (source, type) = MediaProbe.imageSource(bytes), types.contains(type),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int, width > 0,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int, height > 0,
+            width <= maxPixels / height
+        else { return nil }
         for side in [maxSide, maxSide / 2] {
             let image = try Rendering.normalized(
                 Rendering.thumbnail(source, type: type, maxPixel: side))

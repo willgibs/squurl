@@ -363,6 +363,25 @@ private struct HeldReaders {
             title("<meta property=og:title content=\"\(text)\"><title>Faces</title>") == "Faces")
     }
 
+    /// A page's picture is drawn up to the size of a large photograph.
+    @Test func aPictureOfVeryManyPixelsIsNotDrawn() async throws {
+        let (width, height) = (8_001, 8_000)
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        let data = NSMutableData()
+        let to = try #require(
+            CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(to, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(to))
+        let h = try Harness()
+        guard case .unreadable = await h.core.ingest.offeredPicture(data as Data) else {
+            Issue.record("it was drawn")
+            return
+        }
+    }
+
     /// What is no picture is none, whatever the page calls it.
     @Test func aProgramIsNoPicture() async throws {
         let h = try Harness()
