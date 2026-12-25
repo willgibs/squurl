@@ -187,6 +187,31 @@ test("a hint asked for before its code is here shows when it comes, and goes wit
   await expect(hint).toHaveCount(0);
 });
 
+// Two of Base UI's triggers on one button: each has to reach it.
+for (const early of [true, false]) {
+  const when = early ? "asked for before their code is here" : "with their code here";
+  test(`a button with a hint and a popover shows both, ${when}`, async ({ page }) => {
+    const story = "app-agents-at-work--connected";
+    const letGo = early ? await hold(page) : () => {};
+    // Held back, the shell does not settle, which `openStory` waits for.
+    if (early) await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=scheme:light`);
+    else await openStory(page, story);
+    const button = page.locator("#sq-agents-button");
+    const hint = page.locator(".sq-tooltip");
+    await button.hover();
+    if (early) await expect(hint).toHaveCount(0);
+    letGo();
+    await expect(hint).toBeVisible();
+    await page.mouse.move(2, 500);
+    await expect(hint).toHaveCount(0);
+    await button.hover();
+    await expect(hint).toBeVisible();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(hint).toHaveCount(0);
+  });
+}
+
 test("a hint asked for with the keyboard before its code is here shows when it comes", async ({
   page,
 }) => {
