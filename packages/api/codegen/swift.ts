@@ -540,6 +540,12 @@ export class SwiftEmitter {
       boardPictureMaxSide: number;
       boardPdfPagesMax: number;
       linkPictureMaxSide: number;
+      linkPictureMaxBytes: number;
+      visitPageMaxBytes: number;
+      visitPictureMaxBytes: number;
+      visitTimeoutMs: number;
+      visitsAtOnce: number;
+      visitPictureMinSide: number;
       detailsMax: number;
       detailsWordsMax: number;
     },
@@ -631,6 +637,18 @@ export class SwiftEmitter {
       `    public static let boardPdfPagesMax = ${limits.boardPdfPagesMax}`,
       "    /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).",
       `    public static let linkPictureMaxSide = ${limits.linkPictureMaxSide}`,
+      "    /// The most bytes of one: what LINK_PICTURE_MAX_BASE64 holds.",
+      `    public static let linkPictureMaxBytes = ${limits.linkPictureMaxBytes}`,
+      "    /// The most of a link's page that a visit reads (VISIT_PAGE_MAX_BYTES).",
+      `    public static let visitPageMaxBytes = ${limits.visitPageMaxBytes}`,
+      "    /// The most bytes of the picture it then downloads (VISIT_PICTURE_MAX_BYTES).",
+      `    public static let visitPictureMaxBytes = ${limits.visitPictureMaxBytes}`,
+      "    /// The longest one visit takes, redirects included (VISIT_TIMEOUT_MS).",
+      `    public static let visitTimeoutMs = ${limits.visitTimeoutMs}`,
+      "    /// How many visits run at once in one library (VISITS_AT_ONCE).",
+      `    public static let visitsAtOnce = ${limits.visitsAtOnce}`,
+      "    /// The least a picture's longer side has, in pixels (VISIT_PICTURE_MIN_SIDE).",
+      `    public static let visitPictureMinSide = ${limits.visitPictureMinSide}`,
       "    /// The most details on one item (DETAILS_MAX).",
       `    public static let detailsMax = ${limits.detailsMax}`,
       "    /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).",

@@ -7,7 +7,8 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
-picture (see "Contact sheets") and points at parts of one (see "Details").
+picture (see "Contact sheets"), points at parts of one (see "Details") and visits the page of a link
+for its picture when the person asks (see "The picture of a link").
 
 ## Versions
 
@@ -132,7 +133,7 @@ not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, 
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
-command line), `app_only` (`boards.pdf` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
@@ -561,6 +562,53 @@ others. Closing a session, or stopping the core, cancels its downloads (their in
 nothing is left on disk); a closed session starts no more. Downloads are written to the
 library's own `tmp/fetch` folder (mode 0700, never a link) under names the core makes up,
 removed on every path, and the folder is emptied when the core starts.
+
+**The picture of a link.** `items.fetchPicture { id }` (since 1.1.0) visits the page of a saved link
+once and gives the link the picture that page offers for sharing. It is the person's own act: only
+the app may call it (any other client gets SCOPE_DENIED `app_only`, whatever its scopes), it is not in
+MCP, and nothing calls it by itself. An agent that has the page open hands its picture over with
+`items.add` (see "Links"). An item that is no link, and a link kept as a file, is INVALID
+`not_a_link`.
+
+| `picture` | What happened |
+|---|---|
+| `added` | The link carries the page's picture now. |
+| `kept` | It had one. Nothing was asked of anybody. |
+| `none` | The page was read and offers none. |
+| `unusable` | It offers one that could not be had, or that no link can carry: another kind of file, or one under `VISIT_PICTURE_MIN_SIDE` px on its longer side, which is an icon. `error` says which. |
+| `failed` | The page could not be read. `error` says why. |
+| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning. |
+
+`error` is a FETCH_FAILED with the reasons above; for a visit `too_large` is a picture over
+`VISIT_PICTURE_MAX_BYTES`, and `not_media` one that no link can carry, or a page that came compressed
+though nobody asked for that. A disk that cannot take the picture is INTERNAL, as for a url input. The
+outcome is an answer and never an error of the request, because the title can have come all the same.
+
+- **What is asked.** One GET of the link's address, read to the end of the page's head and at most
+  `VISIT_PAGE_MAX_BYTES`, then the connection is closed; and one GET of the picture that head names
+  first: `og:image` (also written `og:image:url` and `og:image:secure_url`), else `twitter:image`, else
+  a `link` with `rel="image_src"`. A link that is itself a picture is one GET. Nothing on the page runs
+  and nothing else it names is fetched. Each follows at most `URL_FETCH_MAX_REDIRECTS` redirects, and
+  all of it ends after `VISIT_TIMEOUT_MS`.
+- **What is sent.** As for a url input, with an `Accept` for a page or for a still picture: no cookies,
+  credentials, Referer, language or version, and never the part of an address after `#`.
+- **Where to.** The addresses refused above are refused here for the app as well, in the link, in every
+  redirect and in the picture: a link can have come from anybody. Plain http is never requested: an http
+  address on the default port is asked for over https, in a redirect and for the picture too.
+- **The title.** With the picture, or without one, the page's title (`og:title`, else its `title`)
+  becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
+  redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
+  `sso` as one of its parts): such a page speaks of something else.
+- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. Any other still or moving
+  picture macOS can read, and one that is larger than a link can carry, is drawn anew first.
+- **How many.** `VISITS_AT_ONCE` visits run at once in one library, one at a time to a host, apart from
+  the downloads of url inputs. The others wait their turn, and each one's time starts when it begins. A
+  host that answers 429 or 503 is left alone for a minute: visits to it answer `failed` with that status
+  and ask nothing.
+- **Stopping.** `items.stopPictures { batchId }` ends every visit asked for in that batch, whether it runs
+  or waits. A client that asks for many gives them one `batchId`, which also undoes them together.
+
+Picture and title are one change with one activity, undone and done again together.
 
 A conformance fake (no network): the reserved host `media.squurl.test` serves fixtures, and every
 other address is `unreachable` (after the address rules, so `http://127.0.0.1/` is still

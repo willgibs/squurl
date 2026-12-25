@@ -105,6 +105,18 @@ extension API {
         public static let boardPdfPagesMax = 300
         /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).
         public static let linkPictureMaxSide = 4096
+        /// The most bytes of one: what LINK_PICTURE_MAX_BASE64 holds.
+        public static let linkPictureMaxBytes = 2100000
+        /// The most of a link's page that a visit reads (VISIT_PAGE_MAX_BYTES).
+        public static let visitPageMaxBytes = 1048576
+        /// The most bytes of the picture it then downloads (VISIT_PICTURE_MAX_BYTES).
+        public static let visitPictureMaxBytes = 10485760
+        /// The longest one visit takes, redirects included (VISIT_TIMEOUT_MS).
+        public static let visitTimeoutMs = 20000
+        /// How many visits run at once in one library (VISITS_AT_ONCE).
+        public static let visitsAtOnce = 4
+        /// The least a picture's longer side has, in pixels (VISIT_PICTURE_MIN_SIDE).
+        public static let visitPictureMinSide = 200
         /// The most details on one item (DETAILS_MAX).
         public static let detailsMax = 50
         /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).
@@ -202,6 +214,20 @@ extension API {
             public typealias Params = API.ItemsUpdateParams
             public typealias Result = API.ItemsUpdateResult
             public static let info = CommandInfo(name: "items.update", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// Visit the page of a saved link once, and give the link the picture that page offers for sharing, and its title when the link has none. A link that has a picture is not visited. Only the app, when the person asks.
+        public enum ItemsFetchPicture: APICommand {
+            public typealias Params = API.ItemsFetchPictureParams
+            public typealias Result = API.ItemsFetchPictureResult
+            public static let info = CommandInfo(name: "items.fetchPicture", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Stop the visits asked for in one batch: those on their way are cut off, and the others never begin. What has come stays. Only the app.
+        public enum ItemsStopPictures: APICommand {
+            public typealias Params = API.ItemsStopPicturesParams
+            public typealias Result = API.ItemsStopPicturesResult
+            public static let info = CommandInfo(name: "items.stopPictures", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Move items to the trash. Undoable. Items left in the trash for 30 days are deleted forever by Squurl.
@@ -674,6 +700,8 @@ extension API {
             ItemsSimilar.info,
             ItemsAdd.info,
             ItemsUpdate.info,
+            ItemsFetchPicture.info,
+            ItemsStopPictures.info,
             ItemsTrash.info,
             ItemsRestore.info,
             ItemsDeleteForever.info,
