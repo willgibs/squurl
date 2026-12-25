@@ -65,7 +65,7 @@ const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many:
   unsupported: [WHAT_CAN, WHAT_CAN],
   unreadable: ["the file could not be read", "the files could not be read"],
   refused: ["the library refused it", "the library refused them"],
-  collection: ["it was made by a newer Squurl", "they were made by a newer Squurl"],
+  collection: ["it is a collection saved as a file", "they are collections saved as files"],
 };
 
 /** The contract's limit on an address (`HttpUrl`). */
@@ -161,7 +161,7 @@ export function failureMessage(failed: AddReport["failed"]): string {
       unsupported: "not a picture, video or PDF",
       unreadable: "unreadable",
       refused: "refused",
-      collection: "from a newer Squurl",
+      collection: "holding a collection",
     }[r];
     return `${n.toLocaleString()} ${label}`;
   });

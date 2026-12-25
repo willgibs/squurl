@@ -1,5 +1,5 @@
-// A collection saved as one file, given to a Squurl that opens none: one question says who can open
-// it, whichever way it came, and nothing of it is kept. Drops are the page's own events with built
+// A collection saved as one file, given to the window, which opens none: one question says so,
+// whichever way it came, and nothing of it is kept. Drops are the page's own events with built
 // DataTransfer objects: nothing reaches the system.
 import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
@@ -43,9 +43,9 @@ test("dropped on the library or on a collection, it is named once and nothing is
   const before = await total(page);
   for (const on of [".sq-shell-grid", '.sq-shell-rail [data-drop^="collection:"]']) {
     await drop(page, on, ["Smart ring.squurl"]);
-    await expect(question(page)).toHaveAccessibleName("“Smart ring” was made by a newer Squurl");
+    await expect(question(page)).toHaveAccessibleName("“Smart ring” was not opened");
     await expect(question(page)).toHaveAccessibleDescription(
-      "Update Squurl to open it. Nothing was added to your library.",
+      "Squurl’s window cannot open a collection saved as a file. Nothing was added to your library.",
     );
     await expect(page.locator(".sq-toast")).toHaveCount(0);
     // A browser has no updates of its own to look for.
@@ -62,8 +62,10 @@ test("the pictures that came with it are added, and the question does not deny i
   await openStory(page, "app-capture--playground");
   const before = (await total(page)) ?? 0;
   await drop(page, ".sq-shell-grid", ["a.squurl", "photo.png", "b.squurl"]);
-  await expect(question(page)).toHaveAccessibleName("2 collections were made by a newer Squurl");
-  await expect(question(page)).toHaveAccessibleDescription("Update Squurl to open them.");
+  await expect(question(page)).toHaveAccessibleName("2 collections were not opened");
+  await expect(question(page)).toHaveAccessibleDescription(
+    "Squurl’s window cannot open collections saved as files.",
+  );
   await question(page).getByRole("button", { name: "OK" }).click();
   await expect(page.locator(".sq-toast").getByText(/^Added 1 item/)).toBeVisible();
   expect(await total(page)).toBe(before + 1);
@@ -79,7 +81,7 @@ test("dropped on a board, it leaves nothing there", async ({ page }) => {
     if (window.__boards) window.__boards.carried = { paths: [path], collections: [path] };
   });
   await drop(page, ".sq-board-page [role=listbox]", ["Smart ring.zip"]);
-  await expect(question(page)).toHaveAccessibleName("“Smart ring” was made by a newer Squurl");
+  await expect(question(page)).toHaveAccessibleName("“Smart ring” was not opened");
   await question(page).getByRole("button", { name: "OK" }).click();
   await expect(question(page)).toHaveCount(0);
   await expect(things).toHaveCount(before);
@@ -90,7 +92,7 @@ test("opened with the app, it offers to look for a newer Squurl and shows what w
   page,
 }) => {
   await openStory(page, "app-capture--opened-collection");
-  await expect(question(page)).toHaveAccessibleName("“Smart ring” was made by a newer Squurl");
+  await expect(question(page)).toHaveAccessibleName("“Smart ring” was not opened");
   await question(page).getByRole("button", { name: "Check for Updates" }).click();
   await expect(page.getByRole("heading", { name: "General" })).toBeVisible();
   expect(await page.evaluate(() => window.__hostMock?.calls.map(([c]) => c))).toContain(

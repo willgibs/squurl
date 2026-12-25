@@ -1,5 +1,5 @@
-// A collection saved as one file, given to a Squurl that opens none: whichever way it came in by
-// hand, one question over the window says who can open it.
+// A collection saved as one file, given to the window, which opens none: whichever way it came in by
+// hand, one question says so.
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
 import { type ReactElement, useRef } from "react";
 import { type NewerFiles, newerWords } from "./newerWords.ts";
