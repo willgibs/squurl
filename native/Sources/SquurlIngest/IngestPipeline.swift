@@ -9,7 +9,7 @@ import SquurlStore
 /// 1. `ingest.probe`: type, size, duration. Cheap; queued first for the whole batch.
 /// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. In a
 ///    move the 768 one as well, which is what a card shows: the large step comes only after the
-///    small one of all it brings, which can be minutes.
+///    small one of all it brings, which can be minutes. So for what was just added.
 /// 3. `ingest.large`: the 768 and 1536 thumbnails (and a static poster for animated images).
 /// 4. `ingest.pdf`, for a PDF, in the place of 2 and 3: its pages counted, its pictures in every
 ///    size and the words of its first pages, in one go. To start the helper that reads it is most of
@@ -51,18 +51,25 @@ struct IngestPipeline: Sendable {
             }
         }
 
-        /// Of the first screenful of a move, to its first thumbnails. Somebody who has just pressed
-        /// Bring In is looking at the place where it will be, so workers of its own make it
-        /// (`IngestWorker`), which do not wait for a busy Mac as all others do.
-        var firstScreenPriority: Int? {
+        /// Of what somebody waits for, to its first thumbnails: what a person just added, the first
+        /// screenful of a move, and with `isProgram` what programs add, a little at a time (`Share`).
+        /// Whoever has just pasted a picture or pressed Bring In is looking at the place where it will
+        /// be, so workers of its own make it (`IngestWorker`), which do not wait for a busy Mac as all
+        /// others do. PDFs and SVGs are the next in the line for their helper.
+        func awaitedPriority(isProgram: Bool) -> Int? {
             switch self {
-            case .small: Self.firstScreen + 1
-            case .probe: Self.firstScreen
-            default: nil
+            case .small: (isProgram ? Self.firstScreen : Self.person) + 1
+            case .probe: isProgram ? Self.firstScreen : Self.person
+            case .pdf, .drawing: isProgram ? Self.personHelped - 3 : Self.personHelped
+            case .large, .pages: nil
             }
         }
-        /// Every other step's priority lies below.
+        /// Every step that has no worker of its own lies below.
         static let firstScreen = 100
+        /// What a person waits for, from here on: it does not stand still while the Mac is spared.
+        static let person = 110
+        /// The same of what takes a helper. One that a person opened, which can be a book, comes behind.
+        static let personHelped = 41
 
         /// Of a PDF or an SVG that has one try in this run: after all that is saved in it, and among
         /// themselves in the same order (`LibraryStore.tryWaitingOnce`).
@@ -100,8 +107,10 @@ struct IngestPipeline: Sendable {
         /// Which group of a move brought it in, from 0. The first is the top of the grid, so its
         /// pictures come first; all of them come after what a person adds by hand.
         var behind: Int?
-        /// It is in the first screenful of its move.
+        /// Somebody waits for it: it is in the first screenful of its move, or was just added.
         var isFirst: Bool?
+        /// A program added it.
+        var isProgram: Bool?
         /// The small step made the 768 thumbnail as well, of the content `turn` names.
         var hasCard: Bool?
     }
@@ -159,8 +168,11 @@ struct IngestPipeline: Sendable {
         let priority =
             switch (payload.again, payload.once) {
             case _ where payload.later == true: Step.later
-            case _ where payload.isFirst == true && step.firstScreenPriority != nil:
-                step.firstScreenPriority ?? 0
+            case _
+            where payload.isFirst == true && payload.again != true
+                && (payload.behind == nil || step == .probe || step == .small)
+                && step.awaitedPriority(isProgram: false) != nil:
+                step.awaitedPriority(isProgram: payload.isProgram == true) ?? 0
             case _ where payload.behind != nil: step.priority(behind: payload.behind ?? 0)
             case (true, _): 0
             case (_, true): step.waitingPriority
@@ -670,8 +682,9 @@ struct IngestPipeline: Sendable {
                 try Rendering.scaled(frame, longEdge: 256)
             }
         } else {
-            // A person watches a move come in: its cards show pictures from the first look on.
-            let isWatched = payload.behind != nil
+            // Somebody watches it come in: its card, which shows the 768, has a picture from the first
+            // look on.
+            let isWatched = payload.behind != nil || payload.isFirst == true
             thumb =
                 try await IngestExecutor.run(limit: decodeLimit) {
                     guard isWatched else {

@@ -370,7 +370,7 @@ enum Handlers {
                 case .duplicate(let id, _, _, _): pictures[index] == .added ? id : nil
                 case .failed: nil
                 }
-            })
+            }, by: call.session.asker)
         await call.core.putBack(putBacks)
         var stored = zip(outcomes, pictures).makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in

@@ -368,7 +368,7 @@ extension LibraryStore {
         guard found else { return false }
         return try await pool.write { db in
             try db.execute(
-                sql: "UPDATE jobs SET priority = 40, run_after = 0 WHERE \(waits)",
+                sql: "UPDATE jobs SET priority = MAX(priority, 40), run_after = 0 WHERE \(waits)",
                 arguments: [id.rawValue])
             return db.changesCount > 0
         }
