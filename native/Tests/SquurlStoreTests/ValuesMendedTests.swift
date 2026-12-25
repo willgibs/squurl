@@ -196,6 +196,20 @@ import Testing
         try await opened.close()
     }
 
+    /// That something is hidden is a person's decision, of which no date would be the opposite. Bytes are
+    /// what a fault makes of no date.
+    @Test(arguments: [("'abc'", true), ("x'00ff'", false)])
+    func whatWasHiddenStaysHidden(_ value: String, isHidden: Bool) async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try await Self.broken(dir, clock, "UPDATE items SET hidden_at = \(value)")
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await store.queryLayout(ItemFilter(scope: .hidden)).total == (isHidden ? 1 : 0))
+        #expect(try await store.queryLayout(ItemFilter()).total == (isHidden ? 0 : 1))
+        #expect(try await store.mended()?.lost == 1)
+        try await store.close()
+    }
+
     /// A row that is nothing without the value goes, with what belongs to it, and stays in the copy.
     @Test func aRowThatCannotStandWithoutItGoes() async throws {
         let dir = try TempDir()
