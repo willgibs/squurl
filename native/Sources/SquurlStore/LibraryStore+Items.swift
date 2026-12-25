@@ -450,7 +450,7 @@ extension LibraryStore {
         let order: ListOrder =
             switch sort {
             case .nearestColor: filter.color == nil ? .newest : .near
-            case .bestMatch: .placed
+            case .bestMatch: phrases.isEmpty ? .newest : .placed
             case .byColor: place == nil ? .newest : .placed
             case .newest: .newest
             case .oldest: .oldest
