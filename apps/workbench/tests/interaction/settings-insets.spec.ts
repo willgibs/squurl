@@ -65,26 +65,27 @@ for (const width of [1440, 720])
     expect(rows).toBeGreaterThan(12);
   });
 
-test("in a narrow window two controls stand under the row's words", async ({ page }) => {
-  await openStory(page, "app-settings-in-app--worked");
-  await page.keyboard.press("ControlOrMeta+,");
-  await page.getByRole("link", { name: "General", exact: true }).click();
-  const row = page.locator(".sq-settings-row").filter({ hasText: "Squurl from any app" });
-  await expect(row).toBeVisible();
-  for (const [width, under] of [
-    [1440, false],
-    [720, true],
-  ] as const) {
-    await page.setViewportSize({ width, height: 900 });
-    const box = async (what: string) => {
-      const b = await row.locator(what).boundingBox();
-      if (!b) throw new Error(`${what} is not drawn`);
-      return b;
-    };
-    const words = await box(".sq-settings-row-text");
-    const controls = await box(".sq-settings-actions");
-    expect(controls.y >= words.y + words.height, `${width}`).toBe(under);
-    // Two lines at most, where it was five.
-    if (under) expect(words.height).toBeLessThanOrEqual(48);
-  }
-});
+for (const shortcut of ["off", "on"])
+  test(`in a narrow window two controls stand under the row's words, the shortcut ${shortcut}`, async ({
+    page,
+  }) => {
+    await openStory(page, `app-any-app-in-settings--${shortcut}`);
+    const row = page.locator(".sq-settings-row").filter({ hasText: "Squurl from any app" });
+    await expect(row).toBeVisible();
+    for (const [width, under] of [
+      [1440, false],
+      [720, true],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const box = async (what: string) => {
+        const b = await row.locator(what).boundingBox();
+        if (!b) throw new Error(`${what} is not drawn`);
+        return b;
+      };
+      const words = await box(".sq-settings-row-text");
+      const controls = await box(".sq-settings-actions");
+      expect(controls.y >= words.y + words.height, `${width}`).toBe(under);
+      // A title and two lines at most, where the words had a column of 128 px.
+      if (under) expect(words.height).toBeLessThanOrEqual(48);
+    }
+  });
