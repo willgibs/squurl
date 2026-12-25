@@ -56,10 +56,11 @@ class CommandRegistry {
 
   /**
    * Runs the command of this id if it is registered and available now (a menu bar item chose
-   * it); else nothing. True when it ran.
+   * it); else nothing. True when it ran. That there is no such command is said in the log.
    */
   run(id: string): boolean {
     const command = this.entries.get(id)?.command;
+    if (!command) console.error(`Nothing was done: there is no command ${id} here.`);
     if (!command || !this.available(id)) return false;
     command.run();
     return true;
@@ -69,6 +70,11 @@ class CommandRegistry {
   available(id: string): boolean {
     const command = this.entries.get(id)?.command;
     return !!command && (command.available?.() ?? true);
+  }
+
+  /** Whether the command of this id is registered, available now or not. */
+  has(id: string): boolean {
+    return this.entries.has(id);
   }
 
   subscribe = (fn: Listener): (() => void) => {

@@ -24,6 +24,19 @@ describe("paletteCommands", () => {
     offHidden();
     expect(paletteCommands.list()).toEqual([]);
   });
+
+  it("says in the log that there is no such command, and nothing of one that cannot run now", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi.fn();
+    const off = paletteCommands.register({ id: "t.a", label: "A", available: () => false, run });
+    expect([paletteCommands.has("t.a"), paletteCommands.run("t.a")]).toEqual([true, false]);
+    expect(log).not.toHaveBeenCalled();
+    off();
+    expect([paletteCommands.has("t.a"), paletteCommands.run("t.a")]).toEqual([false, false]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("t.a"));
+    expect(run).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });
 
 describe("shellCommands", () => {
