@@ -555,24 +555,24 @@ extension LibraryStore {
         var arguments: StatementArguments
     }
 
-    /// A part of the library that a filter names and an index lists: a collection, a tag, the
-    /// Trash, the hidden items.
+    /// A part of the library that a filter names and an index lists: a collection, a tag, some
+    /// kinds, the Trash, the hidden items.
     private struct NamedPart: Hashable {
-        /// Its items, as `member`: what `column` holds of each. `id` is the argument, if it has one.
+        /// Its items, as `member`: what `column` holds of each. `values` are the arguments.
         var members: String
         var column: String
-        var id: String?
+        var values: [String] = []
         /// Says of an item whether it is one of them; nil when the scope says it already.
         var probe: String?
 
-        var arguments: StatementArguments { id.map { [$0] } ?? [] }
+        var arguments: StatementArguments { StatementArguments(values) }
 
         static func collection(_ id: String) -> Self {
             Self(
                 members: """
                     SELECT item_id AS member FROM collection_items WHERE collection_id = ?
                     """,
-                column: "items.id", id: id,
+                column: "items.id", values: [id],
                 probe: """
                     EXISTS (SELECT 1 FROM collection_items c
                             WHERE c.item_id = items.id AND c.collection_id = ?)
@@ -582,11 +582,21 @@ extension LibraryStore {
         static func tag(_ id: String) -> Self {
             Self(
                 members: "SELECT item_id AS member FROM item_tags WHERE tag_id = ?",
-                column: "items.id", id: id,
+                column: "items.id", values: [id],
                 probe: """
                     EXISTS (SELECT 1 FROM item_tags t
                             WHERE t.item_id = items.id AND t.tag_id = ?)
                     """)
+        }
+
+        /// The `+` keeps SQLite from starting with every item of a kind and sorting them, where the
+        /// library is to be walked in an order and left at the page's end.
+        static func kinds(_ kinds: Set<ItemKind>) -> Self {
+            let marks = Array(repeating: "?", count: kinds.count).joined(separator: ", ")
+            return Self(
+                members: "SELECT rid AS member FROM items WHERE kind IN (\(marks))",
+                column: "items.rid", values: kinds.map(\.rawValue).sorted(),
+                probe: "+kind IN (\(marks))")
         }
 
         /// The items with a date in `column` (`trashed_at`, `hidden_at`).
@@ -602,10 +612,12 @@ extension LibraryStore {
     /// left at the page's end.
     static let smallPart = 2000
 
-    /// The parts `filter` names whose items it admits only: its collections and its tags.
+    /// The parts `filter` names whose items it admits only: its collections, its tags, its kinds.
     private static func named(_ filter: ItemFilter) -> [NamedPart] {
-        filter.collections.sorted().map { .collection($0.rawValue) }
-            + filter.tags.sorted().map { .tag($0.rawValue) }
+        var parts: [NamedPart] = filter.collections.sorted().map { .collection($0.rawValue) }
+        parts += filter.tags.sorted().map { .tag($0.rawValue) }
+        if let kinds = filter.kinds, !kinds.isEmpty { parts.append(.kinds(kinds)) }
+        return parts
     }
 
     /// The smallest part `filter` names, and whether it is small; nil when it names none.
@@ -662,7 +674,7 @@ extension LibraryStore {
             parts.append("items.id IN (\(batchItemIDs))")
             arguments += [batch.rawValue]
         }
-        // Every collection and every tag must hold: one condition for each distinct id.
+        // Every collection and every tag must hold, and one of the kinds: a condition for each.
         for part in named(filter) where part != start {
             if let probe = part.probe { parts.append(probe) }
             arguments += part.arguments
@@ -672,12 +684,6 @@ extension LibraryStore {
         }
         if let picture = filter.picture {
             parts.append(picture ? Self.analysable : "NOT (\(Self.analysable))")
-        }
-        if let kinds = filter.kinds, !kinds.isEmpty {
-            let sorted = kinds.map(\.rawValue).sorted()
-            parts.append(
-                "kind IN (\(Array(repeating: "?", count: sorted.count).joined(separator: ", ")))")
-            arguments += StatementArguments(sorted)
         }
         if let text = filter.text {
             if let phrases = Self.ftsPhrases(text) {
