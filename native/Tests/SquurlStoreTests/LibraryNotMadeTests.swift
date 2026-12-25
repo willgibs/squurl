@@ -179,12 +179,23 @@ import Testing
         try await again.close()
     }
     /// Each migration is written by itself. When a later one fails, none of them stays, so the Squurl from
-    /// before the update opens the library as it was.
-    @Test func aFailedMigrationTakesThoseBeforeItBack() async throws {
+    /// before the update opens the library as it was. Also where the clock was ahead once, and all the copies
+    /// that are kept from before a migration are newer than the one it is taken back with.
+    @Test(arguments: [false, true])
+    func aFailedMigrationTakesThoseBeforeItBack(wasAhead: Bool) async throws {
         let dir = try TempDir()
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)
         _ = try await store.addItem(fromFile: dir.png("a.png"), options: .init(title: "Teal chair"))
+        if wasAhead {
+            let year: TimeInterval = 365 * 86_400
+            clock.advance(year)
+            for _ in 0..<Snapshots.keptPerSafetyReason {
+                clock.advance(1)
+                try store.snapshot(reason: .premigration)
+            }
+            clock.advance(-year)
+        }
         try await store.close()
         let rows = try Self.rows(dir.libraryURL, in: dir)
 
