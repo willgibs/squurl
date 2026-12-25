@@ -14,6 +14,7 @@ import {
 } from "react";
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
+import type { OpensIn } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { openAddress } from "./address.ts";
 import { isSvg } from "./details.ts";
@@ -51,7 +52,7 @@ export interface StageLayerProps {
   inspector: InspectorSwitch;
   /** What the host can do with an original; each is absent where it cannot. */
   openFile: ((id: ItemID) => void) | undefined;
-  defaultApp: ((id: ItemID) => Promise<string | null>) | undefined;
+  defaultApp: ((id: ItemID) => Promise<OpensIn>) | undefined;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
   onNote: PageNote["onSave"];
   /** Moves the save shown to the Trash, offered where its file is missing. */

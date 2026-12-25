@@ -83,7 +83,7 @@ extension LibraryStore {
     /// one. Never throws: a link is saved without its picture.
     func preparePicture(
         _ sent: NewLinkPicture, key: String, new: ItemID, earlier: ItemID?, title: String?,
-        at now: Date
+        at now: Date, isFromElsewhere: Bool = false
     ) async -> PreparedPicture {
         guard case .picture(let bytes, let facts) = sent else {
             return sent == .failed ? .failed : .unreadable
@@ -110,7 +110,10 @@ extension LibraryStore {
             let path = Self.originalPath(for: link, slug: name, ext: facts.fileExtension, date: now)
             let file = try await bring(
                 path, sha256: Self.sha256(bytes), byteSize: Int64(bytes.count)
-            ) { try bytes.write(to: $0, options: .withoutOverwriting) }
+            ) {
+                try bytes.write(to: $0, options: .withoutOverwriting)
+                if isFromElsewhere { FromElsewhere.note($0.path) }
+            }
             return .written(
                 for: link, file: file,
                 columns: [

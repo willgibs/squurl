@@ -5,6 +5,7 @@
 import { Button, Glass, Icon } from "@squurl/ui";
 import { FileText } from "lucide-react";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
+import type { OpensIn } from "../host.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { AddressLink } from "./InspectorSource.tsx";
 import { cleanName } from "./labels.ts";
@@ -14,7 +15,7 @@ import { openFileWords } from "./playWords.ts";
 /** The host's verbs for a file; each is absent where the host has none (a browser). */
 export interface PageFile {
   open?: (() => void) | undefined;
-  app?: (() => Promise<string | null>) | undefined;
+  app?: (() => Promise<OpensIn>) | undefined;
   reveal?: (() => void) | undefined;
 }
 
@@ -105,9 +106,10 @@ export function LinkPage(p: {
   );
 }
 
-/** "Open in Preview", or "Open in Default App" until the app's name has come; null without the verb. */
+/** "Open in Preview", or "Open in Default App" until the app's name has come; null without the verb,
+ * and for a file that is not opened from Squurl. */
 function useOpenWords({ open, app: appOf }: PageFile): string | null {
-  const [app, setApp] = useState<string | null | undefined>(undefined);
+  const [app, setApp] = useState<OpensIn | undefined>(undefined);
   useEffect(() => {
     let gone = false;
     setApp(undefined);

@@ -297,7 +297,8 @@ extension LibraryStore {
                 var picture: PreparedPicture?
                 if let sent = item.picture {
                     picture = await preparePicture(
-                        sent, key: key, new: id, earlier: links[key], title: details.title, at: now)
+                        sent, key: key, new: id, earlier: links[key], title: details.title, at: now,
+                        isFromElsewhere: item.isFromElsewhere)
                 }
                 return .success(
                     PreparedItem(
@@ -307,10 +308,17 @@ extension LibraryStore {
                 if CollectionFile.isOne(name: fileName, head: data) {
                     return .failure(.collectionFile)
                 }
-                let digest = Self.sha256(data)
                 let type = UTType(mimeType: mime)
                 let nameExt = fileName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
-                let ext = type?.preferredFilenameExtension ?? nameExt
+                var ext = type?.preferredFilenameExtension ?? nameExt
+                if item.isFromElsewhere {
+                    let bytes = FileBytes(data)
+                    if FileKinds.isProgram(ending: nameExt, mime: mime, bytes) {
+                        return .failure(.program)
+                    }
+                    ext = FileKinds.ending(said: [ext, nameExt], bytes)
+                }
+                let digest = Self.sha256(data)
                 let kind = Self.kind(for: type ?? UTType(filenameExtension: ext), ext: ext)
                 row["kind"] = .text(kind.rawValue)
                 row["mime"] = .text(mime)
@@ -318,7 +326,8 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(Int64(data.count))
                 row["sha256"] = .text(digest)
-                let match = try await match(digest, from: .data(data))
+                let match = try await match(
+                    digest, from: .data(data), isFromElsewhere: item.isFromElsewhere)
                 if match.save != nil {
                     return .success(
                         PreparedItem(
@@ -331,6 +340,7 @@ extension LibraryStore {
                     ext: Self.diskExtension(ext), date: now)
                 let incoming = try await bring(path, sha256: digest, byteSize: Int64(data.count)) {
                     try data.write(to: $0, options: .withoutOverwriting)
+                    if item.isFromElsewhere { FromElsewhere.note($0.path) }
                 }
                 row["original_path"] = .text(path)
                 return .success(
@@ -358,11 +368,19 @@ extension LibraryStore {
                 if CollectionFile.isOne(name: file.path, head: head) {
                     return .failure(.collectionFile)
                 }
-                let source = URL(fileURLWithPath: file.path)
+                var ext = URL(fileURLWithPath: file.path).pathExtension.lowercased()
+                if item.isFromElsewhere {
+                    guard let bytes = FileBytes(descriptor: file.descriptor) else {
+                        return .failure(.invalid("the input could not be read"))
+                    }
+                    if FileKinds.isProgram(ending: ext, mime: nil, bytes) {
+                        return .failure(.program)
+                    }
+                    ext = FileKinds.ending(said: [ext], bytes)
+                }
                 let digest = try await Self.fileWork {
                     try reading { try file.sha256(isStopped: isStopped) }
                 }
-                let ext = source.pathExtension.lowercased()
                 let type = UTType(filenameExtension: ext)
                 row["kind"] = .text(Self.kind(for: type, ext: ext).rawValue)
                 row["mime"] = .of(Self.mime(for: type, ext: ext))
@@ -370,7 +388,8 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
-                let match = try await match(digest, from: .file(file))
+                let match = try await match(
+                    digest, from: .file(file), isFromElsewhere: item.isFromElsewhere)
                 if match.save != nil {
                     return .success(
                         PreparedItem(
@@ -384,6 +403,7 @@ extension LibraryStore {
                 let incoming = try await bring(path, sha256: digest, byteSize: file.size) {
                     let copy = $0
                     try reading { try file.write(to: copy, isStopped: isStopped) }
+                    if item.isFromElsewhere { FromElsewhere.note(copy.path) }
                     // Written since it was hashed: the copy holds something else, or half of it.
                     guard contents != nil, file.contents == contents else {
                         throw StoreError.invalid("the file changed while it was read")

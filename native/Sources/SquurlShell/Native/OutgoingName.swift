@@ -23,7 +23,7 @@ struct OutgoingName {
 
     init(_ item: OriginalNames?, stored: URL) {
         let own = stored.pathExtension
-        ext = Self.ending(own, mime: item?.mime)
+        ext = Self.ending(own, mime: item?.mime, stored)
         base = stored.deletingPathExtension().lastPathComponent
         let title = Self.title(item?.title)
         if let title, title != Self.title(item?.fileName) {
@@ -112,12 +112,18 @@ struct OutgoingName {
     )
 
     /// The stored file's own ending, except where it has none or names another picture than the bytes
-    /// were found to be, as a WebP saved from a page as "photo.jpg".
-    private static func ending(_ own: String, mime: String?) -> String {
+    /// were found to be, as a WebP saved from a page as "photo.jpg". One that has none gets no ending
+    /// its bytes do not bear out: its type can be what a stranger said it was.
+    private static func ending(_ own: String, mime: String?, _ stored: URL) -> String {
         guard let real = mime.flatMap({ UTType(mimeType: $0) }),
             let other = real.preferredFilenameExtension
         else { return own }
-        if own.isEmpty { return other }
+        if own.isEmpty {
+            // Unread, as when it is in iCloud alone, it is called a file that is opened, or nothing.
+            let bytes = FileBytes(path: stored.path(percentEncoded: false))
+            let isSo = bytes.map { FileKinds.bears(other, $0) } ?? FileKinds.mayOpen(ending: other)
+            return isSo ? other : own
+        }
         guard let named = UTType(filenameExtension: own), named != real,
             mistaken.contains(named), mistaken.contains(real)
         else { return own }

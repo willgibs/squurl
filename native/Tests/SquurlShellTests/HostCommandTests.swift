@@ -35,8 +35,8 @@ final class FakeHostEffects: HostEffects {
         return !refuse
     }
 
-    func openFile(_ file: URL) -> Bool {
-        openedFiles.append(file)
+    func openFile(_ file: FileToOpen) -> Bool {
+        openedFiles.append(file.url)
         return !refuse
     }
 

@@ -119,7 +119,9 @@ characters) and comes back on the response; `batchId` groups calls so they undo 
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket, `collection_file` for an input that is a
-collection saved as one file, which only a newer Squurl opens, and the watched folders' reasons
+collection saved as one file, which only a newer Squurl opens, `program` for a program, a script, an
+installer, a disk image or the location of a file that an agent, the extension or a phone sends, or
+the command line as `data` (a picture that is only called one is kept), and the watched folders' reasons
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are

@@ -50,6 +50,27 @@ test("one picture: each row asks the host once, for that save", async ({ page })
   expect(shared?.startsWith(`${id}||@`)).toBe(true);
 });
 
+test("a file that is not opened from Squurl: Show in Finder stands alone, and Space says so", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const check = setInterval(() => {
+      if (!window.__hostMock) return;
+      window.__hostMock.appName = false;
+      clearInterval(check);
+    });
+  });
+  await picture(page);
+  await expect(row(page, "Show in Finder")).toBeVisible();
+  await expect(row(page, /^Open in/)).toHaveCount(0);
+  await expect(row(page, "Quick Look")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.press("Space");
+  await expect(toast(page, "Quick Look does not show this file")).toBeVisible();
+  expect(await calls(page, "quickLook")).toEqual([]);
+});
+
 test("Open, Rename…, Hide and Move to Trash do what the window already does", async ({ page }) => {
   await picture(page);
   await row(page, "Open").click();

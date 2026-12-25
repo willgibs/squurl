@@ -3,6 +3,7 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
+import type { OpensIn } from "../host.ts";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
 import { FILE_MISSING, FILES_MISSING, plural } from "../shell/messages.ts";
 import { hasFile } from "./hasFile.ts";
@@ -62,8 +63,9 @@ export interface MenuCase {
   /** Several selected: how many have a file, and how many have a file or an address; null while unknown. */
   files: number | null;
   shareable: number | null;
-  /** The name of the app the original opens in; null while unknown or when there is none. */
-  appName: string | null;
+  /** The name of the app the original opens in; null while unknown or when there is none; false for
+   * a file that is not opened from Squurl, which Finder alone shows. */
+  appName: OpensIn;
   /** One selected: its file is missing. Several: how many of their files are missing (not
    * counted in `files`), null while unknown. */
   fileMissing?: boolean;
@@ -122,8 +124,10 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   if (file || item === undefined) {
     const gone = (row: Row): Row =>
       c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
+    // Quick Look's panel opens what it shows, so it is not given such a file either.
+    const opens = c.appName !== false;
     groups = [
-      [open, ...when(c.host.quickLook, gone(QUICK_LOOK))],
+      [open, ...when(c.host.quickLook && opens, gone(QUICK_LOOK))],
       like,
       [
         ...when(c.host.copy && file, gone(COPY)),
@@ -133,7 +137,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
       [
         ...when(c.host.reveal && file, gone(REVEAL)),
         ...when(
-          c.host.openFile && file,
+          c.host.openFile && file && opens,
           gone({
             id: "openIn",
             text: c.appName ? `Open in ${c.appName}` : "Open in Default App",
