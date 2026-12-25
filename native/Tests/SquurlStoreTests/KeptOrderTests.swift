@@ -253,6 +253,28 @@ import Testing
         }
     }
 
+    /// What is kept takes the room it is said to take.
+    @Test func anOrderTakesNoMoreRoomThanItsEntries() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
+                    INSERT INTO items (id, kind, note, added_at, updated_at, rev)
+                    SELECT printf('itm_%026d', i), 'note', 'ink', i, 0, 0 FROM n
+                    """)
+        }
+        for (run, (filter, sort)) in [
+            (ItemFilter(text: "ink"), ItemSort.bestMatch), (ItemFilter(), .byColor),
+        ].enumerated() {
+            _ = try await store.queryLayout(
+                filter, sort: sort, place: Self.place, run: run, limit: 10)
+            let entries = try #require(store.keptOrders.order(of: run)?.entries)
+            #expect(entries.count == 6000 && entries.capacity < 6600, "\(entries.capacity)")
+        }
+    }
+
     private static func order(_ run: Int, _ count: Int, _ text: String? = nil) -> KeptOrder {
         KeptOrder(
             run: run, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
@@ -282,6 +304,23 @@ import Testing
         // Of one filter's runs a few stay, though they hold next to nothing.
         for run in 10..<20 { orders.keep(Self.order(run, 1, "ink"), goesOn: true) }
         #expect(orders.runs == [16, 17, 18, 19])
+        // Among them, too, the one that is being gone through outlasts first pages.
+        for run in 20..<30 { orders.keep(Self.order(run, 1, "ink"), goesOn: false) }
+        #expect(orders.runs == [19, 27, 28, 29])
+        // What a page found gone takes room as well.
+        var thinned = Self.order(30, third)
+        thinned.gone = Set(0..<Int64(third))
+        orders.keep(thinned, goesOn: true)
+        orders.keep(Self.order(31, third), goesOn: true)
+        orders.keep(Self.order(32, third), goesOn: true)
+        #expect(!orders.runs.contains(30))
+    }
+
+    /// A list of one item, or a total alone, takes next to nothing. A great many of them do.
+    @Test func howManyAreKeptHasABound() {
+        let orders = KeptOrders()
+        for run in 0..<5000 { orders.keep(Self.order(run, run % 2), goesOn: true) }
+        #expect(orders.runs == Array(4000..<5000))
     }
 
     /// The app sits there for days, and a list is asked for only while somebody looks at it.
