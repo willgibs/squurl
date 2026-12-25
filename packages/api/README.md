@@ -712,8 +712,8 @@ fills itself, and nothing is ever put into one.
   its name, so `this_year` is another year in January; chosen days stay. `src/search-days.ts` and the
   Swift core work them out alike, held by `conformance/day-pairs.json`.
 - *What is gone.* A tag, a collection or an item is kept by id, so a new name is followed: `name` in an answer is the
-  one it has now. Once it is deleted the condition says `gone: true`, with the last name a tag or a
-  collection had when the search was kept or changed (an item's title goes with the item), and stays
+  one it has now. Once it is deleted the condition says `gone: true`, with the name a tag or a
+  collection had when the conditions were last set (an item's title goes with the item), and stays
   in the filter: the search finds nothing, rather than more than was asked for. An undo of the
   deletion makes it whole. An update may repeat a condition whose tag is gone; a new one, or one in
   another search, is NOT_FOUND. An item in the Trash is not gone. The filter has no place for the
