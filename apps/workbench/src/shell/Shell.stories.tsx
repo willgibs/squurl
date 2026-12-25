@@ -62,6 +62,8 @@ const SENTENCES: Record<Reason, string> = {
     "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
   "not-a-library":
     "There is a folder where your library should be, but Squurl cannot read it as a library.",
+  "not-ours":
+    "This library holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed.",
   "not-allowed":
     "Squurl is not allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
   "not-created": "Squurl could not make a library in your Pictures folder.",
@@ -273,6 +275,7 @@ export const NotOpenLocked: Story = { args: { failure: "locked" } };
 export const NotOpenNewer: Story = { args: { failure: "newer" } };
 export const NotOpenLinkedFolder: Story = { args: { failure: "linked-folder" } };
 export const NotOpenNotALibrary: Story = { args: { failure: "not-a-library" } };
+export const NotOpenNotOurs: Story = { args: { failure: "not-ours" } };
 export const NotOpenNotAllowed: Story = { args: { failure: "not-allowed" } };
 export const NotOpenDiskFull: Story = { args: { failure: "disk-full" } };
 export const NotOpenOther: Story = { args: { failure: "other" } };

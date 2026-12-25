@@ -109,6 +109,12 @@ extension LibraryStore {
         try finishRestore(package, afterStep: afterStep)
     }
 
+    /// Whether the database a restore decided on still has to take the place of `squurl.db`.
+    static func isRestoreWaiting(_ package: LibraryPackage) -> Bool {
+        guard let decided = DatabaseFiles.lastWritten(package.restoredURL) else { return false }
+        return DatabaseFiles.lastWritten(package.databaseURL).map { $0 <= decided } ?? true
+    }
+
     /// Puts the database a restore decided on in place, if one is waiting. Safe to cut short and
     /// to run again: the waiting file goes last.
     ///
@@ -116,9 +122,10 @@ extension LibraryStore {
     /// cut short, it opens `squurl.db` or restores over it, and what a person saves there is
     /// newer than the decision, which then no longer stands.
     static func finishRestore(_ package: LibraryPackage, afterStep: () throws -> Void = {}) throws {
-        guard let decided = DatabaseFiles.lastWritten(package.restoredURL) else { return }
-        if let written = DatabaseFiles.lastWritten(package.databaseURL), written > decided {
-            DatabaseFiles.remove(package.restoredURL)
+        guard isRestoreWaiting(package) else {
+            if DatabaseFiles.lastWritten(package.restoredURL) != nil {
+                DatabaseFiles.remove(package.restoredURL)
+            }
             return
         }
         // First what belongs to the old database: SQLite would replay an old WAL into the new one.

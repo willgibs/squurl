@@ -13,7 +13,7 @@ final class LibraryLock: Sendable {
     /// Takes the lock, or throws `libraryLocked` if someone else holds it.
     static func acquire(_ package: LibraryPackage) throws -> LibraryLock {
         let path = package.lockURL.path
-        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        let fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard fd >= 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
         }

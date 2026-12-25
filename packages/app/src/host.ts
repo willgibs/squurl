@@ -50,6 +50,7 @@ export interface LibraryFailure {
     | "damaged"
     | "linked-folder"
     | "not-a-library"
+    | "not-ours"
     | "not-allowed"
     | "not-created"
     | "disk-full"

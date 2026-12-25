@@ -178,7 +178,8 @@ extension Core {
         case .libraryLocked, .closed:
             return CoreError(.libraryLocked, "the library is busy; try again", retryable: true)
                 .error
-        case .newerFormat, .notALibrary, .integrityCheckFailed, .alreadyExists, .unsafeFolder,
+        case .newerFormat, .notALibrary, .notOurs, .integrityCheckFailed, .alreadyExists,
+            .unsafeFolder,
             .folderIsAFile, .folderNotUsable, .snapshotNotWhole, .noRoomForCopy, .diskFull,
             .unknownTable:
             return nil
