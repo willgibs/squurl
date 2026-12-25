@@ -11,7 +11,7 @@ import {
   SwatchButton,
 } from "@squurl/ui";
 import { Check } from "lucide-react";
-import { type ReactElement, useRef } from "react";
+import type { ReactElement } from "react";
 import { displayName } from "./names.ts";
 import { COLLECTION_COLORS } from "./palette.ts";
 import type { MenuAnchor } from "./Shelf.tsx";
@@ -24,6 +24,7 @@ const tick = (on: boolean): ReactElement => (
 
 export function CollectionMenu({
   state,
+  keys = false,
   canMove,
   index,
   count,
@@ -39,10 +40,12 @@ export function CollectionMenu({
   onDelete,
 }: {
   state: { collection: Collection; anchor: MenuAnchor };
+  /** F2, Delete and ⌥↑ work where the menu was opened, so it names them. */
+  keys?: boolean;
   canMove: boolean;
   index: number;
   count: number;
-  finalFocus(): HTMLElement | null;
+  finalFocus(how: unknown, movedOn: boolean): HTMLElement | null;
   onOpen(): void;
   onRename(): void;
   onColor(): void;
@@ -61,51 +64,34 @@ export function CollectionMenu({
   // another cannot take one), without this one, its own parent checked. Dimmed for a parent.
   const holdsOthers = all.some((x) => x.parentId === c.id);
   const into = all.filter((x) => x.id !== c.id && !x.parentId);
-  // Rename, Colour and a new board move focus on themselves; everything else gives it back to the shelf.
-  const keep = useRef(false);
+  const key = (shortcut: string) => (keys ? { shortcut } : {});
   return (
     <MenuContent
       anchor={state.anchor}
       align="start"
       label={`Actions for ${displayName(c)}`}
-      finalFocus={() => (keep.current ? false : finalFocus())}
+      finalFocus={finalFocus}
     >
       <MenuItem onClick={onOpen}>Open</MenuItem>
-      <MenuItem
-        shortcut="F2"
-        onClick={() => {
-          keep.current = true;
-          onRename();
-        }}
-      >
+      <MenuItem {...key("F2")} takesFocus onClick={onRename}>
         Rename
       </MenuItem>
-      <MenuItem
-        onClick={() => {
-          keep.current = true;
-          onColor();
-        }}
-      >
+      <MenuItem takesFocus onClick={onColor}>
         Color…
       </MenuItem>
       {c.coverItemId ? <MenuItem onClick={onResetCover}>Remove Cover</MenuItem> : null}
       {onNewBoard ? (
-        <MenuItem
-          onClick={() => {
-            keep.current = true;
-            onNewBoard();
-          }}
-        >
+        <MenuItem takesFocus onClick={onNewBoard}>
           New Board from Collection
         </MenuItem>
       ) : null}
       {canMove ? (
         <>
           <MenuSeparator />
-          <MenuItem shortcut="⌥↑" disabled={index <= 0} onClick={() => onMove(-1)}>
+          <MenuItem {...key("⌥↑")} disabled={index <= 0} onClick={() => onMove(-1)}>
             Move Up
           </MenuItem>
-          <MenuItem shortcut="⌥↓" disabled={index >= count - 1} onClick={() => onMove(1)}>
+          <MenuItem {...key("⌥↓")} disabled={index >= count - 1} onClick={() => onMove(1)}>
             Move Down
           </MenuItem>
         </>
@@ -139,7 +125,7 @@ export function CollectionMenu({
         ))}
       </MenuSubmenu>
       <MenuSeparator />
-      <MenuItem shortcut="⌫" onClick={onDelete}>
+      <MenuItem {...key("⌫")} onClick={onDelete}>
         Delete Collection
       </MenuItem>
     </MenuContent>

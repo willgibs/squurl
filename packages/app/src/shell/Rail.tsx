@@ -6,6 +6,8 @@ import {
   RailButton,
   RailHeader,
   RailLink,
+  type RailMenuAnchor,
+  RailNaming,
   RailNav,
   RailSection,
   SidebarRail,
@@ -83,6 +85,12 @@ export interface RailProps {
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
   /** While a save is being sorted: the collections and the Trash are where it goes. */
   sort?: RailSort | null;
+  /** Opens the menu of a collection's row or a board's. */
+  onRowMenu(of: RailItem, anchor: RailMenuAnchor): void;
+  /** The row whose menu is open. */
+  menuOf: RailItem["id"] | null;
+  /** The row whose name is being written, and its field. */
+  naming: { id: RailItem["id"]; field: ReactElement } | null;
   /** The boards, the one changed last first. */
   boards: readonly Board[];
   onBoard(id: BoardID): void;
@@ -113,6 +121,15 @@ const BOARDS_MOST = 7;
 export type RailDrop =
   | Extract<BarAction, { kind: "collection" | "hide" | "trash" }>
   | { kind: "board"; id: BoardID; name: string };
+
+/** What a row of its own stands for. */
+export type RailItem = Collection | Board;
+
+export const isBoardID = (id: RailItem["id"]): id is BoardID => id.startsWith("brd_");
+
+/** The row of a collection or a board, as it stands. */
+export const rowOf = (id: RailItem["id"]): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`.sq-shell-rail .sq-rail-row[href$=":${id}"]`);
 
 /** The drop a row's `data-drop` stands for; null for a collection that is gone. */
 export function railDrop(
@@ -215,7 +232,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const listRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
-  const { boards } = props;
+  const { boards, naming, onRowMenu } = props;
   const listed = boards.length > BOARDS_MOST + 1 ? boards.slice(0, BOARDS_MOST) : boards;
   useFades(listRef, FADES);
   const { sort } = props;
@@ -341,6 +358,13 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       </RailButton>
                     );
                   }
+                  if (naming?.id === c.id) {
+                    return (
+                      <RailNaming key={c.id} icon={icon} depth={c.parentId ? 1 : 0}>
+                        {naming.field}
+                      </RailNaming>
+                    );
+                  }
                   return (
                     <RailLink
                       key={c.id}
@@ -349,6 +373,8 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       current={view === id && !rediscover.on}
                       depth={c.parentId ? 1 : 0}
                       onNavigate={() => onView(id)}
+                      onMenu={(anchor) => onRowMenu(c, anchor)}
+                      menuOpen={props.menuOf === c.id}
                       data-drop={id}
                     >
                       {name}
@@ -369,18 +395,26 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                 }}
               />
               <RailNav label="Boards">
-                {listed.map((b) => (
-                  <RailLink
-                    key={b.id}
-                    href={`#board:${b.id}`}
-                    icon={<BoardMark board={b} />}
-                    onNavigate={() => props.onBoard(b.id)}
-                    // Saves dragged here are put on it.
-                    data-drop={`board:${b.id}`}
-                  >
-                    {fullName(b)}
-                  </RailLink>
-                ))}
+                {listed.map((b) =>
+                  naming?.id === b.id ? (
+                    <RailNaming key={b.id} icon={<BoardMark board={b} />}>
+                      {naming.field}
+                    </RailNaming>
+                  ) : (
+                    <RailLink
+                      key={b.id}
+                      href={`#board:${b.id}`}
+                      icon={<BoardMark board={b} />}
+                      onNavigate={() => props.onBoard(b.id)}
+                      onMenu={(anchor) => onRowMenu(b, anchor)}
+                      menuOpen={props.menuOf === b.id}
+                      // Saves dragged here are put on it.
+                      data-drop={`board:${b.id}`}
+                    >
+                      {fullName(b)}
+                    </RailLink>
+                  ),
+                )}
                 {listed.length < boards.length ? (
                   <RailLink
                     href="#boards"

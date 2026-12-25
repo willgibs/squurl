@@ -284,6 +284,18 @@
   font-weight: var(--sq-weight-regular);
 }
 
+/* The same field in a row of the sidebar: the letters stay where the name has them. */
+.sq-rail-row[data-naming] > .sq-collection-field {
+  flex: 1;
+  width: 0;
+  height: 24px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font: var(--sq-type-ui);
+  letter-spacing: 0;
+}
+
 /* The color choice: the search-by-color popover's swatch row (recipes §8). */
 .sq-collections-colors {
   width: auto;

@@ -74,6 +74,8 @@ export {
   RailButton,
   RailHeader,
   RailLink,
+  type RailMenuAnchor,
+  RailNaming,
   RailNav,
   RailSection,
   SidebarRail,

@@ -199,6 +199,7 @@ features:
       - native/Tests/SquurlStoreTests/ReorderTests.swift
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/rail-nested.spec.ts
+      - apps/workbench/tests/interaction/rail-menu.spec.ts
   - id: organize.marks
     area: organize
     does: "Beside its name a collection shows its cover, or a picture in it with clear color, which stays as the collection grows. A board shows its largest picture with two more beside it. An empty one shows an icon."

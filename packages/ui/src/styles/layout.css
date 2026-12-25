@@ -166,7 +166,12 @@
   .sq-rail-row[data-depth="1"] {
     margin-left: 25px;
   }
-  .sq-rail-row:hover,
+  /* A secondary click would choose the word under it. */
+  a.sq-rail-row {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sq-rail-row:is(:hover, [data-menu-open]),
   .sq-rail-row[data-preview~="hover"] {
     background: var(--sq-fill-control);
     transition-duration: var(--sq-dur-hover-in);
