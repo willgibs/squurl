@@ -67,6 +67,8 @@ struct IngestPipeline: Sendable {
         /// Of a PDF or an SVG that has one try in this run: after all that is saved in it, and among
         /// themselves in the same order (`LibraryStore.tryWaitingOnce`).
         var waitingPriority: Int { self == .pdf ? 2 : 1 }
+        /// Of what had no time and is tried again: after everything else, also what moves bring.
+        static let later = -300_000
     }
 
     /// Carried from step to step in the job payload.
@@ -91,6 +93,10 @@ struct IngestPipeline: Sendable {
         /// A PDF or an SVG that has this one try in this run: it was there before, or the person who
         /// opened it had it tried again. One that is saved in this run has `maxAttempts`.
         var once: Bool?
+        /// It had no time before and is tried again (`LaterTries`), with more of it.
+        var later: Bool?
+        /// In how many runs it was left alone because others had time and it had not.
+        var runs: Int?
         /// Which group of a move brought it in, from 0. The first is the top of the grid, so its
         /// pictures come first; all of them come after what a person adds by hand.
         var behind: Int?
@@ -105,6 +111,8 @@ struct IngestPipeline: Sendable {
     static let quietWait: TimeInterval = 30
     /// How long the first try to draw an SVG may take.
     static let firstDrawingLimit: Duration = .seconds(4)
+    /// How many times as long a decode may take when it is tried again.
+    static let laterLimit = 4
 
     struct Outcome: Sendable {
         var events: [IngestEvent] = []
@@ -119,8 +127,11 @@ struct IngestPipeline: Sendable {
 
     let store: LibraryStore
     let layout: DerivedLayout
-    /// The longest any one decode may take.
+    /// The longest any question to a helper may take.
     let limit: Duration
+    /// The longest any one decode may take.
+    private var decodeLimit: Duration
+    let decodes: DecodeBook
     let isQuiet: @Sendable () -> Bool
     let reader: PDFReader
     let drawings: SVGReader
@@ -130,6 +141,7 @@ struct IngestPipeline: Sendable {
     init(
         store: LibraryStore, reader: PDFReader, drawings: SVGReader,
         drawingLimit: Duration = .seconds(10), limit: Duration = IngestExecutor.defaultLimit,
+        decodeBegins: (@Sendable (ItemID) -> Void)? = nil,
         isQuiet: @escaping @Sendable () -> Bool = { true }
     ) {
         self.isQuiet = isQuiet
@@ -138,12 +150,15 @@ struct IngestPipeline: Sendable {
         self.drawingLimit = drawingLimit
         self.store = store
         self.layout = DerivedLayout(package: store.package)
-        self.limit = limit
+        (self.limit, self.decodeLimit) = (limit, limit)
+        // One that has a processor to itself reaches the limit and never quite the time.
+        self.decodes = DecodeBook(most: limit * 9 / 10, begins: decodeBegins)
     }
 
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
         let priority =
             switch (payload.again, payload.once) {
+            case _ where payload.later == true: Step.later
             case _ where payload.isFirst == true && step.firstScreenPriority != nil:
                 step.firstScreenPriority ?? 0
             case _ where payload.behind != nil: step.priority(behind: payload.behind ?? 0)
@@ -185,19 +200,18 @@ struct IngestPipeline: Sendable {
         guard DerivedLayout.resolvedInside(url, root: store.package.originalsURL) != nil else {
             throw IngestError.unreadable("the stored original is not a file")
         }
+        let decodes = decodes.of(id, target)
+        var patient = self
+        if payload.later == true { patient.decodeLimit = limit * Self.laterLimit }
         do {
-            let outcome =
-                switch step {
-                case .probe: try await probe(id, target, url, payload)
-                // Queued by a build that took a PDF through all of them.
-                case .small where payload.media == "pdf", .large where payload.media == "pdf":
-                    try await pdf(id, target, url, payload)
-                case .small: try await small(id, target, url, payload)
-                case .large: try await large(id, target, url, payload)
-                case .pdf: try await pdf(id, target, url, payload)
-                case .pages: try await pages(id, target, url, payload)
-                case .drawing: try await drawing(id, target, url, payload)
-                }
+            // Another would take another thread, and wait as this one does.
+            if decodes.isOut {
+                throw decodes.verdict(.notNow("an earlier try has not come to its end"))
+            }
+            let outcome = try await IngestExecutor.$decodes.withValue(decodes) {
+                [patient, payload] in
+                try await patient.take(step, id, target, url, payload)
+            }
             if let outcome { return outcome }
         } catch {
             // A failure with a picture the link no longer carries says nothing about the link, nor one
@@ -207,6 +221,23 @@ struct IngestPipeline: Sendable {
             }
         }
         return try await startAgain(id, target)
+    }
+
+    /// Nil when the item no longer names the file the step worked on.
+    private func take(
+        _ step: Step, _ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload
+    ) async throws -> Outcome? {
+        switch step {
+        case .probe: try await probe(id, target, url, payload)
+        // Queued by a build that took a PDF through all of them.
+        case .small where payload.media == "pdf", .large where payload.media == "pdf":
+            try await pdf(id, target, url, payload)
+        case .small: try await small(id, target, url, payload)
+        case .large: try await large(id, target, url, payload)
+        case .pdf: try await pdf(id, target, url, payload)
+        case .pages: try await pages(id, target, url, payload)
+        case .drawing: try await drawing(id, target, url, payload)
+        }
     }
 
     /// The item names another file than the one just worked on, or none: a link's picture was taken
@@ -238,7 +269,6 @@ struct IngestPipeline: Sendable {
 
     // MARK: Probe
 
-    /// Every step answers nil when the item no longer names the file it worked on.
     private func probe(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
         async throws -> Outcome?
     {
@@ -253,7 +283,7 @@ struct IngestPipeline: Sendable {
     private func measure(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
         async throws -> Outcome?
     {
-        let result = try await MediaProbe.probe(url, limit: limit)
+        let result = try await MediaProbe.probe(url, limit: decodeLimit)
         if result.mediaClass == .other, MediaProbe.isSVG(url) {
             return Outcome(next: [Self.spec(.drawing, id, payload: payload)])
         }
@@ -327,7 +357,7 @@ struct IngestPipeline: Sendable {
                 later.again = true
                 return Outcome(next: [Self.spec(.drawing, id, payload: later)])
             }
-            if case PDFTrouble.noHelper = error { throw error }
+            if (error as? PDFTrouble)?.passing != nil { throw error }
             throw error is IngestError
                 ? error : IngestError.unreadable("this SVG brings the program down that draws them")
         }
@@ -355,7 +385,7 @@ struct IngestPipeline: Sendable {
             throw IngestError.unreadable("this PDF brought the program down that reads PDFs")
         }
         do { return try await pdf.facts() } catch let trouble as PDFTrouble {
-            if case .noHelper = trouble { throw trouble }
+            if trouble.passing != nil { throw trouble }
             // Counted already for a person who opened it: then it is this Mac that is slow.
             if trouble == .tooSlow, known?.state == .ready { throw trouble }
             if let path = target.originalPath {
@@ -368,7 +398,7 @@ struct IngestPipeline: Sendable {
     /// Nil for trouble that is the PDF's own, and would come back. Without a helper it is tried again.
     private func unlessTrouble<T>(_ body: () async throws -> T) async throws -> T? {
         do { return try await body() } catch let trouble as PDFTrouble {
-            if case .noHelper = trouble { throw trouble }
+            if trouble.passing != nil { throw trouble }
             return nil
         } catch is IngestError {
             // Not to be had of this PDF. What else is known of it is kept.
@@ -467,7 +497,7 @@ struct IngestPipeline: Sendable {
             outcome.events.append(.failed(id, reason: "its first page cannot be drawn"))
         }
         // Words that were not to be had at the time are read by the step that reads the others.
-        let next = Payload(once: payload.once)
+        let next = Payload(once: payload.once, later: payload.later)
         var left: Payload? = next
         if let words = reading.words {
             left = try await keep(words, from: 1, id, target, next)
@@ -487,7 +517,7 @@ struct IngestPipeline: Sendable {
         _ first: CGImage, _ id: ItemID, _ target: IngestTarget, instead: Bool
     ) async throws -> Bool {
         let layout = self.layout
-        let appearance = try await IngestExecutor.run(limit: limit) {
+        let appearance = try await IngestExecutor.run(limit: decodeLimit) {
             let thumb = try Rendering.scaled(first, longEdge: 256)
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
             let medium = try Rendering.scaled(first, longEdge: 768)
@@ -513,7 +543,7 @@ struct IngestPipeline: Sendable {
         var words: [PageWords?] = heard.words
         switch heard.trouble {
         case .ended, .tooSlow: words.append(nil)
-        case .noHelper, nil: break
+        case .noHelper, .notNow, nil: break
         }
         if !words.isEmpty {
             guard
@@ -566,7 +596,7 @@ struct IngestPipeline: Sendable {
             }
             // What was heard before a helper was gone or this Mac too busy is kept, and the rest is
             // asked for as if it had not been yet. With nothing heard it is tried again later.
-            if heard.words.isEmpty, let trouble = heard.trouble, case .noHelper = trouble {
+            if heard.words.isEmpty, let trouble = heard.trouble, trouble.passing != nil {
                 throw trouble
             }
             left = try await keep(heard, from: first, id, target, payload)
@@ -594,7 +624,7 @@ struct IngestPipeline: Sendable {
             let heard = try await reader.holding(url, limit: limit) {
                 try await $0.wordsOnceMore(page)
             }
-            if let trouble = heard.trouble, case .noHelper = trouble { throw trouble }
+            if let trouble = heard.trouble, trouble.passing != nil { throw trouble }
             if let words = heard.words.first {
                 try await store.recordPageText(
                     id, page, words, of: target.originalPath, turn: target.turn)
@@ -629,21 +659,21 @@ struct IngestPipeline: Sendable {
         let thumb: CGImage
         if media == "video" {
             let duration = payload.duration
-            let frame = try await IngestExecutor.deadline(limit: limit) {
+            let frame = try await IngestExecutor.deadline(limit: decodeLimit) {
                 try await Rendering.videoFrame(of: url, duration: duration, maxPixel: 1536)
             }
-            try await IngestExecutor.run(limit: limit) {
+            try await IngestExecutor.run(limit: decodeLimit) {
                 try Self.write(frame, id, .poster, layout: layout, quality: 0.78)
             }
             events.append(.variant(id, .poster))
-            thumb = try await IngestExecutor.run(limit: limit) {
+            thumb = try await IngestExecutor.run(limit: decodeLimit) {
                 try Rendering.scaled(frame, longEdge: 256)
             }
         } else {
             // A person watches a move come in: its cards show pictures from the first look on.
             let isWatched = payload.behind != nil
             thumb =
-                try await IngestExecutor.run(limit: limit) {
+                try await IngestExecutor.run(limit: decodeLimit) {
                     guard isWatched else {
                         return try Rendering.thumbnail(of: url, maxPixel: 256)
                     }
@@ -656,7 +686,7 @@ struct IngestPipeline: Sendable {
                 next.hasCard = true
             }
         }
-        let appearance = try await IngestExecutor.run(limit: limit) {
+        let appearance = try await IngestExecutor.run(limit: decodeLimit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
             // Of a video or an animation that lay there before.
             if payload.force, media == "image" { layout.remove(id, .poster) }
@@ -687,25 +717,25 @@ struct IngestPipeline: Sendable {
         let big: CGImage
         if media == "video" {
             if let poster = layout.existing(id, .poster) {
-                big = try await IngestExecutor.run(limit: limit) {
+                big = try await IngestExecutor.run(limit: decodeLimit) {
                     try Rendering.thumbnail(of: poster, maxPixel: 1536)
                 }
             } else {
                 let duration = payload.duration
-                big = try await IngestExecutor.deadline(limit: limit) {
+                big = try await IngestExecutor.deadline(limit: decodeLimit) {
                     try await Rendering.videoFrame(of: url, duration: duration, maxPixel: 1536)
                 }
             }
         } else {
             big =
-                try await IngestExecutor.run(limit: limit) {
+                try await IngestExecutor.run(limit: decodeLimit) {
                     try Rendering.thumbnail(of: url, maxPixel: 1536)
                 }
         }
         var events: [IngestEvent] = []
         let animated = media == "animated"
         let hasMedium = payload.hasCard == true && layout.existing(id, .thumb768) != nil
-        try await IngestExecutor.run(limit: limit) {
+        try await IngestExecutor.run(limit: decodeLimit) {
             let medium = try Rendering.scaled(big, longEdge: 768)
             if !hasMedium {
                 try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)

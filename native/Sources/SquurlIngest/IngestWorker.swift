@@ -11,6 +11,10 @@ public struct IngestConfiguration: Sendable {
     public var maxAttempts: Int
     /// Wait before retry n (1-based); the last entry repeats.
     public var retryDelays: [TimeInterval]
+    /// How long what had no time at any of these tries waits for one more, first and then each time it
+    /// still has none; the last entry repeats. And the pause between two that have.
+    public var laterPauses: [Duration] = [.seconds(60), .seconds(300), .seconds(900)]
+    public var laterGap: Duration = .milliseconds(250)
     /// How long after a look for jobs that failed the worker looks again.
     public var errorWait: Duration
     /// How often a paused worker with a job held back re-checks the conditions. macOS says when
@@ -18,9 +22,11 @@ public struct IngestConfiguration: Sendable {
     public var pausedPoll: Duration
     /// How long after a write to the library the worker looks for items left without jobs.
     public var reconcileInterval: Duration
-    /// The longest one decode may take before the job is failed (and retried, within
-    /// `maxAttempts`). A stalled decoder is abandoned, not waited for.
+    /// The longest one decode may take before it is abandoned and tried again. One that had a
+    /// processor for all of it is not (`Decodes`).
     public var decodeLimit: Duration
+    /// Called before each decode for an item, on its thread. Tests hold it back there.
+    package var decodeBegins: (@Sendable (ItemID) -> Void)?
     /// The longest an add waits for the image header probe (`measure`). Past it the item is
     /// added unsized and the worker sizes it, so a slow or loaded machine only delays the size.
     public var headerProbeLimit: Duration
@@ -95,6 +101,9 @@ public actor IngestWorker {
     private let written = Wakeup()
     /// Woken whenever a job ends or is queued, for `waitUntilIdle`.
     private let progress = Wakeup()
+    /// Woken when a step is given up on for now.
+    private let parked = Wakeup()
+    private var later: LaterTries
     private let conditions: MachineWatch
     private var tasks: [Task<Void, Never>] = []
     /// Bumped by every `start()` and `stop()`, so one that suspended can tell it was overtaken.
@@ -110,6 +119,8 @@ public actor IngestWorker {
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
         self.configuration = configuration
+        self.later = LaterTries(
+            pauses: configuration.laterPauses, gap: configuration.laterGap)
         self.pipeline = IngestPipeline(
             store: store,
             reader: PDFReader(
@@ -117,6 +128,7 @@ public actor IngestWorker {
             drawings: SVGReader(
                 configuration.drawings, calm: true, rest: .seconds(5), log: configuration.log),
             drawingLimit: configuration.drawingLimit, limit: configuration.decodeLimit,
+            decodeBegins: configuration.decodeBegins,
             isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
@@ -221,7 +233,9 @@ public actor IngestWorker {
     public func readPDF(_ id: ItemID) async throws {
         if try await store.tryNext(id) { return gate.wake() }
         // One that was just added has its turn already.
-        guard try await store.ingestTarget(id)?.state != .pending else { return }
+        guard let target = try await store.ingestTarget(id),
+            target.state != .pending || target.isGivenUpOn
+        else { return }
         if try await store.isParked(id), !triedAgain.insert(id).inserted { return }
         try await readNext(id)
     }
@@ -233,7 +247,7 @@ public actor IngestWorker {
     public func readPDFOnceMore(_ id: ItemID, _ known: PDFPages) async throws {
         if try await store.tryNext(id) { return gate.wake() }
         let unread = known.state == .unreadable
-        let failed = try await store.ingestTarget(id)?.state == .failed
+        let failed = try await store.ingestTarget(id)?.isGivenUpOn == true
         guard known.mayOpen, !triedAgain.contains(id) else { return }
         let parked = try await store.isParked(id)
         let passedOver = try await !store.unreadPages(id).isEmpty && known.textDone
@@ -253,7 +267,7 @@ public actor IngestWorker {
     /// still waits is the next.
     public func drawOnceMore(_ id: ItemID) async throws {
         if try await store.tryNext(id) { return gate.wake() }
-        guard let target = try await store.ingestTarget(id), target.state == .failed,
+        guard let target = try await store.ingestTarget(id), target.isGivenUpOn,
             let url = target.originalURL, MediaProbe.isNamedSVG(url), triedAgain.insert(id).inserted
         else { return }
         try await tryNow(
@@ -283,7 +297,7 @@ public actor IngestWorker {
     /// where, is taken from the start.
     private func pagesSpec(_ id: ItemID, _ payload: IngestPipeline.Payload) async throws -> JobSpec
     {
-        let failed = try await store.ingestTarget(id)?.state == .failed
+        let failed = try await store.ingestTarget(id)?.isGivenUpOn == true
         let known = try await store.pdfPages(id)?.pages != nil
         guard failed || known else { return IngestPipeline.spec(.pages, id, payload: payload) }
         return IngestPipeline.spec(.pdf, id, payload: .init(force: failed, once: payload.once))
@@ -368,6 +382,7 @@ public actor IngestWorker {
         guard tasks.isEmpty, !starting else { return }
         starting = true
         defer { starting = false }
+        later = LaterTries(pauses: configuration.laterPauses, gap: configuration.laterGap)
         generation += 1
         let mine = generation
         pipeline.layout.clearTemporaries()
@@ -393,6 +408,7 @@ public actor IngestWorker {
         }
         tasks.append(Task(priority: .utility) { [self] in await reconcileLoop(after: seen) })
         tasks.append(Task(priority: .utility) { [self] in await backlogLoop() })
+        tasks.append(Task(priority: .utility) { [self] in await laterLoop() })
         tasks.append(
             Task(priority: .utility) { [self] in
                 await tileOlderPictures()
@@ -496,6 +512,45 @@ public actor IngestWorker {
                 seen = nil
             }
         }
+    }
+
+    /// Tries again what had no time, one step after another and behind all else, those of earlier runs
+    /// among them (`LaterTries`). With none left it sleeps until there is one.
+    private func laterLoop() async {
+        while !Task.isCancelled {
+            let seen = parked.count
+            do {
+                guard try await nextParked() != nil else {
+                    await parked.wait(after: seen)
+                    continue
+                }
+                try await Task.sleep(for: later.pause)
+                while configuration.pauseReason() != nil {
+                    try await Task.sleep(for: later.firstPause)
+                }
+                guard let step = try await nextParked(),
+                    try await store.tryLater(step, priority: IngestPipeline.Step.later)
+                else { continue }
+                gate.wake()
+                // Until it is known whether it had time. One can wait long: for its turn, or for quiet.
+                let (ended, end) = (later.ended, ContinuousClock.now + Self.laterPatience)
+                while later.ended == ended, ContinuousClock.now < end,
+                    try await store.hasJobsLeft(of: step.itemID, prefix: SquurlIngest.jobPrefix)
+                {
+                    try Task.checkCancellation()
+                    await progress.wait(after: progress.count, atMost: .seconds(1))
+                }
+            } catch {
+                // The app quits, or the store is busy.
+                try? await Task.sleep(for: configuration.errorWait)
+            }
+        }
+    }
+
+    private static let laterPatience = Duration.seconds(900)
+
+    private func nextParked() async throws -> ParkedStep? {
+        try await store.nextParked(tried: later.order, over: later.over)
     }
 
     /// Takes up, one at a time, the PDFs nothing is known of: those an earlier version saved, and
@@ -663,6 +718,9 @@ public actor IngestWorker {
         do {
             let outcome = try await pipeline.run(job)
             try await store.finishJob(job.id, enqueueing: outcome.next)
+            if let id = job.itemID, Self.hadTime(job, outcome) {
+                later.made(id, isLater: IngestPipeline.payload(job).later == true)
+            }
             for event in outcome.events { hub.send(event) }
             if outcome.next.isEmpty { await announceIdleIfDrained() }
             if !outcome.next.isEmpty { gate.wake() }
@@ -679,15 +737,26 @@ public actor IngestWorker {
         }
     }
 
+    /// Whether a step that came to its end shows that the Mac has time for a decoder or a helper. To
+    /// know what a file is takes next to none, and what is put off had none yet.
+    private static func hadTime(_ job: JobRecord, _ outcome: IngestPipeline.Outcome) -> Bool {
+        switch IngestPipeline.Step(rawValue: job.kind) {
+        case .probe, nil: false
+        case .drawing: outcome.next.isEmpty
+        case .small, .large, .pdf, .pages: outcome.next.allSatisfy { $0.delay == 0 }
+        }
+    }
+
     /// `turn`: which content of the original the step was at work on; nil when it found none.
     func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
-        let permanent = (error as? IngestError)?.isPermanent ?? false
-        let message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
+        var permanent = (error as? IngestError)?.isPermanent ?? false
+        var message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
         guard let id = job.itemID else {
             try? await store.failJob(job.id, error: message)
             return
         }
-        let isOnlyTry = IngestPipeline.payload(job).once == true
+        let payload = IngestPipeline.payload(job)
+        let isOnlyTry = payload.once == true
         if !permanent, !isOnlyTry, job.attempts < configuration.maxAttempts {
             let index = min(job.attempts, configuration.retryDelays.count) - 1
             try? await store.retryJob(
@@ -697,6 +766,9 @@ public actor IngestWorker {
             hub.send(.retrying(id, attempt: job.attempts))
             return
         }
+        let end = endOfTries(job, id, error, payload)
+        (permanent, message) = (end.isPermanent, end.message)
+        defer { if !permanent { parked.wake() } }
         // Without a first thumbnail the item is a plain tile; a failed large size is not worth
         // flagging, the 256 is enough to show it. Marked before the job is parked, so anything
         // waiting for the queue to drain sees the final state.
@@ -728,8 +800,49 @@ public actor IngestWorker {
             }
         }
         try? await store.failJob(job.id, error: message)
-        hub.send(.failed(id, reason: message))
+        hub.send(
+            end.waits ? .retrying(id, attempt: job.attempts) : .failed(id, reason: message))
         await announceIdleIfDrained()
+    }
+
+    /// In so many runs a file may be left alone because others had time and it had not.
+    static let runsMax = 3
+
+    /// What the last of a step's tries comes to. Whatever may pass is tried again later (`laterLoop`);
+    /// what only had no time `waits` for that, and nothing is said against the file.
+    private func endOfTries(
+        _ job: JobRecord, _ id: ItemID, _ error: any Error, _ payload: IngestPipeline.Payload
+    ) -> (isPermanent: Bool, waits: Bool, message: String) {
+        let why = String(describing: error)
+        let isLater = payload.later == true
+        guard (error as? IngestError)?.isPermanent != true else {
+            // It was looked at in time.
+            later.made(id, isLater: isLater)
+            return (true, false, why)
+        }
+        if !isLater { later.begins(id) }
+        // It had its helper at work for all of its time: once in each run is enough of that.
+        if let trouble = error as? PDFTrouble, trouble.passing == nil {
+            later.leaves(id)
+            return (false, false, LibraryStore.leftAlone + why)
+        }
+        if isLater, later.failed(id) {
+            // A helper is judged by the time it had. Of what is decoded here it is only known that
+            // others were done meanwhile: the third run in which that is so is the last.
+            let isHelped = [.pdf, .pages, .drawing]
+                .contains(IngestPipeline.Step(rawValue: job.kind))
+            guard !isHelped, (payload.runs ?? 0) + 1 >= Self.runsMax else {
+                return (false, false, LibraryStore.leftAlone + why)
+            }
+            let end = IngestError.unreadable("it had no time in \(Self.runsMax) runs")
+            return (true, false, String(describing: end))
+        }
+        let waits =
+            switch error {
+            case IngestError.timedOut, IngestError.notNow, PDFTrouble.notNow: true
+            default: false
+            }
+        return (false, waits, (waits ? LibraryStore.waiting : LibraryStore.passing) + why)
     }
 
     private func announceIdleIfDrained() async {

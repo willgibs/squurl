@@ -598,7 +598,7 @@ extension PagePicture {
         let log = Log()
         let falls = try fence(2...99, StandIn.greets + "\(change) '\(url.path)'; exit 11")
         let reader = reader(falls, log: log)
-        await #expect(throws: PDFTrouble.noHelper("its file cannot be read now")) {
+        await #expect(throws: PDFTrouble.notNow("its file cannot be read now")) {
             try await reader.facts(of: url, limit: limit)
         }
         #expect(log.lines == ["A PDF was not read: its file cannot be read now."])
@@ -664,7 +664,7 @@ extension PagePicture {
         #expect(try tool.stands { _ in })
         let log = Log()
         let reader = reader(tool, log: log)
-        await #expect(throws: PDFTrouble.noHelper(PDFTool.late)) {
+        await #expect(throws: PDFTrouble.notNow(PDFTool.late)) {
             try await reader.facts(of: sound(), limit: limit)
         }
         #expect(log.lines == ["A PDF was not read: \(PDFTool.late)."])

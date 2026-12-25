@@ -126,7 +126,7 @@ final class SVGReader: Sendable {
             do { return try question.read(bytes) } catch { throw PDFTrouble.ended(memory: false) }
         } catch let trouble as PDFTrouble {
             close()
-            if case .noHelper(let why) = trouble { say(why) }
+            if let why = trouble.passing { say(why) }
             throw trouble
         }
     }
@@ -151,7 +151,7 @@ final class SVGReader: Sendable {
                 tool, walled: false, as: calm ? .calm : .awaited, limit: megabytes,
                 reading: nil)
         } catch .tooSlow {
-            throw .noHelper("the program that draws SVGs did not start in time")
+            throw .notNow("the program that draws SVGs did not start in time")
         }
         state.withLock { $0.child = child }
         return child

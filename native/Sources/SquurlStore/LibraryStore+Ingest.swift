@@ -14,6 +14,15 @@ public enum IngestState: String, Sendable, Hashable {
     case failed
 }
 
+extension LibraryStore {
+    /// Where an item is in ingest, as it is told: `pending` for as long as its picture is still to come.
+    /// The row of one that had no time says `failed` all the while: a Squurl that does not know of
+    /// waiting then shows it as it always did.
+    static let ingestState = """
+        (CASE WHEN ingest_state = 'failed' AND \(isComing) THEN 'pending' ELSE ingest_state END)
+        """
+}
+
 /// What ingest needs to know about an item to work on it.
 public struct IngestTarget: Sendable, Hashable {
     public var id: ItemID
@@ -24,7 +33,10 @@ public struct IngestTarget: Sendable, Hashable {
     /// be another one, or none, by the time one is ready.
     public var originalPath: String?
     public var fileExtension: String?
+    /// As it is told (`LibraryStore.ingestState`).
     public var state: IngestState
+    /// Whether its row says that ingest gave up on it, which `state` does not while it is tried again.
+    public var isGivenUpOn: Bool
     /// How often other content had taken the original's place: a result is stored only while it is
     /// still so.
     public var turn: Int
@@ -103,7 +115,8 @@ extension LibraryStore {
                 let row = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT kind, original_path, ext, ingest_state, \(Self.turn) AS turn,
+                        SELECT kind, original_path, ext, \(Self.ingestState) AS told,
+                               ingest_state = 'failed' AS given_up, \(Self.turn) AS turn,
                                placeholder IS NOT NULL AS shown
                         FROM items WHERE id = ?
                         """,
@@ -113,7 +126,8 @@ extension LibraryStore {
                 id: id, kind: ItemKind(rawValue: row["kind"]) ?? .file,
                 originalURL: Self.insidePackage(row["original_path"], package),
                 originalPath: row["original_path"], fileExtension: row["ext"],
-                state: IngestState(rawValue: row["ingest_state"]) ?? .pending, turn: row["turn"],
+                state: IngestState(rawValue: row["told"]) ?? .pending,
+                isGivenUpOn: row["given_up"], turn: row["turn"],
                 isShown: row["shown"])
         }
     }

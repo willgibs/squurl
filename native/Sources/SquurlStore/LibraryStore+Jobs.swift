@@ -39,6 +39,12 @@ public struct JobRecord: Sendable, Hashable {
     public let priority: Int
 }
 
+/// A job that was given up on for a reason that may have passed.
+public struct ParkedStep: Sendable, Hashable {
+    public let id: Int64
+    public let itemID: ItemID
+}
+
 /// How many jobs are in each state.
 public struct JobCounts: Sendable, Hashable {
     public var queued = 0
@@ -244,12 +250,27 @@ extension LibraryStore {
 
     /// What the error of a parked job begins with when it says nothing of the file.
     public static let passing = "passing: "
-    /// Squurl stopped while it ran says nothing of the file either: none can end more than its helper.
+    /// And when the item waits for it still: the Mac had no time, and it is tried again in this run.
+    public static let waiting = "passing: not now: "
+    /// Of steps that end no more than their helper, one that ran when Squurl stopped says nothing of the
+    /// file either. Of the others it may have been what stopped it. Those were parked without a word for
+    /// what passes before there was one: what they say of a file has always begun with "unreadable".
     private static let parked = """
-        state = 'failed' AND kind IN \(helperKinds)
-            AND (last_error LIKE '\(passing)%' OR last_error = '\(stopped)')
+        state = 'failed' AND kind LIKE 'ingest.%' AND (last_error LIKE '\(passing)%'
+            OR (kind IN \(helperKinds) AND last_error = '\(stopped)')
+            OR (kind NOT IN \(helperKinds) AND last_error NOT LIKE 'unreadable: %'
+                AND last_error <> '\(stopped)'))
         """
     private static let stopped = "stopped while running"
+
+    /// Whether a picture is still to come of an item, with the item's row at hand: a step to it waits,
+    /// runs, or had no time and is tried again. The words of a PDF's pages are none.
+    static let isComing = """
+        EXISTS (SELECT 1 FROM jobs w WHERE w.item_id = items.id
+                AND w.kind IN ('ingest.probe', 'ingest.small', 'ingest.pdf', 'ingest.drawing')
+                AND (w.state IN ('queued', 'running')
+                     OR (w.state = 'failed' AND w.last_error LIKE '\(waiting)%')))
+        """
 
     /// Every PDF and SVG that waits for its helper, for a start: it was given up on in an earlier run
     /// for a reason that may have passed, or that run ended before its turn. It has one try now, after
@@ -268,8 +289,67 @@ extension LibraryStore {
                         updated_at = ?, payload = json_set(\(payload), '$.once', json('true')),
                         priority = CASE WHEN json_extract(\(payload), '$.again') THEN 0
                             WHEN kind = 'ingest.pdf' THEN 2 ELSE 1 END
-                    WHERE (state = 'queued' AND kind IN \(Self.helperKinds)) OR (\(Self.parked))
+                    WHERE kind IN \(Self.helperKinds) AND (state = 'queued' OR (\(Self.parked)))
                     """, arguments: [now])
+        }
+    }
+
+    /// The step to try again now, of those that were given up on for a reason that may have passed: the
+    /// newest item's that is not among `tried`, else that of the first of `tried` there is one of.
+    /// Never one of `over`.
+    public func nextParked(tried: [ItemID], over: [ItemID]) async throws -> ParkedStep? {
+        try await pool.read { db in
+            func step(_ which: String, _ ids: [ItemID]) throws -> ParkedStep? {
+                try Row.fetchOne(
+                    db,
+                    sql: "SELECT id, item_id FROM jobs WHERE \(Self.parked) AND item_id \(which)",
+                    arguments: [try Self.jsonList(ids.map(\.rawValue))]
+                ).map { ParkedStep(id: $0["id"], itemID: ItemID(unchecked: $0["item_id"])) }
+            }
+            let new = "NOT IN (SELECT value FROM json_each(?)) ORDER BY item_id DESC LIMIT 1"
+            if let step = try step(new, tried + over) { return step }
+            for id in tried {
+                if let step = try step("IN (SELECT value FROM json_each(?)) LIMIT 1", [id]) {
+                    return step
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Queues a parked step for one more try, behind all that waits. False when it is not parked any
+    /// more. `runs` in its payload counts those in which it was given up on while others had time.
+    public func tryLater(_ step: ParkedStep, priority: Int) async throws -> Bool {
+        let now = clock().millis
+        let payload = #"iif(json_valid(payload), payload, '{"force":false}')"#
+        return try await pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET state = 'queued', attempts = 0, last_error = NULL, run_after = 0,
+                        updated_at = ?, priority = ?,
+                        payload = json_set(\(payload), '$.once', json('true'),
+                            '$.later', json('true'),
+                            '$.runs', COALESCE(json_extract(\(payload), '$.runs'), 0)
+                                + (last_error LIKE '\(Self.leftAlone)%'))
+                    WHERE id = ? AND \(Self.parked)
+                    """, arguments: [now, priority, step.id])
+            return db.changesCount > 0
+        }
+    }
+
+    /// What the error begins with of a step that had no time while others had, and is left alone until
+    /// the next start.
+    public static let leftAlone = "passing: left alone: "
+
+    /// Whether a step of this item waits or runs.
+    public func hasJobsLeft(of id: ItemID, prefix: String) async throws -> Bool {
+        try await pool.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM jobs WHERE item_id = ?
+                                   AND state IN ('queued', 'running') AND kind LIKE ? ESCAPE '\\')
+                    """, arguments: [id.rawValue, Self.likePrefix(prefix)]) ?? false
         }
     }
 
@@ -294,7 +374,7 @@ extension LibraryStore {
         }
     }
 
-    /// Whether this PDF or SVG was given up on for a reason that may have passed.
+    /// Whether a step of this item was given up on for a reason that may have passed.
     public func isParked(_ id: ItemID) async throws -> Bool {
         try await pool.read { db in
             try Bool.fetchOne(
