@@ -522,14 +522,82 @@ import Testing
         var store: LibraryStore? = try makeStore(dir, clock: clock)
         let id = try await picture(try #require(store), dir, seed: 1)
         try await store?.trash([id])
+        clock.advance(20 * day)
+        _ = try await picture(try #require(store), dir, seed: 2)
         try await store?.close()
         store = nil
-        clock.advance(31 * day)
+        clock.advance(11 * day)
         let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
         let left = try await reopened.pool.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items")
         }
-        #expect(left == 0)
+        #expect(left == 1)
+    }
+
+    /// What is in the Trash of a library that is opened at `clock`, and closed again.
+    private func trashed(_ dir: TempDir, _ clock: TestClock) async throws -> Int {
+        let store = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        let count = try await store.pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items WHERE trashed_at IS NOT NULL")
+        }
+        try await store.close()
+        return try #require(count)
+    }
+
+    /// A library with one picture in its Trash, closed.
+    private func closedLibrary(_ dir: TempDir, _ clock: TestClock) async throws {
+        let store = try makeStore(dir, clock: clock)
+        try await store.trash([try await picture(store, dir, seed: 1)])
+        try await store.close()
+    }
+
+    @Test func whoComesBackAfterThirtyDaysFindsTheTrashForADay() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        clock.advance(31 * day)
+        #expect(try await trashed(dir, clock) == 1)
+        clock.advance(day / 2)
+        #expect(try await trashed(dir, clock) == 1, "the same day, opened again")
+        clock.advance(day / 2)
+        #expect(try await trashed(dir, clock) == 0)
+    }
+
+    /// Opened for a moment every two months, and nothing changed: it waits once, not each time.
+    @Test func aLibraryThatIsOnlyLookedAtDoesNotKeepItsTrash() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        clock.advance(60 * day)
+        #expect(try await trashed(dir, clock) == 1)
+        clock.advance(60 * day)
+        #expect(try await trashed(dir, clock) == 0)
+    }
+
+    /// A clock that is a year ahead, is put right, and is ahead once more.
+    @Test func aClockThatIsAheadEmptiesNoTrash() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        for _ in 0..<2 {
+            clock.advance(365 * day)
+            #expect(try await trashed(dir, clock) == 1)
+            clock.advance(-364 * day)
+            #expect(try await trashed(dir, clock) == 1)
+        }
+    }
+
+    /// The Mac slept for two months with the library open.
+    @Test func anOpenLibraryWaitsForADayAsWell() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        try await store.trash([try await picture(store, dir, seed: 1)])
+        clock.advance(60 * day)
+        for _ in 0..<2 { #expect(try await store.runThirtyDayRules().deleted == 0) }
+        clock.advance(day)
+        #expect(try await store.runThirtyDayRules().deleted == 1)
+        try await store.close()
     }
 
     @Test func aFileThatCannotBeRemovedIsRemovedAtTheNextOpen() async throws {

@@ -251,7 +251,10 @@ public final class InboxImporter: Sendable {
     }
 
     private func pass() async {
-        do { try spool.cleanUp() } catch { log("inbox: clean-up failed: \(error)") }
+        let countsDays = (try? core.store.countsDays()) ?? false
+        do { try spool.cleanUp(countingDays: countsDays) } catch {
+            log("inbox: clean-up failed: \(error)")
+        }
         // After the clean-up, which makes `new/` again if it was removed.
         rearmWatch()
         let now = configuration.now()

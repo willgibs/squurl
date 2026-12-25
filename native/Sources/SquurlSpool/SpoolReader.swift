@@ -291,8 +291,9 @@ extension Spool {
     // MARK: Housekeeping
 
     /// Deletes writers' leftovers in `tmp/` after 24 hours, failed entries after 30 days,
-    /// interrupted deletions at once, and other dot names after 24 hours.
-    public func cleanUp() throws(SpoolIOError) {
+    /// interrupted deletions at once, and other dot names after 24 hours. Failed entries all stay
+    /// when `countingDays` is false: the clock may be ahead.
+    public func cleanUp(countingDays: Bool = true) throws(SpoolIOError) {
         let rootDirectory = try openRoot(create: false)
         let time = now().timeIntervalSince1970
         func age(_ info: Darwin.stat) -> TimeInterval {
@@ -315,6 +316,7 @@ extension Spool {
                 }
             }
         }
+        guard countingDays else { return }
         let failed = try open(.failed, in: rootDirectory)
         for entry in failedEntries(failed)
         where entry.failedAt >= Self.firstFailure

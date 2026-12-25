@@ -81,6 +81,9 @@ import Testing
         #expect(originals.allSatisfy { files.fileExists(atPath: $0.path) })
         clock.advance(31 * day)
         let reopened = try await reopen(store, dir, clock)
+        // The first day after so many without a change deletes nothing.
+        clock.advance(day)
+        _ = try await reopened.runThirtyDayRules()
         #expect(originals.allSatisfy { !files.fileExists(atPath: $0.path) })
         // What the person dropped is theirs, wherever it lies.
         #expect(sources.allSatisfy { files.fileExists(atPath: $0.path) })
@@ -258,6 +261,9 @@ import Testing
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: backup, now: clock.now)
         clock.advance(31 * day)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        // The first day after so many without a change deletes nothing.
+        clock.advance(day)
+        _ = try await restored.runThirtyDayRules()
         #expect(there(redone) == true)
         #expect(there(never) == false, "undone in both, so nothing needs it")
         try await restored.close()
@@ -310,6 +316,9 @@ import Testing
         try damage(copy.url, losing: redone.id)
         clock.advance(31 * day)
         let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        // The first day after so many without a change deletes nothing.
+        clock.advance(day)
+        _ = try await restored.runThirtyDayRules()
         #expect(there(redone) == true)
         try await restored.close()
     }
@@ -403,6 +412,9 @@ import Testing
         }
         clock.advance(31 * day)
         let reopened = try await reopen(store, dir, clock)
+        // The first day after so many without a change deletes nothing.
+        clock.advance(day)
+        _ = try await reopened.runThirtyDayRules()
         #expect(there(broken) == true)
         #expect(try await reopened.activity().isEmpty)
         try await reopened.close()

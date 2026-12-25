@@ -160,6 +160,11 @@ import Testing
         #expect(
             (try await app.send("items.get", ["ids": ids])).result["missing"] as? [String] == [])
         now.withLock { $0 += 31 * 86_400 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(
+            (try await app.send("items.get", ["ids": ids])).result["missing"] as? [String] == [],
+            "nothing changed for thirty days, so the first day after them does not count")
+        now.withLock { $0 += 86_400 }
         var missing: [String] = []
         for _ in 0..<500 where missing.isEmpty {
             try await Task.sleep(for: .milliseconds(20))
