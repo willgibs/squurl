@@ -112,6 +112,16 @@ test("a board's PDF is the app's alone: it has a ground, and MCP does not name i
   expect(BoardsPdfParams.safeParse({ id, background: "none" }).success).toBe(false);
 });
 
+test("a visit to a link's page is never MCP's, and its undo needs what giving a picture needs", () => {
+  expect(commandTable["items.fetchPicture"]).toMatchObject({
+    mcp: false,
+    layer: "core",
+    scope: "organize",
+    mutates: true,
+  });
+  expect(commandTable["items.stopPictures"]).toMatchObject({ mcp: false, mutates: false });
+});
+
 test("the folders Squurl watches are the app's alone: service, settings, never MCP or the activity", () => {
   const names = [
     "inbox.folders",
@@ -172,7 +182,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(56);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(58);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

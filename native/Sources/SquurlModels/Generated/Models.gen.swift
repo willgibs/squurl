@@ -4647,6 +4647,16 @@ extension API {
         }
     }
 
+    /// What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning.
+    public enum FetchedPicture: String, Codable, Hashable, Sendable, CaseIterable {
+        case added = "added"
+        case kept = "kept"
+        case none = "none"
+        case unusable = "unusable"
+        case failed = "failed"
+        case stopped = "stopped"
+    }
+
     /// Lowercase #rrggbb.
     public typealias HexColor = String
 
@@ -5792,6 +5802,60 @@ extension API {
         }
     }
 
+    public struct ItemsFetchPictureParams: APIPayload {
+        public var id: ItemID
+
+        public init(id: ItemID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ItemsFetchPictureResult: APIPayload {
+        public var picture: FetchedPicture
+        public var titled: Bool
+        public var error: ApiError?
+        public var activityId: ActivityID?
+
+        public init(picture: FetchedPicture, titled: Bool, error: ApiError? = nil, activityId: ActivityID?) {
+            self.picture = picture
+            self.titled = titled
+            self.error = error
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case picture
+            case titled
+            case error
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.picture = try c.decode(FetchedPicture.self, forKey: .picture)
+            self.titled = try c.decode(Bool.self, forKey: .titled)
+            self.error = try c.decodeAbsentOrValue(ApiError.self, forKey: .error)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(picture, forKey: .picture)
+            try c.encode(titled, forKey: .titled)
+            try c.encodeIfPresent(error, forKey: .error)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.error {
+                v.validate(at: path + ".error", into: &issues)
+            }
+        }
+    }
+
     public struct ItemsGetParams: APIPayload {
         public var ids: [ItemID]
 
@@ -6441,6 +6505,29 @@ extension API {
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.changed), at: path + ".changed", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct ItemsStopPicturesParams: APIPayload {
+        public var batchId: BatchID
+
+        public init(batchId: BatchID) {
+            self.batchId = batchId
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ItemsStopPicturesResult: APIPayload {
+        public var stopped: Int
+
+        public init(stopped: Int) {
+            self.stopped = stopped
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.stopped), at: path + ".stopped", min: 0, max: 9007199254740991, into: &issues)
         }
     }
 

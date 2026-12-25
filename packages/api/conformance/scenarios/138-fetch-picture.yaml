@@ -1,0 +1,186 @@
+name: fetch picture
+description: >-
+  One visit to a link's page gives the link the picture the page offers for sharing, and its title
+  when the link has none; one undo takes both away. Only the app asks, a link that has a picture is
+  not visited, and no address on this Mac or its network is. Runs against the reserved-host fake,
+  never the network.
+covers: [items.fetchPicture, items.stopPictures, items.get, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+  line: { kind: cli, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - { kind: url, url: "https://media.squurl.test/shared" }
+        - { kind: url, url: "http://media.squurl.test/redirect-to-page-over-http", title: Mine }
+        - { kind: url, url: "https://media.squurl.test/titled" }
+        - { kind: url, url: "https://media.squurl.test/bare" }
+        - { kind: url, url: "https://media.squurl.test/cover.png" }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-sign-in" }
+        - { kind: url, url: "https://media.squurl.test/icon" }
+        - { kind: url, url: "https://media.squurl.test/lost-picture" }
+        - { kind: url, url: "https://media.squurl.test/local-picture" }
+        - { kind: url, url: "https://media.squurl.test/status/404" }
+        - { kind: url, url: "https://media.squurl.test/slow" }
+        - { kind: url, url: "https://elsewhere.squurl.test/" }
+        - { kind: url, url: "http://127.0.0.1/admin" }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-private" }
+        - { kind: url, url: "https://media.squurl.test/redirect/6" }
+        - { kind: note, text: No link }
+    save:
+      shared: result.outcomes.0.id
+      named: result.outcomes.1.id
+      titled: result.outcomes.2.id
+      bare: result.outcomes.3.id
+      cover: result.outcomes.4.id
+      signin: result.outcomes.5.id
+      icon: result.outcomes.6.id
+      lost: result.outcomes.7.id
+      local: result.outcomes.8.id
+      gone: result.outcomes.9.id
+      slow: result.outcomes.10.id
+      elsewhere: result.outcomes.11.id
+      mac: result.outcomes.12.id
+      private: result.outcomes.13.id
+      round: result.outcomes.14.id
+      note: result.outcomes.15.id
+
+  - call: items.fetchPicture
+    note: an agent has the page open itself, and hands a picture over with items.add
+    as: agent
+    params: { id: "${shared}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: items.fetchPicture
+    as: line
+    params: { id: "${shared}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: items.stopPictures
+    as: agent
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+
+  - call: items.fetchPicture
+    params: { id: "${shared}" }
+    expect:
+      result: { picture: added, titled: true, error: { $absent: true }, activityId: { $any: true } }
+    save: { given: result.activityId }
+  - call: items.get
+    note: it is still a link; its title is the one the page offers with the picture
+    params: { ids: ["${shared}"] }
+    expect:
+      result:
+        items:
+          - kind: url
+            url: https://media.squurl.test/shared
+            title: Type & margins
+            mime: image/png
+            byteSize: 319
+            width: 240
+            height: 126
+            analysis: { $any: true }
+            fileName: { $absent: true }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result: { activities: [{ id: "${given}", summary: Added a picture to 1 link }] }
+  - call: items.fetchPicture
+    note: a link that has one is not visited
+    params: { id: "${shared}" }
+    expect: { result: { picture: kept, titled: false, activityId: null } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${given}" } }
+    save: { taken: result.activityIds.0 }
+  - call: items.get
+    params: { ids: ["${shared}"] }
+    expect:
+      result:
+        items: [{ width: 0, height: 0, title: { $absent: true }, mime: { $absent: true } }]
+  - call: history.undo
+    note: and undoing that brings both back
+    params: { target: { kind: activity, id: "${taken}" } }
+  - call: items.get
+    params: { ids: ["${shared}"] }
+    expect: { result: { items: [{ width: 240, height: 126, title: Type & margins }] } }
+
+  - call: items.fetchPicture
+    note: http is asked for over https, in a redirect too, and a title that is there stays
+    params: { id: "${named}" }
+    expect: { result: { picture: added, titled: false } }
+  - call: items.get
+    params: { ids: ["${named}"] }
+    expect: { result: { items: [{ width: 240, title: Mine }] } }
+  - call: items.fetchPicture
+    note: a page without a picture still gives its title
+    params: { id: "${titled}" }
+    expect: { result: { picture: none, titled: true, activityId: { $any: true } } }
+  - call: items.get
+    params: { ids: ["${titled}"] }
+    expect: { result: { items: [{ width: 0, title: A page without a picture }] } }
+  - call: items.fetchPicture
+    params: { id: "${bare}" }
+    expect:
+      result: { picture: none, titled: false, error: { $absent: true }, activityId: null }
+  - call: items.fetchPicture
+    note: a link that is itself a picture
+    params: { id: "${cover}" }
+    expect: { result: { picture: added, titled: false } }
+  - call: items.fetchPicture
+    note: a form to sign in has no title for the page it stands before
+    params: { id: "${signin}" }
+    expect: { result: { picture: added, titled: false } }
+
+  - call: items.fetchPicture
+    params: { id: "${icon}" }
+    expect:
+      result:
+        picture: unusable
+        error: { code: FETCH_FAILED, details: { reason: not_media } }
+        activityId: null
+  - call: items.fetchPicture
+    params: { id: "${lost}" }
+    expect:
+      result: { picture: unusable, error: { details: { reason: http_status, status: 404 } } }
+  - call: items.fetchPicture
+    params: { id: "${local}" }
+    expect: { result: { picture: unusable, error: { details: { reason: blocked_address } } } }
+  - call: items.fetchPicture
+    params: { id: "${gone}" }
+    expect:
+      result:
+        picture: failed
+        titled: false
+        error: { code: FETCH_FAILED, details: { reason: http_status, status: 404 } }
+        activityId: null
+  - call: items.fetchPicture
+    params: { id: "${slow}" }
+    expect:
+      result: { picture: failed, error: { retryable: true, details: { reason: timed_out } } }
+  - call: items.fetchPicture
+    params: { id: "${elsewhere}" }
+    expect:
+      result: { picture: failed, error: { retryable: true, details: { reason: unreachable } } }
+  - call: items.fetchPicture
+    note: the app may download a file from its own network, and visits no page there
+    params: { id: "${mac}" }
+    expect:
+      result:
+        picture: failed
+        error: { retryable: { $absent: true }, details: { reason: blocked_address } }
+  - call: items.fetchPicture
+    params: { id: "${private}" }
+    expect: { result: { picture: failed, error: { details: { reason: blocked_address } } } }
+  - call: items.fetchPicture
+    params: { id: "${round}" }
+    expect: { result: { picture: failed, error: { details: { reason: too_many_redirects } } } }
+
+  - call: items.fetchPicture
+    params: { id: "${note}" }
+    expect: { error: { code: INVALID, details: { reason: not_a_link } } }
+  - call: items.fetchPicture
+    params: { id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.stopPictures
+    note: nothing was asked for in this batch
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { result: { stopped: 0 } }
