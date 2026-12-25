@@ -138,8 +138,12 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
         return;
       }
       if (!words) {
-        el.replaceChildren();
-        words = createRoot(el);
+        // Of its own: a root empties its element once more when it goes, which is after the picture
+        // that takes the card's place is there.
+        const own = document.createElement("div");
+        own.className = "sq-board-drawn";
+        el.replaceChildren(own);
+        words = createRoot(own);
       }
       words.render(drawn);
     };
