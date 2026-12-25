@@ -246,6 +246,7 @@ The same capsule at the foot of an open board (`packages/app/src/boards/BoardBar
 
 Words without a color of their own, frame titles and arrows are in the appearance's ink on the bare board. On a picture or a color they take the light or the dark ink, whichever reads there, in both appearances (`packages/canvas/src/ink.ts`).
 
+- **On a color a person has chosen** the light ink stays as long as white has 4:1 there, then the dark one takes over: on middle tones the formula favors black, and the eye does not. With Increase Contrast it is whichever has more. A color's own hex follows the same rule (`inkOnColor`), softened where that still has 4.5:1.
 - **Over an edge** the ink changes where one thing ends and the next begins, to the pixel. An arrow is looked at along its line, not in its box. A piece of it under 14 px keeps the ink beside it.
 - **An arrow's head** is one piece in one ink: that of its line where both lie on one thing, unless it would be lost there.
 - **A soft shade** lies under words and lines only on a picture that is light and dark by turns, never on a plain color or the bare board.

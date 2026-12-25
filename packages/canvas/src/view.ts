@@ -234,6 +234,7 @@ export class BoardView {
   readonly #zoomed: () => void;
   readonly #scheme: MutationObserver;
   readonly #dark = window.matchMedia("(prefers-color-scheme: dark)");
+  readonly #contrast = window.matchMedia("(prefers-contrast: more)");
   readonly #off: () => void;
   readonly #listeners = new Set<() => void>();
 
@@ -403,6 +404,7 @@ export class BoardView {
     this.#scheme = new MutationObserver(this.#onScheme);
     this.#scheme.observe(document.documentElement, { attributeFilter: ["data-scheme"] });
     this.#dark.addEventListener("change", this.#onScheme);
+    this.#contrast.addEventListener("change", this.#onScheme);
     this.#off = opts.engine.subscribe(this.#onChange);
     this.#resize = new ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry?.contentRect ?? { width: 0, height: 0 };
@@ -437,6 +439,7 @@ export class BoardView {
     this.#zoomed();
     this.#scheme.disconnect();
     this.#dark.removeEventListener("change", this.#onScheme);
+    this.#contrast.removeEventListener("change", this.#onScheme);
     this.#far.hide();
     this.#behind.clear();
     this.#layer.destroy();
