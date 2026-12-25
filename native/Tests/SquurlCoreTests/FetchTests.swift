@@ -14,7 +14,9 @@ final class ScriptedTransport: FetchTransport {
 
     init(_ answer: @escaping Answer) { self.answer = answer }
 
-    func exchange(_ url: URL, guarded: Bool, timeout: Duration, sink: BodySink) async throws
+    func exchange(
+        _ url: URL, for purpose: FetchPurpose, guarded: Bool, timeout: Duration, sink: BodySink
+    ) async throws
         -> FetchExchange
     {
         asked.withLock { $0.append(url) }
@@ -601,7 +603,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         let body = try sink(dir)
         let exchange = try await transport.exchange(
             URL(string: "http://Images.Example:\(server.port)/a%20b.png?x=1#frag")!,
-            guarded: true, timeout: .seconds(60), sink: body)
+            for: .media, guarded: true, timeout: .seconds(60), sink: body)
         #expect(exchange.status == 200)
         #expect(exchange.connectedAddresses == [loopback])
         #expect(body.count == FakeFetchTransport.png.count)
@@ -632,7 +634,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         ] {
             await #expect(throws: failure, "\(name)") {
                 _ = try await transport.exchange(
-                    URL(string: "http://\(name):\(server.port)/a.png")!, guarded: true,
+                    URL(string: "http://\(name):\(server.port)/a.png")!, for: .media, guarded: true,
                     timeout: .seconds(60), sink: try sink(dir))
             }
         }
@@ -658,7 +660,8 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
             })
         await #expect(throws: FetchFailure.blockedAddress) {
             _ = try await transport.exchange(
-                URL(string: "http://rebind.example:\(server.port)/a.png")!, guarded: true,
+                URL(string: "http://rebind.example:\(server.port)/a.png")!, for: .media,
+                guarded: true,
                 timeout: .seconds(60), sink: try sink(dir))
         }
         #expect(checks.withLock { $0 } == 2)
@@ -699,7 +702,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
             let dir = try TempDir()
             let body = try sink(dir)
             let exchange = try await NetworkTransport(resolve: { _ in [] }).exchange(
-                URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+                URL(string: "http://127.0.0.1:\(server.port)/")!, for: .media, guarded: false,
                 timeout: .seconds(60), sink: body)
             #expect(exchange.status == status)
             #expect(body.count == 0)
@@ -716,7 +719,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         let body = try sink(dir, limit: 5)
         // Four bytes are read, as declared; the rest is never written.
         _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
-            URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+            URL(string: "http://127.0.0.1:\(server.port)/")!, for: .media, guarded: false,
             timeout: .seconds(60), sink: body)
         #expect(body.count == 4)
         var past = Data("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".utf8)
@@ -724,7 +727,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         let endless = try await LoopbackServer(response: past)
         await #expect(throws: FetchFailure.tooLarge) {
             _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
-                URL(string: "http://127.0.0.1:\(endless.port)/")!, guarded: false,
+                URL(string: "http://127.0.0.1:\(endless.port)/")!, for: .media, guarded: false,
                 timeout: .seconds(60), sink: try sink(dir, limit: 5))
         }
     }
@@ -735,7 +738,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         let dir = try TempDir()
         await #expect(throws: FetchFailure.unreachable) {
             _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
-                URL(string: "http://127.0.0.1:\(port)/")!, guarded: false,
+                URL(string: "http://127.0.0.1:\(port)/")!, for: .media, guarded: false,
                 timeout: .seconds(60), sink: try sink(dir))
         }
     }
@@ -748,7 +751,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         let body = try sink(dir)
         let task = Task {
             try await NetworkTransport(resolve: { _ in [] }).exchange(
-                URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+                URL(string: "http://127.0.0.1:\(server.port)/")!, for: .media, guarded: false,
                 timeout: .seconds(60), sink: body)
         }
         while body.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
@@ -779,8 +782,10 @@ final class LoopbackServer: Sendable {
 
     /// `keepOpen`: send the response and leave the connection open (a body that never ends).
     /// `tls`: speak TLS with that identity. `proxy`: answer a CONNECT first, as a proxy would.
+    /// `answers`: what to say to a request, in place of the one response.
     init(
-        response: Data, keepOpen: Bool = false, tls: sec_identity_t? = nil, proxy: Bool = false
+        response: Data = Data(), keepOpen: Bool = false, tls: sec_identity_t? = nil,
+        proxy: Bool = false, answers: (@Sendable (String) -> Data)? = nil
     ) async throws {
         let parameters: NWParameters
         if let tls {
@@ -795,9 +800,8 @@ final class LoopbackServer: Sendable {
         let received = self.received
         @Sendable func answer(_ connection: NWConnection, tunnelled: Bool) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
-                received.list.withLock {
-                    $0.append(String(decoding: data ?? Data(), as: UTF8.self))
-                }
+                let request = String(decoding: data ?? Data(), as: UTF8.self)
+                received.list.withLock { $0.append(request) }
                 if !tunnelled {
                     let ok = Data("HTTP/1.1 200 Connection established\r\n\r\n".utf8)
                     connection.send(
@@ -806,7 +810,7 @@ final class LoopbackServer: Sendable {
                     return
                 }
                 connection.send(
-                    content: response,
+                    content: answers?(request) ?? response,
                     completion: .contentProcessed { _ in
                         if !keepOpen { connection.cancel() }
                     })

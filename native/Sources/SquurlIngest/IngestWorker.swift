@@ -97,7 +97,7 @@ public struct IngestConfiguration: Sendable {
 /// left without a job, and nothing else needs to ask.
 public actor IngestWorker {
     private let store: LibraryStore
-    private let configuration: IngestConfiguration
+    let configuration: IngestConfiguration
     private let pipeline: IngestPipeline
     private let hub = IngestEventHub()
     /// Woken whenever there may be a job to claim, or the machine's conditions changed.

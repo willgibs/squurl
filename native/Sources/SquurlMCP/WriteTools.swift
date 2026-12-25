@@ -26,7 +26,7 @@ enum WriteTools {
     static let addItems = Tool(
         name: "add_items", title: "Add items",
         description:
-            "Save up to 50 things to Squurl: links (kind url), notes (kind note) or images as base64 (kind image, with mime). A link may bring a picture of its page (picture: PNG, JPEG or WebP as base64). Never a file path. A duplicate reports the item already saved. \(undoNotice)",
+            "Save up to 50 things to Squurl: links (kind url), notes (kind note) or images as base64 (kind image, with mime). A link may bring a picture of its page (picture: PNG, JPEG or WebP as base64); one that is saved already and has none gets it, which needs Organize. Never a file path. A duplicate reports the item already saved. \(undoNotice)",
         inputSchema: Schema.object(
             [
                 "inputs": Schema.array(Schema.agentAddInput, min: 1, max: 50),

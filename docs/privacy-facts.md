@@ -8,7 +8,7 @@ Squurl has no account, no analytics and no telemetry. The library, its search in
 
 ## Requests Squurl makes
 
-There are two.
+There are three.
 
 ### 1. The update check
 
@@ -26,12 +26,23 @@ Code: `SUFeedURL`, `SUScheduledCheckInterval`, `SUAutomaticallyUpdate`, `SURequi
 - **What starts it.** Save Image to Squurl in the Chrome extension, or an agent app or a script that asks for the file at an address (`expect: "media"`). When Squurl is closed, the extension's save waits, and the download happens when Squurl opens.
 - **What is sent.** `Host`, `User-Agent: Squurl`, `Accept`, `Accept-Encoding` and `Connection`. No cookies, no sign-in, no page it came from, no version.
 - **Who sees it.** The site the address names, and any site it redirects to.
-- **What never causes it.** Saving a link or a page, by any route: Squurl keeps the address and does not visit it. Pasting, dropping, watched folders and the iPhone's shortcut bring the file itself or an address to keep.
+- **What never causes it.** Saving a link or a page, by any route: Squurl keeps the address and does not visit it until a person presses Get Picture (3). Pasting, dropping, watched folders and the iPhone's shortcut bring the file itself or an address to keep.
 - **The guard.** An address on this Mac or its local network is refused, before connecting and again once connected.
 
-Code: `Core.download` in `native/Sources/SquurlCore/Core.swift`; `MediaFetcher.follow` in `native/Sources/SquurlCore/Fetcher.swift`; `NetworkTransport.exchange` and `Target.request` in `native/Sources/SquurlCore/NetworkTransport.swift`; `AddressPolicy.refuses` in `native/Sources/SquurlCore/AddressPolicy.swift`; `imageInput` in `apps/extension/src/request.ts`; `UrlExpect` in `packages/api/src/items.ts`.
+Code: `Core.download` in `native/Sources/SquurlCore/Core.swift`; `MediaFetcher.download` and `Following.get` in `native/Sources/SquurlCore/Fetcher.swift`; `NetworkTransport.exchange` and `Target.request` in `native/Sources/SquurlCore/NetworkTransport.swift`; `AddressPolicy.refuses` in `native/Sources/SquurlCore/AddressPolicy.swift`; `imageInput` in `apps/extension/src/request.ts`; `UrlExpect` in `packages/api/src/items.ts`.
 
-macOS looks up the names in both requests and checks the certificates, as it does for every app.
+### 3. The picture of a saved link
+
+- **What.** One GET of the link's address, read to the end of the page's head and no further, at most 1 MB; then one GET of the picture that the head names for sharing, at most 10 MB. One more for each redirect, at most five each. Always https. Nothing on the page runs, and nothing else it names is fetched.
+- **What starts it.** A person, with Get Picture on a link or on a selection of links: one press, one visit to each. No setting makes it happen by itself, and no agent app, script or extension can ask for it.
+- **What is sent.** `Host`, `User-Agent: Squurl`, `Accept`, `Accept-Encoding` and `Connection`. No cookies, no sign-in, no page it came from, no languages, no version, and nothing of an address after a `#`.
+- **Who sees it.** The link's site, any site it redirects to, and the site that holds the picture.
+- **How much at once.** Four visits, and one to a site. Each ends after 20 seconds, and Stop ends them all. A site that says it is asked too much is left alone for a minute.
+- **The guard.** An address on this Mac or its local network is refused, before connecting and again once connected, also after a redirect and for the picture.
+
+Code: `PictureHandlers.fetch` in `native/Sources/SquurlCore/Visits/PictureHandlers.swift`; `LinkVisitor.visit` and `VisitPlaces` in `native/Sources/SquurlCore/Visits/LinkVisitor.swift`; `PageReader` in `native/Sources/SquurlCore/Visits/PageReader.swift`; `Following.get` in `native/Sources/SquurlCore/Fetcher.swift`; `NetworkTransport.exchange` and `Target.request` in `native/Sources/SquurlCore/NetworkTransport.swift`; `AddressPolicy.refuses` in `native/Sources/SquurlCore/AddressPolicy.swift`; `VISIT_TIMEOUT_MS`, `VISITS_AT_ONCE`, `VISIT_PAGE_MAX_BYTES` and `VISIT_PICTURE_MAX_BYTES` in `packages/api/src/limits.ts`.
+
+macOS looks up the names in all three requests and checks the certificates, as it does for every app.
 
 ## What Squurl hands to something else
 

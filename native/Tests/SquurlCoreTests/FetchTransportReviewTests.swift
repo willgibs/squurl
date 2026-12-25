@@ -144,7 +144,8 @@ func ownNetworks() -> [(address: SquurlCore.IPAddress, prefix: Int)] {
         let transport = NetworkTransport(resolve: names.resolve, refuses: { _ in false })
         await #expect(throws: FetchFailure.unreachable) {
             _ = try await transport.exchange(
-                URL(string: "https://trusted.example:\(server.port)/a.png")!, guarded: true,
+                URL(string: "https://trusted.example:\(server.port)/a.png")!, for: .media,
+                guarded: true,
                 timeout: .seconds(60), sink: try sink(dir))
         }
         #expect(server.requests.allSatisfy { !$0.contains("GET") })
@@ -167,14 +168,16 @@ func ownNetworks() -> [(address: SquurlCore.IPAddress, prefix: Int)] {
             "https://127.0.0.1:\(server.port)/a.png",
         ] {
             let exchange = try await transport.exchange(
-                URL(string: url)!, guarded: url.contains("example"), timeout: .seconds(60),
+                URL(string: url)!, for: .media, guarded: url.contains("example"),
+                timeout: .seconds(60),
                 sink: try sink(dir))
             #expect(exchange.status == 200, "\(url)")
         }
         let before = server.requests.count
         await #expect(throws: FetchFailure.unreachable) {
             _ = try await transport.exchange(
-                URL(string: "https://other.example:\(server.port)/a.png")!, guarded: true,
+                URL(string: "https://other.example:\(server.port)/a.png")!, for: .media,
+                guarded: true,
                 timeout: .seconds(60), sink: try sink(dir))
         }
         #expect(server.requests.dropFirst(before).allSatisfy { !$0.contains("GET") })
@@ -201,7 +204,7 @@ func ownNetworks() -> [(address: SquurlCore.IPAddress, prefix: Int)] {
         let body = try sink(dir)
         await #expect(throws: FetchFailure.unreachable) {
             _ = try await transport.exchange(
-                URL(string: "http://img.example:8080/a.png")!, guarded: true,
+                URL(string: "http://img.example:8080/a.png")!, for: .media, guarded: true,
                 timeout: .seconds(60), sink: body)
         }
         #expect(body.count == 0)

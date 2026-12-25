@@ -12,10 +12,11 @@ import Synchronization
 /// time, so a name that changes its answer (DNS rebinding) cannot steer the request elsewhere,
 /// and the connection's remote address is checked once more before any byte is sent.
 ///
-/// Every request is the same: GET, Host, a generic User-Agent, Accept, `Accept-Encoding:
-/// identity` (so the bytes counted are the bytes stored) and `Connection: close`. No cookies,
+/// Every request is the same: GET, Host, a generic User-Agent, an Accept for its purpose,
+/// `Accept-Encoding: identity` (so the bytes counted are the bytes stored) and `Connection: close`. No cookies,
 /// credentials, cache, Referer, client certificate or proxy, and nothing answers a challenge
-/// (a 401 is just a status). Only a 2xx body is read; a redirect's or an error's never is.
+/// (a 401 is just a status). Only a 2xx body is read, and only as far as the sink wants it; a
+/// redirect's or an error's never is.
 /// App Transport Security does not apply to Network.framework, so the fetcher never asks for
 /// plain http (it upgrades to https); the http path exists for loopback tests.
 public final class NetworkTransport: FetchTransport {
@@ -55,10 +56,10 @@ public final class NetworkTransport: FetchTransport {
         self.adjust = adjust
     }
 
-    public func exchange(_ url: URL, guarded: Bool, timeout: Duration, sink: BodySink)
-        async throws -> FetchExchange
-    {
-        let target = try Target(url)
+    public func exchange(
+        _ url: URL, for purpose: FetchPurpose, guarded: Bool, timeout: Duration, sink: BodySink
+    ) async throws -> FetchExchange {
+        let target = try Target(url, for: purpose)
         let hosts: [NWEndpoint.Host]
         if guarded {
             let addresses: [IPAddress]
@@ -107,7 +108,8 @@ public final class NetworkTransport: FetchTransport {
             }
             return FetchExchange(
                 status: head.status, location: head.location,
-                connectedAddresses: connected.map { [$0] } ?? [])
+                connectedAddresses: connected.map { [$0] } ?? [], contentType: head.contentType,
+                isEncoded: head.isEncoded)
         }
         throw failure
     }
@@ -235,7 +237,7 @@ struct Target: Sendable {
     let tlsName: String
     let request: Data
 
-    init(_ url: URL) throws {
+    init(_ url: URL, for purpose: FetchPurpose = .media) throws {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
             var host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty
         else { throw FetchFailure.blockedAddress }
@@ -278,7 +280,7 @@ struct Target: Sendable {
         let lines: [String] = [
             "GET \(path) HTTP/1.1", "Host: \(hostHeader)",
             "User-Agent: \(NetworkTransport.userAgent)",
-            "Accept: image/*, video/*;q=0.9, */*;q=0.1", "Accept-Encoding: identity",
+            "Accept: \(purpose.accept)", "Accept-Encoding: identity",
             "Connection: close", "", "",
         ]
         request = Data(lines.joined(separator: "\r\n").utf8)
@@ -449,6 +451,9 @@ struct HTTPHead: Sendable, Hashable {
     var status: Int
     var location: String?
     var framing: Framing
+    var contentType: String?
+    /// The body is compressed, which nobody asked for.
+    var isEncoded = false
 }
 
 /// Reads one HTTP/1.x response from a byte source: a bounded head, then a body framed by
@@ -521,6 +526,8 @@ struct HTTPResponseReader<Source: ByteSource> {
         var location: String?
         var length: Int?
         var codings: [String] = []
+        var contentType: String?
+        var isEncoded = false
         let token = Set("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyz".utf8)
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { throw FetchFailure.unreachable }
@@ -532,6 +539,9 @@ struct HTTPResponseReader<Source: ByteSource> {
             let value = line[line.index(after: colon)...].trimmingCharacters(in: [" ", "\t"])
             switch name {
             case "location": if location == nil { location = value }
+            case "content-type": if contentType == nil { contentType = value }
+            case "content-encoding":
+                if !value.isEmpty, value.lowercased() != "identity" { isEncoded = true }
             case "content-length":
                 // Empty members ("", "5,", ",5") are malformed, not absent.
                 for item in value.split(separator: ",", omittingEmptySubsequences: false) {
@@ -558,7 +568,9 @@ struct HTTPResponseReader<Source: ByteSource> {
         } else {
             framing = .untilClose
         }
-        return HTTPHead(status: status, location: location, framing: framing)
+        return HTTPHead(
+            status: status, location: location, framing: framing, contentType: contentType,
+            isEncoded: isEncoded)
     }
 
     /// Up to `limit` buffered or newly received bytes; nil at the end of the stream.
@@ -584,24 +596,27 @@ struct HTTPResponseReader<Source: ByteSource> {
         }
     }
 
-    private func write(_ data: Data, to sink: BodySink) throws {
-        guard sink.append(data) else {
-            throw sink.writeFailed ? FetchFailure.storage : FetchFailure.tooLarge
-        }
+    /// False when the sink wants no more.
+    private func write(_ data: Data, to sink: BodySink) throws -> Bool {
+        if sink.append(data) { return true }
+        if sink.hasEnough { return false }
+        throw sink.writeFailed ? FetchFailure.storage : FetchFailure.tooLarge
     }
 
     mutating func readBody(_ framing: HTTPHead.Framing, into sink: BodySink) async throws {
         switch framing {
         case .length(let total):
-            if total > sink.limit { throw FetchFailure.tooLarge }
+            guard sink.takes(total) else { throw FetchFailure.tooLarge }
             var left = total
             while left > 0 {
                 guard let chunk = try await take(upTo: left) else { throw FetchFailure.unreachable }
-                try write(chunk, to: sink)
+                guard try write(chunk, to: sink) else { return }
                 left -= chunk.count
             }
         case .untilClose:
-            while let chunk = try await take(upTo: 1 << 20) { try write(chunk, to: sink) }
+            while let chunk = try await take(upTo: 1 << 20) {
+                guard try write(chunk, to: sink) else { return }
+            }
         case .chunked:
             while true {
                 let sizeLine = try await line(max: 1024)
@@ -625,13 +640,13 @@ struct HTTPResponseReader<Source: ByteSource> {
                         }
                     }
                 }
-                if size > sink.limit - sink.count { throw FetchFailure.tooLarge }
+                guard sink.takes(size) else { throw FetchFailure.tooLarge }
                 var left = size
                 while left > 0 {
                     guard let chunk = try await take(upTo: left) else {
                         throw FetchFailure.unreachable
                     }
-                    try write(chunk, to: sink)
+                    guard try write(chunk, to: sink) else { return }
                     left -= chunk.count
                 }
                 guard try await line(max: 2).isEmpty else { throw FetchFailure.unreachable }

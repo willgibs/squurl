@@ -12,6 +12,20 @@ public struct FakeFetchTransport: FetchTransport {
         base64Encoded:
             "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg=="
     )!
+    /// A 240x126 PNG of one color, the picture the fixture pages offer for sharing.
+    public static let cover = Data(
+        base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAPAAAAB+CAIAAACVjQttAAABBklEQVR42u3SQQ0AAAjEsBOENqxgGRO8SJMqWJbqgTciAYYGQ4OhwdAYGgwNhgZDg6ExNBgaDA2GBkNjaDA0GBoMDYbG0GBoMDQYGgyNocHQYGgwNBgaQ4OhwdBgaDA0hgZDg6HB0BgaDA2GBkODoTE0GBoMDYYGQ2NoMDQYGgwNhsbQYGgwNBgaDI2hwdBgaDA0GBpDg6HB0GBoMDSGBkODocHQYGgMDYYGQ4OhMTQYGgwNhgZDY2gwNBgaDA2GxtBgaDA0GBoMjaHB0GBoMDQYGkODocHQYGgwNIYGQ4OhwdBgaAwNhgZDg6ExtAoYGgwNhgZDY2gwNBgaDA2GxtBgaDA03Fu97RMo47q7+wAAAABJRU5ErkJggg=="
+    )!
+    /// A page of the reserved host, with what its head says.
+    static func page(_ head: String...) -> Data {
+        Data(
+            "<!doctype html><html><head>\(head.joined())</head><body>A page</body></html>".utf8)
+    }
+    static func offers(_ address: String) -> String {
+        #"<meta property="og:image" content="\#(address)">"#
+    }
+
     /// What the fake says it connected to (a documentation address, not refused).
     public static let publicAddress = IPAddress.v4(0xCB00_710A)  // 203.0.113.10
 
@@ -21,9 +35,9 @@ public struct FakeFetchTransport: FetchTransport {
 
     public init(extra: [String: Fixture] = [:]) { self.extra = extra }
 
-    public func exchange(_ url: URL, guarded: Bool, timeout: Duration, sink: BodySink)
-        async throws -> FetchExchange
-    {
+    public func exchange(
+        _ url: URL, for purpose: FetchPurpose, guarded: Bool, timeout: Duration, sink: BodySink
+    ) async throws -> FetchExchange {
         guard url.host(percentEncoded: false)?.lowercased() == Self.host else {
             throw FetchFailure.unreachable
         }
@@ -41,7 +55,9 @@ public struct FakeFetchTransport: FetchTransport {
             return FetchExchange(status: 200, connectedAddresses: [Self.publicAddress])
         }
         let fixture = try serve(path)
-        if !sink.append(fixture.body) { throw FetchFailure.tooLarge }
+        if (200...299).contains(fixture.status), !sink.append(fixture.body), !sink.hasEnough {
+            throw FetchFailure.tooLarge
+        }
         return FetchExchange(
             status: fixture.status, location: fixture.location,
             connectedAddresses: [fixture.address])
@@ -62,6 +78,27 @@ public struct FakeFetchTransport: FetchTransport {
         case "/image.png": return (200, nil, Self.png, ok)
         case "/page.html":
             return (200, nil, Data("<!doctype html><title>Not media</title>".utf8), ok)
+        case "/cover.png": return (200, nil, Self.cover, ok)
+        case "/shared":
+            let title = #"<meta property="og:title" content="Type &amp; margins">"#
+            return (
+                200, nil,
+                Self.page("<title>A page | Its site</title>", title, Self.offers("/cover.png")), ok
+            )
+        case "/titled":
+            return (200, nil, Self.page("<title> A page without\n a picture </title>"), ok)
+        case "/bare": return (200, nil, Self.page(), ok)
+        case "/icon": return (200, nil, Self.page(Self.offers("/image.png")), ok)
+        case "/lost-picture": return (200, nil, Self.page(Self.offers("/status/404")), ok)
+        case "/local-picture":
+            return (200, nil, Self.page(Self.offers("https://10.0.0.1/image.png")), ok)
+        case "/redirect-to-sign-in": return (302, "/account/sign-in?next=%2F", Data(), ok)
+        case "/account/sign-in":
+            return (
+                200, nil, Self.page("<title>Sign in</title>", Self.offers("/cover.png")), ok
+            )
+        case "/redirect-to-page-over-http":
+            return (302, "http://media.squurl.test/shared", Data(), ok)
         case "/redirect-to-private": return (302, "https://10.0.0.1/image.png", Data(), ok)
         case "/redirect-to-ftp": return (302, "ftp://media.squurl.test/image.png", Data(), ok)
         case "/redirect-to-http": return (302, "http://media.squurl.test/image.png", Data(), ok)
