@@ -500,6 +500,15 @@ export function macHost(bridge: SquurlBridge): HostServices {
         ? { reason: answer.reason, folder: answer.folder }
         : { reason: answer.reason };
     },
+    libraryMended: async () => {
+      const answer = JSON.parse(await bridge.request("shell.libraryMended", "{}")) as {
+        leftOut?: unknown;
+      };
+      return answer.leftOut === true;
+    },
+    libraryMendedTold: async (show) => {
+      await bridge.request("shell.libraryMendedTold", JSON.stringify({ show }));
+    },
     relaunch: async () => {
       await bridge.request("shell.relaunch", "{}");
     },

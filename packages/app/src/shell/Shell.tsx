@@ -126,6 +126,7 @@ import { useLibraryFailure } from "./useLibraryFailure.ts";
 import { useLibraryRows } from "./useLibraryRows.ts";
 import { useLibraryView } from "./useLibraryView.ts";
 import { useLikeChip } from "./useLikeChip.ts";
+import { useMended } from "./useMended.ts";
 import { useFileCheck } from "./useMissingFiles.ts";
 import { useRail } from "./useRail.ts";
 import { useReveal } from "./useReveal.ts";
@@ -1102,12 +1103,14 @@ export function Shell({
   // Any of these can be wanted at any time: they are here just after the first screen.
   const StayingNote = usePart(settingsPart, partsHere)?.StayingNote;
   const failing = snap?.info?.backup?.failing ? snap.info : null;
+  const onMendedTold = useMended(snap?.status === "ready", host);
   // Over the page the rail is the same rail, and has its notes.
   const railHere = !rail.hidden || rail.over !== null;
   const staying = useMemo(
     () =>
       StayingNote ? (
         <StayingNote
+          onMendedTold={onMendedTold}
           failing={failing}
           toasts={railHere ? null : toasts}
           place={!!place}
@@ -1117,7 +1120,18 @@ export function Shell({
           announce={announce}
         />
       ) : null,
-    [StayingNote, failing, railHere, toasts, place, onShowApp, updateNote, openSettings, announce],
+    [
+      StayingNote,
+      onMendedTold,
+      failing,
+      railHere,
+      toasts,
+      place,
+      onShowApp,
+      updateNote,
+      openSettings,
+      announce,
+    ],
   );
   const saveEdits = useSaveEdits({
     client,

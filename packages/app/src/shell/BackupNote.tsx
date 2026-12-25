@@ -1,8 +1,8 @@
 import type { LibraryInfoResult } from "@squurl/api/types";
-import { type ReactNode, useEffect, useEffectEvent, useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { BACKUPS_FAIL, backupNoteLines } from "./backupWords.ts";
-import { UpdateNote } from "./UpdateNote.tsx";
+import { NoteOrToast } from "./NoteOrToast.tsx";
 import type { Toasts } from "./useUndoLog.ts";
 
 export interface BackupNoteProps {
@@ -17,9 +17,6 @@ export interface BackupNoteProps {
 }
 
 const SHOW = "Show in Settings";
-
-/** The failure last read out: hiding and showing the rail does not read it out again. */
-let announced = "";
 
 /**
  * Says that the daily copies of the library have failed for days: at the foot of the rail, or as a
@@ -39,34 +36,9 @@ export function BackupNote({ info, toasts, instead, ...p }: BackupNoteProps): Re
     onLater();
     p.onShow("general");
   };
-  const act = useEffectEvent(onAct);
-  const later = useEffectEvent(onLater);
-  const announce = useEffectEvent(p.announce);
-  useEffect(() => {
-    if (!news || !age || !why) return;
-    const read = announced === since;
-    announced = since;
-    if (!toasts) {
-      if (!read) announce(`${BACKUPS_FAIL}. ${age} ${why}`);
-      return;
-    }
-    let leaving = false;
-    const id = toasts.add({
-      title: BACKUPS_FAIL,
-      description: [age, why],
-      timeout: 0,
-      actionProps: { children: SHOW, onClick: () => act() },
-      onClose: () => leaving || later(),
-    });
-    return () => {
-      leaving = true;
-      toasts.close(id);
-    };
-  }, [news, toasts, since, age, why]);
-  if (toasts) return null;
-  if (!news) return instead;
+  if (!news || !age || !why) return toasts ? null : instead;
   return (
-    <UpdateNote
+    <NoteOrToast
       note={{
         key: since,
         title: BACKUPS_FAIL,
@@ -76,6 +48,9 @@ export function BackupNote({ info, toasts, instead, ...p }: BackupNoteProps): Re
         later: "Dismiss",
         onLater,
       }}
+      lines={[age, why]}
+      toasts={toasts}
+      announce={p.announce}
     />
   );
 }

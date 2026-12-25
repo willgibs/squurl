@@ -594,6 +594,10 @@ enum ShellSmoke {
                 commands["libraryCopies"] as? String == #"{"copies":[]}"#,
                 text(commands["libraryCopies"]))
             check(
+                "shell.libraryMended says that nothing was left out of a whole library",
+                commands["libraryMended"] as? String == #"{"leftOut":false}"#,
+                text(commands["libraryMended"]))
+            check(
                 "shell.libraryFailure reports no failure for a library that opened",
                 commands["libraryFailure"] as? String == "{}",
                 text(commands["libraryFailure"]))
@@ -1089,6 +1093,7 @@ enum ShellSmoke {
         out.revealLibrary = JSON.stringify(await ask("shell.revealLibrary", { path: "/etc" }));
         out.revealApp = JSON.stringify(await ask("shell.revealApp", {}));
         out.libraryCopies = JSON.stringify(await ask("shell.libraryCopies", {}));
+        out.libraryMended = JSON.stringify(await ask("shell.libraryMended", {}));
         out.libraryFailure = JSON.stringify(await ask("shell.libraryFailure", {}));
         const licenses = await ask("shell.licenses", {});
         out.licenses = licenses.error ?? String(licenses.packages?.length ?? "none");

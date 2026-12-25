@@ -297,6 +297,21 @@ test("why the library did not open, and Try again, are shell commands", async ()
   ]);
 });
 
+test("what was left out as the library opened, and that it was told, are shell commands", async () => {
+  const answers: Record<string, string> = { "shell.libraryMended": '{"leftOut":true}' };
+  const { bridge, seen } = fakeBridge(async (command) => answers[command] ?? "{}");
+  const host = macHost(bridge);
+  expect(await host.libraryMended?.()).toBe(true);
+  await host.libraryMendedTold?.(true);
+  answers["shell.libraryMended"] = '{"leftOut":false}';
+  expect(await host.libraryMended?.()).toBe(false);
+  expect(seen).toEqual([
+    ["shell.libraryMended", "{}"],
+    ["shell.libraryMendedTold", '{"show":true}'],
+    ["shell.libraryMended", "{}"],
+  ]);
+});
+
 test("in a browser the page can tell there is no Finder: the sample host offers neither", () => {
   const { host } = sampleHost(createMockCore({ items: 0 }));
   expect(host.revealLibrary).toBeUndefined();

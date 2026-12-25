@@ -322,6 +322,17 @@ extension LibraryStore {
     /// What was mended as the library opened, now or earlier, and the person was not told of yet.
     public func mended() async throws -> Mended? { try await pool.read(Self.untold) }
 
+    /// Where the database as it was lies: among the copies, or their folder when it is gone.
+    public func keptBeforeMending() async throws -> URL {
+        // The library says how it is called, and may have been made by somebody else.
+        guard let name = try await mended()?.kept,
+            let kept = try Snapshots.list(in: package).first(where: {
+                $0.url.lastPathComponent == name
+            })
+        else { return package.snapshotsURL }
+        return kept.url
+    }
+
     /// The person was told.
     public func forgetMended() async throws {
         try await pool.write { db in
