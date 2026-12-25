@@ -49,6 +49,10 @@ public struct IngestConfiguration: Sendable {
     /// library was opened and each `backlogPause` after the one before. While it is not, it is
     /// asked again after `backlogPoll`.
     public var isQuiet: @Sendable () -> Bool = { true }
+    /// Whether other work that waits for quiet goes first: PDFs and palettes of an earlier version wait
+    /// for that too. Nothing else does.
+    public var othersFirst: @Sendable () -> Bool = { false }
+    var isTimeForOlder: Bool { isQuiet() && !othersFirst() }
     public var backlogStart: Duration = .seconds(60)
     public var backlogPause: Duration = .seconds(2)
     public var backlogPoll: Duration = .seconds(15)
@@ -136,7 +140,7 @@ public actor IngestWorker {
                 configuration.drawings, calm: true, rest: .seconds(5), log: configuration.log),
             drawingLimit: configuration.drawingLimit, limit: configuration.decodeLimit,
             decodeBegins: configuration.decodeBegins, heic: configuration.heic,
-            isQuiet: configuration.isQuiet)
+            isQuiet: { configuration.isTimeForOlder })
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
     }
@@ -649,7 +653,7 @@ public actor IngestWorker {
                 continue
             }
             let busy = (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) != false
-            guard configuration.pauseReason() == nil, configuration.isQuiet(), !busy else {
+            guard configuration.pauseReason() == nil, configuration.isTimeForOlder, !busy else {
                 try? await Task.sleep(for: configuration.backlogPoll)
                 continue
             }
@@ -769,7 +773,7 @@ public actor IngestWorker {
         while true {
             try Task.checkCancellation()
             let busy = (try? await store.hasJobsLeft(prefix: SquurlIngest.jobPrefix)) != false
-            if configuration.pauseReason() == nil, configuration.isQuiet(), !busy { return }
+            if configuration.pauseReason() == nil, configuration.isTimeForOlder, !busy { return }
             try await Task.sleep(for: configuration.backlogPoll)
         }
     }
