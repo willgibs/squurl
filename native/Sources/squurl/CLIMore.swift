@@ -179,7 +179,8 @@ extension CLI {
     }
 
     /// `history.list`: one line per activity, newest first, five tab-separated fields: time,
-    /// client, command, summary, id.
+    /// client, command, summary, id. Folders that were brought in are one line, with the id of their
+    /// batch: the core records them in parts, and nobody means one of those.
     func history(_ request: HistoryRequest) async -> Int32 {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
@@ -190,7 +191,7 @@ extension CLI {
                 printJSON(result)
                 return 0
             }
-            for activity in result["activities"] as? [[String: Any]] ?? [] {
+            for activity in try await wholeMoves(result, params, atMost: request.limit) {
                 let client = activity["clientName"] ?? activity["clientId"]
                 let fields = [
                     activity["at"], client, activity["command"], activity["summary"],
@@ -199,6 +200,65 @@ extension CLI {
                 say(fields.map { Terminal.clean($0 as? String ?? "") }.joined(separator: "\t"))
             }
             return 0
+        }
+    }
+
+    /// The batch and command that the parts of one move share, and those of an undo of one; nil for
+    /// every other activity.
+    private static func moveKey(_ activity: [String: Any]) -> String? {
+        let command = activity["command"] as? String ?? ""
+        guard command == "moves.start" || activity["undoesCommand"] as? String == "moves.start",
+            let batch = activity["batchId"] as? String
+        else { return nil }
+        return "\(batch) \(command)"
+    }
+
+    /// The activities of `first`, a page that `params` asked for, and of those after it, up to `most`,
+    /// each move as one.
+    private func wholeMoves(
+        _ first: [String: Any], _ params: [String: Any], atMost most: Int
+    ) async throws(Failure) -> [[String: Any]] {
+        var (page, params) = (first, params)
+        var lines: [[String: Any]] = []
+        var seen: Set<String> = []
+        params["limit"] = 500
+        while true {
+            let activities = page["activities"] as? [[String: Any]] ?? []
+            for var activity in activities where lines.count < most {
+                if let key = Self.moveKey(activity) {
+                    guard seen.insert(key).inserted else { continue }
+                    let items = try await itemsOfMove(activity, key)
+                    let said = "Brought in \(items) \(items == 1 ? "item" : "items")"
+                    let isUndo = activity["command"] as? String == "history.undo"
+                    activity["summary"] = (isUndo ? "Undid: " : "") + said
+                    activity["id"] = activity["batchId"]
+                }
+                lines.append(activity)
+            }
+            guard lines.count < most, page["hasMore"] as? Bool == true,
+                let last = activities.last?["id"]
+            else { return lines }
+            params["before"] = last
+            page = try await call("history.list", params)
+        }
+    }
+
+    /// How many items all parts of a move brought in, or an undo of it took back.
+    private func itemsOfMove(_ part: [String: Any], _ key: String) async throws(Failure) -> Int {
+        var params: [String: Any] = [
+            "batchId": part["batchId"] as? String ?? "", "limit": 500, "changes": true,
+        ]
+        var items = 0
+        while true {
+            let page = try await call("history.list", params)
+            let activities = page["activities"] as? [[String: Any]] ?? []
+            for one in activities where Self.moveKey(one) == key {
+                items += ((one["touched"] as? [String: Any])?["items"] as? NSNumber)?.intValue ?? 0
+            }
+            guard page["hasMore"] as? Bool == true, let last = activities.last?["id"] else {
+                return items
+            }
+            params["before"] = last
         }
     }
 

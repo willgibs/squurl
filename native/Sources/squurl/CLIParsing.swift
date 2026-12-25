@@ -334,8 +334,8 @@ struct Undo: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Undo one change, a batch of changes, or the command line’s newest batch.")
 
-    @Argument(help: "An activity id (act_…).")
-    var activity: String?
+    @Argument(help: "An id as `history` lists it: of an activity (act_…) or a batch (bat_…).")
+    var id: String?
 
     @Option(name: .long, help: "A batch id (bat_…): every change in it.")
     var batch: String?
@@ -351,15 +351,19 @@ struct Undo: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
 
     func validate() throws {
-        let given = [activity != nil, batch != nil, last].filter { $0 }.count
+        let given = [id != nil, batch != nil, last].filter { $0 }.count
         guard given == 1 else {
-            throw ValidationError("give exactly one of an activity id, --batch or --last")
+            throw ValidationError("give exactly one of an id, --batch or --last")
         }
+    }
+
+    static func target(_ id: String) -> CLI.UndoTarget {
+        id.hasPrefix("bat_") ? .batch(id) : .activity(id)
     }
 
     func run() async throws {
         let target: CLI.UndoTarget =
-            last ? .last : batch.map { .batch($0) } ?? .activity(activity ?? "")
+            last ? .last : batch.map { .batch($0) } ?? Self.target(id ?? "")
         throw ExitCode(await global.cli().undo(target, force: force))
     }
 }
