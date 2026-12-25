@@ -171,3 +171,19 @@ func generatedPayloadsRoundTrip() throws {
         try APICoders.decoder().decode(API.ItemIDsParams.self, from: Data(bad.utf8))
     }
 }
+
+/// A damaged library can hold any number as a time. The contract's spelling has four digits for the
+/// year, so what lies outside is written as its first or its last moment.
+@Test func aTimeThatNoCalendarHoldsIsStillWritten() {
+    for (seconds, written) in [
+        (-9_223_372_036_854_775.808, "0000-01-01T00:00:00.000Z"),
+        (-62_167_219_200.001, "0000-01-01T00:00:00.000Z"),
+        (0, "1970-01-01T00:00:00.000Z"),
+        (253_402_300_800, "9999-12-31T23:59:59.999Z"),
+        (9_223_372_036_854_775.807, "9999-12-31T23:59:59.999Z"),
+        (.infinity, "9999-12-31T23:59:59.999Z"),
+    ] {
+        let date = Date(timeIntervalSince1970: seconds)
+        #expect(APITimestamp.format(date) == written, "\(seconds)")
+    }
+}

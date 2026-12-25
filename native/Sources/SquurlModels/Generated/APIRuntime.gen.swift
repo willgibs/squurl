@@ -272,8 +272,13 @@ extension API {
 /// before 1582, while JavaScript and Zod use the proleptic Gregorian calendar. It is also a pure
 /// function, so there is no shared formatter to make Sendable.
 public enum APITimestamp {
+    /// The first and the last moment this spelling has: its year is four digits.
+    private static let ends = (first: -62_167_219_200_000.0, last: 253_402_300_799_999.0)
+
+    /// A date before or after what the spelling has is written as the nearest one that it has.
     public static func format(_ date: Date) -> String {
-        let ms = Int64((date.timeIntervalSince1970 * 1000).rounded())
+        let exact = (date.timeIntervalSince1970 * 1000).rounded()
+        let ms = Int64(min(max(exact, ends.first), ends.last))
         let days = floorDiv(ms, 86_400_000)
         let msOfDay = ms - days * 86_400_000
         let (y, m, d) = civil(fromDays: days)
