@@ -374,7 +374,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "heavy.png")
         let said = try await afterLaterTries(
-            h, id, .timedOut(.seconds(240)), times: 6, runs: 2, others: 6)
+            h, id, IngestError.timedOut(.seconds(240)), times: 6, runs: 2, others: 6)
         #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
         #expect(try await h.store.ingestTarget(id)?.state == .pending)
         await h.finish()
@@ -386,7 +386,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "slow.png")
         let said = try await afterLaterTries(
-            h, id, .timedOut(.seconds(240)), times: 4, runs: 2, hasTime: true)
+            h, id, IngestError.timedOut(.seconds(240)), times: 4, runs: 2, hasTime: true)
         #expect(said?.hasPrefix("failed failed passing: left alone: ") == true, "\(said ?? "")")
         #expect(try await h.store.nextParked(tried: [], over: []) != nil)
         await h.finish()
@@ -399,7 +399,7 @@ import Testing
         for (runs, end) in [(0, "passing: left alone: "), (2, "unreadable: ")] {
             let id = try await picture(h, "odd\(runs).png", runs)
             let said = try await afterLaterTries(
-                h, id, .encodeFailed("jpg encoding failed"), times: 3, runs: runs)
+                h, id, IngestError.encodeFailed("jpg encoding failed"), times: 3, runs: runs)
             #expect(said?.hasPrefix("failed failed " + end) == true, "\(said ?? "")")
         }
         await h.finish()
@@ -533,6 +533,61 @@ import Testing
         await h.finish()
     }
 
+    /// What was given up on for good is tried once more in each run when the person opens it. One that
+    /// ends Squurl at that is not tried again by itself.
+    @Test func whatIsOpenedIsTriedOnceMoreInEachRun() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "a.png")
+        try await h.store.enqueue([IngestPipeline.spec(.small, id)])
+        try await h.store.setIngestState(id, .failed)
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET state = 'failed', last_error = 'stopped while running',
+                        payload = json_set(payload, '$.stops', 3)
+                    """)
+        }
+        /// The kinds of the steps that are tried, each of which ends Squurl.
+        func tried() async throws -> [String] {
+            let jobs = try await h.store.claimJobs(prefix: "ingest.", limit: 5)
+            _ = try await h.store.recoverRunningJobs(prefix: "ingest.", maxAttempts: 3)
+            return jobs.map(\.kind)
+        }
+        #expect(try await tried().isEmpty)
+        try await h.worker.makeOnceMore(id)
+        try await h.worker.makeOnceMore(id)
+        #expect(try await tried() == ["ingest.probe"])
+        #expect(try await tried().isEmpty)
+        try await h.worker.makeOnceMore(id)
+        #expect(try await tried().isEmpty)
+        // Squurl is opened again, and the file is one that can be shown.
+        let next = IngestWorker(store: h.store)
+        try await next.start()
+        try await next.makeOnceMore(id)
+        #expect(try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
+        await next.stop()
+        await h.finish()
+    }
+
+    /// A picture that was at work when Squurl was ended has all its tries again at its next step. One
+    /// that was given up on before has one for all its steps.
+    @Test func howOftenItWasEndedIsEachStepsOwn() async throws {
+        let h = try Harness()
+        for (once, left) in [(nil, 2), (true, 0)] as [(Bool?, Int)] {
+            let id = try await picture(h, "\(left).png", left)
+            var payload = IngestPipeline.Payload(once: once, stops: 2)
+            payload.media = "image"
+            try await h.store.enqueue([IngestPipeline.spec(.small, id, payload: payload)])
+            var ends = 0
+            while try await !h.store.claimJobs(prefix: "ingest.", limit: 1).isEmpty {
+                ends += 1
+                _ = try await h.store.recoverRunningJobs(prefix: "ingest.", maxAttempts: 3)
+            }
+            #expect(ends == left + 1)
+        }
+        await h.finish()
+    }
+
     /// What a preview is written with says that the disk is full, and leaves nothing half done.
     @Test func aPreviewThatHadNoRoomSaysSo() throws {
         let scratch = try Scratch()
@@ -557,7 +612,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "video.png")
         let said = try await afterLaterTries(
-            h, id, .notNow("no decoder for the video"), times: 30, hasTime: true)
+            h, id, IngestError.notNow("no decoder for the video"), times: 30, hasTime: true)
         #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
         await h.finish()
     }
@@ -567,7 +622,7 @@ import Testing
     @Test func aVideoThatEndsWhatPlaysItIsTriedOnceMoreAlone() async throws {
         let h = try Harness()
         let id = try await picture(h, "ends.png")
-        let said = try await afterLaterTries(h, id, .playerEnded, times: 1)
+        let said = try await afterLaterTries(h, id, IngestError.playerEnded, times: 1)
         #expect(said?.hasPrefix("failed failed unreadable: ") == true, "\(said ?? "")")
         await h.finish()
     }

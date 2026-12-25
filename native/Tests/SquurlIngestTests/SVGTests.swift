@@ -237,7 +237,7 @@ import Testing
         try await h.store.tryWaitingOnce()
         #expect(try await !h.store.hasJobsLeft(prefix: SquurlIngest.jobPrefix))
         // The person who opens it has it tried once more, and once only.
-        try await h.worker.drawOnceMore(slow)
+        try await h.worker.makeOnceMore(slow)
         #expect(try await h.store.hasJobsLeft(prefix: SquurlIngest.jobPrefix))
         await h.finish()
     }

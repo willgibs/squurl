@@ -97,8 +97,8 @@ struct IngestPipeline: Sendable {
         var turn: Int?
         /// An SVG that was not drawn at its first, short try: this time a fresh helper judges it.
         var again: Bool?
-        /// A PDF or an SVG that has this one try in this run: it was there before, or the person who
-        /// opened it had it tried again. One that is saved in this run has `maxAttempts`.
+        /// It has this one try in this run: a PDF or an SVG that was there before, or whatever the person
+        /// who opened it had tried again. One that is saved in this run has `maxAttempts`.
         var once: Bool?
         /// It had no time before and is tried again (`LaterTries`), with more of it.
         var later: Bool?
@@ -113,6 +113,9 @@ struct IngestPipeline: Sendable {
         var isProgram: Bool?
         /// The small step made the 768 thumbnail as well, of the content `turn` names.
         var hasCard: Bool?
+        /// How often Squurl was ended while the step was at work (`LibraryStore.recoverRunningJobs`).
+        /// Each step's own, but where all of them have one try together.
+        var stops: Int?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
@@ -186,6 +189,8 @@ struct IngestPipeline: Sendable {
             case (_, true): step.waitingPriority
             default: step.priority
             }
+        var payload = payload
+        if payload.once != true { payload.stops = nil }
         return JobSpec(
             kind: step.rawValue, itemID: id, dedupeKey: "\(step.rawValue):\(id.rawValue)",
             payload: String(
