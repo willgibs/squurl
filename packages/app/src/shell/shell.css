@@ -2626,7 +2626,7 @@ button.sq-focus-pages-sign:focus-visible,
     width: 100%;
     text-align: start;
   }
-  /* Updates (round 16, A): while a check runs, the board's 14 px ring in its buttons' place. */
+  /* Updates: while a check runs, a 14 px ring in its buttons' place. */
   .sq-settings-spinner {
     flex: none;
     width: 14px;
