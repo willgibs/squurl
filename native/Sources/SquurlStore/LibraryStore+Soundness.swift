@@ -158,10 +158,12 @@ extension LibraryStore {
         do {
             try queue.inDatabase { db in
                 if sound.isUnreadable { try cutOutSearchIndexes(db) }
+                let ids = try mendIDs(db)
                 try db.inTransaction {
                     // The values change it.
                     if !sound.isUnreadable { try makeAgain(db, searchIndexes: sound.searchIndexes) }
                     var mended = try mendValues(db, now: now)
+                    mended.read += ids
                     if !mended.isNothing {
                         mended.kept = kept.lastPathComponent
                         try note(mended, db)

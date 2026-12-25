@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SquurlICU
 import SquurlModels
 
 // SQLite lets a column hold a value of another type than it says, and calls such a database whole.
@@ -239,23 +240,24 @@ extension LibraryStore {
     }
 
     /// Whether the id in the index is the right one: others name it, and nobody the row's own. The form
-    /// decides only where that does not.
+    /// decides only where that does not. Ids that were made in one moment follow each other, so a changed
+    /// letter can make one the next: then two rows have it, and what the index has is right.
     private static func isRightInIndex(_ two: TwoIDs, _ references: [Reference], _ db: Database)
         throws
         -> Bool
     {
-        func isThere(_ table: String, _ column: String, _ id: DatabaseValue) throws -> Bool {
-            try Bool.fetchOne(
+        func count(_ table: String, _ column: String, _ id: DatabaseValue) throws -> Int {
+            try Int.fetchOne(
                 db,
                 sql: """
-                    SELECT EXISTS (SELECT 1 FROM \(table.quotedDatabaseIdentifier) NOT INDEXED
-                        WHERE \(column.quotedDatabaseIdentifier) = ?)
-                    """, arguments: [id]) == true
+                    SELECT count(*) FROM \(table.quotedDatabaseIdentifier) NOT INDEXED
+                    WHERE \(column.quotedDatabaseIdentifier) = ?
+                    """, arguments: [id]) ?? 0
         }
         func isNamed(_ id: DatabaseValue) throws -> Bool {
             try references.contains {
-                try $0.names == two.table && isThere($0.table, $0.column, id)
-            } || isThere("changes", "entity_id", id)
+                try $0.names == two.table && count($0.table, $0.column, id) > 0
+            } || count("changes", "entity_id", id) > 0
         }
         func isWellFormed(_ id: DatabaseValue) -> Bool {
             guard case .string(let text) = id.storage, let prefix = idPrefixes[two.table] else {
@@ -265,10 +267,42 @@ extension LibraryStore {
         }
         let indexed = two.indexed.databaseValue
         // Another row has it, so it is the index that is wrong.
-        guard try !isThere(two.table, "id", indexed) else { return false }
+        guard try count(two.table, "id", indexed) == 0 else { return false }
+        if try count(two.table, "id", two.own) > 1 { return true }
         let (isOwnNamed, isIndexedNamed) = (try isNamed(two.own), try isNamed(indexed))
         guard isOwnNamed == isIndexedNamed else { return isIndexedNamed }
         return isWellFormed(indexed) && !isWellFormed(two.own)
+    }
+
+    /// Gives the rows of which the index has the right id that one again, and makes the indexes again.
+    /// Returns how many. In a copy and in no transaction, since nothing may ask meanwhile who names whom.
+    static func mendIDs(_ db: Database) throws -> Int {
+        try checkMigrationsCanBeRead(db)
+        let differing = try idsThatDiffer(db)
+        guard !differing.isEmpty else { return 0 }
+        let references = try references(db)
+        // One fault leaves one. With many it is the index that is wrong.
+        let right =
+            differing.count > 100
+            ? [] : try differing.filter { try isRightInIndex($0, references, db) }
+        if !right.isEmpty {
+            // SQLite looks in the index for what it takes out, and fails where that is not there.
+            guard squurl_allow_schema_edits(db.sqliteConnection, 1) == 0 else {
+                throw StoreError.integrityCheckFailed(["an id cannot be mended"])
+            }
+            try db.execute(sql: "PRAGMA foreign_keys = OFF; PRAGMA writable_schema = ON")
+            for two in right {
+                try db.execute(
+                    sql: "UPDATE \(two.table.quotedDatabaseIdentifier) SET id = ? WHERE rowid = ?",
+                    arguments: [two.indexed, two.place])
+            }
+            try db.execute(sql: "PRAGMA writable_schema = RESET; PRAGMA foreign_keys = ON")
+            _ = squurl_allow_schema_edits(db.sqliteConnection, 0)
+        }
+        try makeIndexesAgain(db)
+        // Nothing in the change feed tells of this, so whoever follows it reads everything again.
+        if !right.isEmpty { try renewFeedEpoch(db) }
+        return right.count
     }
 
     // MARK: Rules
@@ -321,29 +355,15 @@ extension LibraryStore {
     /// what the column has without one, else the row goes. In a transaction.
     static func mendValues(_ db: Database, now: Date) throws -> Mended {
         try checkMigrationsCanBeRead(db)
-        let (broken, differing) = (Set(try tablesOfMixedValues(db)), try idsThatDiffer(db))
-        guard try !broken.isEmpty || !differing.isEmpty || hasLostReferences(db) else {
-            return Mended()
-        }
-        // One fault leaves one. With many it is the index that is wrong.
-        let references = try references(db)
-        let ids =
-            differing.count > 100
-            ? [] : try differing.filter { try isRightInIndex($0, references, db) }
+        let broken = Set(try tablesOfMixedValues(db))
+        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
         // Before anything is taken for lost: a row that is there is not found through a damaged index.
         try makeIndexesAgain(db)
-        guard try !broken.isEmpty || !ids.isEmpty || hasLostReferences(db) else { return Mended() }
+        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
         var (mended, toMakeAgain) = (Mended(), Set<String>())
         // A value is first read as its type, and only then asked about its rule.
         try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
         defer { try? db.execute(sql: "PRAGMA ignore_check_constraints = OFF") }
-        for two in ids {
-            try db.execute(
-                sql: """
-                    UPDATE OR IGNORE \(two.table.quotedDatabaseIdentifier) SET id = ? WHERE rowid = ?
-                    """, arguments: [two.indexed, two.place])
-            mended.read += db.changesCount
-        }
         for (table, columns) in try ourTables(db) where broken.contains(table) {
             let place = try Place(table, columns, db)
             if madeAgain.contains(table) {
