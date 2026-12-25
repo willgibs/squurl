@@ -1,6 +1,6 @@
 // Writes the stills under the home page's live app: the demo's first frame, with small cards as the
 // page shows it, light and dark, as WebP in src/static/still/. One is the size of the window (1128 x
-// 700) at 1x and 2x; one is for a phone, which never loads the app: a smaller window, whose
+// 652) at 1x and 2x; one is for a phone, which never loads the app: a smaller window, whose
 // sidebar folds by itself, at 2x. Run after a build, and again whenever the app's first frame changes:
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
@@ -28,7 +28,7 @@ const out = join(site, "src/static/still");
 const PORT = 4399;
 /** What the page asks the demo for (`data-demo` in src/content/home.tsx). */
 const DEMO = "/demo?cards=small";
-const MAC = { width: 1128, height: 700 };
+const MAC = { width: 1128, height: 652 };
 const PHONE = { width: 640, height: 560 };
 /** Under apps/site; the page links it as STEPS_PICTURE (src/content/download.tsx). */
 export const STEPS_PICTURE_FILE = "src/static/first-open/opening-squurl-the-first-time.png";
