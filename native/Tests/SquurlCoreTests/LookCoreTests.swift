@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import SquurlIngest
 import SquurlModels
 import SquurlSpool
@@ -194,6 +195,71 @@ import Testing
             try LibraryStore.snapshots(libraryAt: o.core.store.package.root).map(\.reason)
                 == [.daily])
         try await o.close()
+    }
+
+    /// One letter of a save's id has changed, in an index or in the table itself. SQLite's quick check
+    /// calls the database whole, everything can be read, and each change of that save fails. Whichever of
+    /// the two is right stands afterwards: were the index only made again from the table, the save would
+    /// lose what names it by its id.
+    @Test(arguments: ["items_library_added", "items"])
+    func aSaveThatCannotBeChangedCanBeAfterTheNextOpening(_ part: String) async throws {
+        let dir = try TempDir()
+        let url = dir.url.appending(path: "Test.squurllibrary")
+        func open(_ store: LibraryStore) async throws -> (Core, Session) {
+            let core = Core(store: store)
+            try await core.start()
+            return (
+                core,
+                try await core.openSession(
+                    id: store.appClientID, name: "app", kind: .app, scopes: Harness.allScopes)
+            )
+        }
+        func close(_ core: Core) async throws {
+            await core.stop()
+            try await core.store.close()
+        }
+        let (made, first) = try await open(try LibraryStore.create(at: url, name: "Test"))
+        let added = try await first.send("items.add", Self.note)
+        let id = try #require(
+            (added.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+        #expect(try await first.send("tags.add", ["name": "teal", "itemIds": [id]]).ok)
+        let chairs = try await first.send("collections.create", ["name": "Chairs"])
+        let collection = try #require(
+            (chairs.result["collection"] as? [String: Any])?["id"] as? String)
+        #expect(
+            try await first.send("collections.addItems", ["id": collection, "itemIds": [id]]).ok)
+        let page = try await made.store.pool.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            return try Int.fetchOne(
+                db, sql: "SELECT rootpage FROM sqlite_master WHERE name = ?", arguments: [part])!
+        }
+        try await close(made)
+        let package = LibraryPackage(root: url)
+        DatabaseFiles.foldWAL(into: package.databaseURL)
+        let file = try FileHandle(forUpdating: package.databaseURL)
+        let start = UInt64(page - 1) * 4096
+        try file.seek(toOffset: start)
+        let bytes = try #require(try file.read(upToCount: 4096))
+        let last = try #require(bytes.range(of: Data(id.utf8))).upperBound - 1
+        try file.seek(toOffset: start + UInt64(last))
+        try file.write(contentsOf: Data([bytes[last] == 0x30 ? 0x31 : 0x30]))
+        try file.close()
+
+        let (core, app) = try await open(try LibraryStore.open(at: url))
+        let trash: [String: Any] = ["ids": [id]]
+        #expect(try await app.send("items.get", trash).ok)
+        #expect(try await app.send("items.trash", trash).code == "INTERNAL")
+        #expect(LibraryStore.looksFirst(package))
+        try await close(core)
+        let (next, again) = try await open(try LibraryStore.open(at: url))
+        #expect(next.store.ranIntegrityCheck && !LibraryStore.looksFirst(package))
+        let got = try await again.send("items.get", trash)
+        let item = try #require((got.result["items"] as? [[String: Any]])?.first)
+        #expect(item["id"] as? String == id)
+        #expect((item["tags"] as? [[String: Any]])?.first?["name"] as? String == "teal")
+        #expect(item["collectionIds"] as? [String] == [collection])
+        #expect(try await again.send("items.trash", trash).ok)
+        try await close(next)
     }
 
     @Test func aCoreThatStopsLeavesItOwed() async throws {

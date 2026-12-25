@@ -358,10 +358,10 @@ public final class LibraryStore: Sendable {
                     package, manifest, options: options, creating: creating, lock: lock,
                     mended: found)
             }
-            if isLookedAt || !found.searchIndexes.isEmpty {
+            if isLookedAt || isMarked || !found.searchIndexes.isEmpty {
                 try pool.write { db in
                     try makeAgain(db, searchIndexes: found.searchIndexes)
-                    if isLookedAt { try makeIndexesAgain(db) }
+                    if isLookedAt || isMarked { try makeIndexesAgain(db) }
                 }
             }
             if isMarked { try? FileManager.default.removeItem(at: package.damagedURL) }
