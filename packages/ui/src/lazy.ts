@@ -1,7 +1,7 @@
 // Code kept out of the first chunk, as parts: each is a chunk of its own, fetched in the background
 // once the window's first screen is drawn, so a person who opens one finds it already there and it
 // draws at once; one asked for sooner draws the moment it lands.
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
 
 /** How long after a fetch that failed a part still wanted is asked for again. */
 const AGAIN_MS = 1000;
@@ -59,7 +59,10 @@ export function lazyPart<T>(fetch: () => Promise<T>): LazyPart<T> {
  */
 export function usePart<T>(part: LazyPart<T>, when = true): T | null {
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  const drawn = part.ready();
+  // Read as a store, or a part that comes in just as the component is drawn for a state that did not
+  // change is drawn and what hangs on it never runs: React then leaves the effects out, and still
+  // remembers their inputs.
+  const drawn = useSyncExternalStore(part.subscribe, part.ready, part.ready);
   useEffect(() => (when ? bring(part, drawn !== null, draw) : undefined), [part, when, drawn]);
   return drawn;
 }
