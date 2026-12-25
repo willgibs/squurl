@@ -107,6 +107,7 @@ export class WallView {
       this.sheets,
       this.corner,
       this.litThings(),
+      given.fresh,
     );
     this.draw();
     // What was on its way when the rows changed is asked for again.

@@ -176,8 +176,9 @@ export class WallDrawing {
 
   /**
    * The things in their places and colors (red, green, blue, 255), each with the cell its picture has
-   * or will have. On the same `sheets` as before, the pictures that are there stay. `lit` is what a
-   * search found, null without one.
+   * or will have. On the same `sheets` as before, the pictures that are there stay, but not in the
+   * cells of `fresh`: what lies there is of a thing that has gone. `lit` is what a search found, null
+   * without one.
    */
   lay(
     wall: Wall,
@@ -186,6 +187,7 @@ export class WallDrawing {
     sheets: Sheets,
     radius: number,
     lit: ReadonlySet<number> | null,
+    fresh: readonly number[],
   ): void {
     const { gl } = this;
     this.count = wall.count;
@@ -196,6 +198,8 @@ export class WallDrawing {
     this.fill(1, colors, gl.STATIC_DRAW);
     this.fill(3, cells, gl.STATIC_DRAW);
     if (this.sheets !== sheets) this.make(sheets);
+    for (const i of fresh) this.empty(cells[i] as number);
+    this.canvas.dataset.pictures = String(this.came);
     this.states = new Float32Array(wall.count * STATE);
     for (let i = 0; i < wall.count; i++) {
       this.states[i * STATE + SINCE] = this.since[cells[i] as number] as number;
@@ -203,6 +207,12 @@ export class WallDrawing {
     }
     this.turned = Number.NEGATIVE_INFINITY;
     this.fill(2, this.states, gl.DYNAMIC_DRAW);
+  }
+
+  /** A cell has no picture any more. */
+  private empty(cell: number): void {
+    if ((this.since[cell] as number) >= 0) this.came--;
+    this.since[cell] = -1;
   }
 
   /** Room for the pictures, with none in it. */
@@ -226,7 +236,7 @@ export class WallDrawing {
 
   /**
    * The pictures of a run of things, side by side as their cells are. Those in `there` come in now;
-   * the others keep their color.
+   * the others keep their color, or have it again.
    */
   bring(run: readonly number[], picture: TexImageSource, there: readonly boolean[]): void {
     const { gl, sheets } = this;
@@ -249,14 +259,17 @@ export class WallDrawing {
       picture,
     );
     const now = this.now;
-    const come = run.filter((_, k) => there[k]);
-    for (const i of come) {
-      if ((this.since[this.cells[i] as number] as number) < 0) this.came++;
-      this.since[this.cells[i] as number] = now;
-      this.states[i * STATE + SINCE] = now;
-    }
+    run.forEach((i, k) => {
+      const cell = this.cells[i] as number;
+      this.empty(cell);
+      if (there[k]) {
+        this.came++;
+        this.since[cell] = now;
+      }
+      this.states[i * STATE + SINCE] = this.since[cell] as number;
+    });
     this.canvas.dataset.pictures = String(this.came);
-    this.tell(come);
+    this.tell(run);
     this.busyUntil = Math.max(this.busyUntil, now + COMES_IN + 0.02);
   }
 
