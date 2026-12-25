@@ -481,7 +481,12 @@ import Testing
     /// previews, or the library lies in another place: what comes too late changes nothing.
     @Test func whatComesTooLateLeavesNothingBehind() async throws {
         let scratch = try Scratch()
-        let layout = DerivedLayout(package: LibraryPackage(root: scratch.libraryURL))
+        let package = LibraryPackage(root: scratch.libraryURL)
+        // A library is where its `library.json` is; nothing is made where there is none.
+        try FileManager.default.createDirectory(
+            at: package.root, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: package.root.appending(path: "library.json"))
+        let layout = DerivedLayout(package: package)
         let id = ItemID.generate()
         let (old, new) = (
             Fixtures.image(width: 300, height: 200), Fixtures.image(width: 90, height: 60)
