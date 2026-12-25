@@ -99,7 +99,7 @@ test("a new library is asked about first, and the other is not lost", async ({ p
 
   await page.keyboard.press("Meta+,");
   const row = page.locator(".sq-settings-row").filter({ hasText: named("Main", T7) });
-  await expect(row).toContainText("is not connected");
+  await expect(row).toContainText("It is not there now");
   await expect(row.getByRole("button", { name: "Open" })).toHaveCount(0);
   // Forgetting is asked about, and a cancel forgets nothing.
   await row.getByRole("button", { name: "Forget…" }).click();

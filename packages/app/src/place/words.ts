@@ -87,8 +87,9 @@ export function earlierWords(earlier: EarlierLibrary): EarlierWords {
   const folder = folderOf(earlier.displayPath);
   const inFolder = folder === null ? "" : `in the folder “${named(folder)}”`;
   const other = disk && !disk.own ? named(disk.name) : null;
+  // Whether the disk is away, or only the library, is not said.
   const away = other
-    ? `${other} is not connected.`
+    ? `It is not there now. Connect ${other}, if it is away.`
     : `It is not ${inFolder || "where it was"} now.`;
   return {
     title: name,

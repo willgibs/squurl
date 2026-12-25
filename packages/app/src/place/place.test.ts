@@ -68,7 +68,11 @@ test("the way back in Settings", () => {
     const { title, detail, forget } = earlierWords({ ...earlier, ...more });
     return [title, detail, forget.title].map(plain);
   };
-  expect(said()).toEqual(["“Main” on T7", "T7 is not connected.", "Forget “Main” on T7?"]);
+  expect(said()).toEqual([
+    "“Main” on T7",
+    "It is not there now. Connect T7, if it is away.",
+    "Forget “Main” on T7?",
+  ]);
   // Two of the same name on the same disk are told apart by their folder.
   expect(said({ there: true })[1]).toBe("It is in the folder “Kept”, and can be opened again.");
   const mine = { displayPath: "~/Pictures/Squurl/Main 2.squurllibrary", disk: own };
