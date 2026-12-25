@@ -80,7 +80,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: paths.originsFile.path))
         await service.stop()
         #expect(!FileManager.default.fileExists(atPath: paths.socket.primarySocket))
-        for await _ in service.events {}  // ends: nothing is left serving the page
+        for await _ in service.events.listen().stream {}  // ends: nothing is left serving the page
     }
 
     /// The log line's public half: the step, and a reason that holds no path.

@@ -28,15 +28,15 @@ import Testing
         }
     }
 
-    /// The service's stream, fed by `AppService.post` with its buffer lowered, then drained.
+    /// The service's events, sent by `AppService.post` with the buffer lowered, then drained.
     func serviceBatch(posting count: Int, buffer: Int) async throws -> [String] {
-        let (events, sink) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(buffer))
-        let drops = EventDrops()
-        for n in 0..<count { AppService.post(Self.event(n), to: sink, drops: drops) }
-        sink.finish()
+        let events = EventHub<Data>(limit: buffer)
+        for n in 0..<count { AppService.post(Self.event(n), to: events) }
+        events.finish()
+        let heard = events.listen()
         let target = Queue()
         await CoreConnection.forward(
-            events, dropped: { drops.take() },
+            heard.stream, dropped: { heard.drops.take() },
             { target.queue.append($0, payload: $1) }, { target.queue.markMissed() })
         return try target.batch()
     }

@@ -123,12 +123,9 @@ public final class AppService: Sendable {
     private let appIdentity: Mutex<ClientIdentity>
     /// The extension starts with the first library that opens.
     private let browserStarts: Mutex<Bool?>
-    /// The interface-only events (`client.presence`, and the pairing events) for the page, in
-    /// the order the service raised them. One consumer: the bridge's app session.
-    public let events: AsyncStream<Data>
-    let eventSink: AsyncStream<Data>.Continuation
-    /// Noted when `events` dropped an event the page had not taken.
-    let eventDrops: EventDrops
+    /// The interface-only events (`client.presence`, and the pairing events) for the app's pages,
+    /// in the order the service raised them.
+    public let events: EventHub<Data>
 
     static let log = Logger(subsystem: "com.squurl.app", category: "service")
 
@@ -157,12 +154,8 @@ public final class AppService: Sendable {
         // the main actor into the bridge's queue whether or not the window can be seen; that queue
         // is where events wait for frames, and it tells the page (`core.reconnected`) when it could
         // not keep them, so the page reads `clients.list` and the pending requests again.
-        let (events, sink) = AsyncStream<Data>.makeStream(
-            bufferingPolicy: .bufferingNewest(10_000))
+        let events = EventHub<Data>(limit: 10_000)
         self.events = events
-        eventSink = sink
-        let drops = EventDrops()
-        eventDrops = drops
         // Before the list of origins is read and the service is made (`ServiceComposition`, step 1).
         let lock = try held ?? InstanceLock.acquire(paths.socket)
         let browser = BrowserExtension(paths: paths)
@@ -182,7 +175,7 @@ public final class AppService: Sendable {
             core: library?.core, missing: missing,
             host: ServiceComposition.Host(
                 lock: lock, socket: paths.socket, service: configuration,
-                interface: { Self.post($0, to: sink, drops: drops) }))
+                interface: { Self.post($0, to: events) }))
         guard library != nil else {
             Self.log.notice("serving the socket with no library open")
             return
@@ -191,14 +184,11 @@ public final class AppService: Sendable {
         Self.log.notice("serving the socket")
     }
 
-    /// Hands an event to the page's stream and returns: never back into the service or the join
-    /// from a hook. `yield` keeps the order the hooks were called in.
-    /// A drop (the stream is bounded) is noted in `drops`.
-    static func post(
-        _ event: API.Event, to sink: AsyncStream<Data>.Continuation, drops: EventDrops
-    ) {
+    /// Hands an event to the pages' streams and returns: never back into the service or the join
+    /// from a hook. It keeps the order the hooks were called in.
+    static func post(_ event: API.Event, to events: EventHub<Data>) {
         guard let data = try? APICoders.encoder().encode(event) else { return }
-        drops.note(sink.yield(data))
+        events.send(data)
     }
 
     /// Starts serving once `library` has opened or not, and serves each that opens after it.
@@ -223,9 +213,7 @@ public final class AppService: Sendable {
                         opened: opened, paths: paths,
                         developmentExtension: developmentExtension, lock: lock)
                     service.service.setPlace(library)
-                    library.onChange { [sink = service.eventSink, drops = service.eventDrops] in
-                        Self.post($0, to: sink, drops: drops)
-                    }
+                    library.onChange { [events = service.events] in Self.post($0, to: events) }
                     return service
                 }
             } catch {
@@ -251,11 +239,11 @@ public final class AppService: Sendable {
         return object["result"] as? [String: Any]
     }
 
-    /// Stops serving (`ServiceComposition.stop`), then ends the page's events. The library closes
+    /// Stops serving (`ServiceComposition.stop`), then ends the pages' events. The library closes
     /// after this.
     public func stop() async {
         await composition.stop()
-        eventSink.finish()
+        events.finish()
     }
 
     /// Only the socket half of `stop`, at once: for a quit that cannot wait for the importer
