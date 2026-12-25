@@ -104,7 +104,12 @@ public final class LibraryHost: OpenedLibrary {
     static func openStore(
         at url: URL, creating: Bool, _ options: LibraryStore.OpenOptions = .init()
     ) throws -> LibraryStore {
-        guard creating else { return try LibraryStore.open(at: url, options: options) }
+        guard creating else {
+            // The core looks through a large database behind the open window.
+            var options = options
+            options.looksAfter = true
+            return try LibraryStore.open(at: url, options: options)
+        }
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let name = url.deletingPathExtension().lastPathComponent

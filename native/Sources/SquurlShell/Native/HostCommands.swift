@@ -1,5 +1,6 @@
 import AppKit
 import SquurlIPC
+import SquurlStore
 
 /// The effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
 /// test and the smoke run hand `NativeCommands` a fake instead, so no gate opens a browser,
@@ -283,15 +284,23 @@ public final class LibraryCopyCommands {
 
     static func iso(_ date: Date) -> String { date.formatted(.iso8601) }
 
-    /// `{chosen?}` → `{copies: [{date, reason}]}`, newest first, only copies that pass the check; empty
+    /// `{chosen?}` → `{copies: [{date, reason, since?}]}`, newest first, only copies that pass the check; empty
     /// unless the open failed with `integrityCheckFailed`: that of the library, or with `chosen` that
     /// of the one a person chose last.
     func list(_ payload: String) async throws -> String {
         let chosen = try ShellPayload.decode(List.self, payload).chosen ?? false
         let offered = await copies.offered(chosen: chosen)
-        return ShellPayload.encode([
-            "copies": offered.map { ["date": Self.iso($0.date), "reason": $0.reason.rawValue] }
-        ])
+        return ShellPayload.encode(["copies": offered.map(Self.words)])
+    }
+
+    private static func words(_ copy: Snapshot) -> [String: Any] {
+        var words: [String: Any] = ["date": iso(copy.date), "reason": copy.reason.rawValue]
+        if let known = LibraryStore.added(since: copy) {
+            var since: [String: Any] = ["added": known.added, "files": known.files]
+            if let folder = known.folder { since["folder"] = folder }
+            words["since"] = since
+        }
+        return words
     }
 
     /// `{date, chosen?}` → `{opened: true}` once the copy is in place and the library opens again; then the app
@@ -341,8 +350,8 @@ public final class LibraryFailureCommands {
         bridge.register("shell.relaunch") { [self] _ in again() }
     }
 
-    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open, and when it is
-    /// missing, of which `place.get` tells.
+    /// `{}` → `{reason, folder?}` when the library did not open or was found damaged, `{}` when it is
+    /// open, and when it is missing, of which `place.get` tells.
     func failure() async -> String {
         do {
             _ = try await library.library()
@@ -351,7 +360,7 @@ public final class LibraryFailureCommands {
             return "{}"
         } catch {
             let failure = LibraryOpenFailure(error)
-            var answer = ["reason": failure.reason.rawValue]
+            var answer: [String: Any] = ["reason": failure.reason.rawValue]
             if let folder = failure.folder { answer["folder"] = folder }
             return ShellPayload.encode(answer)
         }
