@@ -8,6 +8,7 @@ import {
 } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, test, vi } from "vitest";
+import { CALM_MOST_MS } from "./calm.ts";
 import {
   addFiles,
   addPaths,
@@ -291,6 +292,8 @@ describe("affectsQuery", () => {
 });
 
 describe("a detail another client makes", () => {
+  // What others do is read again after a pause, which alone is as long as `waitFor` waits by itself.
+  const calmly = { timeout: CALM_MOST_MS + 2000 };
   it("reaches the open search, its caption and the open item, and so do its new words and its end", async () => {
     const lib = new MockLibrary({ items: 30, agentAccess: true });
     const client = connect(lib);
@@ -331,21 +334,21 @@ describe("a detail another client makes", () => {
         snippet: "The zwickelbow at the landing",
         detail: detail.id,
       });
-    });
+    }, calmly);
 
     await agent.call("details.update", { id: detail.id, words: "Only the wall" });
     await vi.waitFor(() => {
       expect(words()).toEqual(["Only the wall"]);
       expect(search.rows()).toEqual([]);
       expect(captions.getSnapshot().size).toBe(0);
-    });
+    }, calmly);
 
     await agent.call("details.remove", { id: detail.id });
-    await vi.waitFor(() => expect(open?.details).toBeUndefined());
+    await vi.waitFor(() => expect(open?.details).toBeUndefined(), calmly);
     stop();
     captions.dispose();
     store.dispose();
-  });
+  }, 20_000);
 });
 
 describe("LibraryStore", () => {
