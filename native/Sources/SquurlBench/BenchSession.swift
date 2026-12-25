@@ -19,9 +19,11 @@ final class BenchSession: Sendable {
         (self.store, self.core, self.app, self.meter) = (store, core, app, meter)
     }
 
-    static func open(_ library: URL, dailyCopy: Bool = false) async throws -> BenchSession {
+    static func open(_ library: URL, dailyCopy: Bool = false, looksAfter: Bool = false) async throws
+        -> BenchSession
+    {
         let meter = StatementMeter()
-        var options = LibraryStore.OpenOptions(dailySnapshot: dailyCopy)
+        var options = LibraryStore.OpenOptions(dailySnapshot: dailyCopy, looksAfter: looksAfter)
         options.prepare = { meter.watch($0) }
         let store = try LibraryStore.open(at: library, options: options)
         let core = Core(
