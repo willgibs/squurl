@@ -39,7 +39,10 @@ test("the closest stand under one line, which goes with the search that needed i
 
   await search.fill("ember zzqx");
   await expect(line).toHaveText("Nothing mentions “zzqx”. These come closest.");
-  await expect(line.getByRole("status")).toBeVisible();
+  // Heard with how many there are.
+  await expect(page.locator("[data-announcer]")).toHaveText(
+    `Nothing mentions “zzqx”. These come closest. ${embers} items`,
+  );
   await expect.poll(() => total(page)).toBe(embers);
   // The cards make room for it, without a second look for a place.
   const [words, first] = [await line.boundingBox(), await card.boundingBox()];

@@ -122,8 +122,14 @@ function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) =
 
 function UpdatesGroup({ view }: { view: UpdatesGroupView }): ReactElement {
   const { status } = view;
+  // What it says as the page opens is read where it stands. What comes of a press on it is heard.
+  const [asked, setAsked] = useState(false);
   const row = (
-    <div className="sq-settings-row sq-settings-update" aria-live="polite">
+    <div
+      className="sq-settings-row sq-settings-update"
+      aria-live={asked ? "polite" : "off"}
+      onClickCapture={() => setAsked(true)}
+    >
       <div className="sq-settings-row-text">
         <span className="sq-settings-row-title">{status.title}</span>
         {status.detail ? <span className="sq-settings-row-detail">{status.detail}</span> : null}

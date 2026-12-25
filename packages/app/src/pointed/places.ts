@@ -355,3 +355,31 @@ export function frameWords(f: Frame): string {
   if (!w && !h) return "the whole picture";
   return `${w ? `${w} wide` : "as wide as the picture"}, ${h ? `${h} high` : "as high as the picture"}, ${whereWords(f)}`;
 }
+
+const GROWS: Readonly<Record<string, string>> = {
+  ArrowLeft: "Narrower",
+  ArrowRight: "Wider",
+  ArrowUp: "Shorter",
+  ArrowDown: "Taller",
+};
+const GOES: Readonly<Record<string, string>> = {
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+};
+
+/**
+ * What an arrow key did to a frame, heard: where it is, once that is another place in words, else
+ * only which way it went. The same words again would sound as if nothing had happened. At an edge it
+ * says both that it stays and where that is.
+ */
+export function keyWords(
+  was: Frame,
+  now: Frame,
+  e: Pick<KeyboardEvent, "key" | "shiftKey">,
+): string {
+  if (sameFrame(was, now)) return `It goes no further, ${whereWords(now)}`;
+  const words = frameWords(now);
+  return words === frameWords(was) ? ((e.shiftKey ? GROWS : GOES)[e.key] ?? words) : words;
+}

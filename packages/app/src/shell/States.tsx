@@ -7,7 +7,7 @@ import { type ReactElement, type ReactNode, type RefObject, useRef, useState } f
 import { type LazyPart, usePart } from "../lazy.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { onlyFirstReturn } from "./keys.ts";
-import { copyLoss, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
+import { copyLoss, noResultsTitle, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import type { FixedView } from "./views.ts";
 
@@ -101,9 +101,8 @@ export function NoResults({
   );
   return (
     <Message
-      // Chips and no words: there are none to quote.
-      title={text ? `No results for “${text}”` : "No results"}
-      role="status"
+      // Said by useFoundSaid.ts: words that come together with their region are not always read.
+      title={noResultsTitle(text)}
       action={
         onShowAllKinds ? (
           <div className="sq-shell-state-actions">
@@ -138,7 +137,6 @@ export function NoKindResults({
   return (
     <Message
       title={title}
-      role="status"
       action={
         <div className="sq-shell-state-actions">
           <Button variant="neutral" onClick={onShowAll}>
@@ -274,10 +272,13 @@ export function ErrorState({
   );
 }
 
-/** Shown only if loading takes a moment (the caption fades in after a delay, in CSS). */
-export function LoadingState(): ReactElement {
+/**
+ * Shown only if loading takes a moment (the caption fades in after a delay, in CSS). It is `silent`
+ * between one search and the next: what that finds is what is said.
+ */
+export function LoadingState({ silent = false }: { silent?: boolean }): ReactElement {
   return (
-    <div className="sq-shell-state sq-shell-loading" role="status">
+    <div className="sq-shell-state sq-shell-loading" role={silent ? undefined : "status"}>
       <p className="sq-shell-state-text">Loading</p>
     </div>
   );

@@ -17,6 +17,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { fullName } from "../collections/names.ts";
@@ -54,6 +55,7 @@ import {
 } from "./States.tsx";
 import { siteAfterName } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
+import { useFoundSaid } from "./useFoundSaid.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
@@ -179,6 +181,7 @@ export interface LibraryPageProps {
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
   onRediscover(): void;
+  announce(text: string): void;
 }
 
 /** The library's page: the view's line, its grid, and what shows where there is nothing to draw. */
@@ -226,6 +229,15 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const closestLine = usePart(smallPart, closest !== null)?.closestLine;
   const here = view !== "all" || search.kinds.length > 0 || search.chips.length > 0;
   const nearLine = closest && closestLine ? closestLine(closest, here) : null;
+  useFoundSaid({
+    view: at,
+    rows,
+    near: nearLine,
+    waits: closest !== null && !closestLine,
+    announce: p.announce,
+  });
+  const loaded = useRef(false);
+  if (rows.answered) loaded.current = true;
   const ownLine = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
   const line = nearLine ?? ownLine;
   // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
@@ -259,7 +271,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const says = deleting ? (
     <span className="sq-shell-deleting">{deleting}</span>
   ) : nearLine ? (
-    <span role="status">{nearLine}</span>
+    nearLine
   ) : (
     line
   );
@@ -379,7 +391,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       {error ? (
         <ErrorState {...remedies} message={errorText(error)} />
       ) : waitingForRows(status) ? (
-        <LoadingState />
+        <LoadingState silent={loaded.current} />
       ) : status.state !== "loading" && status.total === 0 && !withBoards ? (
         <Nothing
           view={at}

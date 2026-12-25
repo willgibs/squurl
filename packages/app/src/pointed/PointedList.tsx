@@ -180,7 +180,11 @@ function Row(p: {
       <Menu>
         <MenuTrigger
           render={
-            <IconButton label="More" size={24} className="sq-pointed-more">
+            <IconButton
+              label={`More for ${d.words ? `“${d.words}”` : frameWords(d.place)}`}
+              size={24}
+              className="sq-pointed-more"
+            >
               <Icon icon={Ellipsis} size={14} />
             </IconButton>
           }

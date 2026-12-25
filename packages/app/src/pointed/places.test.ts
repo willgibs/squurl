@@ -12,6 +12,7 @@ import {
   frameOf,
   frameWords,
   gripAt,
+  keyWords,
   moved,
   partAt,
   pulled,
@@ -238,4 +239,16 @@ describe("where it is, in words", () => {
       "a hundredth wide, a hundredth high, at the right",
     );
   });
+});
+
+it("a key says where the frame is once that is another place, and else which way it went", () => {
+  const was = frame(0.4, 0.4, 0.2, 0.2);
+  const key = (k: string, shiftKey = false) => ({ key: k, shiftKey });
+  expect(keyWords(was, frame(0.401, 0.4, 0.2, 0.2), key("ArrowRight"))).toBe("Right");
+  expect(keyWords(was, frame(0.4, 0.4, 0.201, 0.2), key("ArrowRight", true))).toBe("Wider");
+  expect(keyWords(was, frame(0.4, 0.8, 0.2, 0.2), key("ArrowDown"))).toBe(
+    frameWords(frame(0.4, 0.8, 0.2, 0.2)),
+  );
+  const corner = frame(0, 0, 0.2, 0.2);
+  expect(keyWords(corner, corner, key("ArrowLeft"))).toBe("It goes no further, at the top left");
 });
