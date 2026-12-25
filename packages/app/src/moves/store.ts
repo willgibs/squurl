@@ -227,6 +227,12 @@ export class MovesStore {
       this.told = { is: "taking_back", move: { ...move, state: "taking_back" } };
       this.draw();
     },
+    onDone: () => {
+      // The core tells of its end only while it lists the move, which it does not once the line has gone.
+      if (this.told?.is !== "taking_back" || this.told.move.id !== move.id) return;
+      this.told = { is: "taken_back", move: { ...move, state: "ended", end: "taken_back" } };
+      this.beginNext();
+    },
     onRefused: (e) => void this.refusedBack(move, e),
     again: () => !goesInParts(move),
   });
