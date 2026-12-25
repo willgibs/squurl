@@ -194,7 +194,7 @@ async function encode(
     : { ...redrawn, ...cards, full: Buffer.from(drawn.full, "base64") };
 }
 
-type Reading = Pick<Sample, "palette" | "text" | "labels" | "apart">;
+type Reading = Pick<Sample, "color" | "palette" | "text" | "labels" | "apart">;
 
 /** What the Mac's core reads from each picture, and its distance to those before it. */
 async function read(files: readonly string[]): Promise<Reading[]> {
@@ -222,7 +222,8 @@ async function read(files: readonly string[]): Promise<Reading[]> {
     const out: Reading[] = [];
     for (const [i, id] of ids.entries()) {
       const item = (await ask<{ items: Item[] }>("items.get", { ids: [id] })).items[0] as Item;
-      if (!item.palette) throw new Error(`${files[i]}: the core read no colors from it`);
+      if (!item.palette || item.color === undefined)
+        throw new Error(`${files[i]}: the core read no colors from it`);
       const { texts } = await ask<{ texts: ImageText[] }>("items.imageText", { ids: [id] });
       // At most 200 an answer: a larger set would need asking by parts.
       const near = await ask<{ rows: [string][]; distances: number[] }>("items.similar", {
@@ -233,6 +234,7 @@ async function read(files: readonly string[]): Promise<Reading[]> {
       const to = new Map(near.rows.map(([other], n) => [other, near.distances[n] as number]));
       const [words] = texts;
       out.push({
+        color: item.color,
         palette: item.palette,
         ...(words ? { text: words.text } : {}),
         labels: item.labels ?? [],

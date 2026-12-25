@@ -37,6 +37,8 @@ export interface Sample {
   seconds?: number;
   /** Its line of provenance, after its name. */
   made: string;
+  /** What stands in its place until it is drawn: its average, or the tile of a clear ground. */
+  color: number;
   palette: PaletteEntry[];
   text?: string;
   labels: string[];
@@ -231,6 +233,7 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
       sourceTitle: "Squurl sample library",
       ...(inside.length > 0 ? { collections: inside } : {}),
       ...(tags.length > 0 ? { tags: tags.slice(0, TAGS_MOST) } : {}),
+      color: p.color,
       palette: p.palette,
       // The set's words are English. From three of them the Mac guesses Turkish as often.
       ...(text ? { text, languages: ["en"] } : {}),

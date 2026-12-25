@@ -23,6 +23,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["earthenware"],
+      "color": 5206123,
       "palette": [
         { "color": 1382932, "share": 440 },
         { "color": 7381404, "share": 204 },
@@ -42,6 +43,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 12236188,
       "palette": [
         { "color": 14407093, "share": 486 },
         { "color": 11382420, "share": 230 },
@@ -60,6 +62,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
       "tags": ["silk", "textile"],
+      "color": 9462893,
       "palette": [
         { "color": 8850236, "share": 277 },
         { "color": 8136514, "share": 259 },
@@ -79,6 +82,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock", "book"],
+      "color": 14140328,
       "palette": [
         { "color": 15915450, "share": 444 },
         { "color": 14074277, "share": 268 },
@@ -98,6 +102,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["glass"],
+      "color": 6709821,
       "palette": [
         { "color": 1320976, "share": 451 },
         { "color": 4936227, "share": 255 },
@@ -116,6 +121,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Pattern"],
       "tags": ["silk", "textile"],
+      "color": 12881527,
       "palette": [
         { "color": 13142381, "share": 273 },
         { "color": 12613215, "share": 250 },
@@ -135,6 +141,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 8156262,
       "palette": [
         { "color": 5725523, "share": 417 },
         { "color": 3882296, "share": 210 },
@@ -153,6 +160,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "tags": ["glass", "gold"],
+      "color": 14603468,
       "palette": [
         { "color": 15328221, "share": 776 },
         { "color": 13218456, "share": 83 },
@@ -171,6 +179,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 6908267,
       "palette": [
         { "color": 9343123, "share": 409 },
         { "color": 1578775, "share": 259 },
@@ -190,6 +199,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["glass"],
+      "color": 4144953,
       "palette": [
         { "color": 526344, "share": 480 },
         { "color": 5526610, "share": 255 },
@@ -208,6 +218,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["engraving"],
+      "color": 12236204,
       "palette": [
         { "color": 14275530, "share": 409 },
         { "color": 12170154, "share": 213 },
@@ -227,6 +238,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Buildings"],
       "tags": ["drawing"],
+      "color": 13088135,
       "palette": [
         { "color": 13416584, "share": 308 },
         { "color": 14536869, "share": 283 },
@@ -245,6 +257,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["silk", "cotton", "linen"],
+      "color": 11899244,
       "palette": [
         { "color": 12818287, "share": 394 },
         { "color": 13611138, "share": 331 },
@@ -263,6 +276,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 10588532,
       "palette": [
         { "color": 5065277, "share": 326 },
         { "color": 14138770, "share": 231 },
@@ -283,6 +297,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["lithograph"],
+      "color": 13682870,
       "palette": [
         { "color": 14077627, "share": 465 },
         { "color": 12759440, "share": 203 },
@@ -302,6 +317,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock", "book"],
+      "color": 13943461,
       "palette": [
         { "color": 15061426, "share": 606 },
         { "color": 13679773, "share": 186 },
@@ -321,6 +337,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Buildings"],
       "tags": ["drawing"],
+      "color": 9275776,
       "palette": [
         { "color": 8486260, "share": 267 },
         { "color": 9999497, "share": 258 },
@@ -340,6 +357,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
       "tags": ["gouache", "drawing"],
+      "color": 9868432,
       "palette": [
         { "color": 9539727, "share": 517 },
         { "color": 8486780, "share": 308 },
@@ -359,6 +377,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["porcelain"],
+      "color": 8686989,
       "palette": [
         { "color": 8685187, "share": 390 },
         { "color": 5461589, "share": 319 },
@@ -378,6 +397,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 11379106,
       "palette": [
         { "color": 9013644, "share": 400 },
         { "color": 14343136, "share": 228 },
@@ -396,6 +416,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "tags": ["tile"],
+      "color": 9337446,
       "palette": [
         { "color": 8941401, "share": 288 },
         { "color": 10389874, "share": 267 },
@@ -414,6 +435,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
       "tags": ["book"],
+      "color": 11046784,
       "palette": [
         { "color": 7096375, "share": 323 },
         { "color": 11174500, "share": 204 },
@@ -432,6 +454,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
       "tags": ["woodblock", "wallpaper"],
+      "color": 6645857,
       "palette": [
         { "color": 5921358, "share": 290 },
         { "color": 6711652, "share": 257 },
@@ -451,6 +474,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["etching"],
+      "color": 11576981,
       "palette": [
         { "color": 10919052, "share": 347 },
         { "color": 12366239, "share": 333 },
@@ -470,6 +494,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["gold", "enamel"],
+      "color": 5986133,
       "palette": [
         { "color": 5986649, "share": 361 },
         { "color": 4143930, "share": 281 },
@@ -487,6 +512,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/854659",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 12695210,
       "palette": [
         { "color": 14865345, "share": 331 },
         { "color": 12630708, "share": 323 },
@@ -505,6 +531,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["gold"],
+      "color": 10914133,
       "palette": [
         { "color": 11701555, "share": 456 },
         { "color": 9794096, "share": 344 },
@@ -524,6 +551,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 13616311,
       "palette": [
         { "color": 15195085, "share": 636 },
         { "color": 12563365, "share": 109 },
@@ -541,6 +569,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/452512",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
+      "color": 9674134,
       "palette": [
         { "color": 12434874, "share": 443 },
         { "color": 4091485, "share": 165 },
@@ -559,6 +588,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["glass"],
+      "color": 13225159,
       "palette": [
         { "color": 15724782, "share": 460 },
         { "color": 11185832, "share": 413 },
@@ -577,6 +607,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Bindings"],
       "tags": ["lithograph"],
+      "color": 11115660,
       "palette": [
         { "color": 10654073, "share": 441 },
         { "color": 11180678, "share": 299 },
@@ -595,6 +626,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 9739651,
       "palette": [
         { "color": 10331772, "share": 246 },
         { "color": 13025955, "share": 234 },
@@ -614,6 +646,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["silk", "linen", "embroidery"],
+      "color": 13415574,
       "palette": [
         { "color": 13875097, "share": 406 },
         { "color": 13019785, "share": 330 },
@@ -632,6 +665,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/824488",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 9602701,
       "palette": [
         { "color": 8284275, "share": 419 },
         { "color": 7101547, "share": 409 },
@@ -651,6 +685,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["wallpaper"],
+      "color": 9475735,
       "palette": [
         { "color": 11316136, "share": 278 },
         { "color": 10067099, "share": 276 },
@@ -670,6 +705,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["watercolor", "drawing"],
+      "color": 12892066,
       "palette": [
         { "color": 15127990, "share": 382 },
         { "color": 13024686, "share": 315 },
@@ -688,6 +724,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["woodblock", "painting", "wallpaper"],
+      "color": 7634045,
       "palette": [
         { "color": 4609365, "share": 286 },
         { "color": 2567989, "share": 199 },
@@ -707,6 +744,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["earthenware"],
+      "color": 8229507,
       "palette": [
         { "color": 8301733, "share": 461 },
         { "color": 2370847, "share": 198 },
@@ -726,6 +764,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
+      "color": 12689292,
       "palette": [
         { "color": 14272176, "share": 519 },
         { "color": 9843754, "share": 151 },
@@ -744,6 +783,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["porcelain"],
+      "color": 8621448,
       "palette": [
         { "color": 10199968, "share": 354 },
         { "color": 2303525, "share": 201 },
@@ -763,6 +803,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["porcelain"],
+      "color": 9541528,
       "palette": [
         { "color": 9739936, "share": 319 },
         { "color": 12173248, "share": 284 },
@@ -781,6 +822,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["etching"],
+      "color": 14208180,
       "palette": [
         { "color": 15260609, "share": 545 },
         { "color": 13813165, "share": 221 },
@@ -800,6 +842,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 14010798,
       "palette": [
         { "color": 15129535, "share": 527 },
         { "color": 13418659, "share": 294 },
@@ -817,6 +860,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
       "tags": ["enamel"],
+      "color": 6387062,
       "palette": [
         { "color": 7632757, "share": 414 },
         { "color": 3289907, "share": 310 },
@@ -834,6 +878,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
       "tags": ["book"],
+      "color": 12160617,
       "palette": [
         { "color": 9857098, "share": 248 },
         { "color": 14989711, "share": 239 },
@@ -852,6 +897,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["silk"],
+      "color": 12234399,
       "palette": [
         { "color": 15526886, "share": 320 },
         { "color": 8477486, "share": 296 },
@@ -871,6 +917,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["porcelain"],
+      "color": 11772552,
       "palette": [
         { "color": 14272688, "share": 432 },
         { "color": 11967865, "share": 172 },
@@ -888,6 +935,7 @@
       "sourceUrl": "https://clevelandart.org/art/1915.524",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
+      "color": 9473672,
       "palette": [
         { "color": 11842221, "share": 303 },
         { "color": 9539207, "share": 230 },
@@ -907,6 +955,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["painting", "silk"],
+      "color": 10852743,
       "palette": [
         { "color": 10918797, "share": 377 },
         { "color": 12299676, "share": 319 },
@@ -926,6 +975,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Bindings"],
       "tags": ["woodblock", "book"],
+      "color": 5920599,
       "palette": [
         { "color": 3291206, "share": 385 },
         { "color": 460551, "share": 279 },
@@ -943,6 +993,7 @@
       "sourceUrl": "https://clevelandart.org/art/1918.403",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
+      "color": 10327952,
       "palette": [
         { "color": 6511185, "share": 269 },
         { "color": 8352871, "share": 265 },
@@ -962,6 +1013,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["watercolor", "drawing", "gold"],
+      "color": 15132642,
       "palette": [
         { "color": 15593197, "share": 784 },
         { "color": 14145998, "share": 90 },
@@ -979,6 +1031,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/839136",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 7620931,
       "palette": [
         { "color": 6358547, "share": 452 },
         { "color": 6631714, "share": 235 },
@@ -998,6 +1051,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["lithograph"],
+      "color": 13674643,
       "palette": [
         { "color": 13674389, "share": 325 },
         { "color": 14578272, "share": 242 },
@@ -1017,6 +1071,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["watercolor", "drawing"],
+      "color": 13748668,
       "palette": [
         { "color": 14998219, "share": 670 },
         { "color": 12170663, "share": 143 },
@@ -1035,6 +1090,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
       "tags": ["silk", "cotton", "textile"],
+      "color": 10378580,
       "palette": [
         { "color": 10365971, "share": 410 },
         { "color": 10306598, "share": 388 },
@@ -1051,6 +1107,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Objects"],
       "tags": ["silver", "gold"],
+      "color": 10524300,
       "palette": [
         { "color": 12369084, "share": 335 },
         { "color": 6250076, "share": 226 },
@@ -1069,6 +1126,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "tags": ["tile"],
+      "color": 9475485,
       "palette": [
         { "color": 7898002, "share": 314 },
         { "color": 4808575, "share": 246 },
@@ -1087,6 +1145,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["silk", "textile"],
+      "color": 7169332,
       "palette": [
         { "color": 3425073, "share": 364 },
         { "color": 5790260, "share": 256 },
@@ -1105,6 +1164,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["gold", "enamel"],
+      "color": 12698045,
       "palette": [
         { "color": 13355978, "share": 804 },
         { "color": 11970701, "share": 63 },
@@ -1124,6 +1184,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Bindings"],
       "tags": ["watercolor", "calligraphy", "gold"],
+      "color": 7167043,
       "palette": [
         { "color": 5324558, "share": 695 },
         { "color": 3548434, "share": 173 },
@@ -1142,6 +1203,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 10784891,
       "palette": [
         { "color": 13809816, "share": 534 },
         { "color": 1253435, "share": 334 },
@@ -1161,6 +1223,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Botanical"],
       "tags": ["lithograph", "engraving"],
+      "color": 15590096,
       "palette": [
         { "color": 16314076, "share": 819 },
         { "color": 14141872, "share": 83 },
@@ -1179,6 +1242,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
       "tags": ["woodblock"],
+      "color": 12102279,
       "palette": [
         { "color": 13747875, "share": 361 },
         { "color": 9473397, "share": 225 },
@@ -1197,6 +1261,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["textile"],
+      "color": 9469815,
       "palette": [
         { "color": 7492688, "share": 292 },
         { "color": 4991269, "share": 246 },
@@ -1216,6 +1281,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 13812134,
       "palette": [
         { "color": 16048317, "share": 479 },
         { "color": 13416854, "share": 220 },
@@ -1234,6 +1300,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["earthenware"],
+      "color": 8022617,
       "palette": [
         { "color": 5787978, "share": 296 },
         { "color": 3683635, "share": 254 },
@@ -1253,6 +1320,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
       "tags": ["cotton", "linen", "textile"],
+      "color": 11044721,
       "palette": [
         { "color": 7359284, "share": 267 },
         { "color": 9857612, "share": 256 },
@@ -1272,6 +1340,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["painting"],
+      "color": 5589313,
       "palette": [
         { "color": 1709327, "share": 458 },
         { "color": 4076329, "share": 216 },
@@ -1290,6 +1359,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["silver", "gold"],
+      "color": 13355976,
       "palette": [
         { "color": 14145749, "share": 822 },
         { "color": 7366753, "share": 79 },
@@ -1307,6 +1377,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 13687006,
       "palette": [
         { "color": 16053749, "share": 687 },
         { "color": 1013139, "share": 150 },
@@ -1325,6 +1396,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
       "tags": ["watercolor", "drawing"],
+      "color": 13681595,
       "palette": [
         { "color": 14340041, "share": 690 },
         { "color": 13219489, "share": 175 },
@@ -1341,6 +1413,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["silk", "wool"],
+      "color": 11709610,
       "palette": [
         { "color": 11579310, "share": 373 },
         { "color": 14014165, "share": 349 },
@@ -1358,6 +1431,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["glass", "gold"],
+      "color": 12567487,
       "palette": [
         { "color": 15855854, "share": 371 },
         { "color": 9081229, "share": 296 },
@@ -1377,6 +1451,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
       "tags": ["wool", "textile"],
+      "color": 7040098,
       "palette": [
         { "color": 3094557, "share": 414 },
         { "color": 4014372, "share": 308 },
@@ -1396,6 +1471,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["woodcut", "lithograph"],
+      "color": 11382178,
       "palette": [
         { "color": 14867150, "share": 415 },
         { "color": 2116936, "share": 211 },
@@ -1414,6 +1490,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 7962501,
       "palette": [
         { "color": 6908264, "share": 265 },
         { "color": 9146774, "share": 260 },
@@ -1432,6 +1509,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
       "tags": ["silk", "linen", "textile"],
+      "color": 9009783,
       "palette": [
         { "color": 526344, "share": 334 },
         { "color": 9794160, "share": 197 },
@@ -1449,6 +1527,7 @@
       "sourceUrl": "https://clevelandart.org/art/1917.1047",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Buildings"],
+      "color": 10460570,
       "palette": [
         { "color": 3749687, "share": 292 },
         { "color": 15066848, "share": 266 },
@@ -1468,6 +1547,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph", "poster"],
+      "color": 14275785,
       "palette": [
         { "color": 15919840, "share": 333 },
         { "color": 14538446, "share": 265 },
@@ -1488,6 +1568,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["watercolor", "gouache", "drawing"],
+      "color": 14400392,
       "palette": [
         { "color": 14597249, "share": 613 },
         { "color": 13807992, "share": 291 },
@@ -1506,6 +1587,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["lithograph"],
+      "color": 9608607,
       "palette": [
         { "color": 3695987, "share": 283 },
         { "color": 5536906, "share": 208 },
@@ -1525,6 +1607,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Objects"],
       "tags": ["enamel"],
+      "color": 5985870,
       "palette": [
         { "color": 1973530, "share": 411 },
         { "color": 4670781, "share": 227 },
@@ -1543,6 +1626,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Dress"],
       "tags": ["engraving"],
+      "color": 12761772,
       "palette": [
         { "color": 14537668, "share": 485 },
         { "color": 10722448, "share": 149 },
@@ -1562,6 +1646,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 12433046,
       "palette": [
         { "color": 14208681, "share": 435 },
         { "color": 12039826, "share": 281 },
@@ -1581,6 +1666,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 11113594,
       "palette": [
         { "color": 12629151, "share": 305 },
         { "color": 10706483, "share": 261 },
@@ -1600,6 +1686,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 8882307,
       "palette": [
         { "color": 10000536, "share": 550 },
         { "color": 7040345, "share": 196 },
@@ -1618,6 +1705,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["gold"],
+      "color": 11116951,
       "palette": [
         { "color": 13091005, "share": 408 },
         { "color": 9932936, "share": 342 },
@@ -1636,6 +1724,7 @@
       "sourceUrl": "https://www.artic.edu/artworks/46450",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
+      "color": 12429458,
       "palette": [
         { "color": 13875871, "share": 475 },
         { "color": 12101009, "share": 223 },
@@ -1655,6 +1744,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["glass"],
+      "color": 7433830,
       "palette": [
         { "color": 5131850, "share": 338 },
         { "color": 1841946, "share": 299 },
@@ -1674,6 +1764,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
       "tags": ["silver"],
+      "color": 12895684,
       "palette": [
         { "color": 14673124, "share": 451 },
         { "color": 12830404, "share": 339 },
@@ -1693,6 +1784,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 13551280,
       "palette": [
         { "color": 14801345, "share": 521 },
         { "color": 12041387, "share": 250 },
@@ -1710,6 +1802,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/679476",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 7420204,
       "palette": [
         { "color": 4209208, "share": 429 },
         { "color": 8590858, "share": 398 },
@@ -1727,6 +1820,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
       "tags": ["porcelain"],
+      "color": 9279886,
       "palette": [
         { "color": 10133659, "share": 390 },
         { "color": 8884104, "share": 331 },
@@ -1746,6 +1840,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Bindings"],
       "tags": ["woodblock", "book"],
+      "color": 9208180,
       "palette": [
         { "color": 2699321, "share": 361 },
         { "color": 12959666, "share": 200 },
@@ -1765,6 +1860,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
       "tags": ["photograph"],
+      "color": 6324370,
       "palette": [
         { "color": 4816024, "share": 630 },
         { "color": 9408393, "share": 136 },
@@ -1783,6 +1879,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["calligraphy", "textile"],
+      "color": 9468504,
       "palette": [
         { "color": 854280, "share": 434 },
         { "color": 13808775, "share": 307 },
@@ -1802,6 +1899,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 11184526,
       "palette": [
         { "color": 13614983, "share": 347 },
         { "color": 3363941, "share": 198 },
@@ -1821,6 +1919,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["engraving"],
+      "color": 14141877,
       "palette": [
         { "color": 15721420, "share": 609 },
         { "color": 9144704, "share": 136 },
@@ -1839,6 +1938,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Pattern"],
       "tags": ["wool", "textile"],
+      "color": 9665909,
       "palette": [
         { "color": 8800562, "share": 380 },
         { "color": 5914924, "share": 303 },
@@ -1857,6 +1957,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["lithograph"],
+      "color": 10520679,
       "palette": [
         { "color": 13411697, "share": 311 },
         { "color": 2959908, "share": 264 },
@@ -1877,6 +1978,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
       "tags": ["drawing"],
+      "color": 11838608,
       "palette": [
         { "color": 14535860, "share": 325 },
         { "color": 8220769, "share": 202 },
@@ -1895,6 +1997,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Buildings"],
       "tags": ["drawing"],
+      "color": 14075307,
       "palette": [
         { "color": 15261645, "share": 253 },
         { "color": 13678743, "share": 247 },
@@ -1914,6 +2017,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
       "tags": ["etching"],
+      "color": 12433329,
       "palette": [
         { "color": 13683139, "share": 413 },
         { "color": 11512744, "share": 199 },
@@ -1932,6 +2036,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
       "tags": ["cotton", "textile"],
+      "color": 11967122,
       "palette": [
         { "color": 13015688, "share": 319 },
         { "color": 9928820, "share": 230 },
@@ -1951,6 +2056,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["book"],
+      "color": 13679264,
       "palette": [
         { "color": 13810850, "share": 363 },
         { "color": 14076081, "share": 319 },
@@ -1968,6 +2074,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/5547",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
+      "color": 15063501,
       "palette": [
         { "color": 16315369, "share": 590 },
         { "color": 14470850, "share": 152 },
@@ -1986,6 +2093,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/892571",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 10060648,
       "palette": [
         { "color": 6575951, "share": 276 },
         { "color": 10849132, "share": 212 },
@@ -2003,6 +2111,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/813852",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "color": 2048641,
       "palette": [
         { "color": 934033, "share": 524 },
         { "color": 1784942, "share": 273 },
@@ -2022,6 +2131,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["silk"],
+      "color": 12433070,
       "palette": [
         { "color": 13224134, "share": 385 },
         { "color": 12892584, "share": 290 },
@@ -2038,6 +2148,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/446648",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "color": 9409686,
       "palette": [
         { "color": 11119268, "share": 549 },
         { "color": 8882567, "share": 156 },
@@ -2057,6 +2168,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["engraving"],
+      "color": 13486532,
       "palette": [
         { "color": 14605014, "share": 609 },
         { "color": 12828861, "share": 162 },
@@ -2076,6 +2188,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
+      "color": 12628896,
       "palette": [
         { "color": 15195597, "share": 317 },
         { "color": 12892583, "share": 244 },
@@ -2095,6 +2208,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph", "watercolor"],
+      "color": 11308919,
       "palette": [
         { "color": 12954250, "share": 320 },
         { "color": 5195584, "share": 249 },
@@ -2113,6 +2227,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/229",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
+      "color": 8156271,
       "palette": [
         { "color": 2037781, "share": 304 },
         { "color": 5459273, "share": 259 },
@@ -2130,6 +2245,7 @@
       "sourceUrl": "https://clevelandart.org/art/1962.244",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
+      "color": 13618632,
       "palette": [
         { "color": 15133160, "share": 651 },
         { "color": 10390628, "share": 161 },
@@ -2148,6 +2264,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["stoneware"],
+      "color": 7895152,
       "palette": [
         { "color": 2631717, "share": 406 },
         { "color": 6974047, "share": 235 },
@@ -2167,6 +2284,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
       "tags": ["gouache", "drawing"],
+      "color": 11570551,
       "palette": [
         { "color": 12017495, "share": 334 },
         { "color": 10323301, "share": 240 },
@@ -2186,6 +2304,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 9798506,
       "palette": [
         { "color": 10718059, "share": 421 },
         { "color": 5263425, "share": 277 },
@@ -2205,6 +2324,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
       "tags": ["silk", "textile", "gold"],
+      "color": 8678511,
       "palette": [
         { "color": 8420990, "share": 358 },
         { "color": 10300202, "share": 171 },
@@ -2224,6 +2344,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["earthenware"],
+      "color": 7437697,
       "palette": [
         { "color": 7172724, "share": 325 },
         { "color": 5002068, "share": 305 },
@@ -2242,6 +2363,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["silk", "linen", "textile"],
+      "color": 10118235,
       "palette": [
         { "color": 9516117, "share": 358 },
         { "color": 10512984, "share": 227 },
@@ -2261,6 +2383,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
+      "color": 13683394,
       "palette": [
         { "color": 14012616, "share": 918 },
         { "color": 11251620, "share": 47 },
@@ -2278,6 +2401,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["painting"],
+      "color": 8352867,
       "palette": [
         { "color": 4283481, "share": 341 },
         { "color": 11967361, "share": 311 },
@@ -2296,6 +2420,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["silk"],
+      "color": 8022358,
       "palette": [
         { "color": 2236446, "share": 332 },
         { "color": 5985096, "share": 254 },
@@ -2313,6 +2438,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/317673",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "color": 12499378,
       "palette": [
         { "color": 14408667, "share": 559 },
         { "color": 10716753, "share": 157 },
@@ -2332,6 +2458,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
       "tags": ["watercolor", "drawing"],
+      "color": 13880243,
       "palette": [
         { "color": 15720394, "share": 454 },
         { "color": 14470838, "share": 177 },
@@ -2350,6 +2477,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/360446",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Botanical"],
+      "color": 7170143,
       "palette": [
         { "color": 3882046, "share": 731 },
         { "color": 8023884, "share": 129 },
@@ -2368,6 +2496,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Bindings"],
       "tags": ["lithograph"],
+      "color": 10131855,
       "palette": [
         { "color": 6712418, "share": 237 },
         { "color": 8816509, "share": 223 },
@@ -2387,6 +2516,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 12368556,
       "palette": [
         { "color": 14144448, "share": 551 },
         { "color": 9545122, "share": 152 },
@@ -2404,6 +2534,7 @@
       "sourceUrl": "https://clevelandart.org/art/2004.70",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
+      "color": 8817288,
       "palette": [
         { "color": 9212303, "share": 393 },
         { "color": 8092280, "share": 326 },
@@ -2422,6 +2553,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "tags": ["tile"],
+      "color": 7307911,
       "palette": [
         { "color": 5403775, "share": 310 },
         { "color": 8556173, "share": 245 },
@@ -2441,6 +2573,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
+      "color": 10654847,
       "palette": [
         { "color": 11772810, "share": 312 },
         { "color": 9010798, "share": 249 },
@@ -2460,6 +2593,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Posters"],
       "tags": ["lithograph"],
+      "color": 10126690,
       "palette": [
         { "color": 3952201, "share": 474 },
         { "color": 14389264, "share": 181 },
@@ -2478,6 +2612,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/158269",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
+      "color": 13287104,
       "palette": [
         { "color": 15921137, "share": 377 },
         { "color": 13289419, "share": 258 },
@@ -2495,6 +2630,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/833899",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "color": 10125687,
       "palette": [
         { "color": 7497052, "share": 365 },
         { "color": 13336405, "share": 195 },
@@ -2514,6 +2650,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
+      "color": 13090736,
       "palette": [
         { "color": 14274753, "share": 540 },
         { "color": 12761511, "share": 215 },
@@ -2532,6 +2669,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Pattern"],
       "tags": ["silk", "textile"],
+      "color": 8030310,
       "palette": [
         { "color": 7175773, "share": 306 },
         { "color": 7899238, "share": 261 },
@@ -2550,6 +2688,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Type & lettering"],
       "tags": ["silk", "linen", "embroidery"],
+      "color": 14007720,
       "palette": [
         { "color": 14272185, "share": 452 },
         { "color": 14532255, "share": 308 },
@@ -2568,6 +2707,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Posters"],
       "tags": ["lithograph", "poster"],
+      "color": 13939572,
       "palette": [
         { "color": 16042377, "share": 345 },
         { "color": 9735507, "share": 227 },
@@ -2588,6 +2728,7 @@
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["glass"],
+      "color": 11314843,
       "palette": [
         { "color": 14145495, "share": 292 },
         { "color": 12234899, "share": 250 },
@@ -2607,6 +2748,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Type & lettering"],
       "tags": ["watercolor", "calligraphy", "gold"],
+      "color": 9601903,
       "palette": [
         { "color": 10386499, "share": 408 },
         { "color": 2377318, "share": 302 },
@@ -2625,6 +2767,7 @@
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["cotton"],
+      "color": 12954536,
       "palette": [
         { "color": 13487564, "share": 566 },
         { "color": 11548723, "share": 181 },
@@ -2644,6 +2787,7 @@
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
       "tags": ["silk", "textile"],
+      "color": 8939634,
       "palette": [
         { "color": 4138543, "share": 281 },
         { "color": 10634349, "share": 247 },
@@ -2662,6 +2806,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/917450",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "color": 13154978,
       "palette": [
         { "color": 15589574, "share": 406 },
         { "color": 13548191, "share": 181 },
@@ -2680,6 +2825,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/267087",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph"],
+      "color": 6843239,
       "palette": [
         { "color": 3884100, "share": 382 },
         { "color": 5988702, "share": 191 },
@@ -2698,6 +2844,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/813076",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["engraving"],
+      "color": 13155241,
       "palette": [
         { "color": 15721162, "share": 339 },
         { "color": 12891813, "share": 249 },
@@ -2716,6 +2863,7 @@
       "sourceUrl": "https://www.artic.edu/artworks/9021",
       "sourceTitle": "Art Institute of Chicago",
       "tags": ["painting"],
+      "color": 9277071,
       "palette": [
         { "color": 13028813, "share": 262 },
         { "color": 2450031, "share": 210 },
@@ -2734,6 +2882,7 @@
       "sourceUrl": "https://clevelandart.org/art/1974.1",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["painting"],
+      "color": 7232325,
       "palette": [
         { "color": 6113847, "share": 347 },
         { "color": 7626567, "share": 282 },
@@ -2752,6 +2901,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/337306",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["watercolor", "drawing"],
+      "color": 9999757,
       "palette": [
         { "color": 10658978, "share": 275 },
         { "color": 7960426, "share": 241 },
@@ -2770,6 +2920,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/587676",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["etching"],
+      "color": 10657170,
       "palette": [
         { "color": 9341560, "share": 344 },
         { "color": 10722708, "share": 256 },
@@ -2788,6 +2939,7 @@
       "sourceUrl": "https://clevelandart.org/art/1958.27",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["drawing"],
+      "color": 8291424,
       "palette": [
         { "color": 7044934, "share": 433 },
         { "color": 6312488, "share": 252 },
@@ -2806,6 +2958,7 @@
       "sourceUrl": "https://www.artic.edu/artworks/154235",
       "sourceTitle": "Art Institute of Chicago",
       "tags": ["painting"],
+      "color": 6382706,
       "palette": [
         { "color": 4735301, "share": 351 },
         { "color": 7371405, "share": 200 },
@@ -2824,6 +2977,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/287838",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph", "silver"],
+      "color": 14142137,
       "palette": [
         { "color": 15590609, "share": 509 },
         { "color": 14536375, "share": 164 },
@@ -2842,6 +2996,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/587682",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["engraving", "etching"],
+      "color": 11382413,
       "palette": [
         { "color": 12435614, "share": 259 },
         { "color": 10788976, "share": 233 },
@@ -2860,6 +3015,7 @@
       "sourceUrl": "https://clevelandart.org/art/1958.46",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["drawing"],
+      "color": 12684639,
       "palette": [
         { "color": 14196287, "share": 346 },
         { "color": 14000261, "share": 314 },
@@ -2878,6 +3034,7 @@
       "sourceUrl": "https://clevelandart.org/art/1993.162",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["photograph"],
+      "color": 8615528,
       "palette": [
         { "color": 5786178, "share": 425 },
         { "color": 7627608, "share": 282 },
@@ -2896,6 +3053,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/356589",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["woodcut", "book"],
+      "color": 13418419,
       "palette": [
         { "color": 16247775, "share": 461 },
         { "color": 13550262, "share": 232 },
@@ -2914,6 +3072,7 @@
       "sourceUrl": "https://clevelandart.org/art/1926.1664",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["painting"],
+      "color": 7038289,
       "palette": [
         { "color": 6905675, "share": 434 },
         { "color": 2040608, "share": 191 },
@@ -2932,6 +3091,7 @@
       "sourceUrl": "https://clevelandart.org/art/2014.12",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["painting"],
+      "color": 8289650,
       "palette": [
         { "color": 2564118, "share": 310 },
         { "color": 12500654, "share": 224 },
@@ -2950,6 +3110,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/283146",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph"],
+      "color": 11576985,
       "palette": [
         { "color": 15130575, "share": 335 },
         { "color": 4996664, "share": 311 },
@@ -2968,6 +3129,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/441755",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["painting"],
+      "color": 9931648,
       "palette": [
         { "color": 8222057, "share": 284 },
         { "color": 11249313, "share": 247 },
@@ -2986,6 +3148,7 @@
       "sourceUrl": "https://clevelandart.org/art/2020.235",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["photograph"],
+      "color": 11971490,
       "palette": [
         { "color": 13946823, "share": 415 },
         { "color": 8940900, "share": 207 },
@@ -3004,6 +3167,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/340327",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["watercolor", "drawing"],
+      "color": 11766640,
       "palette": [
         { "color": 11239270, "share": 244 },
         { "color": 14265733, "share": 212 },
@@ -3022,6 +3186,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/286175",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph", "glass", "silver"],
+      "color": 9009518,
       "palette": [
         { "color": 6178364, "share": 357 },
         { "color": 4467491, "share": 229 },
@@ -3040,6 +3205,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/285421",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph"],
+      "color": 9348268,
       "palette": [
         { "color": 3832732, "share": 429 },
         { "color": 11651014, "share": 297 },
@@ -3057,6 +3223,7 @@
       "sourceUrl": "https://clevelandart.org/art/2020.276.10",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["engraving", "etching"],
+      "color": 11774623,
       "palette": [
         { "color": 12300708, "share": 354 },
         { "color": 11248535, "share": 255 },
@@ -3075,6 +3242,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/436305",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["painting"],
+      "color": 4669491,
       "palette": [
         { "color": 986379, "share": 378 },
         { "color": 2959130, "share": 263 },
@@ -3093,6 +3261,7 @@
       "sourceUrl": "https://clevelandart.org/art/1938.56",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["watercolor", "gouache", "drawing"],
+      "color": 11838079,
       "palette": [
         { "color": 12888953, "share": 421 },
         { "color": 10391151, "share": 171 },
@@ -3111,6 +3280,7 @@
       "sourceUrl": "https://clevelandart.org/art/2006.4",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["photograph"],
+      "color": 8812396,
       "palette": [
         { "color": 5193012, "share": 449 },
         { "color": 7758165, "share": 207 },
@@ -3129,6 +3299,7 @@
       "sourceUrl": "https://clevelandart.org/art/1923.2490",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["watercolor", "drawing"],
+      "color": 14466722,
       "palette": [
         { "color": 15717817, "share": 442 },
         { "color": 14794654, "share": 236 },
@@ -3147,6 +3318,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/437097",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["painting"],
+      "color": 8877912,
       "palette": [
         { "color": 7497029, "share": 424 },
         { "color": 10913620, "share": 202 },
@@ -3165,6 +3337,7 @@
       "sourceUrl": "https://clevelandart.org/art/1984.59",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["painting"],
+      "color": 7761758,
       "palette": [
         { "color": 3878948, "share": 321 },
         { "color": 5720885, "share": 231 },
@@ -3183,6 +3356,7 @@
       "sourceUrl": "https://clevelandart.org/art/1995.26",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["photograph"],
+      "color": 10464432,
       "palette": [
         { "color": 12832201, "share": 420 },
         { "color": 4223894, "share": 353 },
@@ -3201,6 +3375,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/777804",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["woodcut", "engraving", "book"],
+      "color": 11181192,
       "palette": [
         { "color": 11444103, "share": 260 },
         { "color": 9470830, "share": 245 },
@@ -3219,6 +3394,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/358366",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["woodcut"],
+      "color": 13090222,
       "palette": [
         { "color": 12826794, "share": 269 },
         { "color": 13813688, "share": 233 },
@@ -3237,6 +3413,7 @@
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/266382",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["photograph", "book", "silver"],
+      "color": 10854030,
       "palette": [
         { "color": 14341825, "share": 330 },
         { "color": 6509385, "share": 216 },

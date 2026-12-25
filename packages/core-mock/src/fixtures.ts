@@ -223,6 +223,11 @@ export interface GivenItem {
   collections?: string[];
   /** Tag names, added by the user. */
   tags?: string[];
+  /**
+   * What stands in its place until it is drawn, as the core reckons it: the average of the whole
+   * picture, or the tile of a clear ground. Absent: the strongest of its palette.
+   */
+  color?: number;
   /** Its palette, read from its own pixels; absent: the mock's rule makes one. */
   palette?: PaletteEntry[];
   /** The words in the picture, if any. */
@@ -288,6 +293,7 @@ export function seedGiven(
   const items = [...library.items].sort((a, b) => b.age - a.age);
   const idOf = new Map<GivenItem, ItemID>();
   items.forEach((item, i) => {
+    const color = item.color ?? item.palette?.[0]?.color;
     const at = now - item.age;
     const id = ids.make("itm", at) as ItemID;
     idOf.set(item, id);
@@ -303,7 +309,7 @@ export function seedGiven(
       ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),
       width: item.width,
       height: item.height,
-      ...(item.palette?.[0] ? { color: item.palette[0].color } : {}),
+      ...(color === undefined ? {} : { color }),
       addedAt: at,
       updatedAt: at,
       viewCount: 0,
