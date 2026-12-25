@@ -401,8 +401,10 @@ extension ShellPictures {
             if (itemIds.length) await P.rpc("collections.addItems", { id: made[c.name], itemIds });
           }
           ids.collections = s.collections.map((c) => c.name);
+          // The cover whose parts are pointed at: its frames are measured on this picture.
+          ids.risers = restIds[rest.findIndex((x) => x.title.startsWith("Risers"))];
           // From the oldest pictures, so the grid's first rows stay as they are.
-          const trash = restIds.filter(Boolean).slice(-3);
+          const trash = restIds.filter((id) => id && id !== ids.risers).slice(-3);
 
           ids.boardClear = (await P.rpc("boards.create",
             { name: "Logos", itemIds: clear.filter(Boolean) })).board.id;
@@ -897,9 +899,6 @@ extension ShellPictures {
             return P.done();
             """)
     }
-    private static let risers = """
-        (await P.rpc("items.query", { filter: { text: "Risers" }, limit: 5 })).rows[0]?.[0]
-        """
     private static let risersParts = """
         [{ at: [0.225, 0.045, 0.075, 0.055], words: "The dot of the i stands exactly on the cap line" },
          { at: [0.665, 0.62, 0.15, 0.095], words: "One warm line against all that green" },
@@ -957,15 +956,16 @@ extension ShellPictures {
             """),
         // Parts of a picture somebody pointed at: their list, with the pointer on the second; the way
         // to it gone; without the Inspector, where the words stand on the picture; and on a PDF's page.
-        "focus-details": details(risers, risersParts, "P.over(0.74, 0.667);"),
+        "focus-details": details("I.risers", risersParts, "P.over(0.74, 0.667);"),
         "focus-details-there": details(
-            risers, risersParts,
+            "I.risers", risersParts,
             """
             P.press(P.all(".sq-pointed-crop")[1]);
             await P.settle();
             P.over(0.74, 0.667);
             """),
-        "focus-details-alone": details(risers, risersParts, beside: false, "P.over(0.74, 0.667);"),
+        "focus-details-alone": details(
+            "I.risers", risersParts, beside: false, "P.over(0.74, 0.667);"),
         "focus-details-pdf": details(
             "I.pdf",
             """
