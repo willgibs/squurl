@@ -161,6 +161,13 @@ public final class Core: Sendable {
         }
     }
 
+    /// A person has this one open, and something of it is still to come: its preview, its colors, its
+    /// words, what is like it. That comes before the rest.
+    func opened(_ id: ItemID) async {
+        analysis.look(at: id)
+        await ingest.look(at: id)
+    }
+
     /// Starts background work (the ingest worker). Call once the library is open.
     public func start() async throws {
         // First, since the rest can fail: a library whose ingest did not start is copied too.

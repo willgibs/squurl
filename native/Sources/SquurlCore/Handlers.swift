@@ -243,7 +243,13 @@ enum Handlers {
         switch try await call.store.similarStart(params.id) {
         case nil: throw CoreError.notFound("item", params.id.rawValue)
         case .noPicture?: return nothing
-        case .unread?: return API.ItemsSimilarResult(rows: [], distances: [], state: .pending)
+        case .unread?:
+            // The app asks this of the picture a person has open. With a filter it asks ahead, about
+            // those that Sort and Rediscover may show later. No program is sent ahead for asking.
+            if call.caller.kind == .app, params.filter == nil {
+                await call.core.opened(params.id)
+            }
+            return API.ItemsSimilarResult(rows: [], distances: [], state: .pending)
         case .vector(let method, let bytes)?:
             guard let vector = ImageVector(method: method, bytes: bytes) else { return nothing }
             let measure = ImageVector.Measure(vector)

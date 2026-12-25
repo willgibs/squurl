@@ -120,6 +120,8 @@ public actor IngestWorker {
     private var triedAgain: Set<ItemID> = []
     /// PDFs a program asked for (`readPDFNext`), the first one first.
     private var asked: [ItemID] = []
+    /// What the person has open (`look`).
+    private var looked: ItemID?
 
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
@@ -326,6 +328,16 @@ public actor IngestWorker {
         progress.wake()
     }
 
+    /// The person has opened this one, and what is still to be made of it is made next, by the workers
+    /// for what somebody waits for: the others go on with theirs, however long somebody leafs through a
+    /// library that is coming in. One at a time: the next one opened has its place, and it waits its own
+    /// turn again. A PDF and an SVG have their own way (`readPDF`, `makeOnceMore`).
+    public func look(at id: ItemID) {
+        guard looked != id else { return }
+        looked = id
+        gate.wake()
+    }
+
     /// Has a PDF a program asked for read before the others nothing is known of, no sooner and no
     /// faster than they would be: a program that asks for thousands keeps no Mac busy.
     public func readPDFNext(_ id: ItemID) {
@@ -499,7 +511,8 @@ public actor IngestWorker {
 
     /// `drawings`: sees to SVGs and does nothing else. One can take ten seconds, and no picture and no
     /// PDF is to wait behind it.
-    /// `watched`: takes what somebody waits for and nothing else, which the others leave to it.
+    /// `watched`: takes what somebody waits for and nothing else, which the others leave to it. What the
+    /// person has open is first among that.
     private func workLoop(drawings: Bool, watched: Bool = false) async {
         let first = IngestPipeline.Step.firstScreen
         let all = watched ? first..<Int.max : Int.min..<first
@@ -515,10 +528,26 @@ public actor IngestWorker {
                 let reason = configuration.pauseReason()
                 setPause(reason)
                 let priorities = reason == nil ? all : spared
-                let claimed = try await store.claimJobs(
-                    prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings,
-                    priorities: priorities)
-                guard let job = claimed.first else {
+                var next: JobRecord?
+                if watched, let looked {
+                    next = try await store.claimJobs(
+                        prefix: SquurlIngest.jobPrefix, limit: 1, of: looked
+                    ).first
+                    // Made whole, or somebody else is at its last step.
+                    if next == nil,
+                        try await !store.hasJobsLeft(of: looked, prefix: SquurlIngest.jobPrefix),
+                        self.looked == looked
+                    {
+                        self.looked = nil
+                    }
+                }
+                if next == nil {
+                    next = try await store.claimJobs(
+                        prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings,
+                        priorities: priorities
+                    ).first
+                }
+                guard let job = next else {
                     // Until the next delayed job is due, if there is one.
                     var wait = try await store.untilNextJob(
                         prefix: SquurlIngest.jobPrefix, pdfs: pdfs, drawings: drawings,

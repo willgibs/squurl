@@ -578,7 +578,7 @@ features:
       - packages/canvas/src/geometry.test.ts
   - id: reading.pictures
     area: reading
-    does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like."
+    does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like. The one a person opens comes before the others."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
@@ -592,6 +592,7 @@ features:
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
       - native/Tests/SquurlIntelligenceTests/VisionLaneTests.swift
       - native/Tests/SquurlCoreTests/AnalysisQueueTests.swift
+      - native/Tests/SquurlCoreTests/OpenedFirstTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift
