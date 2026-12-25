@@ -16,15 +16,16 @@ import { displayName } from "../collections/names.ts";
 import { useEvent } from "../shell/hooks.ts";
 import type { Given } from "../shell/useIntake.tsx";
 import type { UndoLog } from "../shell/useUndoLog.ts";
-import { MoveLine } from "./MoveLine.tsx";
+import { FootLine, same } from "./FootLine.tsx";
 import { MovePanel } from "./MovePanel.tsx";
 import { useBrought } from "./names.ts";
-import { MovesStore, PASS_MS } from "./store.ts";
+import { MovesStore } from "./store.ts";
 import {
   type InTheWay,
   type Into,
   type LineAct,
   lineWords,
+  NAMES_TITLE,
   type PanelWords,
   panelWords,
 } from "./words.ts";
@@ -105,44 +106,11 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
   const { line, colors } = snap;
   const say = line ? lineWords(line, colors) : null;
   const state = line ? `${line.move.id} ${line.is} ${colors === "ready" ? "ready" : ""}` : "";
-  // What it said stays in it as it leaves.
-  const [last, setLast] = useState<{ words: NonNullable<typeof say>; state: string } | null>(null);
-  if (say && (last?.state !== state || !same(last.words, say))) setLast({ words: say, state });
-  useEffect(() => {
-    if (line || !last) return;
-    const timer = setTimeout(() => setLast(null), 240);
-    return () => clearTimeout(timer);
-  }, [line, last]);
   // The one that comes back for the colors alone has nothing to say of what goes on.
   const tells = line !== null && line.is !== "colors";
   const { onTelling } = p;
   useEffect(() => onTelling(tells), [onTelling, tells]);
-  const said = say?.said ?? "";
-  const heard = `${line?.move.id} ${line?.is}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each state, not for its numbers.
-  useEffect(() => {
-    if (said) announce(said);
-  }, [heard, announce]);
-
-  // It passes only while someone could read it.
-  const [held, setHeld] = useState(false);
-  const passing = say?.passing === true && !held && !covered;
-  useEffect(() => {
-    if (!passing || !state) return;
-    let timer = 0;
-    const run = () => {
-      clearTimeout(timer);
-      if (document.visibilityState === "visible")
-        timer = window.setTimeout(() => store.passed(), PASS_MS);
-    };
-    run();
-    document.addEventListener("visibilitychange", run);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", run);
-    };
-  }, [passing, state, store]);
-
+  const passed = useCallback(() => store.passed(), [store]);
   const onAct = useEvent((act: LineAct) => {
     if (!line) return;
     const { id, batchId } = line.move;
@@ -181,23 +149,22 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
           onClosed={() => setShown(null)}
         />
       ) : null}
-      {last ? (
-        <MoveLine
-          words={last.words}
-          state={last.state}
-          open={line !== null}
-          covered={covered}
-          onAct={onAct}
-          files={files}
-          onOpenItem={p.onOpenItem}
-          onHeld={setHeld}
-        />
-      ) : null}
+      <FootLine
+        label="Bringing in folders"
+        titles={NAMES_TITLE}
+        words={say}
+        state={state}
+        heard={`${line?.move.id} ${line?.is}`}
+        covered={covered}
+        announce={announce}
+        onPassed={passed}
+        onAct={onAct}
+        files={files}
+        onOpenItem={p.onOpenItem}
+      />
     </>
   );
 }
-
-const same = (a: object, b: object | null): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Whether no other modal is open, looked at again until so while `wanted`. */
 function useModalFree(wanted: boolean): boolean {

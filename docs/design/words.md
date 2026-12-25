@@ -24,6 +24,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | save | The verb: how an item gets in | |
 | image | A kind of item, beside video, link, post, note and file | |
 | picture | What an item shows, and what a person adds | |
+| Get Picture | The command that has Squurl visit a link's page once, for the picture it offers | fetch, preview, thumbnail |
 | detail | A part of a picture somebody pointed at, with a few words or none | annotation, mark, region, crop |
 | library | Everything kept in one place on this Mac | |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |

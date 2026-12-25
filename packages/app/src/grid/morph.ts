@@ -360,9 +360,12 @@ export class FocusMorph<Id> {
     this.host.setHidden(null);
   }
 
-  /** Switches the focused item while open (arrow keys in the focused view). */
+  /**
+   * Switches the focused item while open (arrow keys in the focused view), or the same one from its
+   * page to the picture it got since.
+   */
   go(id: Id, src: string, fallback?: string, still = false): void {
-    if (!this.open_ || this.id === id) return;
+    if (!this.open_ || (this.id === id && this.still === still)) return;
     this.still = still;
     this.unpin?.();
     this.id = id;

@@ -78,6 +78,9 @@ features:
       - packages/api/conformance/scenarios/138-fetch-picture.yaml
       - native/Tests/SquurlCoreTests/LinkVisitTests.swift
       - native/Tests/SquurlCoreTests/PageReaderTests.swift
+      - packages/app/src/links/runs.test.ts
+      - packages/app/src/links/words.test.ts
+      - apps/workbench/tests/interaction/get-picture.spec.ts
       - scripts/privacy-facts.test.ts
   - id: capture.mac
     area: capture

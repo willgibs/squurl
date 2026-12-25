@@ -54,6 +54,7 @@ import { displayName } from "../collections/names.ts";
 import type { GridHandle } from "../grid/index.ts";
 import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
+import { usePictures } from "../links/usePictures.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import type { InTheWay } from "../moves/words.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
@@ -87,6 +88,7 @@ import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
   chosenPart,
+  linksPart,
   movesPart,
   pairingPromptPart,
   rediscoverPart,
@@ -591,6 +593,13 @@ export function Shell({
   const { open, show } = stage;
   const { records } = selection;
   const { showOnce: showInspectorOnce } = inspector;
+  const pictures = usePictures({
+    host,
+    selection,
+    recordOf: (id) => grid.current?.controller.records?.get(id),
+    stage,
+    notice,
+  });
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       ...fileCommands.menu,
@@ -602,8 +611,9 @@ export function Shell({
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records,
       moreLike,
+      ...(pictures.menu ? { pictures: pictures.menu } : {}),
     }),
-    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike],
+    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike, pictures.menu],
   );
 
   // ---------------------------------------------- saves shown, added and dragged
@@ -744,6 +754,7 @@ export function Shell({
   // Its line says that the pictures are read: the sidebar says so once the line has gone.
   const [moveTells, setMoveTells] = useState(false);
   const MovesLayer = usePart(movesPart, partsHere || given !== null);
+  const LinksLayer = usePart(linksPart, pictures.presses.length > 0);
   const intake = useIntake({
     real,
     host: host.intake,
@@ -982,6 +993,7 @@ export function Shell({
         run: () => sole && openFile(sole.id),
         app: sole?.app || null,
       },
+      pictures: pictures.command,
       inspector: inspectorState,
       toggleInspector: label.toggle,
       order: () => at.order,
@@ -1177,6 +1189,7 @@ export function Shell({
         pageRetryMs={pageRetryMs}
         mediaOf={start.mediaOf}
         files={files}
+        visits={pictures.board}
         selection={selection}
         collection={openCollection}
         collections={collections}
@@ -1451,6 +1464,7 @@ export function Shell({
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
+          pictures={pictures.stage}
           onDragOut={dragOut.onStageDrag}
           onTrash={() => {
             // In Sort and in Rediscover it goes on; else the stage closes.
@@ -1517,6 +1531,19 @@ export function Shell({
             onOpenItem={openOwn}
             nameOf={nameOf}
             onShow={showWay}
+          />
+        ) : null}
+        {LinksLayer ? (
+          <LinksLayer
+            client={real}
+            presses={pictures.presses}
+            board={pictures.board}
+            undo={undo}
+            announce={announce}
+            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            over={moveTells}
+            onOpenItem={openOwn}
+            onStop={pictures.onStop}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />

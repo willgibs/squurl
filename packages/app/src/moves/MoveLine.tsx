@@ -1,6 +1,7 @@
-// The line at the window's foot while folders come in: one glass capsule in the toast's place that
-// says how far it is and lets go of it again. It stays in its place from the first word to the last;
-// only what it says changes. Numbers are never read aloud on their way: each new state is, once.
+// The line at the window's foot while folders come in, or the pictures of links do: one glass capsule
+// in the toast's place that says how far it is and lets go of it again. It stays in its place from the
+// first word to the last; only what it says changes. Numbers are never read aloud on their way: each
+// new state is, once.
 import type { ItemID, MoveFile } from "@squurl/api/types";
 import {
   Button,
@@ -20,7 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type LineAct, type LineWords, NAMES_MORE, NAMES_TITLE } from "./words.ts";
+import { type LineAct, type LineWords, NAMES_MORE } from "./words.ts";
 
 const LABEL: Record<Exclude<LineAct, "close">, string> = {
   cancel: "Cancel",
@@ -37,14 +38,20 @@ export interface NamedFiles {
 }
 
 export interface MoveLineProps {
+  /** What it tells of, for assistive technology. */
+  label: string;
+  /** What stands over the two groups' names. */
+  titles: { readonly there: string; readonly failed: string };
   words: LineWords;
   /** Another one is another state: its words come in, and the capsule takes their width. */
   state: string;
   open: boolean;
   /** Something lies over the page: the line waits under it, out of reach. */
   covered: boolean;
+  /** Another line has the foot: this one stands over it. */
+  over?: boolean | undefined;
   onAct(act: LineAct): void;
-  /** The names behind "were there already" and "could not be read". */
+  /** The names behind each group. */
   files(group: "there" | "failed"): Promise<NamedFiles>;
   onOpenItem(id: ItemID): void;
   /** A pointer or the keyboard is on it, or its names are open. */
@@ -72,7 +79,7 @@ export function MoveLine(p: MoveLineProps): ReactElement {
           }
         />
         <PopoverContent
-          title={NAMES_TITLE[which]}
+          title={p.titles[which]}
           side="top"
           align="center"
           // Clear of the line's first row.
@@ -88,11 +95,12 @@ export function MoveLine(p: MoveLineProps): ReactElement {
       className="sq-move-line"
       data-open={open ? "" : undefined}
       data-covered={covered ? "" : undefined}
+      data-over={p.over ? "" : undefined}
     >
       <section
         ref={box}
         className="sq-glass sq-move-capsule"
-        aria-label="Bringing in folders"
+        aria-label={p.label}
         inert={away}
         onPointerEnter={() => setOver(true)}
         onPointerLeave={() => setOver(false)}

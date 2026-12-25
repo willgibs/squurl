@@ -31,6 +31,11 @@ export const movesPart = lazyPart(() =>
   import("../moves/MovesLayer.tsx").then((m) => m.MovesLayer),
 );
 
+/** Get Picture: the visits to the pages of links, and the line that tells of them. */
+export const linksPart = lazyPart(() =>
+  import("../links/LinksLayer.tsx").then((m) => m.LinksLayer),
+);
+
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
@@ -51,5 +56,6 @@ export const SHELL_PARTS = [
   smallPart,
   boardPart,
   movesPart,
+  linksPart,
   alivePart,
 ] as const;
