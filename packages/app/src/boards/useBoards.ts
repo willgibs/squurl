@@ -37,6 +37,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { displayName, typedName } from "../collections/names.ts";
+import { onLeaving } from "../leaving.ts";
 import { useEvent } from "../shell/hooks.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { agentName, BOARD_THINGS_MOST, plural, refusalText } from "../shell/messages.ts";
@@ -210,6 +211,8 @@ export function useBoards(o: {
     shown.current = next;
     setOpen(next);
   }, []);
+  // What the arrows did a moment ago is still being gathered, and one change waits for another.
+  useEffect(() => onLeaving("boards.applyOps", () => shown.current?.session.engine.settled()), []);
   // The library that shows was changed for another: its board goes with it, at once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: another client is what ends it.
   useEffect(() => () => put(null), [client, put]);

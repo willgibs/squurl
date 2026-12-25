@@ -3,7 +3,16 @@
 import { DETAIL_WORDS_MAX } from "@squurl/api/limits";
 import type { ItemDetail } from "@squurl/api/types";
 import { AgentMark, cleanUntrustedText, Glass } from "@squurl/ui";
-import { type ReactElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { onLeaving } from "../leaving.ts";
 import { type Rect, type Stage, stageRect } from "../shell/zoom.ts";
 import { beside } from "./places.ts";
 import { byAgent } from "./state.ts";
@@ -75,6 +84,9 @@ export function Field(
     setHigh(box.current?.offsetHeight ?? el.offsetHeight);
   }, [text, p.refusal]);
   useEffect(() => field.current?.focus({ preventScroll: true }), []);
+  // It takes the focus back when nothing else has it, so leaving it does not keep its words.
+  const leaving = useEffectEvent(() => p.onKeep(false));
+  useEffect(() => onLeaving("details.add", () => leaving()), []);
   const { x, y } = beside(p.part, { w: WIDE, h: high }, p.room, p.within);
   const why = useId();
   return (
