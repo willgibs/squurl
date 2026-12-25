@@ -4,9 +4,9 @@
 // start go, in one step: the sidebar and the toolbar arrive, and the pictures come to their places
 // from where they were (the samples from the window's foot, a dropped picture from the pointer).
 // Nothing in the window is measured or moved again.
-import type { Item, ItemID, ItemSort } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type LibrarySnapshot, type LibraryStore, rowsOf } from "@squurl/data";
+import type { LibrarySnapshot, LibraryStore } from "@squurl/data";
 import { SPRING_ENTER } from "@squurl/tokens";
 import {
   type ReactElement,
@@ -19,21 +19,20 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { GridHandle, Rect } from "../grid/index.ts";
-import type { HostServices, SampleSession } from "../host.ts";
+import type { HostServices } from "../host.ts";
+import { usePart } from "../lazy.ts";
 import { focusIsFree } from "./focus.ts";
 import { focusGridAfter } from "./gridFocus.ts";
 import { isStart, narrowed } from "./LibraryPage.tsx";
 import type { MediaOf } from "./media.ts";
-import { type FirstPictures, Start, type StartExit, type StartWays } from "./Start.tsx";
-import { fitAbout } from "./startLayout.ts";
+import { startPart } from "./parts.ts";
+import type { FirstPictures, StartExit, StartWays } from "./Start.tsx";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
 import { useOwnFiles } from "./useOwnFiles.ts";
 import type { SampleRun } from "./useSampleLibrary.ts";
-import { type CardSize, queryFor } from "./views.ts";
+import type { CardSize } from "./views.ts";
 
-/** Pictures asked for: more than the widest window shows, so the last come from past its foot. */
-const FIRST = 40;
 /**
  * The longest the start waits for what comes to be drawn, ms: then it goes, and they fade in. After
  * `saves`, whole folders need only half of what is in view; a busy Mac takes longer over that, and
@@ -64,8 +63,6 @@ const FIRST_SAVE = {
 const FIRST_FOLDERS = {
   entrance: { spring: { stiffness: 190, damping: 27 }, fade: true, delay: 180, whole: true },
   gone: 920,
-  /** Of the window's height, how far under its place each begins. */
-  rise: 0.55,
 } as const;
 
 type Phase =
@@ -80,7 +77,7 @@ type Phase =
 export interface StartRun {
   /** The start shows, or what comes after it is not drawn yet. */
   showing: boolean;
-  /** All holds nothing, and whether the start is what shows there is not known yet. */
+  /** All holds nothing, and whether the start is what shows there is not known yet, or it is not here. */
   undecided: boolean;
   /** Its button stands at the window's foot, where the toasts are. */
   button: boolean;
@@ -138,6 +135,8 @@ export function useStart(o: {
       : another
         ? "away"
         : phase;
+  // Asked for as soon as the library is known to be empty: the first screen waits for it.
+  const part = usePart(startPart, info?.itemCount === 0 || now !== "away");
   const own = useOwnFiles(o);
   if (now !== phase) {
     if (now === "held") {
@@ -168,13 +167,13 @@ export function useStart(o: {
   // to be opened. They stay through a visit to the samples, so they are there when it ends.
   const [pictures, setPictures] = useState<FirstPictures | null>();
   const { prepare, letGo, offered } = samples;
-  const wanted = offered && drawn && now === "here";
+  const wanted = offered && drawn && now === "here" ? part : null;
   const sort = view.stored;
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     prepare()
-      .then((session) => session && firstPictures(session, sort))
+      .then((session) => session && wanted.firstPictures(session, sort))
       .then(
         (read) => live && setPictures(read),
         () => live && setPictures(null),
@@ -205,11 +204,12 @@ export function useStart(o: {
     const ctl = grid.current?.controller;
     const lifted = samples.session !== null;
     const many = !lifted && (ctl?.visible.length ?? 0) > FEW;
-    const from = lifted
-      ? (places.current?.() ?? new Map<ItemID, Rect>())
-      : many
-        ? rising(ctl)
-        : landing(ctl, dropped.current, first);
+    const from =
+      (lifted
+        ? places.current?.()
+        : many
+          ? part?.rising(ctl)
+          : part?.landing(ctl, dropped.current, first)) ?? new Map<ItemID, Rect>();
     const focus = lifted || layer.current?.contains(document.activeElement);
     flushSync(() => {
       setExit(lifted ? "lift" : "land");
@@ -259,12 +259,12 @@ export function useStart(o: {
       const waited = t - began;
       const many = arriving && (grid.current?.controller.visible.length ?? 0) > FEW;
       const most = many ? PATIENCE.folders : patience;
-      if (waited > most || cardsDrawn(grid.current, waited > patience ? 0.5 : 1)) go();
+      if (waited > most || part?.cardsDrawn(grid.current, waited > patience ? 0.5 : 1)) go();
       else frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
-  }, [now, grid, arriving]);
+  }, [now, grid, arriving, part]);
   useEffect(() => {
     if (now !== "going") return;
     const timer = setTimeout(
@@ -290,7 +290,7 @@ export function useStart(o: {
   const showing = now === "here" || now === "held";
   return {
     showing,
-    undecided: nothing && !empty,
+    undecided: nothing && (!empty || !part),
     button: now === "here" && offered,
     mediaOf: own.mediaOf,
     whole: showing && whole,
@@ -300,8 +300,8 @@ export function useStart(o: {
       "data-start-gone": now === "going" && whole ? round : undefined,
     },
     layer:
-      now === "away" ? null : (
-        <Start
+      now === "away" || !part ? null : (
+        <part.Start
           ref={layer}
           places={places}
           ways={{ ...o.ways, onSamples: offered ? samples.open : undefined }}
@@ -315,94 +315,4 @@ export function useStart(o: {
         />
       ),
   };
-}
-
-/** The first rows of the samples' own All, in the window's order, with their records. */
-async function firstPictures(
-  { client, mediaUrl }: SampleSession,
-  sort: ItemSort,
-): Promise<FirstPictures | null> {
-  const rows = rowsOf(
-    await client.call("items.query", { ...queryFor("all", "", sort), limit: FIRST }),
-  );
-  if (rows.length === 0) return null;
-  const { items } = await client.call("items.get", { ids: rows.map(([id]) => id) });
-  return { rows, items: new Map(items.map((item) => [item.id, item])), mediaUrl };
-}
-
-/** The cards' pictures that have been decoded: one of them is drawn in the frame that shows it. */
-const decoded = new WeakSet<HTMLImageElement>();
-
-/** This share of the cards in view show what they will show: their picture, or their words. */
-function cardsDrawn(grid: GridHandle<ItemID, Item> | null, share: number): boolean {
-  const ctl = grid?.controller;
-  if (!ctl || ctl.rows.count === 0) return false;
-  let seen = 0;
-  let missing = 0;
-  for (const i of ctl.visible) {
-    const place = ctl.viewportRect(i);
-    if (!place || place.y >= ctl.box.top + ctl.viewportH) continue;
-    seen += 1;
-    const card = ctl.elementAt(i);
-    const img = card?.querySelector("img");
-    if (!card || ctl.record(i) === undefined) missing += 1;
-    else if (img && !decoded.has(img)) {
-      missing += 1;
-      // One that failed has no picture yet: it is asked for again once there is one.
-      if (img.hasAttribute("data-loaded")) {
-        const done = () => void decoded.add(img);
-        img.decode().then(done, done);
-      }
-    }
-  }
-  return missing <= seen * (1 - share);
-}
-
-/** Where the first pictures of folders come from: straight under their places. */
-function rising(ctl: GridHandle<ItemID, Item>["controller"] | undefined): Map<ItemID, Rect> {
-  const from = new Map<ItemID, Rect>();
-  for (const i of ctl?.visible ?? []) {
-    const to = ctl?.viewportRect(i);
-    if (ctl && to)
-      from.set(ctl.rows.idAt(i), { ...to, y: to.y + innerHeight * FIRST_FOLDERS.rise });
-  }
-  return from;
-}
-
-/** The most a card of words grows, so its type stays type. */
-const WORDS_SCALE = 1.2;
-/** The least room between a picture shown large and the window's edge. */
-const EDGE = 16;
-
-/**
- * Where first saves come from: the pointer that dropped them, or the middle of the window, where the
- * words were. The very first is shown `large` there; a later one, half its size at the pointer.
- */
-function landing(
-  ctl: GridHandle<ItemID, Item>["controller"] | undefined,
-  dropped: { x: number; y: number } | null,
-  large: boolean,
-): Map<ItemID, Rect> {
-  const from = new Map<ItemID, Rect>();
-  const middle = { x: innerWidth / 2, y: innerHeight * 0.42 };
-  for (const i of ctl?.visible ?? []) {
-    const to = ctl?.viewportRect(i);
-    if (!ctl || !to) continue;
-    const words = ctl.elementAt(i)?.hasAttribute("data-words");
-    const box = words
-      ? { w: to.w * WORDS_SCALE, h: to.h * WORDS_SCALE }
-      : { w: Math.min(520, innerWidth * 0.5), h: innerHeight * 0.5 };
-    const place =
-      dropped && !large
-        ? fitAbout(dropped, { w: to.w / 2, h: to.h / 2 }, to)
-        : fitAbout(dropped ?? middle, box, to);
-    const inside = (at: number, length: number, room: number) =>
-      Math.max(EDGE, Math.min(at, room - EDGE - length));
-    from.set(ctl.rows.idAt(i), {
-      ...place,
-      x: inside(place.x, place.w, innerWidth),
-      y: inside(place.y, place.h, innerHeight),
-    });
-  }
-  return from;
 }
