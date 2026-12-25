@@ -393,4 +393,7 @@ extension LibraryStore {
 
     /// Lets go what is kept for the pages of lists: nobody has looked at one for a while.
     public func letGoOfLists() { keptOrders.letGo() }
+
+    /// How many lists are kept for their later pages.
+    package var keptLists: Int { keptOrders.runs.count }
 }
