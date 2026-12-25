@@ -54,6 +54,7 @@ import { focusIsFree } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
+import { isTextField } from "./keys.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { PageSign } from "./PageSign.tsx";
 import {
@@ -563,7 +564,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       const x = e.clientX - r.x;
       setEdge(x >= 0 && x < EDGE ? -1 : x <= r.w && x > r.w - EDGE ? 1 : 0);
     };
-    const onKey = () => wake();
+    // Not a key that looks closely at a video: the controls would come over what it looks at.
+    const onKey = (e: KeyboardEvent) => {
+      if (isTextField(e.target) || !player.current?.quiet(e)) wake();
+    };
     window.addEventListener("pointermove", onMove, true);
     window.addEventListener("keydown", onKey, true);
     return () => {

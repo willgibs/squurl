@@ -277,6 +277,15 @@ features:
       - apps/workbench/tests/interaction/focus-closer.spec.ts
       - apps/workbench/tests/interaction/focus-inspector.spec.ts
       - apps/workbench/tests/interaction/focus-video.spec.ts
+  - id: view.motion
+    area: view
+    does: "Look closely at how a video or an animated picture moves: comma and period go one frame back and on, S plays at a quarter of the speed while it is held and stays there when tapped and the brackets or the two ends on the bar set a stretch that goes round."
+    by_hand: "The feel of a held key on a long 4K video."
+    tests:
+      - packages/app/src/shell/frameTimes.test.ts
+      - packages/app/src/shell/reel.test.ts
+      - packages/app/src/shell/playback.test.ts
+      - apps/workbench/tests/interaction/motion.spec.ts
   - id: view.pick-color
     area: view
     does: "Hold Option over the open picture and a lens shows the pixel under the pointer with its value; a click copies it. Pick a Color in a swatch's menu and the palette starts the lens for the keys: the arrows move it by a pixel, Return copies, Escape ends it. It reads pictures, pages, SVGs and the frame a video shows."

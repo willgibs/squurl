@@ -1,0 +1,244 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrameTimes } from "./frameTimes.ts";
+import { FilmReel } from "./reel.ts";
+
+// A video as WebKit gives one: `seeked` comes before the picture, the frame is named after that, and
+// the picture goes one frame on after a pause. A tick is 10 ms, a frame 40.
+
+const EACH = 0.04;
+const COUNT = 25;
+const TIMES: FrameTimes = {
+  at: Float64Array.from({ length: COUNT }, (_, i) => i * EACH),
+  end: COUNT * EACH,
+};
+
+class Film extends EventTarget {
+  paused = false;
+  ended = false;
+  muted = true;
+  playbackRate = 1;
+  duration = 60;
+  /** The picture that is seen. */
+  seen = 0;
+  /** How long a seek takes, and the picture after it. */
+  seekMs = 5;
+  /** Where in a frame a seek lands on the next one, as WebKit's does in a WebM. */
+  lateFrom = 1;
+  private at = 0;
+  private asks: ((now: number, meta: object) => void)[] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  get currentTime(): number {
+    return this.at;
+  }
+  set currentTime(to: number) {
+    this.at = to;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.dispatchEvent(new Event("seeked"));
+      const part = to / EACH;
+      const i = Math.floor(part + 1e-6);
+      this.timer = setTimeout(() => this.draw(part - i > this.lateFrom ? i + 1 : i), 10);
+    }, this.seekMs);
+  }
+  draw(i: number): void {
+    if (i === this.seen) return;
+    this.seen = i;
+    for (const ask of this.asks.splice(0))
+      ask(performance.now(), { mediaTime: i * EACH, expectedDisplayTime: performance.now() });
+  }
+  requestVideoFrameCallback(ask: (now: number, meta: object) => void): number {
+    return this.asks.push(ask);
+  }
+  cancelVideoFrameCallback(): void {
+    this.asks = [];
+  }
+  pause(): void {
+    if (this.paused) return;
+    this.paused = true;
+    const on = this.seen + 1;
+    this.timer = setTimeout(() => this.draw(on), 3);
+  }
+  async play(): Promise<void> {
+    this.paused = false;
+  }
+}
+
+/** What the video's file says of its frames. */
+let told: FrameTimes | null;
+class Reel extends FilmReel {
+  protected override async read(): Promise<FrameTimes | null> {
+    return told;
+  }
+}
+
+let film: Film;
+let reel: Reel;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", (f: (t: number) => void) =>
+    setTimeout(() => f(performance.now()), 10),
+  );
+  told = TIMES;
+  film = new Film();
+  reel = new Reel(
+    film as unknown as HTMLVideoElement,
+    () => {},
+    () => {},
+  );
+  film.draw(7);
+});
+afterEach(() => {
+  reel.close();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+describe("a frame back or on", () => {
+  it("is the one beside the frame that was seen, though the picture went on after the pause", async () => {
+    reel.step(1, false);
+    await pass(200);
+    expect([film.seen, reel.frame, reel.playing, reel.standing]).toEqual([8, 8, false, true]);
+    reel.step(-1, false);
+    await pass(200);
+    expect([film.seen, reel.frame]).toEqual([7, 7]);
+  });
+
+  it("counts each press, and leaves out a held key's repeats while a frame is on its way", async () => {
+    for (let i = 0; i < 3; i++) reel.step(1, false);
+    await pass(300);
+    expect(film.seen).toBe(10);
+    film.seekMs = 100;
+    reel.step(1, true);
+    for (let i = 0; i < 9; i++) {
+      await pass(10);
+      reel.step(1, true);
+    }
+    await pass(500);
+    expect(film.seen).toBe(11);
+  });
+
+  it("aims elsewhere in the frame where its middle shows the next one, and says what is seen", async () => {
+    film.lateFrom = 0.3;
+    reel.step(1, false);
+    await pass(500);
+    expect([film.seen, reel.frame]).toEqual([8, 8]);
+    // Nothing leads to it: the frame that is there is the one that is told.
+    film.lateFrom = -1;
+    reel.step(1, false);
+    await pass(1000);
+    expect(reel.frame).toBe(film.seen);
+  });
+
+  it("is felt for where the file says nothing of its frames", async () => {
+    told = null;
+    for (const by of [1, 1, -1, -1, -1] as const) {
+      const from = film.seen;
+      reel.step(by, false);
+      await pass(from === 7 && by === 1 ? 600 : 500);
+      expect(film.seen - from).toBe(by);
+    }
+    expect(reel.count).toBe(0);
+  });
+
+  it("stops at both ends of a long video", async () => {
+    reel.step(1, false);
+    await pass(200);
+    reel.stand(COUNT - 1);
+    await pass(200);
+    reel.step(1, false);
+    await pass(200);
+    expect(film.seen).toBe(COUNT - 1);
+    reel.stand(0);
+    await pass(200);
+    reel.step(-1, false);
+    await pass(200);
+    expect(film.seen).toBe(0);
+  });
+});
+
+describe("slowly", () => {
+  it("shows every frame, each as long as the last, and is playing all the while", async () => {
+    const changes: number[] = [];
+    let was = film.seen;
+    reel.press();
+    for (let ms = 0; ms < 2000; ms += 5) {
+      await pass(5);
+      expect(reel.playing).toBe(true);
+      if (film.seen === was) continue;
+      expect(film.seen - was).toBe(1);
+      was = film.seen;
+      changes.push(ms);
+    }
+    expect(film.paused).toBe(true);
+    const stays = changes.slice(2).map((ms, i) => ms - (changes[i + 1] as number));
+    expect(stays.length).toBeGreaterThan(8);
+    expect(Math.max(...stays) - Math.min(...stays)).toBeLessThanOrEqual(10);
+  });
+
+  it("goes on as before when S is let go, and stays at what the press gave when it was tapped", async () => {
+    reel.press();
+    await pass(400);
+    reel.release(false);
+    expect([reel.speed, film.paused, reel.playing]).toEqual([1, false, true]);
+    for (const speed of [0.25, 0.5, 1]) {
+      reel.press();
+      expect(reel.speed).toBe(speed);
+      await pass(50);
+      reel.release(true);
+      expect([reel.speed, reel.playing]).toEqual([speed, true]);
+    }
+  });
+
+  it("stands again when S is let go where it stood", async () => {
+    reel.step(1, false);
+    await pass(200);
+    reel.press();
+    await pass(600);
+    expect(film.seen).toBeGreaterThan(9);
+    reel.release(false);
+    await pass(200);
+    expect([reel.playing, reel.standing, reel.frame]).toEqual([false, true, film.seen]);
+  });
+});
+
+describe("a stretch", () => {
+  const ends = () => reel.stretch && [reel.stretch.from, reel.stretch.to];
+  beforeEach(() => reel.know());
+
+  it("has at least two frames, whichever end is set where", () => {
+    reel.setEnd("from", 10);
+    expect(ends()).toEqual([10, COUNT - 1]);
+    reel.setEnd("to", 14);
+    expect(ends()).toEqual([10, 14]);
+    reel.setEnd("from", 20);
+    expect(ends()).toEqual([20, COUNT - 1]);
+    reel.setEnd("to", 5);
+    expect(ends()).toEqual([0, 5]);
+    reel.setEnd("to", 0);
+    expect(ends()).toEqual([0, 1]);
+    reel.setEnd("from", COUNT + 3);
+    expect(ends()).toEqual([COUNT - 2, COUNT - 1]);
+  });
+
+  it("is none where it would be the whole video", () => {
+    reel.setEnd("from", 3);
+    reel.setEnd("from", 0);
+    expect(reel.stretch).toBeNull();
+  });
+
+  it("goes back to its first frame as its last is over, and in slow play too", async () => {
+    reel.setStretch({ from: 8, to: 11 });
+    film.draw(11);
+    await pass(60);
+    expect(film.seen).toBe(8);
+    reel.press();
+    const seen = new Set<number>();
+    for (let i = 0; i < 300; i++) {
+      await pass(5);
+      seen.add(film.seen);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual([8, 9, 10, 11]);
+  });
+});

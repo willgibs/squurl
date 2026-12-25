@@ -14,6 +14,8 @@ import clipUrl from "./media/dusk.mp4?url";
 import clipStill from "./media/dusk.png?inline";
 import longUrl from "./media/dusk-long.mp4?url";
 import longStill from "./media/dusk-long.png?inline";
+import numberedLoopUrl from "./media/numbers.gif?url";
+import numberedUrl from "./media/numbers.mp4?url";
 
 interface Sample {
   url: string;
@@ -31,6 +33,8 @@ interface Sample {
   /** Cannot be played: its bytes are damaged, or its type is one the engine refuses. Shown only
    * in the stories that open it, so the other stories' grids are as they were. */
   broken?: "bytes" | "type";
+  /** Shown only in the stories that open it, as a broken one is. */
+  alone?: true;
 }
 const SAMPLES = {
   "Dusk over the bay": {
@@ -90,6 +94,27 @@ const SAMPLES = {
     fileName: "a-damaged-loop.gif",
     broken: "bytes",
   },
+  // Each frame has its own number along its top, and they do not all stay as long.
+  "Numbered frames": {
+    url: numberedUrl,
+    // Any will do: it is the frames that are looked at.
+    still: clipStill,
+    kind: "video",
+    mime: "video/mp4",
+    width: 320,
+    height: 180,
+    fileName: "numbered-frames.mp4",
+    alone: true,
+  },
+  "A numbered loop": {
+    url: numberedLoopUrl,
+    kind: "gif",
+    mime: "image/gif",
+    width: 160,
+    height: 120,
+    fileName: "a-numbered-loop.gif",
+    alone: true,
+  },
 } satisfies Record<string, Sample>;
 type Title = keyof typeof SAMPLES;
 
@@ -148,7 +173,17 @@ function holdLoops(): void {
   (D.prototype as { held?: boolean }).held = true;
 }
 
-export type Show = "playing" | "rest" | "paused" | "track" | "sound" | "loop" | "plain" | "failed";
+export type Show =
+  | "playing"
+  | "rest"
+  | "paused"
+  | "track"
+  | "sound"
+  | "loop"
+  | "plain"
+  | "failed"
+  | "standing"
+  | "stretch";
 
 /** What the stand-in host does, set by an interaction test before the story loads. */
 interface StandIn {
@@ -163,6 +198,8 @@ declare global {
   interface Window {
     __videoHost?: StandIn;
     __openedFiles?: string[];
+    /** The story's library, for a test to look at what was added. */
+    __videoLibrary?: MockLibrary;
   }
 }
 
@@ -251,6 +288,9 @@ async function drive(setup: Setup): Promise<void> {
   }
   if (show === "track") {
     const t = await until(() => document.querySelector<HTMLElement>(".sq-focus-track"));
+    // A pointer that comes to the bar opens it, and it stays open while it is there.
+    t.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    await until(() => document.querySelector(".sq-focus-bar[data-open] .sq-focus-end"));
     const r = t.getBoundingClientRect();
     t.dispatchEvent(
       new PointerEvent("pointermove", {
@@ -259,6 +299,28 @@ async function drive(setup: Setup): Promise<void> {
         bubbles: true,
       }),
     );
+  }
+  // By the keys, as a person does: to the next frame, and a stretch from there.
+  if (show === "standing" || show === "stretch") {
+    const press = async (key: string, says: RegExp) => {
+      media.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await until(() =>
+        [...document.querySelectorAll(".sq-focus-bar *")].some(
+          (el) => says.test(el.textContent ?? "") || says.test(el.ariaValueText ?? ""),
+        ),
+      );
+    };
+    await press(".", /^Frame \d+$/);
+    // Said once it stands there: the bar has a number before that.
+    await until(() =>
+      /^Frame \d+ of/.test(document.querySelector("[data-announcer]")?.textContent ?? ""),
+    );
+    if (show === "stretch") {
+      await press("[", /^\d+ frames, /);
+      const from = document.querySelector(".sq-focus-end")?.getAttribute("aria-valuenow");
+      for (let i = 1; i <= 20; i++) await press(".", new RegExp(`^Frame ${Number(from) + i}$`));
+      await press("]", /^21 frames, /);
+    }
   }
   // Focus on the sound button raises the slider (hidden, the slider itself cannot take focus).
   if (show === "sound") document.querySelector<HTMLElement>(".sq-focus-sound button")?.focus();
@@ -298,9 +360,10 @@ function VideoStory(setup: Setup): ReactElement {
   useEffect(() => {
     if (setup.show === "loop") holdLoops();
     void (async () => {
-      const titles = (Object.keys(SAMPLES) as Title[]).filter(
-        (t) => !(SAMPLES[t] as Sample).broken || t === setup.item,
-      );
+      const titles = (Object.keys(SAMPLES) as Title[]).filter((t) => {
+        const { broken, alone }: Sample = SAMPLES[t];
+        return (!broken && !alone) || t === setup.item;
+      });
       for (const title of titles) {
         const s: Sample = SAMPLES[title];
         const blob = URL.createObjectURL(await (await fetch(s.url)).blob());
@@ -325,6 +388,7 @@ function VideoStory(setup: Setup): ReactElement {
         const s: Sample | undefined = SAMPLES[row.title as Title];
         if (s) Object.assign(row, { ...s, url: undefined, still: undefined });
       }
+      window.__videoLibrary = library;
       setReady(true);
     })();
   }, []);
@@ -372,6 +436,17 @@ export const SoundSlider: Story = { args: { item: "Dusk over the bay", show: "so
 export const OverAnHour: Story = {
   // Just short of 52 minutes: at exactly that, the last digit of a division says which one it reads.
   args: { item: "Harbor, one long take", show: "track", at: 2892, hover: 0.7999 },
+};
+/** Stepped to a frame: the bar open, with the frame's number. */
+export const Standing: Story = {
+  args: { item: "Dusk over the bay", show: "standing", at: 1.5 },
+};
+/** A stretch of 21 frames, which goes round when it plays. */
+export const Stretched: Story = { args: { item: "Dusk over the bay", show: "stretch", at: 1.5 } };
+/** The same in a narrow window. */
+export const StretchedNarrow: Story = {
+  args: { item: "Dusk over the bay", show: "stretch", at: 1.5 },
+  tags: ["snap-width-720"],
 };
 /** An animated picture: one pause button in its corner (R10-2 w5). */
 export const Loop: Story = { args: { item: "Bounce", show: "loop" } };
@@ -425,5 +500,14 @@ export const Playground: Story = {
 /** For interaction tests: the loop, open and playing. */
 export const LoopPlayground: Story = {
   args: { item: "Bounce", show: "plain" },
+  tags: ["no-snap"],
+};
+/** For interaction tests: a video, and a loop, whose every frame says its number. */
+export const NumberedPlayground: Story = {
+  args: { item: "Numbered frames", show: "plain" },
+  tags: ["no-snap"],
+};
+export const NumberedLoopPlayground: Story = {
+  args: { item: "A numbered loop", show: "plain" },
   tags: ["no-snap"],
 };

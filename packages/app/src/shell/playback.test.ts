@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { clock, clockOf, playbackKey, repeats, seekTo } from "./playback.ts";
+import {
+  clock,
+  clockOf,
+  frameOf,
+  lengthOf,
+  looksClosely,
+  moment,
+  nextSpeed,
+  playbackKey,
+  repeats,
+  type Speed,
+  seekTo,
+} from "./playback.ts";
 
 const key = (
   k: string,
@@ -37,11 +49,71 @@ describe("clock", () => {
   });
 });
 
+describe("a moment and a frame in words", () => {
+  it("reads to the hundredth, and never one that has not come", () => {
+    expect(moment(1.25)).toBe("0:01.25");
+    expect(moment(30 / 24)).toBe("0:01.25");
+    expect(moment(0.29)).toBe("0:00.29");
+    expect(moment(59.999)).toBe("0:59.99");
+    expect(moment(3661.5)).toBe("1:01:01.50");
+    expect(moment(Number.NaN)).toBe("0:00.00");
+  });
+  it("counts from 1", () => {
+    expect(frameOf(0, 1)).toBe("Frame 1 of 1");
+    expect(frameOf(34_848, 56_448)).toBe("Frame 34,849 of 56,448");
+  });
+  it("says how long a stretch is", () => {
+    expect(lengthOf(23, 23 / 24)).toBe("23 frames, 0.96 s");
+    expect(lengthOf(1, 0.04)).toBe("1 frame, 0.04 s");
+  });
+});
+
+describe("the speeds", () => {
+  it("come one after another: a quarter, a half, and as it is", () => {
+    const all: Speed[] = [1];
+    for (let i = 0; i < 3; i++) all.push(nextSpeed(all[i] as Speed));
+    expect(all).toEqual([1, 0.25, 0.5, 1]);
+  });
+});
+
 describe("repeats", () => {
   it("a clip of up to 15 seconds, and never one of unknown length", () => {
     for (const s of [0.4, 3, 15, 15.4]) expect(repeats(s)).toBe(true);
     for (const s of [16, 3900, 0, Number.NaN, Number.POSITIVE_INFINITY])
       expect(repeats(s)).toBe(false);
+  });
+});
+
+describe("the keys that look closely", () => {
+  it("go a frame back and on, play slowly and set the ends of a stretch, in both kinds", () => {
+    for (const kind of ["video", "animated"] as const) {
+      expect(playbackKey(key(","), kind)).toEqual({ act: "step", by: -1 });
+      expect(playbackKey(key("."), kind)).toEqual({ act: "step", by: 1 });
+      expect(playbackKey(key("s"), kind)).toEqual({ act: "slow" });
+      for (const k of ["[", "i", "I"])
+        expect(playbackKey(key(k), kind)).toEqual({ act: "end", which: "from" });
+      for (const k of ["]", "o"])
+        expect(playbackKey(key(k), kind)).toEqual({ act: "end", which: "to" });
+    }
+  });
+  it("find the brackets by their place where a keyboard has other letters there", () => {
+    expect(playbackKey({ ...key("ü"), code: "BracketLeft" }, "video")).toEqual({
+      act: "end",
+      which: "from",
+    });
+  });
+  it("leave Settings, the Inspector and the sidebar their keys", () => {
+    for (const [k, mods] of [
+      [",", { metaKey: true }],
+      ["i", { metaKey: true }],
+      ["s", { metaKey: true, ctrlKey: true }],
+      ["[", { altKey: true }],
+    ] as const)
+      expect(playbackKey(key(k, mods), "video")).toBeNull();
+  });
+  it("keep the controls away only while a frame is looked at", () => {
+    const quiet = [",", ".", "s", "p", "[", "m", "x"].map((k) => looksClosely(key(k), "video"));
+    expect(quiet).toEqual([true, true, true, false, false, false, false]);
   });
 });
 

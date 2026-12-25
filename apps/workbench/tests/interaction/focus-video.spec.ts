@@ -114,7 +114,7 @@ test("scrubbing by pointer and by keyboard; on the track ← and → still step 
   const b = await track(page).boundingBox();
   if (!b) throw new Error("no track");
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await expect(page.locator(".sq-focus-tip")).toHaveText("0:02");
+  await expect(page.locator(".sq-focus-tip")).toHaveText("0:02.00");
   await page.mouse.down();
   await expect.poll(() => time(page)).toBeCloseTo(2, 0);
   await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 4 });

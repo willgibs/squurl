@@ -30,7 +30,8 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | collection | A named group; one can hold others | folder, board |
 | board | A canvas where items, words and colors are arranged | canvas, moodboard, space |
 | thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
-| frame | A named area of a board | artboard, section |
+| frame | On a board, a named area. In a video, one of its pictures: "Frame 31 of 48" | artboard, section; still (a video's picture on its card, never said) |
+| stretch | The part of a video that goes round, between two ends | loop, range, selection, in and out points |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
 | Sort Into Collections | Going through the Inbox one item at a time | sort, alone: beside the grid that is an order |
 | tag | A word on an item | label (labels are what analysis saw) |

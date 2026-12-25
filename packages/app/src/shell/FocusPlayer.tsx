@@ -4,14 +4,13 @@
 //
 // A video plays in a <video> from an address the host serves by byte ranges, so a long one is
 // never loaded whole. An animated picture is decoded by the platform (ImageDecoder, off the
-// main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on.
-import { Button, Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
-import { FileVideo, Pause, Play, Volume2, VolumeX } from "lucide-react";
+// main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on. How
+// either moves, frame by frame, is the reel's (reel.ts); the controls are PlayerBar.tsx.
+import { Button, Glass, Icon } from "@squurl/ui";
+import { FileVideo } from "lucide-react";
 import {
   type HTMLAttributes,
   type ReactElement,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type Ref,
   useEffect,
   useImperativeHandle,
@@ -21,14 +20,30 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { takePlaying } from "../alive.ts";
-import { clock, clockOf, playbackKey, repeats, SEEK_STEP, seekTo } from "./playback.ts";
+import { frameAt, frameEnd, frameStart } from "./frameTimes.ts";
+import { type BarParts, FrameNumber, numberOf, once, PlayerBar } from "./PlayerBar.tsx";
+import {
+  clockOf,
+  frameOf,
+  lengthOf,
+  looksClosely,
+  playbackKey,
+  repeats,
+  type Speed,
+  seekTo,
+  speedOf,
+} from "./playback.ts";
 import type { PlayerFile, PlayerKind } from "./player.ts";
 import { CANNOT_PLAY, openFileWords } from "./playWords.ts";
+import { DrawnReel, FilmReel, type Reel, type Stretch } from "./reel.ts";
 import type { Rect } from "./zoom.ts";
 
 export interface PlayerHandle {
-  /** A playback key (P, M, Shift-arrows): true when the player took it. */
+  /** A playback key (P, comma, period, S, the brackets, M, Shift-arrows), or Escape while a stretch
+   * goes round: true when the player took it. */
   key(e: KeyboardEvent): boolean;
+  /** Whether it is one of those that look closely at the picture, which the controls stay off. */
+  quiet(e: KeyboardEvent): boolean;
   /** What shows the frame that is seen; "still" for a picture that does not move, null while none
    * is, and false where it cannot be played. */
   frame(): HTMLVideoElement | HTMLCanvasElement | "still" | null | false;
@@ -74,21 +89,17 @@ const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const ratio = (x: number, of: number) => (of > 0 ? Math.min(1, Math.max(0, x / of)) : 0);
 /** The capsule never gets narrower than this, even on a narrow video. */
 const MIN_CAPSULE = 280;
-/** A toggle acts once: the second click of a double click and the repeats of a held Return are
- * not more presses. */
-const once = (act: () => void) => ({
-  onClick: (e: { detail: number }) => {
-    if (e.detail > 1) return;
-    act();
-  },
-  onKeyDown: (e: ReactKeyboardEvent) => {
-    if (e.key === "Enter" && e.repeat) e.preventDefault();
-  },
-});
+/** S let go sooner than this was tapped. */
+const TAP_MS = 250;
+/** The small sign goes as long after the last key as the controls do after the pointer. */
+const SIGN_MS = 2000;
+/** The frame is said once the stepping rests. */
+const TOLD_MS = 300;
 
-/** A short clip repeats, but only while it plays: held at its end, it would be taken to its start. */
-function goesRound(v: HTMLVideoElement): void {
-  const on = !v.paused && repeats(v.duration);
+/** A short clip repeats, but only while it plays: held at its end, it would be taken to its start.
+ * A stretch of it goes round by itself. */
+function goesRound(v: HTMLVideoElement, reel: Reel | null): void {
+  const on = !v.paused && repeats(v.duration) && !reel?.stretch;
   if (v.loop !== on) v.loop = on;
 }
 
@@ -111,6 +122,11 @@ interface State {
   /** Whole seconds, for the readout. */
   second: number;
   length: number;
+  speed: Speed;
+  stretch: Stretch | null;
+  standing: boolean;
+  /** The frame it stands on; while it plays, the bar's number is written without a render. */
+  frame: number;
 }
 
 export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
@@ -122,6 +138,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     volume: 1,
     second: 0,
     length: 0,
+    speed: 1,
+    stretch: null,
+    standing: false,
+    frame: -1,
   });
   const [failed, setFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -131,11 +151,15 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const gif = useRef<Loop | null>(null);
+  const reel = useRef<FilmReel | DrawnReel | null>(null);
+  /** It can be decoded, and does not move. */
+  const still = useRef(false);
   // The track's moving parts, written directly each frame so the capsule is not re-rendered.
   const played = useRef<HTMLDivElement>(null);
   const loaded = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
+  const number = useRef<HTMLSpanElement>(null);
+  const parts: BarParts = { played, loaded, knob, number };
 
   /** A moment asked for before there was a frame: the video opens standing on it. */
   const asked = useRef<number | null>(null);
@@ -172,16 +196,13 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     }
     let gone = false;
     const sync = () => {
-      goesRound(v);
-      setS((was) => ({
-        ...was,
-        playing: !v.paused && !v.ended,
-        muted: v.muted,
-        volume: v.volume,
-        second: Math.floor(v.currentTime),
-        length: Number.isFinite(v.duration) ? v.duration : 0,
-      }));
+      goesRound(v, film);
+      setS((was) => ({ ...was, ...stateOf(film), muted: v.muted, volume: v.volume }));
+      rested(film);
+      paint();
     };
+    const film = new FilmReel(v, sync, () => drew(film));
+    reel.current = film;
     // Opened and not playing: no "pause" says so, and the controls may have receded meanwhile.
     const atRest = () => {
       if (gone) return;
@@ -201,31 +222,29 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     };
     const onPause = () => {
       sync();
-      latest.current.wake();
+      // Played slowly, or stopped to be looked at, it is no pause: the controls stay off it.
+      if (!film.playing && !film.standing) latest.current.wake();
+    };
+    const onEnded = () => {
+      if (!film.ended()) onPause();
     };
     const onError = () => setFailed(true);
     const listen: [string, () => void][] = [
       ["loadeddata", onData],
       ["play", sync],
       ["pause", onPause],
-      ["ended", onPause],
+      ["ended", onEnded],
       ["timeupdate", sync],
       ["durationchange", sync],
       ["volumechange", sync],
-      ["progress", () => paint(v)],
+      ["progress", () => paint()],
       // A seek on a paused video may bring no timeupdate (a busy engine), so it syncs itself.
-      [
-        "seeked",
-        () => {
-          sync();
-          paint(v);
-        },
-      ],
+      ["seeked", sync],
       ["error", onError],
     ];
     for (const [n, f] of listen) v.addEventListener(n, f);
     if (on) {
-      goesRound(v);
+      goesRound(v, film);
       void show().then(() => gone || sync());
     } else {
       v.muted = true;
@@ -233,6 +252,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     }
     return () => {
       gone = true;
+      film.close();
+      reel.current = null;
       for (const [n, f] of listen) v.removeEventListener(n, f);
       // Leaving stops playback and frees the decoder and the loader.
       v.pause();
@@ -245,46 +266,77 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   // The playhead follows every frame while playing; the rest of the time it moves with events.
   // biome-ignore lint/correctness/useExhaustiveDependencies: paint reads only refs.
   useEffect(() => {
-    const v = video.current;
-    if (!s.playing || !v) return;
+    if (kind !== "video" || !s.playing) return;
     let id = 0;
     const tick = () => {
-      paint(v);
+      paint();
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [s.playing]);
 
-  const paint = (v: HTMLVideoElement) => {
-    const at = ratio(v.currentTime, v.duration);
-    const b = v.buffered;
-    const got = b.length ? ratio(b.end(b.length - 1), v.duration) : 0;
-    if (played.current) played.current.style.transform = `scaleX(${at})`;
+  const paint = () => {
+    const r = reel.current;
+    if (!r) return;
+    const v = video.current;
+    const length = lengthNow(r, v);
+    const at = ratio(r.moment, length);
+    const from = r.stretch && r.times ? ratio(frameStart(r.times, r.stretch.from), length) : 0;
+    const b = v?.buffered;
+    const got = b?.length ? ratio(b.end(b.length - 1), length) : 0;
+    if (played.current)
+      played.current.style.transform = `translateX(${from * 100}%) scaleX(${Math.max(0, at - from)})`;
     if (knob.current) knob.current.style.transform = `translateX(${at * 100}%)`;
     if (loaded.current) loaded.current.style.transform = `scaleX(${got})`;
+    if (number.current) number.current.textContent = numberOf(r);
   };
+  /** A frame drawn by the reel itself, which no event tells: the seconds go on with the frame. */
+  const drew = (r: Reel) => {
+    const second = Math.floor(r.moment);
+    setS((was) => (was.second === second ? was : { ...was, second }));
+    paint();
+  };
+  /** Paused after it played, it brings its controls back; stopped to be looked at, it does not. */
+  const hasPlayed = useRef(false);
+  const rested = (r: Reel) => {
+    if (hasPlayed.current && !r.playing && !r.standing) latest.current.wake();
+    hasPlayed.current = r.playing;
+  };
+  const stateOf = (r: Reel) => ({
+    playing: r.playing,
+    second: Math.floor(r.moment),
+    length: lengthNow(r, video.current),
+    speed: r.speed,
+    stretch: r.stretch,
+    standing: r.standing,
+    frame: r.standing ? r.frame : -1,
+  });
 
   // ------------------------------------------------------- animated picture
   // biome-ignore lint/correctness/useExhaustiveDependencies: one decoder per item and address.
   useEffect(() => {
     const c = canvas.current;
     if (kind !== "animated" || !c) return;
-    const loop = new Loop(c, (playing) => {
-      setS((was) => ({ ...was, playing }));
-      if (!playing) latest.current.wake();
-    });
-    gif.current = loop;
+    const sync = () => {
+      setS((was) => ({ ...was, ...stateOf(loop) }));
+      rested(loop);
+      paint();
+    };
+    const loop = new DrawnReel(c, sync, () => drew(loop));
+    reel.current = loop;
+    still.current = false;
     void loop.open(props.src, props.mime).then((ok) => {
+      still.current = loop.still;
       if (!ok) return setFailed(true);
       void show().then(() => {
-        if (gif.current !== loop) return;
+        if (reel.current !== loop) return;
         if (reducedMotion()) latest.current.wake();
         else loop.play();
       });
     });
     return () => {
-      gif.current = null;
+      reel.current = null;
       loop.close();
     };
   }, [kind, props.src, props.mime]);
@@ -314,33 +366,90 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       gone = true;
     };
   }, [failed]);
+  // Paused, the controls stay; stopped to be looked at frame by frame, they go as at any time.
+  const paused = active && !s.playing && !s.standing;
   useEffect(() => {
-    latest.current.onHold(active && !s.playing);
+    latest.current.onHold(paused);
     return () => latest.current.onHold(false);
-  }, [active, s.playing]);
+  }, [paused]);
+
+  // The small sign that stands in for the bar while keys are pressed and the controls are away.
+  const [sign, setSign] = useState<"frame" | "speed" | null>(null);
+  const signs = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showSign = (of: "frame" | "speed", stays = false) => {
+    clearTimeout(signs.current);
+    setSign(of);
+    if (!stays) signs.current = setTimeout(() => setSign(null), SIGN_MS);
+  };
+  useEffect(() => () => clearTimeout(signs.current), []);
 
   const say = (text: string) => latest.current.announce(text);
+  // Which frame it is, said once: a held key goes through many.
+  useEffect(() => {
+    if (!s.standing || s.frame < 0) return;
+    const t = setTimeout(() => {
+      const count = reel.current?.count ?? 0;
+      if (count > 0) latest.current.announce(frameOf(s.frame, count));
+    }, TOLD_MS);
+    return () => clearTimeout(t);
+  }, [s.standing, s.frame]);
+
   const toggle = () => {
-    const v = video.current;
-    if (kind === "animated") {
-      const g = gif.current;
-      if (!g) return;
-      if (g.playing) g.pause();
-      else g.play();
-      say(g.playing ? "Playing" : "Paused");
-      return;
-    }
-    if (!v) return;
-    if (v.paused || v.ended) {
-      // Played to the end, it starts again from the beginning.
-      if (v.ended) v.currentTime = 0;
-      v.play().catch(() => {});
-      say("Playing");
-    } else {
-      v.pause();
-      say("Paused");
-    }
+    const r = reel.current;
+    if (!r) return;
+    if (r.playing) r.pause();
+    else r.play();
+    say(r.playing ? "Playing" : "Paused");
   };
+  const step = (by: 1 | -1, held = false) => {
+    reel.current?.step(by, held);
+    showSign("frame");
+  };
+  const setSpeed = (to: Speed) => {
+    reel.current?.setSpeed(to);
+    say(speedOf(to).said);
+  };
+  const mark = (which: "from" | "to") => {
+    const r = reel.current;
+    r?.mark(which);
+    void r?.know().then((t) => {
+      const st = r.stretch;
+      if (t && st)
+        say(
+          `Stretch of ${lengthOf(st.to - st.from + 1, frameEnd(t, st.to) - frameStart(t, st.from))}`,
+        );
+    });
+  };
+
+  // S plays slowly while it is down; tapped, it stays so.
+  const down = useRef<{ at: number; key: string } | null>(null);
+  const slow = (e: KeyboardEvent) => {
+    const r = reel.current;
+    if (!r || e.repeat || down.current) return;
+    down.current = { at: performance.now(), key: e.code };
+    r.press();
+    showSign("speed", true);
+    say(speedOf(r.speed).said);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads refs only.
+  useEffect(() => {
+    const up = (e: Event) => {
+      const d = down.current;
+      if (!d || (e instanceof KeyboardEvent && e.code !== d.key)) return;
+      down.current = null;
+      const tapped = e.type === "keyup" && performance.now() - d.at < TAP_MS;
+      reel.current?.release(tapped);
+      setSign(null);
+      if (tapped) showSign("speed");
+    };
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", up);
+    return () => {
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", up);
+    };
+  }, []);
+
   const sound = () => {
     const v = video.current;
     if (!v) return;
@@ -349,14 +458,21 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     say(v.muted ? "Sound off" : "Sound on");
   };
   const seek = (to: number): number | null => {
+    const r = reel.current;
+    // An animated picture is stood on the frame of that moment.
+    if (r instanceof DrawnReel && r.times) {
+      r.stand(frameAt(r.times, to));
+      return to;
+    }
     const v = video.current;
     if (!v) return null;
     const at = seekTo(to, 0, v.duration);
-    goesRound(v);
+    goesRound(v, reel.current);
     v.currentTime = at;
+    if (reel.current instanceof FilmReel) reel.current.moved(at);
     // The slider says the new time at once; an engine under load may be slow to send seeked.
     setS((was) => ({ ...was, second: Math.floor(at) }));
-    if (v.ended || v.paused) paint(v);
+    if (v.ended || v.paused) paint();
     return at;
   };
 
@@ -369,21 +485,30 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
           asked.current = failed ? null : to;
           return;
         }
-        v?.pause();
+        reel.current?.pause();
         const at = seek(to);
         if (v && at !== null) say(clockOf(at, v.duration));
       },
       frame() {
-        if (failed) return gif.current?.still ? "still" : false;
+        if (failed) return still.current ? "still" : false;
         const el = kind === "video" ? video.current : canvas.current;
         return el?.hasAttribute("data-shown") ? el : null;
       },
+      quiet: (e) => active && looksClosely(e, kind),
       key(e) {
         if (!active) return false;
+        if (e.key === "Escape" && reel.current?.stretch) {
+          reel.current.setStretch(null);
+          say("The stretch is gone");
+          return true;
+        }
         const k = playbackKey(e, kind);
         if (!k) return false;
         if (k.act === "toggle") toggle();
         else if (k.act === "sound") sound();
+        else if (k.act === "step") step(k.by, e.repeat);
+        else if (k.act === "slow") slow(e);
+        else if (k.act === "end") mark(k.which);
         else {
           const v = video.current;
           if (!v) return false;
@@ -417,37 +542,49 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const left = Math.max(at.x, room.left);
   const right = Math.min(at.x + at.w, room.right);
   const bottom = Math.min(at.y + at.h, room.bottom) - 12;
+  const place =
+    kind === "animated"
+      ? { left: left + 12, top: bottom - 40, width: 40 }
+      : capsulePlace(left, right, bottom, room);
   const controls =
-    !active || !props.controls ? null : kind === "animated" ? (
-      <Glass
-        className="sq-focus-loop"
-        style={{ left: left + 12, top: bottom - 40 }}
-        role="group"
-        aria-label="Playback"
-        {...props.hold}
-      >
-        <PlayButton playing={s.playing} onClick={toggle} />
-      </Glass>
-    ) : (
-      <Glass
-        className="sq-focus-capsule sq-focus-video"
-        style={capsulePlace(left, right, bottom, room)}
-        role="group"
-        aria-label="Playback"
-        {...props.hold}
-      >
-        <PlayButton playing={s.playing} onClick={toggle} />
-        <span className="sq-focus-time">{clock(s.second)}</span>
-        <Track
+    !active || !props.controls ? null : (
+      <>
+        <PlayerBar
+          kind={kind}
+          playing={s.playing}
+          speed={s.speed}
+          stretch={s.stretch}
+          standing={s.standing}
+          times={reel.current?.times}
           length={s.length}
           second={s.second}
+          place={place}
+          room={right - left - 24}
+          parts={parts}
+          reel={reel}
           video={video}
-          parts={{ played, loaded, knob }}
+          sound={{ muted: s.muted, volume: s.volume, toggle: sound }}
+          onToggle={toggle}
           onSeek={seek}
+          onSpeed={setSpeed}
+          onStep={step}
+          hold={props.hold}
         />
-        <span className="sq-focus-time">{clock(s.length)}</span>
-        <Sound muted={s.muted} volume={s.volume} video={video} onToggle={sound} />
-      </Glass>
+        {sign ? (
+          <Glass
+            className="sq-focus-sign"
+            shape="none"
+            aria-hidden="true"
+            style={{ left: place.left, top: place.top + 12 }}
+          >
+            {sign === "speed" ? (
+              speedOf(s.speed).text
+            ) : (
+              <FrameNumber reel={reel} length={s.length} number={null} />
+            )}
+          </Glass>
+        ) : null}
+      </>
     );
 
   const words = openFileWords(!!props.file, app);
@@ -484,6 +621,12 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   );
 }
 
+/** How long it is, in seconds; 0 while nothing says. */
+function lengthNow(r: Reel, v: HTMLVideoElement | null): number {
+  if (v && Number.isFinite(v.duration)) return v.duration;
+  return r.times?.end ?? 0;
+}
+
 function capsulePlace(
   left: number,
   right: number,
@@ -499,284 +642,4 @@ function capsulePlace(
     x = Math.max(room.start + 12, Math.min(x, room.right - 12 - w));
   }
   return { left: Math.round(x), top: Math.round(bottom - 40), width: Math.round(w) };
-}
-
-function PlayButton(p: { playing: boolean; onClick(): void }): ReactElement {
-  const label = p.playing ? "Pause" : "Play";
-  return (
-    <Tooltip content={label} keys={["P"]}>
-      <IconButton label={label} tone="on-glass" {...once(p.onClick)}>
-        <Icon icon={p.playing ? Pause : Play} />
-      </IconButton>
-    </Tooltip>
-  );
-}
-
-interface TrackProps {
-  length: number;
-  second: number;
-  video: { current: HTMLVideoElement | null };
-  parts: {
-    played: Ref<HTMLDivElement>;
-    loaded: Ref<HTMLDivElement>;
-    knob: Ref<HTMLDivElement>;
-  };
-  onSeek(to: number): void;
-}
-
-/** The scrubber: a slider over the whole length; the time under the pointer shows above it. */
-function Track(p: TrackProps): ReactElement {
-  const [hover, setHover] = useState<number | null>(null);
-  const drag = useRef<{ id: number; resume: boolean } | null>(null);
-  const [scrubbing, setScrubbing] = useState(false);
-  const at = (e: ReactPointerEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    return ratio(e.clientX - box.left, box.width);
-  };
-  const onDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const v = p.video.current;
-    drag.current = { id: e.pointerId, resume: !!v && !v.paused && !v.ended };
-    setScrubbing(true);
-    v?.pause();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // A synthetic pointer cannot be captured.
-    }
-    p.onSeek(at(e) * p.length);
-  };
-  const onMove = (e: ReactPointerEvent<HTMLElement>) => {
-    const f = at(e);
-    setHover(f);
-    if (drag.current?.id === e.pointerId) p.onSeek(f * p.length);
-  };
-  const onUp = () => {
-    const d = drag.current;
-    drag.current = null;
-    setScrubbing(false);
-    if (d?.resume) p.video.current?.play().catch(() => {});
-  };
-  const onKey = (e: ReactKeyboardEvent) => {
-    const v = p.video.current;
-    if (!v) return;
-    const to: Record<string, number> = {
-      // ← and → step items, as everywhere in the view (Shift-← and Shift-→ move 5 seconds).
-      ArrowDown: v.currentTime - SEEK_STEP,
-      ArrowUp: v.currentTime + SEEK_STEP,
-      PageDown: v.currentTime - p.length / 10,
-      PageUp: v.currentTime + p.length / 10,
-      Home: 0,
-      End: p.length,
-    };
-    const t = to[e.key];
-    if (t === undefined) return;
-    e.preventDefault();
-    p.onSeek(t);
-  };
-  return (
-    <div
-      className="sq-focus-track"
-      role="slider"
-      tabIndex={0}
-      aria-label="Time"
-      aria-valuemin={0}
-      aria-valuemax={Math.floor(p.length)}
-      aria-valuenow={p.second}
-      aria-valuetext={clockOf(p.second, p.length)}
-      data-hover={hover === null ? undefined : ""}
-      data-scrubbing={scrubbing ? "" : undefined}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onUp}
-      onPointerLeave={() => setHover(null)}
-      onKeyDown={onKey}
-    >
-      <div className="sq-focus-rail">
-        <div ref={p.parts.loaded} className="sq-focus-loaded" />
-        <div ref={p.parts.played} className="sq-focus-played" />
-      </div>
-      <div ref={p.parts.knob} className="sq-focus-at">
-        <span className="sq-focus-knob" />
-      </div>
-      {hover === null ? null : (
-        <div className="sq-focus-at" style={{ transform: `translateX(${hover * 100}%)` }}>
-          <span className="sq-focus-mark" />
-          <Glass className="sq-focus-tip" shape="none" aria-hidden="true">
-            {clock(hover * p.length)}
-          </Glass>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Sound on and off; hovering it, or focus in it, raises a volume slider above it. */
-function Sound(p: {
-  muted: boolean;
-  volume: number;
-  video: { current: HTMLVideoElement | null };
-  onToggle(): void;
-}): ReactElement {
-  const level = p.muted ? 0 : p.volume;
-  const set = (x: number) => {
-    const v = p.video.current;
-    if (!v) return;
-    v.volume = Math.min(1, Math.max(0, x));
-    v.muted = v.volume === 0;
-  };
-  const fromPointer = (e: ReactPointerEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    set(1 - ratio(e.clientY - box.top, box.height));
-  };
-  return (
-    <div className="sq-focus-sound">
-      <Tooltip content={p.muted ? "Sound on" : "Sound off"} keys={["M"]}>
-        <IconButton label="Sound" tone="on-glass" aria-pressed={!p.muted} {...once(p.onToggle)}>
-          <Icon icon={p.muted ? VolumeX : Volume2} />
-        </IconButton>
-      </Tooltip>
-      <Glass className="sq-focus-volume" shape="none">
-        <div
-          className="sq-focus-volume-track"
-          role="slider"
-          tabIndex={0}
-          aria-label="Volume"
-          aria-orientation="vertical"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(level * 100)}
-          aria-valuetext={`${Math.round(level * 100)}%`}
-          onPointerDown={(e) => {
-            if (e.button !== 0) return;
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {
-              // A synthetic pointer cannot be captured.
-            }
-            fromPointer(e);
-          }}
-          onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture?.(e.pointerId)) fromPointer(e);
-          }}
-          onKeyDown={(e) => {
-            const by: Record<string, number> = {
-              ArrowUp: 0.1,
-              ArrowDown: -0.1,
-              Home: -1,
-              End: 1,
-            };
-            const d = by[e.key];
-            if (d === undefined) return;
-            e.preventDefault();
-            set(level + d);
-          }}
-        >
-          <div className="sq-focus-volume-fill" style={{ transform: `scaleY(${level})` }} />
-        </div>
-      </Glass>
-    </div>
-  );
-}
-
-/** An animated picture's frames, decoded by the platform and drawn in turn. */
-class Loop {
-  playing = false;
-  /** It has one frame, which its picture shows. */
-  still = false;
-  private decoder: ImageDecoder | null = null;
-  private frames = 0;
-  private repeats = 0;
-  private index = 0;
-  private delay = 100;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private closed = false;
-
-  constructor(
-    private readonly canvas: HTMLCanvasElement,
-    private readonly onChange: (playing: boolean) => void,
-  ) {}
-
-  /** False when the picture cannot be decoded here or is not animated: the image stays. */
-  async open(src: string, mime: string): Promise<boolean> {
-    if (typeof ImageDecoder === "undefined") return false;
-    try {
-      if (!(await ImageDecoder.isTypeSupported(mime))) return false;
-      const res = await fetch(src);
-      if (!res.ok || !res.body || this.closed) return false;
-      const d = new ImageDecoder({ data: res.body, type: mime });
-      this.decoder = d;
-      await d.completed;
-      const track = d.tracks.selectedTrack;
-      this.still = !!track && (!track.animated || track.frameCount < 2);
-      if (this.closed || !track || this.still) return false;
-      this.frames = track.frameCount;
-      this.repeats = track.repetitionCount;
-      await this.draw(0);
-      return !this.closed;
-    } catch {
-      return false;
-    }
-  }
-
-  private async draw(i: number): Promise<number> {
-    const d = this.decoder;
-    if (!d) return 100;
-    const { image } = await d.decode({ frameIndex: i });
-    if (this.closed) {
-      image.close();
-      return 100;
-    }
-    const c = this.canvas;
-    if (c.width !== image.displayWidth) c.width = image.displayWidth;
-    if (c.height !== image.displayHeight) c.height = image.displayHeight;
-    c.getContext("2d")?.drawImage(image, 0, 0);
-    const ms = (image.duration ?? 0) / 1000;
-    image.close();
-    this.index = i;
-    // Browsers treat a delay under 20 ms as 100 ms; so does this.
-    this.delay = ms >= 20 ? ms : 100;
-    return this.delay;
-  }
-
-  play(): void {
-    if (this.playing || this.closed) return;
-    this.playing = true;
-    this.onChange(true);
-    // Played to its last repeat, it starts again from the beginning.
-    if (this.index === this.frames - 1 && this.repeats !== Number.POSITIVE_INFINITY)
-      this.index = -1;
-    let round = 0;
-    const next = async (wait: number) => {
-      this.timer = setTimeout(async () => {
-        if (!this.playing) return;
-        let i = this.index + 1;
-        if (i >= this.frames) {
-          round++;
-          // repetitionCount is how many times it repeats after the first play.
-          if (round > this.repeats) return this.pause();
-          i = 0;
-        }
-        const ms = await this.draw(i);
-        if (this.playing) void next(ms);
-      }, wait);
-    };
-    void next(this.index < 0 ? 0 : this.delay);
-  }
-
-  pause(): void {
-    clearTimeout(this.timer);
-    if (!this.playing) return;
-    this.playing = false;
-    this.onChange(false);
-  }
-
-  close(): void {
-    this.closed = true;
-    clearTimeout(this.timer);
-    this.decoder?.close();
-    this.decoder = null;
-  }
 }

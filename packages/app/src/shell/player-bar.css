@@ -1,0 +1,219 @@
+/* The controls of a video or an animated picture in the focused view (PlayerBar.tsx). At rest one
+   line; open, a second one above it, for looking closely. The first never moves. */
+.sq-shell .sq-focus-bar {
+  --sq-closely: 36px;
+  display: block;
+  padding: 0;
+  /* Half of one line's height: what is a capsule closed keeps its corners open. */
+  border-radius: 20px;
+  transition:
+    height var(--sq-dur-bar-in) var(--sq-ease-travel),
+    margin-top var(--sq-dur-bar-in) var(--sq-ease-travel),
+    width var(--sq-dur-bar-in) var(--sq-ease-travel),
+    opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-shell .sq-focus-bar[data-open] {
+  height: calc(var(--sq-control-lg) + var(--sq-closely));
+  margin-top: calc(-1 * var(--sq-closely));
+}
+.sq-focus-low,
+.sq-focus-closely {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 4px;
+}
+.sq-focus-low {
+  bottom: 0;
+  height: var(--sq-control-lg);
+  gap: 10px;
+}
+.sq-focus-loop:not([data-open]) .sq-focus-low {
+  justify-content: center;
+  padding: 0;
+}
+.sq-focus-loop[data-open] .sq-focus-low {
+  padding-right: 14px;
+}
+.sq-focus-closely {
+  top: 4px;
+  height: 34px;
+  gap: 2px;
+  animation: sq-fade-in var(--sq-dur-bar-in) var(--sq-ease-standard);
+}
+.sq-focus-gap {
+  flex: 1;
+}
+.sq-focus-speeds {
+  display: flex;
+  gap: 2px;
+}
+.sq-focus-speeds .sq-focus-seg {
+  height: 28px;
+  padding: 0 10px;
+}
+.sq-focus-frame {
+  padding: 0 4px;
+}
+/* As wide as the last frame's number, whichever it reads. */
+.sq-focus-number {
+  display: inline-grid;
+}
+.sq-focus-number > *,
+.sq-focus-number::after {
+  grid-area: 1 / 1;
+}
+.sq-focus-number::after {
+  content: attr(data-most);
+  visibility: hidden;
+}
+.sq-focus-long {
+  margin-left: 10px;
+  color: var(--sq-text-on-glass-muted);
+}
+
+/* ------------------------------------------------------------- the stretch */
+
+.sq-focus-line {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  min-width: 40px;
+}
+.sq-focus-line[data-stretch] .sq-focus-rail {
+  background: color-mix(in srgb, var(--sq-line-in-capsule) 45%, transparent);
+}
+/* Open, the bar is there to be handled: its knob shows, and the rail is as over a pointer. */
+.sq-focus-bar[data-open] .sq-focus-rail {
+  transform: scaleY(1.5);
+}
+.sq-focus-bar[data-open] .sq-focus-knob {
+  opacity: 1;
+}
+.sq-focus-line[data-stretch] .sq-focus-loaded {
+  display: none;
+}
+.sq-focus-within {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Over the faint rail, with what is played plain beside it: a good step from both. */
+  background: var(--sq-text-on-glass);
+  opacity: 0.32;
+}
+/* Held by more than is seen of it, and outward, so that a press on the track beside it is the track's. */
+.sq-focus-end {
+  position: absolute;
+  top: calc(50% - 14px);
+  width: 14px;
+  height: 28px;
+  cursor: ew-resize;
+  outline: none;
+  touch-action: none;
+}
+.sq-focus-end[data-which="from"] {
+  translate: -100% 0;
+}
+.sq-focus-end::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--sq-text-on-glass);
+  opacity: 0.4;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+.sq-focus-end[data-which="from"]::before {
+  right: 0;
+}
+.sq-focus-end:is(:hover, [data-set], [data-held], :focus-visible)::before {
+  opacity: 1;
+}
+.sq-focus-end:is([data-set], [data-held])::before {
+  top: calc(50% - 8px);
+  width: 4px;
+  height: 16px;
+}
+.sq-focus-end[data-held]::before {
+  top: calc(50% - 10px);
+  height: 20px;
+}
+.sq-focus-end:focus-visible::before {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell .sq-focus-end .sq-focus-tip {
+  left: auto;
+}
+.sq-shell .sq-focus-end[data-which="from"] .sq-focus-tip {
+  left: 100%;
+}
+.sq-focus-ticks {
+  position: absolute;
+  top: calc(50% + 7px);
+  left: 0;
+  width: 100%;
+  height: 3px;
+  pointer-events: none;
+}
+.sq-focus-ticks path {
+  fill: none;
+  stroke: var(--sq-text-on-glass);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.35;
+}
+
+/* -------------------------------------------------- what rises over the bar */
+
+.sq-shell .sq-focus-bar[data-open] .sq-focus-tip {
+  bottom: calc(100% + 12px + var(--sq-closely));
+}
+.sq-shell .sq-focus-bar[data-open] .sq-focus-end .sq-focus-tip {
+  bottom: calc(100% + 6px + var(--sq-closely));
+}
+.sq-shell .sq-focus-bar[data-open] .sq-focus-volume {
+  bottom: calc(100% + 12px + var(--sq-closely));
+}
+/* The speeds lie on the way to it: they keep their presses, and the slider waits for the pointer. */
+.sq-shell .sq-focus-bar[data-open] .sq-focus-volume::after {
+  display: none;
+}
+.sq-shell .sq-focus-bar[data-open] .sq-focus-sound:not(:hover, :focus-within) .sq-focus-volume {
+  transition-delay: 300ms;
+}
+
+/* The small sign in the bar's place while keys are pressed: only once the controls are away. */
+.sq-shell .sq-focus-controls > .sq-focus-sign {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font: var(--sq-type-caption);
+  font-weight: var(--sq-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-on-glass);
+  pointer-events: none;
+  opacity: 0;
+}
+.sq-shell .sq-focus-controls[data-idle] > .sq-focus-sign {
+  opacity: 1;
+}
+.sq-focus-sign .sq-focus-frame {
+  padding: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-shell .sq-focus-bar {
+    transition: none;
+  }
+  .sq-focus-closely {
+    animation: none;
+  }
+}

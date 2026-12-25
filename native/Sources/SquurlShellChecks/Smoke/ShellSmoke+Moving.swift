@@ -3,8 +3,8 @@ import WebKit
 
 /// A saved video on its card, with the real core and the real web view: its still has a sign in the
 /// ink its corner gives, it plays from its original under a pointer that rests on it, opens as it
-/// plays, and nothing is left playing. The page is given the pointer's events; the Mac's own is
-/// never touched.
+/// plays, is gone through frame by frame and slowly, and nothing is left playing. The page is given
+/// the pointer's events and the keys'; the Mac's own are never touched.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, as `checkLiveData` has it.
     private static let movingMilliseconds = 30_000
@@ -23,6 +23,17 @@ extension ShellSmoke {
             "a video plays on its card under a resting pointer, without sound",
             moving["plays"] as? Bool == true && moving["muted"] as? Bool == true,
             "from \(text("start")) s, first seen after \(text("ms")) ms" + note)
+        // Its frames are 42 ms long: one passed over, or shown twice, is a whole frame off.
+        check(
+            "an open video goes one frame on and one back, each the very next",
+            (moving["steps"] as? Int ?? 0) >= 20 && moving["astray"] as? String == "",
+            "\(text("steps")) steps, key to frame \(text("on")) on, \(text("back")) back; "
+                + "astray: \(text("astray"))" + note)
+        check(
+            "played slowly it shows every frame",
+            (moving["slowly"] as? Int ?? 0) >= 4 && moving["passed"] as? Int == 0,
+            "\(text("slowly")) frames, each for \(text("stays")) of 167 ms, "
+                + "\(text("passed")) passed over" + note)
         check(
             "a playing video opens as it plays, and closing leaves none",
             moving["same"] as? Bool == true && moving["left"] as? Int == 0,
@@ -99,10 +110,61 @@ extension ShellSmoke {
         card()?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: x, clientY: y }));
         await until(() => document.querySelector("video.sq-focus-media[data-shown]"), "it opens");
         out.same = !!was && was === video() && !was.paused;
-        const press = () => (document.activeElement ?? document.body).dispatchEvent(
-          new KeyboardEvent("keydown",
-            { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-        press();
+        const press = (key, type = "keydown", more = {}) =>
+          (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type,
+            { key, code: key, bubbles: true, cancelable: true, ...more }));
+
+        // It takes keys once it has landed, and its controls come then.
+        await until(() => document.querySelector(".sq-focus-bar"), "its controls");
+        // Frame by frame. What is seen is what the engine names, by its time.
+        const each = 1 / 24;
+        const named = [];
+        const v = video();
+        const hearFrames = () => v?.requestVideoFrameCallback((now, meta) => {
+          named.push({ at: performance.now(), due: meta.expectedDisplayTime,
+            frame: Math.round(meta.mediaTime / each) });
+          hearFrames();
+        });
+        hearFrames();
+        const number = () =>
+          Number(document.querySelector(".sq-focus-bar .sq-focus-number > span")?.textContent) - 1;
+        press(".");
+        await until(() => number() >= 0, "it stands on a frame");
+        await new Promise((r) => setTimeout(r, 300));
+        const middle = (all) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)];
+        const took = { ".": [], ",": [] };
+        const astray = [];
+        out.steps = 0;
+        for (const key of [...Array(12).fill("."), ...Array(12).fill(",")]) {
+          const last = 71;
+          const was = number();
+          const to = key === "." ? (was === last ? 0 : was + 1) : (was === 0 ? last : was - 1);
+          named.length = 0;
+          const pressed = performance.now();
+          press(key);
+          if (!await until(() => number() === to && named.length > 0, "a frame")) break;
+          const seen = named.at(-1);
+          took[key].push(Math.round(seen.at - pressed));
+          if (seen.frame !== to) astray.push(`${seen.frame} for ${to}`);
+          out.steps += 1;
+        }
+        out.astray = astray.join(", ");
+        out.on = `${middle(took["."])} ms, at most ${Math.max(...took["."])}`;
+        out.back = `${middle(took[","])} ms, at most ${Math.max(...took[","])}`;
+
+        // Slowly, for as long as S is held.
+        named.length = 0;
+        press("s");
+        await new Promise((r) => setTimeout(r, 1500));
+        press("s", "keyup");
+        const slow = named.slice(1);
+        const gaps = slow.slice(1).map((f, i) => Math.round(f.due - slow[i].due));
+        out.slowly = slow.length;
+        out.stays = `${Math.min(...gaps)} to ${Math.max(...gaps)}`;
+        out.passed = slow.slice(1).filter((f, i) =>
+          f.frame !== slow[i].frame + 1 && f.frame !== 0).length;
+
+        press("Escape");
         await until(() => !document.querySelector(".sq-focus-stage") && !video(), "it is closed");
         out.left = document.querySelectorAll("video, .sq-alive").length;
         const over = document.elementFromPoint(x, y);

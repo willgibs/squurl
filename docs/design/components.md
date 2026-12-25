@@ -304,6 +304,16 @@ In order: title, source, collections and tags in one row of chips, what can be a
 
 **Dragged out.** While the opened picture fits the window a drag takes it along, as it does a card, and past the window's edge the Mac carries it on under its title. Its place stays, faded to 0.35. One larger than the window is moved by a drag, and with Command held it is taken along. Escape puts it back. Nothing in the window takes it.
 
+### 6a. What plays in the focused view
+
+One capsule at the picture's foot, 40 px high: play, the time, the track, the length, the sound. An animated picture has a round button instead. At rest nothing else, and after two seconds not even that.
+- **It opens upward** by one line of 36 px, with the pointer resting on it (90 ms), with keyboard focus in it, or while a frame is stood on or it plays slowly. The line that was there does not move, so nothing slides away under the pointer. The new one has a frame back, its number, a frame on, and at the right the three speeds, which end where the sound button ends. An animated picture's button opens to the same bar, at most 320 px.
+- **The number** has the room its last frame's takes, in figures of one width: nothing beside it moves while frames go by. Under 316 px the number stands without its word.
+- **It never stands over what is looked at.** The keys that look closely (comma, period, S) do not bring the controls, and a frame that was stepped to does not hold them. While they are away a small sign in the same corner says the frame or the speed, for two seconds or as long as the key is held.
+- **A stretch** has two ends on the track, 4 by 16 px, and the track outside them is faint. Until it is set, two lower, fainter ones stand at the track's ends, and only in the open bar. They are held by 14 px, outward, so that the track beside them stays the track's. One a few pixels long has its ends 10 px apart and no knob.
+- **Marks for the frames** come from 6 px a frame.
+- **Reduce Motion:** the bar opens at once. The video plays, because somebody asked.
+
 ## 7. Command palette
 
 ```css
