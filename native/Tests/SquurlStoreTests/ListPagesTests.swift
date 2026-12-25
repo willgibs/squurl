@@ -53,9 +53,9 @@ enum ChanceLibrary {
 
     /// Items of every kind and state, straight into the tables; the index follows by its triggers.
     /// Many were added at one moment, and their ids are in no order of their rows.
-    static func fill(_ store: LibraryStore, _ count: Int, _ chance: inout Chance) async throws
-        -> [ItemID]
-    {
+    static func fill(
+        _ store: LibraryStore, _ count: Int, _ chance: inout Chance, firstRow: Int = 1
+    ) async throws -> [ItemID] {
         let start = chance
         let (ids, end) = try await store.pool.write { db -> ([ItemID], Chance) in
             var chance = start
@@ -73,8 +73,6 @@ enum ChanceLibrary {
                     arguments: [id.rawValue, name, name])
             }
             var ids: [ItemID] = []
-            // Row numbers can be large, and then most of them are nobody's.
-            let firstRow = chance.one(of: [1, 1, 90_000_000_000_000])
             for index in 0..<count {
                 let id = ItemID(
                     unchecked: String(format: "itm_%010d%016d", chance.number(0...999_999), index))
@@ -221,7 +219,6 @@ enum ChanceLibrary {
         let phrases = SearchWords.phrases(filter.text ?? "")
         let fits = phrases.isEmpty ? [:] : try LibraryStore.fits(db, filter, phrases: phrases)
         var list: [(row: LayoutRow, keys: [Int64])] = []
-        var isLargerFirst = false
         for row in try Row.fetchAll(
             db,
             sql: """
@@ -248,25 +245,29 @@ enum ChanceLibrary {
                 keys = [match!.key, -Int64(match!.share), -added]
             case .bestMatch where !phrases.isEmpty: keys = [fits[id]!, -added]
             case .byColor where place != nil: keys = [Int64(place!(colors)), -added]
-            case .oldest: keys = [added]
-            case .mostViewed:
-                keys = [row["view_count"] as Int64]
-                isLargerFirst = true
-            case .newest, .nearestColor, .bestMatch, .byColor:
-                keys = [added]
-                isLargerFirst = true
+            case .mostViewed: keys = [row["view_count"]]
+            case .newest, .oldest, .nearestColor, .bestMatch, .byColor: keys = [added]
             }
             list.append((LibraryStore.layoutRow(row), keys))
         }
-        // The larger id comes first in every order but `oldest`.
-        return list.sorted { one, other in
-            if one.keys != other.keys {
-                return isLargerFirst
-                    ? other.keys.lexicographicallyPrecedes(one.keys)
-                    : one.keys.lexicographicallyPrecedes(other.keys)
-            }
-            return sort == .oldest ? one.row.id < other.row.id : one.row.id > other.row.id
+        return list.sorted {
+            comes(($0.keys, $0.row.id.rawValue), before: ($1.keys, $1.row.id.rawValue), sort)
         }
+    }
+
+    /// Whether an item with these keys and this id stands before another. A single key is as it is
+    /// stored, and the larger comes first in every order but `oldest`; of several each is written so
+    /// that the smaller does. The larger id comes first in every order but `oldest`.
+    static func comes(
+        _ one: (keys: [Int64], id: String), before other: (keys: [Int64], id: String),
+        _ sort: ItemSort
+    ) -> Bool {
+        if one.keys != other.keys {
+            return one.keys.count == 1 && sort != .oldest
+                ? other.keys.lexicographicallyPrecedes(one.keys)
+                : one.keys.lexicographicallyPrecedes(other.keys)
+        }
+        return sort == .oldest ? one.id < other.id : one.id > other.id
     }
 }
 
@@ -287,7 +288,9 @@ enum ChanceLibrary {
         let dir = try TempDir()
         let store = try makeStore(dir)
         let count = chance.one(of: [0, 1, 2, 30, 150, 400])
-        _ = try await ChanceLibrary.fill(store, count, &chance)
+        // Row numbers can be large, and then most of them are nobody's.
+        let firstRow = chance.one(of: [1, 1, 90_000_000_000_000])
+        _ = try await ChanceLibrary.fill(store, count, &chance, firstRow: firstRow)
         for number in 0..<Self.questions {
             let (filter, sort) = ChanceLibrary.question(&chance, moments: max(2, count / 9))
             let place = chance.once(in: 8) ? nil : ChanceLibrary.place
@@ -453,6 +456,59 @@ enum ChanceLibrary {
                 seen.filter { start.contains($0) && !meanwhile.touched.contains($0) } == untouched,
                 "\(name)")
             if isKept, !forgets { #expect(Set(seen).count == seen.count, "twice: \(name)") }
+            try await store.close()
+        }
+    }
+
+    /// A page that is asked for after its order has gone (the time was up, memory was short, others
+    /// took the room) is what a reading of the list as it is by then has behind the cursor, whatever
+    /// was changed before. So nothing that kept its place is left out or comes twice.
+    @Test(arguments: seeds)
+    func aPageWhoseOrderHasGoneIsReadAnew(_ seed: UInt64) async throws {
+        var chance = Chance(state: seed &+ 2_000_000)
+        for number in 0..<12 {
+            let dir = try TempDir()
+            let clock = TestClock()
+            var options = clock.options
+            // Every other library lets the time be up by itself.
+            let isTimed = number % 2 == 0
+            if isTimed { options.orderTime = .milliseconds(20) }
+            let store = try LibraryStore.create(at: dir.libraryURL, name: "Test", options: options)
+            let ids = try await ChanceLibrary.fill(store, 90, &chance)
+            var (filter, sort) = ChanceLibrary.question(&chance, moments: 10)
+            filter.batch = nil
+            let (asked, order) = (filter, sort)
+            var meanwhile = Meanwhile(store: store, clock: clock, ids: ids)
+            let name = "seed \(seed), question \(number): \(filter) by \(sort)"
+            var cursor: PageCursor?
+            repeat {
+                let limit = chance.number(3...12)
+                let before = cursor
+                let page = try await store.queryLayout(
+                    filter, sort: sort, place: ChanceLibrary.place, run: number, after: before,
+                    limit: limit)
+                let whole = try await store.pool.read { db in
+                    try ChanceLibrary.plainly(db, asked, order)
+                }
+                let rest = whole.drop {
+                    guard let before else { return false }
+                    return !ChanceLibrary.comes(
+                        (before.sortKeys, before.id), before: ($0.keys, $0.row.id.rawValue), sort)
+                }
+                #expect(page.rows == rest.prefix(limit).map(\.row), "\(name)")
+                #expect(page.total == whole.count, "\(name)")
+                #expect((page.next == nil) == (rest.count <= limit), "\(name)")
+                cursor = page.next
+                for _ in 0..<chance.number(0...4) { try await meanwhile.change(&chance) }
+                if isTimed {
+                    for _ in 0..<2000 where !store.keptOrders.runs.isEmpty {
+                        try await Task.sleep(for: .milliseconds(5))
+                    }
+                    #expect(store.keptOrders.runs == [])
+                } else {
+                    store.letGoOfLists()
+                }
+            } while cursor != nil
             try await store.close()
         }
     }

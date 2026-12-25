@@ -321,13 +321,14 @@ import Testing
 
     @Test func whatIsKeptHasABound() {
         #expect(MemoryLayout<KeptOrder.Entry>.stride == 24)
+        #expect(KeptOrders.entriesMost * 24 == 24_000_000)
         let orders = KeptOrders()
         let third = KeptOrders.entriesMost / 3
         orders.keep(Self.order(1, third), goesOn: true)
         orders.keep(Self.order(2, third), goesOn: false)
         orders.keep(Self.order(3, third), goesOn: false)
         #expect(orders.runs == [1, 2, 3])
-        // What was asked for one short page goes before what is being gone through.
+        // What was only begun goes before what is being gone through, and of each the oldest.
         orders.keep(Self.order(4, third), goesOn: true)
         #expect(orders.runs == [1, 3, 4])
         orders.keep(Self.order(5, third), goesOn: true)
@@ -335,29 +336,34 @@ import Testing
         orders.keep(Self.order(1, third), goesOn: true)
         orders.keep(Self.order(6, third), goesOn: false)
         #expect(orders.runs == [5, 1, 6])
-        // The one asked for last stays, however long it is.
-        orders.keep(Self.order(7, 4 * third), goesOn: false)
-        #expect(orders.runs == [7])
-        // Of one filter's runs a few stay, though they hold next to nothing.
-        for run in 10..<20 { orders.keep(Self.order(run, 1, "ink"), goesOn: true) }
-        #expect(orders.runs == [16, 17, 18, 19])
-        // Among them, too, the one that is being gone through outlasts first pages.
-        for run in 20..<30 { orders.keep(Self.order(run, 1, "ink"), goesOn: false) }
-        #expect(orders.runs == [19, 27, 28, 29])
         // What a page found gone takes room as well.
-        var thinned = Self.order(30, third)
+        var thinned = Self.order(5, third)
         thinned.gone = Set(0..<Int64(third))
         orders.keep(thinned, goesOn: true)
-        orders.keep(Self.order(31, third), goesOn: true)
-        orders.keep(Self.order(32, third), goesOn: true)
-        #expect(!orders.runs.contains(30))
+        #expect(orders.runs == [1, 5])
+        // One that is larger than all the room is not kept, and the others stay.
+        orders.keep(Self.order(7, KeptOrders.entriesMost + 1), goesOn: true)
+        #expect(orders.runs == [1, 5])
+        orders.keep(Self.order(1, KeptOrders.entriesMost + 1), goesOn: true)
+        #expect(orders.runs == [5])
+        orders.keep(Self.order(8, KeptOrders.entriesMost), goesOn: false)
+        #expect(orders.runs == [8])
+    }
+
+    /// Of one question a few first pages stay, though they hold next to nothing. They take the place
+    /// of each other, and never of a list that somebody goes through.
+    @Test func whoAsksTheSameAgainAndAgain() {
+        let orders = KeptOrders()
+        for run in 1...6 { orders.keep(Self.order(run, 1, "ink"), goesOn: true) }
+        for run in 10..<200 { orders.keep(Self.order(run, 1, "ink"), goesOn: false) }
+        #expect(orders.runs == Array(1...6) + Array(196..<200))
     }
 
     /// A list of one item, or a total alone, takes next to nothing. A great many of them do.
     @Test func howManyAreKeptHasABound() {
         let orders = KeptOrders()
-        for run in 0..<5000 { orders.keep(Self.order(run, run % 2), goesOn: true) }
-        #expect(orders.runs == Array(4000..<5000))
+        for run in 0..<1500 { orders.keep(Self.order(run, run % 2), goesOn: run < 10) }
+        #expect(orders.runs == Array(0..<10) + Array(510..<1500))
     }
 
     /// The app sits there for days, and a list is asked for only while somebody looks at it.
@@ -377,5 +383,81 @@ import Testing
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(!orders.isTimed && orders.runs == [])
+    }
+
+    /// The time begins again with each page that is asked for.
+    @Test func theTimeRunsFromTheLastPage() async throws {
+        let time = Duration.milliseconds(600)
+        let orders = KeptOrders(time: time)
+        let start = ContinuousClock.now
+        while start.duration(to: .now) < time * 3 {
+            let asked = ContinuousClock.now
+            orders.keep(Self.order(1, 10), goesOn: true)
+            try await Task.sleep(for: .milliseconds(40))
+            let isKept = orders.runs == [1]
+            // On a Mac that is busy the pause itself can last longer than that.
+            #expect(isKept || asked.duration(to: .now) >= time)
+        }
+        for _ in 0..<400 where orders.isTimed { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(orders.runs == [])
+    }
+
+    /// macOS cannot be asked to run short of memory: another source stands in for its signal.
+    @Test func allGoWhenMemoryIsShort() async throws {
+        let short = DispatchSource.makeUserDataAddSource(queue: .global(qos: .utility))
+        let orders = KeptOrders(memoryIsShort: short)
+        for run in 1...3 { orders.keep(Self.order(run, 10), goesOn: true) }
+        #expect(orders.runs == [1, 2, 3])
+        short.add(data: 1)
+        for _ in 0..<400 where orders.runs != [] { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(orders.runs == [])
+        // What is asked for afterwards is kept again.
+        orders.keep(Self.order(4, 10), goesOn: true)
+        #expect(orders.runs == [4])
+    }
+
+    /// An agent asks one question over and over, short and long, and goes on a page or not, while
+    /// somebody goes through the same list; and what an item says changes meanwhile.
+    @Test func oneListIsGoneThroughWhileTheSameIsAskedAgainAndAgain() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        var dice = Dice(state: 9)
+        let ids = try await Self.fill(store, 240, &dice)
+        for (name, filter, sort) in [
+            ("a word", ItemFilter(text: "ink"), ItemSort.bestMatch),
+            ("by color", ItemFilter(), .byColor),
+        ] {
+            var asked = 1000
+            func page(_ run: Int, after cursor: PageCursor? = nil, limit: Int) async throws
+                -> ItemPage
+            {
+                try await store.queryLayout(
+                    filter, sort: sort, place: Self.place, run: run, after: cursor, limit: limit)
+            }
+            let start = try await page(0, limit: 5000).rows.map(\.id)
+            var seen: [ItemID] = []
+            var cursor: PageCursor?
+            repeat {
+                let next = try await page(1, after: cursor, limit: 12)
+                seen += next.rows.map(\.id)
+                cursor = next.next
+                for number in 0..<7 {
+                    asked += 1
+                    let first = try await page(asked, limit: number % 2 == 0 ? 5 : 200)
+                    if number % 3 == 0 { _ = try await page(asked, after: first.next, limit: 5) }
+                }
+                // Its place is another one now, by its words and by its color.
+                let id = ids.randomElement(using: &dice)!
+                _ = try await store.updateItemDetails(
+                    id, ItemDetailsPatch(title: .set("\(asked)"), note: .set("inkwell \(asked)")))
+                try await store.pool.write { db in
+                    try db.execute(
+                        sql: "UPDATE item_colors SET hex = '#00000A' WHERE item_id = ?",
+                        arguments: [id.rawValue])
+                }
+                #expect(cursor == nil || store.keptOrders.runs.contains(1), "\(name)")
+            } while cursor != nil
+            #expect(seen == start, "\(name)")
+        }
     }
 }
