@@ -39,6 +39,8 @@
     justify-content: flex-end;
   }
   .sq-settings-main {
+    /* As wide inside its padding as a card is, until that is at its widest. */
+    container: sq-settings / inline-size;
     position: absolute;
     inset: 0 0 0 calc(var(--sq-window-inset) + var(--sq-rail-width));
     box-sizing: border-box;
@@ -563,7 +565,6 @@
      Agents page's panel, its rows 44 px high with a title over a caption line. The board's values
      stay literal: the 64 px mark tile (radius 14) with a 16 px gap, and 20 px under the header. */
   .sq-settings-page {
-    container: sq-settings / inline-size;
     display: flex;
     flex-direction: column;
     min-width: 0;
