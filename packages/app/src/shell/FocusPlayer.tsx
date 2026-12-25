@@ -137,6 +137,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const loaded = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
 
+  /** A moment asked for before there was a frame: the video opens standing on it. */
+  const asked = useRef<number | null>(null);
   const shownRef = useRef(false);
   const show = async () => {
     while (latest.current.busy()) await frame();
@@ -190,7 +192,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       void show().then(() => {
         if (gone) return;
         // A video opens playing with sound off, unless motion is reduced.
-        if (reducedMotion()) atRest();
+        const to = asked.current;
+        asked.current = null;
+        if (to !== null) seek(to);
+        if (to !== null || reducedMotion()) atRest();
         else v.play().catch(atRest);
       });
     };
@@ -360,8 +365,12 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     (): PlayerHandle => ({
       seek(to) {
         const v = video.current;
+        if (!active) {
+          asked.current = failed ? null : to;
+          return;
+        }
         v?.pause();
-        const at = active && v ? seek(to) : null;
+        const at = seek(to);
         if (v && at !== null) say(clockOf(at, v.duration));
       },
       frame() {

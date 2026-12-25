@@ -1208,6 +1208,7 @@ test("a video's moment is gone to, a lost picture leaves the words, and neither 
       page.locator("video.sq-focus-media").evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeCloseTo(2.4, 1);
+  await expect(page.locator("video.sq-focus-media")).toHaveJSProperty("paused", true);
   await page.keyboard.press("d");
   await expect(frame(page)).toHaveCount(0);
 
@@ -1220,6 +1221,30 @@ test("a video's moment is gone to, a lost picture leaves the words, and neither 
   await rows(page).first().hover();
   await rows(page).first().getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Remove Detail"]);
+});
+
+test("a moment asked for before the video has a frame is where it opens, standing", async ({
+  page,
+}) => {
+  let release = () => {};
+  const released = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(/dusk[^/]*\.mp4/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await open(page, "Dusk over the bay");
+  const video = page.locator("video.sq-focus-media");
+  await crop(page, 0).click();
+  await expect(crop(page, 0)).toHaveAttribute("aria-pressed", "true");
+  release();
+  const at = () => video.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime]);
+  await expect.poll(async () => (await at())[1]).toBeCloseTo(2.4, 1);
+  // It does not go on from there.
+  await page.waitForTimeout(300);
+  expect((await at())[0]).toBe(true);
+  expect((await at())[1]).toBeCloseTo(2.4, 1);
 });
 
 test("a step to the next picture leaves nothing of a frame, and keeps what was written", async ({
