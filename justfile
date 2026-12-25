@@ -226,6 +226,15 @@ update-test: build-debug
 pictures only="": build-debug
     native/App/scripts/pictures.sh "{{ only }}"
 
+# The walks a person takes, on the built page in a headless browser and the real core: `just real`, or
+# those whose names match, `just real details`. WebKit, or Chromium while the displays sleep; nothing
+# is seen, and everything lies in scratch folders (apps/mac-ui/real/README.md).
+real only="": resolve-native
+    pnpm build
+    swift build --disable-keychain --package-path native --product squurl
+    @engine="$(node apps/mac-ui/real/engine.ts)"; pnpm exec playwright install "$engine"; \
+        SQUURL_REAL_ENGINE="$engine" pnpm exec playwright test -c apps/mac-ui/real -g "{{ only }}"
+
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
 # An app last built from this clean checkout's tree is not built again (scripts/built-tree.sh): after
