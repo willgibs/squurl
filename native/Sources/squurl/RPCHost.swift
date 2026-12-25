@@ -62,8 +62,11 @@
             // minutes, not the app's 2 s, which a loaded machine can outlast.
             // --fake-fetch: url downloads go to the reserved-host fake, never the network.
             let fetcher = fakeFetch ? MediaFetcher(transport: FakeFetchTransport()) : MediaFetcher()
+            var ingest = IngestConfiguration(headerProbeLimit: .seconds(120))
+            // As in the Swift tests: several of these run at once, and would wait for the one encoder.
+            ingest.heic = nil
             let core = Core(
-                store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)),
+                store: store, ingest: ingest,
                 fetcher: fetcher, log: log, expiryClock: clock)
             core.draws(with: PlainArtist())
             do { try await core.start() } catch { log("ingest did not start: \(error)") }

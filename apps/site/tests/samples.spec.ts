@@ -63,7 +63,7 @@ test("a sample that is a video plays when it is opened, from the site's own file
   const loop = samples.items.findLast((item) => "seconds" in item);
   expect(loop).toBeDefined();
   await page.goto("/demo");
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await search.fill(loop?.title ?? "");
   await search.press("Enter");
   const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
@@ -88,7 +88,7 @@ test("a sample that is a video plays on its card while the pointer rests on it",
   const asked: string[] = [];
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   await page.goto("/demo");
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await search.fill(loop?.title ?? "");
   await search.press("Enter");
   const card = page.getByRole("option", { name: loop?.title ?? "" }).first();
@@ -151,7 +151,7 @@ test("the demo's days are the visitor's own, years from now", async ({ page }) =
   await openedAt(page, new Date(2041, 5, 15, 12));
   await page.goto("/demo");
   const cards = page.locator(".sq-shell-grid [role='option']");
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await expect(cards.first()).toBeVisible();
 
   // Moved to the Trash now: all of its thirty days are left.

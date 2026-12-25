@@ -194,7 +194,7 @@ test("a read is a row in the history's words with no Undo, also when it comes wh
   await act(page, "Cursor", "read");
   await expect(read).toContainText("Searched the library 2 times");
   await expect(
-    popover(page).getByRole("list", { name: "Just now" }).getByRole("listitem"),
+    popover(page).getByRole("list", { name: "Recent activity" }).getByRole("listitem"),
   ).toHaveCount(1);
   await expect(popover(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });
@@ -363,7 +363,7 @@ const parts = (page: Page) =>
       start: one(".sq-toolbar > :first-child"),
       // Under the fold point (round 15) the search is its button.
       search: one(".sq-toolbar .sq-shell-search-button") ?? one(".sq-toolbar .sq-search"),
-      actions: one(".sq-toolbar-actions"),
+      actions: one(".sq-toolbar .sq-toolbar-actions"),
       capsule: box(cap ?? null),
       words: box(cap?.querySelector(".sq-shell-agent-words") ?? null),
       pause: box(cap?.querySelector("[aria-label='Pause']") ?? null),

@@ -18,6 +18,8 @@ enum Routes {
             Route.make(C.ItemsGet.self, Handlers.itemsGet),
             Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
             Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
+            Route.make(C.ItemsFetchPicture.self, PictureHandlers.fetch),
+            Route.make(C.ItemsStopPictures.self, PictureHandlers.stop),
             Route.make(C.ItemsTrash.self) { try await Handlers.state($0, $1, .trashed, true) },
             Route.make(C.ItemsRestore.self) { try await Handlers.state($0, $1, .trashed, false) },
             Route.make(C.ItemsDeleteForever.self, Handlers.itemsDeleteForever),
@@ -46,6 +48,11 @@ enum Routes {
             Route.make(C.DetailsAdd.self, DetailHandlers.add),
             Route.make(C.DetailsUpdate.self, DetailHandlers.update),
             Route.make(C.DetailsRemove.self, DetailHandlers.remove),
+            Route.make(C.SearchesList.self, SearchHandlers.list),
+            Route.make(C.SearchesCreate.self, SearchHandlers.create),
+            Route.make(C.SearchesUpdate.self, SearchHandlers.update),
+            Route.make(C.SearchesReorder.self, SearchHandlers.reorder),
+            Route.make(C.SearchesDelete.self, SearchHandlers.delete),
             Route.make(C.BoardsList.self, BoardHandlers.list),
             Route.make(C.BoardsGet.self, BoardHandlers.get),
             Route.make(C.BoardsCreate.self, BoardHandlers.create),
@@ -74,10 +81,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = [
-        "items.fetchPicture", "items.stopPictures", "searches.list", "searches.create",
-        "searches.update", "searches.reorder", "searches.delete",
-    ]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -243,7 +247,13 @@ enum Handlers {
         switch try await call.store.similarStart(params.id) {
         case nil: throw CoreError.notFound("item", params.id.rawValue)
         case .noPicture?: return nothing
-        case .unread?: return API.ItemsSimilarResult(rows: [], distances: [], state: .pending)
+        case .unread?:
+            // The app asks this of the picture a person has open. With a filter it asks ahead, about
+            // those that Sort and Rediscover may show later. No program is sent ahead for asking.
+            if call.caller.kind == .app, params.filter == nil {
+                await call.core.opened(params.id)
+            }
+            return API.ItemsSimilarResult(rows: [], distances: [], state: .pending)
         case .vector(let method, let bytes)?:
             guard let vector = ImageVector(method: method, bytes: bytes) else { return nothing }
             let measure = ImageVector.Measure(vector)

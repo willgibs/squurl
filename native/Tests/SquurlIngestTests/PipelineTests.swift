@@ -14,12 +14,12 @@ import UniformTypeIdentifiers
         var ids: [ItemID] = []
         for file in files { ids.append(try await h.worker.add(file: file).itemID) }
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(60)))
+        #expect(await h.worker.waitUntilIdle())
         return ids
     }
 
     @Test func everyFormatGetsThumbnailsPosterColoursAndFacts() async throws {
-        let h = try Harness()
+        let h = try Harness(heic: .patient)
         defer { Task { await h.finish() } }
         let picture = Fixtures.image(width: 2000, height: 1000)
         var files = [
@@ -144,7 +144,7 @@ import UniformTypeIdentifiers
             }
         }
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(120)))
+        #expect(await h.worker.waitUntilIdle())
         sampler.cancel()
 
         let growth = peak.withLock { $0 } - baseline
@@ -253,7 +253,7 @@ import UniformTypeIdentifiers
         }
         let log = EventLog(h.worker.events())
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(30)))
+        #expect(await h.worker.waitUntilIdle())
         #expect(
             await log.waitFor { events in
                 events.contains { if case .failed = $0 { true } else { false } }
@@ -277,7 +277,7 @@ import UniformTypeIdentifiers
         let locator = MediaLocator(store: h.store)
         #expect(await locator.locate(ids[0], .thumb768) == nil)
         try await h.worker.regenerateAll()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(30)))
+        #expect(await h.worker.waitUntilIdle())
         #expect(await locator.locate(ids[0], .thumb768) != nil)
         #expect(await locator.locate(ids[0], .thumb256) != nil)
         #expect(try await h.store.palette(of: ids[0]) == before)

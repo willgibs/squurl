@@ -50,7 +50,7 @@ function LibraryToolbar({ style }: { style?: React.CSSProperties | undefined }) 
       center={
         <SearchField
           label="Search the Library"
-          placeholder="Search by text, color or description"
+          placeholder="Search the library"
           shortcut="⌘K"
           value={query}
           onValueChange={setQuery}

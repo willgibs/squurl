@@ -21,7 +21,7 @@ import { usePart } from "../lazy.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { focusIsFree } from "../shell/focus.ts";
 import { useEvent } from "../shell/hooks.ts";
-import { isMeta, isTextField } from "../shell/keys.ts";
+import { isMeta, isSliderStep, isTextField } from "../shell/keys.ts";
 import { cleanName, itemLabel, itemName } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { rediscoverPart } from "../shell/parts.ts";
@@ -37,6 +37,12 @@ export const FRAME = { margin: { foot: 108 } };
 export interface RediscoverPlace {
   /** The place is open. */
   on: boolean;
+  /**
+   * Its row stands in the sidebar: from the first frame where there was something to rediscover the
+   * last time, else once something is old enough. It never goes while the window is open. Undefined
+   * until that is known.
+   */
+  row: boolean | undefined;
   /** It takes the whole window. A library too young keeps its rail: there is nothing to look at. */
   whole: boolean;
   open(): void;
@@ -79,6 +85,8 @@ export function useRediscover(o: {
   inspector: InspectorPlacing;
   /** Goes up each time the window goes somewhere: the place makes way. */
   visits: number;
+  /** The first screen is drawn, and what follows it is here. */
+  settled: boolean;
   /** Puts the focus back when what had it before is gone. */
   focusGrid(): void;
   clock?: SearchClockOptions | undefined;
@@ -87,7 +95,7 @@ export function useRediscover(o: {
   const [on, setOn] = useState(false);
   // What the person came to it with stays: the store follows the library from the first visit on.
   const [visited, setVisited] = useState(false);
-  const part = usePart(rediscoverPart, visited);
+  const part = usePart(rediscoverPart, visited || o.settled);
 
   // --------------------------------------------------------------- the rule
 
@@ -98,6 +106,20 @@ export function useRediscover(o: {
   const read = useEvent(() => (keep ? stored : null));
   const write = useEvent((kept: typeof stored) => keep && setStored(kept));
   const now = useEvent(() => ({ ...clock, now: clock?.now?.() ?? new Date() }));
+  const [had, setHad] = usePreference(
+    useMemo(() => perLibrary(PREFERENCES.rediscoverRow, libraryId ?? ""), [libraryId]),
+  );
+  // What this window was told of which library, a row that once stood there included.
+  const [told, setTold] = useState<{ of: string | undefined; row: boolean }>();
+  const onOld = useEvent((some: boolean | null) => {
+    setTold({ of: libraryId, row: some || had || (told?.of === libraryId && told?.row === true) });
+    if (keep && some !== null && some !== had) setHad(some);
+  });
+  useEffect(
+    () => (store && libraryId ? part?.whenOld(store, now, onOld) : undefined),
+    [store, libraryId, part, now, onOld],
+  );
+  const row = had || (told?.of === libraryId ? told?.row : undefined);
   const [rule, setRule] = useState<Rediscover | null>(null);
   useEffect(() => {
     if (!visited || !store || !libraryId || !part) return;
@@ -297,7 +319,7 @@ export function useRediscover(o: {
   };
   const young = snap?.young != null;
   const key = (e: KeyboardEvent): boolean => {
-    if (!on) return false;
+    if (!on || isSliderStep(e)) return false;
     if (steps && shown() && isMeta(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
       if (!e.repeat) toggleLabel();
       return true;
@@ -336,6 +358,7 @@ export function useRediscover(o: {
 
   return {
     on,
+    row,
     whole: on && !young,
     open,
     leave,

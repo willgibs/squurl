@@ -34,6 +34,8 @@ type Press = Pick<KeyboardEvent, "key" | "code" | "shiftKey" | "altKey" | "metaK
 /** Null for a key that is not the board's and is left to the app, Command Z among them. */
 export function keyAction(e: Press): KeyAction | null {
   const { key, shiftKey: shift, altKey: alt } = e;
+  // Control Return is the Mac's own key for a menu.
+  if (key === "ContextMenu" || (key === "Enter" && e.ctrlKey && !e.metaKey)) return { do: "menu" };
   if (e.metaKey || e.ctrlKey) return withCommand(key, shift, alt);
   const by = ARROWS[key];
   if (by) return { do: "arrow", by, far: shift, size: alt };

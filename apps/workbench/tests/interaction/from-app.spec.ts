@@ -11,7 +11,7 @@ const named = (app: string) =>
 const row = (page: Page, name: string) =>
   page.locator(".sq-shell-rail a").filter({ hasText: name });
 const line = (page: Page) => page.locator(".sq-shell-view-line");
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const only = (page: Page) => line(page).getByRole("button", { name: "Show Only These" });
 const fromChip = (page: Page) => page.locator(".sq-search .sq-shell-search-chip .sq-agent-mark");
 const remove = (page: Page) => page.getByRole("button", { name: /^From: .*\. Remove$/ });

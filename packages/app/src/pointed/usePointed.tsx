@@ -53,6 +53,7 @@ import {
   frameWords,
   type Grip,
   gripAt,
+  keyWords,
   LEAST,
   OUT,
   partAt,
@@ -74,6 +75,8 @@ import {
 
 const DRAG = "Drag over a part of the picture";
 const BY_KEYS = "Arrows move it, ⇧ sizes it";
+/** The same, heard: a sign is not a word. */
+const BY_KEYS_HEARD = "The arrow keys move it, and with Shift they size it";
 const ADJUST = "Drag the frame or its corners";
 /** What a detail's corners show at while the pointer is on another part of the picture. */
 const QUIET = 0.72;
@@ -373,7 +376,7 @@ export function usePointed(p: PointedOnStage): Pointed {
         ? { frame, page: P.page, of: null, byKeys: true, field: false, saving: false }
         : null,
     });
-    P.announce(byKeys ? `${BY_KEYS}. ${frameWords(frame)}` : DRAG);
+    P.announce(byKeys ? `${BY_KEYS_HEARD}. ${frameWords(frame)}` : DRAG);
   };
   const cancel = (): void => {
     if (!making()) return;
@@ -434,7 +437,7 @@ export function usePointed(p: PointedOnStage): Pointed {
         saving: false,
       },
     });
-    P.announce(`${BY_KEYS}. ${frameWords(d.place)}`);
+    P.announce(`${BY_KEYS_HEARD}. ${frameWords(d.place)}`);
   };
 
   /** Puts what the core answered in the stage's record, before the core's own word of it comes. */
@@ -818,7 +821,7 @@ export function usePointed(p: PointedOnStage): Pointed {
       set({ hand: { ...h, frame } });
       const by = pushed(rectOn(frame, P.at), stageRect(P.stage));
       if (by.x || by.y) P.pan(by.x, by.y);
-      P.announce(frameWords(frame));
+      P.announce(keyWords(h.frame, frame, e));
       return true;
     }
     if (e.key === "Enter" || e.key === " ") {

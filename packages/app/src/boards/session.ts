@@ -17,12 +17,15 @@ import { BoardEngine, readingOrder } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
 import type { ItemRecords } from "@squurl/data";
 import { newNodeID } from "./ids.ts";
+import { LateShapes } from "./lateShapes.ts";
 
 export interface BoardSessionOptions {
   client: CoreClient;
   records: ItemRecords;
   /** A gesture is done: it can be undone. */
   done(board: BoardID, activityIds: readonly ActivityID[]): void;
+  /** What a gesture put on the board got its own shape: a part of that gesture, not one more. */
+  shaped(board: BoardID, gesture: ActivityID | undefined, activityId: ActivityID): void;
   /** The core refused a gesture, which has been taken back on screen. */
   refused(error: unknown): void;
   /** Words typed here and changed by someone else at once are both kept, as two texts. */
@@ -78,6 +81,7 @@ export class BoardSession {
   }
 
   readonly #o: BoardSessionOptions;
+  readonly #late = new LateShapes();
 
   private constructor(read: BoardsGetResult, o: BoardSessionOptions, off: () => void) {
     this.#o = o;
@@ -86,14 +90,23 @@ export class BoardSession {
     this.records = o.records;
     const { client } = o;
     this.engine = new BoardEngine(read, {
-      send: async ({ ops }) => {
+      send: async ({ kind, ops }) => {
         const answer = await client.call("boards.applyOps", { id: this.id, ops });
-        if (answer.activityId) o.done(this.id, [answer.activityId]);
+        const { activityId } = answer;
+        const ids = ops.flatMap((op) => (op.op === "add" ? op.node.id : op.id) ?? []);
+        if (activityId && kind === "shape") {
+          // Sent after the gesture was answered: which one it was is known by now.
+          o.shaped(this.id, ids[0] && this.#late.gestureOf(ids[0]), activityId);
+        } else if (activityId) {
+          this.#late.done(ids, activityId);
+          o.done(this.id, [activityId]);
+        }
         return answer;
       },
       read: () => client.call("boards.get", { id: this.id }),
       newID: newNodeID,
-      refused: (_command, error) => o.refused(error),
+      // Nobody asked for a shape: what cannot have its own stays as it is.
+      refused: (command, error) => command.kind !== "shape" && o.refused(error),
       parted: () => o.parted(),
       gone: () => this.#left("gone", this.#last?.board ? null : this.#last),
     });
@@ -103,7 +116,9 @@ export class BoardSession {
       o.records.subscribe((ids) => this.#onRecords(ids)),
       // What was placed since, by any hand, needs its record too.
       this.engine.subscribe((e) => {
-        if (e.from !== this.engine.doc) void o.records.want(this.engine.doc.items.keys());
+        if (e.from === this.engine.doc) return;
+        if (e.origin === "here") this.#late.changed(e.from, this.engine.doc);
+        void o.records.want(this.engine.doc.items.keys());
       }),
     );
     void o.records.want(this.engine.doc.items.keys());
@@ -173,6 +188,8 @@ export class BoardSession {
       if (rec) changed.push(boardItemOf(rec));
     }
     if (changed.length > 0) this.engine.updateItems(changed);
+    for (const { id, box } of this.#late.came(ids, this.engine.doc))
+      this.engine.change("shape", [{ op: "set", id, set: box }]);
   }
 }
 

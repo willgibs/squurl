@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { tabKey } from "../helpers/keys.ts";
-import { openStory } from "../helpers/story.ts";
+import { openStory, remountStory } from "../helpers/story.ts";
 
 // What agents did (R8-6) in the whole app on the mock core (App/Settings in app › Worked): Claude
 // Desktop made a collection and filled it in one session, Cursor tagged items in another. The
@@ -382,6 +382,9 @@ const openWorked = async (page: Page) => {
 };
 const rows = (page: Page, who: string) =>
   settings(page).getByRole("listitem", { name: who }).getByRole("listitem");
+/** Squurl closed and opened again: the keys are the new window's from here on. */
+const reopen = (page: Page) =>
+  remountStory(page, page.locator(".sq-shell"), () => window.__settingsMock?.reopen());
 
 test("folders that were brought in are one row with one Undo, whoever brought them", async ({
   page,
@@ -454,7 +457,7 @@ test("what came in this week still has its names after Squurl was closed", async
   await bringIn(page, "window", "Inspiration");
   await bringIn(page, "window", "Type", "Maps", "Lamps", "Site Photos");
   await bringIn(page, "window", "Work.library");
-  await page.evaluate(() => window.__settingsMock?.reopen());
+  await reopen(page);
   await page.keyboard.press("ControlOrMeta+,");
   await settings(page).getByRole("link", { name: "Activity" }).click();
   await expect(rows(page, "You")).toHaveText([
@@ -473,7 +476,7 @@ test("what came in this week still has its names after Squurl was closed", async
     key,
     JSON.stringify(list),
   ] as const);
-  await page.evaluate(() => window.__settingsMock?.reopen());
+  await reopen(page);
   await page.keyboard.press("ControlOrMeta+,");
   await settings(page).getByRole("link", { name: "Activity" }).click();
   await expect(rows(page, "You")).toHaveText([

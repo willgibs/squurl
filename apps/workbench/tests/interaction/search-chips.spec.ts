@@ -5,8 +5,8 @@ import { openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
 
-const field = (page: Page) => page.getByRole("combobox", { name: "Search this view" });
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const field = (page: Page) => page.getByRole("combobox", { name: /^Search / });
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const option = (page: Page, name: string | RegExp) =>
   page.locator(".sq-shell-suggest").getByRole("option", { name });
 const chips = (page: Page) =>
@@ -194,7 +194,7 @@ const toolbar = (page: Page) =>
       search: box(".sq-toolbar .sq-search"),
       words: box(".sq-toolbar .sq-search input"),
       capsule: box(".sq-agent-capsule:not([data-folded])"),
-      actions: box(".sq-toolbar-actions"),
+      actions: box(".sq-toolbar .sq-toolbar-actions"),
     };
   });
 

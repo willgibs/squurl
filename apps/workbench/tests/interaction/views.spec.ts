@@ -1,5 +1,4 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
-import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 // The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
@@ -103,7 +102,7 @@ test("two kinds ticked: the menu stays open, one chip lists both, its × shows e
   expect(kinds.length).toBeGreaterThan(0);
   expect(kinds.every((k) => k === "video" || k === "gif")).toBe(true);
   // Words typed beside the chip narrow the same result further.
-  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const field = page.getByRole("searchbox", { name: "Search the library" });
   await field.fill("zzzz");
   await expect(page.getByRole("heading", { name: "No results for “zzzz”" })).toBeVisible();
   const state = page.locator(".sq-shell-state");
@@ -121,7 +120,7 @@ test("the capsule's clear button removes the chip, alone or with words", async (
   await openStory(page, PLAYGROUND);
   await settle(page);
   const before = (await shown(page)).total;
-  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const field = page.getByRole("searchbox", { name: "Search the library" });
   const clear = page.locator(".sq-search-clear");
   await expect(clear).toHaveCount(0);
   for (const words of ["", "dusk"]) {
@@ -299,7 +298,6 @@ const focusedName = (page: Page) =>
 
 test("thirty collections: the list scrolls and Hidden and Trash stay at the rail's foot", async ({
   page,
-  browserName,
 }) => {
   await openStory(page, "app-views--rail-scrolled");
   await settle(page);
@@ -337,7 +335,7 @@ test("thirty collections: the list scrolls and Hidden and Trash stay at the rail
     el.scrollTop = 0;
   });
   await page.getByRole("link", { name: "Hidden", exact: true }).focus();
-  await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+  await page.keyboard.press("ArrowUp");
   expect(await focusedName(page)).toBe("Night photos");
   await expect.poll(async () => (await rail(page)).scrollTop).toBeGreaterThan(0);
   const shown = await rail(page);
@@ -498,16 +496,15 @@ test("after the card leaves, focus is not lost to the page body", async ({ page 
   await expect(card(page, 0)).toBeFocused();
 });
 
-test("the rail's rows by keyboard, in order, with their names", async ({ page, browserName }) => {
+test("the rail's rows by keyboard, in order, with their names", async ({ page }) => {
   await openStory(page, "app-views--inbox-open");
   await settle(page);
-  const tab = tabKey(browserName);
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];
   for (let i = 0; i < 11; i++) {
     names.push(await focusedName(page));
-    await page.keyboard.press(tab);
+    await page.keyboard.press("ArrowDown");
   }
   expect(names).toEqual([
     "All",
@@ -558,14 +555,22 @@ test("the Order holds Newest first and Oldest first; a stored Most viewed reads 
 test("a change of view keeps the typed words, and the chip does the same", async ({ page }) => {
   await openStory(page, PLAYGROUND);
   await settle(page);
-  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const field = page.getByRole("searchbox", { name: /^Search / });
   await viewButton(page).click();
   await kind(page, "Videos").click();
   await page.keyboard.press("Escape");
   await field.fill("dusk");
-  for (const name of [/^Inbox/, "Swiss", "Hidden", "Trash", "All"]) {
+  for (const [name, place] of [
+    [/^Inbox/, "the Inbox"],
+    ["Swiss", "Swiss"],
+    ["Hidden", "Hidden"],
+    ["Trash", "the Trash"],
+    ["All", "the library"],
+  ] as const) {
     await page.getByRole("link", { name, exact: true }).click();
     await expect(field).toHaveValue("dusk");
+    // One name for it, wherever it looks.
+    await expect(field).toHaveAccessibleName(`Search ${place}`);
     await expect(chip(page)).toHaveText("Videos");
   }
   // Words and kinds with no result: Show all kinds lifts the kinds and keeps focus on the page.
@@ -701,7 +706,7 @@ test("names and words a person cannot trust: the title keeps its order; chip and
   }
   // Words beside the chip: the toolbar, the capsule and the chip keep their place and size.
   await page.getByRole("link", { name: "All", exact: true }).click();
-  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const field = page.getByRole("searchbox", { name: "Search the library" });
   const boxes = () =>
     page.evaluate(() =>
       [".sq-shell-toolbar", ".sq-search", ".sq-shell-kind-chip"].map((s) => {
@@ -728,7 +733,7 @@ test("a click outside closes the View menu and keeps what was ticked", async ({ 
   await viewButton(page).click();
   await kind(page, "Links").click();
   await expect(menu(page)).toBeVisible();
-  const box = await page.getByRole("searchbox", { name: "Search this view" }).boundingBox();
+  const box = await page.getByRole("searchbox", { name: "Search the library" }).boundingBox();
   if (!box) throw new Error("no search field");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(menu(page)).toBeHidden();

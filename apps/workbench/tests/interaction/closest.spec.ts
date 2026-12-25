@@ -21,7 +21,7 @@ test("the closest stand under one line, which goes with the search that needed i
   page,
 }) => {
   await openStory(page, "app-shell--playground");
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   const line = page.locator(".sq-shell-view-line");
   const card = page.locator(".sq-grid-card").first();
   await expect(card).toBeVisible();
@@ -39,7 +39,10 @@ test("the closest stand under one line, which goes with the search that needed i
 
   await search.fill("ember zzqx");
   await expect(line).toHaveText("Nothing mentions “zzqx”. These come closest.");
-  await expect(line.getByRole("status")).toBeVisible();
+  // Heard with how many there are.
+  await expect(page.locator("[data-announcer]")).toHaveText(
+    `Nothing mentions “zzqx”. These come closest. ${embers} items`,
+  );
   await expect.poll(() => total(page)).toBe(embers);
   // The cards make room for it, without a second look for a place.
   const [words, first] = [await line.boundingBox(), await card.boundingBox()];
@@ -65,7 +68,7 @@ test("in a part of the library the line speaks of that part", async ({ page }) =
     document.querySelector(".sq-shell-grid")?.setAttribute("data-same", "");
   });
   const word = await wordOf(page.locator(".sq-grid-card").first());
-  await page.getByRole("searchbox", { name: "Search this view" }).fill(`${word} zzqx`);
+  await page.getByRole("searchbox", { name: "Search the library" }).fill(`${word} zzqx`);
   await expect(line).toHaveText("Nothing here mentions “zzqx”. These come closest.");
   // The same grid: the line changed its words and no more.
   await expect(page.locator(".sq-shell-grid[data-same]")).toHaveCount(1);

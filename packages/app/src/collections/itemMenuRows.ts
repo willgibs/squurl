@@ -4,6 +4,7 @@ import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import type { OpensIn } from "../host.ts";
+import { getWords } from "../links/board.ts";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
 import { FILE_MISSING, FILES_MISSING, plural } from "../shell/messages.ts";
 import { hasFile } from "./hasFile.ts";
@@ -13,6 +14,7 @@ export type RowId =
   | "open"
   | "openLink"
   | "openPage"
+  | "getPicture"
   | "quickLook"
   | "moreLike"
   | "copy"
@@ -48,6 +50,8 @@ export interface MenuHost {
   openFile: boolean;
   /** The window can show the pictures nearest to one (More like this). */
   similar: boolean;
+  /** The core visits a link's page for its picture. */
+  visits: boolean;
 }
 
 export interface MenuCase {
@@ -70,6 +74,8 @@ export interface MenuCase {
    * counted in `files`), null while unknown. */
   fileMissing?: boolean;
   missing?: number | null;
+  /** How many of what is selected are links without a picture that none is on its way for. */
+  pictureless?: number | null;
 }
 
 const QUICK_LOOK: Row = { id: "quickLook", text: "Quick Look", shortcut: "Space" };
@@ -89,6 +95,12 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
     id: "uncollect",
     text: `Remove from ${displayName(here)}`,
   });
+  // It says how many visits the press is.
+  const links = c.pictureless ?? 0;
+  const get = when(c.host.visits && links > 0, {
+    id: "getPicture",
+    text: getWords(links),
+  });
   let groups: Row[][];
   if (c.count > 1) {
     // Each acts on the saves whose files are there; with none left, the row is dimmed (MF1).
@@ -96,10 +108,13 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
     const gone = (row: Row, left: number | null): Row[] =>
       (left ?? 0) > 0 ? [row] : missing > 0 ? [{ ...row, disabled: true, why: FILES_MISSING }] : [];
     groups = [
-      when(
-        c.host.quickLook,
-        missing >= c.count ? { ...QUICK_LOOK, disabled: true, why: FILES_MISSING } : QUICK_LOOK,
-      ),
+      [
+        ...when(
+          c.host.quickLook,
+          missing >= c.count ? { ...QUICK_LOOK, disabled: true, why: FILES_MISSING } : QUICK_LOOK,
+        ),
+        ...get,
+      ],
       [
         ...(c.host.copy ? gone(COPY, c.files) : []),
         ...(c.host.share ? gone(SHARE, c.shareable) : []),
@@ -152,6 +167,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
       [
         open,
         ...when(link !== undefined, { id: "openLink", text: "Open Link" }),
+        ...get,
         ...when(page !== undefined, { id: "openPage", text: "Open Page It Was Found On" }),
         ...when(c.host.quickLook, QUICK_LOOK),
       ],

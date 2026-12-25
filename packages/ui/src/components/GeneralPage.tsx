@@ -63,9 +63,16 @@ function EarlierLibraryRow({ view }: { view: EarlierLibraryView }): ReactElement
         end={
           <span className="sq-settings-actions">
             <OnceButton
-              action={{ label: "Forget…", onPress: () => setAsking(true), outline: !!onOpen }}
+              action={{
+                label: "Forget…",
+                name: `Forget ${view.title}`,
+                onPress: () => setAsking(true),
+                outline: !!onOpen,
+              }}
             />
-            {onOpen ? <OnceButton action={{ label: "Open", onPress: onOpen }} /> : null}
+            {onOpen ? (
+              <OnceButton action={{ label: "Open", name: `Open ${view.title}`, onPress: onOpen }} />
+            ) : null}
           </span>
         }
       />
@@ -111,6 +118,8 @@ export interface UpdateActionView {
   /** Drawn with an outline ("What’s New" beside "Restart to Update"). */
   outline?: boolean;
   disabled?: boolean;
+  /** Its name to a screen reader, where several rows have a button of the same label. */
+  name?: string;
 }
 
 /** The row that says where updates stand. */
@@ -138,6 +147,7 @@ function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
       size="sm"
       variant={action.outline ? "outline" : "neutral"}
       disabled={action.disabled ?? false}
+      aria-label={action.name}
       onClick={(e) => {
         if (e.detail <= 1) action.onPress();
       }}
@@ -179,8 +189,14 @@ function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) =
 
 function UpdatesGroup({ view }: { view: UpdatesGroupView }): ReactElement {
   const { status } = view;
+  // What it says as the page opens is read where it stands. What comes of a press on it is heard.
+  const [asked, setAsked] = useState(false);
   const row = (
-    <div className="sq-settings-row sq-settings-update" aria-live="polite">
+    <div
+      className="sq-settings-row sq-settings-update"
+      aria-live={asked ? "polite" : "off"}
+      onClickCapture={() => setAsked(true)}
+    >
       <div className="sq-settings-row-text">
         <span className="sq-settings-row-title">{status.title}</span>
         {status.detail ? <span className="sq-settings-row-detail">{status.detail}</span> : null}
@@ -331,7 +347,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           <EarlierLibraryRow key={view.id} view={view} />
         ))}
       </div>
-      <h2 className="sq-agents-h2">Keeping</h2>
+      <h2 className="sq-agents-h2">Backups and history</h2>
       <div className="sq-agents-panel">
         <SettingsRow title="Backups" detail={props.backupLine} />
         <SettingsRow title="Items in the Trash" detail={props.trashLine} />

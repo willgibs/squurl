@@ -179,7 +179,7 @@ export function AgentsPanel({
             ? "Pausing…"
             : (idle?.action ?? (paused ? "Resume All" : "Pause All"))}
       </Button>
-      {/* Round 15: between the head and the foot, the apps and "Just now" scroll as one. */}
+      {/* Round 15: between the head and the foot, the apps and "Recent activity" scroll as one. */}
       <div className="sq-shell-agents-middle">
         {idle ? (
           <div id={said} className="sq-shell-agents-idle">
@@ -212,7 +212,7 @@ export function AgentsPanel({
           <>
             {idle || a.connected.length > 0 ? <hr className="sq-menu-separator" /> : null}
             <h3 id={label} className="sq-menu-group-label sq-shell-agents-label">
-              Just now
+              Recent activity
             </h3>
             <ul className="sq-shell-agents-done" aria-labelledby={label}>
               {rows.map((r) => (

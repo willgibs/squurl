@@ -85,6 +85,18 @@ struct DerivedLayout: Sendable {
         try? FileManager.default.removeItem(at: temporaryFolder)
     }
 
+    /// There from the worker's start until it is stopped: found at a start, it says that Squurl was
+    /// ended in the middle of its work. To take a file away needs no room, which a row does.
+    private var atWork: URL { temporaryFolder.appending(path: "at-work") }
+    var wasEnded: Bool {
+        FileManager.default.fileExists(atPath: atWork.path(percentEncoded: false))
+    }
+    func beginsWork() {
+        guard (try? prepareTemporaryFolder()) != nil else { return }
+        try? Data().write(to: atWork)
+    }
+    func endsWork() { try? FileManager.default.removeItem(at: atWork) }
+
     /// `url` with symlinks resolved, if that is a regular file strictly below `root`.
     static func resolvedInside(_ url: URL, root: URL) -> URL? {
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL

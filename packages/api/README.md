@@ -596,7 +596,7 @@ MCP, and nothing calls it by itself. An agent that has the page open hands its p
 | `none` | The page was read and offers none. |
 | `unusable` | It offers one that could not be had, or that no link can carry: another kind of file, or one under `VISIT_PICTURE_MIN_SIDE` px on its longer side, which is an icon. `error` says which. |
 | `failed` | The page could not be read. `error` says why. |
-| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning. |
+| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning, or the link was thrown away while it waited. Nothing of it is kept. |
 
 `error` is a FETCH_FAILED with the reasons above; for a visit `too_large` is a picture over
 `VISIT_PICTURE_MAX_BYTES`, and `not_media` one that no link can carry, or a page that came compressed
@@ -613,13 +613,16 @@ outcome is an answer and never an error of the request, because the title can ha
   credentials, Referer, language or version, and never the part of an address after `#`.
 - **Where to.** The addresses refused above are refused here for the app as well, in the link, in every
   redirect and in the picture: a link can have come from anybody. Plain http is never requested: an http
-  address on the default port is asked for over https, in a redirect and for the picture too.
+  address on the default port is asked for over https, in a redirect and for the picture too. Of a page
+  refused this way (`blocked_address`) `details.address` says why, where it can: `local`, the link is
+  itself an address on this Mac or its network, or `private`, the network answered the name of its site,
+  or of one it redirects to, with one, as some VPNs do.
 - **The title.** With the picture, or without one, the page's title (`og:title`, else its `title`)
   becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
   redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
   `sso` as one of its parts): such a page speaks of something else.
-- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. Any other still or moving
-  picture macOS can read, and one that is larger than a link can carry, is drawn anew first.
+- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. A GIF, an
+  AVIF and one that is larger than a link can carry are drawn anew first; any other kind is not used.
 - **How many.** `VISITS_AT_ONCE` visits run at once in one library, one at a time to a host, apart from
   the downloads of url inputs. The others wait their turn, and each one's time starts when it begins. A
   host that answers 429 or 503 is left alone for a minute: visits to it answer `failed` with that status
@@ -700,7 +703,9 @@ mock's only reason is the cut). `languages` is the core's best guess from the wo
 pending; refetch their records. `library.info` counts items still pending in
 `analysisPendingCount`. The Swift core reads images, GIFs, videos, the first pages of PDFs and the
 pictures links carry, newest first and one at a time, after their thumbnails; its palette is the one ingest
-works out for the thumbnail.
+works out for the thumbnail. One comes before the rest: the item the app itself last asked `items.similar`
+about, without a filter, while it was pending: the one a person has open. Other clients move nothing by
+asking.
 
 **The pages of a PDF** (since 1.1.0). A PDF is opened on this Mac, its pages are counted
 (`pageCount` on the item) and the words each page holds are read in the background.

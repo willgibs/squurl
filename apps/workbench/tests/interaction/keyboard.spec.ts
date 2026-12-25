@@ -110,6 +110,23 @@ async function tabTo(page: Page, browserName: string, target: Locator, max = 60)
   await expect(target).toBeFocused();
 }
 
+/** To a link of a list that is one stop: Tab to the list, then its arrows from the first. */
+async function rowTo(
+  page: Page,
+  browserName: string,
+  list: Locator,
+  target: Locator,
+  arrow = "ArrowDown",
+): Promise<void> {
+  await tabTo(page, browserName, list.locator("[tabindex='0']"));
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 60; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press(arrow);
+  }
+  await expect(target).toBeFocused();
+}
+
 /**
  * Arrows down an open menu to `item`. The menu takes focus a frame or more after it opens, and a
  * key sent before then is lost, so each press waits until focus is on one of its items.
@@ -140,10 +157,9 @@ test("the rail, the toolbar and the grid: Tab reaches every control, Return work
   await shell(page);
   await page.locator("body").focus();
   await reachesAll(page, browserName, page.locator(".sq-shell"));
-  const inbox = page.getByRole("navigation", { name: "Library views" }).getByRole("link", {
-    name: /^Inbox/,
-  });
-  await tabTo(page, browserName, inbox);
+  const views = page.getByRole("navigation", { name: "Library views" });
+  const inbox = views.getByRole("link", { name: /^Inbox/ });
+  await rowTo(page, browserName, views, inbox);
   await page.keyboard.press("Enter");
   await expect(inbox).toHaveAttribute("aria-current", "page");
   await expect(inbox).toBeFocused();
@@ -193,7 +209,7 @@ test("search and its chips: a condition chosen and removed from the field, Escap
   browserName,
 }) => {
   await shell(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await tabTo(page, browserName, search);
   await page.keyboard.type("tag:");
   const list = page.getByRole("listbox", { name: "Tags" });
@@ -287,12 +303,14 @@ test("a toast: F6 reaches its buttons, Return undoes, focus comes back to the gr
   await page.keyboard.press("Delete");
   const notifications = page.getByRole("region", { name: "Notifications" });
   await expect(notifications).toContainText("Moved 1 item to Trash");
+  // On its own button, not on the message around it.
   await page.keyboard.press("F6");
-  await expect
-    .poll(() => notifications.evaluate((el) => el.contains(document.activeElement)))
-    .toBe(true);
-  await reachesAll(page, browserName, notifications);
-  await tabTo(page, browserName, notifications.getByRole("button", { name: "Undo" }));
+  const undo = notifications.getByRole("button", { name: "Undo" });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press(tabKey(browserName));
+  await expect(notifications.getByRole("button", { name: "Dismiss" })).toBeFocused();
+  await page.keyboard.press(tabKey(browserName).replace("Tab", "Shift+Tab"));
+  await expect(undo).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(grid(page).getByRole("option", { name, exact: true })).toHaveCount(1);
   await expect
@@ -338,7 +356,7 @@ test("Settings and its Agents page: every control reached, pages changed by keys
     .getByRole("link", { name: "General" })
     .or(settings.getByRole("tab", { name: "General" }))
     .or(settings.getByRole("button", { name: "General", exact: true }));
-  await tabTo(page, browserName, general.first());
+  await rowTo(page, browserName, settings.getByRole("navigation"), general.first());
   await page.keyboard.press("Enter");
   await expect(settings.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
   await reachesAll(page, browserName, settings);
@@ -359,7 +377,7 @@ test("every Settings page: every control reached", async ({ page, browserName })
   for (let i = 0; i < count; i++) {
     const name = (await pages.nth(i).textContent())?.trim() ?? "";
     await test.step(name, async () => {
-      await tabTo(page, browserName, pages.nth(i));
+      await rowTo(page, browserName, settings.getByRole("navigation"), pages.nth(i));
       await page.keyboard.press("Enter");
       await expect(pages.nth(i)).toHaveAttribute("aria-current", "page");
       await reachesAll(page, browserName, settings);
@@ -373,7 +391,7 @@ test("the Collections page: every control reached, Return opens a collection", a
 }) => {
   await shell(page);
   const collections = page.getByRole("link", { name: "Collections", exact: true });
-  await tabTo(page, browserName, collections);
+  await rowTo(page, browserName, page.locator(".sq-mode"), collections, "ArrowRight");
   await page.keyboard.press("Enter");
   await expect(collections).toHaveAttribute("aria-current", "page");
   await reachesAll(page, browserName, page.locator(".sq-shell"));

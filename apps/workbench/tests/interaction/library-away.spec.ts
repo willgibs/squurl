@@ -102,7 +102,7 @@ test("a new library is asked about first, and the other is not lost", async ({ p
   await expect(row).toContainText("It is not there now");
   await expect(row.getByRole("button", { name: "Open" })).toHaveCount(0);
   // Forgetting is asked about, and a cancel forgets nothing.
-  await row.getByRole("button", { name: "Forget…" }).click();
+  await row.getByRole("button", { name: "Forget" }).click();
   const forget = page.getByRole("dialog", { name: named("Main", T7) });
   await expect(forget).toContainText("with everything in it");
   await forget.getByRole("button", { name: "Cancel" }).click();
@@ -143,7 +143,7 @@ test("Settings has a row for each library that was left, and forgets one alone",
   await page.keyboard.press("Meta+,");
   const rows = page.locator(".sq-settings-row").filter({ hasText: "Forget…" });
   await expect(rows).toHaveCount(3);
-  await rows.nth(1).getByRole("button", { name: "Forget…" }).click();
+  await rows.nth(1).getByRole("button", { name: "Forget" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Forget", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toHaveText(named("Main", "this Mac"));

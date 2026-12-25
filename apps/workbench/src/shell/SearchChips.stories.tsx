@@ -85,7 +85,7 @@ function ChipsStory({ prepare, drive }: Setup): ReactElement {
     void (async () => {
       await until(settled);
       const field = await until(() =>
-        document.querySelector<HTMLInputElement>("input[aria-label='Search this view']"),
+        document.querySelector<HTMLInputElement>(".sq-shell-search .sq-search-input"),
       );
       field.focus();
       if (drive === "click")

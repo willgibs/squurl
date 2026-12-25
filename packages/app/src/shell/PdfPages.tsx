@@ -24,7 +24,7 @@ import {
 } from "react";
 import type { Pace, PictureFlight } from "../grid/morph.ts";
 import type { HostServices } from "../host.ts";
-import { isSvg, isUndrawn } from "./details.ts";
+import { isSvg, isUndrawn, isWithoutPreview } from "./details.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
 import { fitArea, openingRect, type Rect, type Size, type Stage, type View } from "./zoom.ts";
@@ -124,12 +124,12 @@ export function usePdf(item: Item | null, source: PagesSource | undefined): PdfK
   );
   const undrawn = !!svg && isUndrawn(svg);
   const ask = source?.of;
-  const svgId = svg?.id;
-  // It has no pages to tell of. Asked for by the person who opened it, the core tries once more to
-  // draw one it had given up on.
+  const bare = item && (undrawn || isWithoutPreview(item)) ? item.id : undefined;
+  // It has no pages to tell of. Asked for by the person who opened it, the core tries once more to make
+  // the picture of one it had given up on.
   useEffect(() => {
-    if (undrawn && ask && svgId) ask(svgId, 1).catch(() => {});
-  }, [undrawn, ask, svgId]);
+    if (ask && bare) ask(bare, 1).catch(() => {});
+  }, [ask, bare]);
   // One that was just added is still to be drawn.
   if (svg) return !undrawn ? sheet : svg.analysis === "pending" ? null : "undrawn";
   return known && known.id === id ? known.is : null;

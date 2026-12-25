@@ -174,7 +174,7 @@ test("heard once when it appears: not again as the count grows or the window com
   expect((await said())[1]).toBe("Squurl has read your pictures");
 });
 
-test("focus on Trash stays there when the note goes, and Tab never lands in the note", async ({
+test("focus on Trash stays there when the note goes, and no key lands in the note", async ({
   page,
   browserName,
 }) => {
@@ -183,13 +183,16 @@ test("focus on Trash stays there when the note goes, and Tab never lands in the 
   await setPending(page, 150);
   await expect(note(page)).toBeVisible();
   const hidden = page.locator(".sq-shell-rail-foot").getByRole("link", { name: /^Hidden/ });
+  for (const key of ["ArrowUp", tab, `Shift+${tab}`]) {
+    await hidden.focus();
+    await page.keyboard.press(key);
+    expect(
+      await page.evaluate(() => !!document.activeElement?.closest(".sq-shell-reading")),
+      key,
+    ).toBe(false);
+  }
   await hidden.focus();
-  await page.keyboard.press(`Shift+${tab}`);
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-shell-reading"))).toBe(
-    false,
-  );
-  await hidden.focus();
-  await page.keyboard.press(tab);
+  await page.keyboard.press("ArrowDown");
   const onTrash = () =>
     page.evaluate(() => document.activeElement?.textContent?.trim().startsWith("Trash") ?? false);
   expect(await onTrash()).toBe(true);

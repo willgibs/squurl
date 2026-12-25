@@ -30,6 +30,8 @@ public struct IngestConfiguration: Sendable {
     package var hasTime: @Sendable () async -> Bool = Decodes.macHasTime
     /// Called before each decode for an item, on its thread. Tests hold it back there.
     package var decodeBegins: (@Sendable (ItemID) -> Void)?
+    /// Writes the previews. Tests hold it back.
+    package var heic = HEICEncoder.standard
     /// The longest an add waits for the image header probe (`measure`). Past it the item is
     /// added unsized and the worker sizes it, so a slow or loaded machine only delays the size.
     public var headerProbeLimit: Duration
@@ -95,7 +97,7 @@ public struct IngestConfiguration: Sendable {
 /// left without a job, and nothing else needs to ask.
 public actor IngestWorker {
     private let store: LibraryStore
-    private let configuration: IngestConfiguration
+    let configuration: IngestConfiguration
     private let pipeline: IngestPipeline
     private let hub = IngestEventHub()
     /// Woken whenever there may be a job to claim, or the machine's conditions changed.
@@ -118,6 +120,8 @@ public actor IngestWorker {
     private var triedAgain: Set<ItemID> = []
     /// PDFs a program asked for (`readPDFNext`), the first one first.
     private var asked: [ItemID] = []
+    /// What the person has open (`look`).
+    private var looked: ItemID?
 
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
@@ -131,7 +135,7 @@ public actor IngestWorker {
             drawings: SVGReader(
                 configuration.drawings, calm: true, rest: .seconds(5), log: configuration.log),
             drawingLimit: configuration.drawingLimit, limit: configuration.decodeLimit,
-            decodeBegins: configuration.decodeBegins,
+            decodeBegins: configuration.decodeBegins, heic: configuration.heic,
             isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }
@@ -294,24 +298,44 @@ public actor IngestWorker {
         try await tryNow(pagesSpec(id, .init(once: true)))
     }
 
-    /// An SVG that was given up on is tried once more in each run when the person opens it, and one that
-    /// still waits is the next.
-    public func drawOnceMore(_ id: ItemID) async throws {
+    /// An SVG, a picture or a video that was given up on is tried once more in each run when the person
+    /// opens it, as a PDF is, and an SVG that still waits is the next.
+    public func makeOnceMore(_ id: ItemID) async throws {
         if try await store.tryNext(id) { return gate.wake() }
         guard let target = try await store.ingestTarget(id), target.isGivenUpOn,
-            let url = target.originalURL, MediaProbe.isNamedSVG(url), triedAgain.insert(id).inserted
+            let url = target.originalURL, triedAgain.insert(id).inserted
         else { return }
+        if MediaProbe.isNamedSVG(url) {
+            return try await tryNow(
+                IngestPipeline.spec(
+                    .drawing, id, payload: .init(force: true, again: true, once: true)))
+        }
+        // Perhaps it was given up on because it ends Squurl. It has no helper that would end in its place,
+        // so doing that once more is its last.
         try await tryNow(
-            IngestPipeline.spec(.drawing, id, payload: .init(force: true, again: true, once: true)))
+            IngestPipeline.spec(
+                .probe, id,
+                payload: .init(
+                    force: true, once: true, isFirst: true, stops: configuration.maxAttempts - 1)))
     }
 
     /// Queues what the person who opened it waits for, before all others.
     private func tryNow(_ spec: JobSpec) async throws {
         var spec = spec
-        spec.priority = 40
+        spec.priority = max(40, spec.priority)
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
         progress.wake()
+    }
+
+    /// The person has opened this one, and what is still to be made of it is made next, by the workers
+    /// for what somebody waits for: the others go on with theirs, however long somebody leafs through a
+    /// library that is coming in. One at a time: the next one opened has its place, and it waits its own
+    /// turn again. A PDF and an SVG have their own way (`readPDF`, `makeOnceMore`).
+    public func look(at id: ItemID) {
+        guard looked != id else { return }
+        looked = id
+        gate.wake()
     }
 
     /// Has a PDF a program asked for read before the others nothing is known of, no sooner and no
@@ -416,9 +440,12 @@ public actor IngestWorker {
         later = LaterTries(pauses: configuration.laterPauses, gap: configuration.laterGap)
         generation += 1
         let mine = generation
-        pipeline.layout.clearTemporaries()
+        let wasEnded = pipeline.layout.wasEnded
         try await store.recoverRunningJobs(
-            prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
+            prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts,
+            wasEnded: wasEnded)
+        pipeline.layout.clearTemporaries()
+        pipeline.layout.beginsWork()
         try await store.tryWaitingOnce()
         let seen = written.count
         try await reconcile()
@@ -468,6 +495,7 @@ public actor IngestWorker {
             drawings.close()
             // Squurl ends by itself, and not because of a decode that is still out.
             try? await store.forgetDecodesOut()
+            pipeline.layout.endsWork()
         }
         stopping = task
         await task.value
@@ -483,7 +511,8 @@ public actor IngestWorker {
 
     /// `drawings`: sees to SVGs and does nothing else. One can take ten seconds, and no picture and no
     /// PDF is to wait behind it.
-    /// `watched`: takes what somebody waits for and nothing else, which the others leave to it.
+    /// `watched`: takes what somebody waits for and nothing else, which the others leave to it. What the
+    /// person has open is first among that.
     private func workLoop(drawings: Bool, watched: Bool = false) async {
         let first = IngestPipeline.Step.firstScreen
         let all = watched ? first..<Int.max : Int.min..<first
@@ -499,10 +528,26 @@ public actor IngestWorker {
                 let reason = configuration.pauseReason()
                 setPause(reason)
                 let priorities = reason == nil ? all : spared
-                let claimed = try await store.claimJobs(
-                    prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings,
-                    priorities: priorities)
-                guard let job = claimed.first else {
+                var next: JobRecord?
+                if watched, let looked {
+                    next = try await store.claimJobs(
+                        prefix: SquurlIngest.jobPrefix, limit: 1, of: looked
+                    ).first
+                    // Made whole, or somebody else is at its last step.
+                    if next == nil,
+                        try await !store.hasJobsLeft(of: looked, prefix: SquurlIngest.jobPrefix),
+                        self.looked == looked
+                    {
+                        self.looked = nil
+                    }
+                }
+                if next == nil {
+                    next = try await store.claimJobs(
+                        prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings,
+                        priorities: priorities
+                    ).first
+                }
+                guard let job = next else {
                     // Until the next delayed job is due, if there is one.
                     var wait = try await store.untilNextJob(
                         prefix: SquurlIngest.jobPrefix, pdfs: pdfs, drawings: drawings,
@@ -807,18 +852,21 @@ public actor IngestWorker {
 
     /// `turn`: which content of the original the step was at work on; nil when it found none.
     func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
+        // Whatever could not be written, a preview, a folder or a row, says nothing of the file.
+        let isFull = LibraryStore.diskIsFull(after: error, at: store.package.root)
+        let error: any Error = isFull ? IngestError.noRoom : error
         var permanent = (error as? IngestError)?.isPermanent ?? false
         var message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
         guard let id = job.itemID else {
-            try? await store.failJob(job.id, error: message)
+            await onceThereIsRoom { try await store.failJob(job.id, error: message) }
             return
         }
         let payload = IngestPipeline.payload(job)
         let isOnlyTry = payload.once == true
         if !permanent, !isOnlyTry, job.attempts < configuration.maxAttempts {
             let index = min(job.attempts, configuration.retryDelays.count) - 1
-            try? await store.retryJob(
-                job.id, error: message, delay: configuration.retryDelays[max(0, index)])
+            let delay = configuration.retryDelays[max(0, index)]
+            await onceThereIsRoom { try await store.retryJob(job.id, error: message, delay: delay) }
             // The others sleep until the next job is due, which is now perhaps this one.
             gate.wake()
             hub.send(.retrying(id, attempt: job.attempts))
@@ -836,7 +884,7 @@ public actor IngestWorker {
         if job.kind == IngestPipeline.Step.pages.rawValue {
             // The pages can still be looked at. That there are no more words to be had is said by the
             // pipeline, which has made sure of it, and never by a job that failed.
-            try? await store.failJob(job.id, error: message)
+            await onceThereIsRoom { try await store.failJob(job.id, error: message) }
             hub.send(.pages(id))
             await announceIdleIfDrained()
             return
@@ -847,9 +895,8 @@ public actor IngestWorker {
             // Other content has come since, and its own step could not be queued behind this one.
             let isStill = try? await store.setIngestState(id, .failed, turn: turn)
             if turn != nil, isStill == false {
-                try? await store.finishJob(
-                    job.id,
-                    enqueueing: [IngestPipeline.spec(.probe, id, payload: .init(force: true))])
+                let anew = IngestPipeline.spec(.probe, id, payload: .init(force: true))
+                await onceThereIsRoom { try await store.finishJob(job.id, enqueueing: [anew]) }
                 gate.wake()
                 await announceIdleIfDrained()
                 return
@@ -860,10 +907,22 @@ public actor IngestWorker {
                 hub.send(.metadata(id))
             }
         }
-        try? await store.failJob(job.id, error: message, isOut: isOut)
+        await onceThereIsRoom { try await store.failJob(job.id, error: message, isOut: isOut) }
         hub.send(
             end.waits ? .retrying(id, attempt: job.attempts) : .failed(id, reason: message))
         await announceIdleIfDrained()
+    }
+
+    /// Writes what became of a job. While the disk is full it waits: a job that stays marked as running
+    /// keeps every other of its item from its turn, and those of all PDFs when there are a few.
+    private func onceThereIsRoom(_ write: () async throws -> Void) async {
+        while true {
+            do { return try await write() } catch {
+                guard LibraryStore.diskIsFull(after: error, at: store.package.root) else { return }
+            }
+            // Squurl is closed: the next start takes up what is marked as running.
+            do { try await Task.sleep(for: configuration.errorWait) } catch { return }
+        }
     }
 
     /// In so many runs a file may be left alone because it had no time on a Mac that has it.

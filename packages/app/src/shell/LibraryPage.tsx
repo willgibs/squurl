@@ -17,11 +17,14 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
+import type { VisitsBoard } from "../links/board.ts";
 import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
@@ -54,6 +57,7 @@ import {
 } from "./States.tsx";
 import { siteAfterName } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
+import { useFoundSaid } from "./useFoundSaid.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
@@ -157,6 +161,8 @@ export interface LibraryPageProps {
   mediaOf: MediaOf;
   files: FileCheck;
   selection: GridSelection;
+  /** The links whose pages are visited for a picture. */
+  visits: VisitsBoard;
   /** The collection that shows, or null; and all of them, for those inside it. */
   collection: Collection | null;
   collections: readonly Collection[];
@@ -178,7 +184,9 @@ export interface LibraryPageProps {
   onDragStart: DragOut["onStart"];
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
-  onRediscover(): void;
+  /** What an Inbox that is empty offers, where there is something to see. */
+  onRediscover: (() => void) | undefined;
+  announce(text: string): void;
 }
 
 /** The library's page: the view's line, its grid, and what shows where there is nothing to draw. */
@@ -207,10 +215,11 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
     [missing],
   );
+  const { waiting } = useSyncExternalStore(p.visits.subscribe, p.visits.get);
   // A save without a picture shows its own words, laid out for the card size.
   const wordsOf = useCallback(
-    (r: Item) => cardWordsOf(r, size, missing.has(r.id)),
-    [size, missing],
+    (r: Item) => cardWordsOf(r, size, missing.has(r.id), waiting.has(r.id)),
+    [size, missing, waiting],
   );
   // A card's picture failed: its file may have gone since it was asked about. The card shows its
   // mark as soon as the core says so, with no check of every file at launch.
@@ -226,6 +235,15 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const closestLine = usePart(smallPart, closest !== null)?.closestLine;
   const here = view !== "all" || search.kinds.length > 0 || search.chips.length > 0;
   const nearLine = closest && closestLine ? closestLine(closest, here) : null;
+  useFoundSaid({
+    view: at,
+    rows,
+    near: nearLine,
+    waits: closest !== null && !closestLine,
+    announce: p.announce,
+  });
+  const loaded = useRef(false);
+  if (rows.answered) loaded.current = true;
   const ownLine = withBoards ? TRASH_BOARDS_LINE : inTrash ? TRASH_LINE : viewLine(view);
   const line = nearLine ?? ownLine;
   // The Trash's line shows once its items have loaded, never in the empty Trash; Empty Trash… is
@@ -259,7 +277,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const says = deleting ? (
     <span className="sq-shell-deleting">{deleting}</span>
   ) : nearLine ? (
-    <span role="status">{nearLine}</span>
+    nearLine
   ) : (
     line
   );
@@ -379,14 +397,14 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       {error ? (
         <ErrorState {...remedies} message={errorText(error)} />
       ) : waitingForRows(status) ? (
-        <LoadingState />
+        <LoadingState silent={loaded.current} />
       ) : status.state !== "loading" && status.total === 0 && !withBoards ? (
         <Nothing
           view={at}
           rows={rows}
           grid={grid}
           collection={collection}
-          onRediscover={p.snap?.info?.itemCount ? p.onRediscover : undefined}
+          onRediscover={p.onRediscover}
         />
       ) : null}
     </>

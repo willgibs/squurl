@@ -29,7 +29,7 @@ const GUIDES = {
   "/privacy": [
     "Your library stays on your Mac",
     "What stays on your Mac",
-    "The two things Squurl fetches",
+    "The three things Squurl fetches",
     "The Chrome extension",
     "Agents",
     "Your iPhone",
@@ -337,7 +337,7 @@ test("/guides answers without JavaScript, lists the three guides in order and en
   await expect(main.locator("section p")).toHaveText([
     "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
     "Connect an agent app, choose what it can do, and see and undo what it did.",
-    "What Squurl keeps, the two things it fetches, and who can see what.",
+    "What Squurl keeps, the three things it fetches, and who can see what.",
   ]);
   await expect(main.locator("article > p")).toHaveText(
     "What changed in each version is in What’s New.",

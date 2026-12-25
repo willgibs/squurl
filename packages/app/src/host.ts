@@ -134,6 +134,12 @@ export interface HostServices {
    */
   sample?: boolean;
   /**
+   * The core visits the page of a link for its picture when the person asks (`items.fetchPicture`,
+   * the Mac app). Absent in a browser and with the samples, whose core can visit nothing: Get
+   * Picture is not offered there.
+   */
+  visitsPages?: boolean;
+  /**
    * The window draws its own controls at the top left (the Mac app); keep that corner clear. False: it
    * has none (a browser), and nothing is kept clear. Absent, the corner is clear and nothing is in it.
    */

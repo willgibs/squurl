@@ -8,7 +8,7 @@ const HOLDING = "app-search-chips--folded-holding";
 const EMPTY = "app-search-chips--folded";
 
 const button = (page: Page) => page.locator(".sq-toolbar .sq-shell-search-button");
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search this view" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search the library" });
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).first().boundingBox();
   if (!b) throw new Error(`No box for ${selector}`);
@@ -27,7 +27,7 @@ async function at(page: Page, story: string, width: number, height = 800) {
 async function expectAcross(page: Page) {
   const bar = await box(page, ".sq-toolbar");
   const search = await box(page, ".sq-toolbar .sq-search");
-  const actions = await box(page, ".sq-toolbar-actions");
+  const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
   expect(Math.abs(search.left - bar.left)).toBeLessThan(1);
   expect(Math.abs(actions.left - 12 - search.right)).toBeLessThan(1);
 }
@@ -41,7 +41,7 @@ for (const width of [720, 800]) {
     await expect(field(page)).toHaveCount(0);
     // 12 px before the actions capsule.
     const b = await box(page, ".sq-toolbar .sq-shell-search-button");
-    const actions = await box(page, ".sq-toolbar-actions");
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
     expect(Math.abs(actions.left - 12 - b.right)).toBeLessThan(1);
 
     await button(page).click();
@@ -104,11 +104,11 @@ test("Tab out of the opened search folds it", async ({ page }) => {
   await expect(button(page)).toBeVisible();
 });
 
-test("the palette's Search this view opens the folded search", async ({ page }) => {
+test("the palette's Search the Library opens the folded search", async ({ page }) => {
   await at(page, EMPTY, 720);
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("search this");
-  await expect(page.getByRole("option", { name: /Search This View/ })).toBeVisible();
+  await page.keyboard.type("search the");
+  await expect(page.getByRole("option", { name: "Search the Library" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(field(page)).toBeFocused();
   await expectAcross(page);
@@ -120,7 +120,7 @@ const points = (page: Page) =>
     const w = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().width ?? 0;
     const bar = document.querySelector(".sq-toolbar") as HTMLElement;
     const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
-    const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar-actions");
+    const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar .sq-toolbar-actions");
     const inset = window.innerWidth - w(".sq-toolbar");
     return { search: before + 200 + inset, add: before + 40 + inset };
   });
@@ -131,7 +131,7 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
   // From where the sidebar has folded: beside it the toolbar never gets that narrow.
   await at(page, EMPTY, 890);
   const p = await points(page);
-  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  const add = page.locator(".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
   const sizes = (edge: number) => [Math.ceil(edge) + 1, Math.floor(edge) - 1];
   for (const pass of ["down", "up"]) {
     const widths = [...sizes(p.search), ...sizes(p.add)];
@@ -143,7 +143,7 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
       if (width < p.add) {
         await expect(add, where).toHaveText("");
         await expect(add, where).toHaveAccessibleName("Add");
-        const b = await box(page, ".sq-toolbar-actions .sq-button[data-variant='ink']");
+        const b = await box(page, ".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
         expect(Math.abs(b.width - (b.bottom - b.top)), where).toBeLessThan(0.5);
       } else await expect(add, where).toHaveText("Add");
     }
@@ -191,7 +191,7 @@ for (const width of [896, 960]) {
     await expect(button(page)).toHaveCount(0);
     const bar = await box(page, ".sq-toolbar");
     const search = await box(page, ".sq-toolbar .sq-search");
-    const actions = await box(page, ".sq-toolbar-actions");
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
     expect(search.width).toBeGreaterThanOrEqual(200 - 0.5);
     expect(actions.right).toBeLessThanOrEqual(bar.right + 0.5);
     expect(search.right).toBeLessThanOrEqual(actions.left);
@@ -201,7 +201,7 @@ for (const width of [896, 960]) {
 test("New Collection and New Board keep their words while they fit, and nothing ends outside the toolbar", async ({
   page,
 }) => {
-  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  const add = page.locator(".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
   await at(page, EMPTY, 720);
   for (const [place, label] of [
     ["Collections", "New Collection"],
@@ -219,7 +219,7 @@ test("New Collection and New Board keep their words while they fit, and nothing 
       await expect(add).toHaveAccessibleName(label);
       if (word) await expect(add).toHaveText(word);
       const bar = await box(page, ".sq-toolbar");
-      const b = await box(page, ".sq-toolbar-actions");
+      const b = await box(page, ".sq-toolbar .sq-toolbar-actions");
       expect(b.right, `${label} at ${width}`).toBeLessThanOrEqual(bar.right + 0.5);
     }
   }
@@ -258,29 +258,29 @@ test("the agents popover with twelve apps ends 24 px above the foot; its head an
   await expect(page.locator(".sq-shell-agents-done")).toBeInViewport();
 });
 
-test("the selection bar folds its words from the right until it fits, and Hide and Trash stay in the window", async ({
+test("the selection bar folds its words from the right until it fits, and Trash stays in the window", async ({
   page,
 }) => {
-  await at(page, "app-boards--selected", 520);
+  await at(page, "app-boards--selected", 460);
   const bar = page.getByRole("toolbar", { name: "Selection" });
   const buttons = bar.getByRole("button");
   const words = () =>
     buttons.evaluateAll((all) => all.map((b) => b.textContent ?? "").filter((t) => t !== ""));
   const all = ["Add to Collection", "Add to Board", "Tag"];
   for (const [width, left] of [
-    [520, 1],
+    [460, 1],
     [1280, 3],
-    [520, 1],
+    [460, 1],
   ] as const) {
     await page.setViewportSize({ width, height: 600 });
     await expect.poll(words).toEqual(all.slice(0, left));
     // An icon alone keeps its word as its name.
-    for (const name of [...all, "Hide", "Move to Trash"])
+    for (const name of [...all, "Move to Trash"])
       await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
     const last = await bar.getByRole("button", { name: "Move to Trash" }).boundingBox();
     expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThan(width - 6);
   }
-  await page.setViewportSize({ width: 520, height: 600 });
+  await page.setViewportSize({ width: 460, height: 600 });
   await expect.poll(words).toEqual(["Add to Collection"]);
   await bar.getByRole("button", { name: "Add to Board" }).click();
   await expect(page.getByRole("menuitem", { name: "New Board" })).toBeVisible();

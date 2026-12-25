@@ -5,7 +5,7 @@ import { openStory } from "../helpers/story.ts";
 // More like this (round 14, R14-1 A) on the mock core: the card's menu and the Inspector ask,
 // the grid shows the nearest pictures under a "Like" chip, and every other chip narrows them.
 
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const likeChip = (page: Page) => page.locator(".sq-search .sq-shell-search-chip-thumb");
 const endLine = (page: Page) => page.locator(".sq-shell-like-end");
 const shown = (page: Page) =>

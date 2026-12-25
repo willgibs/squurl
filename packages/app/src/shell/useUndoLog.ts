@@ -7,7 +7,7 @@
 import type { ActivityID, BoardID, UndoTarget } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { undo } from "@squurl/data";
-import type { createToastManager } from "@squurl/ui";
+import type { createToastManager, ToastAlso } from "@squurl/ui";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { refusalText } from "./messages.ts";
 
@@ -18,6 +18,8 @@ export interface ToastMore {
   /** The library the change was made in: the one that shows, unless it says otherwise. */
   on?: CoreClient;
   description?: readonly string[] | undefined;
+  /** A second thing to do with what was changed, before Undo. */
+  also?: ToastAlso | undefined;
   /** Runs once the change has been undone, from the toast or by Cmd+Z alike. */
   onUndone?: (() => void) | undefined;
   /** The board it changed or made, when that is not the one that is open. */
@@ -63,6 +65,8 @@ export interface UndoLog {
   recordOnBoard(board: BoardID, activityIds: readonly ActivityID[]): void;
   /** Counts more activities to the latest change of `board` that has a toast: its first name, say. */
   join(board: BoardID, activityIds: readonly ActivityID[]): boolean;
+  /** Counts more activities to the change of the library that shows that has `first` among its own. */
+  joinTo(first: ActivityID, activityIds: readonly ActivityID[]): boolean;
   /**
    * Undoes a change of the person's own library now, whatever was done after it: the one on the log
    * when it is there, so Cmd+Z does not send it again.
@@ -110,11 +114,13 @@ export function useUndoLog(o: {
     (
       title,
       undoable = [],
-      { on = shown, description, onUndone, board = openBoard() ?? undefined } = {},
+      { on = shown, description, also, onUndone, board = openBoard() ?? undefined } = {},
     ) => {
       const change = session.record(on, undoable, { onUndone, board });
-      if (change) session.offer(change, title, "Undo", description);
-      else toasts.add({ title, ...(description ? { description } : {}) });
+      if (change) {
+        change.says = title;
+        session.offer(change, title, "Undo", description, also);
+      } else toasts.add({ title, ...(description ? { description } : {}) });
     },
     [toasts, session, shown, openBoard],
   );
@@ -131,6 +137,7 @@ export function useUndoLog(o: {
       recordOnBoard: (board, activityIds) =>
         void session.record(shown, activityIds, { board, gesture: true }),
       join: (board, activityIds) => session.join(shown, board, activityIds),
+      joinTo: (first, activityIds) => session.joinTo(shown, first, activityIds),
       takeBack: (change, apart) => session.takeBack(real, change, apart),
       tookBack: (change) => session.tookBack(real, change),
       undoLatest: () => session.undoLatest(shown, openBoard()),
@@ -174,6 +181,8 @@ export interface Change extends About {
   undone: boolean;
   /** Counts up with each undo, for the order Redo goes in; 0 for what cannot be done again. */
   undoneAt: number;
+  /** What its toast said was done: heard again as it is undone, for who does not see it go. */
+  says?: string;
   /** The core refused its undo last time because of what happened to it since. */
   refused?: boolean;
   /** The toast that offers it, closed once it is sent. */
@@ -193,6 +202,9 @@ const targetsOf = (undoable: Undoable): UndoTarget[] =>
 
 /** What was done to a change since, which can be taken back: after that it can be undone again. */
 const PASSES: ReadonlySet<unknown> = new Set(["changed_since", "depends_on_later"]);
+
+const heard = (done: "Undone" | "Redone", { says }: Change): string =>
+  says ? `${done}: ${says}` : done;
 
 /** Why the core refused, after "Could not undo: " or "Could not redo: ". */
 const why = (e: unknown, what: "undo" | "redo"): string =>
@@ -303,6 +315,13 @@ export class UndoSession {
     return true;
   }
 
+  joinTo(on: CoreClient, first: ActivityID, activityIds: readonly ActivityID[]): boolean {
+    const change = this.known(on, { kind: "activity", id: first });
+    if (!change || change.undone) return false;
+    change.targets.push(...targetsOf(activityIds));
+    return true;
+  }
+
   private known(on: CoreClient, target: UndoTarget): Change | undefined {
     return this.logs
       .get(on)
@@ -353,11 +372,18 @@ export class UndoSession {
   }
 
   /** A toast whose button undoes `change`. */
-  offer(change: Change, title: string, button: string, description?: readonly string[]): void {
+  offer(
+    change: Change,
+    title: string,
+    button: string,
+    description?: readonly string[],
+    also?: ToastAlso,
+  ): void {
     this.offered++;
     change.toastId = this.toasts.add({
       title,
       ...(description ? { description } : {}),
+      ...(also ? { data: { also } } : {}),
       actionProps: { children: button, onClick: () => this.run(change) },
       onClose: () => {
         this.offered = Math.max(0, this.offered - 1);
@@ -444,7 +470,7 @@ export class UndoSession {
       (said) => {
         change.refused = false;
         change.onUndone?.();
-        this.announce(said ?? "Undone");
+        this.announce(said ?? heard("Undone", change));
       },
       (e: unknown) => {
         change.undoneAt = 0;
@@ -494,7 +520,7 @@ export class UndoSession {
           change.refused = false;
           change.undone = false;
           this.changed();
-          this.announce("Redone");
+          this.announce(heard("Redone", change));
         },
         (e: unknown) => {
           if (!leavesLog(change, e)) change.undoneAt = at;

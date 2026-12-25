@@ -46,7 +46,7 @@ import {
 } from "react";
 import { usePart } from "../lazy.ts";
 import { onResize } from "../resize.ts";
-import { SEARCH_BY } from "./labels.ts";
+import { searchIn } from "./labels.ts";
 import { batchChipTip } from "./messages.ts";
 import { usePickList } from "./PickList.tsx";
 import { smallPart } from "./parts.ts";
@@ -55,6 +55,7 @@ import {
   type ChipContext,
   chipIcon,
   chipText,
+  chipTip,
   SearchChip,
   type ShownChip,
   shownChips,
@@ -66,7 +67,9 @@ export interface SearchConditions extends ChipContext {
   /** Every condition but the kinds, which live beside the View menu. */
   chips: readonly Condition[];
   onChips(list: Condition[]): void;
-  /** The collection the search starts in, or null (w7): the empty field names it. */
+  /** Where it looks: "the library", "the Inbox", or the collection by its name. */
+  place: string;
+  /** The collection the search starts in, or null (w7). */
   scope: string | null;
   /** Removing the scope widens the same words and chips to the whole library. */
   onClearScope(): void;
@@ -79,6 +82,8 @@ export interface SearchConditions extends ChipContext {
   /** The words Escape kept as plain words (w5): the core searches them whole. */
   dismissed: string | null;
   onDismissed(words: string | null): void;
+  /** From the field to the first of what was found: ↓ with no list open, or Return. */
+  onResults?: (() => void) | undefined;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
   /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
@@ -260,8 +265,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       key: "said",
       choose: () => {
         p.onSearch(said.words ? `${said.words} ` : "");
-        const { color, word } = said;
-        add({ type: "color", color, ...(word ? { word } : {}) });
+        add({ type: "color", color: said.color, word: said.word });
       },
     });
   const open = !!List && rows.length > 0 && dates === null && colors === null;
@@ -340,9 +344,15 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       } else if (e.key === "Enter") {
         setOffer(DECLINED);
         p.onRemember(all());
+        // Not the Return that ends a word being composed.
+        const asks = p.search.trim() !== "" || ordered.length > 0;
+        if (asks && !e.repeat && !e.isComposing) p.onResults?.();
       } else if (e.key === "ArrowDown" && p.search.trim() === "") {
         take();
         setEmptyOpen(true);
+      } else if (e.key === "ArrowDown" && p.onResults && !e.isComposing) {
+        take();
+        p.onResults();
       } else if (e.key === "Backspace" && atStart && controls.length > 0) {
         take();
         const last = ordered.at(-1);
@@ -559,7 +569,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             ? spanTip(span, p.clock)
             : s.condition.type === "batch"
               ? batchTip(s.condition, p)
-              : chipText(s.condition, s.name)
+              : chipTip(s.condition, s.name)
         }
         collapsed={collapsed}
         {...(span ? { onOpen: () => setDates({ span }) } : {})}
@@ -610,9 +620,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         </Tooltip>
       ) : null}
       <SearchField
-        label="Search this view"
+        label={searchIn(p.place)}
         // Beside its chip the collection is named already.
-        placeholder={p.scope === null || chipsShown ? SEARCH_BY : `Search ${p.scope}`}
+        placeholder={chipsShown ? "Search" : searchIn(p.place)}
         shortcut="⌘F"
         value={p.search}
         onValueChange={p.onSearch}
@@ -659,7 +669,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 +{hidden.length}
               </MenuTrigger>
             </Tooltip>
-            <MenuContent align="start">
+            {/* 8 px under the glass, as the list; the chip ends 8 px above its edge. */}
+            <MenuContent align="start" sideOffset={16}>
               {hidden.map((s) => (
                 <MenuItem
                   key={JSON.stringify(s.condition)}

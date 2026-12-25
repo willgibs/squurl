@@ -26,7 +26,7 @@ import { roomOn } from "../grid/tile.ts";
 import { isAway } from "../place/usePlace.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
-import { cleanName, itemLabel, itemName, SEARCH_BY, tagName } from "../shell/labels.ts";
+import { cleanName, itemLabel, itemName, searchIn, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
 import { useOneEscape } from "../shell/useOneEscape.ts";
 import { KINDS } from "../shell/views.ts";
@@ -35,6 +35,7 @@ import type { AnyAppHost } from "./host.ts";
 import { aspectOf, inRoom, inRows, type Tile, toward, type Way } from "./rows.ts";
 import { PanelSearch, type Shown } from "./search.ts";
 
+const SEARCH = searchIn("the library");
 /** Between the pictures, around them, and above a row that has a name. */
 const GAP = 8;
 const PAD = 12;
@@ -229,11 +230,11 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
           className="sq-any-input"
           type="text"
           role="combobox"
-          aria-label="Search Squurl"
+          aria-label={SEARCH}
           aria-expanded={layout.tiles.length > 0}
           aria-controls="sq-any-list"
           aria-activedescendant={active ? `sq-any-${active.id}` : undefined}
-          placeholder={SEARCH_BY}
+          placeholder={SEARCH}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
@@ -413,6 +414,9 @@ function Hint(p: {
   );
 }
 
+/** A click this soon after the pointer belongs to it. */
+const PRESS_QUIET_MS = 1000;
+
 function Picture(p: {
   item: Item;
   tile: Tile;
@@ -428,6 +432,7 @@ function Picture(p: {
   const [failed, setFailed] = useState<string | undefined>();
   const self = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  const pointerAt = useRef(Number.NEGATIVE_INFINITY);
   const words = cardWordsOf(item, "small");
   const asWords = words !== null && (words.always || !src || failed === src);
   // biome-ignore lint/correctness/useExhaustiveDependencies: brought into view as it becomes the one.
@@ -446,6 +451,7 @@ function Picture(p: {
     p.onDrag({ x: (from.x - box.x) / box.width, y: (from.y - box.y) / box.height });
   };
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the field holds the keys, and Return copies.
     <div
       ref={self}
       id={`sq-any-${item.id}`}
@@ -463,12 +469,18 @@ function Picture(p: {
         height: tile.h,
         ...(asWords || item.color === undefined ? {} : { background: `#${colorHex(item.color)}` }),
       }}
+      // A click with no pointer just before it is a screen reader's press, which sends nothing else.
+      onClick={(e) => {
+        if (e.timeStamp - pointerAt.current >= PRESS_QUIET_MS) p.onPress(false);
+      }}
       onPointerDown={(e) => {
         e.preventDefault();
+        pointerAt.current = e.timeStamp;
         if (e.button === 0) press.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerMove={move}
       onPointerUp={(e) => {
+        pointerAt.current = e.timeStamp;
         if (press.current) p.onPress(e.metaKey);
         press.current = null;
       }}

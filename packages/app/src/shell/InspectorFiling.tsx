@@ -11,6 +11,7 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName } from "../collections/names.ts";
 import { PointedAsking } from "../pointed/PointedList.tsx";
 import type { usePointedOn } from "../pointed/state.ts";
+import { onResize } from "../resize.ts";
 import { useChipFocus } from "./chipFocus.ts";
 import { CollectionField, TagField } from "./InspectorFields.tsx";
 import { InspectorNote } from "./InspectorNote.tsx";
@@ -73,6 +74,7 @@ export function InspectorFiling({
 }): ReactElement {
   const [adding, setAdding] = useState<Adding>(null);
   const [writing, setWriting] = useState(false);
+  const [wrote, setWrote] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
   const chips = useRef<HTMLUListElement>(null);
   const offers = useRef<HTMLDivElement>(null);
@@ -93,6 +95,7 @@ export function InspectorFiling({
   useLayoutEffect(() => {
     setAdding(null);
     setWriting(false);
+    setWrote(false);
     setUnfolded(false);
   }, [item.id]);
   // The note the person was writing is the item's now.
@@ -116,6 +119,15 @@ export function InspectorFiling({
     setAdding(null);
     if (back) requestAnimationFrame(() => offer(back)?.focus());
   };
+  // Letters wider than a Mac's set the offers in two lines, and what comes in their place has one:
+  // the row keeps its room for it, so nothing under it moves.
+  const taken = adding !== null || wrote || !!pointed?.hint;
+  const [room, setRoom] = useState<number>();
+  useLayoutEffect(() => {
+    const row = offers.current;
+    if (taken || !row) return;
+    return onResize([row], () => setRoom(row.offsetHeight));
+  }, [taken]);
   const isNote = item.kind === "note";
   const note = !isNote && (item.note || writing);
 
@@ -163,7 +175,12 @@ export function InspectorFiling({
           ) : null}
         </ul>
       ) : null}
-      <div className="sq-inspector-offers" ref={offers} data-adding={adding ?? undefined}>
+      <div
+        className="sq-inspector-offers"
+        ref={offers}
+        data-adding={adding ?? undefined}
+        style={taken ? { minHeight: room } : undefined}
+      >
         {pointed?.hint ? (
           <PointedAsking pointed={pointed} />
         ) : adding === "tag" ? (
@@ -215,7 +232,14 @@ export function InspectorFiling({
               Tag
             </Offer>
             {isNote || note ? null : (
-              <Offer name="note" label="Add a Note" onClick={() => setWriting(true)}>
+              <Offer
+                name="note"
+                label="Add a Note"
+                onClick={() => {
+                  setWriting(true);
+                  setWrote(true);
+                }}
+              >
                 Note
               </Offer>
             )}
@@ -234,6 +258,7 @@ export function InspectorFiling({
           onSave={onNote}
           onLeftEmpty={(byKey) => {
             setWriting(false);
+            setWrote(false);
             if (byKey) requestAnimationFrame(() => offer("note")?.focus());
           }}
         />

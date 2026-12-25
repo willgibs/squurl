@@ -194,7 +194,7 @@ extension PagePicture {
 
         let short = self.reader(rest: .milliseconds(50))
         _ = try await short.facts(of: one, limit: limit)
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while short.helper != nil, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -490,7 +490,7 @@ extension PagePicture {
         #expect(await artist.picture(large) == .missing)
         #expect(hurried.asked == 2)
         try await Task.sleep(for: .seconds(1))
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while hurried.asked == 2, ContinuousClock.now < end {
             _ = await artist.picture(large)
             try await Task.sleep(for: .milliseconds(1100))

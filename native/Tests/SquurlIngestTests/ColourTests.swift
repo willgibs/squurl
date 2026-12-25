@@ -68,7 +68,7 @@ import UniformTypeIdentifiers
     }
 
     func thumbnails(_ files: [URL]) async throws -> (Harness, [URL]) {
-        let h = try Harness()
+        let h = try Harness(heic: .patient)
         var ids: [ItemID] = []
         for file in files { ids.append(try await h.worker.add(file: file).itemID) }
         try await h.worker.start()
@@ -126,7 +126,7 @@ import UniformTypeIdentifiers
         #expect(
             try DerivedEncoder.write(
                 clear, layout: layout, id: id, variant: .thumb256, quality: 0.7,
-                forceFallback: true) == "png")
+                heic: nil) == "png")
         let png = try #require(layout.existing(id, .thumb256))
         #expect(png.pathExtension == "png")
         #expect(try Self.alpha(of: png, x: 100, y: 10) == 0)
@@ -135,6 +135,6 @@ import UniformTypeIdentifiers
         #expect(
             try DerivedEncoder.write(
                 opaque, layout: layout, id: id, variant: .thumb768, quality: 0.7,
-                forceFallback: true) == "jpg")
+                heic: nil) == "jpg")
     }
 }

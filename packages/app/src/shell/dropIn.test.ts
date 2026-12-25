@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   addedToasts,
   draggedFiles,
+  dropLabelAt,
   droppedLinks,
   dropWords,
   pastedAddress,
@@ -370,5 +371,55 @@ describe("a promised file that never arrived", () => {
     expect(failureMessage(withMissing(files, 1)?.failed ?? [])).toBe(
       "Could not add 2 files: the files could not be read",
     );
+  });
+});
+
+describe("where the words by the pointer stand", () => {
+  const words = { w: 160, h: 24 };
+  const view = { w: 1280, h: 800 };
+  const rail = 236;
+  /** The words' box, and what Finder draws around the pointer: an icon, its name, or a list's row. */
+  const box = (at: { left: number; middle: number }, w = words.w) => ({
+    left: at.left,
+    right: at.left + w,
+    top: at.middle - words.h / 2,
+    bottom: at.middle + words.h / 2,
+  });
+  const drawn = ({ x, y }: { x: number; y: number }) => [
+    { left: x - 32, right: x + 32, top: y - 40, bottom: y + 40 },
+    { left: x - 60, right: x + 60, top: y + 34, bottom: y + 66 },
+    { left: x - 16, right: x + 260, top: y - 12, bottom: y + 12 },
+  ];
+  const clear = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) =>
+    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+
+  it("anywhere on the page: clear of the icon, its name and a list's row, and in the window", () => {
+    for (let x = rail + 1; x <= view.w; x += 7) {
+      for (let y = 45; y <= view.h - 20; y += 11) {
+        const at = box(dropLabelAt({ x, y }, words, view, rail));
+        for (const it of drawn({ x, y })) expect(clear(at, it), `${x}, ${y}`).toBe(true);
+        expect(at.left).toBeGreaterThanOrEqual(8);
+        expect(at.right).toBeLessThanOrEqual(view.w - 8);
+      }
+    }
+  });
+
+  it("up and to the right, and to the left where the window ends", () => {
+    expect(dropLabelAt({ x: 600, y: 400 }, words, view, rail)).toEqual({ left: 648, middle: 372 });
+    expect(dropLabelAt({ x: 1200, y: 400 }, words, view, rail)).toEqual({ left: 992, middle: 372 });
+  });
+
+  it("over the icon where neither side has the room, under its name at the very top", () => {
+    const [long, small] = [
+      { w: 360, h: 24 },
+      { w: 640, h: 420 },
+    ];
+    expect(dropLabelAt({ x: 330, y: 200 }, long, small, 0)).toEqual({ left: 150, middle: 140 });
+    expect(dropLabelAt({ x: 330, y: 30 }, long, small, 0)).toEqual({ left: 150, middle: 126 });
+  });
+
+  it("over a row of the sidebar it stands beside the row, past the sidebar's end", () => {
+    expect(dropLabelAt({ x: 120, y: 300 }, words, view, rail)).toEqual({ left: 246, middle: 300 });
+    expect(dropLabelAt({ x: 234, y: 300 }, words, view, rail)).toEqual({ left: 250, middle: 300 });
   });
 });

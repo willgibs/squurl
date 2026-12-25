@@ -17,6 +17,8 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     case notNow(String)
     /// What macOS plays videos with ended while it was at work on this one: because of it, or of another.
     case playerEnded
+    /// The library's disk is full. Once there is room again it is not.
+    case noRoom
 
     public var description: String {
         switch self {
@@ -25,6 +27,7 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
         case .timedOut(let limit): "decoding took longer than \(limit)"
         case .notNow(let reason): "not done: \(reason)"
         case .playerEnded: "not done: what plays videos ended"
+        case .noRoom: "not done: the disk is full"
         }
     }
 
@@ -33,10 +36,11 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
         return false
     }
 
-    /// Whether nobody came to look at the file: it can be whatever it seems to be.
+    /// Whether nobody came to look at the file, or could not keep what was seen: it can be whatever it
+    /// seems to be.
     public var hadNoTime: Bool {
         switch self {
-        case .timedOut, .notNow, .playerEnded: true
+        case .timedOut, .notNow, .playerEnded, .noRoom: true
         case .unreadable, .encodeFailed: false
         }
     }

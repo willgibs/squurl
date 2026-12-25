@@ -154,10 +154,45 @@ export function addedToasts(
   };
 }
 
+/** The words keep this far from the window's edges. */
+const EDGE = 8;
+/** Over a row of the sidebar the words stand beside it, past the sidebar's end. */
+const PAST_RAIL = 10;
 /**
- * Puts the words beside the pointer (DR1's label): clear of the rail, and kept inside the window
- * however long the collection's name.
+ * What the system draws around the pointer for a file on its way: Finder's icon, 64 points wide,
+ * with its name under it, or in a list a low row with the name to the right. The words stand to
+ * the side of the first and higher than the second.
  */
+const CLEAR = 48;
+const HIGHER = 28;
+
+/**
+ * Where the words by the pointer stand: their left edge and their middle. Over the sidebar that is
+ * beside the row (DR1's label). Anywhere else it is up and to the right of what is dragged, to its left
+ * where the window ends, and over it where neither side has the room.
+ */
+export function dropLabelAt(
+  { x, y }: { x: number; y: number },
+  words: { w: number; h: number },
+  view: { w: number; h: number },
+  /** Where the sidebar ends; 0 without one. */
+  rail: number,
+): { left: number; middle: number } {
+  const last = view.w - EDGE - words.w;
+  const inside = (left: number) => Math.max(EDGE, Math.min(left, last));
+  const down = (middle: number) => Math.max(16, Math.min(middle, view.h - 16));
+  if (x <= rail) return { left: inside(Math.max(x + 16, rail + PAST_RAIL)), middle: down(y) };
+  const first = rail > 0 ? rail + PAST_RAIL : EDGE;
+  const [right, left] = [x + CLEAR, x - CLEAR - words.w];
+  if (right <= last) return { left: right, middle: down(y - HIGHER) };
+  if (left >= first) return { left, middle: down(y - HIGHER) };
+  // Over the icon, or under its name at the top of the window.
+  const over = y - CLEAR - words.h / 2;
+  const middle = over >= 16 ? over : y + 2 * CLEAR;
+  return { left: inside(Math.max(first, x - words.w / 2)), middle: down(middle) };
+}
+
+/** Puts the words by the pointer (`dropLabelAt`), inside the window however long the name in them. */
 export function placeDropLabel(el: HTMLElement | null, x: number, y: number): void {
   if (!el) return;
   // The start stands in the rail's place while it covers the window.
@@ -165,9 +200,8 @@ export function placeDropLabel(el: HTMLElement | null, x: number, y: number): vo
     .querySelector(".sq-shell:not([data-start='whole']) > .sq-shell-rail")
     ?.getBoundingClientRect();
   const words = el.firstElementChild as HTMLElement | null;
-  const width = words?.offsetWidth ?? 0;
-  const margin = 8;
-  const from = Math.max(x + 16, (rail?.right ?? 0) + 10);
-  const left = Math.max(margin, Math.min(from, window.innerWidth - margin - width));
-  el.style.transform = `translate(${left}px, ${Math.max(16, Math.min(y, window.innerHeight - 16))}px)`;
+  const size = { w: words?.offsetWidth ?? 0, h: words?.offsetHeight ?? 0 };
+  const view = { w: window.innerWidth, h: window.innerHeight };
+  const at = dropLabelAt({ x, y }, size, view, rail?.right ?? 0);
+  el.style.transform = `translate(${at.left}px, ${at.middle}px)`;
 }

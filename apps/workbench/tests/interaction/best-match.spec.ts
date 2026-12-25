@@ -4,7 +4,7 @@ import { openStory } from "../helpers/story.ts";
 // A search with words starts in Best Match, an order that belongs to the search: it stands first in
 // the View menu while there are words, and the window's own order is left as it was.
 
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const orders = (page: Page) =>
   page.locator(".sq-shell-view-menu [role='group']").first().getByRole("menuitemradio");
 const order = (page: Page, name: string) =>

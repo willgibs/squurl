@@ -5,6 +5,7 @@
 // background, and written down as it grows (rediscoverKept.ts), so leaving half way and coming back
 // finds the same place, and nothing is chosen while someone waits. The day is the person's own.
 import type { Item, ItemFilter, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
 import { isPicture, lookOf, type Near, PICTURES, placeOf, recordsOf, WORDS } from "./alike.ts";
 import {
   ALIKE_WITHIN,
@@ -111,6 +112,18 @@ interface Counts {
   tomorrow: number;
   /** With nothing old enough: the day there is, when that can be said. */
   ready: Day | null;
+}
+
+/** Everything of the library that is old on a day: nothing hidden, nothing in the Trash. */
+const oldOf = (until: Day, clock: SearchClock): ItemFilter => ({
+  scope: "library",
+  ...spanBounds({ to: until }, clock),
+});
+
+/** Whether a library holds enough that is old for a set. */
+export async function holdsOld(client: CoreClient, clock: SearchClock): Promise<boolean> {
+  const filter = oldOf(oldUntil(today(clock)), clock);
+  return setSize((await client.call("items.query", { filter, limit: 1 })).total) > 0;
 }
 
 export class Rediscover {
@@ -339,7 +352,7 @@ export class Rediscover {
   }
 
   private before(until: Day): ItemFilter {
-    return { scope: "library", ...spanBounds({ to: until }, this.now()) };
+    return oldOf(until, this.now());
   }
 
   private dayOf(item: Item): Day {

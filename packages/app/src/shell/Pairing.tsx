@@ -19,6 +19,8 @@ export interface PairingPromptProps {
   store: PairingStore | null;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
+  /** Says that an app is connected: the panel only goes, which nobody hears. */
+  announce: (text: string) => void;
   /** Clock for the 500 ms arming; tests control it. */
   now?: () => number;
 }
@@ -28,7 +30,12 @@ function message(error: unknown): string {
   return String(error);
 }
 
-export function PairingPrompt({ store, onError, now }: PairingPromptProps): ReactElement | null {
+export function PairingPrompt({
+  store,
+  onError,
+  announce,
+  now,
+}: PairingPromptProps): ReactElement | null {
   const snap = usePairingSnapshot(store);
   // The request on screen. It stays set through the exit motion, so the panel never swaps one
   // app's name for another's while open: the next request opens a fresh panel.
@@ -113,6 +120,7 @@ export function PairingPrompt({ store, onError, now }: PairingPromptProps): Reac
       onAllow={(l) => {
         store
           .answer(id, { allow: true, level: l })
+          .then(() => announce(`${name} is connected`))
           .catch((e: unknown) => onError(`Could not allow ${name}: ${message(e)}`));
       }}
       onDecline={() => {

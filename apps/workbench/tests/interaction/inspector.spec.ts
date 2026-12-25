@@ -590,6 +590,49 @@ test("a first note is offered, written in its place, and an empty one leaves not
   await expect(offer).toBeVisible();
 });
 
+test("offers in two lines keep their room for what comes in their place", async ({ page }) => {
+  await openStory(page, "app-inspector--edit-bare");
+  const palette = panel(page).getByRole("region", { name: "Palette" });
+  const row = panel(page).locator(".sq-inspector-offers");
+  const offer = (name: string) => panel(page).getByRole("button", { name });
+  await labelSet(page);
+  // Wider letters than a Mac's, which are also a browser's elsewhere.
+  await page.addStyleTag({ content: ".sq-inspector-offer { letter-spacing: 1px; }" });
+  await expect.poll(async () => (await row.boundingBox())?.height).toBe(56);
+  const places = async () => [await row.boundingBox(), await palette.boundingBox()];
+  const before = await places();
+  for (const [name, field] of [
+    ["Add a tag", "Add a tag"],
+    ["Add to a Collection", "Find a collection"],
+  ] as const) {
+    await offer(name).click();
+    const box = panel(page).getByRole("combobox", { name: field });
+    await expect(box).toBeFocused();
+    expect(await places()).toEqual(before);
+    // The field is where the first line was, and its list right under it.
+    expect((await box.boundingBox())?.y).toBeLessThan((before[0]?.y ?? 0) + 28);
+    await page.keyboard.press("Escape");
+    await expect(offer(name)).toBeFocused();
+    expect(await places()).toEqual(before);
+  }
+  await offer("Add a Detail").click();
+  await expect(offer("Cancel")).toBeVisible();
+  expect(await places()).toEqual(before);
+  await offer("Cancel").click();
+  await expect(offer("Add a Detail")).toBeVisible();
+  expect(await places()).toEqual(before);
+  // A note is written under them, and stays where it was written.
+  await offer("Add a note").click();
+  const note = panel(page).getByRole("textbox", { name: "Note" });
+  await expect(note).toBeFocused();
+  expect(await row.boundingBox()).toEqual(before[0]);
+  const at = await note.boundingBox();
+  await note.pressSequentially("The red of the hill");
+  await note.press("ControlOrMeta+Enter");
+  await expect.poll(async () => (await stored(page)).note).toBe("The red of the hill");
+  expect((await note.boundingBox())?.y).toBe(at?.y);
+});
+
 test("every control has a name, and Tab reaches them in reading order", async ({
   page,
   browserName,

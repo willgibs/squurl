@@ -8,7 +8,9 @@
   }
   .sq-mode-link {
     display: flex;
+    flex-direction: column;
     align-items: center;
+    justify-content: center;
     height: var(--sq-control-md);
     padding: 0 14px;
     border-radius: var(--sq-radius-capsule);
@@ -18,6 +20,14 @@
     text-decoration: none;
     cursor: default;
     transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  /* Each word keeps the room of its heavier form, so only the raised segment moves. */
+  .sq-mode-link::after {
+    content: attr(data-word);
+    height: 0;
+    overflow: hidden;
+    font-weight: var(--sq-weight-semibold);
+    visibility: hidden;
   }
   .sq-mode-link:not([aria-current="page"]):hover,
   .sq-mode-link[data-preview~="hover"] {

@@ -54,6 +54,7 @@ import { displayName } from "../collections/names.ts";
 import type { GridHandle } from "../grid/index.ts";
 import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
+import { usePictures } from "../links/usePictures.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import type { InTheWay } from "../moves/words.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
@@ -90,6 +91,7 @@ import {
   awayPart,
   boardPart,
   chosenPart,
+  linksPart,
   movesPart,
   pairingPromptPart,
   rediscoverPart,
@@ -136,6 +138,7 @@ import { useShelfFlight } from "./useShelfFlight.ts";
 import { useShellKeys } from "./useShellKeys.ts";
 import { useStage } from "./useStage.ts";
 import { useStart } from "./useStart.tsx";
+import { useToResults } from "./useToResults.ts";
 import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
@@ -303,6 +306,7 @@ export function Shell({
     like: at.like,
     files: files.files,
   });
+  const toResults = useToResults({ search, rows, grid, field: searchField });
   const flight = useShelfFlight(area, grid);
   const showMode = useCallback(
     (to: Mode) => {
@@ -394,6 +398,7 @@ export function Shell({
     act,
     inspector,
     visits: at.visits,
+    settled: partsHere,
     focusGrid,
     clock: searchClock,
   });
@@ -614,6 +619,14 @@ export function Shell({
   const { open, show } = stage;
   const { records } = selection;
   const { showOnce: showInspectorOnce } = inspector;
+  const pictures = usePictures({
+    host,
+    real,
+    selection,
+    recordOf: (id) => grid.current?.controller.records?.get(id),
+    stage,
+    notice,
+  });
   const menuActions = useMemo<ItemMenuActions>(
     () => ({
       ...fileCommands.menu,
@@ -625,8 +638,9 @@ export function Shell({
       selectedIds: () => selectedIds().slice(0, AT_ONCE),
       records,
       moreLike,
+      ...(pictures.menu ? { pictures: pictures.menu } : {}),
     }),
-    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike],
+    [fileCommands.menu, open, showInspectorOnce, selectedIds, records, moreLike, pictures.menu],
   );
 
   // ---------------------------------------------- saves shown, added and dragged
@@ -799,6 +813,7 @@ export function Shell({
   // Its line says that the pictures are read: the sidebar says so once the line has gone.
   const [moveTells, setMoveTells] = useState(false);
   const MovesLayer = usePart(movesPart, partsHere || given !== null);
+  const LinksLayer = usePart(linksPart, pictures.presses.length > 0);
   const intake = useIntake({
     real,
     // What is given to the app while the library is away is for the window that opens with it.
@@ -817,6 +832,7 @@ export function Shell({
     toasts,
     showOwn,
     bringIn,
+    pictures: pictures.offer,
   });
   chooseFolders.current = intake.chooseFolders;
   const receiving = intake.dragging !== null && !samples.session;
@@ -922,6 +938,7 @@ export function Shell({
   const searchConditions = useMemo(
     () => ({
       ...search.props,
+      onResults: toResults,
       onManageTags: manageTags,
       like: likeChip,
       loadColors: () =>
@@ -929,7 +946,7 @@ export function Shell({
       sampleColor: host.sampleColor,
       liveBatch,
     }),
-    [search.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
+    [search.props, toResults, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
   const { words, kinds, chips, setKinds } = search;
   // The kind chip's remove button: every kind again, focus back in the field it sat in.
@@ -1028,6 +1045,8 @@ export function Shell({
       selected: () => (rediscover.on ? 0 : selection.count),
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
+      inHidden: () => view === "hidden",
+      hide: () => void actOnSelection({ kind: view === "hidden" ? "unhide" : "hide" }),
       trash: trashSelection,
       reveal: revealFiles && {
         can: () => fileCommands.selected().length > 0,
@@ -1038,6 +1057,7 @@ export function Shell({
         run: () => sole && openFile(sole.id),
         app: sole?.app || null,
       },
+      pictures: pictures.command,
       inspector: inspectorState,
       toggleInspector: label.toggle,
       order: () => at.order,
@@ -1075,6 +1095,7 @@ export function Shell({
       },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
+      "selection.hide": { on: view === "hidden" },
     };
     return { closed, editing: isTextField(document.activeElement), turns };
   });
@@ -1112,11 +1133,12 @@ export function Shell({
     partsHere &&
     (!!error ||
       (away !== null && AwayPart !== null) ||
-      mode !== "library" ||
-      (rows.status.state !== "loading" &&
-        snap?.status === "ready" &&
-        !counting &&
-        place !== undefined));
+      (rediscover.row !== undefined &&
+        (mode !== "library" ||
+          (rows.status.state !== "loading" &&
+            snap?.status === "ready" &&
+            !counting &&
+            place !== undefined))));
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
     [revealApp],
@@ -1180,10 +1202,13 @@ export function Shell({
     };
   }, []);
 
+  const rediscoverRow = rediscover.row === true;
   const railRediscover = useMemo(
-    () => ({ on: inRediscover, open: openRediscover }),
-    [inRediscover, openRediscover],
+    () => ({ row: rediscoverRow, on: inRediscover, open: openRediscover }),
+    [rediscoverRow, inRediscover, openRediscover],
   );
+  // An Inbox that is empty offers it where there is something to see.
+  const offerRediscover = rediscoverRow ? openRediscover : undefined;
   const boardsInTrash = inTrash && boardList.trashed.length > 0;
   const BoardPart = usePart(boardPart, mode === "boards" || at.board !== null || boardsInTrash);
   const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
@@ -1210,6 +1235,7 @@ export function Shell({
     [client, store, snap, samples.session, collections, posts, mediaOf, files, searchClock],
   );
   const [boardChosen, setBoardChosen] = useState(false);
+  const [barStands, setBarStands] = useState(false);
   const openOnBoard = (node: NodeID, view: BoardView) => {
     const id = shownBoard?.engine.doc.get(node)?.item?.itemId;
     if (shownBoard && BoardPart && id)
@@ -1234,6 +1260,7 @@ export function Shell({
         pageRetryMs={pageRetryMs}
         mediaOf={start.mediaOf}
         files={files}
+        visits={pictures.board}
         selection={selection}
         collection={openCollection}
         collections={collections}
@@ -1249,7 +1276,8 @@ export function Shell({
         onOpen={open}
         onDragStart={dragOut.onStart}
         onSort={sort.open}
-        onRediscover={openRediscover}
+        onRediscover={offerRediscover}
+        announce={announce}
       />
     ),
     collections: () =>
@@ -1314,7 +1342,7 @@ export function Shell({
     <ToastProvider
       toastManager={toasts}
       // The start's one button stands where the bar does.
-      aboveSelectionBar={at.board ? boardChosen : selection.count > 0 || sorting || start.button}
+      aboveSelectionBar={at.board ? boardChosen : barStands || sorting || start.button}
     >
       <div
         ref={shell}
@@ -1347,6 +1375,44 @@ export function Shell({
           )}
           {start.layer}
         </main>
+        {/* What acts on the page comes right after it, for Tab: before the sidebar and the toolbar. */}
+        {mode === "library" && Chosen ? (
+          <Chosen.SelectionBar
+            count={selection.count}
+            sole={selection.sole}
+            onStands={setBarStands}
+            place={placeOf(view)}
+            collections={collections}
+            inCollection={openCollection}
+            tags={snap?.tags ?? []}
+            onAction={actOnSelection}
+            onNewCollection={newCollectionForSelection}
+            toBoard={toBoard}
+            onClear={selection.clear}
+            onDeleteForever={trash.askDelete}
+            onFocusLeaving={focusGrid}
+            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
+          />
+        ) : null}
+        {MovesLayer ? (
+          <MovesLayer
+            client={real}
+            ownId={ownId}
+            given={given}
+            collections={samples.session ? NO_COLLECTIONS : collections}
+            pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
+            undo={undo}
+            announce={announce}
+            notice={notice}
+            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            onChoose={intake.chooseFolders}
+            onTelling={setMoveTells}
+            onByColor={showByColor}
+            onOpenItem={openOwn}
+            nameOf={nameOf}
+            onShow={showWay}
+          />
+        ) : null}
         {rail.hidden ? (
           <div className="sq-shell-rail-hidden">
             {/* The rail's drag strip went with it: the window drags by its top left. */}
@@ -1415,22 +1481,6 @@ export function Shell({
             />
           </div>
         )}
-        {mode === "library" && Chosen ? (
-          <Chosen.SelectionBar
-            count={selection.count}
-            place={placeOf(view)}
-            collections={collections}
-            inCollection={openCollection}
-            tags={snap?.tags ?? []}
-            onAction={actOnSelection}
-            onNewCollection={newCollectionForSelection}
-            toBoard={toBoard}
-            onClear={selection.clear}
-            onDeleteForever={trash.askDelete}
-            onFocusLeaving={focusGrid}
-            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
-          />
-        ) : null}
         {inTrash && Chosen ? (
           <Chosen.TrashMenu
             grid={grid}
@@ -1527,6 +1577,7 @@ export function Shell({
           defaultApp={fileCommands.menu.defaultApp}
           onReveal={fileCommands.reveal}
           onNote={saveEdits.onNote}
+          pictures={pictures.stage}
           onDragOut={dragOut.onStageDrag}
           onTrash={() => {
             // In Sort and in Rediscover it goes on; else the stage closes.
@@ -1573,26 +1624,20 @@ export function Shell({
             collections={collections}
             mediaOf={mediaOf}
             right={pictureRoom(label.shown)}
-            onRediscover={openRediscover}
+            onRediscover={offerRediscover}
           />
         ) : null}
-        {MovesLayer ? (
-          <MovesLayer
+        {LinksLayer ? (
+          <LinksLayer
             client={real}
-            ownId={ownId}
-            given={given}
-            collections={samples.session ? NO_COLLECTIONS : collections}
-            pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
+            presses={pictures.presses}
+            board={pictures.board}
             undo={undo}
             announce={announce}
-            notice={notice}
             covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
-            onChoose={intake.chooseFolders}
-            onTelling={setMoveTells}
-            onByColor={showByColor}
+            over={moveTells}
             onOpenItem={openOwn}
-            nameOf={nameOf}
-            onShow={showWay}
+            onStop={pictures.onStop}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />
@@ -1627,6 +1672,7 @@ export function Shell({
             canRedo: undo.canRedo,
             focusSearch: searchLibrary,
             canSearch: () => !start.whole,
+            searchPlace: () => (at.board ? "the library" : search.props.place),
             selectAll: () => {
               const board = boardView.current;
               if (boardPanel.current?.selectAll()) return;
@@ -1644,7 +1690,9 @@ export function Shell({
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
-        {PairingPrompt ? <PairingPrompt store={pairing} onError={toast} /> : null}
+        {PairingPrompt ? (
+          <PairingPrompt store={pairing} onError={toast} announce={announce} />
+        ) : null}
         <SettingsPart
           client={real}
           host={settings.host}

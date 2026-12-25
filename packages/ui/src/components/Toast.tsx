@@ -15,7 +15,12 @@ import { cleanUntrustedText } from "./untrusted.ts";
 
 export { FRONT_TOAST } from "./toastFront.ts";
 
-export type ToastOptions = ToastManagerAddOptions<object>;
+/** What a toast can offer beside its one action: it stands before it, and the toast goes with it. */
+export interface ToastAlso {
+  label: string;
+  run(): void;
+}
+export type ToastOptions = ToastManagerAddOptions<{ also?: ToastAlso | undefined }>;
 interface Toasts {
   add(toast: ToastOptions): string;
   close(id?: string): void;

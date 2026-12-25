@@ -321,7 +321,7 @@ test("the dialog is named by its title and described by its text", async ({ page
     page.getByRole("alertdialog", { name: "Claude Desktop wants to connect" }),
   ).toBeVisible();
   await expect(panel(page)).toHaveAccessibleDescription(
-    /Every change an agent makes is logged. It can be undone unless the same thing was changed since/,
+    /Every change an agent makes is logged and can be undone/,
   );
 });
 

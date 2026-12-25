@@ -100,13 +100,13 @@ test("Control-Command-S turns the rail both ways, but not while a dialog is open
   await expect(rail(page)).toBeVisible();
   // From inside the search field too.
   await page.keyboard.press("ControlOrMeta+f");
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
   await page.keyboard.press("Control+Meta+s");
   await expect(rail(page)).toHaveCount(0);
   await page.keyboard.press("Control+Meta+s");
   await expect(rail(page)).toBeVisible();
   // It types nothing there.
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toHaveValue("");
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toHaveValue("");
   // The palette is open: the key does nothing.
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog")).toBeVisible();

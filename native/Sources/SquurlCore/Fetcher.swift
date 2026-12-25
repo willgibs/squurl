@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 /// Why a url download failed: `details.reason` of FETCH_FAILED.
 public enum FetchFailure: Error, Hashable, Sendable {
     case blockedAddress
+    /// The same refusal, for a name that the network answered with an address on it. Nobody but the
+    /// person's own app is told of it: to any other client it would say what stands in this network.
+    case privateAddress
     case unreachable
     case timedOut
     case httpStatus(Int)
@@ -26,13 +29,22 @@ public enum FetchFailure: Error, Hashable, Sendable {
         switch self {
         case .afterUpgrade(let inner): inner.reason
         case .storage: "storage"
-        case .blockedAddress: "blocked_address"
+        case .blockedAddress, .privateAddress: "blocked_address"
         case .unreachable: "unreachable"
         case .timedOut: "timed_out"
         case .httpStatus: "http_status"
         case .tooLarge: "too_large"
         case .notMedia: "not_media"
         case .tooManyRedirects: "too_many_redirects"
+        }
+    }
+
+    /// What the server answered, when that is the failure.
+    var status: Int? {
+        switch self {
+        case .afterUpgrade(let inner): inner.status
+        case .httpStatus(let status): status
+        default: nil
         }
     }
 
@@ -50,7 +62,7 @@ public enum FetchFailure: Error, Hashable, Sendable {
         let message: String
         var retryable = false
         switch self {
-        case .blockedAddress: message = "that address is not allowed"
+        case .blockedAddress, .privateAddress: message = "that address is not allowed"
         case .unreachable:
             message = "the address could not be reached"
             retryable = true
@@ -97,51 +109,120 @@ public struct FetchLimits: Sendable, Hashable {
 /// Where a transport writes a body: counts every byte as it arrives and refuses past the
 /// limit, so a Content-Length is never trusted. Thread-safe.
 public final class BodySink: Sendable {
+    /// Where the bytes go.
+    private enum Store {
+        case file(FileHandle)
+        case memory(Data)
+        /// A page, of which the head is read as it comes and nothing after it.
+        case page(PageReader)
+        case closed
+    }
     let limit: Int
-    private let state: Mutex<(handle: FileHandle?, count: Int, overflowed: Bool, writeFailed: Bool)>
+    private struct State {
+        var store: Store
+        var count = 0
+        var overflowed = false
+        var writeFailed = false
+        var hasEnough = false
+    }
+    private let state: Mutex<State>
 
     init(handle: FileHandle, limit: Int) {
         self.limit = limit
-        state = Mutex((handle, 0, false, false))
+        state = Mutex(State(store: .file(handle)))
     }
 
-    /// Appends a chunk; false (and nothing more written) once the body would pass the limit
-    /// or a write failed (a full disk).
+    /// Keeps the bytes in memory.
+    init(limit: Int) {
+        self.limit = limit
+        state = Mutex(State(store: .memory(Data())))
+    }
+
+    /// Reads a page's head out of the bytes. What is a picture after all is kept, up to
+    /// `pictureLimit`.
+    init(page limit: Int, orPicture pictureLimit: Int) {
+        self.limit = max(limit, pictureLimit)
+        state = Mutex(State(store: .page(PageReader(limit: limit))))
+    }
+
+    /// Appends a chunk; false (and nothing more written) once the body would pass the limit,
+    /// a write failed (a full disk) or the reader has what it wants (`hasEnough`).
     @discardableResult
     public func append(_ data: Data) -> Bool {
         state.withLock { s in
-            guard !s.overflowed, !s.writeFailed, let handle = s.handle else { return false }
+            guard !s.overflowed, !s.writeFailed, !s.hasEnough else { return false }
             guard data.count <= limit - s.count else {
                 s.overflowed = true
                 return false
             }
-            do { try handle.write(contentsOf: data) } catch {
-                s.writeFailed = true
-                return false
+            switch s.store {
+            case .file(let handle):
+                do { try handle.write(contentsOf: data) } catch {
+                    s.writeFailed = true
+                    return false
+                }
+            case .memory(var bytes):
+                s.store = .closed
+                bytes.append(data)
+                s.store = .memory(bytes)
+            case .page(var reader):
+                // Taken out while it grows, so that its bytes are not copied with every chunk.
+                s.store = .closed
+                s.hasEnough = reader.take(data)
+                s.store = .page(reader)
+            case .closed: return false
             }
             s.count += data.count
-            return true
+            return !s.hasEnough
+        }
+    }
+
+    /// Whether a body that says it has this much more to come can still be taken. Of a page nobody
+    /// reads the end.
+    func takes(_ more: Int) -> Bool {
+        state.withLock { s in
+            if case .page = s.store { return true }
+            return more <= limit - s.count
         }
     }
 
     public var overflowed: Bool { state.withLock { $0.overflowed } }
     /// A write failed: the disk is full or the file is gone. Reported as `storage`.
     public var writeFailed: Bool { state.withLock { $0.writeFailed } }
+    /// The rest of the body is not wanted: the exchange ends here, and well.
+    public var hasEnough: Bool { state.withLock { $0.hasEnough } }
     var count: Int { state.withLock { $0.count } }
 
-    /// Empties the file (the body of a redirect is not kept).
+    /// What came, for a sink in memory.
+    var bytes: Data {
+        state.withLock { if case .memory(let bytes) = $0.store { bytes } else { Data() } }
+    }
+
+    /// What came, for a page's.
+    var page: PageReader? {
+        state.withLock { if case .page(let reader) = $0.store { reader } else { nil } }
+    }
+
+    /// Empties the sink (the body of a redirect is not kept).
     func reset() {
         state.withLock { s in
-            try? s.handle?.truncate(atOffset: 0)
-            try? s.handle?.seek(toOffset: 0)
+            switch s.store {
+            case .file(let handle):
+                try? handle.truncate(atOffset: 0)
+                try? handle.seek(toOffset: 0)
+            case .memory: s.store = .memory(Data())
+            case .page(let reader): s.store = .page(PageReader(limit: reader.limit))
+            case .closed: break
+            }
             s.count = 0
+            s.hasEnough = false
         }
     }
 
     func close() {
         state.withLock { s in
-            try? s.handle?.close()
-            s.handle = nil
+            if case .file(let handle) = s.store { try? handle.close() }
+            s.store = .closed
         }
     }
 }
@@ -154,11 +235,39 @@ public struct FetchExchange: Sendable, Hashable {
     /// Every address the exchange connected to, as reported by the transport. Empty when it
     /// cannot tell, which a guarded download treats as refused.
     public var connectedAddresses: [IPAddress]
+    /// The Content-Type header as sent: of a page, its character set can stand there.
+    public var contentType: String?
+    /// The body is compressed although nobody asked for it.
+    public var isEncoded: Bool
 
-    public init(status: Int, location: String? = nil, connectedAddresses: [IPAddress]) {
+    public init(
+        status: Int, location: String? = nil, connectedAddresses: [IPAddress],
+        contentType: String? = nil, isEncoded: Bool = false
+    ) {
         self.status = status
         self.location = location
         self.connectedAddresses = connectedAddresses
+        self.contentType = contentType
+        self.isEncoded = isEncoded
+    }
+}
+
+/// What a request is for, which is all that differs between two requests to one address.
+public enum FetchPurpose: Sendable, Hashable {
+    /// A picture or a video to save.
+    case media
+    /// The page of a link.
+    case page
+    /// The still picture such a page offers.
+    case picture
+
+    var accept: String {
+        switch self {
+        case .media: "image/*, video/*;q=0.9, */*;q=0.1"
+        case .page: "text/html, application/xhtml+xml;q=0.9, */*;q=0.1"
+        // A server that chooses by this sends what a link can carry.
+        case .picture: "image/jpeg, image/png, image/webp, image/*;q=0.5"
+        }
     }
 }
 
@@ -166,8 +275,117 @@ public struct FetchExchange: Sendable, Hashable {
 /// refused address before connecting, where the transport can. Throws `FetchFailure`
 /// (`.tooLarge` when the sink refused a chunk) or `CancellationError`, promptly on cancel.
 public protocol FetchTransport: Sendable {
-    func exchange(_ url: URL, guarded: Bool, timeout: Duration, sink: BodySink) async throws
-        -> FetchExchange
+    func exchange(
+        _ url: URL, for purpose: FetchPurpose, guarded: Bool, timeout: Duration, sink: BodySink
+    ) async throws -> FetchExchange
+}
+
+/// One GET that goes where it is sent on to, by hand, so that each address is checked before it is
+/// asked. Every request Squurl makes for a client or a person goes through here.
+struct Following: Sendable {
+    let transport: any FetchTransport
+    let purpose: FetchPurpose
+    let guarded: Bool
+    let timeout: Duration
+    let maxRedirects: Int
+    /// A redirect to http is asked for over https as well; else it is refused.
+    var securesRedirects = false
+
+    /// The last address and its answer; the body of that one alone is in `sink`.
+    func get(_ start: URL, into sink: BodySink) async -> Result<
+        (url: URL, exchange: FetchExchange), FetchFailure
+    > {
+        var url = start
+        var redirects = 0
+        while true {
+            if let refused = Self.refused(url, guarded: guarded) { return .failure(refused) }
+            let exchange: FetchExchange
+            do {
+                exchange = try await transport.exchange(
+                    url, for: purpose, guarded: guarded, timeout: timeout, sink: sink)
+            } catch let failure as FetchFailure {
+                return .failure(failure)
+            } catch {
+                return .failure(Task.isCancelled ? .timedOut : .unreachable)
+            }
+            // A response from a refused address is never used, not even its size or Location,
+            // and the failure says nothing else about it.
+            if guarded {
+                if exchange.connectedAddresses.isEmpty { return .failure(.blockedAddress) }
+                if exchange.connectedAddresses.contains(where: AddressPolicy.refuses) {
+                    return .failure(.privateAddress)
+                }
+            }
+            if sink.writeFailed { return .failure(.storage) }
+            if sink.overflowed { return .failure(.tooLarge) }
+            if (300...399).contains(exchange.status), let location = exchange.location {
+                redirects += 1
+                if redirects > maxRedirects { return .failure(.tooManyRedirects) }
+                let to = URL(string: location, relativeTo: url)?.absoluteURL
+                guard let next = securesRedirects ? to.flatMap(Self.httpsURL) : to,
+                    next.scheme?.lowercased() == "https",
+                    next.absoluteString.utf8.count <= 4096
+                else { return .failure(.blockedAddress) }
+                sink.reset()
+                url = next
+                continue
+            }
+            guard (200...299).contains(exchange.status) else {
+                return .failure(.httpStatus(exchange.status))
+            }
+            return .success((url, exchange))
+        }
+    }
+
+    /// The https form of an address: https unchanged, http on its default port as https with
+    /// the same host, path and query; nil for anything else.
+    static func httpsURL(_ url: URL) -> URL? {
+        switch url.scheme?.lowercased() {
+        case "https": return url
+        case "http":
+            guard url.port == nil || url.port == 80,
+                var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            else { return nil }
+            parts.scheme = "https"
+            parts.port = nil
+            return parts.url
+        default: return nil
+        }
+    }
+
+    /// Why a url is refused before any connection, or nil.
+    static func refused(_ url: URL, guarded: Bool) -> FetchFailure? {
+        guard url.scheme?.lowercased() == "https",
+            let host = url.host(percentEncoded: false), !host.isEmpty
+        else { return .blockedAddress }
+        if url.user(percentEncoded: true) != nil || url.password(percentEncoded: true) != nil {
+            return .blockedAddress
+        }
+        if guarded, AddressPolicy.refuses(host: host) { return .blockedAddress }
+        return nil
+    }
+}
+
+/// Runs `work`, or answers timed out once `limit` has passed (and cancels the work).
+func withDeadline<T: Sendable>(
+    _ limit: Duration, _ work: @escaping @Sendable () async -> Result<T, FetchFailure>
+) async -> Result<T, FetchFailure> {
+    await withTaskGroup(of: Result<T, FetchFailure>?.self) { group in
+        group.addTask { await work() }
+        group.addTask {
+            do { try await Task.sleep(for: limit) } catch { return nil }
+            return .failure(.timedOut)
+        }
+        var outcome: Result<T, FetchFailure> = .failure(.timedOut)
+        for await result in group {
+            if let result {
+                outcome = result
+                break
+            }
+        }
+        group.cancelAll()
+        return outcome
+    }
 }
 
 /// A url downloaded to a private temporary file and recognised as media.
@@ -266,106 +484,15 @@ public final class MediaFetcher: Sendable {
     > {
         guard let given = URL(string: address) else { return .failure(.blockedAddress) }
         let upgraded = given.scheme?.lowercased() == "http"
-        guard let url = Self.httpsURL(given) else {
+        guard let url = Following.httpsURL(given) else {
             return .failure(upgraded ? .afterUpgrade(.blockedAddress) : .blockedAddress)
         }
-        let result = await follow(url, guarded: guarded, sink: sink)
+        let following = Following(
+            transport: transport, purpose: .media, guarded: guarded, timeout: limits.timeout,
+            maxRedirects: limits.maxRedirects)
+        let result = await following.get(url, into: sink).map(\.url)
         if upgraded, case .failure(let failure) = result { return .failure(.afterUpgrade(failure)) }
         return result
-    }
-
-    private func follow(_ start: URL, guarded: Bool, sink: BodySink) async -> Result<
-        URL, FetchFailure
-    > {
-        var url = start
-        var redirects = 0
-        while true {
-            if let refused = Self.refused(url, guarded: guarded) { return .failure(refused) }
-            let exchange: FetchExchange
-            do {
-                exchange = try await transport.exchange(
-                    url, guarded: guarded, timeout: limits.timeout, sink: sink)
-            } catch let failure as FetchFailure {
-                return .failure(failure)
-            } catch {
-                return .failure(Task.isCancelled ? .timedOut : .unreachable)
-            }
-            // A response from a refused address is never used, not even its size or Location,
-            // and the failure says nothing else about it.
-            if guarded,
-                exchange.connectedAddresses.isEmpty
-                    || exchange.connectedAddresses.contains(where: AddressPolicy.refuses)
-            {
-                return .failure(.blockedAddress)
-            }
-            if sink.writeFailed { return .failure(.storage) }
-            if sink.overflowed { return .failure(.tooLarge) }
-            if (300...399).contains(exchange.status), let location = exchange.location {
-                redirects += 1
-                if redirects > limits.maxRedirects { return .failure(.tooManyRedirects) }
-                guard let next = URL(string: location, relativeTo: url)?.absoluteURL,
-                    next.scheme?.lowercased() == "https",
-                    next.absoluteString.utf8.count <= 4096
-                else { return .failure(.blockedAddress) }
-                sink.reset()
-                url = next
-                continue
-            }
-            guard (200...299).contains(exchange.status) else {
-                return .failure(.httpStatus(exchange.status))
-            }
-            return .success(url)
-        }
-    }
-
-    /// The https form of an address: https unchanged, http on its default port as https with
-    /// the same host, path and query; nil for anything else.
-    static func httpsURL(_ url: URL) -> URL? {
-        switch url.scheme?.lowercased() {
-        case "https": return url
-        case "http":
-            guard url.port == nil || url.port == 80,
-                var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            else { return nil }
-            parts.scheme = "https"
-            parts.port = nil
-            return parts.url
-        default: return nil
-        }
-    }
-
-    /// Why a url is refused before any connection, or nil.
-    static func refused(_ url: URL, guarded: Bool) -> FetchFailure? {
-        guard url.scheme?.lowercased() == "https",
-            let host = url.host(percentEncoded: false), !host.isEmpty
-        else { return .blockedAddress }
-        if url.user(percentEncoded: true) != nil || url.password(percentEncoded: true) != nil {
-            return .blockedAddress
-        }
-        if guarded, AddressPolicy.refuses(host: host) { return .blockedAddress }
-        return nil
-    }
-
-    /// Runs `work`, or answers timed out once `limit` has passed (and cancels the work).
-    func withDeadline<T: Sendable>(
-        _ limit: Duration, _ work: @escaping @Sendable () async -> Result<T, FetchFailure>
-    ) async -> Result<T, FetchFailure> {
-        await withTaskGroup(of: Result<T, FetchFailure>?.self) { group in
-            group.addTask { await work() }
-            group.addTask {
-                do { try await Task.sleep(for: limit) } catch { return nil }
-                return .failure(.timedOut)
-            }
-            var outcome: Result<T, FetchFailure> = .failure(.timedOut)
-            for await result in group {
-                if let result {
-                    outcome = result
-                    break
-                }
-            }
-            group.cancelAll()
-            return outcome
-        }
     }
 
     // MARK: Recognising the bytes
@@ -423,11 +550,15 @@ public final class MediaFetcher: Sendable {
     }
 
     /// A new file only this user can read, opened without following links, in a folder that
-    /// must be a real directory of this user's with mode 0700 (a link there is refused).
+    /// must be a real directory of this user's with mode 0700 (a link there is refused). The folder
+    /// is made, and the one it lies in, but not what those are in: a library that was moved while it
+    /// is open would get the shell of a second one at its old place.
     static func createPrivateFile(in directory: URL) throws -> (URL, FileHandle) {
-        try FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
+        for folder in [directory.deletingLastPathComponent(), directory] {
+            guard mkdir(folder.path(percentEncoded: false), 0o700) == 0 || errno == EEXIST else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+        }
         var info = stat()
         guard lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
             info.st_uid == getuid()

@@ -30,7 +30,7 @@ test("landmarks lead to the rail, the toolbar and the grid", async ({ page }) =>
       - navigation "Mode":
         - link "Library"
         - link "Collections"
-      - searchbox "Search this view"
+      - searchbox "Search the library"
       - toolbar "Library actions":
         - button "View"
         - 'button "Agents: none working"'
@@ -118,7 +118,6 @@ test("a card can be pressed the way assistive technology presses it", async ({ p
       - text: 2 selected
       - button "Clear Selection"
       - button "Tag"
-      - button "Hide"
       - button "Move to Trash"
   `);
   // Pressing a selected card takes it out again; clearing is announced.
@@ -261,7 +260,7 @@ test("a save, a move to Trash and an undo are announced", async ({ page }) => {
   await page.keyboard.press("Delete");
   await expect(notifications).toContainText("Moved 1 item to Trash");
   await notifications.getByRole("button", { name: "Undo" }).click();
-  await expect(announcer(page)).toHaveText("Undone");
+  await expect(announcer(page)).toHaveText("Undone: Moved 1 item to Trash");
   await expect.poll(() => total(page)).toBe(before + 1);
 });
 

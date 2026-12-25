@@ -168,15 +168,18 @@
 .sq-board-ground {
   position: absolute;
   inset: 0;
+  z-index: -1;
   background: var(--sq-ground);
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
 .sq-board-page[data-ground] > .sq-board-ground {
   animation: none;
 }
+/* The controls come before the things in the page, for Tab, and lie over them. */
 .sq-board-host {
   position: absolute;
   inset: 0;
+  z-index: -1;
 }
 /* The page's own ground lies under it, so that the ground can come and go without the things. */
 .sq-board-host > .sq-board {
@@ -557,7 +560,7 @@ body:has(.sq-board-show) .sq-toast-viewport {
 }
 .sq-board-library > .sq-shell-view-line {
   right: 16px;
-  left: 20px;
+  left: 18px;
 }
 .sq-board-library-grid {
   position: absolute;
@@ -826,7 +829,7 @@ img.sq-board-moving {
   right: 0;
 }
 .sq-trash-head > .sq-shell-view-line {
-  margin: -10px var(--sq-grid-gutter) 0 2px;
+  margin: -10px var(--sq-grid-gutter) 0 0;
 }
 .sq-trashed-boards {
   display: flex;

@@ -127,6 +127,7 @@ function search(f: Facts, words: string, chips: Condition[]): ReactElement {
       onClearTag={nothing}
       chips={chips}
       onChips={nothing}
+      place="the library"
       scope={null}
       onClearScope={nothing}
       recent={[]}
@@ -190,6 +191,7 @@ async function board(f: Facts): Promise<HTMLElement> {
     refused: nothing,
     left: nothing,
     parted: nothing,
+    shaped: nothing,
     agentName: () => undefined,
   });
   await records.want(session.engine.doc.items.keys());

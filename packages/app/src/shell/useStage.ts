@@ -193,7 +193,7 @@ export function useStage(o: {
       const src = (gone ? card : mediaOf(rec, "focus")) ?? card ?? "";
       files()?.want([rec]);
       // A save that opens as a page has no picture to fly: it opens without the flight.
-      const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(next)) !== null;
+      const still = !gone && pageOf(rec, !card || !!grid.current?.showsWords(next, rec)) !== null;
       // Before the flight, which asks where it starts, and for the room and the size it lands in.
       stepping.current = on;
       drawn.current = rec;

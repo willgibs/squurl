@@ -63,7 +63,7 @@ function type(el: HTMLInputElement, text: string): void {
 async function run(drive: Drive): Promise<void> {
   await until(settled);
   const field = await until(() =>
-    document.querySelector<HTMLInputElement>("input[aria-label='Search this view']"),
+    document.querySelector<HTMLInputElement>(".sq-shell-search .sq-search-input"),
   );
   // Folded (the smallest window), the search opens across the toolbar first.
   document.querySelector<HTMLElement>(".sq-shell-search-button")?.click();

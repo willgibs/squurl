@@ -1,6 +1,6 @@
 // Saves that come in by hand: a drop from outside the window, a paste, Add, and files opened with
 // the app. Whatever the way, `add` sends them to the person's own library and says so once.
-import type { Collection, CollectionID } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
 import {
   type AddReport,
@@ -12,7 +12,7 @@ import {
   MEDIA_TYPES,
   type MissingFiles,
 } from "@squurl/data";
-import { modalOpen, usePart } from "@squurl/ui";
+import { modalOpen, type ToastAlso, usePart } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -145,8 +145,10 @@ export function useIntake(o: {
   showOwn: Revealer["showOwn"];
   /** Takes what came with a folder in it: it is counted, and then asked about. */
   bringIn(given: Given): void;
+  /** Get Picture for links that came in alone; undefined where nothing visits a page. */
+  pictures(links: readonly ItemID[]): ToastAlso | undefined;
 }): Intake {
-  const { real, host, samplesOpen, files, toast, toasts, showOwn, bringIn } = o;
+  const { real, host, samplesOpen, files, toast, toasts, showOwn, bringIn, pictures } = o;
   const [dragging, setDragging] = useState<Dragging | null>(null);
   // Where the pointer is, and the words that follow it: moved straight on the element, never by a
   // render.
@@ -236,9 +238,12 @@ export function useIntake(o: {
         offerShow(toasts, said.title, said.description, () =>
           showOwn("all", { show: ids[0], select: ids }),
         );
-      } else if (said) toast(said.title, said.undo, { on: real, description: said.description });
+      } else if (said) {
+        const also = saved.files ? undefined : pictures(saved.links?.added ?? []);
+        toast(said.title, said.undo, { on: real, description: said.description, also });
+      }
     },
-    [real, samplesOpen, save, toast, toasts, showOwn],
+    [real, samplesOpen, save, toast, toasts, showOwn, pictures],
   );
 
   /** The open board, which takes what comes; undefined while something else does. */

@@ -52,6 +52,7 @@ import Testing
                 "Open · pageCommand: · item.openFocused",
                 "Show in Finder · pageCommand: · selection.reveal",
                 "Open in Default App · pageCommand: · selection.openFile", "-",
+                "Hide · pageCommand: · selection.hide",
                 "Move to Trash · pageCommand: · ⌘⌫ · selection.trash", "-",
                 "Close Window · performClose: · ⌘W",
             ])
@@ -382,8 +383,8 @@ import Testing
         #expect(sent.contains(#"{"command":"view.search"}"#))
         #expect(
             MainMenu.savesCommands == [
-                "item.openFocused", "selection.reveal", "selection.openFile", "selection.trash",
-                "selection.all", "selection.none",
+                "item.openFocused", "selection.reveal", "selection.openFile", "selection.hide",
+                "selection.trash", "selection.all", "selection.none",
             ])
         try describe(MainMenu.pageCommands, editing: false)
         #expect(
@@ -483,7 +484,8 @@ import Testing
             "New Collection": "folder.badge.plus", "New Board": "rectangle.3.group",
             "Add…": "plus", "Bring In a Folder…": "square.and.arrow.down",
             "Open": "arrow.up.forward.square", "Show in Finder": "folder",
-            "Open in Default App": "arrow.up.forward.app", "Move to Trash": "trash",
+            "Open in Default App": "arrow.up.forward.app", "Hide": "eye.slash",
+            "Move to Trash": "trash",
             "Undo": "arrow.uturn.backward", "Redo": "arrow.uturn.forward",
             "Select All": "checkmark.circle",
             "Find…": "magnifyingglass", "Show Inspector": "sidebar.right",

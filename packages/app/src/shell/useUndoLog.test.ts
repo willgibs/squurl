@@ -372,3 +372,21 @@ it("passes over a change that was undone from somewhere else", async () => {
   expect([at("a"), at("b")]).toEqual([1, 1]);
   expect(session.latestUndone(client, null)).toBeUndefined();
 });
+
+it("undoes what was counted to a gesture with it, and nothing done since", async () => {
+  const { client, session, board, set, at, settled } = setup();
+  const placed = set("a", 500);
+  session.record(client, [placed], { board, gesture: true });
+  const since = set("b", 1);
+  session.record(client, [since], { board, gesture: true });
+  expect(session.joinTo(client, placed, [set("c", 7)])).toBe(true);
+  session.undoLatest(client, board);
+  await settled();
+  expect([at("a"), at("b"), at("c")]).toEqual([500, 0, 7]);
+  session.undoLatest(client, board);
+  await settled();
+  expect([at("a"), at("b"), at("c")]).toEqual([0, 0, 0]);
+  expect(session.latest(client, board)).toBeUndefined();
+  // Undone, it takes nothing more.
+  expect(session.joinTo(client, placed, [set("c", 8)])).toBe(false);
+});

@@ -23,7 +23,7 @@ import { PREFERENCES, perLibrary, useRecents } from "../preferences.ts";
 import { useDebounced } from "./hooks.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
-import { collectionOf, kindsOffered, type ViewId } from "./views.ts";
+import { collectionOf, kindsOffered, placeName, type ViewId } from "./views.ts";
 
 /** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
@@ -86,6 +86,8 @@ export function viewSearch(s: Search): ViewSearch {
 export interface SearchState extends ViewSearch {
   /** The words the core is asked: once typing rests, without a typed form still being written. */
   text: string;
+  /** The words the core is asked are those that stand in the field. */
+  rests: boolean;
   /** The chips' part of the filter. */
   filter: ItemFilter;
   /** Replaces the whole search. */
@@ -215,6 +217,7 @@ export function useSearchConditions(o: {
       chips,
       onChips: setChips,
       catalog,
+      place: placeName(view, scope ?? "the library"),
       scope,
       onClearScope: () => onView("all"),
       recent,
@@ -237,6 +240,7 @@ export function useSearchConditions(o: {
     [
       chips,
       catalog,
+      view,
       scope,
       onView,
       recent,
@@ -256,5 +260,6 @@ export function useSearchConditions(o: {
   const raw = words.trim() === "" ? "" : debounced;
   const asked = raw !== "" && raw === dismissed ? raw : searchWords(raw, catalog);
   const text = asked.trim() === "" ? "" : asked;
-  return { words, kinds, chips, text, filter, set, setWords, setKinds, add, remove, props };
+  const rests = words.trim() === "" || debounced === words;
+  return { words, kinds, chips, text, rests, filter, set, setWords, setKinds, add, remove, props };
 }

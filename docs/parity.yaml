@@ -70,6 +70,18 @@ features:
       - native/Tests/SquurlCoreTests/LinkPictureCoreTests.swift
       - native/Tests/SquurlSpoolTests/CommandParamsTests.swift
       - apps/workbench/tests/interaction/saved-pages.spec.ts
+  - id: capture.get-picture
+    area: capture
+    does: "Get Picture visits the page of a saved link once, when the person asks, and gives the link the picture that page offers for sharing, and its title if it has none. Undo takes both away. It asks for the head of the page and one picture, over https alone, sends nothing that names the person or the Mac, and never goes to an address on this Mac or its network. Many links are visited four at a time and one at a time to a site, and Stop ends them. No agent can ask for it, and nothing does it by itself."
+    by_hand: "A dozen real sites, with the person's yes: no test reaches the internet."
+    tests:
+      - packages/api/conformance/scenarios/138-fetch-picture.yaml
+      - native/Tests/SquurlCoreTests/LinkVisitTests.swift
+      - native/Tests/SquurlCoreTests/PageReaderTests.swift
+      - packages/app/src/links/runs.test.ts
+      - packages/app/src/links/words.test.ts
+      - apps/workbench/tests/interaction/get-picture.spec.ts
+      - scripts/privacy-facts.test.ts
   - id: capture.mac
     area: capture
     does: "Drop pictures, videos and PDFs on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
@@ -578,7 +590,7 @@ features:
       - packages/canvas/src/geometry.test.ts
   - id: reading.pictures
     area: reading
-    does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like."
+    does: "Squurl reads each picture on this Mac: its text, its colors, what it shows and what it looks like. The one a person opens comes before the others."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
@@ -592,6 +604,7 @@ features:
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
       - native/Tests/SquurlIntelligenceTests/VisionLaneTests.swift
       - native/Tests/SquurlCoreTests/AnalysisQueueTests.swift
+      - native/Tests/SquurlCoreTests/OpenedFirstTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift

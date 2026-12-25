@@ -279,6 +279,22 @@ enum ShellSmoke {
         }
     }
 
+    /// Writes to a pipe that nobody reads any more. Where that would end the app it is not tried.
+    private static func writeToNobody() -> (ok: Bool, said: String) {
+        var now = sigaction()
+        sigaction(SIGPIPE, nil, &now)
+        guard unsafeBitCast(now.__sigaction_u.__sa_handler, to: Int.self) == 1 else {
+            return (false, "it would: SIGPIPE is not ignored")
+        }
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else { return (false, "no pipe, errno \(errno)") }
+        close(ends[0])
+        let sent = write(ends[1], "x", 1)
+        let error = errno
+        close(ends[1])
+        return (sent == -1 && error == EPIPE, "write \(sent), errno \(error)")
+    }
+
     /// The run's last check, made as the app quits.
     static func unseenCheck() -> (name: String, ok: Bool, detail: String) {
         // Put back at once or not: it was on a screen, clear, for as long as that took.
@@ -320,6 +336,9 @@ enum ShellSmoke {
         check(
             "the app people get belongs in the Dock: its Info.plist does not say otherwise",
             hidden == [], hidden.map { $0.joined(separator: ", ") } ?? "no Info.plist")
+        let late = writeToNobody()
+        check(
+            "a write to a program that is gone fails and does not end the app", late.ok, late.said)
         check("library opened", library != nil, library == nil ? "no library" : "temporary")
         let menus = NSApplication.shared.mainMenu?.items.map(\.title) ?? []
         let paste = NSApplication.shared.mainMenu?.item(withTitle: "Edit")?.submenu?.item(
@@ -435,6 +454,9 @@ enum ShellSmoke {
             check(
                 "invalid envelope answered by the core", page["invalid"] as? String == "INVALID",
                 text(page["invalid"]))
+            check(
+                "a page on this Mac is not visited for a picture",
+                page["visit"] as? String == "failed blocked_address", text(page["visit"]))
             check(
                 "changes event reached the page", page["changesEvent"] as? Bool == true,
                 text(page["changesEvent"]))
@@ -909,6 +931,16 @@ enum ShellSmoke {
         out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
         const invalid = await rpc("items.get", { ids: [] });
         out.invalid = invalid.status === "error" ? invalid.error.code : "ok";
+        // Get Picture, through to the core's own fetcher: an address on this Mac is refused before
+        // anything is asked of anybody, so this sends nothing.
+        const local = await rpc("items.add",
+          { inputs: [{ kind: "url", url: "https://localhost/smoke" }] });
+        const ids = [local.result?.outcomes?.[0]?.id];
+        const visit = await rpc("items.fetchPicture", { id: ids[0] });
+        out.visit = visit.status === "ok"
+          ? `${visit.result.picture} ${visit.result.error?.details?.reason}` : JSON.stringify(visit.error);
+        await rpc("items.trash", { ids });
+        await rpc("items.deleteForever", { ids });
         out.changesEvent = await Promise.race(
           [changes, new Promise((r) => setTimeout(() => r(false), ceiling))]);
         if (!out.changesEvent) out.timedOut.push("changes event");

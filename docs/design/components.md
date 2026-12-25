@@ -73,6 +73,10 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
 
 The agent button in the actions capsule shows a 16 px line icon in `--icon-default`, like its neighbors. While an agent works it becomes the agent capsule (§11). It stands there once agents are on or an app is paired: a library without them has nothing to press it for, and Settings, the menu bar and the command palette (Settings: Agents) lead there.
 
+Each place in the switcher keeps the room of its heavier form, so only the raised segment moves. What opens from a capsule stands 8 px clear of its glass: a menu, a popover, the search's list; over a bar at the window's foot too.
+
+The search has one name everywhere, by where it looks: "Search the library", "Search the Inbox", "Search Products", in its empty field, to a screen reader, in the panel over other apps, and in title case in the palette. Beside the chip that says "In Products" the field says "Search".
+
 The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
 
 With the sidebar away its toggle comes first: at 92 px, after the window's own three buttons, or at 28 px in a browser's window, which has none (`windowControls` in `host.ts`).
@@ -211,7 +215,7 @@ The tick straddles the ring's top-right corner, so it never covers artwork text.
 .selection-bar .action:hover, .selection-bar .action.is-primary { background: var(--fill-control); }
 ```
 
-Order: count, Clear, divider, Add to Collection, Tag, divider, then icon-only Hide and Move to Trash. It rises 12 px when the first item is selected and drops straight down when the selection clears.
+Order: count, Clear, divider, Add to Collection, Tag, divider, then icon-only Move to Trash; in Hidden, Unhide before it. Hide is in the menus. It rises 12 px when the first item is selected: after a single click only once 250 ms have shown that it was not the first of two, else at once. It drops straight down when the selection clears. After a look at the one item selected, its ring stands alone until something is chosen again.
 
 ### 5a. A board's bar
 
@@ -361,7 +365,7 @@ The palette replaces the search capsule. It grows from the capsule's position, s
 .popover .recent { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--fill-control); font: var(--type-caption); }
 ```
 
-It opens under the focused search capsule. A chosen color becomes a chip inside the field (swatch, name and a remove button).
+It opens under the focused search capsule. A chosen color becomes a chip inside the field (swatch, name and a remove button). The name is the nearest color word, "Green", and the six digits are in its tooltip; digits that were typed stay the chip's text.
 
 ## 9. Switch
 
@@ -453,6 +457,8 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **It stands over** the selection's bar and under a toast. Under an open board, a picture shown large, Sort and Rediscover it waits, and its time does not run.
 - **It goes by itself** after ten seconds, but not under the pointer or the focus, and not when something went wrong. It comes back once, when nine in ten of the pictures have their colors.
 - **VoiceOver** hears each state once, never a figure on the way.
+- **Get Picture has the same line** (`packages/app/src/links`) for what is asked for on the cards. It stands over a line of folders. Its two groups are the pages that offer no picture and those that could not be read, with the reason beside each name.
+- **A link that is open** says for itself how its visit goes: Get Picture beside Open Link turns into Stop, and the line under them has its place from the start, so nothing moves.
 
 ## 15. Pairing panel
 
@@ -479,7 +485,7 @@ What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at
 
 The first pictures of the sample library stand at the window's foot, from 57.5% of its height down (60% under 896 px), in the columns the grid would give them. They are asked for after the first frame and rise together once they can be drawn. "Try the Sample Library" is the one glass button over them.
 
-While a panel stands over the page (a question, an app that asks to connect, the palette) the words and the button make way in 120 ms and the pictures stay. They come back once it has gone, 160 ms. When folders come in after it, they stay away, except for someone on the keyboard, who sees what has the focus.
+While a panel stands over the page (a question, an app that asks to connect, the palette) the words and the button make way in 160 ms and the pictures stay. They come back in as long, from 120 ms after it has gone. When folders come in after it, they stay away, except for someone on the keyboard, who sees what has the focus.
 
 The grid is already in its place behind the start, hidden. What comes next is laid out and decoded there, and then the start goes in one step, so nothing is measured or moved twice:
 

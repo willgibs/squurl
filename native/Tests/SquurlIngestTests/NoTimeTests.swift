@@ -65,7 +65,7 @@ import Testing
     }
 
     private func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         while ContinuousClock.now < end {
             if try await holds() { return true }
             try await Task.sleep(for: .milliseconds(10))
@@ -291,7 +291,7 @@ import Testing
     /// What is said of `id` when a later try comes to nothing, as the worker takes it, while other
     /// items are made ready before each.
     private func afterLaterTries(
-        _ h: Harness, _ id: ItemID, _ error: IngestError, times: Int, runs: Int = 0,
+        _ h: Harness, _ id: ItemID, _ error: any Error, times: Int, runs: Int = 0,
         others: Int = 0, hasTime: Bool = false
     ) async throws -> String? {
         try await h.store.enqueue([IngestPipeline.spec(.small, id)])
@@ -374,7 +374,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "heavy.png")
         let said = try await afterLaterTries(
-            h, id, .timedOut(.seconds(240)), times: 6, runs: 2, others: 6)
+            h, id, IngestError.timedOut(.seconds(240)), times: 6, runs: 2, others: 6)
         #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
         #expect(try await h.store.ingestTarget(id)?.state == .pending)
         await h.finish()
@@ -386,7 +386,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "slow.png")
         let said = try await afterLaterTries(
-            h, id, .timedOut(.seconds(240)), times: 4, runs: 2, hasTime: true)
+            h, id, IngestError.timedOut(.seconds(240)), times: 4, runs: 2, hasTime: true)
         #expect(said?.hasPrefix("failed failed passing: left alone: ") == true, "\(said ?? "")")
         #expect(try await h.store.nextParked(tried: [], over: []) != nil)
         await h.finish()
@@ -399,10 +399,212 @@ import Testing
         for (runs, end) in [(0, "passing: left alone: "), (2, "unreadable: ")] {
             let id = try await picture(h, "odd\(runs).png", runs)
             let said = try await afterLaterTries(
-                h, id, .encodeFailed("jpg encoding failed"), times: 3, runs: runs)
+                h, id, IngestError.encodeFailed("jpg encoding failed"), times: 3, runs: runs)
             #expect(said?.hasPrefix("failed failed " + end) == true, "\(said ?? "")")
         }
         await h.finish()
+    }
+
+    /// A full disk is nobody's fault, in no run and after any number of tries: there will be room again.
+    @Test func aFullDiskIsNeverHeldAgainstAPicture() async throws {
+        let h = try Harness()
+        let errors: [any Error] = [
+            POSIXError(.ENOSPC), POSIXError(.EDQUOT), CocoaError(.fileWriteOutOfSpace),
+            CocoaError(
+                .fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(.ENOSPC)]),
+            DatabaseError(resultCode: .SQLITE_FULL),
+        ]
+        for (n, error) in errors.enumerated() {
+            let id = try await picture(h, "\(n).png", n)
+            let said = try await afterLaterTries(h, id, error, times: 30, runs: 2, hasTime: true)
+            #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
+            #expect(try await h.store.ingestTarget(id)?.state == .pending)
+            #expect(try await h.store.isParked(id))
+        }
+        await h.finish()
+    }
+
+    /// From here on nothing can be written to the rows of the jobs while `isFull` says so, as SQLite
+    /// answers it.
+    private func fill(_ store: LibraryStore, while isFull: Spared) async throws {
+        try await store.pool.write { db in
+            db.add(
+                function: DatabaseFunction("room", argumentCount: 0) { _ in
+                    if isFull.now { throw DatabaseError(resultCode: .SQLITE_FULL) }
+                    return nil
+                })
+            for change in ["INSERT", "UPDATE", "DELETE"] {
+                try db.execute(
+                    sql: """
+                        CREATE TEMP TRIGGER full_\(change) BEFORE \(change) ON main.jobs
+                        BEGIN SELECT room(); END
+                        """)
+            }
+        }
+    }
+
+    /// With the disk full, that a try came to nothing cannot be written either. The picture is made as
+    /// soon as there is room, without a new start.
+    @Test func whatHadNoRoomGoesOnOnceThereIs() async throws {
+        let h = try Harness()
+        let isFull = Spared()
+        try await fill(h.store, while: isFull)
+        let id = try await picture(h, "a.png")
+        let begun = Spared()
+        var configuration = IngestConfiguration(
+            retryDelays: [0.01], errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
+            reconcileInterval: .milliseconds(200))
+        configuration.decodeBegins = { _ in
+            guard !begun.now else { return }
+            begun.set(true)
+            isFull.set(true)
+        }
+        let worker = IngestWorker(store: h.store, configuration: configuration)
+        try await worker.start()
+        #expect(try await eventually { begun.now })
+        // Long enough for its step to end, and for some tries to say so.
+        try await Task.sleep(for: .milliseconds(500))
+        isFull.set(false)
+        #expect(try await eventually { try await !h.store.hasJobsLeft(prefix: "ingest.") })
+        #expect(try await h.store.ingestTarget(id)?.state == .ready)
+        await worker.stop()
+        await h.finish()
+    }
+
+    /// Squurl is closed while the disk is full, again and again. It did not end because of the picture.
+    @Test func quittingWithAFullDiskIsNotHeldAgainstAPicture() async throws {
+        let h = try Harness()
+        let isFull = Spared()
+        try await fill(h.store, while: isFull)
+        let id = try await picture(h, "a.png")
+        for _ in 0..<5 {
+            isFull.set(false)
+            let begun = Spared()
+            var configuration = IngestConfiguration(
+                retryDelays: [0.01], errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
+                reconcileInterval: .milliseconds(200))
+            configuration.decodeBegins = { _ in
+                isFull.set(true)
+                begun.set(true)
+            }
+            let worker = IngestWorker(store: h.store, configuration: configuration)
+            try await worker.start()
+            #expect(try await eventually { begun.now })
+            await worker.stop()
+            #expect(try await h.store.hasJobsLeft(prefix: "ingest."))
+        }
+        isFull.set(false)
+        let worker = IngestWorker(store: h.store)
+        try await worker.start()
+        #expect(try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
+        await worker.stop()
+        await h.finish()
+    }
+
+    /// What was given up on for good before its ends were counted has one try more, and a second only
+    /// when that one did not end Squurl.
+    @Test(arguments: [false, true])
+    func whatWasGivenUpOnBeforeHasOneMoreTry(endsSquurl: Bool) async throws {
+        let h = try Harness()
+        let id = try await picture(h, "a.png")
+        try await h.store.enqueue([IngestPipeline.spec(.small, id)])
+        try await h.store.setIngestState(id, .failed)
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE jobs SET state = 'failed', last_error = 'stopped while running'")
+        }
+        let tries = Mutex(0)
+        /// A start of Squurl. One that is ended leaves its rows as they are.
+        func start() async throws {
+            _ = try await h.store.recoverRunningJobs(prefix: "ingest.", maxAttempts: 3)
+            while let step = try await h.store.nextParked(tried: [], over: []) {
+                #expect(try await h.store.tryLater(step, priority: IngestPipeline.Step.later))
+                let jobs = try await h.store.claimJobs(prefix: "ingest.", limit: 1)
+                let job = try #require(jobs.first)
+                tries.withLock { $0 += 1 }
+                if endsSquurl { return }
+                try await h.store.finishJob(job.id)
+            }
+        }
+        for _ in 0..<4 { try await start() }
+        #expect(tries.withLock { $0 } == 1)
+        let left = try await h.store.jobCounts(prefix: "ingest.")
+        #expect(left == JobCounts(failed: endsSquurl ? 1 : 0))
+        await h.finish()
+    }
+
+    /// What was given up on for good is tried once more in each run when the person opens it. One that
+    /// ends Squurl at that is not tried again by itself.
+    @Test func whatIsOpenedIsTriedOnceMoreInEachRun() async throws {
+        let h = try Harness()
+        let id = try await picture(h, "a.png")
+        try await h.store.enqueue([IngestPipeline.spec(.small, id)])
+        try await h.store.setIngestState(id, .failed)
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET state = 'failed', last_error = 'stopped while running',
+                        payload = json_set(payload, '$.stops', 3)
+                    """)
+        }
+        /// The kinds of the steps that are tried, each of which ends Squurl.
+        func tried() async throws -> [String] {
+            let jobs = try await h.store.claimJobs(prefix: "ingest.", limit: 5)
+            _ = try await h.store.recoverRunningJobs(prefix: "ingest.", maxAttempts: 3)
+            return jobs.map(\.kind)
+        }
+        #expect(try await tried().isEmpty)
+        try await h.worker.makeOnceMore(id)
+        try await h.worker.makeOnceMore(id)
+        #expect(try await tried() == ["ingest.probe"])
+        #expect(try await tried().isEmpty)
+        try await h.worker.makeOnceMore(id)
+        #expect(try await tried().isEmpty)
+        // Squurl is opened again, and the file is one that can be shown.
+        let next = IngestWorker(store: h.store)
+        try await next.start()
+        try await next.makeOnceMore(id)
+        #expect(try await eventually { try await h.store.ingestTarget(id)?.state == .ready })
+        await next.stop()
+        await h.finish()
+    }
+
+    /// A picture that was at work when Squurl was ended has all its tries again at its next step. One
+    /// that was given up on before has one for all its steps.
+    @Test func howOftenItWasEndedIsEachStepsOwn() async throws {
+        let h = try Harness()
+        for (once, left) in [(nil, 2), (true, 0)] as [(Bool?, Int)] {
+            let id = try await picture(h, "\(left).png", left)
+            var payload = IngestPipeline.Payload(once: once, stops: 2)
+            payload.media = "image"
+            try await h.store.enqueue([IngestPipeline.spec(.small, id, payload: payload)])
+            var ends = 0
+            while try await !h.store.claimJobs(prefix: "ingest.", limit: 1).isEmpty {
+                ends += 1
+                _ = try await h.store.recoverRunningJobs(prefix: "ingest.", maxAttempts: 3)
+            }
+            #expect(ends == left + 1)
+        }
+        await h.finish()
+    }
+
+    /// What a preview is written with says that the disk is full, and leaves nothing half done.
+    @Test func aPreviewThatHadNoRoomSaysSo() throws {
+        let scratch = try Scratch()
+        let layout = DerivedLayout(package: LibraryPackage(root: scratch.libraryURL))
+        let id = ItemID.generate()
+        #expect(throws: POSIXError(.ENOSPC)) {
+            try DerivedEncoder.write(
+                Fixtures.image(width: 90, height: 60), layout: layout, id: id, variant: .thumb256,
+                quality: 0.7,
+                put: { bytes, file in
+                    try bytes.prefix(bytes.count / 2).write(to: file)
+                    throw POSIXError(.ENOSPC)
+                })
+        }
+        #expect(layout.existing(id, .thumb256) == nil)
+        let left = try FileManager.default.contentsOfDirectory(atPath: layout.temporaryFolder.path)
+        #expect(left.isEmpty)
     }
 
     /// What macOS itself says it has none of just now comes back, however long that takes.
@@ -410,7 +612,7 @@ import Testing
         let h = try Harness()
         let id = try await picture(h, "video.png")
         let said = try await afterLaterTries(
-            h, id, .notNow("no decoder for the video"), times: 30, hasTime: true)
+            h, id, IngestError.notNow("no decoder for the video"), times: 30, hasTime: true)
         #expect(said?.hasPrefix("failed failed passing: not now: ") == true, "\(said ?? "")")
         await h.finish()
     }
@@ -420,7 +622,7 @@ import Testing
     @Test func aVideoThatEndsWhatPlaysItIsTriedOnceMoreAlone() async throws {
         let h = try Harness()
         let id = try await picture(h, "ends.png")
-        let said = try await afterLaterTries(h, id, .playerEnded, times: 1)
+        let said = try await afterLaterTries(h, id, IngestError.playerEnded, times: 1)
         #expect(said?.hasPrefix("failed failed unreadable: ") == true, "\(said ?? "")")
         await h.finish()
     }

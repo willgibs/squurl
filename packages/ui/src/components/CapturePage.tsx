@@ -218,7 +218,7 @@ function FolderRow({
                     size="sm"
                     className="sq-capture-popup"
                     id={`${id}-value`}
-                    aria-labelledby={`${id}-after ${id}-value`}
+                    aria-labelledby={`${id}-after ${id}-value ${id}-name`}
                   >
                     {AFTER.find(([v]) => v === folder.after)?.[1]}
                     <Icon icon={ChevronDown} size={12} />

@@ -89,11 +89,13 @@ build-debug: build-ui resolve-native
 test: test-swift
     pnpm test
 
-# SQUURL_SWIFT_TEST_FLAGS: GitHub's three-core Macs run the tests one at a time (.github/workflows/checks.yml).
+# A few tests at a time. Without a bound all 2,300 begin at once and each one's patience runs out while the
+# others have the processor. SQUURL_SWIFT_TEST_FLAGS: GitHub's three-core Macs run them one at a time
+# (.github/workflows/checks.yml).
 [private]
 test-swift: resolve-native
     node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
-    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --disable-keychain --package-path native ${SQUURL_SWIFT_TEST_FLAGS:-}
+    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --disable-keychain --package-path native ${SQUURL_SWIFT_TEST_FLAGS:---experimental-maximum-parallelization-width 4}
     swift build --disable-keychain --package-path native --product squurl
     node packages/api/conformance/run.ts --stdio native/.build/debug/squurl
 

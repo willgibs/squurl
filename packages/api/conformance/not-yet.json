@@ -1,15 +1,4 @@
 {
   "mock": [],
-  "swift": [
-    "items.fetchPicture",
-    "items.stopPictures",
-    "place.look",
-    "place.move",
-    "place.stop",
-    "searches.create",
-    "searches.delete",
-    "searches.list",
-    "searches.reorder",
-    "searches.update"
-  ]
+  "swift": ["place.look", "place.move", "place.stop"]
 }

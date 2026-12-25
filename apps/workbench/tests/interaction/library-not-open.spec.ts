@@ -185,7 +185,7 @@ test("the grid's own failed query has the same title, and only Try Again", async
       .__shellMock;
     if (mock) mock.library.locked = true;
   });
-  await page.getByRole("searchbox", { name: "Search this view" }).fill("zz");
+  await page.getByRole("searchbox", { name: "Search the library" }).fill("zz");
   const alert = page.getByRole("alert");
   // It asks five times more, over half a minute, before it says so: the clock is moved over that.
   await expect

@@ -26,6 +26,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "item.openFocused": one("Open"),
   "selection.reveal": one("Show in Finder"),
   "selection.openFile": one("Open in Default App"),
+  "selection.hide": { titles: ["Hide", "Unhide"] },
   "selection.trash": one("Move to Trash"),
   // Edit
   "history.undo": one("Undo"),

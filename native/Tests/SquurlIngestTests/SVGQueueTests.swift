@@ -32,7 +32,7 @@ import Testing
         }
         // The person who opens it has it tried once more, and once only.
         for expected in [1, 0] {
-            try await h.worker.drawOnceMore(id)
+            try await h.worker.makeOnceMore(id)
             #expect(await h.worker.waitUntilIdle())
             #expect(tries.taken() == expected)
         }
@@ -57,7 +57,7 @@ import Testing
         }
         let first = try await next()
         #expect(first.itemID == new && IngestPipeline.payload(first).once == nil)
-        try await h.worker.drawOnceMore(old)
+        try await h.worker.makeOnceMore(old)
         let second = try await next()
         #expect(second.itemID == old && IngestPipeline.payload(second).once == true)
         #expect(try await next().itemID == older)

@@ -156,7 +156,7 @@ test("a menu bar item closes an open card menu and then runs: Undo, and Find… 
   await expect(menu).toHaveCount(2);
   await choose(page, "view.search");
   await expect(menu).toHaveCount(0);
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await expect(search).toBeFocused();
   // Guard: the grid must not take the focus back; only its absence can be checked.
   await page.waitForTimeout(300);
@@ -191,7 +191,7 @@ test("in the open Color popover and the Kinds menu the three keys are taken and 
 }) => {
   await open(page);
   const count = await cards(page).count();
-  await page.locator("input[aria-label='Search this view']").click();
+  await page.locator(".sq-shell-search .sq-search-input").click();
   await page.locator(".sq-shell-suggest-form", { hasText: /^Color$/ }).click();
   const popover = page.locator(".sq-shell-colors");
   await expect(popover).toBeVisible();
@@ -255,7 +255,7 @@ test("under a Color chip View › Closest Color shows enabled and checked, unche
 }) => {
   await open(page);
   expect(await item(page, "order.nearest_color")).toBe("Closest Color:false");
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await search.fill("color:F05A28");
   await expect(page.locator(".sq-shell-suggest [role='option']").first()).toHaveText("F05A28");
   await page.keyboard.press("Enter");

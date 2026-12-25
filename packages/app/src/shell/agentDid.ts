@@ -6,7 +6,7 @@ import { undoRefusal } from "@squurl/data";
 import { changeWords, cleanUntrustedText } from "@squurl/ui";
 import { agentName, plural } from "./messages.ts";
 
-/** How long ago, as "Just now" says it (w6): "now", then whole minutes. */
+/** How long ago, as "Recent activity" says it (w6): "now", then whole minutes. */
 export function agentAgo(ms: number): string {
   const min = Math.floor(Math.max(0, ms) / 60_000);
   return min < 1 ? "now" : `${min.toLocaleString()} min ago`;
@@ -42,7 +42,7 @@ type Said = {
   read?: boolean | { calls: number; items: number } | undefined;
 };
 /**
- * A row's words in "Just now": the words the Agents page's feed shows for the same activity (its
+ * A row's words in "Recent activity": the words the Agents page's feed shows for the same activity (its
  * `changeWords`, with the history's summary once read), else those of the event itself. A read
  * with no sentence has no words, never "Changed your library".
  */

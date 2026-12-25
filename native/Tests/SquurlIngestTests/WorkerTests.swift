@@ -190,7 +190,7 @@ import UniformTypeIdentifiers
                 concurrency: 2, errorWait: .milliseconds(20), reconcileInterval: .milliseconds(200),
                 pauseReason: { nil }))
         try await worker.start()
-        #expect(await worker.waitUntilIdle(timeout: .seconds(60)))
+        #expect(await worker.waitUntilIdle())
         let locator = MediaLocator(store: store)
         for id in ids + [lost] {
             #expect(try await store.ingestTarget(id)?.state == .ready, "\(id)")
@@ -296,7 +296,7 @@ import UniformTypeIdentifiers
         let ids = added
         try await h.worker.enqueue(ids, behind: 0)
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(30)))
+        #expect(await h.worker.waitUntilIdle())
         #expect(
             await log.waitFor { events in
                 ids.allSatisfy { events.contains(.variant($0, .thumb1536)) }

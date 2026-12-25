@@ -229,7 +229,7 @@ test("a search made in the samples is not kept; one in the person's library is",
         .join(" "),
     );
   await paletteTry(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.fill("poster");
   await search.press("Enter");
   // Guard: a search in the samples is not kept; only its absence can be checked.
@@ -825,7 +825,7 @@ test("a first save from elsewhere: the picture lands in its place, and nothing e
   expect(Math.abs(middle - 640)).toBeLessThan(2);
   await expect(start(page)).toHaveCount(0);
   await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeVisible();
   await expect
     .poll(async () => (await page.locator(".sq-grid-card").boundingBox())?.x)
     .toBeCloseTo(card?.to.x ?? -1, 0);
@@ -989,7 +989,7 @@ test("a collection and no saves: the start stands beside the sidebar", async ({ 
   await open(page, "empty-with-collection");
   await expect(start(page)).toBeVisible();
   await expect(sidebar(page).getByRole("link", { name: "Posters" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeVisible();
   const [left, right] = await page.evaluate(() => [
     document.querySelector(".sq-shell-rail")?.getBoundingClientRect().right ?? 0,
     Math.min(
@@ -1016,7 +1016,7 @@ test("the window's keys on the start: the places are reached and left, the rest 
   await field.fill("sidebar");
   await expect(page.getByRole("option", { name: "Hide Sidebar" })).toHaveCount(0);
   await field.fill("inbox");
-  await page.getByRole("option", { name: "Show Inbox" }).click();
+  await page.getByRole("option", { name: "Go to Inbox" }).click();
   await expect(start(page)).toHaveCount(0);
   await expect(sidebar(page)).toBeVisible();
   await page.getByRole("link", { name: "All", exact: true }).click();

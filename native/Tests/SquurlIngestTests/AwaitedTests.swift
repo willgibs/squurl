@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SquurlModels
 import Synchronization
@@ -93,7 +94,7 @@ import Testing
         ).itemID
         try await h.worker.enqueue([ids[0]], by: .program)
         try await h.worker.enqueue([ids[1], page], by: .person)
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         for id in [ids[1], page] {
             while try await h.store.ingestTarget(id)?.state != .ready, ContinuousClock.now < end {
                 try await Task.sleep(for: .milliseconds(10))
@@ -109,5 +110,90 @@ import Testing
         #expect(await h.worker.waitUntilIdle())
         #expect(try await h.store.ingestTarget(ids[0])?.state == .ready)
         #expect(layout.existing(ids[1], .thumb1536) != nil)
+    }
+
+    private func isMade(_ h: Harness, _ id: ItemID) async throws -> Bool {
+        let end = ContinuousClock.now + .seconds(60)
+        while h.pipeline.layout.existing(id, .thumb1536) == nil {
+            guard ContinuousClock.now < end else { return false }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return try await h.store.ingestTarget(id)?.state == .ready
+    }
+
+    /// Here all the others stand still: what is open never waits for them, down to its large preview.
+    @Test func whatAPersonOpensIsMadeNextWhateverElseWaits() async throws {
+        let h = try Harness(pause: { .lowPower }, concurrency: 1)
+        defer { Task { await h.finish() } }
+        let ids = try await pictures(h, 6, "came in")
+        try await h.worker.enqueue(ids)
+        try await h.worker.start()
+        await h.worker.look(at: ids[0])
+        #expect(try await isMade(h, ids[0]))
+        await h.worker.look(at: ids[3])
+        #expect(try await isMade(h, ids[3]))
+        for id in [ids[1], ids[2], ids[4], ids[5]] {
+            #expect(try await h.store.ingestTarget(id)?.state == .pending)
+        }
+    }
+
+    /// One at a time: the one opened before waits its own turn again.
+    @Test func theNextOneOpenedHasThePlaceOfTheOneBefore() async throws {
+        let h = try Harness(pause: { .lowPower }, concurrency: 1)
+        defer { Task { await h.finish() } }
+        let ids = try await pictures(h, 3, "came in")
+        try await h.worker.enqueue(ids)
+        for id in ids { await h.worker.look(at: id) }
+        try await h.worker.start()
+        #expect(try await isMade(h, ids[2]))
+        #expect(try await h.store.ingestTarget(ids[0])?.state == .pending)
+        #expect(try await h.store.ingestTarget(ids[1])?.state == .pending)
+    }
+
+    /// The other way round: the one that is open does not get on here, and all the others have their turn.
+    @Test func whatComesInGoesOnWhileAPersonLooksAtOne() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let ids = try await pictures(h, 12, "came in")
+        let open = ids[6]
+        let state = Mutex((isHeld: true, begun: Set<ItemID>()))
+        defer { state.withLock { $0.isHeld = false } }
+        var configuration = IngestConfiguration(
+            concurrency: 1, errorWait: .milliseconds(20), pausedPoll: .milliseconds(20),
+            reconcileInterval: .milliseconds(200), decodeLimit: .seconds(600), pauseReason: { nil })
+        // None goes on before the open one has begun, and that one not at all: the only worker there is
+        // for the others would stand still with it, were it the one to take it.
+        configuration.decodeBegins = { id in
+            state.withLock { _ = $0.begun.insert(id) }
+            while state.withLock({ $0.isHeld && (id == open || !$0.begun.contains(open)) }) {
+                usleep(1000)
+            }
+        }
+        let worker = IngestWorker(store: h.store, configuration: configuration)
+        try await worker.enqueue(ids)
+        await worker.look(at: open)
+        try await worker.start()
+        let end = ContinuousClock.now + .seconds(120)
+        while state.withLock({ $0.begun.count }) < ids.count, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(state.withLock { $0.begun } == Set(ids))
+        #expect(try await h.store.ingestTarget(open)?.state == .pending)
+        state.withLock { $0.isHeld = false }
+        await worker.stop()
+    }
+
+    /// A PDF can keep its helper for minutes, and those who wait for pictures are not to stand behind it.
+    @Test func aPDFThatIsOpenKeepsItsOwnWay() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let page = try await h.store.addItem(
+            fromFile: PDFPagesTests.pdf(
+                h.scratch.file("a.pdf"), [PDFPagesTests.Page(words: "Plate")])
+        ).itemID
+        try await h.store.enqueue([IngestPipeline.spec(.pdf, page)])
+        #expect(try await h.store.claimJobs(prefix: "ingest.", limit: 9, of: page).isEmpty)
+        #expect(
+            try await h.store.claimJobs(prefix: "ingest.", limit: 9).map(\.itemID) == [page])
     }
 }

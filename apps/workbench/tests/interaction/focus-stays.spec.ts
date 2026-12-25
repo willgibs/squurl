@@ -81,11 +81,11 @@ const WALKS: Record<string, Walk[]> = {
       CARD,
     ],
     [
-      "the bar hides what is selected",
+      "the bar moves what is selected to the Trash",
       LIBRARY,
       async (page) => {
         await select(page);
-        await press(button(bar(page), "Hide"));
+        await press(button(bar(page), "Move to Trash"));
       },
       CARD,
     ],
@@ -231,7 +231,7 @@ const WALKS: Record<string, Walk[]> = {
       "to Collections from the search field, which goes",
       LIBRARY,
       async (page) => {
-        await page.getByRole("searchbox", { name: "Search this view" }).focus();
+        await page.getByRole("searchbox", { name: "Search the library" }).focus();
         await page.keyboard.press("ControlOrMeta+2");
       },
       /^link "Typography/,

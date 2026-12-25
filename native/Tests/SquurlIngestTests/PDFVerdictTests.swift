@@ -246,7 +246,7 @@ struct StandIn {
         let h = try Harness(pdfs: StandIn.tool(in: scratch, 2...2, waits))
         let id = try await PDFPagesTests.added(h, sound())
         try await h.worker.start()
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         while !FileManager.default.fileExists(atPath: reached.path) {
             try #require(ContinuousClock.now < end)
             try await Task.sleep(for: .milliseconds(10))

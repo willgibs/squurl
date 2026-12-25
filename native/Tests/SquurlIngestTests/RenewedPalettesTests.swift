@@ -60,7 +60,7 @@ import Testing
     }
 
     static func waitUntilDone(_ store: LibraryStore) async throws {
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while try await !isDone(store), ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -123,7 +123,7 @@ import Testing
             return quiet.withLock { $0 }
         }
         try await worker.start()
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while asked.withLock({ $0 }) < 5, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(5))
         }

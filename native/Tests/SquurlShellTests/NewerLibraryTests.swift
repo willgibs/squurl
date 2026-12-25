@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
 import GRDB
+import SquurlIPC
+import SquurlService
 import Testing
 
 @testable import SquurlShell
@@ -70,6 +72,42 @@ import Testing
         let after = try fingerprint(url)
         let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
         #expect(changed.isEmpty, "changed: \(changed.sorted())")
+    }
+
+    /// One of the libraries that were left was used with a newer Squurl since: it is refused in the same
+    /// words, and stays among them, and the one that is open goes on.
+    @Test func aNewerOneAmongTheEarlierIsRefusedAndStays() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.library(in: root)
+        let package = LibraryPackage(root: url)
+        var manifest = try package.readManifest()
+        manifest.formatVersion = 2
+        try package.writeManifest(manifest)
+        let mine = root.appending(path: "Mine.squurllibrary", directoryHint: .isDirectory)
+        await (try LibraryHost.open(at: mine)).close()
+        let support = root.appending(path: "support", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        func record(_ url: URL) throws -> LibraryRecord {
+            LibraryRecord(
+                id: try #require(LibraryStore.id(ofLibraryAt: url)),
+                path: url.path(percentEncoded: false), disk: nil)
+        }
+        let entry = EarlierRecord(library: try record(url))
+        try LibraryPlaceFile(support: support.path(percentEncoded: false)).save(
+            .library(try record(mine), earlier: [entry]))
+        let before = try Self.fingerprint(url)
+
+        let library = AppLibrary.ofApp(usual: mine, support: support, volumes: OneDisk())
+        let open = try await library.library()
+        let refused = await #expect(throws: ServiceError.self) {
+            _ = try await library.openEarlier(.init(id: entry.id))
+        }
+        #expect(refused?.error.message == Self.sentence)
+        #expect(library.now === open)
+        #expect(await library.get().earlier?.map(\.id) == [entry.id])
+        #expect(try Self.fingerprint(url) == before)
+        await library.close()
     }
 
     @Test func aNewerManifestIsRefusedAndNothingChanges() async throws {

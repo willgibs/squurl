@@ -26,7 +26,7 @@ export const GUIDES = [
     key: "privacy",
     path: "/privacy",
     title: "Your library stays on your Mac",
-    summary: "What Squurl keeps, the two things it fetches, and who can see what.",
+    summary: "What Squurl keeps, the three things it fetches, and who can see what.",
     lede: "Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what.",
   },
 ] as const;
@@ -286,7 +286,7 @@ export function Agents({ pairing }: { pairing: string }): ReactElement {
       <Section id="undo" title="Undo what it did" fragment={<ActivitySession />}>
         <p className="doc-p">
           Settings, then Activity, lists every change agents made, newest first, kept on this Mac
-          for 30 days. Undo one change or a whole session, unless the same thing was changed since.
+          for 30 days. Undo one change or a whole session.
         </p>
       </Section>
       <Section
@@ -444,7 +444,7 @@ export function Privacy(): ReactElement {
           server, and Squurl sends none of it anywhere.
         </p>
       </Section>
-      <Section id="fetches" title="The two things Squurl fetches">
+      <Section id="fetches" title="The three things Squurl fetches">
         <List
           items={[
             <>
@@ -455,8 +455,14 @@ export function Privacy(): ReactElement {
             <>
               <strong>A picture saved by its address.</strong> When you choose Save Image to Squurl
               in Chrome, or an agent app adds a picture from the web, Squurl downloads it from its
-              address, without cookies. A saved link is kept as its address; Squurl does not visit
-              it.
+              address, without cookies. A saved link is kept as its address; saving it visits
+              nothing.
+            </>,
+            <>
+              <strong>The picture of a saved link, when you press Get Picture.</strong> Squurl
+              visits the page once, reads the top of it and downloads the one picture it offers for
+              sharing, without cookies. The site, and the one that holds the picture, see a request
+              from your Mac. Squurl never does this by itself.
             </>,
           ]}
         />
@@ -475,8 +481,8 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           Agent apps cannot reach your library until you turn on Allow agents and allow each app,
           once. You choose Read, Add or Organize. What an agent searches, looks at and changes is
-          listed in Activity for 30 days, and a change can be undone there unless the same thing was
-          changed again since. Turning agents off disconnects every app at once.
+          listed in Activity for 30 days, and a change can be undone there. Turning agents off
+          disconnects every app at once.
         </p>
         <p className="doc-p">
           An agent app may send what it reads to its own service, under its own terms.

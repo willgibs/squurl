@@ -32,6 +32,8 @@ export type CommandKind =
   | "order"
   | "remove"
   | "resize"
+  /** Things get their own shape, which was not known when they were put down: no one's gesture. */
+  | "shape"
   | "style"
   | "words";
 

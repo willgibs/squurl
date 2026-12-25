@@ -38,10 +38,13 @@ export function AwayPage({ place, earlier, client, chooseLibrary }: AwayPageProp
   const words = awayWords(place);
   const others = openWords(earlier.filter((one) => one.there));
   return (
-    <div className="sq-shell-state sq-away" role="status">
+    <div className="sq-shell-state sq-away">
       <Icon icon={place.state === "disk_away" ? HardDrive : FolderSearch} size={28} />
-      <h2 className="sq-shell-state-title">{words.title}</h2>
-      <p className="sq-shell-state-text">{words.text}</p>
+      {/* What is said aloud when it changes: the words alone, not what can be pressed below them. */}
+      <div className="sq-away-words" role="status">
+        <h2 className="sq-shell-state-title">{words.title}</h2>
+        <p className="sq-shell-state-text">{words.text}</p>
+      </div>
       {/* First what needs no looking for. */}
       {others.length > 0 ? (
         <div className="sq-away-others">

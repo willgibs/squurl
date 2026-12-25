@@ -48,6 +48,7 @@ describe("the table", () => {
       "inbox.sortLater",
       "inbox.arrivalsSeen",
       "rediscover.day",
+      "rediscover.row",
       "moves.brought",
     ]);
     // Folders that came in: what lost its name, its number or its time is dropped, the others stay.
@@ -116,7 +117,7 @@ describe("the table", () => {
     // A color chip (round 14) is kept and read back with the others.
     const colored = [
       { words: "red", conditions: [{ type: "color", color: 0xf05a28 }] },
-      { words: "", conditions: [{ type: "tag", id: "tag_1" }] },
+      { words: "", conditions: [{ type: "color", color: 0x2f7d4f, word: "2F7D4F" }] },
       { words: "", conditions: [{ type: "color", color: 0xf28c28, word: "orange" }] },
     ];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(colored))).toEqual(colored);

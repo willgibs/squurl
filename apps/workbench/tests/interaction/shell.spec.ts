@@ -148,7 +148,7 @@ test("Cmd+Z in a text field belongs to the field", async ({ page }) => {
   await page.getByRole("option").first().click();
   await page.keyboard.press("Delete");
   await expect.poll(() => total(page)).toBe(before - 1);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.focus();
   await page.keyboard.press("ControlOrMeta+z");
   // Guard: Cmd+Z in the search field undoes no change; only its absence can be checked.
@@ -159,7 +159,9 @@ test("Cmd+Z in a text field belongs to the field", async ({ page }) => {
   await expect.poll(() => total(page)).toBe(before);
 });
 
-test("the selection bar hides items and Escape clears the selection", async ({ page }) => {
+test("the selection bar moves items to the Trash and Escape clears the selection", async ({
+  page,
+}) => {
   const before = await total(page);
   await page.getByRole("option").nth(1).click();
   await page
@@ -168,8 +170,8 @@ test("the selection bar hides items and Escape clears the selection", async ({ p
     .click({ modifiers: ["ControlOrMeta"] });
   const bar = page.getByRole("toolbar", { name: "Selection" });
   await expect(bar.getByText("2 selected")).toBeVisible();
-  await bar.getByRole("button", { name: "Hide" }).click();
-  await expect(page.getByText("Hid 2 items")).toBeVisible();
+  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page.getByText("Moved 2 items to Trash")).toBeVisible();
   await expect.poll(() => total(page)).toBe(before - 2);
   await page.getByRole("option").first().click();
   await page.keyboard.press("Escape");
@@ -178,12 +180,12 @@ test("the selection bar hides items and Escape clears the selection", async ({ p
 
 test("search filters the view in place and clears", async ({ page }) => {
   const before = await total(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.fill("ember");
   await expect.poll(() => total(page)).toBeLessThan(before);
   await search.fill("zzqx");
   await expect(page.getByText("No results for “zzqx”")).toBeVisible();
-  await page.getByRole("status").getByRole("button", { name: "Clear Search" }).click();
+  await page.locator(".sq-shell-state").getByRole("button", { name: "Clear Search" }).click();
   await expect.poll(() => total(page)).toBe(before);
 });
 
@@ -199,7 +201,7 @@ test("keyboard: modes, search, select all, Escape", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+1");
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+f");
-  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
   await page.getByRole("option").first().focus();
   // Control with Command is the Mac's: its full screen key is left for the menu bar.
   expect(await leftForTheMac(page, "f")).toBe(true);
@@ -289,12 +291,13 @@ test("a paste into the search field belongs to the field; elsewhere it adds the 
 
 test("an action from the selection bar's keyboard leaves focus in the grid", async ({ page }) => {
   await page.getByRole("option").nth(1).click();
-  const hide = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", {
-    name: "Hide",
+  const trash = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", {
+    name: "Move to Trash",
   });
-  await hide.focus();
+  await expect(page.locator(".sq-shell-selection")).toHaveAttribute("data-open", "");
+  await trash.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Hid 1 item")).toBeVisible();
+  await expect(page.getByText("Moved 1 item to Trash")).toBeVisible();
   await expect(page.locator(".sq-shell-selection")).not.toHaveAttribute("data-open");
   await expect.poll(() => focusInGrid(page)).toBe(true);
 });

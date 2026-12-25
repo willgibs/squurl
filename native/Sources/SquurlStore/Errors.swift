@@ -25,7 +25,7 @@ public enum StoreError: Error, Hashable, Sendable {
     case undoConflict(String)
     /// The same, of a record that has a name of its own: what to tell the person was changed.
     case undoChanged(table: String, id: String, column: String)
-    /// The work was stopped before this input was read.
+    /// The work was stopped before this input was read, or before what it brought was written.
     case stopped
     /// Another client added rows on top of what the undo would remove; `force` removes them too.
     case undoDependsOnLater(String)
@@ -55,6 +55,9 @@ public enum StoreError: Error, Hashable, Sendable {
     case noPicture(String)
     /// A detail's place is outside the picture, or names a page or a moment the item does not have.
     case placeRefused([API.ValidationIssue])
+    /// A kept search asks for nothing, for something twice, for a day that is none, or for an order
+    /// it cannot have.
+    case searchRefused([API.ValidationIssue])
     /// A change would leave more details on an item than one holds (the most is attached).
     case detailsFull(Int)
     /// A change would leave more characters in the words of an item's details than they hold

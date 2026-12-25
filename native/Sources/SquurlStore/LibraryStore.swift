@@ -141,8 +141,8 @@ public final class LibraryStore: Sendable {
         try? LibraryPackage(root: url).readManifest().id
     }
 
-    /// Whether nothing is in the closed library at `url`: no item, collection or board, in the Trash
-    /// either. Read from the file as it was left, so that nothing can come in after the answer. No
+    /// Whether nothing is in the closed library at `url`: no item, collection, board or search that was
+    /// kept, in the Trash either. Read from the file as it was left, so that nothing can come in after the answer. No
     /// also when it cannot be told.
     public static func isEmpty(closedLibraryAt url: URL) -> Bool {
         let database = LibraryPackage(root: url).databaseURL
@@ -158,7 +158,7 @@ public final class LibraryStore: Sendable {
             path: hasWAL ? database.path : database.absoluteString + "?immutable=1",
             configuration: configuration
         ).read { db in
-            try ["items", "collections", "boards"].allSatisfy { table in
+            try ["items", "collections", "boards", "searches"].allSatisfy { table in
                 try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table))") == false
             }
         }
