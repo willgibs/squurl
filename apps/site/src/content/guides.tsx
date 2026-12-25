@@ -433,6 +433,11 @@ export function Privacy(): ReactElement {
           color index and the search all live in your library, on this Mac. There is no Squurl
           server, and Squurl sends none of it anywhere.
         </p>
+        <p className="doc-p">
+          To show everything at once, Squurl keeps small copies of your pictures in this Mac’s
+          caches folder, outside your library. A picture you delete for good leaves them too. When
+          you throw a library away, its copies go the next time Squurl opens a library.
+        </p>
       </Section>
       <Section id="fetches" title="The three things Squurl fetches">
         <List
