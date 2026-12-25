@@ -242,3 +242,17 @@ describe("a stretch", () => {
     expect([...seen].sort((a, b) => a - b)).toEqual([8, 9, 10, 11]);
   });
 });
+
+describe("a step just after the video was taken elsewhere", () => {
+  it("goes on from where it was taken to, also before the picture of it is there", async () => {
+    film.pause();
+    await vi.advanceTimersByTimeAsync(50);
+    // By a key, with the bar never opened: no times have been read.
+    film.currentTime = 0.8;
+    reel.moved(0.8);
+    reel.step(1, false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(reel.frame).toBe(21);
+    expect(film.seen).toBe(21);
+  });
+});

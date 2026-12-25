@@ -267,7 +267,14 @@ async function drive(setup: Setup): Promise<void> {
   if (media instanceof HTMLVideoElement) {
     // Seeks from a video that never moved: WebKit may keep showing the frame it was playing.
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const shown = new Promise<void>((r) => media.requestVideoFrameCallback(() => r()));
+    // The first one named may still be the frame it opened with.
+    const shown = new Promise<void>((r) => {
+      const look = () =>
+        media.requestVideoFrameCallback((_, { mediaTime }) =>
+          Math.abs(mediaTime - at) < 0.1 ? r() : look(),
+        );
+      look();
+    });
     media.currentTime = at;
     await within(shown, 3000);
     await until(() => !media.seeking && media.readyState >= 2);
