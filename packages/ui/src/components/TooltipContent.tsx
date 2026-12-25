@@ -27,7 +27,13 @@ export function TooltipContent({
       handle={handle}
       {...(open === undefined ? {} : { open })}
       {...(defaultOpen === undefined ? {} : { defaultOpen })}
-      {...(onOpenChange ? { onOpenChange: (next: boolean) => onOpenChange(next) } : {})}
+      onOpenChange={(next, how) => {
+        // Focus alone is not the keyboard's. In WebKit a pressed button gets none, and Base UI
+        // takes the focus that something new is then given for the keyboard's.
+        if (next && how.reason === "trigger-focus" && !how.trigger?.matches(":focus-visible"))
+          how.cancel();
+        else onOpenChange?.(next);
+      }}
     >
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner
