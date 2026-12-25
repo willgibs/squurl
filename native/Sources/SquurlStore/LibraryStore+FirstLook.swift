@@ -290,7 +290,7 @@ extension LibraryStore {
         } catch { return false }
     }
 
-    private static func checkHoldsOnlyOurs(
+    static func checkHoldsOnlyOurs(
         _ db: Database, extraMigrations: [(String, @Sendable (Database) throws -> Void)] = []
     ) throws {
         try checkMigrationsCanBeRead(db)
@@ -333,7 +333,7 @@ extension LibraryStore {
     }
 
     /// Makes every index again from its table. SQLite's quick check does not compare the two, and a
-    /// query can be answered from the index alone.
+    /// query can be answered from the index alone, or find nothing through it.
     static func makeIndexesAgain(_ db: Database) throws {
         do { try db.execute(sql: "REINDEX") } catch let error as DatabaseError
             where error.resultCode == .SQLITE_CONSTRAINT

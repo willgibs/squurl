@@ -243,6 +243,9 @@ extension LibraryStore {
         try checkMigrationsCanBeRead(db)
         let broken = Set(try tablesOfMixedValues(db))
         guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
+        // Before anything is taken for lost: a row that is there is not found through a damaged index.
+        try makeIndexesAgain(db)
+        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
         var (mended, toMakeAgain) = (Mended(), Set<String>())
         // A value is first read as its type, and only then asked about its rule.
         try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
@@ -464,17 +467,10 @@ extension LibraryStore {
         }
     }
 
-    /// Whether a row of ours names one that is not there. Nothing reads it wrongly, but no migration ends
-    /// while there is one.
+    /// Whether a row names one that is not there. Nothing reads it wrongly, but no migration ends while
+    /// SQLite finds one. It looks for them through an index, so that alone can be what is wrong.
     static func hasLostReferences(_ db: Database) throws -> Bool {
-        try references(db).contains { reference in
-            try Bool.fetchOne(
-                db,
-                sql: """
-                    SELECT EXISTS (SELECT 1 FROM \(reference.table.quotedDatabaseIdentifier)
-                                   WHERE \(reference.isLost))
-                    """) == true
-        }
+        try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") != nil
     }
 
     /// Does with such rows what happens to them when the other one is deleted.

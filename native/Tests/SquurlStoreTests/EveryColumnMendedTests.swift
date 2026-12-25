@@ -348,4 +348,70 @@ import Testing
         #expect(try await again.mended() == nil)
         try await again.close()
     }
+    /// A row that is there is not found through a damaged index. Nothing that names it is lost for that.
+    @Test func aDamagedIndexLosesNothing() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try Made.copy(ofFixture: "pages-2026-12", in: dir)
+        func rows(_ package: LibraryPackage) throws -> [Int] {
+            let queue = try DatabaseQueue(
+                path: package.databaseURL.path, configuration: .searchWords)
+            defer { try? queue.close() }
+            return try queue.read { db in
+                try ["items", "item_tags", "collection_items", "board_nodes", "item_colors"].map {
+                    try Int.fetchOne(db, sql: "SELECT count(*) FROM \($0) NOT INDEXED") ?? 0
+                }
+            }
+        }
+        let before = try rows(package)
+        // In the index that finds an item by its id, one has another id than in its table.
+        try Made.changeWithTool(
+            package.databaseURL,
+            """
+            CREATE TABLE stand (id TEXT, rid INTEGER, PRIMARY KEY (id, rid)) WITHOUT ROWID;
+            CREATE TABLE roots AS SELECT name, rootpage FROM sqlite_master
+            WHERE name IN ('stand', 'sqlite_autoindex_items_1');
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET rootpage =
+                (SELECT rootpage FROM roots WHERE name = 'sqlite_autoindex_items_1')
+            WHERE name = 'stand';
+            PRAGMA writable_schema = RESET;
+            INSERT INTO stand SELECT 'itm_gone', rid FROM stand
+            WHERE id = (SELECT min(item_id) FROM item_tags);
+            DELETE FROM stand WHERE id = (SELECT min(item_id) FROM item_tags);
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET rootpage = (SELECT rootpage FROM roots WHERE name = 'stand')
+            WHERE name = 'stand';
+            PRAGMA writable_schema = RESET;
+            DROP TABLE stand;
+            DROP TABLE roots;
+            """)
+        let queue = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: .searchWords)
+        let isLost = try await queue.read(LibraryStore.hasLostReferences)
+        try queue.close()
+        #expect(isLost, "the index still finds it")
+
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await store.mended() == nil)
+        try await store.close()
+        #expect(try rows(package) == before)
+    }
+
+    /// The person is told that the library is damaged, and offered its copies.
+    @Test func aChangedNameInTheSchemaIsDamage() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try await Made.made(dir, clock)
+        try Made.changeWithTool(
+            package.databaseURL,
+            """
+            PRAGMA writable_schema = ON;
+            UPDATE sqlite_master SET sql = replace(sql, 'key TEXT', 'kez TEXT')
+            WHERE name = 'settings';
+            """)
+        #expect(throws: StoreError.integrityCheckFailed(["table settings is not as it was made"])) {
+            try LibraryStore.open(at: package.root, options: clock.options)
+        }
+    }
 }
