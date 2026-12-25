@@ -156,6 +156,10 @@ describe("contrast (WCAG 2.x)", () => {
     const more = rules.filter((r) => r.media?.startsWith("@media (prefers-contrast: more)"));
     const [, byAttr, bySystem] = more.map((r) => r.decls);
     expect(bySystem).toEqual(byAttr);
+    // What is handed out is under the root, and has a scheme of its own.
+    for (const { selector } of more)
+      for (const one of selector.split(","))
+        expect(one.trim()).toMatch(/^:root|:not\(\[data-handed-out\]\)$/);
   });
 
   test("with Reduce Transparency no glass lets anything through, said by the app or a browser", () => {
