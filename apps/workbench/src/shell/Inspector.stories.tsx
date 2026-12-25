@@ -129,6 +129,8 @@ interface Setup {
   title?: string;
   /** A tag an agent adds to the picture. */
   agentTag?: string;
+  /** What an agent says the picture shows; `own`: what the person made of it. */
+  described?: { words: string; own?: string };
   /** A second picture with the same text, after the first in the grid (J or → reaches it). */
   second?: boolean;
 }
@@ -408,8 +410,8 @@ function InspectorStory(setup: Setup): ReactElement {
       items: 0,
       seed: 3,
       analysis: setup.pending ? "manual" : "auto",
-      // The story's agent writes only where it adds a tag.
-      agentAccess: setup.agentTag !== undefined,
+      // The story's agent writes only where it adds a tag or a description.
+      agentAccess: setup.agentTag !== undefined || setup.described !== undefined,
     });
     // The story's picture gets board 3's palette (or the one it asks for) once it has been read,
     // and the text the story gives (round 12, board 2).
@@ -494,6 +496,14 @@ function InspectorStory(setup: Setup): ReactElement {
       if (row) Object.assign(row, FILE[setup.item]);
       if (window.__inspectorMock) window.__inspectorMock.id = id;
       if (setup.agentTag) await agent.call("tags.add", { name: setup.agentTag, itemIds: [id] });
+      if (setup.described) {
+        const { words, own } = setup.described;
+        await agent.call("descriptions.write", { descriptions: [{ id, words }] });
+        if (own) await client.call("descriptions.write", { descriptions: [{ id, words: own }] });
+        // Long ago, whenever the story is opened: a day near today would be told as how long it is.
+        for (const [, row] of library.tables.item_description)
+          row.updatedAt = Date.parse("2025-11-13T17:00:00Z");
+      }
       setReady(true);
     });
   }, []);
@@ -526,6 +536,28 @@ type Story = StoryObj<typeof InspectorStory>;
 export const Image: Story = { args: { item: "image", show: "inspector", palette: BOARD } };
 /** A save with nothing filed yet: no chips and no note, only the offers of them. */
 export const NothingFiled: Story = { args: { item: "bare", show: "inspector", palette: BOARD } };
+const DESCRIBED =
+  "A printed poster for a summer festival at a harbor: large cream letters on blue, above an orange quarter circle and two pale round shapes. Bold, sunny and a little old-fashioned.";
+/** What an agent said the picture shows, over the text read in it. */
+export const Described: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    described: { words: DESCRIBED },
+    text: { text: TEXT_THREE },
+    seen: true,
+  },
+};
+/** The person's own words over the agent's. */
+export const DescribedByYou: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    described: { words: DESCRIBED, own: "The poster from the harbor, with the orange sun" },
+  },
+};
 /** A palette of six colors, the most a palette holds. */
 export const PaletteSix: Story = { args: { item: "image", show: "inspector", palette: SIX } };
 /** A palette of one color (a plain white picture). */

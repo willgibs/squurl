@@ -88,6 +88,7 @@ const ITEM_ENTITIES = new Set<ChangeEntity>([
   "item_color",
   "item_text",
   "item_detail",
+  "item_description",
   "collection_item",
 ]);
 

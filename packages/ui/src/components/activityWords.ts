@@ -22,6 +22,8 @@ export const WORDS: Record<string, string> = {
   "tags.rename": "Renamed a tag",
   "tags.update": "Edited a tag",
   "tags.delete": "Deleted a tag",
+  "descriptions.write": "Described pictures",
+  "descriptions.removeAll": "Removed descriptions",
   "history.undo": "Undid a change",
   "sync.upsert": "Synced items",
 };

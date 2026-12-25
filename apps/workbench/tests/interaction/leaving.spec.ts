@@ -71,6 +71,31 @@ async function openPicture(page: Page): Promise<void> {
   await expect(page.locator(".sq-focus-stage")).toBeVisible();
 }
 
+test("what a picture shows", async ({ page }) => {
+  await openPicture(page);
+  const said = () =>
+    page.evaluate(async () => {
+      const p = window.__pointed;
+      if (!p) throw new Error("no story");
+      const { items } = await p.client.call("items.get", { ids: Object.values(p.ids) });
+      return items.flatMap((i) => i.description?.words ?? []);
+    });
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    if (!p) throw new Error("no story");
+    const { items } = await p.client.call("items.get", { ids: Object.values(p.ids) });
+    const seen = items.filter((i) => i.analysis !== undefined);
+    await p.agent.call("descriptions.write", {
+      descriptions: seen.slice(0, 50).map(({ id }) => ({ id, words: "A lamp" })),
+    });
+  });
+  await page.locator(".sq-inspector-description-words").click();
+  await page.getByRole("textbox", { name: "Description" }).fill("Half a lamp");
+  expect(await said()).not.toContain("Half a lamp");
+  expect(await leave(page)).toEqual([]);
+  expect(await said()).toContain("Half a lamp");
+});
+
 test("the words of a detail, and those of one that was just drawn", async ({ page }) => {
   await openPicture(page);
   const said = page.locator(".sq-pointed-said").getByRole("textbox").first();

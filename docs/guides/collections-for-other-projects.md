@@ -33,11 +33,24 @@ The first agent looks over the library with `view_sheet`, up to 50 items on one 
 ## What the agent can go by
 
 - `view_sheet` shows how things look, many at once, so an agent can see what belongs together without a word for it. It takes the same conditions as `search_items`: a tag, a collection, a color, the Inbox. Headlines can be read on a sheet; the small text in an interface cannot.
-- `search_items` reads words: an item's title, note, author, file name, source, address and tags, the words Squurl has read in the picture, and up to 12 plain labels for what the picture shows. It looks for the words given and does not understand a description, so an agent does better with several short searches than with one long sentence.
+- `search_items` reads words: an item's title, note, author, file name, source, address and tags, the words Squurl has read in the picture, and up to 12 plain labels for what the picture shows. It looks for the words given and does not understand a question, so an agent does better with several short searches than with one long sentence.
 - A search you keep in Squurl ("Teal packaging, this year") can be named to an agent: `list_collections` lists yours, and `search_items` and `view_sheet` answer what one finds now. Only you make, change and delete them.
 - `find_similar` goes by looks: it takes one item and returns the pictures most like it.
 - Words miss what nobody wrote down. Tried on a library of 125 items, 118 of them the sample pictures: nine searches for the words that come to mind (ring, watch, jewelry, wearable, health, sleep, metal, product, dark) found 8 of the 30 items one agent chose from three sheets. A second agent, which had seen neither the pictures nor that choice, chose 28 from the same sheets, and 24 of them were the first one's. Before it looked it had read all 125 titles and chosen by them alone: that gave it 21 of its 28, and four it took out again once it saw them. The sample titles are good ones; a real library is full of names like “IMG_4021”, which say nothing. What the titles had hidden: a ring of glass that turns, in a film called “Loop 3”; the bright loops of “Forty thousand threads” and “Still Frequencies, festival banner”; three dark finishes side by side in “Soot, three inks”.
+- Descriptions close much of that gap: see "Finding by what you remember" below.
 - Searching by words and by looks improves once Squurl has read a picture, which happens on this Mac a little after it is saved.
+
+## Finding by what you remember
+
+You remember a picture by what is in it, and that stands in few titles and in no file name. An agent with Organize can write it down: a sentence or two for each picture, which Squurl's search reads and VoiceOver says.
+
+> Describe my newest 1,000 pictures.
+
+- The agent looks at a sheet of 50 (`view_sheet` with `description: "wanted"`), writes what each shows with `describe_pictures`, and goes on to the next, the newest first. Stopped halfway, it has done the most useful part, and whoever asks the same tomorrow gets the rest.
+- About 15 minutes for 1,000 pictures. It uses your agent's allowance: a trial with 226 pictures took 109 to 155 seconds and about 50,000 to 70,000 tokens, most of them what such an agent carries anyway. A library of 8,000 is about two hours. With more than 200 to do, the agent is told to agree on a number with you first.
+- What it brought in that trial, with 105 searches that an agent made up and judged, not people: 52 to 55 of the 75 searches for something that was there found a right picture, where titles, tags and what Squurl itself reads in a picture had 31. Of the 30 for something that was not there, 25 to 27 stayed empty. Of the first ten found, about three quarters were right, as before: it finds more, and does not judge better. One AI judged what another had described, and the two may see alike, so take these as a direction and not as a measure. With file names like “IMG_4021” in place of titles, and no tags, it went from 12 to about 50.
+- Your words count more. A title, a tag, a note or the text in a picture always comes before a description, and a description you correct or remove is never written over.
+- All of it shows as one line in Activity, with one Undo. Settings › Agents says how many pictures have a description and can remove what agents wrote.
 
 ## Pointing at the part that matters
 

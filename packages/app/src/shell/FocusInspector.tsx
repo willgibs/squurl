@@ -24,6 +24,8 @@ export interface FocusInspectorProps extends SaveEdits {
   library: LibraryStore | null;
   mediaOf: MediaOf;
   fileMissing: boolean;
+  /** The words the save was looked for with, "" without. */
+  search: string;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
   /** Takes the save shown out of the Trash. */
   onRestore(): Promise<unknown>;
@@ -69,6 +71,7 @@ export function FocusInspector({
       stage={stage.controls}
       id={inspector.id}
       shown={inspector.shown}
+      onShow={inspector.showOnce}
     />
   );
 }

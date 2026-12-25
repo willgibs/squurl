@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { cardText, oneLine } from "./cardWords.tsx";
 import { pageText } from "./focusPage.ts";
 import cases from "./item-names.json";
-import { cleanName, itemLabel, itemName, LABEL_MAX } from "./labels.ts";
+import { cleanName, itemLabel, itemName, LABEL_MAX, spoken, spokenLabel } from "./labels.ts";
+import { saidAfterName } from "./source.ts";
 
 const base = {
   id: "itm_01",
@@ -17,6 +18,68 @@ const base = {
   tags: [],
   collectionIds: [],
 } as unknown as Item;
+
+const BY = ", described by \u2068Claude Code\u2069";
+
+describe("what is heard of a picture that is described", () => {
+  const told = (words: string, over: object = {}) =>
+    ({
+      ...base,
+      fileName: "Screenshot 2026-03-04 at 12.00.00.png",
+      sourceUrl: "https://example.com/a",
+      description: { words, origin: "agent", madeBy: { clientName: "Claude Code" } },
+      ...over,
+    }) as unknown as Item;
+
+  it("is said to be of the picture, and never stands in for a title", () => {
+    const lamp = told("A round paper lantern over a table.");
+    expect(spoken(lamp)).toEqual({
+      name: `Picture: A round paper lantern over a table${BY}`,
+      rest: "",
+    });
+    expect(saidAfterName(lamp)).toBe("example.com");
+    // On the screen it keeps the name it has.
+    expect(itemName(lamp)).toBe("Screenshot 2026-03-04 at 12.00.00.png");
+    const titled = told("A round paper lantern.", { title: "Lantern" });
+    expect(spoken(titled).name).toBe("Lantern");
+    expect(saidAfterName(titled)).toBe(`example.com. A round paper lantern${BY}`);
+    expect(spoken(told("A wave.", { kind: "video" })).name).toBe(`Video: A wave${BY}`);
+  });
+
+  it("leaves a link and a file the name they are known by", () => {
+    const link = told("A page about ferns.", { kind: "url", url: "https://example.com/ferns" });
+    expect(spoken(link).name).toBe("example.com/ferns");
+    // Its name has the site already.
+    expect(saidAfterName(link)).toBe(`A page about ferns${BY}`);
+  });
+
+  it("ends a long one with a word, and says the rest after it", () => {
+    const words = `${"lantern ".repeat(20)}end`;
+    const { name, rest } = spoken(told(words));
+    expect(name).toBe(`Picture: ${"lantern ".repeat(15).trim()}…`);
+    expect(rest).toBe(`${"lantern ".repeat(5)}end${BY}`);
+    // Where nothing is said after it, the name says whose the words are.
+    expect(spokenLabel(told(words))).toBe(`${name}${BY}`);
+    expect(spoken(told("灯".repeat(150))).name).toBe(`Picture: ${"灯".repeat(LABEL_MAX)}…`);
+  });
+
+  it("says at its end whose words they are, and nothing of the person's own", () => {
+    const by = (over: object) =>
+      spokenLabel(told("A wave.", { description: { words: "A wave.", ...over } }));
+    expect(by({ origin: "user", madeBy: {} })).toBe("Picture: A wave.");
+    expect(by({ origin: "auto", madeBy: {} })).toBe("Picture: A wave, described by this Mac");
+    // An app that calls itself what a person is called is said to be one.
+    expect(by({ origin: "agent", madeBy: { clientName: "You" } })).toMatch(
+      /^Picture: A wave, described by an app called .You.$/,
+    );
+    expect(by({ origin: "agent", madeBy: {} })).toMatch(/, described by .Unnamed app.$/);
+  });
+
+  it("is cleaned, and says nothing where nothing is left", () => {
+    expect(spoken(told("A\u202e lamp")).name).toBe(`Picture: A lamp${BY}`);
+    expect(spoken(told("\u200b")).name).toBe("Screenshot 2026-03-04 at 12.00.00.png");
+  });
+});
 
 describe("itemLabel", () => {
   it("names a link or a post with no title by its address, a titled one by its title", () => {

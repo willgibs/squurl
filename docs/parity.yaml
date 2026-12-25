@@ -361,6 +361,16 @@ features:
       - native/Tests/SquurlStoreTests/DetailTests.swift
       - packages/data/src/index.test.ts
       - apps/workbench/tests/interaction/pointed.spec.ts
+  - id: view.description
+    area: view
+    does: "The Inspector says what a picture shows, who wrote it and when. A press on the words changes them, the palette writes one where there is none, and removing one can be undone. Without a title a picture is heard by its description."
+    by_hand: 'VoiceOver on the grid and on the open picture: "Picture: …", then the site.'
+    tests:
+      - apps/workbench/tests/interaction/description.spec.ts
+      - packages/app/src/shell/described.test.ts
+      - packages/app/src/shell/labels.test.ts
+      - packages/app/src/shell/Inspector.test.ts
+      - packages/api/conformance/scenarios/161-descriptions-by-the-person.yaml
   - id: view.quick-look
     area: view
     does: "Space opens the Mac's Quick Look on the selection, and closes it."
@@ -450,9 +460,11 @@ features:
       - apps/workbench/tests/interaction/any-app-settings.spec.ts
   - id: search.words
     area: search
-    does: "Words find items by title, note, source, file name, tags, the words of a detail, the text in a picture and what it shows, in every script."
+    does: "Words find items by title, note, source, file name, tags, the words of a detail, the text in a picture, what it shows and its description, in every script, each also in its plural and its singular."
     tests:
       - packages/api/conformance/scenarios/132-details-found.yaml
+      - packages/api/conformance/scenarios/163-descriptions-found.yaml
+      - packages/core-mock/src/descriptions.test.ts
       - apps/workbench/tests/interaction/pointed.spec.ts
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -730,6 +742,22 @@ features:
       - native/Tests/SquurlMCPTests/PicturePartTests.swift
       - native/Tests/SquurlLinkTests/AgentDetailsBinaryTests.swift
       - native/Tests/SquurlLinkTests/CLIMoreTests.swift
+  - id: agents.descriptions
+    area: agents
+    does: "An agent at the Organize level says in a sentence what pictures show, a sheet of 50 at a time, the newest first. It is told how much work a large library is before it begins, never writes over what the person wrote, and cannot describe what is hidden or in the Trash. A whole run is one line in Activity with one Undo, and Settings › Agents says how far it is and removes them all."
+    by_hand: "A real agent app: describe the newest hundred pictures, then find some by what is remembered of them."
+    tests:
+      - packages/api/conformance/scenarios/160-descriptions.yaml
+      - packages/api/conformance/scenarios/161-descriptions-by-the-person.yaml
+      - packages/api/conformance/scenarios/162-descriptions-refused.yaml
+      - packages/api/conformance/scenarios/164-descriptions-with-their-item.yaml
+      - packages/api/conformance/scenarios/165-descriptions-at-the-door.yaml
+      - packages/ui/src/components/AgentsPage.test.ts
+      - apps/workbench/tests/interaction/description.spec.ts
+      - native/Tests/SquurlMCPTests/DescriptionDoorTests.swift
+      - native/Tests/SquurlMCPTests/DescribeToolTests.swift
+      - native/Tests/SquurlStoreTests/DescriptionTests.swift
+      - packages/data/src/activity.test.ts
   - id: agents.boards
     area: agents
     does: "An agent app at the Organize level lays out a board from what was saved and writes on it. Squurl works out the places, the agent can look at what it made, and one step takes it back."

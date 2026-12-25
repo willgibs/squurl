@@ -21,7 +21,7 @@ import { backFromLayer, TabRound } from "../grid/TabRound.tsx";
 import { pictureOnTile, roomOn } from "../grid/tile.ts";
 import { onResize } from "../resize.ts";
 import { cardWordsOf } from "../shell/cardWords.tsx";
-import { itemLabel } from "../shell/labels.ts";
+import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText } from "../shell/messages.ts";
 import { pageTile, pageWidthAt } from "../shell/pageTile.tsx";
@@ -195,7 +195,7 @@ function End(
                     data-id={item.id}
                     data-words={src ? undefined : ""}
                     {...page.at}
-                    aria-label={itemLabel(item)}
+                    aria-label={spokenLabel(item)}
                     style={
                       {
                         ...page.style,

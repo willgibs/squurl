@@ -40,7 +40,7 @@ import { usePart } from "../lazy.ts";
 import { playsOf } from "../plays.ts";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "../shell/cardWords.tsx";
 import { useEvent } from "../shell/hooks.ts";
-import { itemLabel } from "../shell/labels.ts";
+import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText, missingLabel } from "../shell/messages.ts";
 import { smallPart } from "../shell/parts.ts";
@@ -182,7 +182,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
   const { missing } = files;
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
-    (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
+    (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(spokenLabel(r)) : spokenLabel(r)),
     [missing],
   );
   const wordsOf = useCallback((r: Item) => cardWordsOf(r, "small", missing.has(r.id)), [missing]);

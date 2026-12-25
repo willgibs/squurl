@@ -16,7 +16,7 @@ import {
 } from "@squurl/data";
 import { displayName } from "../collections/names.ts";
 import type { MorphHost } from "../grid/morph.ts";
-import { itemLabel } from "../shell/labels.ts";
+import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText, plural } from "../shell/messages.ts";
 import type { Stage, Way } from "../shell/useStage.ts";
@@ -363,7 +363,7 @@ export class SortSession {
     const said = done ? [done] : [];
     if (finished) said.push(endWords(left ?? passed.length));
     else if (current?.item) {
-      said.push(itemLabel(current.item));
+      said.push(spokenLabel(current.item));
       if (left !== null && this.view.leftText !== "Inbox") said.push(this.view.leftText);
       if (offer) said.push(`Return adds it to ${displayName(offer)}`);
     }

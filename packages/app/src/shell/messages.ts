@@ -199,6 +199,15 @@ export const PDI = String.fromCodePoint(0x2069);
 export const agentName = (name: string): string =>
   `${FSI}${cleanUntrustedText(name) || "Unnamed app"}${PDI}`;
 
+/** Names an app can give itself that a line about who wrote something has for somebody else. */
+const TAKEN = new Set(["you", "this mac"]);
+
+/** An app by its name, and as an app where the name alone would pass for the person or this Mac. */
+export function appCalled(name: string): string {
+  const read = cleanUntrustedText(name.normalize("NFKC")).toLowerCase();
+  return `${TAKEN.has(read) ? "an app called " : ""}${agentName(name)}`;
+}
+
 /** One app's words in the agent capsule (w1) as its name and the rest, so that only the name is cut. */
 export const agentIsVerb = (app: { name: string; command: string }): [string, string] => [
   agentName(app.name),

@@ -238,6 +238,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* What descriptions are for: a few lines of words, which wrap as words do. */
+  .sq-agents-described {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px;
+  }
+  .sq-agents-described > p {
+    margin: 0;
+  }
   .sq-agents-tile {
     display: flex;
     flex-shrink: 0;

@@ -25,6 +25,7 @@ import {
   PartialChangeError,
   PictureTextMatches,
   queryKey,
+  removeDescriptions,
   removeTag,
   undo,
   type ViewRow,
@@ -803,5 +804,40 @@ describe("addPaths", () => {
       ["one.png", "refused"],
       ["two.gif", "refused"],
     ]);
+  });
+});
+
+describe("removing every description", () => {
+  /** A core that has so many, takes a thousand at a time, and refuses the call numbered `breaks`. */
+  function core(many: number, breaks = 0) {
+    const batches: unknown[] = [];
+    let left = many;
+    const client = {
+      call: async (_: string, __: unknown, options: { batchId?: string }) => {
+        batches.push(options.batchId);
+        if (batches.length === breaks) throw new Error("The library is busy");
+        const removed = Math.min(left, 1000);
+        left -= removed;
+        return { removed, left, activityId: removed ? `act_${batches.length}` : null };
+      },
+    } as unknown as CoreClient;
+    return { client, batches };
+  }
+
+  it("goes on until none is left, all in one batch that one Undo brings back", async () => {
+    const { client, batches } = core(2300);
+    const done = await removeDescriptions(client);
+    expect(done.changed).toBe(2300);
+    expect(done.activityIds).toEqual(["act_1", "act_2", "act_3"]);
+    expect(new Set(batches).size).toBe(1);
+    expect(done.undo).toEqual({ kind: "batch", id: batches[0] });
+    expect(await removeDescriptions(core(0).client)).toEqual({ changed: 0, activityIds: [] });
+  });
+
+  it("says what is gone when it is refused on the way", async () => {
+    const error = await removeDescriptions(core(2300, 2).client).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PartialChangeError);
+    expect((error as PartialChangeError).done.changed).toBe(1000);
+    await expect(removeDescriptions(core(2300, 1).client)).rejects.toThrow("The library is busy");
   });
 });
