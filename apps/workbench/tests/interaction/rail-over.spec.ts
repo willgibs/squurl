@@ -130,6 +130,7 @@ test("hidden by hand in a wide window, it is hidden there after a narrow one too
   await page.setViewportSize(WIDE);
   await open(page);
   await hides(page).click();
+  await expect(rail(page)).toHaveCount(0);
   await page.setViewportSize(NARROW);
   await shows(page).click();
   await expect(rail(page)).toBeVisible();
