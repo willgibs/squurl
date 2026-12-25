@@ -7,7 +7,7 @@ import SquurlModels
 public enum SimilarStart: Sendable, Equatable {
     /// The item's vector, stored by `method`; only vectors of the same method are compared.
     case vector(method: String, bytes: Data)
-    /// The item has a picture that has not been read yet.
+    /// The item has a picture that has not been read yet, or whose reading ran out of time.
     case unread
     /// Nothing to compare: the item has no picture of its own, its reading failed, or it gave
     /// no vector.
@@ -33,7 +33,7 @@ extension LibraryStore {
                     db,
                     sql: """
                         SELECT items.kind, items.mime, items.original_path, items.ingest_state, a.state,
-                               a.vector_method, e.vector
+                               a.vector_method, e.vector, \(Self.isLate) AS late
                         FROM items
                         LEFT JOIN item_analysis a ON a.item_id = items.id
                         LEFT JOIN embeddings e
@@ -45,7 +45,7 @@ extension LibraryStore {
             guard let state: String = row["state"] else { return .unread }
             guard state == "done", let method: String = row["vector_method"],
                 let bytes: Data = row["vector"]
-            else { return .noPicture }
+            else { return row["late"] ? .unread : .noPicture }
             return .vector(method: method, bytes: bytes)
         }
     }
