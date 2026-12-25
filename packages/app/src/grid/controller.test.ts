@@ -515,6 +515,28 @@ describe("GridController under a search", () => {
   });
 });
 
+describe("under something that covers it", () => {
+  it("brings a card's middle to a height of the window, as near as the ends let it", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 10 });
+    ctl.setViewport(210, 400);
+    const a = manualSource(100);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 100), null);
+    const middle = (i: number) => {
+      const r = ctl.visualRect(i);
+      return r.y + r.h / 2 - ctl.viewTop;
+    };
+    ctl.bringTo(50, 300);
+    expect(middle(50)).toBe(300);
+    ctl.bringTo(50, 90);
+    expect(middle(50)).toBe(90);
+    ctl.bringTo(0, 300);
+    expect(ctl.scrollTop).toBe(0);
+    ctl.bringTo(99, 0);
+    expect(middle(99)).toBe(350);
+  });
+});
+
 describe("replaceRows", () => {
   it("keeps selection, focus and the top item by id when rows change in place", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
