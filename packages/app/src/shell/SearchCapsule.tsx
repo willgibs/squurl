@@ -79,6 +79,8 @@ export interface SearchConditions extends ChipContext {
   /** The words Escape kept as plain words (w5): the core searches them whole. */
   dismissed: string | null;
   onDismissed(words: string | null): void;
+  /** From the field to the first of what was found: ↓ with no list open, or Return. */
+  onResults?: (() => void) | undefined;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
   /** "Manage Tags…" at the foot of the list of tags: opens Settings at Tags (R16-2). */
@@ -340,9 +342,15 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       } else if (e.key === "Enter") {
         setOffer(DECLINED);
         p.onRemember(all());
+        // Not the Return that ends a word being composed.
+        const asks = p.search.trim() !== "" || ordered.length > 0;
+        if (asks && !e.repeat && !e.isComposing) p.onResults?.();
       } else if (e.key === "ArrowDown" && p.search.trim() === "") {
         take();
         setEmptyOpen(true);
+      } else if (e.key === "ArrowDown" && p.onResults && !e.isComposing) {
+        take();
+        p.onResults();
       } else if (e.key === "Backspace" && atStart && controls.length > 0) {
         take();
         const last = ordered.at(-1);

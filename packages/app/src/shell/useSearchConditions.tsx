@@ -86,6 +86,8 @@ export function viewSearch(s: Search): ViewSearch {
 export interface SearchState extends ViewSearch {
   /** The words the core is asked: once typing rests, without a typed form still being written. */
   text: string;
+  /** The words the core is asked are those that stand in the field. */
+  rests: boolean;
   /** The chips' part of the filter. */
   filter: ItemFilter;
   /** Replaces the whole search. */
@@ -256,5 +258,6 @@ export function useSearchConditions(o: {
   const raw = words.trim() === "" ? "" : debounced;
   const asked = raw !== "" && raw === dismissed ? raw : searchWords(raw, catalog);
   const text = asked.trim() === "" ? "" : asked;
-  return { words, kinds, chips, text, filter, set, setWords, setKinds, add, remove, props };
+  const rests = words.trim() === "" || debounced === words;
+  return { words, kinds, chips, text, rests, filter, set, setWords, setKinds, add, remove, props };
 }

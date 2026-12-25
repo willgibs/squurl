@@ -194,7 +194,7 @@ const toolbar = (page: Page) =>
       search: box(".sq-toolbar .sq-search"),
       words: box(".sq-toolbar .sq-search input"),
       capsule: box(".sq-agent-capsule:not([data-folded])"),
-      actions: box(".sq-toolbar-actions"),
+      actions: box(".sq-toolbar .sq-toolbar-actions"),
     };
   });
 

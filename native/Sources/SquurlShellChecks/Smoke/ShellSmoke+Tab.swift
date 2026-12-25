@@ -36,7 +36,7 @@ extension ShellSmoke {
             }
             let missed = names.indices.filter { !reached.contains($0) }.map { names[$0] }
             check(
-                "Tab reaches every control of \(place)", names.count > 5 && missed.isEmpty,
+                "Tab reaches every control of \(place)", names.count > 3 && missed.isEmpty,
                 "\(reached.count) of \(names.count), \(mac)"
                     + (missed.isEmpty ? "" : "; never: " + missed.joined(separator: ", ")))
         }

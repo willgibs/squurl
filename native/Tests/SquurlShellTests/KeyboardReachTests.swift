@@ -24,7 +24,8 @@ import WebKit
 
     /// What has the focus after each of `presses` of Tab, from the top of the page.
     static func stops(
-        _ configuration: WKWebViewConfiguration, presses: Int, back: Bool = false
+        _ configuration: WKWebViewConfiguration, presses: Int, back: Bool = false,
+        control: Bool = false
     ) async throws -> [String] {
         configuration.preferences.inactiveSchedulingPolicy = .none
         let size = NSRect(x: 0, y: 0, width: 800, height: 600)
@@ -41,7 +42,18 @@ import WebKit
         where await ask("return document.readyState + !!window.last") as? String != "completetrue" {
             try await Task.sleep(for: .milliseconds(25))
         }
+        // As the interface does: Control Tab goes to the last control, with Shift to the slider.
+        _ = await ask(
+            """
+            addEventListener("keydown", (e) => {
+              if (e.key !== "Tab" || !e.ctrlKey) return;
+              e.preventDefault();
+              document.getElementById(e.shiftKey ? "slider" : "last").focus();
+            }, { capture: true });
+            """)
         window.makeFirstResponder(web)
+        var modifiers: NSEvent.ModifierFlags = back ? [.shift] : []
+        if control { modifiers.insert(.control) }
         let key = back ? "\u{19}" : "\t"
         var stops: [String] = []
         for _ in 0..<presses {
@@ -49,7 +61,7 @@ import WebKit
                 window.sendEvent(
                     try #require(
                         NSEvent.keyEvent(
-                            with: type, location: .zero, modifierFlags: back ? .shift : [],
+                            with: type, location: .zero, modifierFlags: modifiers,
                             timestamp: ProcessInfo.processInfo.systemUptime,
                             windowNumber: window.windowNumber, context: nil, characters: key,
                             charactersIgnoringModifiers: key, isARepeat: false, keyCode: 48)))
@@ -87,7 +99,14 @@ import WebKit
         #expect(back == Self.all.reversed())
     }
 
-    /// What the two above are held against: without the shell's word for it, WebKit leaves them out.
+    /// The way out of a board, which keeps Tab: AppKit must leave it to the page.
+    @Test(arguments: [(false, "last"), (true, "slider")])
+    func controlTabIsThePages(back: Bool, to: String) async throws {
+        let stops = try await Self.stops(Self.shells(), presses: 1, back: back, control: true)
+        #expect(stops == [to])
+    }
+
+    /// What the first two are held against: without the shell's word for it, WebKit leaves them out.
     @Test(.enabled(if: !NSApplication.shared.isFullKeyboardAccessEnabled))
     func withoutItWebKitLeavesButtonsAndLinksOut() async throws {
         let configuration = WKWebViewConfiguration()

@@ -19,6 +19,7 @@ import { useOneEscape } from "./useOneEscape.ts";
 import type { GridSelection } from "./useSelection.ts";
 import type { Stage } from "./useStage.ts";
 import { MODES, type Mode } from "./views.ts";
+import { partKey } from "./windowParts.ts";
 
 export function useShellKeys(o: {
   view: LibraryView;
@@ -56,7 +57,7 @@ export function useShellKeys(o: {
   useOneEscape();
 
   const onCapture = useEffectEvent((e: KeyboardEvent) => {
-    if (modalOpen()) return;
+    if (partKey(e) || modalOpen()) return;
     // The lens over a picture has its keys before the place the picture is shown in.
     if (stage.id !== null && stage.controls.current?.pickKey(e)) {
       take(e);

@@ -14,7 +14,7 @@ import { type RefObject, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { GridHandle } from "../grid/index.ts";
 import type { GridSource } from "../grid/source.ts";
-import { GRID_LOADING, type GridStatus, progressed } from "./firstFrame.ts";
+import { GRID_LOADING, type GridStatus, progressed, waitingForRows } from "./firstFrame.ts";
 import { useItemQuery } from "./hooks.ts";
 import { checkedSource } from "./useMissingFiles.ts";
 
@@ -23,6 +23,8 @@ export interface LibraryRows {
   items: ItemQuery | null;
   source: GridSource<ItemID, Item> | null;
   status: GridStatus;
+  /** The rows are those of what is searched for now, not still of the search before it. */
+  answered: boolean;
   error: unknown;
   /** How much of a "More Like This" the core gave, once it has answered. */
   likeAnswer: { state: SimilarState; got: number; asked: number } | null;
@@ -163,6 +165,7 @@ export function useLibraryRows(o: {
     items,
     source,
     status,
+    answered: source?.search === o.searched && !waitingForRows(status),
     error,
     likeAnswer,
     closest,

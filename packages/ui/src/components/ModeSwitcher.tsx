@@ -1,4 +1,5 @@
-import type { KeyboardEvent, MouseEvent, ReactElement } from "react";
+import { type MouseEvent, type ReactElement, useRef } from "react";
+import { along, useOneStop } from "../oneStop.ts";
 import { Glass } from "./Glass.tsx";
 import { cx } from "./util.tsx";
 
@@ -19,9 +20,11 @@ export interface ModeSwitcherProps {
   className?: string;
 }
 
+const LEFT_AND_RIGHT = along("ArrowLeft", "ArrowRight", true);
+
 /**
- * The toolbar's mode switcher (recipes §2): real links in a glass capsule. Each link is a tab
- * stop; Left and Right arrows (and Home, End) also move between them.
+ * The toolbar's mode switcher (recipes §2): real links in a glass capsule. They are one stop of Tab,
+ * on the mode that shows; Left and Right arrows (and Home, End) move between them.
  */
 export function ModeSwitcher({
   items,
@@ -30,27 +33,10 @@ export function ModeSwitcher({
   label = "Mode",
   className,
 }: ModeSwitcherProps): ReactElement {
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const links = [...event.currentTarget.querySelectorAll<HTMLAnchorElement>("a")];
-    const at = links.indexOf(document.activeElement as HTMLAnchorElement);
-    if (at < 0) return;
-    const next =
-      event.key === "ArrowRight"
-        ? (at + 1) % links.length
-        : event.key === "ArrowLeft"
-          ? (at - 1 + links.length) % links.length
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? links.length - 1
-              : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    links[next]?.focus();
-  };
-
+  const box = useRef<HTMLElement>(null);
+  useOneStop(box, "a", LEFT_AND_RIGHT);
   return (
-    <Glass as="nav" aria-label={label} className={cx("sq-mode", className)} onKeyDown={onKeyDown}>
+    <Glass ref={box} as="nav" aria-label={label} className={cx("sq-mode", className)}>
       {items.map((item) => (
         <a
           key={item.id}

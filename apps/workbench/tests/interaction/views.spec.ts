@@ -1,5 +1,4 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
-import { tabKey } from "../helpers/keys.ts";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 // The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
@@ -299,7 +298,6 @@ const focusedName = (page: Page) =>
 
 test("thirty collections: the list scrolls and Hidden and Trash stay at the rail's foot", async ({
   page,
-  browserName,
 }) => {
   await openStory(page, "app-views--rail-scrolled");
   await settle(page);
@@ -337,7 +335,7 @@ test("thirty collections: the list scrolls and Hidden and Trash stay at the rail
     el.scrollTop = 0;
   });
   await page.getByRole("link", { name: "Hidden", exact: true }).focus();
-  await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+  await page.keyboard.press("ArrowUp");
   expect(await focusedName(page)).toBe("Night photos");
   await expect.poll(async () => (await rail(page)).scrollTop).toBeGreaterThan(0);
   const shown = await rail(page);
@@ -498,16 +496,15 @@ test("after the card leaves, focus is not lost to the page body", async ({ page 
   await expect(card(page, 0)).toBeFocused();
 });
 
-test("the rail's rows by keyboard, in order, with their names", async ({ page, browserName }) => {
+test("the rail's rows by keyboard, in order, with their names", async ({ page }) => {
   await openStory(page, "app-views--inbox-open");
   await settle(page);
-  const tab = tabKey(browserName);
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];
   for (let i = 0; i < 11; i++) {
     names.push(await focusedName(page));
-    await page.keyboard.press(tab);
+    await page.keyboard.press("ArrowDown");
   }
   expect(names).toEqual([
     "All",
