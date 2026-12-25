@@ -252,7 +252,7 @@ public enum MediaProbe {
     }
 
     /// The same for bytes that were read already.
-    static func imageSource(_ bytes: Data) -> (source: CGImageSource, type: String)? {
+    public static func imageSource(_ bytes: Data) -> (source: CGImageSource, type: String)? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard !bytes.starts(with: Data("%PDF-".utf8)),
             let source = CGImageSourceCreateWithData(bytes as CFData, options),

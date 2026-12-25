@@ -90,6 +90,8 @@ final class NativeCommands {
     /// The picture of a board that is on its way out.
     var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
     var boardPDFs = BoardPDFDesk(root: DragOutFiles.defaultRoot())
+    /// The picture the page drew itself and gave.
+    var keptPictures = KeptPictureDesk(root: DragOutFiles.defaultRoot())
     /// Asks where a picture is to be saved; a stand-in in every test.
     var askWhere: @MainActor (String, NSWindow?) async throws -> URL? = BoardPictureSheet.ask
     var boardPictureWindow: NSWindow? { webView?.window }
@@ -122,6 +124,7 @@ final class NativeCommands {
         bridge.register("shell.share") { [weak self] in try await self?.share($0) ?? "null" }
         registerHostCommands(on: bridge)
         registerBoardPicture(on: bridge)
+        registerKeptPicture(on: bridge)
     }
 
     private func requireWebView() throws -> ShellWebView {
@@ -373,9 +376,6 @@ final class NativeCommands {
     /// Shows the share picker next to a page point. Replies once it is on screen.
     func share(_ payload: String) async throws -> String {
         let request = try ShellPayload.decode(ShellPayload.Share.self, payload)
-        guard request.x.isFinite, request.y.isFinite else {
-            throw BridgeError.badRequest("x and y must be finite")
-        }
         var objects: [Any] = []
         if let items = request.items, !items.isEmpty {
             let files = await named(items, try await resolveFiles(items))
@@ -389,10 +389,18 @@ final class NativeCommands {
         }
         if let text = request.text, !text.isEmpty { objects.append(text as NSString) }
         guard !objects.isEmpty else { throw BridgeError.badRequest("nothing to share") }
-        let webView = try requireWebView()
-        let point = webView.viewPoint(fromPage: CGPoint(x: request.x, y: request.y))
-        showShareSheet(objects, NSRect(x: point.x, y: point.y, width: 1, height: 1), webView)
+        try showShare(objects, x: request.x, y: request.y)
         return ShellPayload.encode(["shown": true])
+    }
+
+    /// The share picker for `objects`, beside a point of the page.
+    func showShare(_ objects: [Any], x: Double, y: Double) throws {
+        guard x.isFinite, y.isFinite else {
+            throw BridgeError.badRequest("x and y must be finite")
+        }
+        let webView = try requireWebView()
+        let point = webView.viewPoint(fromPage: CGPoint(x: x, y: y))
+        showShareSheet(objects, NSRect(x: point.x, y: point.y, width: 1, height: 1), webView)
     }
 
     // MARK: Helpers
