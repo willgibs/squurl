@@ -8,8 +8,8 @@ import Synchronization
 import UniformTypeIdentifiers
 
 /// Decoding and scaling. Images go through ImageIO's thumbnail path, which downsamples while
-/// decoding (JPEG by DCT scaling, others row by row), so a 100-megapixel file is never held
-/// whole in memory.
+/// decoding (JPEG by DCT scaling, others row by row or tile by tile), so a 100-megapixel file is not
+/// held whole in memory. One that would be is refused above a size (`MediaProbe.checkPixelBudget`).
 enum Rendering {
     /// Decodes the first frame no larger than `maxPixel` on its long edge, never upscaled,
     /// with orientation applied. Blocking.
@@ -26,7 +26,8 @@ enum Rendering {
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
         else { throw IngestError.unreadable("image header is damaged") }
-        try MediaProbe.checkPixelBudget(type: type, width: width, height: height)
+        try MediaProbe.checkPixelBudget(
+            type: type, width: width, height: height, properties: properties)
         let target = min(maxPixel, max(width, height))
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

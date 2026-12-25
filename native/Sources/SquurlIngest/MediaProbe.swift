@@ -75,25 +75,53 @@ public enum MediaProbe {
         "public.heics",
     ]
 
-    /// Images whose decoders downsample while reading (measured: a 144-megapixel PNG, TIFF or
-    /// HEIC thumbnails in under 80 MB). Others (BMP, GIF, WebP, ICO, PSD...) decode whole, so
-    /// they get a much lower ceiling: a tiny file can declare enormous dimensions.
+    /// Images whose decoders read a row or a tile at a time and make it small as they go (measured: a
+    /// 100-megapixel PNG, JPEG, HEIC or TIFF in about 100 MB, a progressive JPEG too). Others (BMP,
+    /// GIF, WebP, ICO, PSD...) decode whole, so they get a much lower ceiling: a tiny file can declare
+    /// enormous dimensions.
     static let streamingTypes: Set<String> = [
         "public.jpeg", "public.png", "public.heic", "public.heif", "public.avif", "public.tiff",
     ]
     /// Pixel ceilings (width x height). Above them the file is kept, marked failed, never
-    /// decoded. The streaming ceiling bounds time, the other one memory (64 MP is 256 MB).
+    /// decoded. The streaming ceiling bounds time, the other one memory (64 MP is 256 MB and more).
     static let streamingPixelLimit = 1_000_000_000
     static let wholeDecodePixelLimit = 64_000_000
 
-    /// Refuses a decode whose declared size is past the ceiling for its type.
-    static func checkPixelBudget(type: String, width: Int, height: Int) throws {
+    /// Refuses a decode whose declared size is past the ceiling for its type, or that has to hold too
+    /// much of it at once (`heldAtOnce`). `properties` are ImageIO's, from the file's header.
+    static func checkPixelBudget(
+        type: String, width: Int, height: Int, properties: [CFString: Any] = [:]
+    ) throws {
+        func isWithin(_ limit: Int, _ width: Int, _ height: Int) -> Bool {
+            let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+            return !overflow && pixels <= limit
+        }
         let limit =
             streamingTypes.contains(type) ? streamingPixelLimit : wholeDecodePixelLimit
-        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
-        if overflow || pixels > limit {
+        let held = heldAtOnce(width, height, properties)
+        guard isWithin(limit, width, height),
+            held.map({ isWithin(wholeDecodePixelLimit, $0.width, $0.height) }) ?? true
+        else {
             throw IngestError.unreadable("image too large to preview (\(width)x\(height))")
         }
+    }
+
+    /// The part of an image that its decoder has in memory at once, where that is more than some rows:
+    /// all of an interlaced PNG, whose every row comes in pieces from first to last (measured: 4 bytes
+    /// a pixel), and one tile of an image made of tiles. A HEIC or an AVIF in one piece is a single
+    /// tile (measured: 6 bytes a pixel).
+    private static func heldAtOnce(
+        _ width: Int, _ height: Int, _ properties: [CFString: Any]
+    ) -> (width: Int, height: Int)? {
+        let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+        if let kind = png?[kCGImagePropertyPNGInterlaceType] as? Int, kind != 0 {
+            return (width, height)
+        }
+        let tiles = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        guard let tile = tiles?[kCGImagePropertyTIFFTileWidth] as? Int,
+            let length = tiles?[kCGImagePropertyTIFFTileLength] as? Int
+        else { return nil }
+        return (tile, length)
     }
 
     /// Types ImageIO can decode.
@@ -271,7 +299,7 @@ public enum MediaProbe {
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
         else { throw IngestError.unreadable("image header is damaged") }
-        try checkPixelBudget(type: type, width: width, height: height)
+        try checkPixelBudget(type: type, width: width, height: height, properties: properties)
         let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
         let count = CGImageSourceGetCount(source)
         let animated = count > 1 && animatedTypes.contains(type)
