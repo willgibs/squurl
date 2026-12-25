@@ -273,8 +273,9 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
 });
 
 /**
- * Where things stand in each frame from the press on, by the window. Looked at once the frame is
- * done: the grid lays itself out for its new size after what runs at a frame's beginning.
+ * Where things stand in each frame from the press on, by the window. Looked at once the sizes that
+ * changed have been answered, as the grid lays itself out only then, and before the frame is drawn:
+ * between two frames WebKit can have a card whose flight ends just then in the middle of its way.
  */
 async function film(page: Page, press: string): Promise<number[][]> {
   return page.evaluate(
@@ -285,7 +286,7 @@ async function film(page: Page, press: string): Promise<number[][]> {
             ".sq-grid-card[data-idx='0']",
             ".sq-mode",
             ".sq-shell-rail",
-            ".sq-toolbar-actions",
+            ".sq-shell-toolbar-end .sq-toolbar-actions",
             ".sq-shell-grid",
           ].flatMap((what) => {
             const r = document.querySelector(what)?.getBoundingClientRect();
@@ -293,14 +294,22 @@ async function film(page: Page, press: string): Promise<number[][]> {
           });
         const frames = [at()];
         document.querySelector<HTMLElement>(`[aria-label='${label}']`)?.click();
-        const drawn = new MessageChannel();
-        const next = () => requestAnimationFrame(() => drawn.port2.postMessage(null));
-        drawn.port1.onmessage = () => {
+        // Another size in each frame, and answered last: whoever is asked first looks first.
+        const ruler = document.body.appendChild(document.createElement("div"));
+        ruler.style.cssText = "position:fixed;top:0;left:0;width:10px;height:1px;visibility:hidden";
+        const answered = new ResizeObserver(() => {
           frames.push(at());
-          if (frames.length < 60) next();
-          else done(frames);
-        };
-        next();
+          if (frames.length < 60) {
+            requestAnimationFrame(() => {
+              ruler.style.width = ruler.offsetWidth === 10 ? "11px" : "10px";
+            });
+            return;
+          }
+          answered.disconnect();
+          ruler.remove();
+          done(frames);
+        });
+        answered.observe(ruler);
       }),
     press,
   );
