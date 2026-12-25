@@ -70,6 +70,22 @@ struct StandIn {
         await h.finish()
     }
 
+    /// What a page may take is too short for the whole PDF: opened by a person, it has more.
+    @Test func aPDFThatIsOpenedHasMoreTimeThanOneOfItsPages() async throws {
+        let h = try Harness()
+        let id = try await PDFPagesTests.added(h, sound())
+        let limit = Duration.seconds(1)
+        let artist = PageArtist(
+            store: h.store,
+            tool: try StandIn.tool(in: scratch, 2...99, StandIn.greets + "exec /bin/sleep 60"),
+            limit: limit)
+        let took = try await ContinuousClock().measure { try await artist.count(id) }
+        #expect(took >= limit * 3)
+        #expect(try await h.store.pdfPages(id)?.pages == nil)
+        await artist.close()
+        await h.finish()
+    }
+
     /// Signals that a program brings on itself are its own end, whichever thread they came to; the
     /// others came from outside.
     @Test func aSignalOfItsOwnIsItsOwnEnd() async throws {
