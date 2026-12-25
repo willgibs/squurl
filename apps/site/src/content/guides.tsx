@@ -265,8 +265,8 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
               <strong>Add</strong> also saves new things to your Inbox.
             </>,
             <>
-              <strong>Organize</strong> also tags, files into collections, arranges boards and moves
-              to Trash.
+              <strong>Organize</strong> also tags, files into collections, describes pictures,
+              arranges boards and moves to Trash.
             </>,
           ]}
         />

@@ -555,6 +555,45 @@
   font: var(--sq-type-caption);
   color: var(--sq-text-secondary);
 }
+/* What the picture shows, in the type of the text read in it, and under it who wrote it. */
+.sq-inspector-description {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 28px;
+}
+.sq-inspector-description-words {
+  white-space: normal;
+}
+.sq-inspector-description-words mark {
+  background: none;
+  color: var(--sq-text-primary);
+  font-weight: var(--sq-weight-semibold);
+}
+/* The field's own margins keep its words where they stood, and its ring off the lines around it. */
+.sq-inspector-description > .sq-shell-inspector-note {
+  margin-block: -4px;
+  padding-block: 4px;
+}
+.sq-inspector-description-by {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+/* On the middle of the first line, also when there are two. */
+.sq-inspector-description-by > .sq-agent-mark {
+  flex: none;
+  height: 1lh;
+}
+.sq-shell .sq-inspector-description-more {
+  margin-block: -4px;
+  color: var(--sq-text-secondary);
+  opacity: 0;
+}
+.sq-inspector-description:is(:hover, :has(:focus-visible)) .sq-inspector-description-more,
+.sq-inspector-description-more[data-popup-open] {
+  opacity: 1;
+}
 /* Copy, "Show All · n words" and "Show Less": quiet words, like the offers. */
 .sq-shell-text-action {
   display: inline-flex;

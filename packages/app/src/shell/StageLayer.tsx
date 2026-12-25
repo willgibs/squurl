@@ -27,7 +27,7 @@ import type { PageFile, PageNote, PagePicture } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
 import { type FocusPage, filePage, pageOf } from "./focusPage.ts";
-import { itemLabel } from "./labels.ts";
+import { spokenLabel } from "./labels.ts";
 import type { MediaOf, PageMedia } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
 import { focusStagePart } from "./parts.ts";
@@ -295,7 +295,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       ref={morph}
       host={stage.cards}
       options={flight}
-      label={item ? (way.label ?? itemLabel)(item) : "Item"}
+      label={item ? (way.label ?? spokenLabel)(item) : "Item"}
       open={id !== null}
       beside={!!frame?.left}
       onDismiss={frame ? undefined : close}

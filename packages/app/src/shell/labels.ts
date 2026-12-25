@@ -2,9 +2,10 @@
 // Titles, page titles, file names and notes are untrusted (web pages and agents write them), so
 // they are cleaned and shortened before they become a name. Names only ever reach attributes and
 // textContent, never markup.
-import type { Item, ItemKind } from "@squurl/api/types";
+import type { Item, ItemDescription, ItemKind } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
 import { shortAddress } from "./address.ts";
+import { appCalled } from "./messages.ts";
 
 const KINDS: Record<ItemKind, string> = {
   image: "Image",
@@ -123,6 +124,51 @@ export function itemLabel(item: Item): string {
   }
   return label;
 }
+
+/** What a picture is by, for whoever hears it: only these are known by what they show. */
+const SHOWN: Partial<Record<ItemKind, string>> = {
+  image: "Picture",
+  gif: "Picture",
+  video: "Video",
+};
+
+/** Whose words a description is, for whoever hears it: at its end, and of the person's own nothing. */
+function byWhom(d: ItemDescription): string {
+  if (d.origin === "user") return "";
+  const who = d.origin === "auto" ? "this Mac" : appCalled(d.madeBy.clientName ?? "");
+  return `, described by ${who}`;
+}
+
+/** The words with who wrote them, which takes the place of the period at their end. */
+const said = (words: string, by: string): string =>
+  by ? `${words.replace(/[\s.。]+$/u, "")}${by}` : words;
+
+/**
+ * The name a screen reader says, and the rest of what the picture shows. A picture or a video without
+ * a title of its own goes by its description, said to be of the picture ("Picture: A round…"), so that
+ * nobody takes an agent's words for a title: that tells more than the name of its page or its file,
+ * which is what it goes by on the screen. An agent's words end with whose they are, in the name or in
+ * the rest, whichever comes last; `alone`: only the name is heard.
+ */
+export function spoken(item: Item, alone = false): { name: string; rest: string } {
+  const words = item.description ? cleanUntrustedText(item.description.words, NAME_MAX) : "";
+  if (!item.description || !words) return { name: itemLabel(item), rest: "" };
+  const by = byWhom(item.description);
+  const kind = SHOWN[item.kind];
+  if (!kind || cleanName(item.title)) return { name: itemLabel(item), rest: said(words, by) };
+  const points = Array.from(words);
+  if (points.length <= LABEL_MAX) return { name: `${kind}: ${said(words, by)}`, rest: "" };
+  // To the end of a word; without one, as many letters as a name has.
+  const space = points.slice(0, LABEL_MAX + 1).lastIndexOf(" ");
+  const end = space > 0 ? space : LABEL_MAX;
+  return {
+    name: `${kind}: ${points.slice(0, end).join("")}…${alone ? by : ""}`,
+    rest: said(points.slice(end).join("").trim(), by),
+  };
+}
+
+/** The name where nothing is said after it. */
+export const spokenLabel = (item: Item): string => spoken(item, true).name;
 
 function compute(item: Item): string {
   const name = cleanName(itemName(item));

@@ -6,6 +6,7 @@
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
 import type { LibraryStore } from "@squurl/data";
 import { useFades } from "@squurl/ui";
+import { TextQuote } from "lucide-react";
 import {
   type ReactElement,
   type RefObject,
@@ -14,12 +15,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePaletteCommands } from "../palette/registry.ts";
 import { PointedList } from "../pointed/PointedList.tsx";
 import { usePointedOn } from "../pointed/state.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
+import { InspectorDescription } from "./InspectorDescription.tsx";
 import { InspectorFacts } from "./InspectorFacts.tsx";
 import { type InspectorEdits, InspectorFiling } from "./InspectorFiling.tsx";
 import { InspectorPalette, PaletteWaiting } from "./InspectorPalette.tsx";
@@ -28,6 +31,7 @@ import { InspectorSource } from "./InspectorSource.tsx";
 import { InspectorText } from "./InspectorText.tsx";
 import { cleanName, itemName } from "./labels.ts";
 import { shownPalette } from "./paletteValue.ts";
+import { type Saving, saveDescription } from "./saveDescription.ts";
 
 /** The label sets itself line by line as the view opens; after this it is set (shell.css). */
 const SETTING_MS = 700;
@@ -39,6 +43,10 @@ export interface InspectorProps {
   onRename(title: string): Promise<void>;
   /** Saves the note (null clears it); resolves once the core has it, rejects when refused. */
   onNote(note: string | null): Promise<void>;
+  /** What a changed description is saved with. */
+  saving: Saving;
+  /** The words the save was looked for with, "" without. */
+  search: string;
   /** Every tag in the library, for the tag field's list. */
   tags: readonly TagRecord[];
   /** Tag and collection edits: each resolves once the core has it, rejects when refused. */
@@ -57,6 +65,8 @@ export interface InspectorProps {
   id?: string | undefined;
   /** Hidden it keeps its fields and what is typed in them, out of sight and reach. */
   shown: boolean;
+  /** Shows it while the view is open. */
+  onShow(): void;
   /** What stands on the stage in place of a picture: what it says there is not said here again. */
   page?: FocusPage["kind"] | undefined;
   /** A color's "Show Items of This Color" (round 14): the grid under that Color chip. */
@@ -70,6 +80,8 @@ export function Inspector({
   collections,
   onRename,
   onNote,
+  saving,
+  search,
   tags,
   edits,
   onReveal,
@@ -79,6 +91,7 @@ export function Inspector({
   similar,
   id,
   shown,
+  onShow,
   page,
   onShowColor,
   stage,
@@ -89,6 +102,22 @@ export function Inspector({
   const [titling, setTitling] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
   useLayoutEffect(() => setTitling(false), [item?.id]);
+  const [describing, setDescribing] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
+  useLayoutEffect(() => setDescribing(false), [item?.id]);
+  usePaletteCommands([
+    {
+      id: "focus.description",
+      label: item?.description ? "Edit Description" : "Write Description",
+      keywords: ["describe", "sentence", "caption", "alt", "what it shows"],
+      icon: TextQuote,
+      available: () => item?.analysis !== undefined,
+      run: () => {
+        onShow();
+        setDescribing(true);
+      },
+    },
+  ]);
   const titled = page === undefined || titling || !!cleanName(item?.title);
 
   const [setting, setSetting] = useState(true);
@@ -158,6 +187,14 @@ export function Inspector({
               <PaletteWaiting />
             ) : null}
             {similar ? <InspectorSimilar item={item} source={similar} /> : null}
+            <InspectorDescription
+              key={`${item.id}/description`}
+              item={item}
+              search={search}
+              writing={describing}
+              onWriting={setDescribing}
+              onSave={(words) => saveDescription(saving, item.id, words)}
+            />
             <InspectorText item={item} library={library} />
             <InspectorFacts
               item={item}

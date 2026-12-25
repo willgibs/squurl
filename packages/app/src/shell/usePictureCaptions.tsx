@@ -1,6 +1,7 @@
 // The grid's side of the picture-text caption (round 11, board 3, w8): the cards on screen are
 // asked about once the search's words are in, and a card found only by its picture's text
-// carries the caption at rest. The grid never waits for it.
+// carries the caption at rest; one found by its description, whose words say what can be seen, under
+// the pointer. The grid never waits for it.
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { FoundWords, LibraryStore, PictureTextMatches } from "@squurl/data";
@@ -61,7 +62,11 @@ export function usePictureCaptions(
     for (const [id, found] of snippets) {
       const label = Small.pictureCaption(found);
       if (label)
-        out.set(id, { label, content: <Small.PictureCaption found={found} search={text} /> });
+        out.set(id, {
+          label,
+          content: <Small.PictureCaption found={found} search={text} />,
+          onHover: found.describedBy !== undefined,
+        });
     }
     return out;
   }, [Small, snippets, text]);

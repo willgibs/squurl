@@ -10,7 +10,7 @@ import { ChevronRight } from "lucide-react";
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from "react";
 import { roomOn } from "../grid/tile.ts";
 import { LABEL } from "./inspectorPlace.ts";
-import { itemLabel } from "./labels.ts";
+import { spokenLabel } from "./labels.ts";
 import { similarRow } from "./similarRow.ts";
 
 /** What the section asks of the shell. */
@@ -103,7 +103,7 @@ export function InspectorSimilar({
               key={n.id}
               type="button"
               className="sq-unbutton sq-inspector-near"
-              aria-label={itemLabel(n)}
+              aria-label={spokenLabel(n)}
               style={{ width: row?.widths[i], background: hex(n.color) }}
               onClick={(e) => e.detail <= 1 && source.onOpen(n)}
               onKeyDown={once}

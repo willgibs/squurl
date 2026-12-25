@@ -12,7 +12,7 @@ import { isSvg, isUndrawn } from "./details.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
 import { pageOf } from "./focusPage.ts";
-import { itemLabel } from "./labels.ts";
+import { spokenLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
 import { focusStagePart, inspectorPart } from "./parts.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
@@ -205,7 +205,7 @@ export function useStage(o: {
       setId(next);
       setItem(rec);
       // The focus moving into the dialog reads its name; a step is said.
-      if (how === "go") announce((on.label ?? itemLabel)(rec));
+      if (how === "go") announce((on.label ?? spokenLabel)(rec));
       else landing.current = how === "rename" ? "title" : "layer";
     },
     [grid, mediaOf, size, files, announce],

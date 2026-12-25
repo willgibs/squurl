@@ -1,4 +1,4 @@
-import type { ActivityID, BatchID, CollectionID } from "@squurl/api/types";
+import type { ActivityID, BatchID, CollectionID, ItemID, UndoTarget } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,8 +13,8 @@ afterEach(() => {
 });
 
 /** The app's client on a mock library, with history.undo calls counted and holdable. */
-function setup(pageSize?: number, options?: ActivityOptions) {
-  const lib = new MockLibrary({ items: 4, seed: 3, agentAccess: true });
+function setup(pageSize?: number, options?: ActivityOptions, items = 4) {
+  const lib = new MockLibrary({ items, seed: 3, agentAccess: true });
   const app = createCoreClient(inProcessTransport(lib.connect()), { validate: true });
   let hold: Promise<void> | null = null;
   let undos = 0;
@@ -861,6 +861,112 @@ describe("who undid what, and twins (board R13-2 A)", () => {
       ["bat_2", "2026-11-12T09:00:00Z"],
       ["bat_1", "2026-11-11T09:00:00Z"],
     ]);
+  });
+});
+
+describe("pictures an app described", () => {
+  const shown = (store: ActivityStore) =>
+    store.getSnapshot().sessions.map((s) => s.changes.map((c) => c.summary));
+
+  /** The app looks at a sheet and describes what is on it, over and over; answers what it described. */
+  async function run(who: CoreClient, batchId: BatchID, sheets: number, on: number) {
+    const { rows } = await who.call(
+      "items.query",
+      { filter: { description: "wanted" }, limit: sheets * on },
+      { batchId },
+    );
+    const ids = rows.map((r) => r[0]);
+    expect(ids).toHaveLength(sheets * on);
+    for (let i = 0; i < sheets; i++) {
+      const part = ids.slice(i * on, (i + 1) * on);
+      await who.call("items.sheet", { ids: part }, { batchId });
+      const descriptions = part.map((id) => ({ id, words: "A lamp" }));
+      await who.call("descriptions.write", { descriptions }, { batchId });
+    }
+    return ids;
+  }
+
+  it("are one line however many sheets it took, and one Undo takes back no more", async () => {
+    const { app, store, agent, create } = setup(undefined, undefined, 40);
+    const claude = agent("Claude Desktop");
+    const { batchId } = await create(claude, "Posters");
+    const ids = await run(claude, batchId, 3, 4);
+    await store.start();
+    expect(shown(store)[0]).toEqual([
+      "Described 12 pictures",
+      "Looked at 12 items on 3 contact sheets",
+      "Searched the library",
+      "Created collection Posters",
+    ]);
+    const line = () => store.getSnapshot().sessions[0]?.changes[0];
+    expect(line()?.run).toHaveLength(3);
+    const described = async () =>
+      (await app.call("items.query", { filter: { description: "written" } })).total;
+    // The person's own words on one of them stand in no undo's way, and stay.
+    await app.call("descriptions.write", {
+      descriptions: [{ id: ids[0] as ItemID, words: "Mine" }],
+    });
+    const back = await store.undo({ kind: "activity", id: line()?.id as ActivityID });
+    expect(line()?.undone).toBe("you");
+    expect(await described()).toBe(1);
+    expect((await app.call("collections.list", {})).collections.map((c) => c.name)).toContain(
+      "Posters",
+    );
+    await app.call("history.undo", { target: back as UndoTarget });
+    await vi.waitFor(() => expect(line()?.undone).toBeUndefined());
+    expect(await described()).toBe(12);
+  });
+
+  it("say so when it took descriptions away, and how many of each", async () => {
+    const { app, store, agent, create } = setup(undefined, undefined, 40);
+    const writer = agent("Writer");
+    const ids = await run(writer, (await create(writer, "Posters")).batchId, 1, 8);
+    const other = agent("Other");
+    const { batchId } = await create(other, "Prints");
+    const take = (from: number, to: number, words: string | null) =>
+      other.call(
+        "descriptions.write",
+        { replace: true, descriptions: ids.slice(from, to).map((id) => ({ id, words })) },
+        { batchId },
+      );
+    await take(0, 3, null);
+    await take(3, 6, null);
+    await store.start();
+    expect(shown(store)[0]?.[0]).toBe("Removed the description of 6 pictures");
+    await take(6, 8, "A door");
+    await vi.waitFor(() =>
+      expect(shown(store)[0]?.[0]).toBe("Described 2 pictures, and removed the description of 6"),
+    );
+    const id = store.getSnapshot().sessions[0]?.changes[0]?.id as ActivityID;
+    await store.undo({ kind: "activity", id });
+    const { items } = await app.call("items.get", { ids });
+    expect(items.map((i) => i.description?.words)).toEqual(ids.map(() => "A lamp"));
+  });
+
+  it("go back but for the part that names a picture deleted forever since", async () => {
+    const { app, store, agent, create } = setup(undefined, undefined, 40);
+    const claude = agent("Claude Desktop");
+    const ids = await run(claude, (await create(claude, "Posters")).batchId, 3, 4);
+    // On the second of the three sheets.
+    const gone = [ids[5] as ItemID];
+    await app.call("items.trash", { ids: gone });
+    await app.call("items.deleteForever", { ids: gone });
+    await store.start();
+    const line = () => store.getSnapshot().sessions[0]?.changes[0];
+    expect(line()?.run).toHaveLength(3);
+    await store.undo({ kind: "activity", id: line()?.id as ActivityID });
+    const { total } = await app.call("items.query", { filter: { description: "written" } });
+    expect(total).toBe(3);
+    // Nothing is left of it that can be undone.
+    expect(line()).toMatchObject({ undone: "you" });
+  });
+
+  it("are counted to the first of them, however far down it is", async () => {
+    const { store, agent, create } = setup(10, undefined, 80);
+    const claude = agent("Claude Desktop");
+    await run(claude, (await create(claude, "Posters")).batchId, 30, 1);
+    await store.start();
+    expect(shown(store)[0]?.[0]).toBe("Described 30 pictures");
   });
 });
 

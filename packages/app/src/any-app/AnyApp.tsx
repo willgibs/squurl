@@ -26,7 +26,7 @@ import { roomOn } from "../grid/tile.ts";
 import { isAway } from "../place/usePlace.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
-import { cleanName, itemLabel, itemName, searchIn, tagName } from "../shell/labels.ts";
+import { cleanName, itemLabel, itemName, searchIn, spokenLabel, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
 import { useOneEscape } from "../shell/useOneEscape.ts";
 import { KINDS } from "../shell/views.ts";
@@ -457,7 +457,7 @@ function Picture(p: {
       id={`sq-any-${item.id}`}
       role="option"
       aria-selected={p.state !== undefined}
-      aria-label={itemLabel(item)}
+      aria-label={spokenLabel(item)}
       tabIndex={-1}
       className={asWords ? "sq-any-tile sq-any-words" : "sq-any-tile"}
       data-state={p.state}
@@ -554,7 +554,7 @@ function Large(p: {
             <img
               key={p.src}
               src={p.src}
-              alt={itemLabel(p.item)}
+              alt={spokenLabel(p.item)}
               draggable={false}
               style={onTile(p.item)}
             />

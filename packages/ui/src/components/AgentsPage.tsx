@@ -141,6 +141,13 @@ export interface AgentsPageProps {
     | undefined;
   /** "Recent activity" (R8-6 A), shown in the right-hand column while agents are on. */
   recentActivity?: ReactNode;
+  /**
+   * How many pictures have a description, of how many there are, and how all that agents wrote are
+   * taken away once the person confirmed it. Absent: no section, nor in a library without pictures.
+   * What an app wrote outlasts it, so the section stays for as long as there are any, also with
+   * agents off.
+   */
+  descriptions?: { written: number; pictures: number; onRemoveAll: () => void } | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -224,10 +231,15 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
       ) : agentAccess ? (
         <AgentsOn {...props} />
       ) : (
-        <AgentsOff
-          turningOn={changingAccess === true}
-          onTurnOn={() => props.onAccessChange(true)}
-        />
+        <>
+          <AgentsOff
+            turningOn={changingAccess === true}
+            onTurnOn={() => props.onAccessChange(true)}
+          />
+          {props.descriptions && props.descriptions.written > 0 ? (
+            <Descriptions {...props.descriptions} canAsk={false} home={props.headingRef} />
+          ) : null}
+        </>
       )}
     </section>
   );
@@ -498,6 +510,13 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               initialCopy={held?.copy}
             />
           ) : null}
+          {props.descriptions && hasDescriptions(props.descriptions, apps.length > 0) ? (
+            <Descriptions
+              {...props.descriptions}
+              canAsk={apps.length > 0}
+              home={props.headingRef}
+            />
+          ) : null}
           <NeverRules />
         </div>
         {props.recentActivity ? (
@@ -505,6 +524,118 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
         ) : null}
       </div>
     </>
+  );
+}
+
+/** So many pictures an agent is asked for at a time, which take it about so long. */
+const AT_A_TIME = 1000;
+const MINUTES = 15;
+
+/** Whether there is anything to say of descriptions: some, or an app that can write the first. */
+export const hasDescriptions = (
+  of: { written: number; pictures: number },
+  canAsk: boolean,
+): boolean => of.written > 0 || (canAsk && of.pictures > 0);
+
+/** What to ask an agent for, and what that takes, with so many pictures left. */
+export function askFor(left: number, some: boolean): { ask: string; takes: string } {
+  const allowance = "It uses your agent’s allowance.";
+  if (left >= AT_A_TIME) {
+    const count = AT_A_TIME.toLocaleString("en-US");
+    return {
+      ask: `Describe my ${some ? "next" : "newest"} ${count} pictures.`,
+      takes: `About ${MINUTES} minutes for ${count} pictures. ${allowance}`,
+    };
+  }
+  const minutes = Math.round((left * MINUTES) / AT_A_TIME);
+  const time = minutes > 0 ? `About ${minutes} minute${minutes === 1 ? "" : "s"}. ` : "";
+  return {
+    ask: some ? "Describe the rest of my pictures." : "Describe my pictures.",
+    takes: time + allowance,
+  };
+}
+
+/** What descriptions are for and how to ask for them; once there are some, how far they are. */
+function Descriptions({
+  written,
+  pictures,
+  onRemoveAll,
+  canAsk,
+  home,
+}: NonNullable<AgentsPageProps["descriptions"]> & {
+  /** There is an app to ask for more. */
+  canAsk: boolean;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
+}): ReactElement {
+  const [asking, setAsking] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  // The button goes with the last description, and focus would go with it.
+  const removing = useRef(false);
+  const some = written > 0;
+  const all = some && written >= pictures;
+  const n = (count: number) => count.toLocaleString("en-US");
+  const { ask, takes } = askFor(pictures - written, some);
+  return (
+    <Section
+      title="Descriptions"
+      action={
+        some ? (
+          <Button ref={opener} variant="neutral" size="sm" onClick={() => setAsking(true)}>
+            Remove All…
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="sq-agents-panel sq-agents-described">
+        <p className="sq-agents-strong">
+          {all
+            ? "Every picture has one"
+            : some
+              ? `${n(written)} of ${n(pictures)} pictures have one`
+              : "Find a picture by what you remember of it"}
+        </p>
+        <p className="sq-agents-sub">
+          {!canAsk
+            ? "A search reads them, and VoiceOver says them."
+            : all
+              ? "A search reads them, and VoiceOver says them. For what you add from now on, ask your agent again."
+              : some
+                ? `A search reads them, and VoiceOver says them. To go on, ask your agent: “${ask}”`
+                : `An app that can organize can say in a sentence what each picture shows. A search reads it, and VoiceOver says it. Ask your agent: “${ask}”`}
+        </p>
+        {all || !canAsk ? null : <p className="sq-agents-sub">{takes}</p>}
+      </div>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent
+          nested
+          title="Remove all descriptions?"
+          className="sq-agents-confirm"
+          finalFocus={() => {
+            const to = removing.current ? null : opener.current;
+            removing.current = false;
+            return to ?? home?.current ?? true;
+          }}
+          description="What your agents wrote goes. What you wrote yourself stays."
+          actions={
+            <>
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+              <Button
+                variant="ink"
+                onClick={() => {
+                  removing.current = true;
+                  setAsking(false);
+                  onRemoveAll();
+                }}
+              >
+                Remove
+              </Button>
+            </>
+          }
+        >
+          <p className="sq-agents-confirm-note">You can undo this.</p>
+        </DialogContent>
+      </Dialog>
+    </Section>
   );
 }
 

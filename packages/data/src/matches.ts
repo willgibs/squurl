@@ -1,9 +1,15 @@
 // Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
 // A card whose match came only from the text read in its picture, from a PDF's own pages or from what
-// somebody said of a part of its picture (a detail) carries a caption quoting it. A new title or tag
-// can be a better reason, or an old one gone: after a change the cards it touched are asked about
-// again.
-import type { ChangeEntity, DetailID, ItemID, ItemMatch } from "@squurl/api/types";
+// somebody said of a part of its picture (a detail) carries a caption quoting it, and so does one
+// found by its description, under the pointer. A new title or tag can be a better reason, or an old
+// one gone: after a change the cards it touched are asked about again.
+import type {
+  ChangeEntity,
+  DescriptionOrigin,
+  DetailID,
+  ItemID,
+  ItemMatch,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
 import type { ItemChange } from "./library.ts";
@@ -18,6 +24,7 @@ const WORDS: ReadonlySet<ChangeEntity> = new Set([
   "item_tag",
   "item_text",
   "item_detail",
+  "item_description",
   "tag",
 ]);
 
@@ -41,6 +48,8 @@ export interface FoundWords {
   readonly page?: number | undefined;
   /** For the words of a detail: which one. */
   readonly detail?: DetailID | undefined;
+  /** For the words of its description: whose they are. */
+  readonly describedBy?: DescriptionOrigin | undefined;
 }
 
 /** What stands in a picture, and what somebody said of a part of it: nothing a card shows. */
@@ -49,16 +58,22 @@ const UNSEEN: ReadonlySet<string> = new Set(["detail", "pageText", "imageText"])
 /**
  * What explains a match that nothing on the card does. A detail's words come first: a person or an
  * agent chose them for this picture. Then those of a PDF's pages, which name the page, and which a
- * first page's picture says too.
+ * first page's picture says too. The description says what can be seen, so it explains a match only
+ * where nothing else does, but for a word for what the picture shows (`label`), which has no words
+ * to quote.
  */
 export function foundWords(
-  match: Pick<ItemMatch, "fields" | "imageTextSnippet" | "page" | "detail">,
+  match: Pick<ItemMatch, "fields" | "imageTextSnippet" | "page" | "detail" | "description">,
 ): FoundWords | null {
-  const { page, detail } = match;
-  if (!match.fields.every((f) => UNSEEN.has(f))) return null;
+  const { page, detail, description } = match;
+  const fields = match.fields.filter((f) => f !== "description");
+  if (description && fields.every((f) => f === "label")) {
+    return { snippet: description.snippet, describedBy: description.origin };
+  }
+  if (!fields.every((f) => UNSEEN.has(f))) return null;
   if (detail) return { snippet: detail.snippet, detail: detail.id };
-  if (page && !match.fields.includes("detail")) return page;
-  const snippet = pictureTextOnly(match);
+  if (page && !fields.includes("detail")) return page;
+  const snippet = pictureTextOnly({ ...match, fields });
   return snippet === null ? null : { snippet };
 }
 
@@ -159,7 +174,12 @@ export class PictureTextMatches {
       if (this.asked.get(id) !== question) continue;
       const now = words.get(id) ?? undefined;
       const was = this.snippets.get(id);
-      if (now?.snippet === was?.snippet && now?.page === was?.page && now?.detail === was?.detail)
+      if (
+        now?.snippet === was?.snippet &&
+        now?.page === was?.page &&
+        now?.detail === was?.detail &&
+        now?.describedBy === was?.describedBy
+      )
         continue;
       if (now) this.snippets.set(id, now);
       else this.snippets.delete(id);

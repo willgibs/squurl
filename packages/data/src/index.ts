@@ -86,6 +86,7 @@ export {
   updateCollection,
   withChildren,
 } from "./collections.ts";
+export { removeDescriptions } from "./descriptions.ts";
 export { type FoldersSnapshot, FoldersStore } from "./folders.ts";
 export { followItem } from "./followItem.ts";
 export { holdsWords } from "./holdsWords.ts";

@@ -1,8 +1,9 @@
 // The caption of a card whose match came only from the text read in its picture, or from the words of
-// a detail: the found word, marked, with what stands around it, cut to one line of the card. A screen
-// reader hears "Text in the picture: “…”" with the whole snippet. The snippet is text from outside.
+// a detail or of its description: the found word, marked, with what stands around it, cut to one line
+// of the card. A screen reader hears "Text in the picture: “…”" with the whole snippet. The snippet
+// is text from outside.
 
-import { matchRanges, queryWords } from "@squurl/api/text-search";
+import { matchRanges, queryWords, type Reading } from "@squurl/api/text-search";
 import type { FoundWords } from "@squurl/data";
 import { cleanUntrustedText } from "@squurl/ui";
 
@@ -19,9 +20,16 @@ export function snippetText(snippet: string): string {
 }
 
 /** The caption's whole sentence (also the card's accessible description), or null. */
-export function pictureCaption({ snippet, page, detail }: FoundWords): string | null {
+export function pictureCaption(found: FoundWords): string | null {
+  const { snippet, page, detail, describedBy } = found;
   const text = snippetText(snippet);
-  const where = detail ? "Detail" : page ? `Page ${pageNumber(page)}` : "Text in the picture";
+  const where = describedBy
+    ? "Description"
+    : detail
+      ? "Detail"
+      : page
+        ? `Page ${pageNumber(page)}`
+        : "Text in the picture";
   return text ? `${where}: “${text}”` : null;
 }
 
@@ -50,6 +58,7 @@ export function captionParts(
   snippet: string,
   search: string,
   fits: (parts: readonly CaptionPart[]) => boolean,
+  reading?: Reading,
 ): CaptionPart[] {
   const text = snippetText(snippet);
   // Whole characters as a reader sees them: nothing is ever cut inside an emoji or an accent.
@@ -59,7 +68,7 @@ export function captionParts(
     units.push({ at: points, text: segment });
     points += Array.from(segment).length;
   }
-  const ranges = matchRanges(queryWords(search) ?? [], text);
+  const ranges = matchRanges(queryWords(search) ?? [], text, reading);
   const found = units.map((u, i) => {
     const end = units[i + 1]?.at ?? points;
     return ranges.some((r) => r.start < end && r.end > u.at);

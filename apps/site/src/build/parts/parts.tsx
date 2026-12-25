@@ -334,6 +334,9 @@ export async function renderParts() {
       onRename={never}
       onNote={never}
       edits={{} as InspectorProps["edits"]}
+      saving={{} as InspectorProps["saving"]}
+      search=""
+      onShow={nothing}
       similar={{
         load: () => Promise.resolve(f.alike.slice(0, ROW_ASKS)),
         srcOf: (item) => mediaOf(item, "mark"),
