@@ -208,6 +208,8 @@ extension LibraryStore {
     /// Otherwise it stays, and nothing asks for it again.
     @discardableResult
     public func removeUnfinishedAdds() async -> Int {
+        // Which files no row names is for a whole database to say.
+        guard isLookedThrough else { return 0 }
         let notes = unfinishedAdds.withLock { notes in
             defer { notes = [] }
             return notes

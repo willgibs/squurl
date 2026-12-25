@@ -726,6 +726,8 @@ extension LibraryStore {
     /// activities were done with.
     @discardableResult
     public func giveBackUndoneMoves() async throws -> Int {
+        // What nothing needs any more is for a whole database to say. The core asks again after the look.
+        guard isLookedThrough else { return 0 }
         let now = clock().millis
         let cutoff = now - Self.undoneMoveKept
         try await forgetOldMoves()

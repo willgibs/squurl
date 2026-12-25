@@ -122,7 +122,7 @@ extension LibraryStore {
 
     /// A page that cannot be read, or an index in a format SQLite does not know, with which it does not
     /// even begin.
-    private static func isAboutTheFile(_ error: DatabaseError) -> Bool {
+    static func isAboutTheFile(_ error: DatabaseError) -> Bool {
         [.SQLITE_CORRUPT, .SQLITE_ERROR].contains(error.resultCode)
     }
 

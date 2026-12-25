@@ -271,6 +271,13 @@ import Testing
                 }
             ),
             (
+                "what the look through it goes by",
+                { package, _ in
+                    try Self.files.createSymbolicLink(
+                        at: package.damagedURL, withDestinationURL: package.manifestURL)
+                }
+            ),
+            (
                 "a pipe",
                 { package, _ in
                     try Self.files.removeItem(at: package.manifestURL)

@@ -48,6 +48,25 @@ import Testing
                 atPath: dir.url.appending(path: "Given/Posters/a.png").path))
     }
 
+    /// Which files nothing names any more is for a whole database to say. A move that is taken back
+    /// goes on by itself as the library opens, and asks for this at its end.
+    @Test func nothingGoesBeforeTheLibraryWasLookedThrough() async throws {
+        let (dir, clock) = (try TempDir(), TestClock())
+        var store = try makeStore(dir, clock: clock)
+        let move = try await moved(store, dir, clock)
+        try await store.undo(batch: move.batch)
+        try await store.close()
+        clock.advance(2 * day)
+        store = try LookTests.opened(dir, clock)
+        #expect(!store.isLookedThrough)
+        #expect(try await store.giveBackUndoneMoves() == 0)
+        #expect(FileManager.default.fileExists(atPath: move.file.path))
+        #expect(store.lookThrough() == .passed)
+        #expect(try await store.giveBackUndoneMoves() == 1)
+        #expect(!FileManager.default.fileExists(atPath: move.file.path))
+        try await store.close()
+    }
+
     @Test func aMoveThatWasRedoneKeepsItsFiles() async throws {
         let (dir, clock) = (try TempDir(), TestClock())
         let store = try makeStore(dir, clock: clock)
