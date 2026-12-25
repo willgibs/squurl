@@ -133,6 +133,39 @@ test("Return with nothing offered opens the list, and does not run on through it
   }).toPass();
 });
 
+test("a second Return pressed before the list was drawn does not run on through it", async ({
+  page,
+}) => {
+  await open(page, "long-note");
+  const list = page.getByRole("listbox", { name: "Collections" });
+  await expect(bar(page).getByRole("button")).toHaveText(/^Choose a Collection/);
+  // A busy Mac: the list is made, and its first frame comes much later than the next key.
+  await page.evaluate(() => {
+    const w = window as unknown as { __blocked?: boolean };
+    new MutationObserver((_, all) => {
+      if (!document.querySelector("[role='listbox'][aria-label='Collections']")) return;
+      all.disconnect();
+      w.__blocked = true;
+      const from = performance.now();
+      while (performance.now() - from < 900);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  // Pressed twice at once, both on their way before the first is answered.
+  const { keyboard } = page;
+  await Promise.all([
+    keyboard.down("Enter"),
+    keyboard.up("Enter"),
+    keyboard.down("Enter"),
+    keyboard.up("Enter"),
+  ]);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __blocked?: boolean }).__blocked))
+    .toBe(true);
+  await page.waitForTimeout(300);
+  await expect(list).toBeVisible();
+  await expect(last(page)).toHaveCount(0);
+});
+
 test("digits go by their place, with and without Shift", async ({ page }) => {
   await open(page);
   // A French keyboard: the key of 2 gives é, and with Shift a 2.

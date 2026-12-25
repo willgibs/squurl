@@ -200,7 +200,20 @@ function FindField({
   collections,
 }: SortPageProps & { current: SortingSave }): ReactElement {
   const [text, setText] = useState("");
-  const opened = useRef(Date.now());
+  /** When the list was first seen: on a busy Mac that can be long after it was made. */
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    const see = () => {
+      seen.current ??= performance.now();
+    };
+    const frame = requestAnimationFrame(see);
+    // A covered window draws no frames.
+    const timer = setTimeout(see, LIST_READ_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
   const list = usePickList();
   const field = useRef<HTMLInputElement>(null);
   useFieldFocus(field);
@@ -262,7 +275,8 @@ function FindField({
             onBlur={() => session.closeField("find")}
             onKeyDown={(e) => {
               if (composing(e)) return;
-              const unread = Date.now() - opened.current < LIST_READ_MS;
+              // By when the key was pressed: it can have waited in line until the list was there.
+              const unread = seen.current === null || e.timeStamp - seen.current < LIST_READ_MS;
               if (e.key === "Enter" && unread && !view.offer && !typed) {
                 e.preventDefault();
                 return;
