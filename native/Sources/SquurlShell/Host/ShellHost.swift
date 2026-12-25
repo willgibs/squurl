@@ -59,8 +59,8 @@ public final class ShellHost: NSObject {
     private var revealLimit: Task<Void, Never>?
     private var revealWaiters: [CheckedContinuation<WindowReveal.Shown, Never>] = []
     /// How long the window is closed until that is told (`ShellConfiguration.windowStaysClosed`);
-    /// shorter in tests.
-    var closedForLong = Duration.seconds(60)
+    /// shorter in tests and in the smoke check.
+    package var closedForLong = Duration.seconds(60)
     private var staysClosed: Task<Void, Never>?
     private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")

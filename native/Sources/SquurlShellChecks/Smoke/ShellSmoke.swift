@@ -676,6 +676,9 @@ enum ShellSmoke {
             begin("a title typed as the library closes")
             await checkLeaving(host, library, check)
 
+            begin("a window that stays closed")
+            await checkClosedWindow(host, library, check)
+
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and
             // loses it once the file is put back.
