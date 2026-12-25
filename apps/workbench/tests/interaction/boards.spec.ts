@@ -184,6 +184,49 @@ test("⇧⌘N makes an empty board where nothing is selected, and Escape keeps i
   expect((await inCore(page)).nodes).toEqual([]);
 });
 
+for (const by of ["the mouse", "the keys"])
+  test(`Rename in an open board's name, by ${by}: the field keeps the focus, however late the menu gives it back`, async ({
+    page,
+  }) => {
+    await open(page, "open");
+    if (by === "the mouse") await nameButton(page).click();
+    else {
+      await nameButton(page).focus();
+      await page.keyboard.press("Enter");
+    }
+    const rename = page.getByRole("menuitem", { name: "Rename" });
+    await expect(rename).toBeVisible();
+    // A menu asks where the focus goes, and moves it there a moment later. On a busy Mac a field can
+    // come in between. Here it always would: what is put off for a moment takes a while, and what
+    // the menu does with the focus takes longer still.
+    await page.addStyleTag({ content: ".sq-menu { transition: none !important }" });
+    await page.evaluate(() => {
+      const { setTimeout: wait } = window;
+      window.setTimeout = ((run: TimerHandler, ms = 0, ...rest: unknown[]) =>
+        wait(run, ms < 10 ? 150 : ms, ...rest)) as typeof window.setTimeout;
+      const { focus } = HTMLElement.prototype;
+      HTMLElement.prototype.focus = function (options) {
+        if (this.matches("input, textarea, [role='menuitem']")) focus.call(this, options);
+        else wait(() => focus.call(this, options), 400);
+      };
+    });
+    if (by === "the mouse") await rename.click();
+    else {
+      await expect(rename).toBeFocused();
+      await page.keyboard.press("Enter");
+    }
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const field = board(page).getByRole("textbox", { name: "Board name" });
+    await expect(field).toBeFocused();
+    // Guard: what would take the focus away again does so after 400 ms.
+    await page.waitForTimeout(700);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Autumn wall");
+    await page.keyboard.press("Enter");
+    await expect(nameButton(page)).toHaveText("Autumn wall");
+    expect((await inCore(page, "Autumn wall")).trashed).toBe(false);
+  });
+
 test("a collection's menu makes a board of everything in it", async ({ page }) => {
   await open(page, "library");
   await page.keyboard.press("Meta+2");
