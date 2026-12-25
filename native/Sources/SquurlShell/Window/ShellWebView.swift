@@ -25,6 +25,37 @@ public final class ShellWebView: WKWebView {
         underPageBackgroundColor = PageGround.resolved(for: effectiveAppearance)
     }
 
+    // MARK: Reduce Transparency
+
+    /// Whether the Mac reduces transparency; a test says it itself.
+    var reducesTransparency = { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
+    private var toldSolid = false
+    private var displayOptions: (any NSObjectProtocol)?
+
+    /// Keeps the page told that its glass is to be solid, by an attribute of its root
+    /// (packages/tokens, tokens.css): WebKit answers `prefers-contrast` and
+    /// `prefers-reduced-motion`, but does not know `prefers-reduced-transparency`.
+    func followReducedTransparency() {
+        tellTransparency()
+        displayOptions = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tellTransparency() }
+        }
+    }
+
+    private func tellTransparency() {
+        let solid = reducesTransparency()
+        guard solid != toldSolid else { return }
+        toldSolid = solid
+        let tell = "document.documentElement.toggleAttribute('data-solid-glass', \(solid))"
+        // For every page from here on, before its first frame, and for the one that shows.
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: tell, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        evaluateJavaScript(tell, completionHandler: nil)
+    }
+
     /// Top-left-origin point in view coordinates (CSS px at zoom 1).
     func pagePoint(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
