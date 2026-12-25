@@ -970,8 +970,12 @@ export interface DetailsUpdateResult {
   activityId: ActivityID | null;
 }
 
-/** The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier. */
+/** A library Squurl remembers beside its own: "ear_" and a 26-character ULID. */
+export type EarlierID = string & z.$brand<"EarlierID">;
+
+/** A library that Squurl left for another: it was missing when a person opened one in its stead, or open when they went back to an earlier one. It is as it was, and place.openEarlier goes back to it. It is remembered until it is opened or place.forgetEarlier names it. Only an open one with nothing in it is not remembered when it is left. One that was moved is here once, and not while it is the one that is open; a copy has the same id and is another library, so both can be here, each with its place. */
 export interface EarlierLibrary {
+  id: EarlierID;
   displayPath: string;
   disk?: PlaceDisk | undefined;
   there: boolean;
@@ -1769,7 +1773,7 @@ export interface PlaceChangedEvent {
   at: Timestamp;
   place: LibraryPlace;
   relocation?: Relocation | undefined;
-  earlier?: EarlierLibrary | undefined;
+  earlier?: EarlierLibrary[] | undefined;
 }
 
 export interface PlaceDisk {
@@ -1777,7 +1781,9 @@ export interface PlaceDisk {
   own: boolean;
 }
 
-export type PlaceForgetEarlierParams = Record<string, never>;
+export interface PlaceForgetEarlierParams {
+  id: EarlierID;
+}
 
 export type PlaceForgetEarlierResult = Record<string, never>;
 
@@ -1790,14 +1796,16 @@ export type PlaceGetParams = Record<string, never>;
 export interface PlaceGetResult {
   place: LibraryPlace;
   relocation?: Relocation | undefined;
-  earlier?: EarlierLibrary | undefined;
+  earlier?: EarlierLibrary[] | undefined;
 }
 
 export interface PlaceLookParams {
   path: string;
 }
 
-export type PlaceOpenEarlierParams = Record<string, never>;
+export interface PlaceOpenEarlierParams {
+  id: EarlierID;
+}
 
 export type PlaceOpenNewParams = Record<string, never>;
 

@@ -687,7 +687,10 @@ export class MockLibrary {
       def.layer === "core" || def.name === "library.storage" ? this.service.place.refusal() : null;
     if (missing) {
       const { message, reason } = missing;
-      return fail("LIBRARY_LOCKED", message, { retryable: true, details: { reason } });
+      // One that is there and did not open is a failure, as the app's own.
+      return reason
+        ? fail("LIBRARY_LOCKED", message, { retryable: true, details: { reason } })
+        : fail("INTERNAL", message);
     }
     if (this.locked) {
       return fail("LIBRARY_LOCKED", "The library is busy; try again shortly.", { retryable: true });

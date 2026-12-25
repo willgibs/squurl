@@ -4685,19 +4685,29 @@ extension API {
         }
     }
 
-    /// The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier.
+    /// A library Squurl remembers beside its own: "ear_" and a 26-character ULID.
+    public struct EarlierID: PrefixedID {
+        public static let prefix = "ear"
+        public let rawValue: String
+        public init(unchecked rawValue: String) { self.rawValue = rawValue }
+    }
+
+    /// A library that Squurl left for another: it was missing when a person opened one in its stead, or open when they went back to an earlier one. It is as it was, and place.openEarlier goes back to it. It is remembered until it is opened or place.forgetEarlier names it. Only an open one with nothing in it is not remembered when it is left. One that was moved is here once, and not while it is the one that is open; a copy has the same id and is another library, so both can be here, each with its place.
     public struct EarlierLibrary: APIPayload {
+        public var id: EarlierID
         public var displayPath: String
         public var disk: PlaceDisk?
         public var there: Bool
 
-        public init(displayPath: String, disk: PlaceDisk? = nil, there: Bool) {
+        public init(id: EarlierID, displayPath: String, disk: PlaceDisk? = nil, there: Bool) {
+            self.id = id
             self.displayPath = displayPath
             self.disk = disk
             self.there = there
         }
 
         private enum CodingKeys: String, CodingKey {
+            case id
             case displayPath
             case disk
             case there
@@ -4705,6 +4715,7 @@ extension API {
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(EarlierID.self, forKey: .id)
             self.displayPath = try c.decode(String.self, forKey: .displayPath)
             self.disk = try c.decodeAbsentOrValue(PlaceDisk.self, forKey: .disk)
             self.there = try c.decode(Bool.self, forKey: .there)
@@ -4712,6 +4723,7 @@ extension API {
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
             try c.encode(displayPath, forKey: .displayPath)
             try c.encodeIfPresent(disk, forKey: .disk)
             try c.encode(there, forKey: .there)
@@ -8505,9 +8517,9 @@ extension API {
         public var at: Date
         public var place: LibraryPlace
         public var relocation: Relocation?
-        public var earlier: EarlierLibrary?
+        public var earlier: [EarlierLibrary]?
 
-        public init(at: Date, place: LibraryPlace, relocation: Relocation? = nil, earlier: EarlierLibrary? = nil) {
+        public init(at: Date, place: LibraryPlace, relocation: Relocation? = nil, earlier: [EarlierLibrary]? = nil) {
             self.at = at
             self.place = place
             self.relocation = relocation
@@ -8526,7 +8538,7 @@ extension API {
             self.at = try c.decode(Date.self, forKey: .at)
             self.place = try c.decode(LibraryPlace.self, forKey: .place)
             self.relocation = try c.decodeAbsentOrValue(Relocation.self, forKey: .relocation)
-            self.earlier = try c.decodeAbsentOrValue(EarlierLibrary.self, forKey: .earlier)
+            self.earlier = try c.decodeAbsentOrValue([EarlierLibrary].self, forKey: .earlier)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -8543,7 +8555,9 @@ extension API {
                 v.validate(at: path + ".relocation", into: &issues)
             }
             if let v = self.earlier {
-                v.validate(at: path + ".earlier", into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".earlier" + "[\(i0)]", into: &issues)
+                }
             }
         }
     }
@@ -8563,8 +8577,10 @@ extension API {
     }
 
     public struct PlaceForgetEarlierParams: APIPayload {
+        public var id: EarlierID
 
-        public init() {
+        public init(id: EarlierID) {
+            self.id = id
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -8598,9 +8614,9 @@ extension API {
     public struct PlaceGetResult: APIPayload {
         public var place: LibraryPlace
         public var relocation: Relocation?
-        public var earlier: EarlierLibrary?
+        public var earlier: [EarlierLibrary]?
 
-        public init(place: LibraryPlace, relocation: Relocation? = nil, earlier: EarlierLibrary? = nil) {
+        public init(place: LibraryPlace, relocation: Relocation? = nil, earlier: [EarlierLibrary]? = nil) {
             self.place = place
             self.relocation = relocation
             self.earlier = earlier
@@ -8616,7 +8632,7 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.place = try c.decode(LibraryPlace.self, forKey: .place)
             self.relocation = try c.decodeAbsentOrValue(Relocation.self, forKey: .relocation)
-            self.earlier = try c.decodeAbsentOrValue(EarlierLibrary.self, forKey: .earlier)
+            self.earlier = try c.decodeAbsentOrValue([EarlierLibrary].self, forKey: .earlier)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -8632,7 +8648,9 @@ extension API {
                 v.validate(at: path + ".relocation", into: &issues)
             }
             if let v = self.earlier {
-                v.validate(at: path + ".earlier", into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".earlier" + "[\(i0)]", into: &issues)
+                }
             }
         }
     }
@@ -8650,8 +8668,10 @@ extension API {
     }
 
     public struct PlaceOpenEarlierParams: APIPayload {
+        public var id: EarlierID
 
-        public init() {
+        public init(id: EarlierID) {
+            self.id = id
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
