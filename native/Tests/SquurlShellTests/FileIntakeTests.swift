@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SquurlIngest
 import Testing
+import UniformTypeIdentifiers
 import WebKit
 
 @testable import SquurlShell
@@ -170,6 +171,71 @@ import WebKit
         for answer in list { continuation.yield(answer) }
         continuation.finish()
         return stream
+    }
+
+    /// What macOS calls a folder "Work.library" that it shows as a file, as it does where an app that
+    /// has such folders is installed. Made of the ending, so the same on every Mac; Info.plist has it.
+    nonisolated static let libraryType = "dyn.ah62d4qmuhk2x45dmqm3gc6x3"
+
+    /// An Eagle library is a folder to every way in, also where the Mac shows it as one file.
+    @Test(arguments: [false, true])
+    func anEagleLibraryComesInByEveryWay(_ isShownAsFile: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-library-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var library = folder.appending(path: "Work.library", directoryHint: .isDirectory)
+        var other = folder.appending(path: "Code.library", directoryHint: .isDirectory)
+        for one in [library.appending(path: "images"), other] {
+            try FileManager.default.createDirectory(at: one, withIntermediateDirectories: true)
+        }
+        try Data(#"{ "folders": [] }"#.utf8).write(to: library.appending(path: "metadata.json"))
+        var mark = URLResourceValues()
+        mark.isPackage = isShownAsFile
+        try library.setResourceValues(mark)
+        try other.setResourceValues(mark)
+
+        let seen = URL(
+            filePath: library.path(percentEncoded: false), directoryHint: .isDirectory)
+        let values = try seen.resourceValues(forKeys: [.isPackageKey, .contentTypeKey])
+        #expect(values.isPackage == isShownAsFile)
+        let type = try #require(values.contentType)
+        #expect(type.conforms(to: .folder) != isShownAsFile)
+        if isShownAsFile {
+            if type.isDynamic { #expect(type.identifier == Self.libraryType) }
+            for foldersOnly in [true, false] {
+                let choosable = FileIntake.choosable(foldersOnly: foldersOnly)
+                #expect(choosable.contains { type.conforms(to: $0) })
+            }
+        }
+
+        // Another folder of that name that is shown as a file is one, as an app is.
+        let files = [library, other]
+        let (intake, webView, root) = makeIntake()
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects(files.map { $0 as NSURL })
+        webView.dropped?(board)
+        let opened = OpenedFiles(temporaryRoot: root)
+        opened.libraryOpened()
+        opened.receive(files)
+        let folders = (isShownAsFile ? [library] : files).map { $0.path(percentEncoded: false) }
+        for (way, reply) in [
+            ("a drop", try json(await intake.takeDrop())),
+            ("the Dock icon", try json(await opened.take())),
+        ] {
+            #expect(reply["folders"] as? [String] == folders, "\(way)")
+        }
+    }
+
+    /// Asking for folders offers nothing else that the panel calls a file.
+    @Test func onlyAnEagleLibraryIsChosenBesideFolders() {
+        let types = FileIntake.choosable(foldersOnly: true)
+        #expect(types.count == 1)
+        for ending in ["png", "pdf", "mov", "txt", "app"] {
+            guard let type = UTType(filenameExtension: ending) else { continue }
+            #expect(!types.contains { type.conforms(to: $0) }, "\(ending)")
+        }
     }
 
     /// Every way in says of its files which the window does not take, by their bytes: a drop, a paste

@@ -269,6 +269,14 @@ final class FileIntake {
 
     // MARK: shell.chooseFiles
 
+    /// What the open panel lets a person choose among what it takes for files; folders are always
+    /// there. Where Eagle is installed the Mac shows its libraries as files, also when only folders
+    /// are asked for.
+    static func choosable(foldersOnly: Bool) -> [UTType] {
+        let library = UTType(filenameExtension: "library", conformingTo: .package)
+        return (foldersOnly ? [] : GivenFile.types) + [library].compactMap(\.self)
+    }
+
     func chooseFiles(foldersOnly: Bool = false) async throws -> String {
         guard let window = webView?.window else {
             throw BridgeError.unavailable("the interface has no window")
@@ -281,8 +289,8 @@ final class FileIntake {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
-        panel.canChooseFiles = !foldersOnly
-        if !foldersOnly { panel.allowedContentTypes = GivenFile.types }
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = Self.choosable(foldersOnly: foldersOnly)
         // Nothing comes in yet when a folder is chosen: it is counted, and then asked about.
         panel.prompt = foldersOnly ? "Choose" : "Add"
         let response = await panel.beginSheetModal(for: window)
