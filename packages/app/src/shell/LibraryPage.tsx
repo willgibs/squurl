@@ -134,12 +134,13 @@ export function useColumns(
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
-    return onResize([el], () => setColumns(columnsAt(el.clientWidth - PAD * 2, size)));
+    return onResize([el], () => setColumns(columnsIn(el, size)));
   }, [area, size, mode]);
   return columns;
 }
 
-const columnsAt = (width: number, size: CardSize) => columnsFor(width, size, GAP);
+const columnsIn = (area: HTMLElement, size: CardSize) =>
+  columnsFor(area.clientWidth - PAD * 2, size, GAP);
 
 export interface LibraryPageProps {
   /** What stands after the last card of a library that is nearly empty. */
@@ -353,7 +354,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         className="sq-shell-grid"
         source={rows.source}
         columns={p.columns}
-        columnsFor={(width) => columnsAt(width, size)}
+        columnsNow={() => (p.area.current ? columnsIn(p.area.current, size) : p.columns)}
         options={options}
         imageOf={imageOf}
         labelOf={labelOf}

@@ -69,10 +69,10 @@ export interface MasonryGridProps<Id, R> {
   /** 2 to 8. Changes animate the mounted cards only. */
   columns: number;
   /**
-   * The count for a width of the cards, for a grid whose `columns` follow its size: it then lays a
-   * new size out once, not at the old count first.
+   * What `columns` will be for the room there is now, for a grid whose count follows it: a new size
+   * is then laid out once, not at the old count first.
    */
-  columnsFor?: ((width: number) => number) | undefined;
+  columnsNow?: (() => number) | undefined;
   /** Thumbnail URL for a record; undefined shows the placeholder colour only. */
   imageOf(record: R): string | undefined;
   /**
@@ -417,7 +417,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   }
   const ctl = ctlRef.current;
   ctl.opts.reducedMotion = reducedMotion;
-  ctl.opts.columnsFor = props.columnsFor;
+  ctl.opts.columnsNow = props.columnsNow;
   ctl.sync = flushSync;
   const propsRef = useRef(props);
   propsRef.current = props;

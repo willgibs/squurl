@@ -161,7 +161,7 @@ describe("GridController", () => {
 
   it("a new width with another count is one layout, and each card goes straight from its place", async () => {
     const { ctl, scroller, moves } = await drawnGrid();
-    ctl.opts.columnsFor = (width) => (width > 300 ? 3 : 2);
+    ctl.opts.columnsNow = () => (scroller.clientWidth > 300 ? 3 : 2);
     // The page begins 60 px further to the left: the cards stood still meanwhile.
     Object.assign(scroller, {
       getBoundingClientRect: () => ({ left: 40, top: 50 }),
