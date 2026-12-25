@@ -149,6 +149,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var rev: Int64
     public var tags: [ItemTag]
     public var collectionIDs: [CollectionID]
+    /// The parts of its picture somebody pointed at, in the order they were made.
+    public var details: [DetailRecord] = []
     /// The placeholder colour (`0xRRGGBB`) once ingest has seen the file.
     public var placeholder: UInt32? = nil
     /// Where reading its picture stands; nil for an item that is never analysed.

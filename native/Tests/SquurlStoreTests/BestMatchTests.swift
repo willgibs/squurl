@@ -68,7 +68,7 @@ import Testing
         var facts: [Fact] = []
         var rows: [(Fact, [String?])] = []
         for _ in 0..<count {
-            let texts = (0..<10).map { _ in dice.some() }
+            let texts = (0..<11).map { _ in dice.some() }
             let added = Int64.random(in: 1...20, using: &dice)
             let fact = Fact(
                 // Ids in no order of time, so that a tie is told by the id alone.
@@ -77,7 +77,7 @@ import Testing
                 added: added,
                 groups: [
                     [texts[0], texts[1], texts[2]].compactMap(\.self),
-                    [texts[3], texts[4], texts[5], texts[6]].compactMap(\.self),
+                    [texts[3], texts[4], texts[5], texts[6], texts[10]].compactMap(\.self),
                     [texts[7], texts[8], texts[9]].compactMap(\.self),
                 ], isRed: Bool.random(using: &dice), isFiled: Bool.random(using: &dice))
             facts.append(fact)
@@ -131,6 +131,17 @@ import Testing
                             arguments: [
                                 rid * Int64(Schema.pagesApart) + Int64(number), id, number, text,
                             ])
+                    }
+                }
+                if let words = texts[10] {
+                    // In the second detail, after one that says nothing asked for.
+                    for text in ["blank", words] {
+                        try db.execute(
+                            sql: """
+                                INSERT INTO item_details (id, item_id, x, y, w, h, words, made_by,
+                                                          created_at, updated_at, rev)
+                                VALUES (?, ?, 0, 0, 1, 1, ?, 'cli_1', 0, 0, 0)
+                                """, arguments: [DetailID.generate().rawValue, id, text])
                     }
                 }
                 try db.execute(

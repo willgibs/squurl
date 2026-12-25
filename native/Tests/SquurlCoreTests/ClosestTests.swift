@@ -18,6 +18,8 @@ import Testing
             var sourceUrl: String?
             var text: String?
             var labels: [String]?
+            /// What is said of parts of its picture.
+            var details: [String]?
             var palette: [[Int]]?
             /// Words on its pages, as a PDF has them.
             var page: String?
@@ -73,6 +75,14 @@ import Testing
                             INSERT INTO item_text (item_id, source, text, updated_at, rev)
                             VALUES (?, ?, ?, 0, 0)
                             """, arguments: [id.rawValue, source, text])
+                }
+                for words in item.details ?? [] {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO item_details (id, item_id, x, y, w, h, words, made_by,
+                                                      created_at, updated_at, rev)
+                            VALUES (?, ?, 0, 0, 1, 1, ?, 'cli_1', 0, 0, 0)
+                            """, arguments: [DetailID.generate().rawValue, id.rawValue, words])
                 }
                 if let page = item.page {
                     try db.execute(

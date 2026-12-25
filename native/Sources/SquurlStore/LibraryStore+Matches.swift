@@ -10,6 +10,8 @@ public struct TextMatch: Sendable, Hashable {
     public var imageTextSnippet: String?
     /// The page of a PDF to open; only when `fields` holds `pageText`.
     public var page: PageMatch?
+    /// Which of its details; only when `fields` holds `detail`.
+    public var detail: DetailMatch?
 }
 
 extension LibraryStore {
@@ -62,11 +64,8 @@ extension LibraryStore {
             for (position, row) in rows.enumerated() {
                 for (field, column) in columns.enumerated() {
                     guard let value: String = row[column], !value.isEmpty else { continue }
-                    // The marks below are separators to the tokenizer, so no word changes.
-                    let plain = String(
-                        String.UnicodeScalarView(
-                            value.unicodeScalars.map { $0 == "\u{1}" || $0 == "\u{2}" ? " " : $0 }))
-                    try insert.execute(arguments: [position * perItem + field, plain])
+                    try insert.execute(
+                        arguments: [position * perItem + field, Self.unmarked(value)])
                 }
             }
             let picture = columns.firstIndex(of: "image_text") ?? -1
@@ -86,13 +85,26 @@ extension LibraryStore {
                     found[id]?.imageTextSnippet = Self.snippet(marked: marked, text: text)
                 }
             }
-            // The words on a PDF's pages are asked of their own index, last as in the contract.
+            // The words on a PDF's pages are asked of their own index, and then those of the details,
+            // last as in the contract.
             for (id, page) in try Self.matchedPages(db, phrases, ids: raw) {
                 found[ItemID(unchecked: id)]?.fields.append(.pageText)
                 found[ItemID(unchecked: id)]?.page = page
             }
+            for (id, detail) in try Self.matchedDetails(db, phrases, ids: raw) {
+                found[ItemID(unchecked: id)]?.fields.append(.detail)
+                found[ItemID(unchecked: id)]?.detail = detail
+            }
             return found
         }
+    }
+
+    /// A text without the two marks the table sets around a found word. They are separators to the
+    /// tokenizer, as a space is, so no word changes, and every character keeps its place.
+    static func unmarked(_ text: String) -> String {
+        String(
+            String.UnicodeScalarView(
+                text.unicodeScalars.map { $0 == "\u{1}" || $0 == "\u{2}" ? " " : $0 }))
     }
 
     /// The snippet of `text` around the first word the table marked (U+0001 before it, U+0002

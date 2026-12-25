@@ -56,6 +56,9 @@ enum ActivitySentence {
         return n == 0 ? "Added \(given)" : "\(added(n, to: collection)), and \(given)"
     }
     static let editedItem = "Edited 1 item"
+    static let addedDetail = "Added a detail to 1 item"
+    static let editedDetail = "Edited a detail of 1 item"
+    static let removedDetail = "Removed a detail from 1 item"
     static let removedPicture = "Removed the picture from 1 link"
     static func itemState(_ command: String, _ n: Int) -> String {
         switch command {
@@ -161,8 +164,8 @@ extension LibraryStore {
     /// `touched` lists at most this many ids each.
     static let touchedLimit = 20
 
-    /// What a change's row operations touched: items through their own rows, their tags and
-    /// their memberships; collections through their rows and memberships; tags through their rows
+    /// What a change's row operations touched: items through their own rows, their tags, their
+    /// details and their memberships; collections through their rows and memberships; tags through their rows
     /// and their items; `boards` are the boards it changed or changed anything on. Ids are sorted
     /// and cut at 20.
     static func touched(_ ops: [RowOp], boards: [String] = []) -> API.ActivityTouched {
@@ -185,6 +188,7 @@ extension LibraryStore {
             case "items": items.formUnion([id("id")].compactMap { $0 })
             case "collections": collections.formUnion([id("id")].compactMap { $0 })
             case "tags": tags.formUnion([id("id")].compactMap { $0 })
+            case "item_details": items.formUnion([id("item_id")].compactMap { $0 })
             case "collection_items":
                 items.formUnion([id("item_id")].compactMap { $0 })
                 collections.formUnion([id("collection_id")].compactMap { $0 })

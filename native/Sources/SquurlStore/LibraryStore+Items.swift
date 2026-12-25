@@ -525,8 +525,8 @@ extension LibraryStore {
     }
 
     /// The items a batch's changes added or changed, read from each activity's `forward`
-    /// journal as `touched(_:)` counts them: an `items` row by its `id`, a `collection_items` or
-    /// `item_tags` row by its `item_id` (an insert carries the row, an update or a delete its
+    /// journal as `touched(_:)` counts them: an `items` row by its `id`, a `collection_items`,
+    /// `item_tags` or `item_details` row by its `item_id` (an insert carries the row, an update or a delete its
     /// key). A read's journal is `[]`, and so is a deletion forever's and a sealed activity's.
     /// Only the batch's activities are opened, by the `activity_batch` index. One argument: the
     /// batch id.
@@ -539,7 +539,8 @@ extension LibraryStore {
                END
         FROM activity a, json_each(a.forward) one, json_each(one.value) op
         WHERE a.batch_id = ?
-          AND json_extract(op.value, '$.table') IN ('items', 'collection_items', 'item_tags')
+          AND json_extract(op.value, '$.table')
+              IN ('items', 'collection_items', 'item_tags', 'item_details')
         """
 
     /// The items a filter admits (its color aside), for a statement to read:
@@ -769,6 +770,9 @@ extension LibraryStore {
                         origin: TagOrigin(rawValue: row["origin"]) ?? .user,
                         confidence: row["confidence"])
                     byID[row["item_id"]]?.tags.append(tag)
+                }
+                for detail in try Self.details(db, of: chunk) {
+                    byID[detail.itemID.rawValue]?.details.append(detail)
                 }
                 for row in try Row.fetchAll(
                     db,

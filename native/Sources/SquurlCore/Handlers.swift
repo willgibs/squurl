@@ -43,6 +43,9 @@ enum Routes {
             Route.make(C.ItemsMatches.self, Handlers.itemsMatches),
             Route.make(C.ItemsSimilar.self, Handlers.itemsSimilar),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
+            Route.make(C.DetailsAdd.self, DetailHandlers.add),
+            Route.make(C.DetailsUpdate.self, DetailHandlers.update),
+            Route.make(C.DetailsRemove.self, DetailHandlers.remove),
             Route.make(C.BoardsList.self, BoardHandlers.list),
             Route.make(C.BoardsGet.self, BoardHandlers.get),
             Route.make(C.BoardsCreate.self, BoardHandlers.create),
@@ -71,7 +74,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = ["details.add", "details.update", "details.remove"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -216,7 +219,10 @@ enum Handlers {
             result.matches.append(
                 API.ItemMatch(
                     id: id, fields: match.fields, imageTextSnippet: match.imageTextSnippet,
-                    page: match.page.map { API.PageMatch(page: $0.page, snippet: $0.snippet) }))
+                    page: match.page.map { API.PageMatch(page: $0.page, snippet: $0.snippet) },
+                    detail: match.detail.map {
+                        API.DetailMatch(id: $0.detail, snippet: $0.snippet)
+                    }))
         }
         return result
     }

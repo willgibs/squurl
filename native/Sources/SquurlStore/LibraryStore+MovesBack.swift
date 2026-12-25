@@ -18,8 +18,8 @@ public struct MoveLook: Sendable {
     public var items: Int
 }
 
-/// What one activity of a move made, and what others hung on it since: a tag or a place on a board
-/// given to an item, an item or a collection put into a collection. Its columns are compared as those
+/// What one activity of a move made, and what others hung on it since: a tag, a detail or a place on
+/// a board given to an item, an item or a collection put into a collection. Its columns are compared as those
 /// of every undo are (`checkUnchanged`), which says nothing of rows beside it: the undo of an add takes
 /// what its own client hung on it along, since a redo brings that back. A move cannot always be done
 /// again.
@@ -98,6 +98,8 @@ struct MovedThings {
                             FROM collection_items WHERE item_id = ?1
                         UNION ALL SELECT 'item_tags', item_id || '/' || tag_id, rev
                             FROM item_tags WHERE item_id = ?1
+                        UNION ALL SELECT 'item_details', item_id || '/' || id, rev
+                            FROM item_details WHERE item_id = ?1
                         UNION ALL SELECT 'board_nodes', id, rev FROM board_nodes WHERE item_id = ?1
                         UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
                             FROM external_refs WHERE entity = 'items' AND entity_id = ?1
