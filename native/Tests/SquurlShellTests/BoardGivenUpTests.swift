@@ -13,8 +13,9 @@ import WebKit
 @MainActor @Suite(.serialized) struct BoardGivenUpTests {
     /// What the page is at.
     enum Stage: String, CaseIterable {
-        /// It waits for something that never comes.
-        case waiting = "await new Promise(() => {});"
+        /// It waits for something that never comes. The page holds the promise: WebKit ends the wait
+        /// for one that nothing holds, with an error, when it next collects garbage.
+        case waiting = "await (window.never = new Promise(() => {}));"
         /// It never lets go of its thread.
         case busy = "while (true) {}"
         /// WebKit was asked for the picture and has yet to paint it (`Hold`).
