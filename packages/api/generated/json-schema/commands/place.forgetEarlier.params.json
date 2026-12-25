@@ -1,7 +1,22 @@
 {
+  "$defs": {
+    "EarlierID": {
+      "description": "A library Squurl remembers beside its own: \"ear_\" and a 26-character ULID.",
+      "pattern": "^ear_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "ear"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Squurl no longer remembers the library that was missing. The library itself is not touched..",
-  "properties": {},
+  "description": "Squurl no longer remembers an earlier library. The library itself is not touched. One that is not remembered is no failure.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/EarlierID"
+    }
+  },
+  "required": [
+    "id"
+  ],
   "title": "place.forgetEarlier",
   "type": "object"
 }

@@ -140,6 +140,7 @@ export type DetailsRemoveParamsOk = Assert<Same<T.DetailsRemoveParams, z.infer<t
 export type DetailsRemoveResultOk = Assert<Same<T.DetailsRemoveResult, z.infer<typeof S.DetailsRemoveResult>>>;
 export type DetailsUpdateParamsOk = Assert<Same<T.DetailsUpdateParams, z.infer<typeof S.DetailsUpdateParams>>>;
 export type DetailsUpdateResultOk = Assert<Same<T.DetailsUpdateResult, z.infer<typeof S.DetailsUpdateResult>>>;
+export type EarlierIDOk = Assert<Same<T.EarlierID, z.infer<typeof S.EarlierID>>>;
 export type EarlierLibraryOk = Assert<Same<T.EarlierLibrary, z.infer<typeof S.EarlierLibrary>>>;
 export type ErrorCodeOk = Assert<Same<T.ErrorCode, z.infer<typeof S.ErrorCode>>>;
 export type EventOk = Assert<Same<T.Event, z.infer<typeof S.Event>>>;

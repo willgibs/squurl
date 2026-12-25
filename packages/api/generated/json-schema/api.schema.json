@@ -3461,8 +3461,14 @@
       ],
       "type": "object"
     },
+    "EarlierID": {
+      "description": "A library Squurl remembers beside its own: \"ear_\" and a 26-character ULID.",
+      "pattern": "^ear_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "ear"
+    },
     "EarlierLibrary": {
-      "description": "The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier.",
+      "description": "A library that Squurl left for another: it was missing when a person opened one in its stead, or open when they went back to an earlier one. It is as it was, and place.openEarlier goes back to it. It is remembered until it is opened or place.forgetEarlier names it. Only an open one with nothing in it is not remembered when it is left. One that was moved is here once, and not while it is the one that is open; a copy has the same id and is another library, so both can be here, each with its place.",
       "properties": {
         "disk": {
           "$ref": "#/$defs/PlaceDisk"
@@ -3471,11 +3477,15 @@
           "minLength": 1,
           "type": "string"
         },
+        "id": {
+          "$ref": "#/$defs/EarlierID"
+        },
         "there": {
           "type": "boolean"
         }
       },
       "required": [
+        "id",
         "displayPath",
         "there"
       ],
@@ -6503,7 +6513,10 @@
           "$ref": "#/$defs/Timestamp"
         },
         "earlier": {
-          "$ref": "#/$defs/EarlierLibrary"
+          "items": {
+            "$ref": "#/$defs/EarlierLibrary"
+          },
+          "type": "array"
         },
         "event": {
           "const": "place.changed",
@@ -6540,7 +6553,14 @@
       "type": "object"
     },
     "PlaceForgetEarlierParams": {
-      "properties": {},
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EarlierID"
+        }
+      },
+      "required": [
+        "id"
+      ],
       "type": "object"
     },
     "PlaceForgetEarlierResult": {
@@ -6562,7 +6582,10 @@
     "PlaceGetResult": {
       "properties": {
         "earlier": {
-          "$ref": "#/$defs/EarlierLibrary"
+          "items": {
+            "$ref": "#/$defs/EarlierLibrary"
+          },
+          "type": "array"
         },
         "place": {
           "$ref": "#/$defs/LibraryPlace"
@@ -6590,7 +6613,14 @@
       "type": "object"
     },
     "PlaceOpenEarlierParams": {
-      "properties": {},
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EarlierID"
+        }
+      },
+      "required": [
+        "id"
+      ],
       "type": "object"
     },
     "PlaceOpenNewParams": {

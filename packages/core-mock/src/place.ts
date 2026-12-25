@@ -3,6 +3,8 @@
 // one away and brings it back, and takes a move that is held on step by step.
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
 import type {
+  EarlierID,
+  EarlierLibrary,
   LibraryPlace,
   PlaceDisk,
   Relocation,
@@ -48,13 +50,19 @@ export class MockPlace {
   disks: MockDisk[] = MOCK_DISKS.map((disk) => ({ ...disk }));
   /** Paths where a library lies that place.open can open, beside the one that is open. */
   libraries = new Set<string>();
+  /** It is there and did not open: what a person is told. */
+  private failure: string | undefined;
   /** Set to keep a move from going on by itself: `step` then takes it on. */
   held = false;
   private readonly away = new Set<string>();
   /** Where the library is, when it is not where `library.storage` has it from the start. */
   private at: string | undefined;
-  /** The one that was missing when another was opened, and whether it is still not where it was. */
-  private earlier: { path: string; lost: boolean } | undefined;
+  /** Those that were left for another, the last first, and whether each is not where it was. */
+  private earlier: { id: EarlierID; path: string; lost: boolean }[] = [];
+  /** Libraries that are damaged, by their path. */
+  readonly damaged = new Set<string>();
+  /** The one of them that was chosen last, whose copies the app offers. */
+  damagedChoice: string | undefined;
   /** The library itself went, though its disk is there. */
   private lost: LibraryPlace["found"];
   private relocation: Relocation | undefined;
@@ -64,6 +72,24 @@ export class MockPlace {
 
   get path(): string {
     return this.at ?? this.lib.libraryPath;
+  }
+
+  /** The library lies at `path`, as a story has it from the start; `disk` names one that is new. */
+  put(path: string, disk?: MockDisk): void {
+    if (disk) this.disks.push(disk);
+    this.at = path;
+    this.tell();
+  }
+
+  /** A library that was left for another, as a story has it from the start. */
+  leave(path: string): void {
+    this.earlier.push({ id: this.lib.makeId<EarlierID>("ear"), path, lost: false });
+    this.tell();
+  }
+
+  /** What `place.openEarlier` calls the library at `path`, when it is one that was left. */
+  earlierAt(path: string): EarlierID | undefined {
+    return this.earlier.find((one) => one.path === path)?.id;
   }
 
   /** Takes a disk off the Mac, by its name. */
@@ -93,6 +119,12 @@ export class MockPlace {
     this.tell();
   }
 
+  /** The library is there and does not open, for this reason. */
+  fail(sentence: string): void {
+    this.failure = sentence;
+    this.tell();
+  }
+
   /** Shows a move of the library as a story has it. */
   set(relocation: Relocation | undefined): void {
     this.relocation = relocation;
@@ -100,7 +132,8 @@ export class MockPlace {
   }
 
   /** Whether library commands are answered, and why not. */
-  refusal(): { message: string; reason: "disk_away" | "not_there" } | null {
+  refusal(): { message: string; reason?: "disk_away" | "not_there" } | null {
+    if (this.failure !== undefined) return { message: this.failure };
     const { state } = this.place();
     if (state === "disk_away")
       return {
@@ -114,7 +147,13 @@ export class MockPlace {
 
   place(): LibraryPlace {
     const disk = this.diskAt(this.path);
-    const state = this.away.has(disk.name) ? "disk_away" : this.lost ? "not_there" : "open";
+    const state = this.away.has(disk.name)
+      ? "disk_away"
+      : this.lost
+        ? "not_there"
+        : this.failure !== undefined
+          ? "failed"
+          : "open";
     return {
       state,
       displayPath: this.display(this.path),
@@ -224,6 +263,7 @@ export class MockPlace {
     },
 
     "place.open": (p: ParamsOf<"place.open">): ResultOf<"place.open"> => {
+      this.damagedChoice = undefined;
       this.mustBeClosed();
       const path = p.path.replace(/\/+$/, "");
       if (!this.libraries.has(path))
@@ -240,17 +280,20 @@ export class MockPlace {
       return this.openAt(this.path === usual ? usual.replace(PACKAGE, ` 2${PACKAGE}`) : usual);
     },
 
-    "place.openEarlier": (): ResultOf<"place.openEarlier"> => {
-      const { earlier } = this;
-      if (!earlier) throw new MockError("NOT_FOUND", "There is no earlier library.");
+    "place.openEarlier": ({ id }: ParamsOf<"place.openEarlier">): ResultOf<"place.openEarlier"> => {
+      this.damagedChoice = undefined;
+      const earlier = this.earlier.find((one) => one.id === id);
+      if (!earlier) throw new MockError("NOT_FOUND", `no earlier library ${id}`);
       if (this.away.has(this.diskAt(earlier.path).name))
         throw refuse("disk_away", "Its disk is not connected.");
       if (earlier.lost) throw refuse("not_there", "It is not where it was.");
       return this.openAt(earlier.path);
     },
 
-    "place.forgetEarlier": (): ResultOf<"place.forgetEarlier"> => {
-      this.earlier = undefined;
+    "place.forgetEarlier": ({
+      id,
+    }: ParamsOf<"place.forgetEarlier">): ResultOf<"place.forgetEarlier"> => {
+      this.earlier = this.earlier.filter((one) => one.id !== id);
       this.tell();
       return {};
     },
@@ -258,14 +301,34 @@ export class MockPlace {
 
   /** The mock keeps one library's content: only the place is another. */
   private openAt(path: string): { place: LibraryPlace } {
-    // Only one that was missing is remembered.
-    this.earlier =
-      this.place().state === "open" ? undefined : { path: this.path, lost: !!this.lost };
+    if (this.damaged.has(path)) {
+      this.damagedChoice = path;
+      throw refuse(
+        "not_opened",
+        `Part of “\u2068${nameOf(path).replace(PACKAGE, "")}\u2069” is damaged, so Squurl keeps it closed. Your files are still in its folder.`,
+      );
+    }
+    // The one that is left comes first, unless it is open and nothing is in it. The mock tells
+    // libraries apart by their path.
+    const left = this.path;
+    this.earlier = this.earlier.filter((one) => one.path !== path && one.path !== left);
+    if (left !== path && (this.place().state !== "open" || !this.isEmpty()))
+      this.earlier.unshift({
+        id: this.lib.makeId<EarlierID>("ear"),
+        path: left,
+        lost: !!this.lost,
+      });
     this.at = path;
     this.lost = undefined;
+    this.failure = undefined;
     this.lib.service.storage.displayPath = this.display(path);
     this.tell();
     return { place: this.place() };
+  }
+
+  private isEmpty(): boolean {
+    const { item, collection, board, search } = this.lib.tables;
+    return item.size + collection.size + board.size + search.size === 0;
   }
 
   private mustBeClosed(): void {
@@ -288,20 +351,20 @@ export class MockPlace {
   }
 
   private now(): ResultOf<"place.get"> {
-    const { relocation, earlier } = this;
-    const disk = earlier && this.diskAt(earlier.path);
+    const { relocation } = this;
+    const earlier = this.earlier.map(({ id, path, lost }): EarlierLibrary => {
+      const disk = this.diskAt(path);
+      return {
+        id,
+        displayPath: this.display(path),
+        disk: this.view(disk),
+        there: !lost && !this.away.has(disk.name),
+      };
+    });
     return {
       place: this.place(),
       ...(relocation ? { relocation: structuredClone(relocation) } : {}),
-      ...(earlier && disk
-        ? {
-            earlier: {
-              displayPath: this.display(earlier.path),
-              disk: this.view(disk),
-              there: !earlier.lost && !this.away.has(disk.name),
-            },
-          }
-        : {}),
+      ...(earlier.length > 0 ? { earlier } : {}),
     };
   }
 

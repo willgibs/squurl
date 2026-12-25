@@ -1603,10 +1603,15 @@ library from then on. It is checked as any library is that opens, and nothing ou
 INVALID `not_a_library` when none is there; CONFLICT `not_opened` when it does not open, with the
 reason in the message, and then the place stays as it was. `place.openNew` makes a new, empty one in the
 usual place, or beside whatever lies there. Both are CONFLICT `library_open` while one is open. The
-missing one is not touched, and is not forgotten: it is `earlier` in `place.get`, and `there` once it can be
-opened. `place.openEarlier` goes back to it, also while the other is open; that one stays where it is.
-Squurl remembers one, the last that was missing, never a list, and forgets it once it is opened or when
-`place.forgetEarlier` says so.
+missing one is not touched, and is not forgotten: it is in `earlier` in `place.get`, and `there` once it can
+be opened. `place.openEarlier { id }` goes back to it, also while another is open. That one stays where it is,
+and is in `earlier` from then on: whoever goes back to the library on a disk still finds what they saved
+while the disk was away. Squurl forgets none by itself. A library leaves the list when it is opened, or when
+`place.forgetEarlier { id }` says so; only an open one with nothing in it (no item, collection, board or
+kept search, the Trash counted) is not put on it. One that was moved, or whose disk has another name, is in the
+list once, at the last place known, and not while it is the one that is open. A copy has the same id and is
+another library: two with one id are one only when nothing with that id is left at the older place, which a disk
+that is away cannot say.
 
 **To another place.** `place.look { path }` says what it would be to have the library in the folder at
 `path`: it answers a `Relocation` at once, `looking`, and counts behind it. It is then `ready`, and
