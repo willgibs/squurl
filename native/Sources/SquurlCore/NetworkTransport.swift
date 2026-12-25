@@ -466,15 +466,25 @@ struct HTTPResponseReader<Source: ByteSource> {
     let source: Source
     private var buffer = Data()
     private var ended = false
+    /// Where the body goes, and what has come of it and is not there yet: it can come in pieces of one
+    /// byte, and each would be a write of its own.
+    private var sink: BodySink?
+    private var gathered = Data()
+    /// The sink wants no more.
+    private struct Enough: Error {}
 
     init(source: Source) { self.source = source }
 
     private mutating func more() async throws -> Bool {
         if ended { return false }
+        // Nothing that is here waits for what is not.
+        try pour()
         guard let chunk = try await source.next() else {
             ended = true
             return false
         }
+        // What was read is only cut off, and goes for good here, once for each arrival.
+        if buffer.startIndex > 0 { buffer = Data(buffer) }
         buffer.append(chunk)
         return true
     }
@@ -584,7 +594,7 @@ struct HTTPResponseReader<Source: ByteSource> {
             return buffer
         }
         let out = Data(buffer.prefix(limit))
-        buffer = Data(buffer.dropFirst(limit))
+        buffer = buffer.dropFirst(limit)
         return out
     }
 
@@ -592,33 +602,52 @@ struct HTTPResponseReader<Source: ByteSource> {
         while true {
             if let r = buffer.firstRange(of: Data("\r\n".utf8)) {
                 let text = String(decoding: buffer[buffer.startIndex..<r.lowerBound], as: UTF8.self)
-                buffer = Data(buffer[r.upperBound...])
+                buffer = buffer[r.upperBound...]
                 return text
             }
             guard buffer.count <= max, try await more() else { throw FetchFailure.unreachable }
         }
     }
 
-    /// False when the sink wants no more.
-    private func write(_ data: Data, to sink: BodySink) throws -> Bool {
-        if sink.append(data) { return true }
-        if sink.hasEnough { return false }
+    private mutating func write(_ data: Data) throws {
+        gathered += data
+        if gathered.count >= 1 << 16 { try pour() }
+    }
+
+    private mutating func pour() throws {
+        guard let sink, !gathered.isEmpty else { return }
+        defer { gathered = Data() }
+        if sink.append(gathered) { return }
+        if sink.hasEnough { throw Enough() }
         throw sink.writeFailed ? FetchFailure.storage : FetchFailure.tooLarge
     }
 
     mutating func readBody(_ framing: HTTPHead.Framing, into sink: BodySink) async throws {
+        self.sink = sink
+        do {
+            do { try await readPieces(framing, for: sink) } catch let error where !(error is Enough)
+            {
+                // What came before it can have been enough.
+                try pour()
+                throw error
+            }
+            try pour()
+        } catch is Enough {}
+    }
+
+    private mutating func readPieces(_ framing: HTTPHead.Framing, for sink: BodySink) async throws {
         switch framing {
         case .length(let total):
             guard sink.takes(total) else { throw FetchFailure.tooLarge }
             var left = total
             while left > 0 {
                 guard let chunk = try await take(upTo: left) else { throw FetchFailure.unreachable }
-                guard try write(chunk, to: sink) else { return }
+                try write(chunk)
                 left -= chunk.count
             }
         case .untilClose:
             while let chunk = try await take(upTo: 1 << 20) {
-                guard try write(chunk, to: sink) else { return }
+                try write(chunk)
             }
         case .chunked:
             while true {
@@ -643,13 +672,13 @@ struct HTTPResponseReader<Source: ByteSource> {
                         }
                     }
                 }
-                guard sink.takes(size) else { throw FetchFailure.tooLarge }
+                guard sink.takes(gathered.count + size) else { throw FetchFailure.tooLarge }
                 var left = size
                 while left > 0 {
                     guard let chunk = try await take(upTo: left) else {
                         throw FetchFailure.unreachable
                     }
-                    guard try write(chunk, to: sink) else { return }
+                    try write(chunk)
                     left -= chunk.count
                 }
                 guard try await line(max: 2).isEmpty else { throw FetchFailure.unreachable }
