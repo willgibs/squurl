@@ -97,6 +97,19 @@ function mayRead(el: Drawn): boolean {
   }
 }
 
+/**
+ * Whether a video has a frame to draw. Before its first, and where one is dropped under load, it
+ * draws nothing, which looks like clear pixels.
+ */
+function hasFrame(film: HTMLVideoElement): boolean {
+  if (film.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 8;
+  const g = context(canvas);
+  g?.drawImage(film, 0, 0, 8, 8);
+  return g?.getImageData(0, 0, 8, 8).data.some((v, i) => i % 4 === 3 && v > 0) ?? false;
+}
+
 /** Gives what can be read of what is drawn: itself, or a copy of a picture the page may read. */
 class Readable {
   private known = new WeakMap<Drawn, { of: string; may: boolean }>();
@@ -150,6 +163,8 @@ export function PickColor(p: PickColorProps): ReactElement | null {
   const box = useRef<HTMLDivElement>(null);
   const cross = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** What is seen through it is read here, before it shows. */
+  const spare = useRef<HTMLCanvasElement | null>(null);
   const words = useRef<HTMLElement>(null);
   const layer = useRef<HTMLSpanElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: what was read is of one item.
@@ -255,14 +270,26 @@ export function PickColor(p: PickColorProps): ReactElement | null {
     const moved = !N.read.startsWith(`${spot} `);
     if (moved || (moves && time - N.readAt >= FRAME_MS)) {
       const g = context(canvas.current);
-      if (!g) return;
+      spare.current ??= Object.assign(document.createElement("canvas"), {
+        width: CELLS,
+        height: CELLS,
+      });
+      const near = context(spare.current);
+      if (!g || !near) return;
       const r = (CELLS - 1) / 2;
       const [x, y] = [Math.max(0, px.x - r), Math.max(0, px.y - r)];
       const [ww, hh] = [Math.min(w, px.x + r + 1) - x, Math.min(h, px.y + r + 1) - y];
+      near.clearRect(0, 0, CELLS, CELLS);
+      near.imageSmoothingEnabled = false;
+      near.drawImage(el, x, y, ww, hh, x - px.x + r, y - px.y + r, ww, hh);
+      const [red = 0, green = 0, blue = 0, there = 0] = near.getImageData(r, r, 1, 1).data;
+      if (there < THERE && el instanceof HTMLVideoElement && !hasFrame(el)) {
+        // It is looked at again with the next frame. Until then what was said here holds.
+        if (moved) hide();
+        return;
+      }
       g.clearRect(0, 0, CELLS, CELLS);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(el, x, y, ww, hh, x - px.x + r, y - px.y + r, ww, hh);
-      const [red = 0, green = 0, blue = 0, there = 0] = g.getImageData(r, r, 1, 1).data;
+      g.drawImage(spare.current, 0, 0);
       const value = there < THERE ? "" : paletteValue((red << 16) | (green << 8) | blue);
       if (value !== N.value) {
         N.value = value;
