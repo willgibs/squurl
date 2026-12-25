@@ -368,21 +368,23 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
             if case .closed = stand { s.followers = [:] }
             return (waiting, followers, s.serving, wasOpen)
         }
-        for one in waiting { one.resume() }
-        for follower in followers { follower.yield(stand) }
         switch stand {
-        case .open: break
-        case .closed: for follower in followers { follower.finish() }
+        case .open, .opening, .closed: break
         // With an open one `leave` tells whoever serves it, which takes a while.
         case .missing(let why, _): if !wasOpen { serving?.missing(why) }
         case .failed: serving?.missing(nil)
-        case .opening: break
         }
+        // Before the library is handed out: whoever has it then hears nothing older after it.
         tell()
+        for one in waiting { one.resume() }
+        for follower in followers { follower.yield(stand) }
+        if case .closed = stand { for follower in followers { follower.finish() } }
     }
 
-    /// Says where the library is, when that is not what was said last.
+    /// Says where the library is, when that is not what was said last. A quit is not told, since the
+    /// window would begin anew for it.
     private func tell() {
+        if case .closed = stand { return }
         let now = API.PlaceGetResult(place: place(), earlier: earlier())
         let changed = state.withLock { s in
             defer { s.told = now }
