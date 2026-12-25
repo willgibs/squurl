@@ -55,7 +55,7 @@ public final class FirstScreenTimes {
         var origin: Double
         var ran: Double
         var committed: Double?
-        var frame: Double?
+        package var frame: Double?
     }
 
     package static let readPage = """

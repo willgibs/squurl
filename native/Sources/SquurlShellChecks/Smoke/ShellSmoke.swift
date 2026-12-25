@@ -1,4 +1,5 @@
 import AppKit
+import Metal
 import SquurlShell
 import Synchronization
 import WebKit
@@ -196,13 +197,13 @@ enum ShellSmoke {
     }
 
     /// Where the time to the first screen went (`FirstScreenTimes`), once the page has drawn it.
-    private static func steps(_ host: ShellHost) async -> String? {
+    private static func steps(_ host: ShellHost) async -> (line: String, frame: Double?)? {
         guard let times = host.times,
             let read = try? await host.webView?.evaluateJavaScript(FirstScreenTimes.readPage),
             let page = try? JSONDecoder().decode(
                 FirstScreenTimes.Page.self, from: Data("\(read)".utf8))
         else { return nil }
-        return times.line(page)
+        return (times.line(page), page.frame)
     }
 
     /// Said as it starts, on the error output: the report comes only at the end, and a run that is
@@ -352,22 +353,24 @@ enum ShellSmoke {
         // Held to the limit from the page's own start. Before that WebKit starts a process for it,
         // which nothing here can hurry: 1.1 to 2.2 s of the launch on GitHub's virtual Macs.
         //
-        // On those the rest takes 0.9 to 2.1 s on a cold launch, and one frame in it often stands
-        // still for 0.5 to 0.8 s: the first that paints much, on the loading screen or on the first
-        // one. The next launch may take 10 ms for it, as a Mac with graphics of its own does. A
-        // sample of the page's process had its main thread in Core Animation's first flush to
-        // Metal, waiting for the virtual graphics. Painting something small earlier did not
-        // shorten it.
+        // On those the rest takes 0.7 to 2.8 s, and one frame in it often stands still for 0.5 to
+        // 1.1 s: the first that paints much, on the loading screen or on the first one. The next
+        // launch may take 10 ms for it, as a Mac with graphics of its own does. A sample of the
+        // page's process had its main thread in Core Animation's first flush to Metal, waiting for
+        // the virtual graphics. Painting something small earlier did not shorten it. So there that
+        // wait stands by itself, after the first screen's frame (`FirstScreenInTime`); on the
+        // loading screen it still counts as the page's.
         let own = (try? await webView.evaluateJavaScript("performance.now()")) as? Double
-        let limit = WindowReveal.limit / .milliseconds(1)
+        let went = await steps(host)
+        let inTime = FirstScreenInTime.judge(
+            own: own, frame: went?.frame, graphics: MTLCreateSystemDefaultDevice()?.name,
+            limit: WindowReveal.limit / .milliseconds(1))
         check(
             "the page says it has drawn its first screen, on which a person's window appears",
             shown.reason == .drawn("welcome") && shown.wasHidden && host.window?.alphaValue == 0
-                && own.map { $0 <= limit } == true,
+                && inTime.ok,
             shown.line + (shown.wasHidden ? "" : "; it was never transparent before")
-                + "; the page's own part "
-                + (own.map { "\(Int($0)) ms, at most \(Int(limit))" } ?? "unknown")
-                + "; " + (await steps(host) ?? "its steps unknown"))
+                + "; \(inTime.line); " + (went?.line ?? "its steps unknown"))
 
         let fixtures: Fixtures
         do { fixtures = try makeFixtures() } catch {
