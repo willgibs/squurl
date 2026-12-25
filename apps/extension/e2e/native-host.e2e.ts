@@ -194,7 +194,7 @@ test("app closed: the save is queued and still shows as saved; at rest there is 
   expect(await badge()).toEqual({ text: "", title: "Squurl" });
   expect(await menuClick("page", { pageUrl: "https://example.com/p" })).toEqual({
     text: "✓",
-    title: "Saved. Squurl will add it when it next opens.",
+    title: "Saved. Squurl will add it as soon as it can.",
   });
 });
 
