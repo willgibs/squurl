@@ -72,6 +72,8 @@ export interface GridOptions {
   recordCapacity: number;
   /** The wait before a failed layout page is asked for again; it doubles with each try. */
   pageRetryMs: number;
+  /** How long a search's later pages wait for somebody to want them. */
+  searchRestMs: number;
 }
 
 export const DEFAULT_OPTIONS: GridOptions = {
@@ -85,12 +87,15 @@ export const DEFAULT_OPTIONS: GridOptions = {
   reducedMotion: false,
   recordCapacity: 4000,
   pageRetryMs: 1000,
+  searchRestMs: 600,
 };
 
 /** How many decoded images the grid remembers: many screens' worth, never the whole library. */
 export const IMAGE_MEMORY = 2000;
 /** Wait before asking again for records whose batch failed. */
 const RECORD_RETRY_MS = 1000;
+/** The rest of a search is wanted once so many windows' heights are left under the one that shows. */
+const REST_NEAR = 3;
 /** A failed layout page is retried this many times: after 1, 2, 4, 8 and 16 s at the default wait. */
 const PAGE_RETRIES = 5;
 
@@ -528,7 +533,8 @@ export class GridController<Id, R> {
     this.loadAbort = ac;
     this.loading = true;
     this.loadFailed = false;
-    loadAllPages(source, ac.signal, (page) => this.appendPage(page), cursor).then(
+    const pause = source.search ? () => this.wanted(ac.signal) : undefined;
+    loadAllPages(source, ac.signal, (page) => this.appendPage(page), cursor, pause).then(
       () => {
         if (this.loadAbort !== ac) return;
         this.loading = false;
@@ -560,6 +566,32 @@ export class GridController<Id, R> {
         if (!ac.signal.aborted) this.callbacks.onLoaded?.();
       },
     );
+  }
+
+  /**
+   * When the later pages of a search are wanted. Its first page is dozens of windows high and says how
+   * many there are, and most searches are one letter on the way to another: their other pages would be
+   * asked for, a great many in a large library, for nobody. So they wait until the end of what is
+   * laid out comes near, until every row is needed, or for as long as nobody goes on typing.
+   */
+  private wanted(signal: AbortSignal): Promise<void> {
+    // A view that goes back to a card looks for it on every page.
+    if ((this.refocus && !this.fromTop) || this.nearsEnd()) return Promise.resolve();
+    return new Promise((go) => {
+      const end = () => {
+        clearTimeout(timer);
+        this.wantRest = null;
+        go();
+      };
+      const timer = setTimeout(end, this.opts.searchRestMs);
+      this.wantRest = end;
+      signal.addEventListener("abort", end, { once: true });
+    });
+  }
+  private wantRest: (() => void) | null = null;
+
+  private nearsEnd(): boolean {
+    return this.viewTop + (1 + REST_NEAR) * this.viewportH > contentHeight(this.layout);
   }
 
   /** Resumes loading after the automatic retries gave up. */
@@ -1042,6 +1074,7 @@ export class GridController<Id, R> {
   }
 
   updateWindow(force = false): void {
+    if (this.wantRest && this.nearsEnd()) this.wantRest();
     const next = visibleIndices(
       this.layout,
       this.viewTop,
@@ -1544,6 +1577,7 @@ export class GridController<Id, R> {
 
   selectAll(): void {
     this.letIn();
+    this.wantRest?.();
     this.setSelection(Selection.everything());
   }
 

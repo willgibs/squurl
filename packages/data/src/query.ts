@@ -1,8 +1,8 @@
 // One windowed `items.query` as a live list of layout rows. The grid pulls the first load page by
 // page (it lays out as pages arrive); after that the query follows what the core says has changed
-// (`changed`): it reads its pages again and hands the grid whole new row lists, or reads only the
-// saves named, where nothing but their own rows can be different. Optimistic removals (trash, hide)
-// are applied on top until the core confirms or refuses them.
+// (`changed`): it reads the saves named, where nothing but their own rows can be different or where
+// their records say what became of them (`plainList.ts`), or else its pages again. Optimistic
+// removals (trash, hide) are applied on top until the core confirms or refuses them.
 import { isPage } from "@squurl/api/page-card";
 import type {
   ChangeEntity,
@@ -20,6 +20,7 @@ import { Calm } from "./calm.ts";
 import { typedForm } from "./conditions.ts";
 import type { ItemChange } from "./library.ts";
 import { chunk, LIMITS } from "./limits.ts";
+import { type Followed, follow, isPlain } from "./plainList.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
 /**
@@ -35,6 +36,9 @@ export const REFRESH_RETRY_MOST_MS = 30_000;
  * row too. Those the grid does not ask for (they are off screen) are then read together.
  */
 export const ROWS_WAIT_MS = 50;
+
+/** So many saves changed at once are more work to read one by one than the pages of the list. */
+export const FOLLOWED_MOST = 2000;
 
 export interface ViewQuery {
   filter: ItemFilter;
@@ -214,6 +218,13 @@ export class ItemQuery {
   /** Saves named by an event whose rows wait to be read. */
   private readonly due = new Set<ItemID>();
   private cancelDue: (() => void) | null = null;
+  /** Saves a change named that may have come, gone or changed, and wait to be read (`follow`). */
+  private readonly named = new Set<ItemID>();
+  private following = false;
+  /** Those are to be read as soon as what is being read is here. */
+  private again = false;
+  /** Something changed that only the list's pages can tell. */
+  private pagesOnly = false;
   /** Where each save stands in `base`; made when first asked for, and good until rows move. */
   private places: Map<ItemID, number> | null = null;
   /** When every page is read again for what others do. */
@@ -235,7 +246,7 @@ export class ItemQuery {
     this.inOrder = query.sort;
     this.pageSize = options.pageSize ?? LIMITS.pageSize;
     this.clock = options.clock ?? systemClock;
-    this.calm = new Calm(this.clock, () => void this.refresh());
+    this.calm = new Calm(this.clock, () => this.catchUp());
   }
 
   get query(): ViewQuery {
@@ -333,8 +344,8 @@ export class ItemQuery {
       this.had.clear();
       // Earlier pages were handed over with other removals: say the rows again as they are now.
       if (this.unsaid) this.emit();
-      this.readRowsSoon();
       void this.run();
+      this.goOn();
     }
     return page;
   }
@@ -412,6 +423,11 @@ export class ItemQuery {
     return affectsQuery(this.query.filter, entities, this.query.sort);
   }
 
+  /** Whether the records of saves say if they are in this list, and where. */
+  protected get isPlain(): boolean {
+    return isPlain(this.query);
+  }
+
   /** Whether what was read from a file can alter which saves the rows are, or their order. */
   protected decidedBy(entities: readonly ChangeEntity[]): boolean {
     return filesDecide(this.query.filter, entities, this.query.sort);
@@ -420,19 +436,122 @@ export class ItemQuery {
   // ------------------------------------------------------------ what changed
 
   /**
-   * Something changed in the library: reads again what that can have altered here, and no more. A
-   * change in the feed, or a gap in which any may have been missed, can alter which saves these
-   * are: every page is read, at once for what this window did or missed, calmly for what others do.
-   * What was read from the files of saves the event names alters their own rows only, so those
-   * saves are read; where it can decide the answer, or some are not named, it is every page, calmly.
+   * Something changed in the library: reads again what that can have altered here, and no more, at
+   * once for what this window did or missed, calmly for what others do.
+   * - What was read from a file alters its save's own row only, unless it can decide the answer.
+   * - What was changed in the feed can alter which saves these are. A plain list reads the saves
+   *   named, and their records say it; any other reads every page.
+   * - Where not all are named, or none is (a gap in which any change may have been missed), it is
+   *   every page.
    */
   changed(change: Pick<ItemChange, "itemIds" | "truncated" | "entities" | "atOnce">): void {
-    const { entities } = change;
+    const { entities, itemIds } = change;
     if (!this.affectedBy(entities)) return;
     const files = entities.every((e) => FROM_FILES.has(e));
-    if (files && !change.truncated && !this.decidedBy(entities)) this.addDue(change.itemIds);
-    else if (change.atOnce) void this.refresh();
+    if (files && !change.truncated && !this.decidedBy(entities)) {
+      this.addDue(itemIds);
+      return;
+    }
+    if (this.isPlain && !change.truncated && itemIds.length > 0) {
+      for (const id of itemIds) this.named.add(id);
+    } else this.pagesOnly = true;
+    if (change.atOnce) this.catchUp();
     else this.calm.ask();
+  }
+
+  /** Reads what the changes heard so far can have altered. */
+  private catchUp(): void {
+    if (this.pagesOnly || this.named.size > FOLLOWED_MOST) void this.refresh();
+    else if (!this.loaded || this.running || this.following) this.again = true;
+    else void this.follow();
+  }
+
+  /** A read has ended: what had to wait for it is read now. */
+  private goOn(): void {
+    this.readRowsSoon();
+    if (!this.again) return;
+    this.again = false;
+    this.catchUp();
+  }
+
+  /** Reads the saves a change named and puts them in the list where they belong, or takes them out. */
+  private async follow(): Promise<void> {
+    if (this.named.size === 0 || this.disposed) return;
+    const named = [...this.named];
+    const pages = Math.ceil(this.base.length / this.pageSize);
+    if (named.length / LIMITS.getIds > Math.max(1, pages)) return this.refresh();
+    this.named.clear();
+    for (const id of named) this.due.delete(id);
+    const { generation, refreshSeq } = this;
+    // The core did these before it is asked, so its answer holds them.
+    const confirmed = [...this.removals.values()].filter((r) => r.committedAt > 0);
+    const isStill = () =>
+      generation === this.generation && refreshSeq === this.refreshSeq && !this.disposed;
+    this.following = true;
+    const ended = this.calm.begin();
+    let found: Followed | null = null;
+    try {
+      found = await follow(this.query, this.base, named, pages, async (some) => {
+        const out = new Map<ItemID, Item>();
+        const calls = isStill() ? chunk(some, LIMITS.getIds) : [];
+        const answers = calls.map((part) => this.client.call("items.get", { ids: part }));
+        for (const res of await Promise.all(answers))
+          for (const item of res.items) out.set(item.id, item);
+        return out;
+      });
+    } catch {
+      // Every page is read instead, which has a rule for a core that goes on failing.
+    } finally {
+      ended();
+      this.following = false;
+    }
+    if (this.disposed) return;
+    if (!isStill()) {
+      // Every page was asked for meanwhile, and it cannot be told which of the two is newer.
+      for (const id of named) this.named.add(id);
+      this.again = true;
+    } else if (found) this.put(found, named, confirmed);
+    else this.pagesOnly = this.again = true;
+    this.goOn();
+  }
+
+  /** Takes what came and went into the rows. */
+  private put(
+    { stay, gone, come }: Followed,
+    named: readonly ItemID[],
+    confirmed: readonly { ids: Set<ItemID> }[],
+  ): void {
+    const was = this.removals.size > 0 ? this.rows() : null;
+    const moved = come.length > 0 || gone.size > 0;
+    const only: ViewRow[] = [];
+    const rows = [...this.base];
+    for (const { item, at } of stay) {
+      const row = rowOf(item);
+      if (sameRow(row, rows[at] as ViewRow)) continue;
+      rows[at] = row;
+      only.push(row);
+    }
+    if (moved) {
+      this.base = [];
+      let next = 0;
+      for (let at = 0; at <= rows.length; at++) {
+        for (; come[next]?.at === at; next++)
+          this.base.push(rowOf((come[next] as Followed["come"][number]).item));
+        if (at < rows.length && !gone.has(at)) this.base.push(rows[at] as ViewRow);
+      }
+      this.places = null;
+    } else this.base = rows;
+    // Every row is here, also where the last page's total was of another moment than the first's rows.
+    this.baseTotal = this.base.length;
+    // Of what the core confirmed the rows tell now, also of a save it left where it was.
+    for (const [token, r] of this.removals) {
+      if (!confirmed.includes(r)) continue;
+      for (const id of named) r.ids.delete(id);
+      if (r.ids.size === 0) this.removals.delete(token);
+    }
+    // What was hidden here already and has gone now is nothing new to draw.
+    if (was ? !sameRows(this.rows(), was) : moved || only.length > 0)
+      this.emit(moved || was ? undefined : only);
   }
 
   private addDue(ids: readonly ItemID[]): void {
@@ -556,7 +675,7 @@ export class ItemQuery {
         }
       } finally {
         this.running = null;
-        this.readRowsSoon();
+        this.goOn();
       }
     })();
     return this.running;
@@ -578,6 +697,8 @@ export class ItemQuery {
     const ended = this.calm.begin();
     const answered = [...this.due];
     this.due.clear();
+    this.named.clear();
+    this.pagesOnly = false;
     const { sort } = this.query;
     let fresh: Awaited<ReturnType<ItemQuery["fetchAll"]>>;
     try {
@@ -653,7 +774,7 @@ export class ItemQuery {
   }
 
   /**
-   * The core confirmed the change: keep hiding the ids until a refresh shows them gone. `only`
+   * The core confirmed the change: keep hiding the ids until a read shows them gone. `only`
    * narrows it to the ids that did change (part of a batch failed); the others show again.
    */
   commit(token: number, only?: Iterable<ItemID>): void {
@@ -664,7 +785,10 @@ export class ItemQuery {
       r.ids = new Set(only);
       this.emit();
     }
-    void this.refresh();
+    if (this.isPlain && r.ids.size > 0) {
+      for (const id of r.ids) this.named.add(id);
+      this.catchUp();
+    } else void this.refresh();
   }
 
   /** The core refused the change: show the ids again. */

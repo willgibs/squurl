@@ -141,6 +141,11 @@ export class SimilarQuery extends ItemQuery {
     return sortRows(rows, records, sort);
   }
 
+  /** Which saves are alike, and how much, the core alone can say. */
+  protected override get isPlain(): boolean {
+    return false;
+  }
+
   /** While pictures are still being read, `analysis.ready` (text in the feed) asks again. */
   override affectedBy(entities: readonly ChangeEntity[]): boolean {
     if (this.state === "pending" && entities.includes("item_text")) return true;

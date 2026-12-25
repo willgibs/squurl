@@ -287,7 +287,7 @@ test.describe("with a host that drags out", () => {
   test("a link dragged out before the core has answered for its record waits, and goes as a link", async ({
     page,
   }) => {
-    // The core takes its time over records from here on.
+    // The list asks once where the new save belongs. After that the core takes its time over records.
     await page.evaluate(() => {
       const real = window.__dragMock?.client;
       if (!real) return;
@@ -295,8 +295,9 @@ test.describe("with a host that drags out", () => {
       const answered = new Promise<void>((resolve) => {
         window.__answerRecords = resolve;
       });
+      let asked = 0;
       real.call = ((command: string, ...args: unknown[]) =>
-        command === "items.get"
+        command === "items.get" && asked++ > 0
           ? answered.then(() => call(command, ...args))
           : call(command, ...args)) as typeof real.call;
     });
