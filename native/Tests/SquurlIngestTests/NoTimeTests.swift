@@ -313,6 +313,56 @@ import Testing
         return try await rows(h, id).first
     }
 
+    /// A great many had no time at once. The first that passes lets all others follow, one after another;
+    /// what a person adds meanwhile goes before them.
+    @Test func oneThatPassesLetsAllTheOthersFollow() async throws {
+        let h = try Harness()
+        var ids: [ItemID] = []
+        for n in 0..<80 { ids.append(try await picture(h, "\(n).png", n)) }
+        try await h.store.enqueue(ids.map { IngestPipeline.spec(.small, $0) })
+        for id in ids { try await h.store.setIngestState(id, .failed) }
+        let waits = LibraryStore.waiting + "decoding took longer than 60.0 seconds"
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE jobs SET state = 'failed', attempts = 3, last_error = ?",
+                arguments: [waits])
+        }
+        // After one that had no time none would be tried for ten minutes.
+        let begun = Mutex<[ItemID]>([])
+        var configuration = IngestConfiguration(
+            retryDelays: [0.01], errorWait: .milliseconds(20), pauseReason: { nil })
+        configuration.laterPauses = [.milliseconds(20), .seconds(600)]
+        configuration.laterGap = .milliseconds(1)
+        configuration.hasTime = { false }
+        let (waiting, half) = (Set(ids), ids[40])
+        configuration.decodeBegins = { id in
+            begun.withLock { if !$0.contains(id) { $0.append(id) } }
+            // Half way they stop until somebody else's has begun, a minute at most.
+            var left = 60_000
+            while id == half, left > 0, begun.withLock({ waiting.isSuperset(of: $0) }) {
+                usleep(1000)
+                left -= 1
+            }
+        }
+        let worker = IngestWorker(store: h.store, configuration: configuration)
+        try await worker.start()
+        #expect(try await eventually { begun.withLock { $0.contains(half) } })
+        let new = try await picture(h, "new.png", 85)
+        try await worker.enqueue([new], by: .person)
+        #expect(
+            try await eventually {
+                try await h.store.pool.read { db in
+                    try Int.fetchOne(
+                        db, sql: "SELECT count(*) FROM items WHERE ingest_state <> 'ready'")
+                } == 0
+            })
+        #expect(begun.withLock { $0.firstIndex(of: new) } == 40)
+        // The newest first, and each in its own turn.
+        #expect(begun.withLock { $0.filter { $0 != new } } == ids.reversed())
+        await worker.stop()
+        await h.finish()
+    }
+
     /// Small pictures pass on a busy Mac where a heavy one does not. That is no word on the heavy one: it
     /// is still told as to come, and tried again.
     @Test func thatOthersPassedIsNotHeldAgainstOne() async throws {
