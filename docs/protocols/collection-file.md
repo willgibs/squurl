@@ -49,7 +49,7 @@ UTF-8, at most 64 levels deep. It begins with these very bytes, `N` being one or
 
 An item has a `kind`:
 
-- `file`: `file` names its entry. What it is, its bytes say, never a name. `fileName` is what it was called on the sender's Mac.
+- `file`: `file` names its entry. What it is, its bytes say, never a name. `fileName` is what it was called on the sender's Mac, for one that has no title: a title is what the sender calls it now, and the file's name can say what they would not.
 - `link`: `url`, and in `picture` the entry with the picture of its page, if it had one.
 - `note`: `text`.
 
@@ -59,8 +59,10 @@ A file, or a link with a picture, may have `color`, `#rrggbb`: the color its pla
 
 There are no small pictures in the file, and none are to be added. A reader could show one sooner than its own, but nobody can say that it shows the same as the original until the original is decoded, and by then the reader has its own. A person decides by what they see, so they see nothing that they might not get. For the same reason the thumbnail inside an original (EXIF) is never shown.
 
-A reader passes over a field it does not know. It leaves out an item whose kind it does not know, whose record cannot be read, whose entry is missing, or whose bytes are damaged or are no picture, video, PDF or SVG, says how many, and takes the rest. An entry belongs to one item: a second that names it is left out. An address that is not http or https, or that holds a name and password, is dropped. Texts are cut at the contract's lengths, and characters nobody can see are taken out. Of the tags it takes 200 for an item, and the first 1,000 different ones of the file.
+A reader passes over a field it does not know. It leaves out an item whose kind it does not know, whose record cannot be read, whose entry is missing, or whose bytes are damaged or are no picture, video, PDF or SVG, says how many, and takes the rest. An entry belongs to one item: a second that names it is left out. An address that is not http or https, or that holds a name and password, is dropped. Texts are cut at the contract's lengths, and characters nobody can see are taken out. An address with such characters is taken as a browser writes it. Of the tags it takes 200 for an item, the first 1,000 different ones of the file, and 40,000 of them given; of the collections an item is in beside its first, 20,000 for all items together.
 
 ## What is never in it
 
-Paths, ids, dates, view counts, a collection inside whose items all stay out, activity, who made a detail, hidden items, the Trash, boards, small pictures, and what Squurl read in the pictures but one color of each: the other Mac reads them itself. An address on this Mac or the local network is left out as a source, a name and password are taken out of every address, and the query of a source goes when one of its names is that of a key (`token`, `sig`, `key`, `X-Amz-…` and the like). A saved link goes with its query, since that is the item.
+Paths, ids, dates, view counts, a collection inside whose items all stay out, activity, who made a detail, hidden items, the Trash, boards, small pictures, and what Squurl read in the pictures but one color of each: the other Mac reads them itself. An address on this Mac or the local network is left out as a source, and the title of that page with it. A name and password are taken out of every address, and the query of a source goes when one of its names is that of a key (`token`, `sig`, `key`, `X-Amz-…` and the like), as does such a part of its path (`;jsessionid=…`). A saved link goes with its query, since that is the item.
+
+That is said of `squurl.json`. The pictures, videos and PDFs themselves are the sender's files, byte for byte but for the place where they were taken: what else is written in one goes along, such as the day, the camera, and who made it.

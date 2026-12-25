@@ -1521,7 +1521,8 @@ it. Notes on items and details stay out unless `notes` and `details` ask for the
 video was taken is taken out of it unless `places` asks for it; every file it was taken out of is read
 again, and one that still says it stays out (`leftOut.places`), as does one of a kind it cannot be taken
 out of. Hidden items, items whose file is gone and files Squurl does not show stay out and are counted. A
-collection inside of which nothing goes along is not named.
+collection inside of which nothing goes along is not named. What else is written in a file, such as the day
+and the camera, goes along with it.
 Nothing in the library changes, and nothing is recorded.
 
 The file is written beside its place and moved there once it is whole, so a file with that name is never
@@ -1557,8 +1558,10 @@ one that lies within another takes everything itself.
 - An original keeps the mark macOS gave the file for having come from the internet.
 
 One undo of its batch takes all of it back, as with every move, and what had come back from the Trash
-goes there again (see "Trash"). `cut_short` works as for a folder: `moves.start` reads the file again,
-and is CONFLICT `folder_gone` when it is not there or holds something else by now.
+goes there again (see "Trash"), unless somebody worked on it since: then it keeps the undo from being
+done, as a new item does that was edited. `cut_short` works as for a folder: `moves.start` reads the file
+again, and is CONFLICT `folder_gone` when it is not there or holds something else by now. What was thrown
+away or taken out of its collection meanwhile stays so.
 
 ## Settings facts
 

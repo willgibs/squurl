@@ -11,17 +11,12 @@ enum SentAddress {
             return nil
         }
         (parts.user, parts.password) = (nil, nil)
-        if (parts.percentEncodedQueryItems ?? []).contains(where: isKey) {
+        parts.percentEncodedPath = withoutKeys(parts.percentEncodedPath)
+        if let query = parts.percentEncodedQuery, holdsKey(query, orItsName: true) {
             parts.percentEncodedQuery = nil
         }
-        if let fragment = parts.percentEncodedFragment {
-            var asked = URLComponents()
-            asked.percentEncodedQuery = fragment
-            if (asked.percentEncodedQueryItems ?? []).contains(where: {
-                $0.value != nil && isKey($0)
-            }) {
-                parts.percentEncodedFragment = nil
-            }
+        if let fragment = parts.percentEncodedFragment, holdsKey(fragment) {
+            parts.percentEncodedFragment = nil
         }
         return parts.string.flatMap { HTTPURL.isValid($0) ? $0 : nil }
     }
@@ -36,8 +31,11 @@ enum SentAddress {
 
     /// Endings of names that mean something in one house or company alone.
     private static let nearEndings = [
-        "lan", "home", "internal", "intranet", "corp", "private", "arpa", "test",
+        "lan", "home", "internal", "intranet", "intra", "corp", "private", "arpa", "test",
+        "localdomain",
     ]
+    /// And those of two parts: a private network over the internet, and a common router.
+    private static let nearDomains = [["ts", "net"], ["fritz", "box"]]
 
     /// Whether a host is on this Mac or the local network, as far as its name says.
     static func isNear(_ host: String) -> Bool {
@@ -49,6 +47,7 @@ enum SentAddress {
         // A number is an address, which was looked at.
         return labels.count < 2 && AddressPolicy.hostAddress(name) == nil
             || labels.last.map { nearEndings.contains(String($0)) } == true
+            || nearDomains.contains(labels.suffix(2).map(String.init))
     }
 
     private static let keyParts = [
@@ -56,15 +55,39 @@ enum SentAddress {
         "session", "xamz", "xgoog", "oauth",
     ]
     private static let keyNames: Set<String> = [
-        "sig", "sign", "key", "auth", "authorization", "pwd", "pass", "sid", "jwt", "ticket",
-        "hmac",
-        "hdnts", "hdnea", "keypairid", "googleaccessid", "otp", "invite",
+        "sig", "sign", "key", "auth", "authorization", "pwd", "pw", "pass", "passcode",
+        "passphrase", "sid", "jwt", "ticket", "hmac", "hdnts", "hdnea", "keypairid",
+        "googleaccessid", "otp", "invite", "authkey", "privatekey", "sharekey", "licensekey",
+        "resourcekey",
     ]
 
-    /// Whether a part of a query is called as a key is, however it is spelled.
-    private static func isKey(_ item: URLQueryItem) -> Bool {
-        let name = (item.name.removingPercentEncoding ?? item.name).lowercased()
-            .filter { $0.isLetter || $0.isNumber }
-        return keyNames.contains(name) || keyParts.contains { name.contains($0) }
+    /// Whether a part of a query, or of what is written like one, is called as a key is. Some servers
+    /// part them by semicolons.
+    private static func holdsKey(_ text: String, orItsName: Bool = false) -> Bool {
+        text.split(whereSeparator: { "&;".contains($0) }).contains { part in
+            guard orItsName || part.contains("=") else { return false }
+            return isKey(String(part.prefix { $0 != "=" }))
+        }
+    }
+
+    /// A path without the keys that stand in it behind a semicolon, as in "/a;jsessionid=…".
+    private static func withoutKeys(_ path: String) -> String {
+        guard path.contains(";") else { return path }
+        return path.split(separator: "/", omittingEmptySubsequences: false).map { part in
+            let pieces = part.split(separator: ";", omittingEmptySubsequences: false)
+            return pieces.enumerated().filter { at, piece in
+                at == 0 || !isKey(String(piece.prefix { $0 != "=" }))
+            }.map { String($0.element) }.joined(separator: ";")
+        }.joined(separator: "/")
+    }
+
+    /// Whether a name is that of a key, however it is spelled: all of it, or a word in it.
+    private static func isKey(_ text: String) -> Bool {
+        let text = text.removingPercentEncoding ?? text
+        let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map { $0.lowercased() }
+        let name = words.joined()
+        return keyNames.contains(name) || words.contains(where: keyNames.contains)
+            || keyParts.contains { name.contains($0) }
     }
 }
