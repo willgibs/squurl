@@ -5,6 +5,7 @@ import SquurlModels
 enum Reply {
     static let notPairedMessage = "Turn on the browser extension in Squurl Settings."
     static let closedMessage = "Open Squurl to continue."
+    static let busyMessage = "Squurl is busy; try again shortly."
     static let extensionTooOldMessage = "Update the Squurl extension to keep saving."
     static let spoolMessage =
         "Squurl is closed and its Inbox cannot take more right now. Open Squurl to continue."
@@ -18,6 +19,11 @@ enum Reply {
         if retryable { error["retryable"] = true }
         if let reason { error["details"] = ["reason": reason] }
         return encode(["status": "error", "id": id ?? NSNull(), "error": error])
+    }
+
+    /// The app is open and too busy to answer; nothing was sent to it.
+    static func busy(_ id: String) -> Data {
+        error(id, .libraryLocked, busyMessage, retryable: true)
     }
 
     static func queued(_ id: String, entry: String) -> Data {
