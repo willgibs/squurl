@@ -241,7 +241,7 @@ public final class BenchYearsTimes {
         let screen = try await ids(60)
         try await command("records of a screenful", "items.get", ["ids": screen])
         try await command(
-            "pictures of a screenful", "items.media", ["ids": screen, "variant": "medium"])
+            "pictures of a screenful", "items.media", ["ids": screen, "variant": "thumbnail"])
 
         let collections =
             try await bench.app("collections.list", [:])["collections"] as? [[String: Any]] ?? []
