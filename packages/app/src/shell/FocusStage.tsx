@@ -54,6 +54,7 @@ import { focusIsFree } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { glideFrom, type Places, placesOn } from "./glide.ts";
 import { BESIDE_FROM } from "./inspectorPlace.ts";
+import { keepShown } from "./keptFrame.ts";
 import { isTextField } from "./keys.ts";
 import { cleanName, itemLabel, itemName } from "./labels.ts";
 import { PageSign } from "./PageSign.tsx";
@@ -194,7 +195,8 @@ export interface FocusStageProps {
   page?: StagePage | undefined;
   /** The picture is dragged into another app; absent, it cannot be. */
   onDragOut?: StageDrag | undefined;
-  /** What a change to the picture's details needs; absent, none are made here. */
+  /** What a change to the picture's details needs, and a frame of it that is kept; absent, neither
+   * is made here. */
   details?: PointedWith | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
@@ -855,13 +857,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // ------------------------------------------------------------------ details
 
+  const given = props.details;
   const shows = item !== null && !props.missing && !props.page && !shut && known !== "locked";
   const captioned = inspector === 0 && !frame && shows && !held && !seen?.between;
   const svg = item !== null && isSvg(item);
   const found = props.foundOn?.(props.itemKey);
   const foundIn = found?.detail && item?.details?.find((d) => d.id === found.detail);
   pointed.current = usePointed({
-    ...props.details,
+    ...given,
     itemKey: props.itemKey,
     item,
     found: found?.detail,
@@ -1156,6 +1159,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
           wake={wake}
           announce={props.announce}
+          onKeep={
+            item && item.trashedAt === undefined && given
+              ? (el, at) => keepShown(given.client, item, el, at, given.undo.toast)
+              : undefined
+          }
           file={plays.file}
         />
       ) : null}

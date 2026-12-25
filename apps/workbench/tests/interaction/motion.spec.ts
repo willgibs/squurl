@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { FRONT_TOAST } from "../../../../packages/ui/src/components/toastFront.ts";
 import { openStory } from "../helpers/story.ts";
 
-// Looking closely at what moves: one frame back and on, slowly, and a stretch that goes round. The
-// clips have each frame's number along its top (scripts/sample-media.mjs), and it is the picture that
-// is asked what is seen, never the player.
+// Looking closely at what moves: one frame back and on, slowly, a stretch that goes round, and a
+// frame kept. The clips have each frame's number along its top (scripts/sample-media.mjs), and it is
+// the picture that is asked what is seen, never the player.
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -25,6 +26,8 @@ interface Seen {
   /** Every number seen since `watch`, in turn. */
   trail: number[];
   watch(): void;
+  /** What was made into a file: its size and the number in it. */
+  kept: { w: number; h: number; number: number }[];
 }
 declare global {
   interface Window {
@@ -67,8 +70,14 @@ async function open(page: Page, story: "numbered" | "numbered-loop"): Promise<vo
         };
         look();
       },
+      kept: [],
     };
     window.__frames = s;
+    const { toBlob } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      s.kept.push({ w: this.width, h: this.height, number: read(this) });
+      toBlob.apply(this, args);
+    };
   });
   await openStory(page, `app-focused-view-video--${story}-playground`);
   await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
@@ -312,3 +321,33 @@ test("the bar opens over a line that does not move, and an end is dragged to a f
   await page.keyboard.press("Home");
   await expect(page.locator(".sq-focus-end[data-set]")).toHaveCount(0);
 });
+
+for (const [story, size] of [
+  ["numbered", [320, 180]],
+  ["numbered-loop", [160, 120]],
+] as const)
+  test(`F keeps the frame that is seen, in its own size, with one Undo (${story})`, async ({
+    page,
+  }) => {
+    await open(page, story);
+    const items = () =>
+      page.evaluate(() =>
+        [...(window.__videoLibrary?.tables.item.values() ?? [])].map((i) => i.title ?? ""),
+      );
+    const before = (await items()).length;
+    // The story makes its stills in the same way.
+    await page.evaluate(() => window.__frames.kept.splice(0));
+    // While it plays: it stops, and what is kept is what then stands there.
+    await page.keyboard.press("f");
+    await expect(page.locator(FRONT_TOAST)).toContainText(/Kept the frame at 0:0\d\.\d\d/);
+    const kept = await page.evaluate(() => window.__frames.kept);
+    expect(kept).toEqual([{ w: size[0], h: size[1], number: await seen(page) }]);
+    expect((await items()).at(-1)).toMatch(/^(Numbered frames|A numbered loop), 0:0\d\.\d\d$/);
+    expect(await items()).toHaveLength(before + 1);
+    // The same one again is told, not kept twice.
+    await page.keyboard.press("f");
+    await expect(page.locator(FRONT_TOAST)).toContainText("This frame is already in your library");
+    expect(await items()).toHaveLength(before + 1);
+    await page.keyboard.press("Meta+z");
+    await expect.poll(items).toHaveLength(before);
+  });

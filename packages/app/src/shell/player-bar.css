@@ -51,7 +51,8 @@
   display: flex;
   gap: 2px;
 }
-.sq-focus-speeds .sq-focus-seg {
+.sq-focus-closely .sq-focus-seg {
+  gap: 6px;
   height: 28px;
   padding: 0 10px;
 }

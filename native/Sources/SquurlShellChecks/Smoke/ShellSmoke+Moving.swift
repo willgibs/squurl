@@ -3,8 +3,8 @@ import WebKit
 
 /// A saved video on its card, with the real core and the real web view: its still has a sign in the
 /// ink its corner gives, it plays from its original under a pointer that rests on it, opens as it
-/// plays, is gone through frame by frame and slowly, and nothing is left playing. The page is given
-/// the pointer's events and the keys'; the Mac's own are never touched.
+/// plays, is gone through frame by frame and slowly, a frame of it is kept, and nothing is left
+/// playing. The page is given the pointer's events and the keys'; the Mac's own are never touched.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, as `checkLiveData` has it.
     private static let movingMilliseconds = 30_000
@@ -34,6 +34,12 @@ extension ShellSmoke {
             (moving["slowly"] as? Int ?? 0) >= 4 && moving["passed"] as? Int == 0,
             "\(text("slowly")) frames, each for \(text("stays")) of 167 ms, "
                 + "\(text("passed")) passed over" + note)
+        check(
+            "a frame is kept in the video's own size, and undone at once",
+            moving["kept"] as? String == "image 1000 by 750 image/png"
+                && moving["undone"] as? Bool == true,
+            "\(text("kept")) after \(text("keptMs")) ms, \(text("keptTitle")), undone \(text("undone"))"
+                + note)
         check(
             "a playing video opens as it plays, and closing leaves none",
             moving["same"] as? Bool == true && moving["left"] as? Int == 0,
@@ -163,6 +169,31 @@ extension ShellSmoke {
         out.stays = `${Math.min(...gaps)} to ${Math.max(...gaps)}`;
         out.passed = slow.slice(1).filter((f, i) =>
           f.frame !== slow[i].frame + 1 && f.frame !== 0).length;
+
+        // Kept: a picture of its own in the library, until Command-Z.
+        const core = window.__squurlBoot.client;
+        const kept = async () => {
+          const { rows } = await core.call("items.query", { filter: { text: "Smoke loop", kinds: ["image"] } });
+          if (rows.length === 0) return null;
+          return (await core.call("items.get", { ids: [rows[0][0]] })).items[0] ?? null;
+        };
+        const waitFor = async (is, name) => {
+          for (;;) {
+            const item = await kept();
+            if (is(item)) return item;
+            if (Date.now() >= end) { out.timedOut.push(name); return item; }
+            await new Promise((r) => setTimeout(r, 20));
+          }
+        };
+        const asked = performance.now();
+        press("f");
+        const frame = await waitFor((item) => item !== null, "the frame that is kept");
+        out.keptMs = Math.round(performance.now() - asked);
+        out.kept = frame ? `${frame.kind} ${frame.width} by ${frame.height} ${frame.mime}` : "nothing";
+        out.keptTitle = frame?.title ?? "";
+        await until(() => document.querySelector(".sq-toast"), "it is said");
+        press("z", "keydown", { metaKey: true });
+        out.undone = await waitFor((item) => item === null, "it is undone") === null;
 
         press("Escape");
         await until(() => !document.querySelector(".sq-focus-stage") && !video(), "it is closed");

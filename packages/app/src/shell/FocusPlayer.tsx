@@ -7,7 +7,7 @@
 // main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on. How
 // either moves, frame by frame, is the reel's (reel.ts); the controls are PlayerBar.tsx.
 import { Button, Glass, Icon } from "@squurl/ui";
-import { FileVideo } from "lucide-react";
+import { FileVideo, ImagePlus } from "lucide-react";
 import {
   type HTMLAttributes,
   type ReactElement,
@@ -20,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { takePlaying } from "../alive.ts";
+import { usePaletteCommands } from "../palette/registry.ts";
 import { frameAt, frameEnd, frameStart } from "./frameTimes.ts";
 import { type BarParts, FrameNumber, numberOf, once, PlayerBar } from "./PlayerBar.tsx";
 import {
@@ -39,7 +40,7 @@ import { DrawnReel, FilmReel, type Reel, type Stretch } from "./reel.ts";
 import type { Rect } from "./zoom.ts";
 
 export interface PlayerHandle {
-  /** A playback key (P, comma, period, S, the brackets, M, Shift-arrows), or Escape while a stretch
+  /** A playback key (P, comma, period, S, F, the brackets, M, Shift-arrows), or Escape while a stretch
    * goes round: true when the player took it. */
   key(e: KeyboardEvent): boolean;
   /** Whether it is one of those that look closely at the picture, which the controls stay off. */
@@ -76,6 +77,8 @@ export interface FocusPlayerProps {
   onHold(paused: boolean): void;
   wake(): void;
   announce(text: string): void;
+  /** Keeps what `el` shows, a frame `at` seconds in, as a picture; absent where it cannot be. */
+  onKeep?: ((el: HTMLVideoElement | HTMLCanvasElement, at: number) => Promise<void>) | undefined;
   /** A video that cannot be played offers to open its file here. */
   file?: PlayerFile | undefined;
   ref?: Ref<PlayerHandle>;
@@ -421,6 +424,31 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     });
   };
 
+  // Kept as it is seen: where it plays it stops first, and the engine has named the frame.
+  const keeping = useRef(false);
+  const keep = async () => {
+    const r = reel.current;
+    if (!r || !latest.current.onKeep || keeping.current) return;
+    keeping.current = true;
+    try {
+      await r.settle();
+      const el = kind === "video" ? video.current : canvas.current;
+      if (el && reel.current === r) await latest.current.onKeep(el, r.moment);
+    } finally {
+      keeping.current = false;
+    }
+  };
+  usePaletteCommands([
+    {
+      id: "focus.keepFrame",
+      label: "Keep Frame",
+      keywords: ["still", "video", "picture", "grab"],
+      icon: ImagePlus,
+      available: () => active && !!latest.current.onKeep,
+      run: () => void keep(),
+    },
+  ]);
+
   // S plays slowly while it is down; tapped, it stays so.
   const down = useRef<{ at: number; key: string } | null>(null);
   const slow = (e: KeyboardEvent) => {
@@ -509,7 +537,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         else if (k.act === "step") step(k.by, e.repeat);
         else if (k.act === "slow") slow(e);
         else if (k.act === "end") mark(k.which);
-        else {
+        else if (k.act === "keep") {
+          if (!props.onKeep) return false;
+          if (!e.repeat) void keep();
+        } else {
           const v = video.current;
           if (!v) return false;
           const at = seek(v.currentTime + k.by);
@@ -568,6 +599,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
           onSeek={seek}
           onSpeed={setSpeed}
           onStep={step}
+          onKeep={props.onKeep && (() => void keep())}
           hold={props.hold}
         />
         {sign ? (

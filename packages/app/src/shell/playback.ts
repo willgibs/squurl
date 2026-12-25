@@ -56,7 +56,8 @@ export type PlaybackKey =
   | { act: "seek"; by: number }
   | { act: "step"; by: 1 | -1 }
   | { act: "slow" }
-  | { act: "end"; which: "from" | "to" };
+  | { act: "end"; which: "from" | "to" }
+  | { act: "keep" };
 
 type Typed = Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"> &
   Partial<Pick<KeyboardEvent, "code">>;
@@ -73,7 +74,7 @@ const ENDS: Record<string, "from" | "to"> = {
 };
 
 /** The focused view's playback keys: P plays and pauses, comma and period go a frame back and on, S
- * plays slowly, the brackets set a stretch, M turns sound on and off, Shift-← and Shift-→ move 5
+ * plays slowly, the brackets set a stretch, F keeps the frame, M turns sound on and off, Shift-← and Shift-→ move 5
  * seconds (both a video only). Anything else, or with ⌘, ⌃ or ⌥, is not one. */
 export function playbackKey(e: Typed, kind: "video" | "animated"): PlaybackKey | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
@@ -82,6 +83,7 @@ export function playbackKey(e: Typed, kind: "video" | "animated"): PlaybackKey |
   if (k === ",") return { act: "step", by: -1 };
   if (k === ".") return { act: "step", by: 1 };
   if (k === "s") return { act: "slow" };
+  if (k === "f") return { act: "keep" };
   const which = ENDS[k] ?? ENDS[e.code ?? ""];
   if (which) return { act: "end", which };
   if (kind !== "video") return null;
@@ -94,7 +96,7 @@ export function playbackKey(e: Typed, kind: "video" | "animated"): PlaybackKey |
 /** A key pressed to look closely at the picture: the controls stay away from it. */
 export function looksClosely(e: Typed, kind: "video" | "animated"): boolean {
   const act = playbackKey(e, kind)?.act;
-  return act === "step" || act === "slow";
+  return act === "step" || act === "slow" || act === "keep";
 }
 
 /** A seek clamped to the video: never before the start, never past the end. A length still unknown

@@ -2,7 +2,7 @@
 // foot. With the pointer on it, or while a frame is stood on, it opens upward by one line for looking
 // closely: a frame back and on, the length of a stretch, the speed. The line it had does not move.
 import { Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
-import { Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
+import { ImagePlus, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
 import {
   type HTMLAttributes,
   type ReactElement,
@@ -46,7 +46,8 @@ const OPEN_MS = 90;
 const CLOSE_MS = 160;
 /** An animated picture's bar is no longer than this when it opens. */
 const DRAWN_WIDTH = 320;
-/** Narrower than this the frame is its number alone. */
+/** Narrower than this Keep Frame is its icon alone, and narrower than that the frame its number. */
+const WORDS_FROM = 380;
 const FRAME_FROM = 316;
 /** From this width on a stretch says how long it is. */
 const LENGTH_FROM = 560;
@@ -87,6 +88,8 @@ export interface PlayerBarProps {
   onSeek(to: number): void;
   onSpeed(to: Speed): void;
   onStep(by: 1 | -1): void;
+  /** Keeps the frame as a picture; absent where it cannot be. */
+  onKeep?: (() => void) | undefined;
   /** Something on it is held, or the pointer is there: the controls stay. */
   hold: HTMLAttributes<HTMLElement>;
 }
@@ -150,6 +153,7 @@ export function PlayerBar(p: PlayerBarProps): ReactElement {
 /** The line that opens. */
 function Closely(p: PlayerBarProps & { width: number }): ReactElement {
   const { times: t, stretch: s } = p;
+  const bare = p.width < WORDS_FROM;
   return (
     <div className="sq-focus-closely">
       <Tooltip content="Previous Frame" keys={[","]}>
@@ -168,6 +172,22 @@ function Closely(p: PlayerBarProps & { width: number }): ReactElement {
           <Icon icon={StepForward} />
         </IconButton>
       </Tooltip>
+      {p.onKeep && !p.playing ? (
+        bare ? (
+          <Tooltip content="Keep Frame" keys={["F"]}>
+            <IconButton label="Keep Frame" tone="on-glass" {...once(p.onKeep)}>
+              <Icon icon={ImagePlus} />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <Tooltip content="Keep Frame" keys={["F"]}>
+            <button type="button" className="sq-unbutton sq-focus-seg" {...once(p.onKeep)}>
+              <Icon icon={ImagePlus} />
+              Keep Frame
+            </button>
+          </Tooltip>
+        )
+      ) : null}
       {s && t && p.width >= LENGTH_FROM ? (
         <span className="sq-focus-time sq-focus-long">
           {lengthOf(s.to - s.from + 1, frameEnd(t, s.to) - frameStart(t, s.from))}
