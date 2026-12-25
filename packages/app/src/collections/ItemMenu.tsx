@@ -12,7 +12,7 @@ import {
   MenuSubmenu,
 } from "@squurl/ui";
 import { Check } from "lucide-react";
-import { Fragment, type ReactElement, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, type ReactElement, useEffect, useEffectEvent, useState } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import type { OpensIn } from "../host.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
@@ -129,8 +129,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const { anchor, item: target, opening, close } = p.menu;
   const [counts, setCounts] = useState<Counts | null>(null);
   const [appName, setAppName] = useState<OpensIn>(null);
-  // A row that moves focus elsewhere (Open, Rename…) keeps the menu from giving it to the grid.
-  const keepFocus = useRef(false);
   const { grid, actions } = p;
 
   // Each opening reads what the rows need: the selection's records, the default app's name.
@@ -199,7 +197,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const run = (id: RowId) => {
     const item = one;
     const at = id === "share" ? rowPoint() : { x: 0, y: 0 };
-    if (id === "open" || id === "rename") keepFocus.current = true;
     close();
     switch (id) {
       case "open":
@@ -305,9 +302,8 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       {p.collections.length > 0 ? <MenuSeparator /> : null}
       <MenuItem
         icon={tick(false)}
+        takesFocus
         onClick={() => {
-          // The dialog takes focus; the menu must not give it to the grid after.
-          keepFocus.current = true;
           close();
           p.onNewCollection();
         }}
@@ -327,8 +323,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             <AddToBoardRows
               {...p.toBoard}
               onNew={() => {
-                // The board takes the focus; the menu must not give it to the grid after.
-                keepFocus.current = true;
                 close();
                 p.toBoard.onNew();
               }}
@@ -343,6 +337,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             key={row.id}
             {...(row.shortcut ? { shortcut: row.shortcut } : {})}
             {...(row.disabled ? { disabled: true, title: row.why } : {})}
+            takesFocus={row.id === "open" || row.id === "rename"}
             onClick={() => run(row.id)}
           >
             {row.text}
@@ -364,8 +359,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           className="sq-item-menu"
           label={plural(p.selected, "selected item")}
           finalFocus={(_, movedOn) => {
-            if (!keepFocus.current && !movedOn) grid.current?.focus();
-            keepFocus.current = false;
+            if (!movedOn) grid.current?.focus();
             return false;
           }}
         >

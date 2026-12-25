@@ -191,6 +191,12 @@ export interface MenuItemProps {
    * (a collection the item is in, in "Add to Collection").
    */
   checkbox?: boolean;
+  /**
+   * What this does takes the focus itself: a field to type in, a dialog, another page. Say so
+   * wherever that is so. The menu asks where the focus goes a moment before it moves it there, and
+   * a field that comes in between would lose the focus again, and close.
+   */
+  takesFocus?: boolean;
 }
 
 export function MenuItem({
@@ -204,14 +210,21 @@ export function MenuItem({
   checked,
   multiple = false,
   checkbox = false,
+  takesFocus = false,
 }: MenuItemProps): ReactElement {
+  const { takeFocus } = useMenuRoot();
   // The second click of a double click on an item that stays open would undo the first.
   const once =
     onClick && multiple
       ? (e: MouseEvent) => {
           if (e.detail < 2) onClick();
         }
-      : onClick;
+      : onClick && takesFocus
+        ? () => {
+            takeFocus();
+            onClick();
+          }
+        : onClick;
   return (
     <BaseMenu.Item
       className="sq-menu-item"
