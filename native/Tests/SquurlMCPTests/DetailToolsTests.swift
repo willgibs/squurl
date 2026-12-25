@@ -111,7 +111,7 @@ import Testing
         #expect(result.structured["activityIds"]?.array?.count == 3)
         #expect(
             result.summary
-                == "Added 1 detail, changed 1, removed 1; the item has 2 details now. undo takes back one change by its activityId, or with last_batch everything of this session."
+                == "Added 1 detail, changed 1, removed 1; by this call’s count the item has 2 details. undo takes back one change by its activityId, or with last_batch everything of this session."
         )
     }
 
