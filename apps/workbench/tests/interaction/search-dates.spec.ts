@@ -136,6 +136,24 @@ test("a date that cannot be read keeps its text and says what to type", async ({
   await expect(picker(page).getByText(/Type a date or pick one/)).toBeVisible();
 });
 
+test("the chip says its dates whole to whoever comes to it by Tab", async ({
+  page,
+  browserName,
+}) => {
+  await open(page, "chip-same-month");
+  const hint = page.locator(".sq-tooltip");
+  // The hint is the whole chip's, and the focus is on the button in it.
+  await input(page).focus();
+  await expect(hint).toHaveCount(0);
+  const back = tabKey(browserName).replace("Tab", "Shift+Tab");
+  for (let i = 0; i < 4; i++) {
+    if (await dateChips(page).evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(back);
+  }
+  await expect(dateChips(page)).toBeFocused();
+  await expect(hint).toHaveText("Added Mar 9 – 27, 2026. Click to change the dates.");
+});
+
 test("a click on a day sets From, then To; a click on the chip opens the picker filled", async ({
   page,
 }) => {
