@@ -141,7 +141,15 @@ import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
 import type { ViewChoices } from "./ViewMenus.tsx";
-import { collectionOf, collectionView, type Mode, tagOf, tagView, type ViewId } from "./views.ts";
+import {
+  collectionOf,
+  collectionView,
+  MODES,
+  type Mode,
+  tagOf,
+  tagView,
+  type ViewId,
+} from "./views.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -298,9 +306,12 @@ export function Shell({
   const flight = useShelfFlight(area, grid);
   const showMode = useCallback(
     (to: Mode) => {
-      // From a board there is no page in sight that the pictures could travel from.
-      if (to === "collections" && !openBoard.current) flight()?.close();
+      // Asked for first: the window turns whatever becomes of the flight, which is only for the eye
+      // and still finds the old page here.
+      const board = openBoard.current;
       go({ mode: to });
+      // From a board there is no page in sight that the pictures could travel from.
+      if (to === "collections" && !board) flight()?.close();
     },
     [flight, go],
   );
@@ -310,8 +321,8 @@ export function Shell({
     (id: CollectionID, item?: ItemID) => {
       // Asked for first, so the grid stands where it opens before the flight measures it.
       requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
-      flight()?.open(id);
       showView(collectionView(id));
+      flight()?.open(id);
     },
     [flight, showView],
   );
@@ -1041,10 +1052,14 @@ export function Shell({
   // The menu bar's items run the registry's commands. A menu left open in the page would stay
   // where it was while the command changes what is under it: it closes first, as another would.
   const { onMenuCommand, setMenuItems, revealApp } = host;
-  useEffect(
-    () => onMenuCommand?.((id) => closeMenus(() => void paletteCommands.run(id))),
-    [onMenuCommand],
-  );
+  const runChosen = useEffectEvent((id: string) => {
+    // Go's pages can be chosen from the first screen on, and their commands come with the palette's
+    // code just after it: until then the window turns by itself, as it does for their keys.
+    const page = MODES.find((m) => id === `mode.${m.id}`);
+    if (page && !paletteCommands.has(id)) showMode(page.id);
+    else paletteCommands.run(id);
+  });
+  useEffect(() => onMenuCommand?.((id) => closeMenus(() => runChosen(id))), [onMenuCommand]);
   useMenuBar(setMenuItems, () => {
     const turns: Record<string, MenuItemTurn> = {
       ...viewChecks(

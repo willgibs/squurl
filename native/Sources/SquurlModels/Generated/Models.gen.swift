@@ -175,13 +175,15 @@ extension API {
         public var collectionIds: [CollectionID]
         public var tagIds: [TagID]
         public var boardIds: [BoardID]?
+        public var searchIds: [SearchID]?
         public var truncated: Bool
 
-        public init(items: Int, collectionIds: [CollectionID], tagIds: [TagID], boardIds: [BoardID]? = nil, truncated: Bool) {
+        public init(items: Int, collectionIds: [CollectionID], tagIds: [TagID], boardIds: [BoardID]? = nil, searchIds: [SearchID]? = nil, truncated: Bool) {
             self.items = items
             self.collectionIds = collectionIds
             self.tagIds = tagIds
             self.boardIds = boardIds
+            self.searchIds = searchIds
             self.truncated = truncated
         }
 
@@ -190,6 +192,7 @@ extension API {
             case collectionIds
             case tagIds
             case boardIds
+            case searchIds
             case truncated
         }
 
@@ -199,6 +202,7 @@ extension API {
             self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
             self.tagIds = try c.decode([TagID].self, forKey: .tagIds)
             self.boardIds = try c.decodeAbsentOrValue([BoardID].self, forKey: .boardIds)
+            self.searchIds = try c.decodeAbsentOrValue([SearchID].self, forKey: .searchIds)
             self.truncated = try c.decode(Bool.self, forKey: .truncated)
         }
 
@@ -208,6 +212,7 @@ extension API {
             try c.encode(collectionIds, forKey: .collectionIds)
             try c.encode(tagIds, forKey: .tagIds)
             try c.encodeIfPresent(boardIds, forKey: .boardIds)
+            try c.encodeIfPresent(searchIds, forKey: .searchIds)
             try c.encode(truncated, forKey: .truncated)
         }
 
@@ -217,6 +222,9 @@ extension API {
             APICheck.count(self.tagIds.count, at: path + ".tagIds", max: 20, into: &issues)
             if let v = self.boardIds {
                 APICheck.count(v.count, at: path + ".boardIds", max: 20, into: &issues)
+            }
+            if let v = self.searchIds {
+                APICheck.count(v.count, at: path + ".searchIds", max: 20, into: &issues)
             }
         }
     }
@@ -748,6 +756,18 @@ extension API {
             if let v = self.author {
                 APICheck.string(v, at: path + ".author", max: 200, into: &issues)
             }
+        }
+    }
+
+    /// A case of `SearchCondition` (type = "added").
+    public struct AddedCondition: APIPayload {
+        public var range: SearchRange
+
+        public init(range: SearchRange) {
+            self.range = range
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 
@@ -3083,6 +3103,7 @@ extension API {
         case externalRef = "external_ref"
         case client = "client"
         case itemDetail = "item_detail"
+        case search = "search"
     }
 
     public enum ChangeOp: String, Codable, Hashable, Sendable, CaseIterable {
@@ -3826,6 +3847,42 @@ extension API {
         }
     }
 
+    /// A case of `SearchCondition` (type = "collection").
+    public struct CollectionCondition: APIPayload {
+        public var id: CollectionID
+        public var name: String?
+        public var gone: Bool?
+
+        public init(id: CollectionID, name: String? = nil, gone: Bool? = nil) {
+            self.id = id
+            self.name = name
+            self.gone = gone
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case gone
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(CollectionID.self, forKey: .id)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.gone = try c.decodeAbsentOrValue(Bool.self, forKey: .gone)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodeIfPresent(gone, forKey: .gone)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
     public struct CollectionResult: APIPayload {
         public var collection: Collection
         public var activityId: ActivityID?
@@ -4172,6 +4229,41 @@ extension API {
         }
     }
 
+    /// A case of `SearchCondition` (type = "color").
+    public struct ColorCondition: APIPayload {
+        public var color: RGB24
+        public var word: String?
+
+        public init(color: RGB24, word: String? = nil) {
+            self.color = color
+            self.word = word
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case color
+            case word
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.color = try c.decode(RGB24.self, forKey: .color)
+            self.word = try c.decodeAbsentOrValue(String.self, forKey: .word)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(color, forKey: .color)
+            try c.encodeIfPresent(word, forKey: .word)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.color), at: path + ".color", min: 0, max: 16777215, into: &issues)
+            if let v = self.word {
+                APICheck.string(v, at: path + ".word", min: 1, max: 40, into: &issues)
+            }
+        }
+    }
+
     /// core: the per-library core. service: the app-level service (clients, Inbox), app only.
     public enum CommandLayer: String, Codable, Hashable, Sendable, CaseIterable {
         case core = "core"
@@ -4180,6 +4272,43 @@ extension API {
 
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
+
+    /// A case of `SearchCondition` (type = "dates").
+    public struct DatesCondition: APIPayload {
+        public var from: SearchDay?
+        public var to: SearchDay?
+
+        public init(from: SearchDay? = nil, to: SearchDay? = nil) {
+            self.from = from
+            self.to = to
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case from
+            case to
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.from = try c.decodeAbsentOrValue(SearchDay.self, forKey: .from)
+            self.to = try c.decodeAbsentOrValue(SearchDay.self, forKey: .to)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(from, forKey: .from)
+            try c.encodeIfPresent(to, forKey: .to)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.from {
+                APICheck.string(v, at: path + ".from", pattern: APIPatterns.p5, into: &issues)
+            }
+            if let v = self.to {
+                APICheck.string(v, at: path + ".to", pattern: APIPatterns.p5, into: &issues)
+            }
+        }
+    }
 
     public struct DetailMatch: APIPayload {
         public var id: DetailID
@@ -4940,7 +5069,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
         }
     }
 
@@ -5001,11 +5130,11 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
             if let v = self.sourceApp {
                 APICheck.string(v, at: path + ".sourceApp", max: 120, into: &issues)
             }
-            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p7, into: &issues)
             APICheck.string(self.message, at: path + ".message", max: 2000, into: &issues)
             APICheck.count(self.inputs.count, at: path + ".inputs", max: 200, into: &issues)
             for (i0, e0) in self.inputs.enumerated() {
@@ -6773,6 +6902,109 @@ extension API {
         case failed = "failed"
     }
 
+    /// A search somebody kept: words and conditions under a name. It holds no items; what it finds is what fits it when it is asked.
+    public struct KeptSearch: APIPayload {
+        public var id: SearchID
+        public var name: String
+        public var words: String?
+        public var conditions: [SearchCondition]
+        public var sort: ItemSort?
+        public var position: Double
+        public var createdAt: Date
+        public var updatedAt: Date
+        public var rev: Int
+        public var filter: ItemFilter
+        public var likeId: ItemID?
+        public var newer: Bool?
+
+        public init(id: SearchID, name: String, words: String? = nil, conditions: [SearchCondition], sort: ItemSort? = nil, position: Double, createdAt: Date, updatedAt: Date, rev: Int, filter: ItemFilter, likeId: ItemID? = nil, newer: Bool? = nil) {
+            self.id = id
+            self.name = name
+            self.words = words
+            self.conditions = conditions
+            self.sort = sort
+            self.position = position
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.rev = rev
+            self.filter = filter
+            self.likeId = likeId
+            self.newer = newer
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case words
+            case conditions
+            case sort
+            case position
+            case createdAt
+            case updatedAt
+            case rev
+            case filter
+            case likeId
+            case newer
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(SearchID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.words = try c.decodeAbsentOrValue(String.self, forKey: .words)
+            self.conditions = try c.decode([SearchCondition].self, forKey: .conditions)
+            self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
+            self.position = try c.decode(Double.self, forKey: .position)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+            self.filter = try c.decode(ItemFilter.self, forKey: .filter)
+            self.likeId = try c.decodeAbsentOrValue(ItemID.self, forKey: .likeId)
+            self.newer = try c.decodeAbsentOrValue(Bool.self, forKey: .newer)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(words, forKey: .words)
+            try c.encode(conditions, forKey: .conditions)
+            try c.encodeIfPresent(sort, forKey: .sort)
+            try c.encode(position, forKey: .position)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(rev, forKey: .rev)
+            try c.encode(filter, forKey: .filter)
+            try c.encodeIfPresent(likeId, forKey: .likeId)
+            try c.encodeIfPresent(newer, forKey: .newer)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, into: &issues)
+            if let v = self.words {
+                APICheck.string(v, at: path + ".words", min: 1, into: &issues)
+            }
+            for (i0, e0) in self.conditions.enumerated() {
+                e0.validate(at: path + ".conditions" + "[\(i0)]", into: &issues)
+            }
+            APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
+            self.filter.validate(at: path + ".filter", into: &issues)
+        }
+    }
+
+    /// A case of `SearchCondition` (type = "kinds").
+    public struct KindsCondition: APIPayload {
+        public var kinds: [ItemKind]
+
+        public init(kinds: [ItemKind]) {
+            self.kinds = kinds
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.kinds.count, at: path + ".kinds", min: 1, max: 7, into: &issues)
+        }
+    }
+
     /// [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.
     /// Encoded as a JSON array: [id, width, height, color].
     public struct LayoutRow: APIPayload {
@@ -7067,6 +7299,42 @@ extension API {
             if let v = self.bytes {
                 APICheck.number(Double(v), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
             }
+        }
+    }
+
+    /// A case of `SearchCondition` (type = "like").
+    public struct LikeCondition: APIPayload {
+        public var id: ItemID
+        public var name: String?
+        public var gone: Bool?
+
+        public init(id: ItemID, name: String? = nil, gone: Bool? = nil) {
+            self.id = id
+            self.name = name
+            self.gone = gone
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case gone
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.gone = try c.decodeAbsentOrValue(Bool.self, forKey: .gone)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodeIfPresent(gone, forKey: .gone)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 
@@ -8486,7 +8754,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
-            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p7, into: &issues)
+            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p8, into: &issues)
             self.params.validate(at: path + ".params", into: &issues)
         }
     }
@@ -8597,6 +8865,323 @@ extension API {
         case canvas = "canvas"
         case settings = "settings"
         case destroy = "destroy"
+    }
+
+    /// One thing a kept search asks for besides its words. Every one must hold.
+    /// Discriminated by `type`.
+    public enum SearchCondition: APIPayload {
+        case tag(TagCondition)
+        case collection(CollectionCondition)
+        case kinds(KindsCondition)
+        case added(AddedCondition)
+        case dates(DatesCondition)
+        case color(ColorCondition)
+        case like(LikeCondition)
+        case untagged(UntaggedCondition)
+
+        private enum DiscriminatorKey: String, CodingKey { case type }
+
+        /// The wire value of `type` for this case.
+        public var type: String {
+            switch self {
+            case .tag: "tag"
+            case .collection: "collection"
+            case .kinds: "kinds"
+            case .added: "added"
+            case .dates: "dates"
+            case .color: "color"
+            case .like: "like"
+            case .untagged: "untagged"
+            }
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let tag = try c.decode(String.self, forKey: .type)
+            switch tag {
+            case "tag": self = .tag(try TagCondition(from: decoder))
+            case "collection": self = .collection(try CollectionCondition(from: decoder))
+            case "kinds": self = .kinds(try KindsCondition(from: decoder))
+            case "added": self = .added(try AddedCondition(from: decoder))
+            case "dates": self = .dates(try DatesCondition(from: decoder))
+            case "color": self = .color(try ColorCondition(from: decoder))
+            case "like": self = .like(try LikeCondition(from: decoder))
+            case "untagged": self = .untagged(try UntaggedCondition(from: decoder))
+            default:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .type, in: c,
+                    debugDescription: "unknown type \"\(tag)\"; expected one of tag, collection, kinds, added, dates, color, like, untagged")
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: DiscriminatorKey.self)
+            try c.encode(type, forKey: .type)
+            switch self {
+            case .tag(let v): try v.encode(to: encoder)
+            case .collection(let v): try v.encode(to: encoder)
+            case .kinds(let v): try v.encode(to: encoder)
+            case .added(let v): try v.encode(to: encoder)
+            case .dates(let v): try v.encode(to: encoder)
+            case .color(let v): try v.encode(to: encoder)
+            case .like(let v): try v.encode(to: encoder)
+            case .untagged(let v): try v.encode(to: encoder)
+            }
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            switch self {
+            case .tag(let v): v.validate(at: path, into: &issues)
+            case .collection(let v): v.validate(at: path, into: &issues)
+            case .kinds(let v): v.validate(at: path, into: &issues)
+            case .added(let v): v.validate(at: path, into: &issues)
+            case .dates(let v): v.validate(at: path, into: &issues)
+            case .color(let v): v.validate(at: path, into: &issues)
+            case .like(let v): v.validate(at: path, into: &issues)
+            case .untagged(let v): v.validate(at: path, into: &issues)
+            }
+        }
+    }
+
+    /// A calendar day where the library is open, yyyy-MM-dd.
+    public typealias SearchDay = String
+
+    /// Days that go by today and move on with it. last_7_days and last_30_days count today. this_year is next year's in January; before_this_year ends with the last day of the year before.
+    public enum SearchRange: String, Codable, Hashable, Sendable, CaseIterable {
+        case today = "today"
+        case last7Days = "last_7_days"
+        case last30Days = "last_30_days"
+        case thisYear = "this_year"
+        case beforeThisYear = "before_this_year"
+    }
+
+    public struct SearchResult: APIPayload {
+        public var search: KeptSearch
+        public var activityId: ActivityID?
+
+        public init(search: KeptSearch, activityId: ActivityID?) {
+            self.search = search
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case search
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.search = try c.decode(KeptSearch.self, forKey: .search)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(search, forKey: .search)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.search.validate(at: path + ".search", into: &issues)
+        }
+    }
+
+    /// Words, a condition, or both: a search that asks for nothing is INVALID.
+    public struct SearchesCreateParams: APIPayload {
+        public var name: String
+        public var words: String?
+        public var conditions: [SearchCondition]
+        public var sort: ItemSort?
+
+        public init(name: String, words: String? = nil, conditions: [SearchCondition], sort: ItemSort? = nil) {
+            self.name = name
+            self.words = words
+            self.conditions = conditions
+            self.sort = sort
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case words
+            case conditions
+            case sort
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.words = try c.decodeAbsentOrValue(String.self, forKey: .words)
+            self.conditions = try c.decode([SearchCondition].self, forKey: .conditions)
+            self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(words, forKey: .words)
+            try c.encode(conditions, forKey: .conditions)
+            try c.encodeIfPresent(sort, forKey: .sort)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
+            if let v = self.words {
+                APICheck.string(v, at: path + ".words", max: 500, into: &issues)
+            }
+            APICheck.count(self.conditions.count, at: path + ".conditions", max: 50, into: &issues)
+            for (i0, e0) in self.conditions.enumerated() {
+                e0.validate(at: path + ".conditions" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct SearchesDeleteParams: APIPayload {
+        public var id: SearchID
+
+        public init(id: SearchID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct SearchesDeleteResult: APIPayload {
+        public var activityId: ActivityID
+
+        public init(activityId: ActivityID) {
+            self.activityId = activityId
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct SearchesListParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct SearchesListResult: APIPayload {
+        public var searches: [KeptSearch]
+
+        public init(searches: [KeptSearch]) {
+            self.searches = searches
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.searches.enumerated() {
+                e0.validate(at: path + ".searches" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    /// Renumbers the positions 1, 2, 3... in the given order, as one activity (one undo). Fails with CONFLICT (details.reason siblings_changed) when ids is not exactly the kept searches; nothing changes then.
+    public struct SearchesReorderParams: APIPayload {
+        public var ids: [SearchID]
+
+        public init(ids: [SearchID]) {
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 1000, into: &issues)
+        }
+    }
+
+    public struct SearchesReorderResult: APIPayload {
+        public var activityId: ActivityID?
+
+        public init(activityId: ActivityID?) {
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// A patch: a missing key keeps the value, null clears it, a value sets it.
+    public struct SearchesUpdateParams: APIPayload {
+        public var id: SearchID
+        public var expectedRev: Int?
+        public var name: String?
+        public var words: Patch<String>
+        public var conditions: [SearchCondition]?
+        public var sort: Patch<ItemSort>
+
+        public init(id: SearchID, expectedRev: Int? = nil, name: String? = nil, words: Patch<String> = .keep, conditions: [SearchCondition]? = nil, sort: Patch<ItemSort> = .keep) {
+            self.id = id
+            self.expectedRev = expectedRev
+            self.name = name
+            self.words = words
+            self.conditions = conditions
+            self.sort = sort
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case expectedRev
+            case name
+            case words
+            case conditions
+            case sort
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(SearchID.self, forKey: .id)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.words = try c.decodePatch(String.self, forKey: .words)
+            self.conditions = try c.decodeAbsentOrValue([SearchCondition].self, forKey: .conditions)
+            self.sort = try c.decodePatch(ItemSort.self, forKey: .sort)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(expectedRev, forKey: .expectedRev)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodePatch(words, forKey: .words)
+            try c.encodeIfPresent(conditions, forKey: .conditions)
+            try c.encodePatch(sort, forKey: .sort)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.expectedRev {
+                APICheck.number(Double(v), at: path + ".expectedRev", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
+            }
+            if case .set(let v) = self.words {
+                APICheck.string(v, at: path + ".words", max: 500, into: &issues)
+            }
+            if let v = self.conditions {
+                APICheck.count(v.count, at: path + ".conditions", max: 50, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".conditions" + "[\(i0)]", into: &issues)
+                }
+            }
+        }
     }
 
     public struct SheetEntry: APIPayload {
@@ -8764,7 +9349,7 @@ extension API {
                 APICheck.number(Double(v), at: path + ".limit", min: 1, max: 10000, into: &issues)
             }
             if let v = self.entities {
-                APICheck.count(v.count, at: path + ".entities", max: 13, into: &issues)
+                APICheck.count(v.count, at: path + ".entities", max: 14, into: &issues)
             }
         }
     }
@@ -8939,6 +9524,42 @@ extension API {
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// A case of `SearchCondition` (type = "tag").
+    public struct TagCondition: APIPayload {
+        public var id: TagID
+        public var name: String?
+        public var gone: Bool?
+
+        public init(id: TagID, name: String? = nil, gone: Bool? = nil) {
+            self.id = id
+            self.name = name
+            self.gone = gone
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case gone
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(TagID.self, forKey: .id)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.gone = try c.decodeAbsentOrValue(Bool.self, forKey: .gone)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodeIfPresent(gone, forKey: .gone)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 
@@ -9341,6 +9962,16 @@ extension API {
         }
     }
 
+    /// A case of `SearchCondition` (type = "untagged").
+    public struct UntaggedCondition: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
     /// A case of `UpsertOutcome` (status = "conflict").
     public struct UpsertConflict: APIPayload {
         public var index: Int
@@ -9670,8 +10301,9 @@ extension API {
         static let p2 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
         static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
         static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
-        static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
-        static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
-        static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
+        static let p5 = APIPattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", icu: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
+        static let p6 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
+        static let p7 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
+        static let p8 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
     }
 }

@@ -80,14 +80,17 @@ import Testing
         try await core.store.close()
     }
 
-    /// Nothing asks again and again whether a pause is over: macOS says so.
+    /// Nothing asks again and again whether a pause is over: macOS says so. A program adds the picture
+    /// here: what a person adds does not wait for the end of a pause.
     @Test func workPausedByTheMachineGoesOnWhenMacOSSaysItMay() async throws {
         let dir = try TempDir()
         let pause = PauseSwitch()
         pause.on.withLock { $0 = true }
         let core = try core(dir, analyzer: StubAnalyzer(), paused: pause)
         try await core.start()
-        let id = try await add(try await app(core), Pictures.png(bands: [(0x336699, 1)]))
+        let program = try await core.openSession(
+            id: .generate(), name: "terminal", kind: .cli, scopes: [.read, .add])
+        let id = try await add(program, Pictures.png(bands: [(0x336699, 1)]))
         try await Task.sleep(for: .milliseconds(300))
         #expect(try await core.store.ingestTarget(ItemID(unchecked: id))?.state == .pending)
         pause.on.withLock { $0 = false }

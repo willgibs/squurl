@@ -73,6 +73,16 @@ The core may throw its own codes; they arrive the same way. On the wire, native 
 - `shell.filesOpened` (payload `null`, never a path): the system gave the app files (a drop on the Dock icon, Open With in Finder, `open -a`, the Services item "Add to Squurl") and the library is open. The page answers with `shell.takeOpened`. It is not replayed, so the page also asks once when it starts; the shell holds the paths until then.
 - `shell.showItem` (payload `{id: "itm_…"}`, with `open: true` from the panel over another app, and then the page opens the item instead of selecting it): "Show in Squurl" in the browser extension's popup, through the native host and the hand-over notification (`SingleInstance`, native-host.md "Show and open"). The shell has already brought the window forward and checked the id's form. The page reads the item (`items.get`) and selects it, scrolled into view, in the Inbox while it is in no collection, in All once filed; a trashed, hidden or missing item is not shown. Not replayed: a show that arrives before the page subscribes only brings the window forward.
 
+## Leaving
+
+A field is saved when it is left, and nobody leaves it by quitting. So before the library closes the shell calls
+
+```ts
+window.squurlLeave(limit: number /* ms */): Promise<string[]>
+```
+
+which `apps/mac-ui` sets to `leave` of `packages/app/src/leaving.ts`. It leaves the field in use, has whatever holds a change back send it (`onLeaving`: a board's last steps by the arrows, the words of a new detail), and waits until every change of the library under way is answered, or for `limit`. It answers with the changes that are not saved, as the command and the refusal's code (`items.update LIBRARY_LOCKED`), never with what was typed: the shell writes them to the log. The shell waits 2 s at most in all (`ShellBridge.leaveFields`), so a page that hangs cannot stop a quit. The page stays open and usable: a quit that another app stops loses nothing.
+
 ## Shell commands
 
 Coordinates are CSS pixels in the viewport, origin top-left (the web view's magnification is off, so they equal window points).

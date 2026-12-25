@@ -902,7 +902,7 @@ extension ShellPictures {
     private static let risersParts = """
         [{ at: [0.225, 0.045, 0.075, 0.055], words: "The dot of the i stands exactly on the cap line" },
          { at: [0.665, 0.62, 0.15, 0.095], words: "One warm line against all that green" },
-         { at: [0.7, 0.91, 0.25, 0.06], words: "Three lines ranged right, in the size of the issue line at the top" },
+         { at: [0.69, 0.9, 0.28, 0.07], words: "Three lines ranged right, in the size of the issue line at the top" },
          { at: [0.33, 0.55, 0.22, 0.17] }]
         """
 

@@ -157,6 +157,17 @@ import {
 } from "./place.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
+  SearchesCreateParams,
+  SearchesDeleteParams,
+  SearchesDeleteResult,
+  SearchesListParams,
+  SearchesListResult,
+  SearchesReorderParams,
+  SearchesReorderResult,
+  SearchesUpdateParams,
+  SearchResult,
+} from "./searches.ts";
+import {
   SyncChangesParams,
   SyncChangesResult,
   SyncUpsertParams,
@@ -188,6 +199,7 @@ export const NAMESPACES = [
   "collections",
   "tags",
   "details",
+  "searches",
   "boards",
   "moves",
   "history",
@@ -604,6 +616,60 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "searches.list",
+    summary:
+      "List the kept searches in their order: what somebody looked for, under a name. Each has its words and conditions, and the filter they come to today, ready for items.query; one that asks for pictures like another also has likeId, for items.similar.",
+    params: SearchesListParams,
+    result: SearchesListResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "searches.create",
+    summary:
+      "Keep a search under a name, last in the list: words, conditions or both. Only for the app and the command line.",
+    params: SearchesCreateParams,
+    result: SearchResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "searches.update",
+    summary:
+      "Change a kept search's name, words, conditions or order. Only for the app and the command line.",
+    params: SearchesUpdateParams,
+    result: SearchResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "searches.reorder",
+    summary: "Put the kept searches in another order. Only for the app and the command line.",
+    params: SearchesReorderParams,
+    result: SearchesReorderResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "searches.delete",
+    summary:
+      "Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.",
+    params: SearchesDeleteParams,
+    result: SearchesDeleteResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
     layer: "core",
   }),
   command({

@@ -1,0 +1,97 @@
+name: kept searches taken back out of order
+description: >-
+  Changes to a kept search can be taken back in another order than they were made. None of that, and
+  nothing that goes forever, leaves a search that finds more than was asked for, or one in an order
+  that items.query would refuse.
+covers: [searches.create, searches.update, searches.list, history.undo, items.deleteForever]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=
+          title: Shell chair
+        - { kind: note, text: Lamp by the window }
+    save: { chair: result.outcomes.0.id, lamp: result.outcomes.1.id }
+
+  - call: searches.create
+    params: { name: Lamps, words: lamp, conditions: [] }
+    save: { lamps: result.search.id }
+  - call: searches.update
+    params: { id: "${lamps}", conditions: [{ type: untagged }] }
+    save: { narrowed: result.activityId }
+  - call: searches.update
+    params: { id: "${lamps}", words: null }
+    save: { wordless: result.activityId }
+  - call: history.undo
+    note: its words went since, so nothing would be left to ask for
+    params: { target: { kind: activity, id: "${narrowed}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: searches.list
+    expect: { result: { searches: [{ id: "${lamps}", filter: { $eq: { untagged: true } } }] } }
+  - call: history.undo
+    note: in their order both go back
+    params: { target: { kind: activity, id: "${wordless}" } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${narrowed}" } }
+  - call: searches.list
+    expect: { result: { searches: [{ id: "${lamps}", filter: { $eq: { text: lamp } } }] } }
+
+  - call: searches.update
+    params: { id: "${lamps}", conditions: [{ type: color, color: 1215620, word: teal }] }
+    save: { colored: result.activityId }
+  - call: searches.update
+    params: { id: "${lamps}", sort: nearest_color }
+    expect: { result: { search: { sort: nearest_color } } }
+  - call: history.undo
+    note: the order of a color is not answered without the color
+    params: { target: { kind: activity, id: "${colored}" } }
+    save: { uncolored: result.activityIds.0 }
+  - call: searches.list
+    expect: { result: { searches: [{ conditions: { $len: 0 }, sort: { $absent: true } }] } }
+  - call: history.undo
+    note: and is there again with it
+    params: { target: { kind: activity, id: "${uncolored}" } }
+  - call: searches.list
+    expect: { result: { searches: [{ conditions: [{ word: teal }], sort: nearest_color }] } }
+  - call: searches.delete
+    params: { id: "${lamps}" }
+
+  - call: tags.add
+    params: { name: light, itemIds: ["${lamp}"] }
+    save: { light: result.tag.id }
+  - call: searches.create
+    params: { name: Lit, conditions: [{ type: tag, id: "${light}" }] }
+    save: { lit: result.search.id }
+  - call: tags.rename
+    params: { id: "${light}", name: bright }
+  - call: searches.update
+    note: the same condition again leaves it as it was kept, though the name is another
+    params: { id: "${lit}", name: Bright ones, conditions: [{ type: tag, id: "${light}" }] }
+    expect: { result: { search: { name: Bright ones, conditions: [{ name: bright }] } } }
+  - call: tags.delete
+    params: { id: "${light}" }
+  - call: searches.list
+    expect: { result: { searches: [{ conditions: [{ name: light, gone: true }] }] } }
+  - call: searches.delete
+    params: { id: "${lit}" }
+
+  - call: searches.create
+    params: { name: Like it, conditions: [{ type: like, id: "${chair}" }] }
+    expect: { result: { search: { likeId: "${chair}", filter: { $eq: {} } } } }
+  - call: items.trash
+    params: { ids: ["${chair}"] }
+  - call: items.deleteForever
+    params: { ids: ["${chair}"] }
+  - call: searches.list
+    note: a client that asks items.query with the filter alone gets nothing, not the library
+    expect:
+      result:
+        searches:
+          - likeId: "${chair}"
+            conditions: [{ $eq: { type: like, id: "${chair}", gone: true } }]
+            filter: { addedBefore: "1970-01-01T00:00:00.000Z" }
+  - call: items.query
+    params: { filter: { addedBefore: "1970-01-01T00:00:00.000Z" } }
+    expect: { result: { total: 0 } }

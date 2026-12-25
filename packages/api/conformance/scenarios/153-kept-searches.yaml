@@ -1,0 +1,237 @@
+name: kept searches
+description: >-
+  A search kept under a name answers what it asks for as a filter ready for items.query: words,
+  tags, collections, kinds and a color by themselves, days worked out for today. It is changed,
+  put in another order and deleted, each as one activity that one undo takes back.
+covers:
+  [
+    searches.list,
+    searches.create,
+    searches.update,
+    searches.reorder,
+    searches.delete,
+    history.undo,
+    history.list,
+    sync.changes,
+  ]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        [
+          { kind: note, text: Lamp by the window },
+          { kind: note, text: Lamp in the hall },
+          { kind: note, text: A chair },
+        ]
+    save: { window: result.outcomes.0.id, hall: result.outcomes.1.id }
+  - call: tags.add
+    params: { name: light, itemIds: ["${window}"] }
+    save: { light: result.tag.id }
+  - call: collections.create
+    params: { name: Rooms }
+    save: { rooms: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${rooms}", itemIds: ["${window}", "${hall}"] }
+  - call: sync.changes
+    save: { from: result.cursor }
+  - call: searches.list
+    expect: { result: { searches: { $len: 0 } } }
+  - call: searches.create
+    note: white space around the name and the words goes
+    params: { name: "  Lamps ", words: " lamp ", conditions: [] }
+    expect:
+      result:
+        search:
+          id: { $type: string }
+          name: Lamps
+          words: lamp
+          conditions: { $len: 0 }
+          sort: { $absent: true }
+          likeId: { $absent: true }
+          newer: { $absent: true }
+          position: 1
+          filter: { $eq: { text: lamp } }
+        activityId: { $type: string }
+    save: { lamps: result.search.id, kept: result.activityId }
+  - call: searches.create
+    note: a tag named twice is there once; the names are the core's, whatever was sent
+    params:
+      name: Lit rooms
+      conditions:
+        - { type: tag, id: "${light}", name: Something else, gone: true }
+        - { type: collection, id: "${rooms}" }
+        - { type: tag, id: "${light}" }
+        - { type: kinds, kinds: [note, image, note] }
+      sort: oldest
+    expect:
+      result:
+        search:
+          name: Lit rooms
+          words: { $absent: true }
+          position: 2
+          sort: oldest
+          conditions:
+            $eq:
+              - { type: tag, id: "${light}", name: light }
+              - { type: collection, id: "${rooms}", name: Rooms }
+              - { type: kinds, kinds: [note, image] }
+          filter:
+            $eq: { tagIds: ["${light}"], collectionIds: ["${rooms}"], kinds: [note, image] }
+    save: { lit: result.search.id, rev: result.search.rev }
+  - call: items.query
+    note: what it finds is what items.query finds with its filter
+    params: { filter: { tagIds: ["${light}"], collectionIds: ["${rooms}"], kinds: [note, image] } }
+    expect: { result: { total: 1 } }
+  - call: searches.create
+    params:
+      name: Teal, by day
+      conditions:
+        - { type: color, color: 1215620, word: teal }
+        - { type: added, range: this_year }
+      sort: nearest_color
+    expect:
+      result:
+        search:
+          conditions:
+            - { type: color, color: 1215620, word: teal }
+            - { type: added, range: this_year }
+          filter:
+            color: 1215620
+            addedAfter: { $includes: ":59.999Z" }
+            addedBefore: { $absent: true }
+          position: 3
+    save: { teal: result.search.id }
+  - call: searches.create
+    note: the words are words, whatever they look like
+    params:
+      name: Untagged in March
+      words: "color:teal"
+      conditions: [{ type: untagged }, { type: dates, from: "2019-03-09", to: "2019-03-10" }]
+    expect:
+      result:
+        search:
+          filter:
+            text: "color:teal"
+            untagged: true
+            addedAfter: { $type: string }
+            addedBefore: { $type: string }
+    save: { odd: result.search.id }
+
+  - call: searches.update
+    note: a new name leaves the rest as it is
+    params: { id: "${lit}", expectedRev: "${rev}", name: Lit }
+    expect:
+      result:
+        search:
+          { name: Lit, sort: oldest, conditions: { $len: 3 }, position: 2, rev: { $not: "${rev}" } }
+        activityId: { $type: string }
+    save: { renamed: result.activityId }
+  - call: searches.update
+    params: { id: "${lit}", expectedRev: "${rev}", name: Late }
+    expect: { error: { code: CONFLICT, details: { reason: stale_rev } } }
+  - call: searches.update
+    note: the same again changes nothing
+    params:
+      id: "${lit}"
+      name: Lit
+      conditions:
+        - { type: tag, id: "${light}" }
+        - { type: collection, id: "${rooms}" }
+        - { type: kinds, kinds: [note, image] }
+    expect: { result: { activityId: null } }
+  - call: searches.update
+    note: conditions are all of them; words are set, then cleared
+    params: { id: "${lit}", words: window, conditions: [{ type: tag, id: "${light}" }] }
+    expect:
+      result:
+        search:
+          words: window
+          conditions: { $eq: [{ type: tag, id: "${light}", name: light }] }
+          filter: { $eq: { text: window, tagIds: ["${light}"] } }
+  - call: searches.update
+    params: { id: "${lit}", words: null, sort: null }
+    expect:
+      result:
+        search:
+          words: { $absent: true }
+          sort: { $absent: true }
+          filter: { $eq: { tagIds: ["${light}"] } }
+  - call: searches.update
+    note: the order of a color goes when the color does
+    params: { id: "${teal}", conditions: [{ type: added, range: today }] }
+    expect:
+      { result: { search: { sort: { $absent: true }, filter: { color: { $absent: true } } } } }
+
+  - call: searches.reorder
+    params: { ids: ["${odd}", "${lamps}", "${lit}", "${teal}"] }
+    expect: { result: { activityId: { $type: string } } }
+    save: { reordered: result.activityId }
+  - call: searches.reorder
+    note: already in this order
+    params: { ids: ["${odd}", "${lamps}", "${lit}", "${teal}"] }
+    expect: { result: { activityId: null } }
+  - call: searches.list
+    expect:
+      result:
+        searches:
+          - { id: "${odd}", position: 1 }
+          - { id: "${lamps}", position: 2 }
+          - { id: "${lit}", position: 3 }
+          - { id: "${teal}", position: 4 }
+  - call: searches.delete
+    params: { id: "${lamps}" }
+    expect: { result: { activityId: { $type: string } } }
+    save: { deleted: result.activityId }
+  - call: searches.list
+    expect: { result: { searches: [{ id: "${odd}" }, { id: "${lit}" }, { id: "${teal}" }] } }
+  - call: searches.delete
+    params: { id: "${lamps}" }
+    expect: { error: { code: NOT_FOUND } }
+
+  - call: sync.changes
+    params: { cursor: "${from}", entities: [search] }
+    expect:
+      result:
+        changes:
+          $contains: { entity: search, key: "${lamps}", op: delete, activityId: "${deleted}" }
+  - call: history.list
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - id: "${deleted}"
+            command: searches.delete
+            summary: Deleted search Lamps
+            touched:
+              $eq:
+                {
+                  items: 0,
+                  collectionIds: [],
+                  tagIds: [],
+                  searchIds: ["${lamps}"],
+                  truncated: false,
+                }
+          - { id: "${reordered}", command: searches.reorder, summary: Reordered searches }
+          - { command: searches.update, summary: "Edited search Teal, by day" }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${deleted}" } }
+    save: { undone: result.activityIds.0 }
+  - call: searches.list
+    expect:
+      result:
+        searches: [{}, { id: "${lamps}", name: Lamps, words: lamp, position: 2 }, {}, {}]
+  - call: history.undo
+    note: an undo is undone like anything else
+    params: { target: { kind: activity, id: "${undone}" } }
+  - call: searches.list
+    expect: { result: { searches: { $len: 3 } } }
+  - call: history.undo
+    note: the search is gone, so its keeping cannot be taken back
+    params: { target: { kind: activity, id: "${kept}" } }
+    expect: { error: { code: CONFLICT } }
+  - call: history.undo
+    note: what it asks for was changed since it got its new name, but not the name
+    params: { target: { kind: activity, id: "${renamed}" } }
+  - call: searches.list
+    expect:
+      result: { searches: [{}, { id: "${lit}", name: Lit rooms, conditions: { $len: 1 } }, {}] }

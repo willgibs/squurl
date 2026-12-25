@@ -1,0 +1,134 @@
+name: kept searches and what is gone
+description: >-
+  A kept search follows a tag and a collection by id, through a new name. Once one is deleted the
+  search says so with the last name it knew and finds nothing, rather than more than was asked for;
+  an undo makes it whole. A picture it asks for the like of works on in the Trash.
+covers: [searches.list, searches.create, searches.update, tags.delete, collections.delete]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=
+          title: Shell chair
+        - { kind: note, text: A note about chairs }
+    save: { chair: result.outcomes.0.id, note: result.outcomes.1.id }
+  - call: tags.add
+    params: { name: seats, itemIds: ["${chair}", "${note}"] }
+    save: { seats: result.tag.id }
+  - call: collections.create
+    params: { name: Studio }
+    save: { studio: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${studio}", itemIds: ["${chair}"] }
+  - call: searches.create
+    params:
+      name: Seats in the studio
+      conditions: [{ type: tag, id: "${seats}" }, { type: collection, id: "${studio}" }]
+    save: { search: result.search.id }
+  - call: searches.create
+    params:
+      { name: Like Shell chair, conditions: [{ type: like, id: "${chair}" }, { type: untagged }] }
+    expect:
+      result:
+        search:
+          likeId: "${chair}"
+          filter: { $eq: { untagged: true } }
+          conditions: [{ type: like, id: "${chair}", name: Shell chair }, { type: untagged }]
+    save: { like: result.search.id }
+  - call: searches.update
+    note: what is like one picture has an order of its own
+    params: { id: "${like}", sort: newest }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sort" } } } }
+
+  - call: tags.rename
+    params: { id: "${seats}", name: chairs }
+  - call: collections.update
+    params: { id: "${studio}", name: Workshop }
+  - call: searches.list
+    expect:
+      result:
+        searches:
+          - conditions:
+              $eq:
+                - { type: tag, id: "${seats}", name: chairs }
+                - { type: collection, id: "${studio}", name: Workshop }
+          - {}
+
+  - call: tags.delete
+    params: { id: "${seats}" }
+    save: { deleted: result.activityId }
+  - call: searches.list
+    note: the name it had when the search was kept, and the id still in the filter
+    expect:
+      result:
+        searches:
+          - name: Seats in the studio
+            conditions:
+              $eq:
+                - { type: tag, id: "${seats}", name: seats, gone: true }
+                - { type: collection, id: "${studio}", name: Workshop }
+            filter: { $eq: { tagIds: ["${seats}"], collectionIds: ["${studio}"] } }
+          - {}
+  - call: items.query
+    params: { filter: { tagIds: ["${seats}"], collectionIds: ["${studio}"] } }
+    expect: { result: { total: 0 } }
+  - call: searches.update
+    note: it can be changed while the tag it asks for is gone
+    params:
+      id: "${search}"
+      name: Seats
+      conditions:
+        - { type: tag, id: "${seats}" }
+        - { type: collection, id: "${studio}" }
+        - { type: untagged }
+    expect:
+      result:
+        search:
+          name: Seats
+          conditions:
+            [{ type: tag, name: seats, gone: true }, { type: collection }, { type: untagged }]
+  - call: searches.create
+    note: but no other search can begin with it
+    params: { name: Another, conditions: [{ type: tag, id: "${seats}" }] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${deleted}" } }
+  - call: searches.list
+    expect:
+      result:
+        searches:
+          - conditions:
+              - { type: tag, id: "${seats}", name: chairs, gone: { $absent: true } }
+              - { type: collection }
+              - { type: untagged }
+          - {}
+  - call: collections.delete
+    params: { id: "${studio}" }
+  - call: searches.list
+    expect:
+      result:
+        searches:
+          - conditions: [{ gone: { $absent: true } }, { name: Workshop, gone: true }, {}]
+          - {}
+
+  - call: items.trash
+    params: { ids: ["${chair}"] }
+  - call: searches.list
+    expect:
+      result:
+        searches:
+          - {}
+          - likeId: "${chair}"
+            conditions: [{ name: Shell chair, gone: { $absent: true } }, { type: untagged }]
+  - call: items.deleteForever
+    params: { ids: ["${chair}"] }
+  - call: searches.list
+    note: a title goes with its item
+    expect:
+      result:
+        searches:
+          - {}
+          - likeId: "${chair}"
+            conditions: [{ $eq: { type: like, id: "${chair}", gone: true } }, { type: untagged }]

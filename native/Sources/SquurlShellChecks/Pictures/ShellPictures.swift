@@ -105,8 +105,8 @@ enum ShellPictures {
                 + " \(walk.missing.count) lines in MISSING.txt")
         print("pictures: \(walk.times)")
         sayMoves()
-        if walk.undrawn > 0 { print("pictures: FAIL \(walk.undrawn) pictures were not drawn") }
-        return failed == nil && walk.undrawn == 0 && !walk.taken.isEmpty
+        sayUndrawn(walk)
+        return failed == nil && walk.undrawn.isEmpty && !walk.taken.isEmpty
     }
 
     /// The walk from the first launch to the last state of Sort.
@@ -214,7 +214,25 @@ enum ShellPictures {
             "pictures: wrote \(walk.taken.count) pictures after a second launch;"
                 + " \(walk.missing.count) lines in MISSING.txt")
         sayMoves()
+        sayUndrawn(walk)
         return walk.missing.isEmpty
+    }
+
+    /// The line `pictures.sh` ends with, and fails on.
+    private static func sayUndrawn(_ walk: Walk) {
+        if !walk.undrawn.isEmpty {
+            print("pictures: FAIL not drawn: \(named(walk.undrawn))")
+        }
+    }
+
+    /// The pictures there are not, by name, or by their state and number where it is short of several.
+    static func named(_ undrawn: [(state: String, name: String)]) -> String {
+        var states: [String] = []
+        for (state, _) in undrawn where !states.contains(state) { states.append(state) }
+        return states.map { state in
+            let names = undrawn.filter { $0.state == state }.map(\.name)
+            return names.count == 1 ? names[0] : "\(state) (\(names.count) pictures)"
+        }.joined(separator: ", ")
     }
 
     private static func sayMoves() {
@@ -241,8 +259,8 @@ enum ShellPictures {
         let folder: URL
         var taken: [(name: String, file: URL)] = []
         var missing: [String] = []
-        /// Pictures that are missing because the run had no time or no window for them.
-        var undrawn = 0
+        /// Every picture that was asked for and is not there, whatever kept it.
+        var undrawn: [(state: String, name: String)] = []
         /// What `MISSING.txt` said before this launch.
         var before = ""
         /// `SQUURL_PICTURES_ONLY` (`just pictures <pattern>`): only the pictures whose names match.
@@ -305,8 +323,9 @@ enum ShellPictures {
                         let name = "\(state)-\(look)-\(width.name)"
                         guard wants(name) else { continue }
                         let from = ContinuousClock.now
-                        let known = missing.count
+                        let (known, there) = (missing.count, taken.count)
                         await take(name, body)
+                        if taken.count == there { undrawn.append((state, name)) }
                         took[state, default: .zero] += .now - from
                         // Written as it goes: a run that is ended from outside leaves it too.
                         if missing.count > known { writeMissing() }
@@ -351,13 +370,11 @@ enum ShellPictures {
         mutating func take(_ name: String, _ body: String) async {
             begin(name)
             guard ContinuousClock.now < began + .seconds(walkSeconds) else {
-                undrawn += 1
                 missing.append("\(name): not drawn, as the run’s \(walkSeconds) s were up")
                 return
             }
             for again in [false, true] {
                 guard await onScreen() else {
-                    undrawn += 1
                     missing.append("\(name): not drawn, as \(UnseenWindow.unseen)")
                     return
                 }

@@ -17,6 +17,7 @@ import {
   type SettingsControls,
   storedAppearance,
   type UpdateState,
+  watchChanges,
 } from "@squurl/app";
 import { browserPreferences, sampleHost } from "@squurl/app/sample";
 import {
@@ -606,7 +607,8 @@ async function bootHost(): Promise<Boot> {
   // The host's facts: the macOS version, when the shell says it.
   const facts = typeof info.macOS === "string" && info.macOS ? { macOS: info.macOS } : {};
   if (sample) return sampleBoot(bridge, preferences, facts);
-  const client = createCoreClient(bridgeTransport(bridge));
+  const { client, leave } = watchChanges(createCoreClient(bridgeTransport(bridge)));
+  window.squurlLeave = leave;
   return {
     client,
     host: {

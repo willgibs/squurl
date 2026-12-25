@@ -238,6 +238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             phase: { [weak updates] in updates?.state.phase ?? .off },
             reason: { [weak updates] in updates?.state.reason })
         host.onQuit = { [weak self] in await self?.closeLibrary() }
+        // Its disk is ejected: what is being typed belongs to the library that goes with it.
+        library?.beforeLettingGo { @MainActor [weak host] limit in
+            _ = await host?.bridge.leaveFields(within: limit)
+        }
         events = connection?.forwardEvents(to: host.bridge)
         opened.register(on: host.bridge)
         if let copies {
@@ -269,7 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.main.perform { NSApplication.shared.terminate(nil) }
     }
 
-    /// Longer than a normal quit can take: the sampler's wait plus `closeLibrary`'s bound.
+    /// Longer than a normal quit can take: the sampler's wait, the page's to save what is being
+    /// typed, and `closeLibrary`'s bound.
     private static let signalQuitSeconds = 30
 
     /// The service once it has started, for a quit that cannot wait for it; read from any thread.
@@ -323,7 +328,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path,
         ]
         do { try waiter.run() } catch { return }
-        NSApplication.shared.terminate(nil)
+        // From the run loop, as in `quit(on:)`: this runs inside the main queue's drain.
+        RunLoop.main.perform { NSApplication.shared.terminate(nil) }
     }
 
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.

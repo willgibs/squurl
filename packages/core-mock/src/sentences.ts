@@ -81,6 +81,9 @@ export const sentence = {
   editedCollection: (collection: string): string => `Edited collection ${name(collection)}`,
   deletedCollection: (collection: string): string => `Deleted collection ${name(collection)}`,
   reorderedCollections: (): string => "Reordered collections",
+  search: (change: "create" | "update" | "delete", search: string): string =>
+    `${{ create: "Kept", update: "Edited", delete: "Deleted" }[change]} search ${name(search)}`,
+  reorderedSearches: (): string => "Reordered searches",
   removedFrom: (n: number, collection: string): string =>
     `Removed ${items(n)} from ${name(collection)}`,
   tagged: (n: number, tag: string): string => `Tagged ${items(n)} with ${name(tag)}`,
@@ -177,13 +180,14 @@ export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()):
 /**
  * What a change's row operations touched: items through their own rows, their tags, their
  * memberships and their details; collections through their rows and memberships; tags through their rows and
- * their items. Ids are sorted and cut at 20.
+ * their items; boards and kept searches through their own. Ids are sorted and cut at 20.
  */
 export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
   const itemIds = touchedItemIds(ops);
   const collectionIds = new Set<string>();
   const tagIds = new Set<string>();
   const boardIds = new Set<string>();
+  const searchIds = new Set<string>();
   for (const op of ops) {
     const row = (op.after ?? op.before) as unknown as Record<string, string>;
     switch (op.entity) {
@@ -192,6 +196,9 @@ export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
         break;
       case "board":
         boardIds.add(row.id as string);
+        break;
+      case "search":
+        searchIds.add(row.id as string);
         break;
       case "board_node":
         boardIds.add(row.boardId as string);
@@ -215,6 +222,9 @@ export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
     ...(boardIds.size > 0
       ? { boardIds: list(boardIds) as NonNullable<ActivityTouched["boardIds"]> }
       : {}),
-    truncated: [collectionIds, tagIds, boardIds].some((s) => s.size > TOUCHED_IDS_MAX),
+    ...(searchIds.size > 0
+      ? { searchIds: list(searchIds) as NonNullable<ActivityTouched["searchIds"]> }
+      : {}),
+    truncated: [collectionIds, tagIds, boardIds, searchIds].some((s) => s.size > TOUCHED_IDS_MAX),
   };
 }

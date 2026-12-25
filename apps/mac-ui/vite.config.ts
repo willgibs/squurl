@@ -1,9 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sampleArt } from "@squurl/app/sample-art";
 import react from "@vitejs/plugin-react";
 import { build, type Connect, defineConfig, type Plugin, type UserConfig } from "vite";
 import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
+import { FIRST_SCREEN } from "./first-screen.ts";
 
 /** The sample library's pictures, the one copy in git, which the site serves from the same place. */
 const SAMPLES = new URL("../site/src/static/samples/", import.meta.url);
@@ -44,6 +45,55 @@ function samplePictures(): Plugin {
   };
 }
 
+/**
+ * An icon's shapes without their `key`s. React asks for keys only to warn while developing; these are random
+ * letters, which do not compress, and a shape never changes its place in its icon.
+ */
+function iconsWithoutKeys(): Plugin {
+  return {
+    name: "squurl-icons-without-keys",
+    apply: "build",
+    transform: {
+      filter: { id: /\/lucide-react\/dist\/esm\/icons\/[\w-]+\.mjs$/ },
+      handler: (code) => ({ code: code.replace(/,\s*key: "[^"]*"/g, ""), map: null }),
+    },
+  };
+}
+
+/**
+ * Base UI asks a stand-in for the store hook that React has had since 18, and brings another way for
+ * React before 19. Neither is ever taken here, so React's own hook stands in their place.
+ */
+function reactsOwnStore(): Plugin {
+  const find = /^use-sync-external-store\/shim(\/with-selector)?$/;
+  const replacement = fileURLToPath(new URL("./react-store.ts", import.meta.url));
+  return {
+    name: "squurl-reacts-own-store",
+    apply: "build",
+    config: () => ({ resolve: { alias: [{ find, replacement }] } }),
+  };
+}
+
+/** Notes how much code each module has in the first frame's chunk; `check-bundle.ts` adds what all of it weighs. */
+function firstScreenModules(): Plugin {
+  return {
+    name: "squurl-first-screen-modules",
+    generateBundle(_, bundle) {
+      if (process.env[FIRST_PASS]) return;
+      const entry = Object.values(bundle).find((o) => o.type === "chunk" && o.isEntry);
+      if (entry?.type !== "chunk") return;
+      const root = fileURLToPath(new URL("../../", import.meta.url));
+      const sizes = Object.entries(entry.modules).flatMap(([id, m]) =>
+        m.renderedLength > 0
+          ? [[id.replace(root, "").replace(/^.*\/node_modules\//, ""), m.renderedLength] as const]
+          : [],
+      );
+      mkdirSync(new URL(".", FIRST_SCREEN), { recursive: true });
+      writeFileSync(FIRST_SCREEN, JSON.stringify({ size: 0, modules: Object.fromEntries(sizes) }));
+    },
+  };
+}
+
 /** Set while the first pass below runs, so that pass is a plain build. */
 const FIRST_PASS = "SQUURL_FIRST_FRAME_PASS";
 
@@ -51,10 +101,25 @@ function appConfig(): UserConfig {
   return {
     // Relative asset paths so the bundle loads from the app shell's own scheme.
     base: "./",
-    plugins: [react(), sampleArt(), samplePictures(), noticesModules("app")],
+    plugins: [
+      react(),
+      iconsWithoutKeys(),
+      reactsOwnStore(),
+      sampleArt(),
+      samplePictures(),
+      noticesModules("app"),
+      firstScreenModules(),
+    ],
     worker: { format: "es", plugins: () => [noticesModules("app")] },
     // check-bundle.ts holds the first chunk to its gzipped budget after the build; this warning is for raw size.
-    build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800 },
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 800,
+      // The first chunk names no part's own imports: a part asks for them as it arrives, from the
+      // app's own files. A style sheet is still waited for.
+      modulePreload: { polyfill: false, resolveDependencies: () => [] },
+    },
   };
 }
 

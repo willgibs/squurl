@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "SearchID": {
+      "description": "A kept search: \"sch_\" and a 26-character ULID.",
+      "pattern": "^sch_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "sch"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Put the kept searches in another order. Only for the app and the command line. Renumbers the positions 1, 2, 3... in the given order, as one activity (one undo). Fails with CONFLICT (details.reason siblings_changed) when ids is not exactly the kept searches; nothing changes then.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/SearchID"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "searches.reorder",
+  "type": "object"
+}

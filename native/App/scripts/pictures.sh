@@ -2,8 +2,9 @@
 # Pictures of the real app (`just pictures`): the built Debug app, on a temporary support folder
 # (SQUURL_SUPPORT) and so a temporary library, never the person's, seeds a library that looks like
 # a person's through the Core API and writes one PNG of its window per state, in Light and Dark at
-# three widths, with contact sheets and MISSING.txt (ShellPictures.swift). The window is never on
-# screen and the app never takes the focus. Leaves nothing running and removes the temporary folder.
+# three widths, with contact sheets and MISSING.txt (ShellPictures.swift). A picture that was asked for
+# and could not be drawn fails the run, and its last line names it. The window is never on screen and
+# the app never takes the focus. Leaves nothing running and removes the temporary folder.
 # SQUURL_PICTURES_FOLDER=<folder> brings in that folder in place of the one made here; it is only read.
 # Usage: native/App/scripts/pictures.sh [pattern] [path/to/Debug/Squurl.app]
 # A pattern (a regular expression) draws only the pictures whose names match, e.g. 'focus-.*-light-default'.
@@ -243,10 +244,16 @@ launch
 if [ -z "$pid" ] && [ -s "$out/ids.json" ] && [ -s "$out/sheet-01.png" ]; then
   launch SQUURL_PICTURES_AGAIN=1
 fi
-grep "^pictures:" "$sandbox.log" || true
+grep "^pictures:" "$sandbox.log" | grep -v "^pictures: FAIL not drawn: " || true
 for need in MISSING.txt sheet-01.png; do
   [ -s "$out/$need" ] || { echo "pictures: FAIL no $need"; status=1; }
 done
 rm -f "$out/seed.json" "$out/ids.json"
 echo "pictures: $out"
+# Last, for whoever reads only the end: what was asked for and has no picture (MISSING.txt says why).
+undrawn="$(sed -n 's/^pictures: FAIL not drawn: //p' "$sandbox.log" | paste -sd , - | sed 's/,\([^ ]\)/, \1/g')"
+if [ -n "$undrawn" ]; then
+  echo "pictures: FAIL not drawn: $undrawn"
+  status=1
+fi
 exit "$status"

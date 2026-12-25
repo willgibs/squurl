@@ -136,3 +136,23 @@ test("a popover of the toolbar opened just after its View menu stays", async ({ 
   await expect(agents).toBeVisible();
   await expect.poll(() => holdsFocus(agents)).toBe(true);
 });
+
+test("the View menu of a collection opened just after filing into it stays", async ({ page }) => {
+  await openStory(page, "app-collections--playground");
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "Add to Collection" }).click();
+  await holdClosing(page);
+  await row(page, "Posters").click();
+  // The bar goes with the selection, and its menu has nothing of its own to give the focus back to.
+  await page
+    .locator(".sq-shell-rail")
+    .getByRole("link", { name: /^Posters/ })
+    .click();
+  await expect(page.locator(".sq-shell-selection[data-open]")).toHaveCount(0);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const view = page.locator("[role='menu'][data-open]");
+  await expect(view.getByRole("menuitemradio").first()).toBeVisible();
+  await letGo(page);
+  await expect(view.getByRole("menuitemradio").first()).toBeVisible();
+  await expect.poll(() => holdsFocus(view)).toBe(true);
+});

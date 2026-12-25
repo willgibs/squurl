@@ -98,8 +98,12 @@ extension ShellSmoke {
             out.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")
         }
         begin("the library's disk is ejected")
-        let before = await ask("return JSON.stringify({ items: await count() });")["items"] as? Int
         let held = library.now
+        // Somebody is typing as they eject it.
+        let words = "Typed as the disk is ejected"
+        var typed: Typed?
+        if let held { typed = await typing(words, in: host, held) }
+        let before = await ask("return JSON.stringify({ items: await count() });")["items"] as? Int
         do { try await disk.eject() } catch {
             return [("the library's disk is ejected", false, "\(error)")]
         }
@@ -157,6 +161,13 @@ extension ShellSmoke {
                 before != nil && back["page"] as? Bool == true && back["toolbar"] as? Bool == true
                     && back["items"] as? Int == (before ?? -2) + 1,
                 "\(before ?? -1) items before; " + said(back)
+            ))
+        let title = typed.flatMap { found($0) }
+        checks.append(
+            (
+                "a title being typed as the disk is ejected is saved before it goes",
+                typed?.note.isEmpty == true && title == words,
+                (title ?? "no such item") + (typed?.note ?? "")
             ))
         return checks
     }
