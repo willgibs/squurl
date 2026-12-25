@@ -2,6 +2,7 @@
 // spring (FocusMorph.setView). Everything else that stands on the stage goes with it: measured
 // where it was, laid out where it is, and drawn on its way between the two. Transforms only.
 import { SPRING_MORPH, springEasing } from "@squurl/tokens";
+import type { PictureFlight } from "../grid/morph.ts";
 
 /** A video over its poster takes the poster's size as well; the rest only move. */
 const MEDIA = "sq-focus-media";
@@ -19,14 +20,19 @@ export function placesOn(layer: HTMLElement | null | undefined, media = false): 
   return new Map(Array.from(all, (el) => [el, el.getBoundingClientRect()]));
 }
 
-/** Brings what stands on the stage from where it was to where it has been laid out. */
-export function glideFrom(before: Places): void {
+/** Brings what stands on the stage from where it was to where it has been laid out. What plays in the
+ * picture's place takes the picture's own way. */
+export function glideFrom(before: Places, picture: PictureFlight | null = null): void {
   if (still()) return;
   const { easing, duration } = springEasing(SPRING_MORPH);
-  for (const [el, from] of before) {
+  for (const [el, was] of before) {
     if (!el.isConnected) continue;
-    const to = el.getBoundingClientRect();
     const media = el.classList.contains(MEDIA);
+    const own = media && picture;
+    const from = own ? new DOMRect(own.from.x, own.from.y, own.from.w, own.from.h) : was;
+    const to = own
+      ? new DOMRect(own.to.x, own.to.y, own.to.w, own.to.h)
+      : el.getBoundingClientRect();
     // Text keeps its left edge as its lines break anew; a control keeps its middle.
     const edge = media || el.classList.contains("sq-focus-page") ? 0 : 0.5;
     const x = from.x + from.width * edge - (to.x + to.width * edge);

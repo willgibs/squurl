@@ -281,12 +281,12 @@
   background: var(--sq-surface-raised);
   opacity: 0;
 }
-.sq-pointed-list li:is([data-lit], :hover, :focus-within) .sq-pointed-more,
+.sq-pointed-list li:is([data-lit], :hover, :has(:focus-visible)) .sq-pointed-more,
 .sq-pointed-more[data-popup-open] {
   opacity: 1;
 }
 .sq-pointed-list
-  li:is([data-lit], :hover, :focus-within, :has(.sq-pointed-more[data-popup-open]))
+  li:is([data-lit], :hover, :has(:focus-visible), :has(.sq-pointed-more[data-popup-open]))
   .sq-pointed-said
   > p {
   -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 40px);

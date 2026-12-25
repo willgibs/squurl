@@ -17,8 +17,9 @@ import duskStill from "./media/dusk.png?url";
 
 declare global {
   interface Window {
-    /** Test hook: other pictures by title, set before the story opens. */
-    __pointedPictures?: Record<string, string>;
+    /** Test hook: other pictures by title, set before the story opens. One for `focus` alone is the
+     * opened picture's, which takes the place of the card's once it has come. */
+    __pointedPictures?: Record<string, string | { focus: string }>;
     /** Test hook: the window's own client, an agent's, and the saves by title. */
     __pointed?: { client: CoreClient; agent: CoreClient; ids: Record<string, ItemID> };
   }
@@ -335,7 +336,8 @@ const host: HostServices = {
       if (item.kind === "video") return dusk;
       return item.kind === "gif" ? bounce : undefined;
     }
-    return window.__pointedPictures?.[t.title] ?? t.src;
+    const other = window.__pointedPictures?.[t.title];
+    return (typeof other === "object" ? use === "focus" && other.focus : other) || t.src;
   },
   pageUrl: (item, page, ask) => (item.title === PDF ? pageOf(page, ask) : undefined),
 };

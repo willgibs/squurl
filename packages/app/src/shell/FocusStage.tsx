@@ -33,8 +33,8 @@ import {
 import { flushSync } from "react-dom";
 import { pastViewport } from "../grid/drop.ts";
 import type { ItemDragSession } from "../grid/index.ts";
+import type { PictureFlight } from "../grid/morph.ts";
 import { cssColor } from "../grid/rows.ts";
-import type { Travel } from "../pointed/ride.ts";
 import type { PointedHandle } from "../pointed/state.ts";
 import { type Pointed, type PointedWith, usePointed } from "../pointed/usePointed.tsx";
 import { onResize } from "../resize.ts";
@@ -147,7 +147,8 @@ export interface FocusStageHandle {
 
 /** What the stage needs of the morph layer. */
 export interface StagePicture {
-  setView(r: Rect | null, glide?: boolean): void;
+  /** Answers with the way it takes, if it is seen to go one. */
+  setView(r: Rect | null, glide?: boolean): PictureFlight | null;
   readonly image: HTMLImageElement | null;
   /** The morph is still flying (opening, closing or going to another item). */
   readonly busy?: boolean;
@@ -281,7 +282,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const gliding = () => performance.now() < until.current;
   const show = useCallback((next: View | null, of?: number, glide = false) => {
     const L = latest.current;
-    if (next && (L.props.missing || L.props.page)) return;
+    if (next && (L.props.missing || L.props.page)) return null;
     if (!glide) until.current = 0;
     if (L.doc) {
       // The pages move themselves, and say where they came to.
@@ -290,14 +291,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       L.v = next ?? L.v;
       L.held = to;
       setHeld(to);
-      return;
+      return null;
     }
     const at = next ?? openingView(L.n, L.s);
     L.v = at;
     L.held = next;
     const pic = L.props.picture();
+    const flight = pic?.setView(placed(next, L.n, L.s), glide) ?? null;
     if (pic) {
-      pic.setView(placed(next, L.n, L.s), glide);
       const img = pic.image;
       img?.setAttribute("data-moving", "");
       clearTimeout(moving.current);
@@ -305,6 +306,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       moving.current = setTimeout(() => img?.removeAttribute("data-moving"), long);
     }
     setHeld(next);
+    return flight;
   }, []);
 
   /** Where the picture shown is drawn now: on its way while it glides, else where it stands. */
@@ -338,23 +340,21 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       show(next, of);
       return;
     }
-    const from = drawn();
     const places = placesOn(surface.current?.closest<HTMLElement>(".sq-morph"), true);
-    const { easing, duration } = springEasing(SPRING_MORPH);
-    until.current = performance.now() + duration;
-    // Drawn where it comes to in the same task, so that all of it sets out together.
-    flushSync(() => show(next, of, true));
+    until.current = performance.now() + springEasing(SPRING_MORPH).duration;
+    // Drawn where it comes to in the same task, so that all of it sets out together. What goes with
+    // the picture sets out from where the picture says it does: measured beside it, on a way that is
+    // turned round, the two would be a frame apart.
+    let flight: PictureFlight | null = null;
+    flushSync(() => {
+      flight = show(next, of, true);
+    });
     if (L.doc) return;
-    glideFrom(places);
-    pointed.current?.rides({ from, to: placed(next, L.n, L.s), easing, duration });
+    glideFrom(places, flight);
+    if (flight) pointed.current?.rides(flight);
   };
 
   const pointed = useRef<Pointed>(null);
-  /** Where the picture stood at the drawing before this one. */
-  const wasDrawn = useRef<Rect | null>(null);
-  useLayoutEffect(() => {
-    wasDrawn.current = placed(latest.current.held, n, s);
-  });
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
@@ -366,12 +366,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const placedFor = useRef({ key: props.itemKey, sides, size, sw: s.w });
   // Read while rendering, before the new layout: where things were when what stands there came or
   // went.
-  const before = useRef<{ places: Places; picture: Rect } | null>(null);
+  const before = useRef<Places | null>(null);
   if (placedFor.current.sides !== sides && placedFor.current.sw === s.w)
-    before.current ??= {
-      places: placesOn(surface.current?.closest<HTMLElement>(".sq-morph")),
-      picture: wasDrawn.current ?? placed(held, n, s),
-    };
+    before.current ??= placesOn(surface.current?.closest<HTMLElement>(".sq-morph"));
   useLayoutEffect(() => {
     const was = placedFor.current;
     placedFor.current = { key: props.itemKey, sides, size, sw: s.w };
@@ -380,14 +377,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (was.key !== props.itemKey || isUp.current) return;
     if (was.sides === sides && was.size === size) return;
     // Its room alone changed: it glides, and what stands with it. A window being resized does not.
-    const to = placed(held, n, s);
-    props.picture()?.setView(to, from !== null);
+    const flight = props.picture()?.setView(placed(held, n, s), from !== null) ?? null;
     if (!from) return;
-    glideFrom(from.places);
-    if (prefersReducedMotion()) return;
-    const { easing, duration } = springEasing(SPRING_MORPH);
-    until.current = performance.now() + duration;
-    pointed.current?.rides({ from: from.picture, to, easing, duration });
+    glideFrom(from, flight);
+    if (!flight || doc) return;
+    until.current = performance.now() + springEasing(SPRING_MORPH).duration;
+    pointed.current?.rides(flight);
   });
 
   // A new item opens where it opens (the morph has already placed it there).
@@ -437,7 +432,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     isUp.current = up;
     latest.current.props.picture()?.image?.toggleAttribute("data-away", up);
   }, []);
-  const onPagesGlide = useCallback((way: Travel) => pointed.current?.rides(way), []);
+  const onPagesGlide = useCallback((way: PictureFlight) => pointed.current?.rides(way), []);
   const itemId = props.itemKey;
   const onAt = useCallback((at: PagesAt) => setWhere({ ...at, key: itemId }), [itemId]);
   useLayoutEffect(() => {
