@@ -314,7 +314,7 @@ struct FolderWalk: Sendable {
         let used = files.reduce(into: Set<[String]>()) { used, file in
             for place in folders[Int(file.folder)].places { used.insert(place) }
         }
-        let theirs = eagle?.order
+        let theirs = eagle?.folders?.order
         let order: ([String], [String]) -> Bool = { a, b in
             if let theirs { return theirs[a, default: .max] < theirs[b, default: .max] }
             return (a.last ?? "").localizedStandardCompare(b.last ?? "") == .orderedAscending

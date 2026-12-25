@@ -151,23 +151,87 @@ import Testing
     }
 
     /// A password that is no text, a second folder of the same id, and a list Eagle may write one day.
+    /// The scenario of what is hidden shows more of it, on both cores.
     @Test func aFolderIsLockedWhateverItsPasswordLooksLike() throws {
-        func locked(_ password: Any) throws -> Bool? {
+        func locked(_ password: Any) throws -> Bool {
             let list = ["folders": [["id": "F", "name": "a", "password": password]]]
-            return try #require(EagleFolders(list)).byID["F"]?.isLocked
+            return try #require(EagleFolders(list)).locked.contains("f")
         }
         #expect(try locked("") == false)
         #expect(try locked(NSNull()) == false)
         #expect(try locked(false) == false)
         #expect(try locked(1234) == true)
         #expect(try locked(["hash": "x"]) == true)
+        #expect(try locked(" ") == true)
         for rows in [["", "x"], ["x", ""]] {
             let list = ["folders": rows.map { ["id": "F", "name": "a", "password": $0] }]
-            #expect(try #require(EagleFolders(list)).byID["F"]?.isLocked == true)
+            #expect(try #require(EagleFolders(list)).locked == ["f"])
         }
+        // Its id stands in a locked folder as well, and what it holds only where it is open; and round
+        // in a ring.
+        let twice = try #require(
+            EagleFolders([
+                "folders": [
+                    ["id": "A", "children": [["id": "B", "children": [["id": "A"]]]]],
+                    ["id": "L", "password": "x", "children": [["children": [["id": "A"]]]]],
+                    ["id": "O"],
+                ]
+            ]))
+        #expect(twice.locked == ["l", "a", "b"])
+        #expect(!twice.isWhole, "a folder without an id")
         #expect(EagleFolders([:]) == nil)
         #expect(EagleFolders(["folders": "none"]) == nil)
-        #expect(EagleFolders(["folders": [1, "a", [String]()]])?.byID.isEmpty == true)
+        let odd = try #require(EagleFolders(["folders": [1, "a", [String]()]]))
+        #expect(odd.byID.isEmpty && !odd.isWhole)
+        #expect(odd.hides(EagleItem(["folders": ["F"]])) == .unclear)
+        #expect(odd.hides(EagleItem([:])) == nil)
+    }
+
+    @Test func whatIsHiddenAfterTheCountStaysOut() async throws {
+        let h = try Harness()
+        let library = try Maker(h.dir)
+        for n in 1...5 { try library.picture(n, ["folders": n == 4 ? ["F4"] : ["F1"]]) }
+        let ready = try await Given.ready(h, library.url)
+        #expect(ready.progress.total == 5)
+        // Thrown away, put into a locked folder, and in one that was locked.
+        try library.picture(1, ["isDeleted": true])
+        try library.picture(2, ["folders": ["F1", "F6"]])
+        var folders = Maker.folders
+        folders[1]["password"] = "x"
+        try library.write(["folders": folders], to: "metadata.json")
+        _ = try await h.core.moves.start(ready.id, by: h.session().caller)
+        let move = try await Given.until(h.core.moves, ready.id, [.ended])
+        #expect(move.end == .done)
+        #expect((move.progress.total, move.progress.done, move.progress.added) == (2, 2, 2))
+        #expect((move.leftOut.trashed, move.leftOut.locked) == (1, 2))
+        #expect(Set(try await Self.all(h).map(\.originalName)) == ["p3.gif", "p5.gif"])
+        #expect(try await h.core.moves.files(ready.id, .failed).files.isEmpty)
+        #expect(try await h.core.store.collections().map(\.name) == ["Posters"])
+    }
+
+    /// Eagle writes its list anew at every change: half of it, or none, is there for a moment.
+    @Test func aListThatIsBeingWrittenIsWaitedForAndOneThatIsGoneEndsTheMove() async throws {
+        let dir = try TempDir()
+        let library = try Maker(dir)
+        try library.picture(1, ["folders": ["F4"]])
+        let path = try #require(LibraryStore.realPath(library.path))
+        let walk = try #require(
+            await FolderWalk.run(
+                [path], into: .top, limits: .init(), isStopped: { false }, told: { _ in }))
+        let list = library.url.appending(path: "metadata.json")
+        let whole = try Data(contentsOf: list)
+        try whole.prefix(20).write(to: list)
+        var waits = 0
+        let turns = walk.eagleTurns(0..<1, starsAsTags: false) {
+            waits += 1
+            if waits == 2 { #expect((try? whole.write(to: list)) != nil) }
+        }
+        #expect((turns?.turns.count, waits) == (1, 2))
+        try FileManager.default.removeItem(at: list)
+        waits = 0
+        let none = walk.eagleTurns(0..<1, starsAsTags: false) { waits += 1 }
+        #expect(none == nil)
+        #expect(waits == 4, "it is read five times before it counts as gone")
     }
 
     @Test func aFieldOfAnotherShapeIsPassedOverAndTheItemComes() {
@@ -178,7 +242,7 @@ import Testing
                 "modificationTime": "yesterday", "star": "5", "comments": "none", "tags": ["a", 1],
                 "annotation": ["x"], "url": "javascript:alert(1)",
             ], now: now)
-        #expect(odd.name.isEmpty && odd.ext.isEmpty && odd.size == nil && odd.folders.isEmpty)
+        #expect(odd.name.isEmpty && odd.ext.isEmpty && odd.size == nil && odd.folders == ["f1"])
         #expect(!odd.isDeleted && odd.date == nil && odd.stars == 0 && !odd.hasComments)
         #expect(odd.tags == ["a"] && odd.note == nil && odd.address == nil)
         func date(_ value: Double) -> Int64? {
@@ -202,7 +266,7 @@ import Testing
         #expect(long.note?.unicodeScalars.count == 20_000)
         #expect(long.tags.count == EagleItem.most)
         #expect(long.tags.allSatisfy { $0.unicodeScalars.count == 100 })
-        #expect(long.folders.count == EagleItem.most)
+        #expect(long.folders.count == 1000, "the last of them can be a locked one")
         #expect(EagleItem(["ext": String(repeating: "x", count: 21)]).ext.isEmpty)
         #expect(EagleItem(["annotation": "a\u{0}\u{7}b\r\nc\td"]).note == "ab\nc\td")
     }
@@ -313,6 +377,27 @@ import Testing
         #expect(ready.leftOut.unreadable == records.count)
         #expect(ready.leftOut.other == 3)
         #expect(ready.blocked == nil)
+    }
+
+    /// Half of a character, as a program leaves it that cuts a name by its UTF-16.
+    @Test func aNameCutInTheMiddleOfACharacterKeepsNothingOut() async throws {
+        let h = try Harness()
+        let library = try Maker(
+            h.dir, list: Data(#"{"folders":[{"id":"F","name":"Lamps \ud83d"}]}"#.utf8))
+        let record =
+            #"{"name":"lamp \uD83D","ext":"gif","folders":["F"],"annotation":"\ud83d\udca1 \\ud83d"}"#
+        try library.item("K1", Data(record.utf8), ["lamp \u{FFFD}.gif": Given.picture(1)])
+        let move = try await Self.bring(h, library)
+        #expect(move.progress.added == 1)
+        let item = try #require(try await Self.all(h).first)
+        #expect((item.title, item.note) == (nil, "\u{1F4A1} \\ud83d"))
+        #expect(try await h.core.store.collections().map(\.name) == ["Lamps \u{FFFD}"])
+        for whole in [#"{"a":"\ud83d\udca1"}"#, #"{"a":"\\ud83d"}"#, #"{"a":"\"#, #"\ud8"#] {
+            #expect(EagleJSON.withWholeCharacters(Data(whole.utf8)) == nil, "\(whole)")
+        }
+        #expect(
+            EagleJSON.withWholeCharacters(Data(#"\udca1\ud83d"#.utf8))
+                == Data(#"\ufffd\ufffd"#.utf8))
     }
 
     @Test func aListOfFoldersThatCannotBeReadKeepsAllOfItOut() async throws {
@@ -440,6 +525,34 @@ import Testing
         #expect(tags.map(\.itemCount) == [50, 50, 50, 50, 50])
         _ = try await h.core.store.undo(batch: move.batchId)
         #expect(try await h.core.store.tags().isEmpty)
+        try await h.core.store.close()
+    }
+
+    /// Its trash would come in with the rest if it were a folder like any other then.
+    @Test func cutShortItDoesNotGoOnWithoutItsList() async throws {
+        var h = try Harness()
+        let dir = h.dir
+        let library = try Maker(dir)
+        for n in 0..<250 { try library.picture(n, ["folders": ["F4"]]) }
+        try library.picture(900, ["isDeleted": true])
+        let ready = try await Given.ready(h, library.url)
+        let caller = try await h.session().caller
+        _ = try await h.core.moves.start(ready.id, by: caller)
+        while try await h.core.store.counts().library == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        await h.core.moves.close()
+        let before = try await h.core.store.counts().library
+        try #require(before < 250, "it was not cut short")
+        await h.core.stop()
+        try await h.core.store.close()
+        try FileManager.default.removeItem(atPath: library.path + "/metadata.json")
+
+        h = try Harness(reopening: dir)
+        let cut = try #require(try await h.core.moves.list().first)
+        _ = try await h.core.moves.start(cut.id, by: caller)
+        #expect(try await Given.until(h.core.moves, cut.id, [.ended]).end == .folderGone)
+        #expect(try await h.core.store.counts().library == before)
         try await h.core.store.close()
     }
 

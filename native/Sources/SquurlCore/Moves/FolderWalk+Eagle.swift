@@ -5,15 +5,28 @@ import SquurlStore
 
 // An Eagle library as a list of files (packages/api README, "An Eagle library"): what its JSON says of
 // folders and items, laid over the files it holds. What the words of an item are is read again as it
-// comes in (`eagleWords`): a hundred thousand notes are too many to carry, and Eagle may be at work in
-// the library meanwhile.
+// comes in (`eagleTurns`): a hundred thousand notes are too many to carry, and Eagle may be at work in
+// the library meanwhile. What it hid since then stays out.
 extension FolderWalk {
     struct Eagle: Sendable {
-        /// Its list of folders cannot be read.
-        var isUnreadable = false
+        var path: String
+        /// Nil when its list of folders cannot be read.
+        var folders: EagleFolders?
+        /// That of the list, from before it was read.
+        var mark: EagleJSON.Mark?
         var noPlace = API.MoveNoPlace(stars: 0, comments: 0, smartFolders: 0)
-        /// Where each collection stands, by its names.
-        var order: [[String]: Int] = [:]
+
+        /// Reads the list, and keeps the one it has when that fails.
+        mutating func read() -> Result<Void, EagleJSON.Unread> {
+            let mark = EagleJSON.Mark(in: path)
+            switch EagleJSON.object(in: path, atMost: EagleJSON.listBytes) {
+            case .failure(let error): return .failure(error)
+            case .success(let object):
+                guard let folders = EagleFolders(object) else { return .failure(.broken) }
+                (self.folders, self.mark) = (folders, mark)
+                return .success(())
+            }
+        }
     }
 
     /// What Eagle says of one item, beside its file.
@@ -22,8 +35,18 @@ extension FolderWalk {
         var tags: [String] = []
     }
 
+    /// What becomes of a file when its turn comes.
+    enum Turn: Sendable {
+        case comes(Words)
+        /// Somebody hid it in Eagle since it was counted.
+        case hidden(EagleFolders.Hidden)
+        case unreadable
+    }
+
     /// How long one that is being written to is left alone before it is read once more.
     private static let writeMicros: UInt32 = 300_000
+    /// How often the list is read while something comes in, before it counts as gone.
+    private static let listReads = 5
 
     /// `Work` for `Work.library`.
     static func eagleName(_ path: String) -> String {
@@ -34,20 +57,19 @@ extension FolderWalk {
     mutating func walkEagle(
         _ path: String, into target: Target, isStopped: () -> Bool, told: (FolderWalk) -> Void
     ) -> Bool {
-        eagle = Eagle()
+        var library = Eagle(path: path)
         (found.tagged, found.noted, leftOut.trashed, leftOut.locked) = (0, 0, 0, 0)
-        var list = EagleJSON.object(in: path, atMost: EagleJSON.listBytes)
+        var list = library.read()
         if case .failure(.broken) = list {
             usleep(Self.writeMicros)
-            list = EagleJSON.object(in: path, atMost: EagleJSON.listBytes)
+            list = library.read()
         }
-        guard case .success(let object) = list, let folders = EagleFolders(object) else {
-            eagle?.isUnreadable = true
+        library.noPlace.smartFolders = library.folders?.smartFolders ?? 0
+        eagle = library
+        guard let folders = library.folders else {
             if case .failure(.away) = list { leftOut.cloud = 1 }
             return true
         }
-        eagle?.noPlace.smartFolders = folders.smartFolders
-        eagle?.order = folders.order
         let own = Self.eagleName(path)
         var next = ContinuousClock.now + .milliseconds(250)
         var used = Set<String>()
@@ -103,16 +125,20 @@ extension FolderWalk {
         _ item: EagleItem, at path: String, _ list: EagleFolders, _ own: String, _ target: Target,
         _ used: inout Set<String>
     ) {
-        guard !item.isDeleted else {
-            leftOut.trashed? += 1
-            return
+        switch list.hides(item) {
+        case .trashed: leftOut.trashed? += 1
+        case .locked: leftOut.locked? += 1
+        case .unclear: leftOut.unreadable += 1
+        case nil: takeShown(item, at: path, list, own, target, &used)
         }
-        let known = item.folders.filter { list.byID[$0] != nil }
+    }
+
+    private mutating func takeShown(
+        _ item: EagleItem, at path: String, _ list: EagleFolders, _ own: String, _ target: Target,
+        _ used: inout Set<String>
+    ) {
+        let known = item.folders.filter { list.byID[$0] != nil }.prefix(EagleItem.most)
         let folders = known.compactMap { list.byID[$0] }
-        guard !folders.contains(where: \.isLocked) else {
-            leftOut.locked? += 1
-            return
-        }
         var inside: [(name: String, info: stat)] = []
         var isAway = false
         Self.each(in: path) { name, info in
@@ -161,30 +187,54 @@ extension FolderWalk {
         if item.hasComments { eagle?.noPlace.comments += 1 }
     }
 
-    /// The words of some of its files as Eagle has them now; nil for one whose record cannot be read.
-    func eagleWords(_ range: Range<Int>, starsAsTags: Bool) -> [Words?] {
-        func words(_ file: File) -> Words? {
+    /// What becomes of some of its files, as Eagle has them now, and the library with its list as that
+    /// is now; nil when it has none any more. `pause`: before something is read once more.
+    func eagleTurns(
+        _ range: Range<Int>, starsAsTags: Bool, pause: () -> Void = { usleep(writeMicros) }
+    ) -> (turns: [Turn], eagle: Eagle)? {
+        guard var eagle else { return nil }
+        func item(_ file: File) -> EagleItem? {
             autoreleasepool {
                 let path = folders[Int(file.folder)].path
                 guard
                     case .success(let row) = EagleJSON.object(in: path, atMost: EagleJSON.itemBytes)
                 else { return nil }
-                let item = EagleItem(row)
-                return Words(
-                    details: ItemDetails(
-                        title: item.title(ofFile: file.name), note: item.note,
-                        sourceURL: item.address),
-                    tags: item.tags + (starsAsTags ? [item.starTag].compactMap(\.self) : []))
+                return EagleItem(row)
             }
         }
-        var all = files[range].map(words)
-        if all.contains(where: { $0 == nil }) {
-            usleep(Self.writeMicros)
-            for (at, file) in zip(all.indices, files[range]) where all[at] == nil {
-                all[at] = words(file)
+        var items = files[range].map(item)
+        if items.contains(where: { $0 == nil }) {
+            pause()
+            for (at, file) in zip(items.indices, files[range]) where items[at] == nil {
+                items[at] = item(file)
             }
         }
-        return all
+        // After the items, so that a folder one of them was put into just now is known. A list that is
+        // the same as before is not read again.
+        if eagle.mark == nil || EagleJSON.Mark(in: eagle.path) != eagle.mark {
+            var reads = 1
+            while case .failure = autoreleasepool(invoking: { eagle.read() }) {
+                if reads == Self.listReads { return nil }
+                reads += 1
+                pause()
+            }
+        }
+        guard let list = eagle.folders else { return nil }
+        let turns = zip(files[range], items).map { file, item -> Turn in
+            guard let item else { return .unreadable }
+            switch list.hides(item) {
+            case .unclear: return .unreadable
+            case let hidden?: return .hidden(hidden)
+            case nil:
+                return .comes(
+                    Words(
+                        details: ItemDetails(
+                            title: item.title(ofFile: file.name), note: item.note,
+                            sourceURL: item.address),
+                        tags: item.tags + (starsAsTags ? [item.starTag].compactMap(\.self) : [])))
+            }
+        }
+        return (turns, eagle)
     }
 
     /// Hears of each entry of a folder until it answers false. Answers why it could not be listed.

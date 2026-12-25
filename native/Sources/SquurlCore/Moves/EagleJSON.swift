@@ -40,9 +40,87 @@ enum EagleJSON {
             return done
         }
         guard count == data.count, JSONGuard.check(data, maxBytes: bytes) == nil,
-            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let object = parsed(data) ?? withWholeCharacters(data).flatMap(parsed)
         else { return .failure(.broken) }
         return .success(object)
+    }
+
+    private static func parsed(_ data: Data) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    /// The same without halves of characters, or nil when there are none. A program that counts in
+    /// UTF-16 can cut a name in the middle of one, and writes the half it keeps as `\ud83d`, which
+    /// Foundation refuses with all that is around it. A file of that name has the same sign for it.
+    static func withWholeCharacters(_ data: Data) -> Data? {
+        var bytes = [UInt8](data)
+        func unit(at start: Int) -> UInt32? {
+            guard start + 6 <= bytes.count, bytes[start] == 0x5C, bytes[start + 1] == 0x75 else {
+                return nil
+            }
+            return UInt32(String(decoding: bytes[start + 2..<start + 6], as: UTF8.self), radix: 16)
+        }
+        var isChanged = false
+        var at = 0
+        while at < bytes.count {
+            guard bytes[at] == 0x5C else {
+                at += 1
+                continue
+            }
+            guard let one = unit(at: at), (0xD800...0xDFFF).contains(one) else {
+                at += 2
+                continue
+            }
+            if one < 0xDC00, let next = unit(at: at + 6), (0xDC00...0xDFFF).contains(next) {
+                at += 12
+                continue
+            }
+            bytes.replaceSubrange(at + 2..<at + 6, with: "fffd".utf8)
+            isChanged = true
+            at += 6
+        }
+        return isChanged ? Data(bytes) : nil
+    }
+
+    /// When a file was written last, as far as the disk says.
+    struct Mark: Sendable, Hashable {
+        private var numbers: [Int64]
+
+        /// Of the `metadata.json` in a folder; nil when there is none.
+        init?(in folder: String) {
+            var info = stat()
+            guard lstat(folder + "/metadata.json", &info) == 0 else { return nil }
+            numbers = [
+                Int64(info.st_ino), Int64(info.st_size), Int64(info.st_mtimespec.tv_sec),
+                Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec),
+                Int64(info.st_ctimespec.tv_nsec),
+            ]
+        }
+    }
+
+    /// An id to compare: whatever its capitals, and also one that was written as a number.
+    static func id(_ value: Any?) -> String? {
+        switch value {
+        case let text as String:
+            let id = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return id.isEmpty ? nil : id
+        case let number as NSNumber: return number.stringValue
+        case let object as [String: Any]: return id(object["id"])
+        default: return nil
+        }
+    }
+
+    /// Whether something is said to be so. What is no clear no is a yes: it is asked of what hides an
+    /// item.
+    static func isSo(_ value: Any?) -> Bool {
+        switch value {
+        case nil, is NSNull: false
+        case let text as String:
+            !["", "0", "false", "no"].contains(
+                text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        case let number as NSNumber: number.doubleValue != 0
+        default: true
+        }
     }
 
     /// A text without what nobody can see in it, or nil when nothing is left.
@@ -66,15 +144,23 @@ enum EagleJSON {
 }
 
 /// The folders of an Eagle library, by their ids.
-struct EagleFolders {
-    struct Folder {
+struct EagleFolders: Sendable {
+    struct Folder: Sendable {
         var name: String
         /// The names of its collection, the outer first: the third level goes into the second.
         var place: [String]
-        var isLocked: Bool
     }
 
+    /// Why an item stays out: it is in the trash, or in a locked folder, or its record or the list has
+    /// a shape that leaves open whether it is.
+    enum Hidden: Sendable { case trashed, locked, unclear }
+
     private(set) var byID: [String: Folder] = [:]
+    /// Those with a password, and those within them.
+    private(set) var locked: Set<String> = []
+    /// False when a part of the list has a shape it cannot have. A folder that is not known may be a
+    /// locked one then.
+    private(set) var isWhole = true
     /// Where each place stands among all of them, as Eagle has them.
     private(set) var order: [[String]: Int] = [:]
     private(set) var smartFolders = 0
@@ -82,30 +168,56 @@ struct EagleFolders {
     /// Nil when it has no list of folders.
     init?(_ list: [String: Any]) {
         guard let folders = list["folders"] as? [Any] else { return nil }
-        take(folders, within: nil)
+        var inside: [String: [String]] = [:]
+        take(folders, within: nil, [], isLocked: false, &inside)
+        // An id that stands twice: what either of the two hides stays hidden, with all within both.
+        var waiting = Array(locked)
+        while let id = waiting.popLast() {
+            for one in inside[id] ?? [] where locked.insert(one).inserted { waiting.append(one) }
+        }
         smartFolders = Self.count(list["smartFolders"])
     }
 
-    /// As deep as `JSONGuard` lets it be.
-    private mutating func take(_ folders: [Any], within outer: Folder?) {
-        for case let row as [String: Any] in folders {
-            let name = FolderWalk.collectionName(EagleJSON.text(row["name"], atMost: 200) ?? "")
-            let above = outer?.place ?? []
-            var folder = Folder(
-                name: name, place: above.count > 1 ? above : above + [name],
-                isLocked: outer?.isLocked == true || Self.isLocked(row["password"]))
-            if order[folder.place] == nil { order[folder.place] = order.count }
-            if let id = row["id"] as? String {
-                if let known = byID[id] {
-                    // Two with one id: what either hides stays hidden.
-                    folder.isLocked = folder.isLocked || known.isLocked
-                    byID[id]?.isLocked = folder.isLocked
-                } else {
-                    byID[id] = folder
-                }
+    /// As deep as `JSONGuard` lets it be. `outer`: the folder around them that has an id.
+    private mutating func take(
+        _ folders: [Any], within outer: String?, _ above: [String], isLocked: Bool,
+        _ inside: inout [String: [String]]
+    ) {
+        for row in folders {
+            guard let row = row as? [String: Any] else {
+                isWhole = false
+                continue
             }
-            if let inside = row["children"] as? [Any] { take(inside, within: folder) }
+            let name = FolderWalk.collectionName(EagleJSON.text(row["name"], atMost: 200) ?? "")
+            let place = above.count > 1 ? above : above + [name]
+            let isLocked = isLocked || Self.isLocked(row["password"])
+            if order[place] == nil { order[place] = order.count }
+            let id = EagleJSON.id(row["id"])
+            if let id {
+                if byID[id] == nil { byID[id] = Folder(name: name, place: place) }
+                if isLocked { locked.insert(id) }
+                if let outer { inside[outer, default: []].append(id) }
+            } else {
+                isWhole = false
+            }
+            switch row["children"] {
+            case nil, is NSNull: break
+            case let children as [Any]:
+                take(children, within: id ?? outer, place, isLocked: isLocked, &inside)
+            default: isWhole = false
+            }
         }
+    }
+
+    /// Why an item is hidden, by its record and this list; nil for one that is there to be seen.
+    func hides(_ item: EagleItem) -> Hidden? {
+        if item.isDeleted { return .trashed }
+        if item.folders.contains(where: locked.contains) { return .locked }
+        let isUnclear =
+            isWhole
+            ? item.hasUnclearFolders && !locked.isEmpty
+            : item.hasUnclearFolders || item.folders.contains { byID[$0] == nil }
+        return isUnclear ? .unclear : nil
     }
 
     /// A password of any shape but none.
@@ -134,7 +246,10 @@ struct EagleItem {
     var name: String
     var ext: String
     var size: Int64?
+    /// The ids of all of them, as `EagleJSON.id` has them.
     var folders: [String]
+    /// Something stands among them that is no id.
+    var hasUnclearFolders: Bool
     var isDeleted: Bool
     /// When it came into Eagle, in milliseconds.
     var date: Int64?
@@ -149,8 +264,13 @@ struct EagleItem {
         // No kind of file has a longer one, and each is remembered.
         ext = (row["ext"] as? String).flatMap { $0.utf8.count > 20 ? nil : $0.lowercased() } ?? ""
         size = Self.number(row["size"]).flatMap(Int64.init(exactly:))
-        folders = (row["folders"] as? [Any] ?? []).prefix(Self.most).compactMap { $0 as? String }
-        isDeleted = row["isDeleted"] as? Bool == true
+        // Mostly a list. Each is looked at, however many: any of them can be a locked one.
+        let filed = (row["folders"] as? [Any] ?? [row["folders"] ?? NSNull()]).filter {
+            !($0 is NSNull) && $0 as? String != ""
+        }
+        folders = filed.compactMap(EagleJSON.id)
+        hasUnclearFolders = folders.count < filed.count
+        isDeleted = EagleJSON.isSo(row["isDeleted"])
         date = Self.number(row["modificationTime"]).flatMap { Int64(exactly: $0.rounded()) }
             .flatMap { FolderWalk.isDate($0, now: now) ? $0 : nil }
         stars =

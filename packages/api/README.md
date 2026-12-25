@@ -1299,8 +1299,8 @@ folders in `metadata.json`, and in `images` a folder for each item, which holds 
 preview, and a `metadata.json` of its own. A folder with that ending, that list and that `images` is
 one, whatever else is in it; without the list it is one when `images` holds folders that end in
 `.info`. It is only read, and nothing outside it is ever opened. What is known of it comes from Eagle's
-public documentation, so a field that is missing or has another shape is passed over, and never keeps an
-item out. Given by itself it makes a move with
+public documentation, so a field that is missing or has another shape is passed over, and keeps an item
+out only where it leaves open whether Eagle hides it. Given by itself it makes a move with
 `from: "eagle"`, its name in `names` without the ending. Within a given folder it is passed over, and
 counted under `leftOut.packages`. So is an item's folder that is come upon in any other way, in a
 library that is called something else or one whose `images` was given: only the whole library says what
@@ -1318,7 +1318,14 @@ is hidden in it.
   stay as they are, also when they are empty.
 - What lies in Eagle's trash stays out (`leftOut.trashed`), and so does what is in a folder with a
   password (`leftOut.locked`), also when it is in an open one as well: Eagle hides it, and here everybody
-  who sees the library would see it.
+  who sees the library would see it. What lies within a locked folder is locked, and of two folders with
+  one id both are when one is. Ids are compared without regard to capitals, and to whether they are
+  written as text or as numbers. What leaves open whether it is hidden is `leftOut.unreadable`: an item
+  whose `folders` holds something that is no id while a folder is locked, or one in a folder that is not
+  known while a part of the list cannot be read.
+- This is looked at again as each item comes in. One that was hidden since the count stays out: it is
+  taken off `progress.total` and counted under `leftOut` as the others are. When the list cannot be read
+  any more, the move ends, `folder_gone`.
 - `noPlace` counts what Squurl has no place for, among the items that come in: `stars` and `comments`;
   and `smartFolders`. `moves.start` with `starsAsTags` keeps the stars as tags, "1 star" to "5 stars".
 - When its list of folders cannot be read, the move is blocked, `library_unreadable`: without its folders
