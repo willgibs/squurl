@@ -203,6 +203,8 @@ export interface PopupRoot<D = never, A = unknown> {
   /** It is wanted, and its code could not be fetched so far. */
   late: boolean;
   movedOn: MovedOn;
+  /** What was chosen in it takes the focus itself (`MenuItem`'s `takesFocus`). */
+  takeFocus: () => void;
 }
 
 /**
@@ -277,8 +279,13 @@ export function usePopupRoot<D, A extends { close: () => void }>(
   }, [waiting, onOpenChange]);
 
   const seen = useRef<{ popups: Set<object>; modals: Set<Element> } | null>(null);
+  const taken = useRef(false);
+  const takeFocus = useCallback(() => {
+    taken.current = true;
+  }, []);
   useEffect(() => {
     if (!open) return;
+    taken.current = false;
     const me = {};
     openPopups.add(me);
     seen.current = { popups: new Set(openPopups), modals: new Set(upAt("surface", document)) };
@@ -287,6 +294,7 @@ export function usePopupRoot<D, A extends { close: () => void }>(
     };
   }, [open]);
   const movedOn = useCallback(() => {
+    if (taken.current) return true;
     const before = seen.current;
     if (!before) return false;
     return (
@@ -305,6 +313,7 @@ export function usePopupRoot<D, A extends { close: () => void }>(
     pressed,
     late: waiting && popupPart.failed(),
     movedOn,
+    takeFocus,
   };
 }
 

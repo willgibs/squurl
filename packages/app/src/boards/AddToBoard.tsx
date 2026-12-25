@@ -32,7 +32,7 @@ export function AddToBoardRows({ boards, onNew, onAdd }: AddToBoardChoices): Rea
   );
   return (
     <>
-      <MenuItem icon={<Icon icon={Plus} />} shortcut="⇧⌘N" onClick={onNew}>
+      <MenuItem icon={<Icon icon={Plus} />} shortcut="⇧⌘N" takesFocus onClick={onNew}>
         New Board
       </MenuItem>
       {first.length > 0 ? <MenuSeparator /> : null}

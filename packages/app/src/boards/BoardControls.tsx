@@ -158,8 +158,9 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
               label={`Actions for ${displayName(p.board)}`}
               finalFocus={toBoard}
             >
-              {/* Once the menu has let go of the focus, or it would take it from the field. */}
-              <MenuItem onClick={() => setTimeout(() => setRenaming(true))}>Rename</MenuItem>
+              <MenuItem takesFocus onClick={() => setRenaming(true)}>
+                Rename
+              </MenuItem>
               <MenuSeparator />
               <MenuItem onClick={p.onTrash}>Move to Trash</MenuItem>
             </MenuContent>
