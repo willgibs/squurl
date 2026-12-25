@@ -211,13 +211,17 @@ enum IngestExecutor {
     /// The limit used where the caller gives none.
     static let defaultLimit: Duration = .seconds(60)
 
+    /// Whether a person is waiting for all that the task does: `run` is then above the queue's own.
+    @TaskLocal static var isWatched = false
+
     /// `qos`: higher for what a person waits for, which on a busy Mac takes several times as long at
     /// the queue's own.
     static func run<T: Sendable>(
-        limit: Duration = defaultLimit, qos: DispatchQoS = .utility,
+        limit: Duration = defaultLimit, qos: DispatchQoS? = nil,
         _ body: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        try await race(limit: limit) { once in
+        let qos = qos ?? (isWatched ? .userInitiated : .utility)
+        return try await race(limit: limit) { once in
             queue.async(qos: qos, flags: .enforceQoS) {
                 // What waited for a thread until its caller had gone is not begun.
                 guard !once.isDecided else { return }

@@ -7,8 +7,9 @@ import SquurlStore
 /// results as they land:
 ///
 /// 1. `ingest.probe`: type, size, duration. Cheap; queued first for the whole batch.
-/// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. This
-///    is what the grid needs.
+/// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. In a
+///    move the 768 one as well, which is what a card shows: the large step comes only after the
+///    small one of all it brings, which can be minutes.
 /// 3. `ingest.large`: the 768 and 1536 thumbnails (and a static poster for animated images).
 /// 4. `ingest.pdf`, for a PDF, in the place of 2 and 3: its pages counted, its pictures in every
 ///    size and the words of its first pages, in one go. To start the helper that reads it is most of
@@ -50,6 +51,19 @@ struct IngestPipeline: Sendable {
             }
         }
 
+        /// Of the first screenful of a move, to its first thumbnails. Somebody who has just pressed
+        /// Bring In is looking at the place where it will be, so workers of its own make it
+        /// (`IngestWorker`), which do not wait for a busy Mac as all others do.
+        var firstScreenPriority: Int? {
+            switch self {
+            case .small: Self.firstScreen + 1
+            case .probe: Self.firstScreen
+            default: nil
+            }
+        }
+        /// Every other step's priority lies below.
+        static let firstScreen = 100
+
         /// Of a PDF or an SVG that has one try in this run: after all that is saved in it, and among
         /// themselves in the same order (`LibraryStore.tryWaitingOnce`).
         var waitingPriority: Int { self == .pdf ? 2 : 1 }
@@ -80,6 +94,10 @@ struct IngestPipeline: Sendable {
         /// Which group of a move brought it in, from 0. The first is the top of the grid, so its
         /// pictures come first; all of them come after what a person adds by hand.
         var behind: Int?
+        /// It is in the first screenful of its move.
+        var isFirst: Bool?
+        /// The small step made the 768 thumbnail as well, of the content `turn` names.
+        var hasCard: Bool?
     }
 
     /// How many pages' words are read in one go, and how long one that waits for quiet waits.
@@ -126,6 +144,8 @@ struct IngestPipeline: Sendable {
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
         let priority =
             switch (payload.again, payload.once) {
+            case _ where payload.isFirst == true && step.firstScreenPriority != nil:
+                step.firstScreenPriority ?? 0
             case _ where payload.behind != nil: step.priority(behind: payload.behind ?? 0)
             case (true, _): 0
             case (_, true): step.waitingPriority
@@ -595,6 +615,7 @@ struct IngestPipeline: Sendable {
         var events: [IngestEvent] = []
         let layout = self.layout
         let media = payload.media ?? "image"
+        var next = payload
         // Brought back by an undo with its first thumbnail and colours intact: on to the large
         // sizes, which the undo's removal may have dropped.
         if !payload.force, layout.existing(id, .thumb256) != nil,
@@ -619,10 +640,21 @@ struct IngestPipeline: Sendable {
                 try Rendering.scaled(frame, longEdge: 256)
             }
         } else {
+            // A person watches a move come in: its cards show pictures from the first look on.
+            let isWatched = payload.behind != nil
             thumb =
                 try await IngestExecutor.run(limit: limit) {
-                    try Rendering.thumbnail(of: url, maxPixel: 256)
+                    guard isWatched else {
+                        return try Rendering.thumbnail(of: url, maxPixel: 256)
+                    }
+                    let medium = try Rendering.thumbnail(of: url, maxPixel: 768)
+                    try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+                    return try Rendering.scaled(medium, longEdge: 256)
                 }
+            if isWatched {
+                events.append(.variant(id, .thumb768))
+                next.hasCard = true
+            }
         }
         let appearance = try await IngestExecutor.run(limit: limit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
@@ -637,7 +669,7 @@ struct IngestPipeline: Sendable {
                 of: target.originalPath, turn: target.turn)
         else { return nil }
         events.append(.appearance(id))
-        return Outcome(events: events, next: [Self.spec(.large, id, payload: payload)])
+        return Outcome(events: events, next: [Self.spec(.large, id, payload: next)])
     }
 
     // MARK: Large: 768 and 1536
@@ -672,15 +704,18 @@ struct IngestPipeline: Sendable {
         }
         var events: [IngestEvent] = []
         let animated = media == "animated"
+        let hasMedium = payload.hasCard == true && layout.existing(id, .thumb768) != nil
         try await IngestExecutor.run(limit: limit) {
             let medium = try Rendering.scaled(big, longEdge: 768)
-            try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+            if !hasMedium {
+                try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+            }
             try Self.write(big, id, .thumb1536, layout: layout, quality: 0.78)
             // A still frame for animated images, so a poster can be asked for any item.
             if animated { try Self.write(medium, id, .poster, layout: layout, quality: 0.78) }
         }
         guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
-        events.append(.variant(id, .thumb768))
+        if !hasMedium { events.append(.variant(id, .thumb768)) }
         events.append(.variant(id, .thumb1536))
         if animated { events.append(.variant(id, .poster)) }
         return Outcome(events: events)
