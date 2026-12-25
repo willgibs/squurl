@@ -14,7 +14,9 @@ import {
   RECENT_MAX,
   type RediscoverKept,
   readKept,
+  SEARCH_PICKS_MOST,
   type Search,
+  type SearchPicks,
 } from "@squurl/data";
 import {
   createContext,
@@ -159,15 +161,17 @@ const seenCounts: Check<Record<string, number> | null> = (v) => {
 const itemIds: Check<ItemID[]> = (v) =>
   Array.isArray(v) && v.every((i) => id(i) !== undefined) ? (v as ItemID[]) : undefined;
 
-const picks: Check<Picks> = (v) =>
-  Array.isArray(v)
-    ? v
-        .filter(
-          (x): x is Picks[number] =>
-            Array.isArray(x) && x.length === 2 && x.every((i) => id(i) !== undefined),
-        )
-        .slice(-PICKS_MOST)
-    : undefined;
+const picksOf =
+  <P extends readonly (readonly [string, string])[]>(most: number): Check<P> =>
+  (v) =>
+    Array.isArray(v)
+      ? (v
+          .filter(
+            (x): x is P[number] =>
+              Array.isArray(x) && x.length === 2 && x.every((i) => id(i) !== undefined),
+          )
+          .slice(-most) as unknown as P)
+      : undefined;
 
 /** Ids of things opened last that a library keeps: the palette shows six, without the one open. */
 export const RECENT_OPENED_MAX = 8;
@@ -238,7 +242,9 @@ export const PREFERENCES = {
    * The picture that stands for each collection once it has a few items, so that its mark is the same
    * after a launch: pairs of ids (`CollectionPictures`). Per library: `perLibrary`.
    */
-  collectionMarks: entry<Picks>("collections.marks", picks, []),
+  collectionMarks: entry<Picks>("collections.marks", picksOf(PICKS_MOST), []),
+  /** The picture that stands for each kept search, in the same way (`SearchPictures`). */
+  searchMarks: entry<SearchPicks>("searches.marks", picksOf(SEARCH_PICKS_MOST), []),
   /**
    * The ways in at the foot of a new library (shell/useFirstDays.tsx): true once it holds a dozen
    * items or they were closed. Per library: `perLibrary`.

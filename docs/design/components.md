@@ -83,6 +83,8 @@ With the sidebar away its toggle comes first: at 92 px, after the window's own t
 
 A window under 560 px wide is only ever a browser's (`small-window.css`). One row cannot hold it all there, so the mode switcher stands at the window's foot, 24 px up and in the middle, by its three names. The top row keeps the toggle at the left and the search button, View and Add at the right. The opened search has that row to itself, the selection's bar takes the switcher's place, and a toast stands over it. A finger rests on nothing: the sidebar goes when a row in it, or the page beside it, was tapped.
 
+**Keep** stands at the end of the search capsule, before the clear button, once a search has found something: ink text of 24 px height with no fill at rest. Its 54 px are held as long as something is searched for, so the chips stand still as it comes and goes. It takes no chip’s place: where the word would fold one it is its sign (a magnifier with a check, 24 px), and where that would too it stays away, and ⌘S and File › Keep Search are there. It does not come and go with the letters: it waits for the answer to words that rest, and stays while the next is on its way.
+
 ## 3. Sidebar rail and row
 
 ```css
@@ -105,19 +107,25 @@ A window under 560 px wide is only ever a browser's (`small-window.css`). One ro
 
 A collection's mark is one picture from it: its cover, or else the first with clear color, since a white page, a gray print or a black photograph says nothing at this size (`markPick.ts`). With five items in it the picture stays until it leaves the collection: a mark is learned. A board's mark is its largest picture with the next two beside it, or alone where fewer than two would be recognized there. A mark takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection or board is its outline icon, with no tile round it, and so is one whose pictures are still being read; one that holds only notes, links or words has a few lines of text on it. The search, its chips and the command palette draw the same mark.
 
-**A row has the menu of its page** on a secondary click, the context menu key and ⇧F10: a collection's and a board's. While it is open the row keeps its hover fill. Rename puts the field in the row, where the name was, and nobody is taken from what they look at.
+A kept search's mark is one picture of what it finds, in a circle, as seen through a lens; for a color the picture that holds the most of it. It is chosen from what the grid or its shelf finds anyway and stays, so the sidebar asks for no search (`searchPictures.ts`). One that finds nothing has the magnifying glass.
+
+**Searches** stand between Collections and Boards once there is one: the first five and the one that is open, then All Searches, which goes to their shelves. They have no counts, since a count would be a search each.
+
+**A row has the menu of its page** on a secondary click, ⌃Return, ⇧F10 and the context menu key: a collection's, a kept search's, a board's. While it is open the row keeps its hover fill. Rename puts the field in the row, where the name was, and nobody is taken from what they look at.
 
 **Hidden** stands above Trash while something is hidden, and as items are dragged, since they can be dropped on it. In the same way Posts stands under Show only in a library with a post.
 
 **In a window narrower than 900 px** the sidebar folds, as beside it two columns would be left. The button in its place, ⌃⌘S, or items that are dragged bring it over the page, from the left edge in `--dur-bar-in`; the page under it does not move. It goes on a press beside it, on Escape, with a row that was chosen by key, and 400 ms after the pointer and the focus have left it, never from under either. Opened by key it takes the focus on the current row. In a wider window it stands as the person left it: folding by itself is not remembered. While the samples show it does not fold, since the way back is in it. Over the page it has the notes at its foot that it has in a wide window; folded away only one is said, that backups fail, at the foot of the page.
 
-**The headings Collections and Boards** lead to those pages. They look like the headings they are; a pointer brings a small chevron, and on its page a heading is in the primary color. The arrows stop at them on their way through the rows.
+**The headings Collections and Boards** lead to those pages, and Searches to their shelves on the first. They look like the headings they are; a pointer brings a small chevron, and on its page a heading is in the primary color. The arrows stop at them on their way through the rows.
 
 **The list fades out** over its last 20 px where it goes on under the foot, and over its first 20 once it is scrolled (`fades.ts`, the Inspector's own way). There is no line above Trash.
 
 **When the sidebar goes or comes** it slides over the window's edge, and the cards, the toolbar and what heads the page go with it, on the grid's own spring (`railSlide.ts`). A card goes straight from where it stood to where it will stand: a new width and its count of columns are one layout. With reduced motion it is there or not.
 
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
+
+**The page of a kept search** is the grid it was made in, with its name over it in the display type, as a collection's page has. Pressing Keep moves the cards down under the name and nothing else; the name is a field with all of it chosen, so the first letter writes over it, and Return, Escape and a press elsewhere each leave it with a name. The line under it says how many items there are. While the field holds something else than was kept it goes on with "Keep Change" in ink and "Put Back" in gray.
 
 ## 4. Card (saved item)
 

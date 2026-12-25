@@ -72,6 +72,8 @@ export interface Origin {
 export interface BoardStart {
   itemIds?: readonly ItemID[];
   collectionId?: CollectionID;
+  /** What it is called until the person names it. */
+  name?: string;
 }
 
 export interface OpenBoard {
@@ -317,7 +319,7 @@ export function useBoards(o: {
   const create = useEvent((from: BoardStart = {}, by?: Origin) => {
     const records = drawn?.records;
     if (!records || asked.current === "new") return;
-    const { itemIds, collectionId } = from;
+    const { itemIds, collectionId, name } = from;
     if (itemIds && itemIds.length > BOARD_THINGS_MOST) {
       toast(TOO_MANY);
       return;
@@ -328,6 +330,7 @@ export function useBoards(o: {
       client.call("boards.create", {
         ...(itemIds?.length ? { itemIds: [...itemIds] } : {}),
         ...(collectionId ? { collectionId } : {}),
+        ...(name ? { name } : {}),
       }),
     ]).then(
       ([part, made]) => {

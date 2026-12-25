@@ -1,14 +1,22 @@
-// One collection as a shelf: its name, then its first pictures whole on one line that runs off
+// One collection, or one kept search, as a shelf: its name, then its first pictures whole on one line that runs off
 // the window's edge. Only the pictures in view have elements. A trackpad moves the shelf sideways
 // and the page up and down; a mouse has the button at the shelf's edge, and the keys ← and →.
-import type { Collection, CollectionID, Item, ItemID } from "@squurl/api/types";
-import { type CollectionMark, type Shelf as ShelfItems, tileOf } from "@squurl/data";
+import type { Collection, Item, ItemID } from "@squurl/api/types";
+import {
+  type CollectionMark,
+  isSearchShelf,
+  type ShelfID,
+  type Shelf as ShelfItems,
+  type Shelved,
+  tileOf,
+} from "@squurl/data";
 import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { Glass, Icon, IconButton } from "@squurl/ui";
-import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, Search } from "lucide-react";
 import {
   memo,
   type ReactElement,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useCallback,
@@ -21,6 +29,7 @@ import { cardFace } from "../grid/face.ts";
 import { cssColor } from "../grid/rows.ts";
 import { roomOn } from "../grid/tile.ts";
 import { playsOf } from "../plays.ts";
+import { whyEmpty } from "../searches/words.ts";
 import { cardWordsOf, pageTile, pageWidthAt, WORDS_MEDIUM } from "../shell/cardWords.tsx";
 import type { MediaOf } from "../shell/media.ts";
 import { collectionDot, plural } from "../shell/messages.ts";
@@ -54,17 +63,19 @@ export interface ShelfDrawing {
 }
 
 export interface ShelfActions {
-  /** Opens the collection, at the item that was pressed. */
-  onOpen(c: Collection, item?: ItemID): void;
-  onFocus(c: Collection): void;
-  onPointerDown(e: ReactPointerEvent<HTMLElement>, c: Collection): void;
-  onRenamed(c: Collection, name: string | null, left: boolean): void;
-  onMenu(c: Collection, anchor: MenuAnchor): void;
+  /** Opens its page, at the item that was pressed. */
+  onOpen(c: Shelved, item?: ItemID): void;
+  onFocus(c: Shelved): void;
+  onPointerDown(e: ReactPointerEvent<HTMLElement>, c: Shelved): void;
+  onRenamed(c: Shelved, name: string | null, left: boolean): void;
+  onMenu(c: Shelved, anchor: MenuAnchor): void;
 }
 
 export interface ShelfProps extends ShelfDrawing {
-  c: Collection;
+  c: Shelved;
   parent: Collection | undefined;
+  /** What a kept search asks for, where its name does not say it. */
+  about: string | undefined;
   /** Its place among all shelves, those without elements too. */
   index: number;
   count: number;
@@ -88,8 +99,14 @@ export interface ShelfProps extends ShelfDrawing {
 function ShelfImpl(p: ShelfProps): ReactElement {
   const { c, parent, actions, items, place } = p;
   const name = fullName(c);
-  const color = colorName(c.color);
-  const count = items ? items.total : c.itemCount;
+  const search = isSearchShelf(c) ? c : null;
+  const own = isSearchShelf(c) ? null : c;
+  const kind = search ? "search" : "collection";
+  const color = colorName(own?.color);
+  // A search is counted once it has been asked. Of pictures like one there are always the nearest
+  // few, and their number says nothing.
+  const count = items ? items.total : own?.itemCount;
+  const counted = search?.likeId ? undefined : count;
   const strip = useRef<StripHandle>(null);
   return (
     <li
@@ -97,7 +114,7 @@ function ShelfImpl(p: ShelfProps): ReactElement {
       data-index={p.index}
       data-id={c.id}
       // A target for files dropped from outside the window (round 17, R17-2 a3).
-      data-drop={`collection:${c.id}`}
+      data-drop={own ? `collection:${c.id}` : undefined}
       data-dragging={p.lifted === null ? undefined : ""}
       aria-setsize={p.count}
       aria-posinset={p.index + 1}
@@ -116,11 +133,11 @@ function ShelfImpl(p: ShelfProps): ReactElement {
           />
         ) : (
           <a
-            href={`#collection:${c.id}`}
+            href={`#${kind}:${c.id}`}
             className="sq-collection-link"
             data-collection={c.id}
-            aria-label={`${name}, ${plural(count, "item")}${parent ? `, in ${displayName(parent)}` : ""}${color ? `, ${color}` : ""}`}
-            aria-roledescription={p.draggable ? "collection, can be moved" : "collection"}
+            aria-label={`${name}${counted === undefined ? "" : `, ${plural(counted, "item")}`}${p.about ? `, ${p.about}` : ""}${parent ? `, in ${displayName(parent)}` : ""}${color ? `, ${color}` : ""}`}
+            aria-roledescription={p.draggable ? `${kind}, can be moved` : kind}
             tabIndex={p.tabbable ? 0 : -1}
             draggable={false}
             onClick={(e) => {
@@ -136,12 +153,17 @@ function ShelfImpl(p: ShelfProps): ReactElement {
               strip.current?.page(e.key === "ArrowLeft" ? -1 : 1);
             }}
           >
-            {c.color ? (
+            {own?.color ? (
               <span
                 className="sq-collection-dot"
-                style={{ backgroundColor: c.color }}
+                style={{ backgroundColor: own.color }}
                 aria-hidden="true"
               />
+            ) : null}
+            {search ? (
+              <span className="sq-collection-lens" aria-hidden="true">
+                <Icon icon={Search} size={14} />
+              </span>
             ) : null}
             {parent ? <span className="sq-collection-parent">{displayName(parent)}</span> : null}
             {parent ? <span className="sq-collection-slash">/</span> : null}
@@ -155,7 +177,10 @@ function ShelfImpl(p: ShelfProps): ReactElement {
                 data-working={p.mark.working ? "" : undefined}
               />
             ) : null}
-            <span className="sq-collection-count">{count.toLocaleString()}</span>
+            {p.about ? <span className="sq-collection-about">{p.about}</span> : null}
+            {counted === undefined ? null : (
+              <span className="sq-collection-count">{counted.toLocaleString()}</span>
+            )}
             <Icon icon={ChevronRight} size={14} />
           </a>
         )}
@@ -170,7 +195,9 @@ function ShelfImpl(p: ShelfProps): ReactElement {
         </IconButton>
       </div>
       {count === 0 ? (
-        <EmptyShelf h={place.h} w={p.emptyWidth} />
+        <EmptyShelf h={place.h} w={p.emptyWidth}>
+          {search ? whyEmpty(search) : "Drop pictures here"}
+        </EmptyShelf>
       ) : items ? (
         <Strip
           ref={strip}
@@ -193,7 +220,15 @@ export const Shelf = memo(ShelfImpl);
  * Where a collection's first pictures go: one low row at rest, and a whole shelf high while
  * something is dragged over the page. It opens and closes as the shelves below it glide.
  */
-function EmptyShelf({ h, w }: { h: number; w: number }): ReactElement {
+function EmptyShelf({
+  h,
+  w,
+  children,
+}: {
+  h: number;
+  w: number;
+  children: ReactNode;
+}): ReactElement {
   const el = useRef<HTMLDivElement>(null);
   const was = useRef(h);
   useLayoutEffect(() => {
@@ -205,7 +240,7 @@ function EmptyShelf({ h, w }: { h: number; w: number }): ReactElement {
   }, [h]);
   return (
     <div ref={el} className="sq-shelf-empty" style={{ height: h, width: w }}>
-      Drop pictures here
+      {children}
     </div>
   );
 }
@@ -218,7 +253,7 @@ export interface StripHandle {
 }
 
 interface StripProps extends ShelfDrawing {
-  id: CollectionID;
+  id: ShelfID;
   h: number;
   width: number;
   items: ShelfItems;

@@ -65,6 +65,7 @@ function registered(): Set<string> {
     inLibrary: () => true,
     newCollection: none,
     newBoard: none,
+    search: { can: no, changed: false, keep: none, keepAsNew: none },
     selected: () => 0,
     inTrash: no,
     clearSelection: none,

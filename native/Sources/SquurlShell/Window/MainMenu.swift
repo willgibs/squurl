@@ -222,6 +222,7 @@ public enum MainMenu {
             page(
                 "board.new", "New Board", "n", [.command, .shift],
                 symbol: "rectangle.3.group"),
+            page("search.keep", "Keep Search", "s", symbol: "text.magnifyingglass"),
             page("library.add", "Add…", symbol: "plus"),
             page("library.bringIn", "Bring In a Folder…", symbol: "square.and.arrow.down"),
         ],

@@ -1,10 +1,18 @@
 // The library beside an open board: the app's own search and grid in a panel. What is dragged out
 // of it is the board's from the moment it leaves the panel: the engine shows the thing in its place
 // under the pointer, and this only says where the pointer is.
-import type { BoardItem, Collection, Item, ItemID, NodeID, Tag } from "@squurl/api/types";
+import type {
+  BoardItem,
+  Collection,
+  Item,
+  ItemID,
+  KeptSearch,
+  NodeID,
+  Tag,
+} from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
-import type { LibraryStore } from "@squurl/data";
+import { askedBy, goneFrom, type LibraryStore } from "@squurl/data";
 import { Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
 import { LayoutDashboard, X } from "lucide-react";
 import {
@@ -45,6 +53,7 @@ import {
   NO_SEARCH,
   type SearchClockOptions,
   useSearchConditions,
+  viewSearch,
 } from "../shell/useSearchConditions.tsx";
 import { useSelection } from "../shell/useSelection.ts";
 import { useToResults } from "../shell/useToResults.ts";
@@ -59,6 +68,7 @@ export interface BesideLibrary {
   keepRecents: boolean;
   tags: readonly Tag[];
   collections: readonly Collection[];
+  searches: readonly KeptSearch[];
   /** It holds a post. */
   posts: boolean;
   mediaOf: MediaOf;
@@ -99,6 +109,8 @@ export interface BoardLibraryProps {
   onSearch(): void;
 }
 
+/** Kept searches the empty field lists, in their own order. */
+const KEPT_MOST = 8;
 const GRID = { gap: 8, padding: 16, paddingTop: 68 };
 /** Under a line that says what the cards are, which may take two rows here. */
 const LINED_GRID = { ...GRID, paddingTop: GRID.paddingTop + 44 };
@@ -126,7 +138,13 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
     focusSearch,
     clock: library.clock,
   });
-  const { query, searched, like } = useOrderedQuery(search, "all", true);
+  const { query, searched, like, begin } = useOrderedQuery(search, "all", true);
+  // One that asks for something deleted, or for what only a newer Squurl knows, finds nothing, and
+  // here it has no page to say why.
+  const keptOnes = useMemo(
+    () => library.searches.filter((s) => !s.newer && goneFrom(s).size === 0).slice(0, KEPT_MOST),
+    [library.searches],
+  );
   const rows = useLibraryRows({ client, store, grid, query, searched, like, files: files.files });
   const toResults = useToResults({ search, rows, grid, field: input });
   const selection = useSelection(grid, client);
@@ -299,6 +317,12 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
           <SearchCapsule
             {...search.props}
             onResults={toResults}
+            keptOnes={keptOnes}
+            onOpenKept={(s) => {
+              const asks = askedBy(s);
+              search.set(viewSearch(asks), true);
+              begin(asks.conditions, asks.sort);
+            }}
             search={search.words}
             onSearch={search.setWords}
             searchRef={input}

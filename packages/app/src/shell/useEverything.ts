@@ -6,7 +6,7 @@ import { type RefObject, useEffect, useMemo, useReducer, useRef, useState } from
 import type { GridHandle } from "../grid/index.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
 import type { LibraryView } from "./useLibraryView.ts";
-import { CARD_SIZES, type CardSize, queryFor, type ViewId } from "./views.ts";
+import { CARD_SIZES, type CardSize, queryFor, searchOf, type ViewId } from "./views.ts";
 
 /** What it is known to draw without a hitch. */
 export const EVERYTHING_MOST = 50_000;
@@ -60,7 +60,9 @@ export function useEverything(o: {
   // By what the rows answer, not by the search field, which is ahead of them.
   const asked = rows.items?.query.filter;
   const all = asked !== undefined && JSON.stringify(asked) === JSON.stringify(whole?.filter);
-  const known = useKnown(o.grid, at.view, total, all && at.like === null && state === "ready");
+  // A kept search's page is the library with that search in it, and has the button it has there.
+  const place = searchOf(at.view) ? "all" : at.view;
+  const known = useKnown(o.grid, place, total, all && at.like === null && state === "ready");
   // Before it is known how much the view holds, it is found out on the way there.
   const offered = inSight && !o.away && everythingDraws(known?.total ?? 1);
   const open = visit?.on === at.visits && visit.view === at.view && offered;

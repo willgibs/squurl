@@ -51,6 +51,8 @@ export function useShellKeys(o: {
   everything: EverythingState;
   /** Goes to the library with the focus in its search field. */
   searchLibrary(): void;
+  /** Keeps the search that is on; null where the library is not what the keys act on. */
+  keepSearch: (() => void) | null;
   undoLatest(): void;
   redoLatest(): void;
   /** Moves the selection to the Trash. */
@@ -118,6 +120,12 @@ export function useShellKeys(o: {
     }
     if (meta && e.shiftKey && !e.altKey && key === "n") {
       if (!t.closest?.("[role='menu'], [role='dialog']") && !isTextField(t)) o.newBoard();
+      e.preventDefault();
+      return;
+    }
+    if (plainMeta && key === "s") {
+      // Taken everywhere, or a browser would save the page.
+      if (!e.repeat) o.keepSearch?.();
       e.preventDefault();
       return;
     }

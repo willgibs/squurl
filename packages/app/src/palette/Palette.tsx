@@ -2,7 +2,16 @@
 // whether it is open). It finds saves (a few rows of a windowed
 // `items.query` with the text filter), collections and tags (already in memory) and the
 // registered commands. Nothing is asked of the core until the person types.
-import type { Board, BoardID, Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
+import type {
+  Board,
+  BoardID,
+  Collection,
+  Item,
+  ItemID,
+  KeptSearch,
+  RGB24,
+  Tag,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type LibrarySnapshot,
@@ -40,6 +49,7 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName } from "../collections/names.ts";
 import { roomOn } from "../grid/tile.ts";
 import type { MediaUse } from "../host.ts";
+import { SearchMark } from "../searches/SearchMark.tsx";
 import { itemName } from "../shell/labels.ts";
 import { unreadColorText } from "../shell/messages.ts";
 import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
@@ -64,6 +74,7 @@ export interface PaletteProps extends PaletteConditionsProps {
   mediaOf(item: Item, use: MediaUse): string | undefined;
   openItem(id: ItemID): void;
   openCollection(collection: Collection): void;
+  openSearch(search: KeptSearch): void;
   openTag(tag: Tag): void;
   /** What was opened last, without what is on screen; and the boards it may name. */
   recent: Recent;
@@ -117,6 +128,7 @@ export function Palette({
   mediaOf,
   openItem,
   openCollection,
+  openSearch,
   openTag,
   recent,
   boards,
@@ -183,6 +195,7 @@ export function Palette({
   // text as the saves, so the whole list changes at once when the core answers.
   const text = saves.text;
   const collections = snap?.collections;
+  const searches = snap?.searches;
   const tags = snap?.tags;
   const actions = useRef(new Map<string, () => void>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandsVersion re-reads the registry; open re-reads `available`.
@@ -203,6 +216,11 @@ export function Palette({
         if (c) {
           run.set(`recent:${id}`, () => openCollection(c));
           return [row(id, clean(c.name), "Collection", <CollectionPicture id={c.id} />)];
+        }
+        const s = searches?.find((x) => x.id === id);
+        if (s) {
+          run.set(`recent:${id}`, () => openSearch(s));
+          return [row(id, clean(s.name), "Search", <SearchMark id={s.id} />)];
         }
         const b = boards.find((x) => x.id === id);
         if (b) {
@@ -289,6 +307,24 @@ export function Palette({
           }),
         });
       }
+      const ss = matchByName(searches ?? [], text, (s) => [clean(s.name)], NAMED);
+      if (ss.length > 0) {
+        out.push({
+          id: "searches",
+          label: "Searches",
+          options: ss.map((s): PaletteOption => {
+            const id = `search:${s.id}`;
+            run.set(id, () => openSearch(s));
+            return {
+              id,
+              title: clean(s.name),
+              subtitle: "Search",
+              leading: <SearchMark id={s.id} className="sq-palette-picture" />,
+              hint: "Open",
+            };
+          }),
+        });
+      }
       const ts = matchByName(
         (tags ?? []).filter((t) => t.itemCount > 0),
         text,
@@ -358,12 +394,14 @@ export function Palette({
     text,
     saves,
     collections,
+    searches,
     tags,
     commandsVersion,
     open,
     mediaOf,
     openItem,
     openCollection,
+    openSearch,
     openTag,
     recent,
     recentIds,

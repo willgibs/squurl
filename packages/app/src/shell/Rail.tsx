@@ -1,5 +1,5 @@
-import type { Board, BoardID, Collection, CollectionID } from "@squurl/api/types";
-import type { CollectionMark, ReadingProgress } from "@squurl/data";
+import type { Board, BoardID, Collection, CollectionID, KeptSearch } from "@squurl/api/types";
+import { type CollectionMark, given, type ReadingProgress } from "@squurl/data";
 import {
   Icon,
   Kbd,
@@ -37,8 +37,10 @@ import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
+import { SearchMark } from "../searches/SearchMark.tsx";
 import { useFades } from "./fades.ts";
 import { collectionDot, plural } from "./messages.ts";
+import { smallPart } from "./parts.ts";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import type { Over } from "./railOver.ts";
@@ -51,6 +53,8 @@ import {
   type FixedView,
   FOOT_VIEWS,
   type Mode,
+  searchOf,
+  searchView,
   type ViewId,
 } from "./views.ts";
 
@@ -85,12 +89,16 @@ export interface RailProps {
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
   /** While a save is being sorted: the collections and the Trash are where it goes. */
   sort?: RailSort | null;
-  /** Opens the menu of a collection's row or a board's. */
+  /** The kept searches, in the person's own order. */
+  searches: readonly KeptSearch[];
+  /** Opens the menu of a collection's row, a kept search's or a board's. */
   onRowMenu(of: RailItem, anchor: RailMenuAnchor): void;
   /** The row whose menu is open. */
   menuOf: RailItem["id"] | null;
   /** The row whose name is being written, and its field. */
   naming: { id: RailItem["id"]; field: ReactElement } | null;
+  /** To their shelves on the Collections page. */
+  onAllSearches(): void;
   /** The boards, the one changed last first. */
   boards: readonly Board[];
   onBoard(id: BoardID): void;
@@ -116,18 +124,30 @@ export const RAIL_KEYS = 9;
 
 /** Boards the rail lists; one more than these needs no row of its own to stand for it. */
 const BOARDS_MOST = 7;
+/** Kept searches, as for boards. */
+const SEARCHES_MOST = 5;
+
+/** The kept searches the rail lists: the first, and the one that is open wherever it stands. */
+export function railSearches(
+  searches: readonly KeptSearch[],
+  open: KeptSearch["id"] | null,
+): readonly KeptSearch[] {
+  if (searches.length <= SEARCHES_MOST + 1) return searches;
+  return searches.filter((s, i) => i < SEARCHES_MOST || s.id === open);
+}
 
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
 export type RailDrop =
   | Extract<BarAction, { kind: "collection" | "hide" | "trash" }>
-  | { kind: "board"; id: BoardID; name: string };
+  | { kind: "board"; id: BoardID; name: string }
+  | { kind: "search"; kept: KeptSearch };
 
 /** What a row of its own stands for. */
-export type RailItem = Collection | Board;
+export type RailItem = Collection | KeptSearch | Board;
 
 export const isBoardID = (id: RailItem["id"]): id is BoardID => id.startsWith("brd_");
 
-/** The row of a collection or a board, as it stands. */
+/** The row of a collection, a kept search or a board, as it stands. */
 export const rowOf = (id: RailItem["id"]): HTMLElement | null =>
   document.querySelector<HTMLElement>(`.sq-shell-rail .sq-rail-row[href$=":${id}"]`);
 
@@ -136,6 +156,7 @@ export function railDrop(
   mark: string | undefined,
   collections: readonly Collection[],
   boards: readonly Board[] = [],
+  searches: readonly KeptSearch[] = [],
 ): RailDrop | null {
   if (mark === "hidden") return { kind: "hide" };
   if (mark === "trash") return { kind: "trash" };
@@ -143,18 +164,29 @@ export function railDrop(
     const b = boards.find((x) => x.id === mark.slice(6));
     return b ? { kind: "board", id: b.id, name: displayName(b) } : null;
   }
+  const search = mark ? searchOf(mark as ViewId) : null;
+  if (search) {
+    const s = searches.find((x) => x.id === search);
+    return s ? { kind: "search", kept: s } : null;
+  }
   const id = mark ? collectionOf(mark as ViewId) : null;
   const c = id ? collections.find((x) => x.id === id) : undefined;
   return c ? { kind: "collection", id: c.id, name: displayName(c) } : null;
 }
 
 /** The words by the pointer (board R11-5, w4 and w8): what the drop will do. */
-export function dropLabel(drop: RailDrop, count: number): string {
+export function dropLabel(
+  drop: RailDrop,
+  count: number,
+  collections: readonly Collection[] = [],
+): string | null {
   const n = plural(count, "item");
   switch (drop.kind) {
     case "collection":
     case "board":
       return `Add ${n} to ${drop.name}`;
+    case "search":
+      return smallPart.ready()?.dropWords(drop.kept, collections, count) ?? null;
     case "hide":
       return `Hide ${n}`;
     case "trash":
@@ -232,10 +264,10 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const listRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLDivElement>(null);
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
-  const { boards, naming, onRowMenu } = props;
+  const { boards, sort, naming, onRowMenu } = props;
   const listed = boards.length > BOARDS_MOST + 1 ? boards.slice(0, BOARDS_MOST) : boards;
+  const searches = sort ? [] : railSearches(props.searches, searchOf(view));
   useFades(listRef, FADES);
-  const { sort } = props;
   const row = (v: { id: FixedView; label: string }) =>
     v.id === "trash" && sort ? (
       <RailButton
@@ -381,6 +413,49 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                     </RailLink>
                   );
                 })}
+              </RailNav>
+            </>
+          ) : null}
+          {/* A search takes nothing in while the Inbox is sorted: it fills itself. */}
+          {searches.length > 0 ? (
+            <>
+              <RailSection
+                title="Searches"
+                // Their shelves stand on the Collections page, which has the other heading.
+                door={{ href: "#searches", current: false, onOpen: props.onAllSearches }}
+              />
+              <RailNav label="Searches">
+                {searches.map((s) => {
+                  const id = searchView(s.id);
+                  return naming?.id === s.id ? (
+                    <RailNaming key={s.id} icon={<SearchMark id={s.id} />}>
+                      {naming.field}
+                    </RailNaming>
+                  ) : (
+                    <RailLink
+                      key={s.id}
+                      href={`#${id}`}
+                      icon={<SearchMark id={s.id} />}
+                      current={view === id && !rediscover.on}
+                      onNavigate={() => onView(id)}
+                      data-drop={id}
+                      refuses={given(s) === null}
+                      onMenu={(anchor) => onRowMenu(s, anchor)}
+                      menuOpen={props.menuOf === s.id}
+                    >
+                      {fullName(s)}
+                    </RailLink>
+                  );
+                })}
+                {searches.length < props.searches.length ? (
+                  <RailLink
+                    href="#searches"
+                    icon={<Icon icon={Ellipsis} />}
+                    onNavigate={props.onAllSearches}
+                  >
+                    All Searches
+                  </RailLink>
+                ) : null}
               </RailNav>
             </>
           ) : null}

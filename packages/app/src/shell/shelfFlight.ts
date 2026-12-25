@@ -6,7 +6,8 @@
 // new one has its places; then the pictures both show travel between their two places, the rest of
 // the copy fades, and what is new comes in under them. The copies are for the eye alone, and never
 // in the way: a press, a key, a scroll or a resize ends the flight with the page as it is.
-import type { CollectionID, Item, ItemID } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
+import type { ShelfID } from "@squurl/data";
 import { SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { stillMotion } from "../collections/stillMotion.ts";
 import type { GridHandle } from "../grid/index.ts";
@@ -32,7 +33,7 @@ type Grid = GridHandle<ItemID, Item>;
 
 const SHELVES = ".sq-collections";
 const NAME = ".sq-shell-head-name";
-const shelfOf = (area: ParentNode, id: CollectionID) =>
+const shelfOf = (area: ParentNode, id: ShelfID) =>
   area.querySelector<HTMLElement>(`.sq-collection[data-id="${id}"]`);
 const picturesOf = (shelf: ParentNode) => [
   ...shelf.querySelectorAll<HTMLElement>(".sq-shelf-picture[data-item]"),
@@ -49,7 +50,7 @@ export class ShelfFlight {
   ) {}
 
   /** Before the page changes: from the Collections page into `id`. */
-  open(id: CollectionID): void {
+  open(id: ShelfID): void {
     const area = this.area();
     const shelf = area && shelfOf(area, id);
     if (!area || !shelf) return;
@@ -70,11 +71,11 @@ export class ShelfFlight {
   /** Before the page changes: from a collection's own page back to its shelf. */
   close(): void {
     const area = this.area();
-    const head = area?.querySelector<HTMLElement>(".sq-shell-head[data-collection]");
+    const head = area?.querySelector<HTMLElement>(".sq-shell-head[data-shelf]");
     const ctl = this.grid()?.controller;
     if (!area || !head || !ctl) return;
     const cards = [...area.querySelectorAll<HTMLElement>(".sq-grid-card")];
-    this.leave(area, head.dataset.collection as CollectionID, "out", (copy) => {
+    this.leave(area, head.dataset.shelf as ShelfID, "out", (copy) => {
       const copies = [...copy.querySelectorAll<HTMLElement>(".sq-grid-card")];
       const name = head.querySelector<HTMLElement>(NAME);
       const nameCopy = copy.querySelector<HTMLElement>(NAME);
@@ -97,7 +98,7 @@ export class ShelfFlight {
 
   private leave(
     area: HTMLElement,
-    id: CollectionID,
+    id: ShelfID,
     way: "in" | "out",
     find: (copy: HTMLElement) => {
       name: Traveler | null;
@@ -172,7 +173,7 @@ export class ShelfFlight {
   }
 
   /** The Collections page, once it stands: "elsewhere" when the shelf is not in its view. */
-  private shelfPlaces(area: HTMLElement, id: CollectionID): Places | "elsewhere" | null {
+  private shelfPlaces(area: HTMLElement, id: ShelfID): Places | "elsewhere" | null {
     const page = area.querySelector<HTMLElement>(`:scope > ${SHELVES}`);
     const others = [...(page?.querySelectorAll<HTMLElement>(".sq-collection") ?? [])];
     if (!page || others.length === 0) return null;

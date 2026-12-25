@@ -2,7 +2,7 @@
 // capsule. The typed forms, the list under the capsule and the recent searches come from
 // `@squurl/data` (conditions.ts); this file shows them and takes the keys, and SearchList.tsx draws
 // the list.
-import type { ItemKind, RGB24 } from "@squurl/api/types";
+import type { ItemKind, KeptSearch, RGB24 } from "@squurl/api/types";
 import {
   addCondition,
   type Choice,
@@ -34,7 +34,7 @@ import {
   Tag,
   Tooltip,
 } from "@squurl/ui";
-import { FolderOpen, Search as SearchIcon, X } from "lucide-react";
+import { FolderOpen, SearchCheck, Search as SearchIcon, X } from "lucide-react";
 import {
   type ReactElement,
   type Ref,
@@ -99,6 +99,13 @@ export interface SearchConditions extends ChipContext {
    * batch reads its count and time from here, not from the moment the chip was added.
    */
   liveBatch?: Extract<Condition, { type: "batch" }> | undefined;
+  /** The search that shows is a kept one. */
+  kept?: boolean | undefined;
+  /** The offer to keep the search; null where no search is on that could be. */
+  keeping?: { offered: boolean; onKeep(): void } | null | undefined;
+  /** Beside a board, where no sidebar lists them: the kept searches the empty field offers. */
+  keptOnes?: readonly KeptSearch[] | undefined;
+  onOpenKept?: ((kept: KeptSearch) => void) | undefined;
 }
 
 export interface SearchCapsuleProps extends SearchConditions {
@@ -117,6 +124,11 @@ export interface SearchCapsuleProps extends SearchConditions {
 /** The typed words keep at least this much of the capsule (decision 1, c). */
 const WORDS_LEAST = 96;
 const PLUS_GUESS = 44;
+/**
+ * The offer's room as the word Keep and as its sign, with the gap before it. It is held there or not,
+ * so that the chips stand still as it comes and as it is taken.
+ */
+const KEEP_ROOM = { word: 54, sign: 32 };
 export const CHOOSE = "Choose Dates…";
 /** How long a color stands in the words before it is offered: "red" is also the way to "redesign". */
 const OFFER_AFTER_MS = 250;
@@ -134,7 +146,11 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const [emptyOpen, setEmptyOpen] = useState(false);
   const { dismissed, onDismissed: setDismissed } = p;
   const List = usePart(smallPart, focused)?.SearchList;
-  const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
+  const [fit, setFit] = useState({
+    shown: Number.POSITIVE_INFINITY,
+    wide: false,
+    keep: "word" as "word" | "sign" | "none",
+  });
   const list = usePickList();
   // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
   // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
@@ -191,6 +207,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const offering = said !== null && (offer === said.color || (isHex && offer === null));
   const empty = focused && emptyOpen && p.search.trim() === "" && offered.length === 0;
   const recent = empty ? p.recent : [];
+  const keptOnes = (empty && p.keptOnes) || [];
   const rows: SearchRow[] = offered.map((c, i) => ({
     key: `c${i}`,
     choose: () => {
@@ -238,6 +255,15 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       },
     });
   if (empty) {
+    for (const s of keptOnes) {
+      rows.push({
+        key: s.id,
+        choose: () => {
+          setEmptyOpen(false);
+          p.onOpenKept?.(s);
+        },
+      });
+    }
     recent.forEach((s, i) => {
       rows.push({
         key: `r${i}`,
@@ -271,13 +297,15 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const open = !!List && rows.length > 0 && dates === null && colors === null;
   const taken = moved?.words === p.search ? moved.to : isHex;
   const at = offering ? (taken ? 0 : -1) : Math.min(list.active, rows.length - 1);
-  const onRecent = empty && at < recent.length;
+  const recentAt = at - keptOnes.length;
+  const onRecent = empty && recentAt >= 0 && recentAt < recent.length;
   // After a remove the highlight goes to the next one, else the one before (round 13, w4).
   const forget = (j: number) => {
     const s = recent[j];
     if (!s) return;
     p.onForget(s);
-    list.setActive(recent.length === 1 ? 0 : j < recent.length - 1 ? j : j - 1);
+    const next = recent.length === 1 ? 0 : j < recent.length - 1 ? j : j - 1;
+    list.setActive(keptOnes.length + next);
   };
   // The field drives the list as a combobox while the list is open.
   useEffect(() => {
@@ -325,7 +353,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         list.setActive((at + step + rows.length) % rows.length);
       } else if (open && onRecent && e.key === "Backspace" && e.metaKey) {
         take();
-        if (!e.repeat) forget(at);
+        if (!e.repeat) forget(recentAt);
       } else if (open && at >= 0 && e.key === "Enter") {
         take();
         if (!e.repeat) rows[at]?.choose();
@@ -508,6 +536,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     if (!cap) return;
     return onResize([cap], () => setSize(cap.clientWidth));
   }, []);
+  const keeps = !!p.keeping || p.kept === true;
   // Measured after every render.
   useLayoutEffect(() => {
     const cap = input.current?.closest<HTMLElement>(".sq-search");
@@ -520,22 +549,32 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     let plus = PLUS_GUESS;
     for (const el of cap.children) {
       const w = (el as HTMLElement).offsetWidth;
-      if (el === input.current) continue;
+      if (el === input.current || el.matches(".sq-shell-search-keep")) continue;
       if (el.matches("[data-collapsible], .sq-shell-kind-chip")) chips.push(w);
       else if (el.matches(".sq-shell-search-chip-more")) plus = w;
       else fixed += w + gap;
     }
     const rest = Number.parseFloat(style.getPropertyValue("--sq-search-width")) || 420;
-    const need = fixed + chips.reduce((s, w) => s + w + gap, 0) + WORDS_LEAST;
+    const need =
+      fixed + (keeps ? KEEP_ROOM.word : 0) + chips.reduce((s, w) => s + w + gap, 0) + WORDS_LEAST;
     // The row for a color comes while a person types: the field keeps its width under it.
     const listed = open && !offering;
     const wide = chips.length > 0 ? need > rest || listed : listed;
     const room = cap.clientWidth - fixed - WORDS_LEAST;
-    let shown = chips.length;
     const used = (k: number) =>
       chips.slice(0, k).reduce((s, w) => s + w + gap, 0) + (k < chips.length ? plus + gap : 0);
-    while (shown > 0 && used(shown) > room) shown--;
-    if (shown !== fit.shown || wide !== fit.wide) setFit({ shown, wide });
+    const fitting = (px: number) => {
+      let k = chips.length;
+      while (k > 0 && used(k) > px) k--;
+      return k;
+    };
+    // What is searched for comes before the offer to keep it, which takes no chip's place: it is the
+    // word where there is room beside them, else the sign, else only in the menus and on its key.
+    const shown = fitting(room);
+    const fits = (as: "word" | "sign") => fitting(room - KEEP_ROOM[as]) === shown;
+    const keep = !keeps || fits("word") ? "word" : fits("sign") ? "sign" : "none";
+    if (shown !== fit.shown || wide !== fit.wide || keep !== fit.keep)
+      setFit({ shown, wide, keep });
   });
 
   const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
@@ -569,7 +608,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             ? spanTip(span, p.clock)
             : s.condition.type === "batch"
               ? batchTip(s.condition, p)
-              : chipTip(s.condition, s.name)
+              : chipTip(s.condition, s.name, p)
         }
         collapsed={collapsed}
         {...(span ? { onOpen: () => setDates({ span }) } : {})}
@@ -629,7 +668,25 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         // With a chip the capsule's clear button shows and clears words and chips (decision 8).
         onClear={ordered.length > 0 || chipsShown ? p.onClearAll : undefined}
         inputRef={setInput}
-        {...(fit.wide && !folded ? { className: "sq-shell-search-wide" } : {})}
+        action={
+          p.keeping?.offered && !shut && fit.keep !== "none" ? (
+            <Tooltip content="Keep This Search (⌘S)">
+              <button
+                type="button"
+                className="sq-unbutton sq-shell-search-keep"
+                data-sign={fit.keep === "sign" ? "" : undefined}
+                aria-label="Keep"
+                aria-keyshortcuts="Meta+S"
+                // The words keep the focus until the name takes it.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => e.detail <= 1 && p.keeping?.onKeep()}
+              >
+                {fit.keep === "sign" ? <Icon icon={SearchCheck} size={16} /> : "Keep"}
+              </button>
+            </Tooltip>
+          ) : undefined
+        }
+        className={`${fit.wide && !folded ? "sq-shell-search-wide" : ""} ${keeps ? "sq-shell-search-keeps" : ""}`}
       >
         {chipsShown && p.scope !== null ? (
           <SearchChip
@@ -746,6 +803,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           choosing={choosing}
           colorChoosing={colorChoosing}
           said={offering ? said : null}
+          keptOnes={keptOnes}
           recent={recent}
           empty={empty}
           onForget={forget}

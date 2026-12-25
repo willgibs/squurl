@@ -1,4 +1,4 @@
-import type { CollectionID } from "@squurl/api/types";
+import type { ShelfID } from "@squurl/data";
 import { lerp, SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { stillMotion } from "./stillMotion.ts";
@@ -14,13 +14,13 @@ import { stillMotion } from "./stillMotion.ts";
  */
 export function useShelfGlide(
   list: RefObject<HTMLElement | null>,
-  tops: ReadonlyMap<CollectionID, number>,
+  tops: ReadonlyMap<ShelfID, number>,
   order: string,
-  held: CollectionID | null,
+  held: ShelfID | null,
   scrolled: RefObject<number>,
 ): void {
   const last = useRef({ tops, order });
-  const flights = useRef(new Map<CollectionID, { from: number; to: number; start: number }>());
+  const flights = useRef(new Map<ShelfID, { from: number; to: number; start: number }>());
   useLayoutEffect(() => {
     const was = last.current;
     last.current = { tops, order };
@@ -30,7 +30,7 @@ export function useShelfGlide(
     const ease = springEasing(SPRING_RELAYOUT);
     const now = performance.now();
     for (const li of list.current?.querySelectorAll<HTMLElement>("li[data-id]") ?? []) {
-      const id = li.dataset.id as CollectionID;
+      const id = li.dataset.id as ShelfID;
       const to = tops.get(id);
       const f = flights.current.get(id);
       const flying = f && now - f.start < ease.duration;
