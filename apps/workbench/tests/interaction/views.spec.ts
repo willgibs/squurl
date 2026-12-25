@@ -502,7 +502,7 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page })
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 12; i++) {
     names.push(await focusedName(page));
     await page.keyboard.press("ArrowDown");
   }
@@ -510,6 +510,7 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page })
     "All",
     "Inbox, 38",
     "Rediscover",
+    "Go to Collections",
     "Typography",
     "Motion",
     "Interiors",
