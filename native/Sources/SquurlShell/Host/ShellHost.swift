@@ -138,7 +138,9 @@ public final class ShellHost: NSObject {
             frameProbe = probe
         }
         if let dev = configuration.devServerURL {
-            log.notice("loading the interface from the dev server \(dev, privacy: .public)")
+            log.notice(
+                "loading the interface from the dev server \(LogLine.address(dev), privacy: .public)"
+            )
         }
         times?.load()
         webView.load(URLRequest(url: startURL))
@@ -431,7 +433,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         {
             _ = hostEffects.open(url)
         } else {
-            log.notice("blocked navigation to \(url.absoluteString, privacy: .public)")
+            log.notice("blocked navigation to \(LogLine.address(url), privacy: .public)")
         }
         return .cancel
     }
@@ -457,8 +459,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let url = webView.url?.absoluteString ?? "?"
-        log.notice("interface loaded from \(url, privacy: .public)")
+        log.notice("interface loaded from \(LogLine.address(webView.url), privacy: .public)")
         loadSettled(true)
     }
 
@@ -466,7 +467,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error
     ) {
         lastLoadError = error.localizedDescription
-        log.error("navigation failed: \(error.localizedDescription, privacy: .public)")
+        log.error("navigation failed: \(LogLine.clean(error), privacy: .public)")
         loadSettled(false)
     }
 
@@ -475,7 +476,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         withError error: any Error
     ) {
         lastLoadError = error.localizedDescription
-        log.error("could not load the interface: \(error.localizedDescription, privacy: .public)")
+        log.error("could not load the interface: \(LogLine.clean(error), privacy: .public)")
         loadSettled(false)
     }
 

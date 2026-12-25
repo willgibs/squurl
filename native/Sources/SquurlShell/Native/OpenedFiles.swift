@@ -91,7 +91,8 @@ public final class OpenedFiles {
             let (file, token) = try pasted.keep(data, ext: ext)
             batches.append(Batch(paths: [file], release: token))
         } catch {
-            log.error("a picture sent to the app was not kept: \(error, privacy: .public)")
+            log.error(
+                "a picture sent to the app was not kept: \(LogLine.clean(error), privacy: .public)")
             return false
         }
         arrived()
