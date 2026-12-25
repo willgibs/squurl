@@ -488,3 +488,76 @@ test("a picture that is ready only later comes to its place", async ({ page }) =
   );
   await expect.poll(pictures).toBe(2);
 });
+
+for (const every of [1, 3])
+  test(`of many things ${every === 1 ? "all" : "a third of the"} small pictures come in a few answers`, async ({
+    page,
+  }) => {
+    const asked: string[] = [];
+    const seen = new Set<string>();
+    const isGiven = (id: string) => id.charCodeAt(id.length - 1) % every === 0;
+    await page.route("**/small/**", (route) => {
+      const url = new URL(route.request().url());
+      const side = Number(url.pathname.split("/").at(-1));
+      const ids = (url.searchParams.get("ids") ?? "").split(",");
+      asked.push(url.href);
+      const cell = side * side * 4;
+      const body = Buffer.alloc(ids.length * (1 + cell));
+      ids.forEach((id, i) => {
+        seen.add(id);
+        if (!isGiven(id)) return;
+        body[i] = 1;
+        // Red, and nothing in the fourth byte.
+        const from = ids.length + i * cell;
+        for (let at = from; at < from + cell; at += 4) body[at] = 255;
+      });
+      return route.fulfill({ body, contentType: "application/octet-stream" });
+    });
+    await openStory(page, "app-everything--small");
+    await open(page);
+    const pictures = () =>
+      page.evaluate(() =>
+        Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
+      );
+    // A note or a link has no picture to show, whatever is answered for it.
+    const pictured = await page.evaluate(async () => {
+      const ids: string[] = [];
+      for (let cursor: string | undefined; ; ) {
+        const got: { rows: readonly (readonly [string, number, number, unknown])[] } & {
+          nextCursor?: string | null;
+        } = (await window.__everything?.client.call("items.query", {
+          sort: "by_color",
+          ...(cursor ? { cursor } : {}),
+        })) ?? { rows: [] };
+        for (const [id, w, h] of got.rows) if (w > 0 && h > 0) ids.push(id);
+        if (!got.nextCursor) break;
+        cursor = got.nextCursor;
+      }
+      return ids;
+    });
+    expect(pictured.length).toBeGreaterThan(1500);
+    // Everyone's was asked for, and those that were given are there.
+    await expect
+      .poll(() => pictured.filter((id) => !seen.has(id)).length, { timeout: 20_000 })
+      .toBe(0);
+    const wanted = pictured.filter(isGiven).length;
+    expect(wanted).toBeGreaterThan(pictured.length / (every + 1));
+    await expect.poll(pictures).toBe(wanted);
+    // Those of the cards in sight are asked for one by one, for they fly there now.
+    expect(asked.length).toBeLessThan(250);
+  });
+
+test("a host whose small pictures fail is not asked again, and each comes by itself", async ({
+  page,
+}) => {
+  let asked = 0;
+  await page.route("**/small/**", (route) => {
+    asked++;
+    return route.fulfill({ status: 404 });
+  });
+  await openStory(page, "app-everything--small");
+  await open(page);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  expect(asked).toBeLessThan(10);
+});

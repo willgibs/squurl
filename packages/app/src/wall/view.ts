@@ -184,6 +184,10 @@ export class WallView {
       idAt,
       aspectAt: (i) => this.shapeOf(i),
       groundAt: (i) => this.colorOf(i),
+      shapeAt: (i) => {
+        const [, w, h] = rows[i] as LayoutRow<ItemID>;
+        return w > 0 && h > 0 ? w / h : 0;
+      },
       make: this.make.row,
       bring: (run, { picture, there }) => {
         this.drawing.bring(run, picture, there);

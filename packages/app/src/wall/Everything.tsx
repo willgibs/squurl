@@ -16,6 +16,7 @@ import {
 } from "react";
 import { stillMotion } from "../collections/stillMotion.ts";
 import type { GridHandle } from "../grid/index.ts";
+import type { HostServices } from "../host.ts";
 import { onResize } from "../resize.ts";
 import { PAD, PAD_TOP } from "../shell/gridRoom.ts";
 import { isTextField } from "../shell/keys.ts";
@@ -40,6 +41,7 @@ export interface EverythingProps {
   ready: boolean;
   narrowed: boolean;
   mediaOf: MediaOf;
+  smallPictures: HostServices["smallPictures"] | undefined;
   /** This view can be seen so. */
   offered: boolean;
   /** Lets the page have all of it drawn as a picture. */
@@ -142,7 +144,7 @@ export function Everything(p: EverythingProps): ReactElement {
       room,
       get,
       urlOf,
-      make: cellsFrom({ get, urlOf }),
+      make: cellsFrom({ get, urlOf, small: latest.current.smallPictures }),
       look: () => {
         const style = getComputedStyle(el.querySelector(".sq-grid") ?? el);
         const probe = document.createElement("i");

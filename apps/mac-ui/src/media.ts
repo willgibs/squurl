@@ -5,7 +5,7 @@
 // and the variant names are the ingest lane's `MediaVariant` today. The core lane owns both; when
 // they settle, this function is the only thing in the interface to change.
 
-import type { Item } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
 import type { MediaUse, PageAsk } from "@squurl/app";
 
 /** A mark (a collection's in the sidebar, 18 px) decodes no more than it needs. */
@@ -34,6 +34,9 @@ const DISPLAYABLE = new Set([
 /** The shell never hands over an SVG itself (BRIDGE.md, media): what is shown are its previews, once
  * there are some, which its color says. */
 const SVG = "image/svg+xml";
+
+export const macSmallPictures = (ids: readonly ItemID[], side: number): string =>
+  `squurl-media://media/small/${side}?ids=${ids.map(encodeURIComponent).join(",")}`;
 
 export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
   // Text items (notes, links without a preview) have no media; their colour stands in. A picture has

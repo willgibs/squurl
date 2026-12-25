@@ -1564,6 +1564,7 @@ export function Shell({
                   narrowed={narrowed(at)}
                   most={EVERYTHING_MOST}
                   mediaOf={mediaOf}
+                  smallPictures={host.smallPictures}
                   offered={everything.offered}
                   open={everything.open}
                   onOpen={everything.setOpen}

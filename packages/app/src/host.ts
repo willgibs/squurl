@@ -118,6 +118,10 @@ export interface HostAnyApp {
   pause(on: boolean): Promise<void>;
 }
 
+/** What `HostServices.smallPictures` takes at the most. */
+export const SMALL_SIDE = 64;
+export const SMALL_MOST = 256;
+
 /** What the page drew first (`HostServices.firstFrame`). */
 export type FirstScreen = "library" | "welcome" | "error" | "collections" | "boards";
 
@@ -132,6 +136,13 @@ export interface HostServices {
    * card picture is soft at Large may serve a larger file for it, and every other host ignores it.
    */
   mediaUrl(item: Item, use: MediaUse, size?: CardSize): string | undefined;
+  /**
+   * Address of the small pictures of many items in one answer, for everything seen at once: a byte for
+   * each of `ids`, 1 where its picture is there, then each picture pressed into a square of `side`
+   * pixels (up to `SMALL_SIDE`, for up to `SMALL_MOST` items), four bytes a pixel, one under the
+   * other. Absent, or for one that is not there, its own picture is read.
+   */
+  smallPictures?(ids: readonly ItemID[], side: number): string;
   /**
    * URL of a page of a saved PDF, from 1: the whole page at a width, or a part of it. Absent, or
    * undefined for one, the focused view shows the first page's picture alone.
