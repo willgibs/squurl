@@ -104,6 +104,18 @@ test("bringing in folders reads the person's disk: a core command, never MCP, ne
   for (const c of moves) expect([c.mcp, c.layer], c.name).toEqual([false, "core"]);
 });
 
+test("kept searches are read by who may read, and changed only by hand: never over MCP", () => {
+  const searches = commands.filter((c) => c.name.startsWith("searches."));
+  expect(searches.map((c) => [c.name, c.scope, c.mutates])).toEqual([
+    ["searches.list", "read", false],
+    ["searches.create", "organize", true],
+    ["searches.update", "organize", true],
+    ["searches.reorder", "organize", true],
+    ["searches.delete", "organize", true],
+  ]);
+  for (const c of searches) if (c.mutates) expect(c.mcp, c.name).toBe(false);
+});
+
 test("a board's PDF is the app's alone: it has a ground, and MCP does not name it", () => {
   const { mcp, mutates } = commandTable["boards.pdf"];
   expect([mcp, mutates]).toEqual([false, false]);
@@ -182,7 +194,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension.", "place."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(58);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(63);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

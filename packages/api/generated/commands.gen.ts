@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "details", "boards", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "details", "searches", "boards", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
 
 /** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
 export const commandNames = [
@@ -53,6 +53,11 @@ export const commandNames = [
   "details.add",
   "details.update",
   "details.remove",
+  "searches.list",
+  "searches.create",
+  "searches.update",
+  "searches.reorder",
+  "searches.delete",
   "boards.list",
   "boards.get",
   "boards.create",
@@ -402,6 +407,46 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "searches.list": {
+    name: "searches.list",
+    summary: "List the kept searches in their order: what somebody looked for, under a name. Each has its words and conditions, and the filter they come to today, ready for items.query; one that asks for pictures like another also has likeId, for items.similar.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "searches.create": {
+    name: "searches.create",
+    summary: "Keep a search under a name, last in the list: words, conditions or both. Only for the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "searches.update": {
+    name: "searches.update",
+    summary: "Change a kept search's name, words, conditions or order. Only for the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "searches.reorder": {
+    name: "searches.reorder",
+    summary: "Put the kept searches in another order. Only for the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "searches.delete": {
+    name: "searches.delete",
+    summary: "Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
     layer: "core",
   },
   "boards.list": {
@@ -855,6 +900,11 @@ export interface CommandMap {
   "details.add": { params: T.DetailsAddParams; result: T.DetailsAddResult };
   "details.update": { params: T.DetailsUpdateParams; result: T.DetailsUpdateResult };
   "details.remove": { params: T.DetailsRemoveParams; result: T.DetailsRemoveResult };
+  "searches.list": { params: T.SearchesListParams; result: T.SearchesListResult };
+  "searches.create": { params: T.SearchesCreateParams; result: T.SearchResult };
+  "searches.update": { params: T.SearchesUpdateParams; result: T.SearchResult };
+  "searches.reorder": { params: T.SearchesReorderParams; result: T.SearchesReorderResult };
+  "searches.delete": { params: T.SearchesDeleteParams; result: T.SearchesDeleteResult };
   "boards.list": { params: T.BoardsListParams; result: T.BoardsListResult };
   "boards.get": { params: T.BoardsGetParams; result: T.BoardsGetResult };
   "boards.create": { params: T.BoardsCreateParams; result: T.BoardsCreateResult };

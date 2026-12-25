@@ -41,6 +41,7 @@ export interface ActivityTouched {
   collectionIds: CollectionID[];
   tagIds: TagID[];
   boardIds?: BoardID[] | undefined;
+  searchIds?: SearchID[] | undefined;
   truncated: boolean;
 }
 
@@ -121,6 +122,11 @@ export interface AddUrlInput {
   sourceTitle?: string | undefined;
   author?: string | undefined;
   capturedAt?: Timestamp | undefined;
+}
+
+export interface AddedCondition {
+  type: "added";
+  range: SearchRange;
 }
 
 export interface AgentActivityEvent {
@@ -582,8 +588,8 @@ export interface Change {
   at: Timestamp;
 }
 
-export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client" | "item_detail";
-export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client", "item_detail"] as const;
+export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client" | "item_detail" | "search";
+export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client", "item_detail", "search"] as const;
 
 export type ChangeOp = "upsert" | "delete";
 export const ChangeOpValues = ["upsert", "delete"] as const;
@@ -774,6 +780,13 @@ export interface Collection {
   rev: number;
 }
 
+export interface CollectionCondition {
+  type: "collection";
+  id: CollectionID;
+  name?: string | undefined;
+  gone?: boolean | undefined;
+}
+
 /** A collection: "col_" and a 26-character ULID. */
 export type CollectionID = string & z.$brand<"CollectionID">;
 
@@ -847,12 +860,24 @@ export interface CollectionsUpdateParams {
   position?: number | undefined;
 }
 
+export interface ColorCondition {
+  type: "color";
+  color: RGB24;
+  word?: string | undefined;
+}
+
 /** core: the per-library core. service: the app-level service (clients, Inbox), app only. */
 export type CommandLayer = "core" | "service";
 export const CommandLayerValues = ["core", "service"] as const;
 
 /** Opaque page cursor. Pass it back unchanged; never parse it. */
 export type Cursor = string;
+
+export interface DatesCondition {
+  type: "dates";
+  from?: SearchDay | undefined;
+  to?: SearchDay | undefined;
+}
 
 /** A detail of an item's picture: "det_" and a 26-character ULID. */
 export type DetailID = string & z.$brand<"DetailID">;
@@ -1371,6 +1396,27 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/** A search somebody kept: words and conditions under a name. It holds no items; what it finds is what fits it when it is asked. */
+export interface KeptSearch {
+  id: SearchID;
+  name: string;
+  words?: string | undefined;
+  conditions: SearchCondition[];
+  sort?: ItemSort | undefined;
+  position: number;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  rev: number;
+  filter: ItemFilter;
+  likeId?: ItemID | undefined;
+  newer?: boolean | undefined;
+}
+
+export interface KindsCondition {
+  type: "kinds";
+  kinds: ItemKind[];
+}
+
 /** [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known. */
 export type LayoutRow = [id: ItemID, width: number, height: number, color: RGB24 | null];
 
@@ -1421,6 +1467,13 @@ export type LibraryStorageParams = Record<string, never>;
 export interface LibraryStorageResult {
   displayPath: string;
   bytes?: number | undefined;
+}
+
+export interface LikeCondition {
+  type: "like";
+  id: ItemID;
+  name?: string | undefined;
+  gone?: boolean | undefined;
 }
 
 /** A picture of the page a link points at. */
@@ -1803,6 +1856,65 @@ export interface ResponseOk<Result = unknown> {
 export type Scope = "read" | "add" | "organize" | "canvas" | "settings" | "destroy";
 export const ScopeValues = ["read", "add", "organize", "canvas", "settings", "destroy"] as const;
 
+/** One thing a kept search asks for besides its words. Every one must hold. */
+export type SearchCondition = TagCondition | CollectionCondition | KindsCondition | AddedCondition | DatesCondition | ColorCondition | LikeCondition | UntaggedCondition;
+
+/** A calendar day where the library is open, yyyy-MM-dd. */
+export type SearchDay = string;
+
+/** A kept search: "sch_" and a 26-character ULID. */
+export type SearchID = string & z.$brand<"SearchID">;
+
+/** Days that go by today and move on with it. last_7_days and last_30_days count today. this_year is next year's in January; before_this_year ends with the last day of the year before. */
+export type SearchRange = "today" | "last_7_days" | "last_30_days" | "this_year" | "before_this_year";
+export const SearchRangeValues = ["today", "last_7_days", "last_30_days", "this_year", "before_this_year"] as const;
+
+export interface SearchResult {
+  search: KeptSearch;
+  activityId: ActivityID | null;
+}
+
+/** Words, a condition, or both: a search that asks for nothing is INVALID. */
+export interface SearchesCreateParams {
+  name: string;
+  words?: string | undefined;
+  conditions: SearchCondition[];
+  sort?: ItemSort | undefined;
+}
+
+export interface SearchesDeleteParams {
+  id: SearchID;
+}
+
+export interface SearchesDeleteResult {
+  activityId: ActivityID;
+}
+
+export type SearchesListParams = Record<string, never>;
+
+export interface SearchesListResult {
+  searches: KeptSearch[];
+}
+
+/** Renumbers the positions 1, 2, 3... in the given order, as one activity (one undo). Fails with CONFLICT (details.reason siblings_changed) when ids is not exactly the kept searches; nothing changes then. */
+export interface SearchesReorderParams {
+  ids: SearchID[];
+}
+
+export interface SearchesReorderResult {
+  activityId: ActivityID | null;
+}
+
+/** A patch: a missing key keeps the value, null clears it, a value sets it. */
+export interface SearchesUpdateParams {
+  id: SearchID;
+  expectedRev?: number | undefined;
+  name?: string | undefined;
+  words?: string | null | undefined;
+  conditions?: SearchCondition[] | undefined;
+  sort?: ItemSort | null | undefined;
+}
+
 export interface SheetEntry {
   number: number;
   id: ItemID;
@@ -1870,6 +1982,13 @@ export interface Tag {
   itemCount: number;
   createdAt: Timestamp;
   rev: number;
+}
+
+export interface TagCondition {
+  type: "tag";
+  id: TagID;
+  name?: string | undefined;
+  gone?: boolean | undefined;
 }
 
 /** A tag: "tag_" and a 26-character ULID. */
@@ -1962,6 +2081,10 @@ export interface UndoBatch {
 
 /** One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes. */
 export type UndoTarget = UndoActivity | UndoBatch;
+
+export interface UntaggedCondition {
+  type: "untagged";
+}
 
 export interface UpsertConflict {
   status: "conflict";

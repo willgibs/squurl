@@ -6,6 +6,7 @@ import {
   ClientID,
   ClientKind,
   CollectionID,
+  SearchID,
   TagID,
   Timestamp,
 } from "./primitives.ts";
@@ -25,6 +26,11 @@ export const ActivityTouched = named(
      * Absent when it touched none.
      */
     boardIds: z.array(BoardID).max(20).optional(),
+    /**
+     * The kept searches it made, changed, moved or deleted (contract 1.1.0). Absent when it touched
+     * none.
+     */
+    searchIds: z.array(SearchID).max(20).optional(),
     /** True when a list was cut at 20. */
     truncated: z.boolean(),
   }),

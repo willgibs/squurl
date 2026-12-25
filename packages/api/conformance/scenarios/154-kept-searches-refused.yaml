@@ -1,0 +1,108 @@
+name: kept searches refused
+description: >-
+  A kept search asks for something, for each thing once, for days that are in the calendar and for
+  what there is. Only the app and the command line change one; an agent reads them.
+clients:
+  helper: { name: Helper, kind: agent, scopes: [read, add, organize, canvas] }
+  line: { name: Line, kind: cli, scopes: [read, organize] }
+  looker: { name: Looker, kind: cli, scopes: [read] }
+covers: [searches.list, searches.create, searches.update, searches.reorder, searches.delete]
+steps:
+  - call: searches.create
+    params: { name: Nothing, words: "   ", conditions: [] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.conditions" } } } }
+  - call: searches.create
+    params: { name: "  ", words: lamp, conditions: [] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.name" } } } }
+  - call: searches.create
+    params:
+      name: Two colors
+      conditions: [{ type: color, color: 1 }, { type: untagged }, { type: color, color: 2 }]
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.conditions[2]" } } } }
+  - call: searches.create
+    note: a range and chosen days are both when it was added
+    params:
+      name: Two dates
+      conditions: [{ type: added, range: today }, { type: dates, from: "2019-03-09" }]
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.conditions[1]" } } } }
+  - call: searches.create
+    params: { name: No day, conditions: [{ type: dates }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.conditions[0]" } } } }
+  - call: searches.create
+    params: { name: No such day, conditions: [{ type: dates, to: "2019-02-29" }] }
+    expect:
+      { error: { code: INVALID, issues: { $contains: { path: "$.params.conditions[0].to" } } } }
+  - call: searches.create
+    params: { name: No kind, conditions: [{ type: kinds, kinds: [] }] }
+    expect: { error: { code: INVALID } }
+  - call: searches.create
+    params: { name: Not known, conditions: [{ type: weather, is: rain }] }
+    expect: { error: { code: INVALID } }
+  - call: searches.create
+    params: { name: No color, words: teal, conditions: [], sort: nearest_color }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sort" } } } }
+  - call: searches.create
+    params: { name: No words, conditions: [{ type: untagged }], sort: best_match }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sort" } } } }
+  - call: searches.create
+    params: { name: No tag, conditions: [{ type: tag, id: tag_00000000000000000000000000 }] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: searches.create
+    params: { name: No picture, conditions: [{ type: like, id: itm_00000000000000000000000000 }] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.list
+    note: none of these wrote anything
+    expect: { result: { activities: { $len: 0 } } }
+
+  - call: searches.create
+    as: line
+    params: { name: From the command line, words: lamp, conditions: [] }
+    save: { a: result.search.id }
+  - call: searches.create
+    params: { name: From the app, words: chair, conditions: [] }
+    save: { b: result.search.id }
+  - call: searches.create
+    as: looker
+    params: { name: Only looking, words: lamp, conditions: [] }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: organize } } }
+  - call: searches.list
+    as: helper
+    expect: { result: { searches: [{ id: "${a}" }, { id: "${b}" }] } }
+  - call: searches.create
+    as: helper
+    params: { name: By an agent, words: lamp, conditions: [] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: searches.update
+    as: helper
+    params: { id: "${a}", name: By an agent }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: searches.reorder
+    as: helper
+    params: { ids: ["${b}", "${a}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: searches.delete
+    as: helper
+    params: { id: "${a}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+
+  - call: searches.update
+    note: nothing would be left to ask for
+    params: { id: "${a}", words: null }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.words" } } } }
+  - call: searches.update
+    params: { id: sch_00000000000000000000000000, name: Nobody }
+    expect: { error: { code: NOT_FOUND } }
+  - call: searches.reorder
+    note: one missing
+    params: { ids: ["${a}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: searches.reorder
+    note: one twice
+    params: { ids: ["${a}", "${a}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: searches.reorder
+    note: one that is none
+    params: { ids: ["${a}", sch_00000000000000000000000000] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: searches.list
+    expect: { result: { searches: [{ name: From the command line }, { name: From the app }] } }

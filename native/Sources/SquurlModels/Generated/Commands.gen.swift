@@ -388,6 +388,41 @@ extension API {
             public static let info = CommandInfo(name: "details.remove", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
+        /// List the kept searches in their order: what somebody looked for, under a name. Each has its words and conditions, and the filter they come to today, ready for items.query; one that asks for pictures like another also has likeId, for items.similar.
+        public enum SearchesList: APICommand {
+            public typealias Params = API.SearchesListParams
+            public typealias Result = API.SearchesListResult
+            public static let info = CommandInfo(name: "searches.list", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// Keep a search under a name, last in the list: words, conditions or both. Only for the app and the command line.
+        public enum SearchesCreate: APICommand {
+            public typealias Params = API.SearchesCreateParams
+            public typealias Result = API.SearchResult
+            public static let info = CommandInfo(name: "searches.create", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Change a kept search's name, words, conditions or order. Only for the app and the command line.
+        public enum SearchesUpdate: APICommand {
+            public typealias Params = API.SearchesUpdateParams
+            public typealias Result = API.SearchResult
+            public static let info = CommandInfo(name: "searches.update", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Put the kept searches in another order. Only for the app and the command line.
+        public enum SearchesReorder: APICommand {
+            public typealias Params = API.SearchesReorderParams
+            public typealias Result = API.SearchesReorderResult
+            public static let info = CommandInfo(name: "searches.reorder", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.
+        public enum SearchesDelete: APICommand {
+            public typealias Params = API.SearchesDeleteParams
+            public typealias Result = API.SearchesDeleteResult
+            public static let info = CommandInfo(name: "searches.delete", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
         /// List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.
         public enum BoardsList: APICommand {
             public typealias Params = API.BoardsListParams
@@ -784,6 +819,11 @@ extension API {
             DetailsAdd.info,
             DetailsUpdate.info,
             DetailsRemove.info,
+            SearchesList.info,
+            SearchesCreate.info,
+            SearchesUpdate.info,
+            SearchesReorder.info,
+            SearchesDelete.info,
             BoardsList.info,
             BoardsGet.info,
             BoardsCreate.info,

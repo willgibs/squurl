@@ -11,6 +11,9 @@ import type {
   CollectionID,
   ItemID,
   ItemKind,
+  ItemSort,
+  SearchCondition,
+  SearchID,
   TagID,
   TagOrigin,
 } from "@squurl/api/types";
@@ -99,6 +102,19 @@ export interface ExternalRefRow {
   rev: number;
 }
 
+export interface SearchRow {
+  id: SearchID;
+  name: string;
+  words?: string;
+  /** As they were kept: an id with the name it had then. */
+  conditions: SearchCondition[];
+  sort?: ItemSort;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+  rev: number;
+}
+
 export interface Rows {
   item: ItemRow;
   collection: CollectionRow;
@@ -109,6 +125,7 @@ export interface Rows {
   external_ref: ExternalRefRow;
   board: BoardRow;
   board_node: BoardNodeRow;
+  search: SearchRow;
 }
 export type Entity = keyof Rows & ChangeEntity;
 type AnyRow = Rows[Entity];
@@ -281,6 +298,7 @@ export class Tables {
   readonly external_ref = new Map<string, ExternalRefRow>();
   readonly board = new Map<string, BoardRow>();
   readonly board_node = new Map<string, BoardNodeRow>();
+  readonly search = new Map<string, SearchRow>();
   readonly feed: FeedRow[] = [];
   readonly activities: ActivityRow[] = [];
   seq = 0;
