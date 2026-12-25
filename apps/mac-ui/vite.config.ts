@@ -123,14 +123,18 @@ function appConfig(): UserConfig {
   };
 }
 
+/** What an empty library shows (`shell/startPart.ts`): there it is the first screen. */
+const START = /\/shell\/startPart\.ts$/;
+
 /**
  * The modules the first frame loads: a first build, not written, gives its entry chunk and every
  * chunk that one imports. Left alone, Rolldown splits what the first frame shares with the parts
  * fetched after it (Settings, the palette: `@squurl/app`'s `lazy.ts`) into common chunks the first
  * frame loads anyway; the real build keeps all of them in the one first chunk, which compresses
- * better and is the one `check-bundle.ts` holds to its budget.
+ * better and is the one `check-bundle.ts` holds to its budget. The same for what an empty library
+ * shows, whose first screen waits for it: one file more, not one for each icon Settings shows too.
  */
-async function firstFrame(): Promise<Set<string>> {
+async function firstFrame(): Promise<{ first: Set<string>; start: Set<string> }> {
   process.env[FIRST_PASS] = "1";
   try {
     const config = appConfig();
@@ -149,14 +153,21 @@ async function firstFrame(): Promise<Set<string>> {
     );
     const entry = [...chunks.values()].find((c) => c.isEntry);
     if (!entry) throw new Error("the first pass made no entry chunk");
-    const seen = new Set<string>();
-    const next = [entry.fileName];
-    for (let name = next.pop(); name !== undefined; name = next.pop()) {
-      if (seen.has(name)) continue;
-      seen.add(name);
-      next.push(...(chunks.get(name)?.imports ?? []));
-    }
-    return new Set([...seen].flatMap((name) => chunks.get(name)?.moduleIds ?? []));
+    const start = [...chunks.values()].find(
+      (c) => c.facadeModuleId && START.test(c.facadeModuleId),
+    );
+    if (!start) throw new Error("the first pass made no chunk of the empty library's start");
+    const loads = (from: string) => {
+      const seen = new Set<string>();
+      const next = [from];
+      for (let name = next.pop(); name !== undefined; name = next.pop()) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        next.push(...(chunks.get(name)?.imports ?? []));
+      }
+      return new Set([...seen].flatMap((name) => chunks.get(name)?.moduleIds ?? []));
+    };
+    return { first: loads(entry.fileName), start: loads(start.fileName) };
   } finally {
     delete process.env[FIRST_PASS];
   }
@@ -165,8 +176,10 @@ async function firstFrame(): Promise<Set<string>> {
 export default defineConfig(async ({ command }) => {
   const config = appConfig();
   if (command !== "build" || process.env[FIRST_PASS]) return config;
-  const first = await firstFrame();
-  const group = { name: (id: string) => (first.has(id) ? "index" : null) };
+  const { first, start } = await firstFrame();
+  const group = {
+    name: (id: string) => (first.has(id) ? "index" : start.has(id) ? "start" : null),
+  };
   return {
     ...config,
     build: { ...config.build, rolldownOptions: { output: { codeSplitting: { groups: [group] } } } },
