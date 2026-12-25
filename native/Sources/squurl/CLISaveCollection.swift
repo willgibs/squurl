@@ -84,7 +84,13 @@ extension CLI {
                 "that say where they were taken"
             ),
         ].filter { $0.0 > 0 }.map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
+        let unchecked = number(result["unchecked"])
         return ["saved \(items) \(items == 1 ? "item" : "items"), \(size)"]
             + (out.isEmpty ? [] : ["Left out: \(out.joined(separator: ", "))."])
+            + (unchecked == 0
+                ? []
+                : [
+                    "\(unchecked) \(unchecked == 1 ? "video" : "videos") could not be checked for the place where it was taken."
+                ])
     }
 }

@@ -41,6 +41,8 @@ struct CollectionFileWriter: Sendable {
             var size: Int64
             /// It says where it was taken.
             var saysPlace: Bool
+            /// It may say so in a way that Squurl does not read.
+            var isUnread = false
         }
     }
 
@@ -103,8 +105,11 @@ struct CollectionFileWriter: Sendable {
         guard let look = SentOriginal.look(at: url, named: named), await SentOriginal.isShown(url)
         else { return isLink ? .none : .otherKind }
         let mayTell = look.kind == .picture || look.kind == .movie
-        let saysPlace = mayTell ? await TakenPlace.isSaid(in: url) : false
-        return .file(Going.File(url: url, ext: look.ending, size: size, saysPlace: saysPlace))
+        let place = mayTell ? await TakenPlace.look(in: url) : .notSaid
+        return .file(
+            Going.File(
+                url: url, ext: look.ending, size: size, saysPlace: place == .said,
+                isUnread: place == .unread))
     }
 
     /// Of a regular file that is here and can be read; one that is only in iCloud stays there.
@@ -217,7 +222,7 @@ struct CollectionFileWriter: Sendable {
         try Self.put(whole, at: place.path(percentEncoded: false), replace: choice.replace)
         return API.CollectionsSaveFileResult(
             path: path, items: gathered.items.count, byteSize: Int(size), leftOut: gathered.leftOut,
-            unchecked: 0)
+            unchecked: choice.places ? 0 : gathered.items.count { $0.file?.isUnread == true })
     }
 
     private static let nothing = refused("nothing_to_save", "there is nothing in it to save")
