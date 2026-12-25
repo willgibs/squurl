@@ -180,7 +180,7 @@ extension API {
         public enum ItemsMatches: APICommand {
             public typealias Params = API.ItemsMatchesParams
             public typealias Result = API.ItemsMatchesResult
-            public static let info = CommandInfo(name: "items.matches", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "items.matches", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.
@@ -341,21 +341,21 @@ extension API {
         public enum DetailsAdd: APICommand {
             public typealias Params = API.DetailsAddParams
             public typealias Result = API.DetailsAddResult
-            public static let info = CommandInfo(name: "details.add", scope: .organize, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "details.add", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Change where a detail is or its words.
         public enum DetailsUpdate: APICommand {
             public typealias Params = API.DetailsUpdateParams
             public typealias Result = API.DetailsUpdateResult
-            public static let info = CommandInfo(name: "details.update", scope: .organize, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "details.update", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Remove a detail from its item. The picture is untouched; undoable.
         public enum DetailsRemove: APICommand {
             public typealias Params = API.DetailsRemoveParams
             public typealias Result = API.DetailsRemoveResult
-            public static let info = CommandInfo(name: "details.remove", scope: .organize, mutates: true, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "details.remove", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// List the boards, the one changed last first, or the ones in the Trash; optionally only those that hold any of the given items.

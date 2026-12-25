@@ -149,6 +149,7 @@ import Testing
         ("organize_items", "itemIds", "tags.add", ["itemIds"]),
         ("organize_items", "addToCollection", "collections.addItems", ["id"]),
         ("organize_items", "removeFromCollection", "collections.removeItems", ["id"]),
+        ("edit_details", "itemId", "details.add", ["itemId"]),
         ("edit_collection", "id", "collections.delete", ["id"]),
         ("edit_collection", "name", "collections.create", ["name"]),
         ("edit_collection", "parentId", "collections.update", ["parentId"]),
@@ -249,6 +250,7 @@ import Testing
             "read_pdf": (true, false, false, false),
             "add_items": (false, false, false, true), "update_item": (false, true, true, false),
             "organize_items": (false, true, true, false),
+            "edit_details": (false, true, false, false),
             "edit_collection": (false, true, false, false),
             "edit_tag": (false, true, false, false), "trash_items": (false, true, true, false),
             "restore_items": (false, false, true, false), "sync_upsert": (false, true, true, true),
@@ -278,7 +280,7 @@ import Testing
             #expect(listing["inputSchema"]?["type"] == "object")
             #expect(listing["outputSchema"]?["type"] == "object")
             #expect(listing["outputSchema"]?["anyOf"]?.array?.count == 2)
-            #expect(tool.description.count < 600)
+            #expect(tool.description.count < 600, "\(tool.name): \(tool.description.count)")
             #expect(MCPServer.isValidLabel(tool.name.replacingOccurrences(of: "_", with: "-")))
         }
     }
@@ -295,7 +297,8 @@ import Testing
             "items.add", "items.update", "collections.addItems", "collections.removeItems",
             "tags.add",
             "tags.remove", "collections.create", "collections.update", "collections.delete",
-            "tags.rename", "tags.delete", "items.trash", "items.restore", "sync.upsert",
+            "tags.rename", "tags.delete", "details.add", "details.update", "details.remove",
+            "items.matches", "items.trash", "items.restore", "sync.upsert",
             "sync.changes",
             "history.list", "history.undo",
         ] {

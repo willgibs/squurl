@@ -26,6 +26,7 @@ import Testing
         let link = FakeLink(state: .connected(FakeLink.session(root: root.path))) { command, _ in
             switch command {
             case "items.sheet": answer
+            case "items.query": ["total": 0, "rows": [], "cursor": .null]
             case "tags.list":
                 ["tags": [["id": "tag_01JD3T00000000000000000001", "name": "Poster"]]]
             default: ["$error": ["code": "UNKNOWN_COMMAND", "message": "No."]]
@@ -150,6 +151,64 @@ import Testing
         #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
         #expect(result.structured["sheet"] == nil)
         #expect(result.summary == "Found 0 items; there is no sheet; 1 not found.")
+    }
+
+    /// Words that nothing has together: the sheet of what comes closest, told as `search_items` tells
+    /// it, and never as matches.
+    @Test(
+        arguments: [
+            (
+                ["words": 2, "most": 1, "missing": ["login"], "colors": []], 60, 0,
+                "No item has all of these words. Nothing mentions “login”. These are not matches, only the 60 items that come closest, the closest first; returning 1 sheet with 4 of them, numbers 51 to 54; 1 not ready yet, try again shortly; 1 that cannot be shown. The sheet has the first 4 of 60; search_items goes on."
+            ),
+            (
+                ["words": 2, "most": 2, "missing": [], "colors": ["red"]], 4, 4,
+                "Found 4 items, reading “red” as color; returning 1 sheet with 4 of them, numbers 51 to 54; 1 not ready yet, try again shortly; 1 that cannot be shown."
+            ),
+        ] as [(JSON, Int, Int, String)])
+    func theClosestStandOnASheetToo(_ closest: JSON, _ near: Int, _ total: Int, _ says: String)
+        async throws
+    {
+        let sheet = answer(try file(makeImage(type: "public.jpeg")))
+        let link = FakeLink(state: .connected(FakeLink.session(root: root.path))) {
+            command, params in
+            if command == "items.query" {
+                return [
+                    "total": .int(near), "cursor": "more", "closest": closest,
+                    "rows": [["itm_a", 8, 6, .null], ["itm_b", 8, 6, .null]],
+                ]
+            }
+            return params["ids"] != nil
+                ? sheet : ["total": 0, "entries": [], "missing": [], "cursor": .null]
+        }
+        let result = await Harness(link: { _ in link }).call(
+            "view_sheet", ["text": "red login", "kinds": ["image"]])
+        #expect(!result.isError && result.images.count == 1, "\(result.json.serialized())")
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        let sent = link.sent.withLock { $0 }
+        #expect(sent.map(\.command) == ["items.sheet", "items.query", "items.sheet"])
+        #expect(
+            sent[1].params == [
+                "filter": ["text": "red login", "kinds": ["image"]], "sort": "best_match",
+                "closest": true, "limit": 50,
+            ])
+        #expect(sent[2].params == ["ids": ["itm_a", "itm_b"]])
+        #expect(result.structured["closest"] == closest)
+        #expect(result.structured["total"] == .int(total))
+        #expect(result.structured["cursor"] == .null)
+        #expect(result.summary == says)
+    }
+
+    /// Only words can come close: another empty search asks nothing more.
+    @Test func withoutWordsNothingComesClose() async {
+        for args: JSON in [["scope": "trash"], ["text": " "], ["cursor": "s50.x", "text": "a"]] {
+            let (h, link) = harness([
+                "total": 0, "entries": [], "missing": [], "cursor": .null,
+            ])
+            let result = await h.call("view_sheet", args)
+            #expect(result.summary == "Found 0 items; there is no sheet.")
+            #expect(link.commands == ["items.sheet"], "\(args)")
+        }
     }
 
     /// The picture is read as every file the core names is: inside the library, no link, not too

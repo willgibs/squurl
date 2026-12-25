@@ -38,6 +38,15 @@ The first agent looks over the library with `view_sheet`, up to 50 items on one 
 - Words miss what nobody wrote down. Tried on a library of 125 items, 118 of them the sample pictures: nine searches for the words that come to mind (ring, watch, jewelry, wearable, health, sleep, metal, product, dark) found 8 of the 30 items one agent chose from three sheets. A second agent, which had seen neither the pictures nor that choice, chose 28 from the same sheets, and 24 of them were the first one's. Before it looked it had read all 125 titles and chosen by them alone: that gave it 21 of its 28, and four it took out again once it saw them. The sample titles are good ones; a real library is full of names like “IMG_4021”, which say nothing. What the titles had hidden: a ring of glass that turns, in a film called “Loop 3”; the bright loops of “Forty thousand threads” and “Still Frequencies, festival banner”; three dark finishes side by side in “Soot, three inks”.
 - Searching by words and by looks improves once Squurl has read a picture, which happens on this Mac a little after it is saved.
 
+## Pointing at the part that matters
+
+An item is often saved for one part of it: the way a price is set, the light on a shoulder. In Squurl that part is a detail, a frame on the picture with a few words.
+
+- An agent reads yours. `get_items` returns an item's details with their places and words, `search_items` finds an item by them and says which one matched, and `view_image` with a detail's `place` shows that part.
+- An agent with Organize can point as well: "Go through the collection and mark what we could use, with a line why." It looks at a picture with `view_image`, tries a frame by passing its `place` to `view_image`, corrects it by what it sees, and keeps it with `edit_details`. A contact sheet does not do for this.
+- Every detail says who made it, an agent leaves yours alone unless you ask, and what it changes can be undone like everything else.
+- Agents misjudge places. In a very tall page or a dense screenshot ask for a second look; the image `view_image` returns shows a frame with what lies around it, and says when the preview is too small to judge by.
+
 ## The cost of looking
 
 Measured on 250 generated pictures from 1600 to 2400 px on the long edge (smooth gradients and shapes; real photos are larger), with the real `squurl mcp`:

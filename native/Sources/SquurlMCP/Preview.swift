@@ -6,7 +6,8 @@ import SquurlModels
 import Synchronization
 
 /// Turns a stored preview (HEIC, PNG, JPEG, a still of an animation) into the JPEG an agent
-/// receives: sRGB, a clear ground filled (`ClearGround`), never enlarged, in memory only.
+/// receives: sRGB, a clear ground filled (`ClearGround`), never enlarged unless a small part of it is
+/// asked for (`PicturePart`), in memory only.
 enum PreviewJPEG {
     /// The long edge of the core's preview files (`MediaVariant.thumb256` and `.thumb1536` in
     /// SquurlIngest, which this module cannot import; `PreviewTests` holds them equal).
@@ -27,6 +28,8 @@ enum PreviewJPEG {
         var data: Data
         var width: Int
         var height: Int
+        /// Which part of the picture it is, when one was asked for.
+        var shown: PicturePart.Shown?
     }
 
     enum Failure: Error, Sendable, Hashable {
@@ -39,10 +42,10 @@ enum PreviewJPEG {
 
     /// Converts on a queue of its own, off the Swift concurrency pool, and gives up after the
     /// deadline: a slow picture costs its own answer two seconds and blocks nothing else.
-    static func convert(_ data: Data, within limit: Duration = deadline) async -> Result<
-        JPEG, Failure
-    > {
-        await race(within: limit) { encode(data) }
+    static func convert(
+        _ data: Data, part: PicturePart? = nil, within limit: Duration = deadline
+    ) async -> Result<JPEG, Failure> {
+        await race(within: limit) { encode(data, part: part) }
     }
 
     static func race(
@@ -83,7 +86,7 @@ enum PreviewJPEG {
     }
 
     /// The conversion itself, synchronous.
-    static func encode(_ data: Data) -> Result<JPEG, Failure> {
+    static func encode(_ data: Data, part: PicturePart? = nil) -> Result<JPEG, Failure> {
         let quiet = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, quiet),
             CGImageSourceGetCount(source) > 0,
@@ -105,12 +108,18 @@ enum PreviewJPEG {
             kCGImageSourceThumbnailMaxPixelSize: min(max(width, height), maxLongEdge),
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-            let flat = flattened(image)
+            var flat = flattened(image)
         else { return .failure(.undecodable) }
+        var shown: PicturePart.Shown?
+        if let part {
+            guard let drawn = part.drawn(from: flat) else { return .failure(.undecodable) }
+            (flat, shown) = drawn
+        }
         for quality in [quality, lowerQuality] {
             guard let jpeg = jpeg(flat, quality: quality) else { return .failure(.undecodable) }
             if jpeg.count <= maxJPEGBytes {
-                return .success(JPEG(data: jpeg, width: flat.width, height: flat.height))
+                return .success(
+                    JPEG(data: jpeg, width: flat.width, height: flat.height, shown: shown))
             }
         }
         return .failure(.tooLarge)

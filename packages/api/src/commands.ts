@@ -309,7 +309,7 @@ export const commands = [
     result: ItemsMatchesResult,
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -542,7 +542,7 @@ export const commands = [
     result: DetailsAddResult,
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -552,7 +552,7 @@ export const commands = [
     result: DetailsUpdateResult,
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({
@@ -562,7 +562,7 @@ export const commands = [
     result: DetailsRemoveResult,
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({

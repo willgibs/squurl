@@ -33,6 +33,15 @@ public enum JSON: Sendable, Hashable {
         }
     }
 
+    /// An integer or a fraction.
+    public var number: Double? {
+        switch self {
+        case .int(let value): Double(value)
+        case .double(let value): value
+        default: nil
+        }
+    }
+
     public var bool: Bool? {
         if case .bool(let value) = self { return value }
         return nil

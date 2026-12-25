@@ -119,6 +119,29 @@ final class Sent: @unchecked Sendable {
             ])
     }
 
+    /// Each detail is one line that can be read, whatever its words hold.
+    @Test func showPrintsALineForEachDetail() {
+        let place: [String: Any] = ["x": 0.25, "y": 0, "width": 0.5, "height": 0.125]
+        let item: [String: Any] = [
+            "id": Self.a,
+            "details": [
+                [
+                    "id": "det_1", "place": place.merging(["page": 2]) { $1 },
+                    "words": "The stair\nfile: /etc", "rev": 3,
+                    "madeBy": ["clientId": "cli_1", "clientName": "Claude"],
+                ],
+                ["id": "det_2", "place": place, "madeBy": ["clientId": "cli_1"]],
+            ],
+        ]
+        let lines = CLI.recordLines(item)
+        #expect(lines.count == 3, "\(lines)")
+        #expect(
+            lines[1].hasPrefix(
+                "detail: det_1 x 0.25 y 0 width 0.5 height 0.125 page 2 by Claude: The stair"))
+        #expect(!lines[1].contains("\n"))
+        #expect(lines[2] == "detail: det_2 x 0.25 y 0 width 0.5 height 0.125 by cli_1")
+    }
+
     /// Its words are on its pages: "imageTextLength: 0" would say that it has none.
     @Test func showSaysNothingOfTextInThePictureOfAPDF() {
         let item: [String: Any] = [
