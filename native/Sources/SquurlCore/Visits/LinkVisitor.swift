@@ -145,6 +145,8 @@ private struct LeavingAlone: FetchTransport {
     ) async throws -> FetchExchange {
         let host = LinkVisitor.host(of: url.absoluteString) ?? ""
         if let status = await places.rests(host) { throw FetchFailure.httpStatus(status) }
+        // The last moment at which a stop can keep it from being asked.
+        try Task.checkCancellation()
         let exchange = try await base.exchange(
             url, for: purpose, guarded: guarded, timeout: timeout, sink: sink)
         if exchange.status == 429 || exchange.status == 503 {
@@ -240,7 +242,7 @@ final class Visits: Sendable {
         var closed: Set<UUID> = []
         var stopped = false
     }
-    typealias Outcome = Core.VisitTurn<Visited>
+    typealias Outcome = Result<Core.VisitTurn<Core.Visit>, any Error>
     private let state = Mutex(State())
 
     /// Runs `work` as a visit of that batch; nil when it never began. Stopping it cancels its task.

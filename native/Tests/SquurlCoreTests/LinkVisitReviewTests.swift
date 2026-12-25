@@ -197,6 +197,28 @@ private struct HeldReaders {
 
     // MARK: Stopping
 
+    /// The library is busy, and Stop comes before the link was looked up: nobody is asked.
+    @Test func aStopFindsAVisitThatIsStillLookingItsLinkUp() async throws {
+        let sites = ScriptedTransport { url, sink in Self.page(url, sink) }
+        let h = try harness(sites)
+        let app = try await h.session()
+        let id = try await links(app, ["https://site.example/"])[0]
+        let readers = try await HeldReaders(h.core.store.pool)
+        let batch = BatchID.generate()
+        async let asked = app.send("items.fetchPicture", ["id": id], batch: batch)
+        let end = ContinuousClock.now + .seconds(5)
+        while h.core.visits.count == 0, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let stop = try await app.send("items.stopPictures", ["batchId": batch.rawValue])
+        try await readers.letGo()
+        #expect(stop.result["stopped"] as? Int == 1)
+        #expect(try await asked.result["picture"] as? String == "stopped")
+        #expect(sites.urls.isEmpty)
+        #expect(h.core.visits.count == 0)
+        #expect(await h.core.visitor.places.load == (0, 0))
+    }
+
     /// Stop comes when a visit has its place and has asked nobody yet: nobody is asked, and the place is
     /// there for the next.
     @Test func aStopBetweenThePlaceAndTheRequestAsksNobody() async throws {
@@ -232,7 +254,48 @@ private struct HeldReaders {
         #expect(try await visit(app, ids[1]) == ("added", nil))
     }
 
+    /// A page that sends on, or offers a picture, just as Stop is pressed: nobody else is asked.
+    @Test func whatWasStoppedAsksNobodyAnyMore() async throws {
+        let sites = ScriptedTransport { url, sink in Self.page(url, sink) }
+        let visitor = LinkVisitor(transport: sites)
+        let visited = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await visitor.visit("https://site.example/")
+        }.value
+        #expect(visited == .failed(.timedOut))
+        #expect(sites.urls.isEmpty)
+    }
+
     // MARK: What a person did meanwhile
+
+    /// A link that a person threw away while it waited its turn is not visited.
+    @Test func aLinkThrownAwayWhileItWaitsIsNotVisited() async throws {
+        let gate = Gate()
+        let sites = ScriptedTransport { url, sink in
+            try await gate.pass()
+            return Self.page(url, sink)
+        }
+        let h = try harness(sites)
+        let app = try await h.session()
+        let ids = try await links(
+            app, ["first", "trashed", "deleted"].map { "https://site.example/\($0)" })
+        async let first = app.send("items.fetchPicture", ["id": ids[0]])
+        while gate.count == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        async let trashed = app.send("items.fetchPicture", ["id": ids[1]])
+        async let deleted = app.send("items.fetchPicture", ["id": ids[2]])
+        while await h.core.visitor.places.load != (1, 2) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(try await app.send("items.trash", ["ids": [ids[1], ids[2]]]).ok)
+        #expect(try await app.send("items.deleteForever", ["ids": [ids[2]]]).ok)
+        gate.open()
+        #expect(try await first.result["picture"] as? String == "added")
+        #expect(try await trashed.result["picture"] as? String == "stopped")
+        #expect(try await deleted.code == "NOT_FOUND")
+        #expect(sites.urls == ["https://site.example/first", "https://site.example/c.png"])
+        #expect(await h.core.visitor.places.load == (0, 0))
+        #expect(h.core.visits.count == 0)
+    }
 
     /// Undone, and then given a picture or a name by the person: doing it again takes neither away.
     @Test(arguments: [true, false])
