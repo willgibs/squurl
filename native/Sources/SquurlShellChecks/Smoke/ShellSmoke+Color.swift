@@ -63,6 +63,14 @@ extension ShellSmoke {
             "by color \(text(laid["byColor"])), \(text(laid["pictures"])) of "
                 + "\(text(laid["rows"])) rows have colors and stand first: "
                 + "\(text(laid["picturesFirst"])), back \(text(laid["back"]))" + late(laid))
+        let seen = try await evaluate(
+            in: host, colorScript + seeEverything, ["ceiling": ceilingMilliseconds])
+        check(
+            "View › See Everything draws every picture of the Inbox, and Escape goes back to the grid as it was",
+            seen["stood"] as? Bool == true && seen["drawn"] as? Bool == true
+                && seen["back"] as? Bool == true && late(seen).isEmpty,
+            "stood \(text(seen["stood"])), \(text(seen["came"])) of \(text(seen["pictures"])) "
+                + "pictures drawn, back \(text(seen["back"]))" + late(seen))
     }
 
     /// What both halves use. Events are dispatched as the pictures walk does (ShellPicturesPage).
@@ -203,6 +211,30 @@ extension ShellSmoke {
         out.picturesFirst = out.pictures > 1 && !colored.slice(0, out.pictures).includes(false);
         menu("order.newest");
         out.back = await until(() => listed().join() === newest.join(), "the newest first");
+        return JSON.stringify(out);
+        """#
+
+    /// Everything at once from the menu bar's command: the canvas says how many pictures it has, which
+    /// a worker reads from the shell's own scheme. Then Escape.
+    private static let seeEverything = #"""
+        const core = window.__squurlBoot.client;
+        const menu = (command) => window.squurlBridge._deliver(
+          JSON.stringify([["shell.menuCommand", JSON.stringify({ command })]]));
+        const grid = () => window.__squurlShell?.grid?.controller;
+        const listed = () => Array.from({ length: grid()?.rows.count ?? 0 }, (_, i) => grid().rows.idAt(i)).join();
+        const area = () => document.querySelector(".sq-shell-grid-area");
+        const before = [listed(), grid()?.scrollTop].join();
+        const ids = listed().split(",");
+        const { items } = await core.call("items.get", { ids: ids.slice(0, 500) });
+        out.pictures = items.filter((item) => (item.palette?.length ?? 0) > 0).length;
+        menu("everything.see");
+        out.stood = await until(() => area()?.dataset.wall === "everything", "everything");
+        const came = () => Number(document.querySelector(".sq-wall canvas")?.dataset.pictures ?? 0);
+        out.drawn = out.pictures > 1 && await until(() => came() >= out.pictures, "its pictures");
+        out.came = came();
+        key(document.querySelector(".sq-wall-list") ?? window, "Escape");
+        out.back = await until(() => area()?.dataset.wall === undefined, "the grid")
+          && [listed(), grid()?.scrollTop].join() === before;
         return JSON.stringify(out);
         """#
 }
