@@ -7,6 +7,7 @@ import type { Flying, WallDrawing } from "./draw.ts";
 import { type Box, layWall, type Wall, type WallThings, wallParts, wallRect } from "./layout.ts";
 import { bringPictures, type CellMaker, takeNearest } from "./pictures.ts";
 import { Cells, runsOf, type Sheets, sheetsFor } from "./sheets.ts";
+import type { WholeAsk } from "./whole.ts";
 import { between, camera, reach, wallShows, type Zoom, zoomOn } from "./zoom.ts";
 
 /** The room of the wall in the window, in points. */
@@ -337,6 +338,18 @@ export class WallView {
       flying = { things: way.cards.map((card) => card.i), places, radius };
     }
     return this.drawing.draw(look, room, this.density(), flying);
+  }
+
+  /** All of it as it stands, at another size. */
+  drawnAt(scale: number, faint: number): Pick<WholeAsk, "rects" | "colors" | "radius" | "shows"> {
+    const { wall, lit, rows } = this;
+    if (!wall) throw new Error("nothing stands here");
+    return {
+      rects: Float32Array.from(wall.rects, (v) => v * scale),
+      colors: this.colors,
+      radius: this.corner * scale,
+      shows: Float32Array.from(rows, (row) => (!lit || lit.has(row[0]) ? 1 : faint)),
+    };
   }
 
   dispose(): void {

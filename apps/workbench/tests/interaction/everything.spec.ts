@@ -284,6 +284,108 @@ test("what is selected in the grid is left alone while it is out of sight", asyn
   expect((await grid(page)).count).toBe(count);
 });
 
+test("Keep as Picture draws all of it and saves it under its name and the day", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  const keep = page.getByRole("button", { name: "Keep as Picture" });
+  await expect(keep).toHaveCount(0);
+  await open(page);
+  await keep.click();
+  const picture = page.getByRole("img", { name: "Everything, by color" });
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  const size = await picture.evaluate((img: HTMLImageElement) => [
+    img.naturalWidth,
+    img.naturalHeight,
+  ]);
+  expect(size[0]).toBe(4096);
+  await expect(page.getByText(`JPEG, 4,096 × ${size[1]?.toLocaleString("en-US")}`)).toBeVisible();
+  // It has the colors of what stands there, from edge to edge: no corner is the page's own ground.
+  const corners = await picture.evaluate(async (img: HTMLImageElement) => {
+    const at = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d");
+    if (!at) throw new Error("no canvas");
+    at.drawImage(img, 0, 0);
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    return [
+      [60, 60],
+      [w - 60, 60],
+      [60, h - 60],
+      [w - 60, h - 60],
+    ].map(([x = 0, y = 0]) => [...at.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+  });
+  expect(new Set(corners).size).toBe(4);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save…" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^Everything, \d+ \w+ \d{4}\.jpg$/);
+  await expect(picture).toHaveCount(0);
+  expect(await at(page)).toBe("everything");
+  // What stands there has the keys again: the next Escape is meant for it, not for a hint.
+  await expect(wall(page)).toBeFocused();
+  await keep.click();
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  await expect(wall(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+});
+
+test("the picture has what is seen: a search's own lit, nothing hidden, and none without its panel", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  const keep = page.getByRole("button", { name: "Keep as Picture" });
+  const picture = page.getByRole("img", { name: "Everything, by color" });
+  // How far the picture is from the ground, all over it, and which picture it is.
+  const strength = () =>
+    picture.evaluate(async (img: HTMLImageElement) => {
+      const at = new OffscreenCanvas(128, 88).getContext("2d");
+      if (!at) throw new Error("no canvas");
+      at.drawImage(img, 0, 0, 128, 88);
+      const { data } = at.getImageData(0, 0, 128, 88);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4)
+        sum += Math.max(...data.slice(i, i + 3)) - Math.min(...data.slice(i, i + 3));
+      return { src: img.src, colors: sum / (128 * 88) };
+    });
+  await keep.click();
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  const all = await strength();
+  // One is hidden while the panel is open: this picture goes, and one without it is made.
+  const [gone] = await answer(page, "by_color");
+  await page.evaluate(
+    (id) => window.__everything?.client.call("items.hide", { ids: [id as never] } as never),
+    gone,
+  );
+  await expect
+    .poll(async () => ((await picture.count()) ? (await strength()).src : all.src), {
+      timeout: 20_000,
+    })
+    .not.toBe(all.src);
+  await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  expect(await at(page)).toBe("everything");
+  // With a search most of it has fallen back, here as in the window.
+  await page.getByRole("searchbox", { name: "Search the library" }).fill("vase");
+  await expect.poll(async () => (await grid(page)).count).toBeLessThan(20);
+  await keep.click();
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  expect((await strength()).colors).toBeLessThan(all.colors / 2);
+  // Closed at once, nothing goes on being read for it.
+  await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  await keep.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Keep as Picture" })).toHaveCount(0);
+  let fetched = 0;
+  page.on("request", () => {
+    fetched++;
+  });
+  await page.waitForTimeout(600);
+  expect(fetched).toBeLessThan(5);
+});
+
 test("with less motion it is there without a flight", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openStory(page, "app-everything--museum");

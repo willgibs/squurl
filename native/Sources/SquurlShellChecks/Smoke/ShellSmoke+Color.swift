@@ -1,4 +1,7 @@
+import AppKit
+import ImageIO
 import SquurlCore
+import SquurlIngest
 import SquurlShell
 import Synchronization
 import WebKit
@@ -71,6 +74,24 @@ extension ShellSmoke {
                 && seen["back"] as? Bool == true && late(seen).isEmpty,
             "stood \(text(seen["stood"])), \(text(seen["came"])) of \(text(seen["pictures"])) "
                 + "pictures drawn, back \(text(seen["back"]))" + late(seen))
+        // Its Copy puts the file on the run's own pasteboard.
+        let board = (host.hostEffects as? SmokeHostEffects)?.board
+        let files =
+            board?.readObjects(
+                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        let file = files?.first { $0.lastPathComponent.hasPrefix("Everything, ") }
+        let source = file.flatMap { MediaProbe.imageSource($0)?.source }
+        let about =
+            source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
+        let size = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight].map {
+            about?[$0] as? Int ?? 0
+        }
+        check(
+            "Keep as Picture writes one JPEG of everything, as large as the panel says",
+            seen["copied"] as? Bool == true && size[0] == 4096 && file?.pathExtension == "jpg"
+                && size == seen["kept"] as? [Int],
+            "copied \(text(seen["copied"])), \(file?.lastPathComponent ?? "no file"), \(size) "
+                + "of \(text(seen["kept"]))")
     }
 
     /// What both halves use. Events are dispatched as the pictures walk does (ShellPicturesPage).
@@ -232,6 +253,18 @@ extension ShellSmoke {
         const came = () => Number(document.querySelector(".sq-wall canvas")?.dataset.pictures ?? 0);
         out.drawn = out.pictures > 1 && await until(() => came() >= out.pictures, "its pictures");
         out.came = came();
+        document.querySelector("button[aria-label='Keep as Picture']")?.click();
+        const panel = () => document.querySelector(".sq-wall-keep");
+        if (await until(() => panel()?.querySelector("img")?.naturalWidth > 0, "the picture of it")) {
+          const { naturalWidth, naturalHeight } = panel().querySelector("img");
+          out.kept = [naturalWidth, naturalHeight];
+          const button = (name) =>
+            [...panel().querySelectorAll("button")].find((b) => b.textContent.trim() === name);
+          button("Copy")?.click();
+          out.copied = await until(() => button("Copied"), "Copied");
+          key(document.activeElement ?? window, "Escape");
+          await until(() => !panel(), "its panel closed");
+        }
         key(document.querySelector(".sq-wall-list") ?? window, "Escape");
         out.back = await until(() => area()?.dataset.wall === undefined, "the grid")
           && [listed(), grid()?.scrollTop].join() === before;

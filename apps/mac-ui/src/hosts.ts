@@ -13,6 +13,7 @@ import {
   type HostPreferences,
   type HostServices,
   type HostUpdates,
+  type KeptPictureOut,
   type SampleSession,
   type SettingsControls,
   storedAppearance,
@@ -169,6 +170,37 @@ export function macBoardPicture(bridge: SquurlBridge): BoardPictureOut {
       return operation === "copy" ? "copy" : "none";
     },
   };
+}
+
+/** Everything as one picture out of the app (BRIDGE.md, "A picture the page drew"). */
+export function macKeptPicture(bridge: SquurlBridge): KeptPictureOut {
+  const ask = async (command: string, payload: unknown) =>
+    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? {};
+  return {
+    give: async (picture) => {
+      await ask("shell.giveKeptPicture", picture && { jpeg: await base64Of(picture) });
+    },
+    save: async () => (await ask("shell.saveKeptPicture", {})).saved === true,
+    copy: async () => {
+      await ask("shell.copyKeptPicture", {});
+    },
+    share: async (at) => {
+      await ask("shell.shareKeptPicture", at);
+    },
+    dragOut: async (grab) => {
+      const { operation } = await ask("shell.dragKeptPicture", { grab });
+      return operation === "copy" ? "copy" : "none";
+    },
+  };
+}
+
+function base64Of(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(String(reader.result).replace(/^[^,]*,/, ""));
+    reader.readAsDataURL(blob);
+  });
 }
 
 /** A board's PDF out of the app (BRIDGE.md, "A board's PDF"). */
@@ -421,6 +453,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
       return answer.operation === "copy" ? "copy" : "none";
     },
     boardPicture: macBoardPicture(bridge),
+    keptPicture: macKeptPicture(bridge),
     boardPDF: macBoardPDF(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
