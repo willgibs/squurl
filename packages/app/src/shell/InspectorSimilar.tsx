@@ -50,10 +50,12 @@ export function InspectorSimilar({
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const finish = (src: string) => setDone((d) => (d.has(src) ? d : new Set(d).add(src)));
   const read = hasPicture(item) && item.analysis !== "pending";
-  // Asked again when the item is read (its analysis changes) or another item is shown.
+  // Asked again when the item is read (its analysis changes) or another item is shown. Of one that is
+  // still to be read as well, though nothing shows then: by that question the core knows which
+  // picture a person has open, and reads it next.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item and its analysis.
   useEffect(() => {
-    if (!read) return;
+    if (!hasPicture(item)) return;
     let live = true;
     const { id, analysis } = item;
     source.load(id).then(

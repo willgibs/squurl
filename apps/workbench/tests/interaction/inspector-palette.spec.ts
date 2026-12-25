@@ -209,6 +209,21 @@ test("the Inspector holds its shape while a picture is read: what was there does
   expect(await tops()).toEqual(opened);
 });
 
+test("one that is open before it was read is asked about, by which the core reads it next", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit-pending-similar");
+  const asked = () =>
+    page.evaluate(
+      () => window.__inspectorMock?.calls.filter((c) => c === "items.similar").length ?? -1,
+    );
+  await expect.poll(asked).toBe(1);
+  await expect(panel(page).locator(".sq-shell-similar")).toHaveCount(0);
+  await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
+  await expect(panel(page).locator(".sq-inspector-near")).toHaveCount(1);
+  expect(await asked()).toBe(2);
+});
+
 test("a held Return copies once", async ({ page }) => {
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#EDE6D8").focus();

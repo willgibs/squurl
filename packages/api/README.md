@@ -700,7 +700,9 @@ mock's only reason is the cut). `languages` is the core's best guess from the wo
 pending; refetch their records. `library.info` counts items still pending in
 `analysisPendingCount`. The Swift core reads images, GIFs, videos, the first pages of PDFs and the
 pictures links carry, newest first and one at a time, after their thumbnails; its palette is the one ingest
-works out for the thumbnail.
+works out for the thumbnail. One comes before the rest: the item the app itself last asked `items.similar`
+about, without a filter, while it was pending: the one a person has open. Other clients move nothing by
+asking.
 
 **The pages of a PDF** (since 1.1.0). A PDF is opened on this Mac, its pages are counted
 (`pageCount` on the item) and the words each page holds are read in the background.

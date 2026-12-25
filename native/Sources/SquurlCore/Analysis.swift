@@ -148,7 +148,7 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
 }
 
 /// Reads every saved picture once, newest first, one at a time, at utility priority, after
-/// ingest has finished with it. An add never waits for it. Pending is "has a picture and no
+/// ingest has finished with it. The one a person has open goes first (`look`). An add never waits for it. Pending is "has a picture and no
 /// stored result", so a queue stopped by quitting resumes when the library next opens. With
 /// nothing pending it reads, one at a time, the labels of pictures read before labels were kept
 /// (their reading and `rev` stay as they are), and names each in `analysis.ready`. It pauses
@@ -164,6 +164,8 @@ final class AnalysisWorker: Sendable {
     private let conditions: MachineWatch
     /// Items named since the queue last looked: their pictures may wait to be read.
     private let named = Mutex<[ItemID]>([])
+    /// What the person has open and is still to be read.
+    private let looked = Mutex<ItemID?>(nil)
     private let task = Mutex<Task<Void, Never>?>(nil)
     private let paused = Mutex<IngestPauseReason?>(nil)
     private let log: @Sendable (String) -> Void
@@ -199,6 +201,14 @@ final class AnalysisWorker: Sendable {
         wakeup.wake()
     }
 
+    /// The person has opened this one: it is read next, once ingest has finished with it. One at a time,
+    /// as `IngestWorker.look`, and at most every second turn while others wait: who leafs through a
+    /// library that is coming in does not hold it up.
+    func look(at id: ItemID) {
+        looked.withLock { $0 = id }
+        wakeup.wake()
+    }
+
     /// Stops after the item in hand; a stalled Vision request is left behind, not waited for.
     func stop() async {
         let running = task.withLock { task in
@@ -217,10 +227,13 @@ final class AnalysisWorker: Sendable {
         var backlog: AnalysisBacklog?
         var late = LateReadings(pauses: configuration.latePauses)
         var announcedIdle = false
+        var hadItsTurn = false
         while !Task.isCancelled {
             let seen = wakeup.count
+            var opened: Int64?
             do {
                 backlog = try await upToDate(backlog)
+                opened = try await openedAndUnread()
             } catch {
                 if Task.isCancelled { return }
                 log("analysis could not read its queue: \(error)")
@@ -229,7 +242,9 @@ final class AnalysisWorker: Sendable {
                 continue
             }
             for (row, need) in late.due() { backlog?.insert(row, need) }
-            guard let next = backlog?.next else {
+            var turn = backlog?.next
+            if let opened, !hadItsTurn || turn == nil { turn = (opened, .reading) }
+            guard let next = turn else {
                 paused.withLock { $0 = nil }
                 if !announcedIdle { finished(nil) }
                 announcedIdle = true
@@ -256,6 +271,7 @@ final class AnalysisWorker: Sendable {
                 }
                 // Whatever came of it, only what had no time is read again in this launch.
                 backlog?.remove(next.row, next.need)
+                hadItsTurn = next.row == opened
             } catch is CancellationError {
                 return
             } catch {
@@ -278,6 +294,13 @@ final class AnalysisWorker: Sendable {
             backlog.insert(row, .reading, urgent: replaced)
         }
         return backlog
+    }
+
+    /// The row of what the person has open, if it can be read now and never was. One that had no time is
+    /// read again with the others that had none.
+    private func openedAndUnread() async throws -> Int64? {
+        guard let id = looked.withLock({ $0 }) else { return nil }
+        return try await store.unreadRows(among: [id]).first?.row
     }
 
     /// The item's pictures, best first.

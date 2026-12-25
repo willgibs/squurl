@@ -42,7 +42,8 @@ export function FocusInspector({
 }: FocusInspectorProps): ReactElement | null {
   const Inspector = usePart(inspectorPart, stage.id !== null);
   const { show } = stage;
-  // The nearest pictures come from the library, not from the window's search.
+  // The nearest pictures come from the library, not from the window's search. By this question, the
+  // only one of its kind without a filter, the core knows which picture is open and reads it next.
   const similar = useMemo<SimilarSource>(
     () => ({
       load: async (id) => {

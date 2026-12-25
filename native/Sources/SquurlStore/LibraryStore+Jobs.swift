@@ -126,11 +126,13 @@ extension LibraryStore {
     ///
     /// `pdfs`: none that reads a PDF while so many do. They stand in line for one helper, which one
     /// PDF can keep for minutes, and pictures are not to wait behind them. `drawings`: only jobs that
-    /// draw an SVG, or none of them.
+    /// draw an SVG, or none of them. `item`: only its own, and none that waits for a helper.
     public func claimJobs(
         prefix: String, limit: Int, pdfs: Int = .max, drawings: Bool? = nil,
-        priorities: Range<Int> = .min..<(.max)
+        priorities: Range<Int> = .min..<(.max), of item: ItemID? = nil
     ) async throws -> [JobRecord] {
+        // Said only where one is named, so that all others are found by the index they are ordered by.
+        let isIts = item == nil ? "?7 IS NULL" : "item_id = ?7 AND kind NOT IN \(Self.helperKinds)"
         let now = clock().millis
         return try await pool.write { db in
             let rows = try Row.fetchAll(
@@ -138,13 +140,13 @@ extension LibraryStore {
                 sql: """
                     SELECT id, kind, item_id, payload, attempts, priority FROM jobs
                     WHERE \(Self.laneIsMine) AND state = 'queued' AND run_after <= ?2
-                        AND priority >= ?6 AND priority < ?7
+                        AND priority >= ?6 AND priority < ?8 AND \(isIts)
                         AND kind LIKE ?3 ESCAPE '\\' AND \(Self.itemIsFree) AND \(Self.pdfIsFree)
                     ORDER BY priority DESC, id DESC LIMIT ?5
                     """,
                 arguments: [
                     drawings, now, Self.likePrefix(prefix), pdfs, max(1, limit),
-                    priorities.lowerBound, priorities.upperBound,
+                    priorities.lowerBound, item?.rawValue, priorities.upperBound,
                 ])
             var items = Set<String>()
             let update = try db.cachedStatement(
