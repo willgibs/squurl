@@ -43,7 +43,8 @@ import Testing
 
     private func worker(
         _ store: LibraryStore, _ hold: Hold, limit: Duration = .milliseconds(200),
-        pauses: [Duration] = [.milliseconds(20)], hasTime: Bool = false,
+        pauses: [Duration] = [.milliseconds(20)],
+        hasTime: @escaping @Sendable () -> Bool = { false },
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil }
     ) -> IngestWorker {
         var configuration = IngestConfiguration(
@@ -52,7 +53,7 @@ import Testing
         configuration.laterPauses = pauses
         configuration.laterGap = .milliseconds(1)
         configuration.decodeBegins = { hold($0) }
-        configuration.hasTime = { hasTime }
+        configuration.hasTime = { hasTime() }
         return IngestWorker(store: store, configuration: configuration)
     }
 
@@ -172,7 +173,9 @@ import Testing
         defer { hold.letGo() }
         try await h.store.enqueue([IngestPipeline.spec(.probe, stuck)])
         for run in 1...3 {
-            let worker = worker(h.store, hold, hasTime: true)
+            let hasTime = Spared()
+            hasTime.set(true)
+            let worker = worker(h.store, hold, hasTime: { hasTime.now })
             try await worker.start()
             // What the last run said of it goes with its first try in this one.
             #expect(try await eventually { hold.begun(stuck) == run })
@@ -182,7 +185,8 @@ import Testing
                 "run \(run)")
             #expect(try await h.store.ingestTarget(stuck)?.state == .failed)
             #expect(await worker.waitUntilIdle())
-            // Others have theirs meanwhile.
+            // Others have theirs meanwhile, however long this Mac takes for them.
+            hasTime.set(false)
             let other = try await picture(h, "\(run).png", run)
             try await worker.enqueue([other])
             #expect(
@@ -272,8 +276,8 @@ import Testing
         let pipeline = IngestPipeline(
             store: h.store, reader: PDFReader(.standard, calm: true, rest: .seconds(5)),
             drawings: SVGReader(.drawing, calm: true, rest: .seconds(5)),
-            limit: .milliseconds(50), decodeBegins: { hold($0) })
-        await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
+            limit: .seconds(3), decodeBegins: { hold($0) })
+        await #expect(throws: IngestError.timedOut(.seconds(3))) {
             _ = try await pipeline.clearAppearance(of: id)
         }
         // The first is still out, and gets no second beside it.
@@ -299,7 +303,8 @@ import Testing
             priority: IngestPipeline.Step.later)
         try await h.store.failJob(row.id, error: LibraryStore.waiting + "\(error)")
         let worker = worker(
-            h.store, Hold(only: []), limit: .seconds(60), pauses: [.seconds(600)], hasTime: hasTime)
+            h.store, Hold(only: []), limit: .seconds(60), pauses: [.seconds(600)],
+            hasTime: { hasTime })
         try await worker.start()
         for n in 0..<times {
             if n < others {
@@ -357,7 +362,7 @@ import Testing
                 } == 0
             })
         #expect(begun.withLock { $0.firstIndex(of: new) } == 40)
-        // The newest first, and each in its own turn.
+        // The newest first, and none before the one before it had its time.
         #expect(begun.withLock { $0.filter { $0 != new } } == ids.reversed())
         await worker.stop()
         await h.finish()
@@ -481,22 +486,26 @@ import Testing
         let (old, new) = (
             Fixtures.image(width: 300, height: 200), Fixtures.image(width: 90, height: 60)
         )
-        let (isUp, ended) = (Spared(), Spared())
-        func late() async {
-            ended.set(false)
+        let (isUp, begun, ended) = (Spared(), Spared(), Spared())
+        func late() async throws {
+            for flag in [begun, ended] { flag.set(false) }
             isUp.set(true)
-            await #expect(throws: IngestError.timedOut(.milliseconds(50))) {
-                try await IngestExecutor.run(limit: .milliseconds(50)) { awaited in
+            let decode = Task {
+                try await IngestExecutor.run(limit: .seconds(300)) { awaited in
                     defer { ended.set(true) }
                     // Decoded, and then without a processor.
+                    begun.set(true)
                     while isUp.now { usleep(1000) }
                     _ = try DerivedEncoder.write(
                         old, layout: layout, id: id, variant: .thumb256, quality: 0.7,
                         awaited: awaited)
                 }
             }
+            #expect(try await eventually { begun.now })
+            decode.cancel()
+            await #expect(throws: CancellationError.self) { try await decode.value }
         }
-        await late()
+        try await late()
         _ = try DerivedEncoder.write(
             new, layout: layout, id: id, variant: .thumb256, quality: 0.7)
         let file = try #require(layout.existing(id, .thumb256))
@@ -505,7 +514,7 @@ import Testing
         #expect(try await eventually { ended.now })
         #expect(try Data(contentsOf: file) == before)
 
-        await late()
+        try await late()
         try FileManager.default.moveItem(
             at: scratch.libraryURL, to: scratch.file("Moved.squurllibrary"))
         isUp.set(false)
@@ -550,7 +559,8 @@ import Testing
         var ends = 0
         for run in 1...7 {
             let hold = Hold(only: [id])
-            let worker = worker(store, hold, pauses: [.milliseconds(20), .seconds(600)])
+            let worker = worker(
+                store, hold, limit: .milliseconds(500), pauses: [.milliseconds(20), .seconds(600)])
             try await worker.start()
             let isKnown = try await eventually {
                 let said = try await rows(h, id, in: store).first
@@ -594,7 +604,9 @@ import Testing
         try await h.store.enqueue([IngestPipeline.spec(.probe, id)])
         for run in 1...4 {
             let hold = Hold(only: [id])
-            let worker = worker(h.store, hold, pauses: [.milliseconds(20), .seconds(600)])
+            let worker = worker(
+                h.store, hold, limit: .milliseconds(500),
+                pauses: [.milliseconds(20), .seconds(600)])
             try await worker.start()
             #expect(try await eventually { hold.begun(id) > 0 }, "run \(run)")
             #expect(

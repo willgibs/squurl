@@ -564,13 +564,15 @@ public actor IngestWorker {
                 while configuration.pauseReason() != nil {
                     try await Task.sleep(for: later.firstPause)
                 }
-                guard let step = try await nextParked(),
-                    try await store.tryLater(step, priority: IngestPipeline.Step.later)
-                else { continue }
+                guard let step = try await nextParked() else { continue }
+                later.trying = step.itemID
+                guard try await store.tryLater(step, priority: IngestPipeline.Step.later) else {
+                    continue
+                }
                 gate.wake()
                 // Until it is known whether it had time. One can wait long: for its turn, or for quiet.
-                let (ended, end) = (later.ended, ContinuousClock.now + Self.laterPatience)
-                while later.ended == ended, ContinuousClock.now < end,
+                let end = ContinuousClock.now + Self.laterPatience
+                while later.trying == step.itemID, ContinuousClock.now < end,
                     try await store.hasJobsLeft(of: step.itemID, prefix: SquurlIngest.jobPrefix)
                 {
                     try Task.checkCancellation()
