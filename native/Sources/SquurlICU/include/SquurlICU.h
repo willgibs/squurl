@@ -29,6 +29,10 @@ int32_t squurl_words(const char *text, int32_t length, void *context, SquurlWord
 /// that reads or writes the search index needs it. Returns a SQLite result code.
 int squurl_register_words(struct sqlite3 *db);
 
+/// Lets a connection change what a database says of itself (its `sqlite_master`), which SQLite on
+/// macOS refuses otherwise, or refuses it again. Returns a SQLite result code.
+int squurl_allow_schema_edits(struct sqlite3 *db, int allow);
+
 /// SQLite's message for the connection's last failure (`sqlite3_errmsg`).
 const char *squurl_last_error(struct sqlite3 *db);
 

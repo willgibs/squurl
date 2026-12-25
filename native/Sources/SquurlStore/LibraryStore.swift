@@ -85,6 +85,8 @@ public final class LibraryStore: Sendable {
     let boardAllowance = BoardAllowance()
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
+    /// The search indexes this open found to disagree with the library, and made again from it.
+    public let searchIndexesMadeAgain: [String]
 
     /// How often `quick_check` runs on open, in milliseconds.
     static let integrityCheckInterval: Int64 = 24 * 3600 * 1000
@@ -92,12 +94,13 @@ public final class LibraryStore: Sendable {
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
         appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool,
-        unfinishedAdds: [IncomingNote], backup: BackupRecord
+        searchIndexesMadeAgain: [String], unfinishedAdds: [IncomingNote], backup: BackupRecord
     ) {
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock
         self.ranIntegrityCheck = ranIntegrityCheck
+        self.searchIndexesMadeAgain = searchIndexesMadeAgain
         self.package = package
         self.manifest = manifest
         self.warnings = package.warnings()
@@ -172,7 +175,7 @@ public final class LibraryStore: Sendable {
 
     private static func open(
         _ package: LibraryPackage, _ manifest: LibraryManifest, options: OpenOptions,
-        creating: Bool, lock: LibraryLock
+        creating: Bool, lock: LibraryLock, cutOut: [String] = []
     ) throws -> LibraryStore {
         // A library whose database went missing must not open as a new, empty one.
         guard
@@ -221,11 +224,19 @@ public final class LibraryStore: Sendable {
                 !closedCleanly
                 || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
                     ?? true
-            if checkDue {
-                let problems = try pool.read { db in
-                    try String.fetchAll(db, sql: "PRAGMA quick_check")
+            let sound = checkDue ? try pool.unsafeRead(check) : Soundness()
+            if sound.isUnreadable {
+                guard cutOut.isEmpty else {
+                    throw StoreError.integrityCheckFailed(["a search index cannot be made again"])
                 }
-                guard problems == ["ok"] else { throw StoreError.integrityCheckFailed(problems) }
+                try pool.close()
+                try cutOutSearchIndexes(package, now: now)
+                return try open(
+                    package, manifest, options: options, creating: creating, lock: lock,
+                    cutOut: sound.searchIndexes)
+            }
+            if !sound.searchIndexes.isEmpty {
+                try pool.write { db in try makeAgain(db, searchIndexes: sound.searchIndexes) }
             }
 
             let migrator = Schema.migrator(extra: options.extraMigrations)
@@ -279,6 +290,7 @@ public final class LibraryStore: Sendable {
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 options: options, lock: lock, ranIntegrityCheck: checkDue,
+                searchIndexesMadeAgain: cutOut.isEmpty ? sound.searchIndexes : cutOut,
                 unfinishedAdds: unfinished,
                 backup: BackupRecord(lastAt: copied, remembered: failing))
             // The thirty-day rules, and files a deletion could not remove last time.

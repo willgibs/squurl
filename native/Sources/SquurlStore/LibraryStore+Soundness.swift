@@ -1,0 +1,184 @@
+import Foundation
+import GRDB
+import SQLite3
+import SquurlICU
+
+// Whether a database is whole, and what of it can be made again. A search index is made from the
+// library and holds nothing of its own, so nothing that is wrong with one keeps a person out: it is
+// made again when the library opens. It can also come to disagree with nothing at fault, since
+// `SquurlWords.c` tells words apart by the tables of macOS, and a newer macOS brings newer ones.
+
+extension LibraryStore {
+    /// What a check found that can be made again.
+    struct Soundness {
+        /// The search indexes that disagree with the library.
+        var searchIndexes: [String] = []
+        /// Whether a part of one cannot be read, so that SQLite could not even remove it.
+        var isUnreadable = false
+    }
+
+    /// The search indexes, and the rows of the library that each has an entry for.
+    private static let searchIndexes = [
+        (name: "item_search", rows: "SELECT rid FROM items"),
+        (name: "page_search", rows: "SELECT rid FROM page_text"),
+        (name: "detail_search", rows: "SELECT rid FROM item_details WHERE words IS NOT NULL"),
+    ]
+
+    /// They and the tables SQLite keeps each of them in.
+    static let searchTables = Set(
+        searchIndexes.flatMap { index in
+            [index.name]
+                + ["data", "idx", "content", "docsize", "config"].map { "\(index.name)_\($0)" }
+        })
+
+    /// Throws `integrityCheckFailed` when something is wrong that cannot be made again. In no
+    /// transaction: where a page of a search index cannot be read, SQLite fails the end of one too.
+    static func check(_ db: Database) throws -> Soundness {
+        let disagrees = "malformed inverted index for FTS5 table main."
+        // Said of an index that SQLite could not go through, for whatever reason. One that has
+        // nothing to do with the index says nothing of it.
+        let isUnchecked = "unable to validate the inverted index for FTS5 table"
+        let passing = [SQLITE_INTERRUPT, SQLITE_NOMEM, SQLITE_BUSY, SQLITE_LOCKED]
+        var (problems, sound) = ([String](), Soundness())
+        do {
+            for found in try String.fetchAll(db, sql: "PRAGMA quick_check") where found != "ok" {
+                if found.hasPrefix(isUnchecked),
+                    let code = passing.first(where: {
+                        found.hasSuffix(String(cString: sqlite3_errstr($0)))
+                    })
+                {
+                    throw DatabaseError(resultCode: ResultCode(rawValue: code), message: found)
+                }
+                let index = found.hasPrefix(disagrees) ? found.dropFirst(disagrees.count) : ""
+                if searchIndexes.contains(where: { $0.name == index }) {
+                    sound.searchIndexes.append(String(index))
+                } else {
+                    problems.append(found)
+                }
+            }
+        } catch let error as DatabaseError where isAboutTheFile(error) {
+            problems.append(error.message ?? "database is damaged")
+        }
+        guard problems.isEmpty else {
+            guard try isWholeButForSearch(db) else {
+                throw StoreError.integrityCheckFailed(problems)
+            }
+            return Soundness(searchIndexes: searchIndexes.map(\.name), isUnreadable: true)
+        }
+        // An entry that was never made, or never taken out, is nothing SQLite could know of.
+        for (index, rows) in searchIndexes where !sound.searchIndexes.contains(index) {
+            guard try db.tableExists("\(index)_docsize") else { continue }
+            let entries = "SELECT id FROM \(index)_docsize"
+            let differ = "EXISTS (\(rows) EXCEPT \(entries)) OR EXISTS (\(entries) EXCEPT \(rows))"
+            if try Bool.fetchOne(db, sql: "SELECT \(differ)") == true {
+                sound.searchIndexes.append(index)
+            }
+        }
+        return sound
+    }
+
+    /// Whether every table that is no part of a search index is whole, with its indexes.
+    private static func isWholeButForSearch(_ db: Database) throws -> Bool {
+        let tables = try String.fetchAll(
+            db,
+            sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE %'
+                """
+        ).filter { !searchTables.contains($0) }
+        do {
+            return try tables.allSatisfy { table in
+                let name = table.quotedDatabaseIdentifier
+                return try String.fetchAll(db, sql: "PRAGMA quick_check(\(name))") == ["ok"]
+            }
+        } catch let error as DatabaseError where isAboutTheFile(error) {
+            return false
+        }
+    }
+
+    /// A page that cannot be read, or an index in a format SQLite does not know, with which it does not
+    /// even begin.
+    private static func isAboutTheFile(_ error: DatabaseError) -> Bool {
+        [.SQLITE_CORRUPT, .SQLITE_ERROR].contains(error.resultCode)
+    }
+
+    // MARK: Making again
+
+    /// Makes search indexes again from what they are for.
+    static func makeAgain(_ db: Database, searchIndexes: [String]) throws {
+        for index in searchIndexes where try db.tableExists(index) {
+            guard index == "item_search" else {
+                try db.execute(sql: "INSERT INTO \(index) (\(index)) VALUES ('rebuild')")
+                continue
+            }
+            // It keeps a text of its own, which may be what is wrong. In a library from before this
+            // migration, that and the next ones make it from the items in a moment.
+            if try Schema.migrator().appliedIdentifiers(db).contains("v15_search_composed") {
+                try Schema.v15SearchComposed(db)
+            }
+        }
+    }
+
+    /// Makes all search indexes again in a library where a part of one cannot be read: they are cut
+    /// out of a copy, which then takes the place of the database as in a restore, so that a Squurl
+    /// that ends in the middle has lost nothing. What was there is kept as it was. With the lock held
+    /// and the database closed.
+    static func cutOutSearchIndexes(_ package: LibraryPackage, now: Date) throws {
+        try Snapshots.keepRaw(package, now: now)
+        let staging = package.restoringURL
+        DatabaseFiles.remove(staging)
+        defer { DatabaseFiles.remove(staging) }
+        try DatabaseFiles.copy(package.databaseURL, to: staging)
+        let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
+        do {
+            try queue.inDatabase(cutOutSearchIndexes)
+            try queue.close()
+        } catch {
+            try? queue.close()
+            throw error
+        }
+        try putInPlace(staging, package)
+        Snapshots.pruneSafety(package, .prerestore)
+    }
+
+    private static func cutOutSearchIndexes(_ db: Database) throws {
+        let migrator = Schema.migrator()
+        guard let last = try migrator.appliedMigrations(db).last else {
+            throw StoreError.integrityCheckFailed(["nothing says what made it"])
+        }
+        let names = searchTables.sorted().map { "'\($0)'" }.joined(separator: ", ")
+        guard squurl_allow_schema_edits(db.sqliteConnection, 1) == 0 else {
+            throw StoreError.integrityCheckFailed(["a search index cannot be removed"])
+        }
+        try db.execute(
+            sql: """
+                PRAGMA writable_schema = ON;
+                DELETE FROM sqlite_master WHERE type = 'table' AND name IN (\(names));
+                PRAGMA writable_schema = RESET;
+                """)
+        _ = squurl_allow_schema_edits(db.sqliteConnection, 0)
+        // Leaves behind the pages that belong to nothing now.
+        try db.execute(sql: "VACUUM")
+        let statements = try made(by: migrator, upTo: last) { made in
+            try String.fetchAll(
+                made, sql: "SELECT sql FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE %'")
+        }
+        try db.inTransaction {
+            for statement in statements { try db.execute(sql: statement) }
+            try makeAgain(db, searchIndexes: searchIndexes.map(\.name))
+            return .commit
+        }
+        let mode = try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
+        guard mode == "delete" else { throw StoreError.snapshotNotWhole }
+    }
+
+    /// Reads what our migrations make, up to `last`, in a database of its own in memory.
+    static func made<T>(
+        by migrator: DatabaseMigrator, upTo last: String, read: (Database) throws -> T
+    ) throws -> T {
+        let made = try DatabaseQueue(configuration: .searchWords)
+        defer { try? made.close() }
+        try migrator.migrate(made, upTo: last)
+        return try made.read(read)
+    }
+}

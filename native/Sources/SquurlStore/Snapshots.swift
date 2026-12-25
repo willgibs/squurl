@@ -212,13 +212,15 @@ enum Snapshots {
             return try work.read(copy) { db in
                 // A copy cut short has no tables, and passes `quick_check`.
                 guard try !migrator.appliedIdentifiers(db).isEmpty,
-                    try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"]
+                    try !LibraryStore.check(db).isUnreadable
                 else { return .broken }
                 return try migrator.hasBeenSuperseded(db) ? .newer : .good
             }
         } catch let error as DatabaseError
             where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode)
         {
+            return .broken
+        } catch StoreError.integrityCheckFailed {
             return .broken
         } catch {
             return .unreadable

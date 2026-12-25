@@ -374,4 +374,8 @@ int squurl_register_words(struct sqlite3 *db) {
     return api->xCreateTokenizer(api, "squurl", NULL, &tokenizer, NULL);
 }
 
+int squurl_allow_schema_edits(struct sqlite3 *db, int allow) {
+    return sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, allow ? 0 : 1, NULL);
+}
+
 const char *squurl_last_error(struct sqlite3 *db) { return sqlite3_errmsg(db); }

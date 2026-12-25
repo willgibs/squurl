@@ -180,6 +180,11 @@ public final class Core: Sendable {
             let count = await store.removeUnfinishedAdds()
             if count > 0 { log("Removed \(count) files that adds cut short had left.") }
             _ = try? await store.giveBackUndoneMoves()
+            if !store.searchIndexesMadeAgain.isEmpty {
+                log(
+                    "What search goes by did not agree with the library, and was made again from it."
+                )
+            }
         }
         // A move that was being taken back goes on by itself.
         Task(priority: .utility) { [moves] in try? await moves.load() }
