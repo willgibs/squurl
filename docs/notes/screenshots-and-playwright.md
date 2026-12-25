@@ -11,7 +11,7 @@
 - Tags: `snap-wide` (1280 by 800), `snap-width-<px>`, `snap-height-<px>`, `no-snap` for test-only stories, `snap-slow` for one that takes long to open (the matrix runs it first). The window's smallest is 720 by 500.
 - The matrix pins `locale: "en-US"` and `America/New_York`: times are 12-hour. Stories that list saves or date chips drift with the wall clock unless they pin `now`.
 - Shots use `animations: "disabled"`, so reduced motion mostly draws the full-motion picture: a `--reduced` baseline exists only where it differs (`ui-snap update` keeps or drops it with the check's own pixel comparison; bytes differ between two encodings of one picture), and a reduced-motion rule is proven with computed styles.
-- Headless WebKit draws no `backdrop-filter`: judge glass in Chromium or the real app.
+- `just pictures` (`WKWebView.takeSnapshot`) and headless WebKit leave `backdrop-filter` out: what lies behind a toolbar, a menu or a panel shows sharp through it there. The app's real window draws it (seen on 25 December 2026). Judge glass there or in Chromium.
 - Chromium takes Reduce Transparency from the Mac, and GitHub's Macs have it on: glass is opaque in pictures made there. Set `prefers-reduced-transparency` over CDP, together with every other media feature, since the command replaces them all (`apps/site/tests/seen.ts`).
 - A rail change moves hundreds of pictures; diff each to a changed-pixel box to prove they moved only in the rail.
 
