@@ -74,3 +74,13 @@ export async function atRest(target: Locator): Promise<void> {
       el,
     );
 }
+
+/** Where something is once it stands still, as a shelf whose place follows what the others hold. */
+export async function boxAtRest(what: Locator) {
+  for (let was = await what.boundingBox(); ; ) {
+    await what.page().waitForTimeout(100);
+    const now = await what.boundingBox();
+    if (now && was?.y === now.y) return now;
+    was = now;
+  }
+}

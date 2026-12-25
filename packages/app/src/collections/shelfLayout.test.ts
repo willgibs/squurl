@@ -1,13 +1,16 @@
 import type { Collection, CollectionID, ItemID, LayoutRow } from "@squurl/api/types";
+import { applyReorder, reorderPlan, type ShelfID } from "@squurl/data";
 import { describe, expect, it } from "vitest";
 import {
+  nearestSlot,
   picturesBetween,
   placeShelves as place,
   placePictures,
   SHELF_LOW,
   type ShelfKind,
-  shelfAt,
+  type ShelfPlace,
   shelfPage,
+  shelfSlots,
   shelvesBetween,
   shelvesInOrder,
 } from "./shelfLayout.ts";
@@ -46,14 +49,76 @@ describe("placeShelves", () => {
     expect(height).toBeLessThanOrEqual(780);
   });
 
-  it("finds the shelves in view and the one a dragged shelf has reached", () => {
+  it("finds the shelves in view", () => {
     const { places } = placeShelves("o".repeat(200), "medium", 800);
     expect(shelvesBetween(places, 0, 800)).toEqual([0, 4]);
     expect(shelvesBetween(places, 10_000, 10_800)).toEqual([46, 51]);
-    expect(shelfAt(places, -50)).toBe(0);
-    expect(shelfAt(places, 76 + 100)).toBe(0);
-    expect(shelfAt(places, 76 + 110)).toBe(1);
-    expect(shelfAt(places, 1e9)).toBe(199);
+  });
+});
+
+describe("a dragged shelf", () => {
+  const collection = (id: string, position: number, parentId?: string) =>
+    ({ id, name: id, position, ...(parentId ? { parentId } : {}) }) as unknown as Collection;
+  // Two of them hold others, as a person has them.
+  const list = [
+    collection("a", 1),
+    collection("a1", 1, "a"),
+    collection("b", 2),
+    collection("c", 3),
+    collection("c1", 1, "c"),
+    collection("c2", 2, "c"),
+    collection("d", 4),
+  ];
+  /** Drags `id` to `to` in single pixels; the page draws the answer to every `late`th step. */
+  const drag = (id: string, to: number, late = 1, empty: readonly string[] = []) => {
+    const lay = (shown: readonly Collection[]) =>
+      place(
+        shown.map((c) => ({ inside: !!c.parentId, low: empty.includes(c.id) })),
+        "medium",
+        900,
+      ).places;
+    const moving = list.find((c) => c.id === id) as Collection;
+    const first = lay(list);
+    const heights = new Map(list.map((c, i) => [c.id as ShelfID, first[i] as ShelfPlace]));
+    const slots = shelfSlots(list, heights, moving);
+    const from = first[list.indexOf(moving)]?.y ?? 0;
+    const orders: string[] = [];
+    for (let i = 0; i <= Math.abs(to - from); i += late) {
+      const plan = reorderPlan(
+        list,
+        moving.id,
+        nearestSlot(slots, from + Math.sign(to - from) * i),
+      );
+      const order = (plan ? applyReorder(list, plan) : list).map((c) => c.id).join(" ");
+      if (order !== orders.at(-1)) orders.push(order);
+    }
+    return orders;
+  };
+
+  it("passes the next one once, and what stands in either goes along", () => {
+    expect(drag("a", 800)).toEqual(["a a1 b c c1 c2 d", "b a a1 c c1 c2 d", "b c c1 c2 a a1 d"]);
+    expect(drag("d", -50)).toEqual([
+      "a a1 b c c1 c2 d",
+      "a a1 b d c c1 c2",
+      "a a1 d b c c1 c2",
+      "d a a1 b c c1 c2",
+    ]);
+  });
+
+  it("stays among those it stands with", () => {
+    expect(drag("c1", 1e4)).toEqual(["a a1 b c c1 c2 d", "a a1 b c c2 c1 d"]);
+    expect(drag("c2", 0)).toEqual(["a a1 b c c1 c2 d", "a a1 b c c2 c1 d"]);
+    expect(drag("a1", 1e4)).toEqual(["a a1 b c c1 c2 d"]);
+  });
+
+  it("never goes back on its way, however late the page is and whichever are empty", () => {
+    for (const empty of [[], ["a"], ["b"], ["d", "c1"], ["a", "a1", "b", "d"]])
+      for (const c of list)
+        for (const to of [-100, 300, 700, 1200, 1700])
+          for (const late of [1, 3, 17]) {
+            const orders = drag(c.id, to, late, empty);
+            expect(new Set(orders).size, `${c.id} to ${to}`).toBe(orders.length);
+          }
   });
 });
 

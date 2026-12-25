@@ -47,6 +47,7 @@ import { CollectionPicturesContext } from "./CollectionPicture.tsx";
 import { NameField } from "./NameField.tsx";
 import { type MenuAnchor, Shelf, type ShelfActions } from "./Shelf.tsx";
 import {
+  nearestSlot,
   placeShelves,
   SHELF_GAP,
   SHELF_HEIGHTS,
@@ -54,7 +55,7 @@ import {
   SHELVES_TOP,
   type ShelfPlace,
   searchesInOrder,
-  shelfAt,
+  shelfSlots,
   shelvesBetween,
   shelvesInOrder,
 } from "./shelfLayout.ts";
@@ -401,8 +402,6 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   // ---------------------------------------------------------------- dragging
 
   const suppressClick = useRef(false);
-  const shownNow = useRef(shown);
-  shownNow.current = shown;
   // A drag under way when the page goes (the mode changed): its listeners go with it.
   const stopDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => stopDrag.current?.(), []);
@@ -415,22 +414,15 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     const grabbed = own - (start.y + el.scrollTop);
     let point = start.y;
     // A collection moves among the collections, and a search among the searches.
-    const among: readonly Shelved[] = isSearchShelf(c) ? found : base;
-    const first = isSearchShelf(c) ? searchesAt : 0;
-    let landing = among.findIndex((x) => x.id === c.id);
+    const heights = new Map(shown.flatMap((x, i) => (places[i] ? [[x.id, places[i]]] : [])));
+    const slots = shelfSlots(isSearchShelf(c) ? found : base, heights, c);
+    let landing = nearestSlot(slots, own);
     let dragging = false;
     let frame = 0;
     let last = 0;
     const place = () => {
       const y = point + el.scrollTop + grabbed;
-      const now = shownNow.current;
-      const at = now.findIndex((x) => x.id === c.id);
-      const over = first + shelfAt(placesNow.current.slice(first, first + among.length), y);
-      const target = now[over];
-      if (target && over !== at) {
-        const rest = among.filter((x) => x.id !== c.id);
-        landing = rest.findIndex((x) => x.id === target.id) + (over > at ? 1 : 0);
-      }
+      landing = nearestSlot(slots, y);
       setDrag({ id: c.id, to: landing, y });
     };
     // Held near the page's top or bottom, the page scrolls under the shelf.
