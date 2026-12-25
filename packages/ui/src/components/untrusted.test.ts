@@ -36,6 +36,14 @@ describe("removeInvisible", () => {
       expect(codes(removeInvisible(text)), codes(text).join(" ")).toEqual(codes(left));
     }
   });
+
+  it("passes over a long run of what it removes at once", () => {
+    // By reading the run again from each of its characters this would take an hour.
+    const run = "\u{E0041}".repeat(500_000);
+    expect(removeInvisible(`a${run}b`)).toBe("ab");
+    expect(removeInvisible(`\u{1F3F4}${run}b`)).toBe("\u{1F3F4}b");
+    expect(removeInvisible(`a\u{E007F}\u{E0041}\u{E007F}b`)).toBe("ab");
+  });
 });
 
 describe("cleanUntrustedText", () => {
