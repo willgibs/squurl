@@ -629,7 +629,7 @@ extension ShellPictures {
         "again-grid": body("return P.done();"),
     ]
 
-    private static func settings(_ page: String) -> String {
+    static func settings(_ page: String) -> String {
         body(
             """
             P.emit("shell.settings", null);

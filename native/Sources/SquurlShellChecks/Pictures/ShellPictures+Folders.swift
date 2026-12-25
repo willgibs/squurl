@@ -6,25 +6,37 @@ import WebKit
 /// pictures.sh makes, or the one SQUURL_PICTURES_FOLDER names; it is only read). The picker is
 /// answered here, so no panel of the system opens; all else is what a person's press does.
 extension ShellPictures {
-    /// The states of a folder on its way, into an empty library, and at the end the empty library
-    /// again. Two more only when they are asked for by name: `folders-film-light` (or `-dark`), every
+    /// The states of a folder on its way, into an empty library, those of an Eagle library, and at the
+    /// end the empty library again. Two more only when they are asked for by name: `folders-film-light` (or `-dark`), every
     /// picture the window can give while it comes in, each named by its time, and `folders-feel`,
     /// what the window's frames, answers and cards did meanwhile, in figures.
     static func folders(_ walk: inout Walk, host: ShellHost, seed: String) async throws {
         let asked = walk.only != nil
         let films = appearances.filter { asked && walk.wants("folders-film-\($0.name)") }
         let feel = asked && walk.wants("folders-feel")
-        guard walk.wants(folderStates) || !films.isEmpty || feel else { return }
-        let given = (try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any])
-            .flatMap { $0["folder"] as? String }
-        guard let given else { throw Unready(message: "the seed names no folder") }
+        let eagle = walk.wants(eagleStates)
+        guard walk.wants(folderStates) || eagle || !films.isEmpty || feel else { return }
+        let named = try? JSONSerialization.jsonObject(with: Data(seed.utf8)) as? [String: Any]
+        /// Answers the picker with what the seed has under `name`.
+        func give(_ name: String) throws {
+            guard let given = named?[name] as? String else {
+                throw Unready(message: "the seed names no \(name)")
+            }
+            let answer = try JSONSerialization.data(
+                withJSONObject: ["paths": [given], "folders": [given], "release": NSNull()])
+            let picked = String(decoding: answer, as: UTF8.self)
+            host.bridge.register("shell.chooseFolders") { _ in picked }
+        }
         begin("the tools for folders")
-        let answer = try JSONSerialization.data(
-            withJSONObject: ["paths": [given], "folders": [given], "release": NSNull()])
-        let picked = String(decoding: answer, as: UTF8.self)
-        host.bridge.register("shell.chooseFolders") { _ in picked }
         _ = try await walk.page(folderTools)
 
+        if eagle {
+            try give("eagle")
+            await walk.everywhere(eagleStates)
+            begin("the library empty again")
+            _ = try await walk.page("await window.__folders.clear(); return '{}';")
+        }
+        try give("folder")
         await walk.everywhere(folderStates)
         for (look, appearance) in films {
             begin("folders-film-\(look)")
@@ -109,6 +121,25 @@ extension ShellPictures {
             await F.unname();
             await F.takeBack();
             return P.done(F.says(/library again/), "the line does not say that they are gone");
+            """),
+    ]
+
+    /// An Eagle library that the Mac shows as a file: what the panel says of it, and its one row in
+    /// Activity, by its name.
+    static let eagleStates: KeyValuePairs<String, String> = [
+        "eagle-asked": folder(
+            """
+            await F.ask();
+            const box = document.querySelector(".sq-move-check");
+            return P.done(!!box && !box.checked, "the panel has no box for the stars");
+            """),
+        "eagle-activity": folder(
+            """
+            await F.ended();
+            const settings = await (async () => { \(settings("activity")) })();
+            const rows = P.all(".sq-activity-row").map((row) => row.textContent);
+            return rows.some((row) => /the Eagle library “Work”, \\d+ items/.test(row))
+              ? JSON.parse(settings) : P.done(false, `Activity says ${rows.join(" | ")}`);
             """),
     ]
 
