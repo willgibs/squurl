@@ -1,7 +1,7 @@
 import { cleanUntrustedText } from "@squurl/ui";
 import { plural } from "./messages.ts";
 
-/** What came in by hand and was not taken, since only a newer Squurl opens it. */
+/** Collections saved as files that came in by hand and were not taken: the window opens none. */
 export interface NewerFiles {
   names: readonly string[];
   /** Something else came with them and was saved. */
@@ -19,10 +19,10 @@ export function newerWords({ names, others }: NewerFiles): { title: string; text
   return {
     title:
       more.length > 0
-        ? `${plural(names.length, "collection")} were made by a newer Squurl`
-        : `${one} was made by a newer Squurl`,
-    text: `Update Squurl to open ${more.length > 0 ? "them" : "it"}.${
-      others ? "" : " Nothing was added to your library."
-    }`,
+        ? `${plural(names.length, "collection")} were not opened`
+        : `${one} was not opened`,
+    text: `Squurl’s window cannot open ${
+      more.length > 0 ? "collections saved as files" : "a collection saved as a file"
+    }.${others ? "" : " Nothing was added to your library."}`,
   };
 }
