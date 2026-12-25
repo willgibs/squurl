@@ -262,12 +262,12 @@ test("Return before the answer on a command that focuses something: it gets focu
   await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
   // From Collections, so the search field exists only once the choice has been rendered.
   await open(page);
-  await page.evaluate(() => window.__paletteMock?.hold("search this"));
+  await page.evaluate(() => window.__paletteMock?.hold("search the"));
   await page.keyboard.type("search the");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toBeVisible();
-  await page.evaluate(() => window.__paletteMock?.release("search this"));
-  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
+  await page.evaluate(() => window.__paletteMock?.release("search the"));
+  await expect(page.getByRole("searchbox", { name: "Search the Trash" })).toBeFocused();
 });
 
 test("no results says so, and input-method composition never chooses", async ({ page }) => {

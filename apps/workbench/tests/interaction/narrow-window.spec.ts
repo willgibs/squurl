@@ -258,7 +258,7 @@ test("the agents popover with twelve apps ends 24 px above the foot; its head an
   await expect(page.locator(".sq-shell-agents-done")).toBeInViewport();
 });
 
-test("the selection bar folds its words from the right until it fits, and Hide and Trash stay in the window", async ({
+test("the selection bar folds its words from the right until it fits, and Trash stays in the window", async ({
   page,
 }) => {
   await at(page, "app-boards--selected", 520);
