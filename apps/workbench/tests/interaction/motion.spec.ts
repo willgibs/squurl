@@ -367,3 +367,57 @@ test("a pause at full speed says the frame that is then seen", async ({ page }) 
     await expect(bar(page).locator(".sq-focus-number > span")).toHaveText(String(at + 1));
   }
 });
+
+test("a toast stands clear of the bar, follows it, and stays under a pointer that is on it", async ({
+  page,
+}) => {
+  const toast = page.locator(FRONT_TOAST);
+  const box = async (of: typeof toast) => {
+    const b = await of.boundingBox();
+    if (!b) throw new Error("not there");
+    return { top: b.y, foot: b.y + b.height };
+  };
+  /** The room between the two; the toast is above the bar. */
+  const between = async () => (await box(bar(page))).top - (await box(toast)).foot;
+  const fromFoot = async () => (page.viewportSize()?.height ?? 0) - (await box(toast)).foot;
+  // A large video in so low a window has its bar at the window's foot, where a toast is.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openStory(page, "app-focused-view-video--playground");
+  await expect(bar(page)).toBeVisible();
+  await page.mouse.move(400, 200);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  await page.keyboard.press("f");
+  await expect(toast).toContainText("Kept the frame at");
+  // It stands now, and so the bar is open.
+  await expect(bar(page)).toHaveAttribute("data-open");
+  await expect.poll(between).toBeCloseTo(8, 0);
+  // Under a pointer on it, neither it nor the bar goes, however long that is.
+  await toast.hover();
+  // Guard: longer than the controls stay; only that nothing goes can be checked.
+  await page.waitForTimeout(2600);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  expect(await between()).toBeCloseTo(8, 0);
+  // Beside it the controls recede, and it is down where a toast always is.
+  await page.mouse.move(400, 200);
+  await expect(controls(page)).toHaveAttribute("data-idle", { timeout: 4000 });
+  await expect.poll(fromFoot).toBeCloseTo(24, 0);
+});
+
+test("a toast stays on the ground below a video whose bar is higher up", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await open(page, "numbered");
+  await page.mouse.move(400, 400);
+  await page.keyboard.press("f");
+  const toast = page.locator(FRONT_TOAST);
+  await expect(toast).toContainText("Kept the frame at");
+  await expect(bar(page)).toHaveAttribute("data-open");
+  await expect
+    .poll(async () => {
+      const b = await toast.boundingBox();
+      return b ? 900 - b.y - b.height : null;
+    })
+    .toBeCloseTo(24, 0);
+  const above = await bar(page).boundingBox();
+  const below = await toast.boundingBox();
+  expect((below?.y ?? 0) - ((above?.y ?? 0) + (above?.height ?? 0))).toBeGreaterThan(8);
+});

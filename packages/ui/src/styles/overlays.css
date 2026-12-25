@@ -239,10 +239,11 @@
 
   /* Toast (§14): one glass capsule that rises like the selection bar (§5). */
   .sq-toast-viewport {
+    --toast-foot: 24px; /* the selection bar's bottom inset (§5) */
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 24px; /* the selection bar's bottom inset (§5) */
+    bottom: var(--toast-foot);
     z-index: var(--sq-layer-toast);
     display: flex;
     justify-content: center;
@@ -258,7 +259,7 @@
   }
   /* With the selection bar open, the toast sits 8 px above it. */
   .sq-toast-viewport[data-above-selection-bar] {
-    bottom: calc(24px + var(--sq-control-xl) + var(--sq-space-2));
+    --toast-foot: calc(24px + var(--sq-control-xl) + var(--sq-space-2));
   }
   .sq-toast {
     position: absolute;

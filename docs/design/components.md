@@ -438,7 +438,7 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **Tooltip:** overlay surface, radius 8, caption type, `--dur-tooltip-delay`; no delay when moving from one tooltip to the next.
 - **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
-- **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
+- **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open, and above a video's bar where the two would meet; it goes back down as that bar recedes, which waits while the pointer is on the toast. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
 - **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
 
 ### 14a. Folders on their way in
