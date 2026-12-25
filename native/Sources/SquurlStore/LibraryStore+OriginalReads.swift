@@ -373,11 +373,16 @@ extension LibraryStore {
     }
 
     /// Drops the words, the labels and the vector of a picture.
-    static func forgetWords(_ db: Database, _ id: String) throws {
-        for sql in [
-            "DELETE FROM item_text WHERE item_id = ? AND source IN ('ocr', 'ai')",
-            "DELETE FROM embeddings WHERE item_id = ?",
-        ] { try db.execute(sql: sql, arguments: [id]) }
+    static func forgetWords(
+        _ db: Database, _ id: String, labels: Bool = true, vector: Bool = true
+    ) throws {
+        let sources = labels ? "('ocr', 'ai')" : "('ocr')"
+        try db.execute(
+            sql: "DELETE FROM item_text WHERE item_id = ? AND source IN \(sources)",
+            arguments: [id])
+        if vector {
+            try db.execute(sql: "DELETE FROM embeddings WHERE item_id = ?", arguments: [id])
+        }
     }
 
     /// Has an item's picture read again, as one that never was.

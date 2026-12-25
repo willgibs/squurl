@@ -108,6 +108,38 @@ import Testing
         #expect(try await found(store, "quokka", scope: .trash) == [older])
     }
 
+    /// Each reading of a picture on a busy Mac may lack another part. What one has found stays until a
+    /// later one finds it anew, or other content lies there.
+    @Test func aReadingThatRanOutOfTimeTakesNothingAway() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let id = try await addPicture(store, dir, seed: 1)
+        try await store.setIngestState(id, .ready)
+        let late = LibraryStore.outOfTime + " the vector took too long"
+        try await store.recordAnalysis(
+            id,
+            AnalysisResult(
+                text: "Kiln", textMethod: "text/v1", tags: "{}", tagsMethod: "tags/v1",
+                vector: Data([1, 2, 3]), vectorMethod: "vec/v1", vectorDimensions: 3,
+                labels: ["vase"], late: late))
+        try await store.recordAnalysis(
+            id,
+            AnalysisResult(text: "Kiln", textMethod: "text/v1", labels: nil, late: late))
+        #expect(
+            try await store.similarStart(id) == .vector(method: "vec/v1", bytes: Data([1, 2, 3])))
+        #expect(
+            try await store.analysisMethods(of: id)
+                == ["text": "text/v1", "tags": "tags/v1", "vector": "vec/v1"])
+        #expect(try await found(store, "vase") == [id])
+        #expect(try await store.items([id]).first?.analysis?.labels == ["vase"])
+        // It is read again all the same, and one that had time says all there is.
+        #expect(try await store.waiting(for: .readingAgain) == [id])
+        try await store.recordAnalysis(id, AnalysisResult(text: "Kiln", textMethod: "text/v1"))
+        #expect(try await store.similarStart(id) == .noPicture)
+        #expect(try await found(store, "vase").isEmpty)
+        #expect(try await store.waiting(for: .readingAgain).isEmpty)
+    }
+
     /// Undoing the add removes the item with what analysis stored, and redoing it brings both
     /// back; neither refuses because the analysis wrote after the add.
     @Test func undoAndRedoOfAnAnalysedAdd() async throws {

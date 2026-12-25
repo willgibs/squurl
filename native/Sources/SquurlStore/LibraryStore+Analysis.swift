@@ -329,6 +329,7 @@ extension LibraryStore {
 
     /// Stores what one pass found: its text and its labels (indexed for search through
     /// `item_text`), its vector and its suggested tags, each with its method. A system write (see `systemWrite`).
+    /// Of a pass that ran out of time (`late`) a part that is missing stays as an earlier one found it.
     /// False when the item has gone meanwhile, names another picture than `path`, or has other
     /// content in its place since `turn`.
     @discardableResult
@@ -339,6 +340,17 @@ extension LibraryStore {
             guard try Self.analysisTargetExists(db, id, path, turn) else { return false }
             let now = Date().millis
             let length = result.text.unicodeScalars.count
+            // There is none of what lay there before: its row went with it.
+            let earlier =
+                result.late == nil
+                ? nil
+                : try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT tags, tags_method, vector_method FROM item_analysis
+                        WHERE item_id = ? AND state = 'done'
+                        """, arguments: [id.rawValue])
+            let vectorMethod = result.vector == nil ? nil : result.vectorMethod
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO item_analysis
@@ -348,11 +360,14 @@ extension LibraryStore {
                     """,
                 arguments: [
                     id.rawValue, result.textMethod, length, result.textTruncated,
-                    result.languages.joined(separator: " "), result.tags, result.tagsMethod,
-                    result.vector == nil ? nil : result.vectorMethod, result.late, now,
+                    result.languages.joined(separator: " "), result.tags ?? earlier?["tags"],
+                    result.tagsMethod ?? earlier?["tags_method"],
+                    vectorMethod ?? earlier?["vector_method"], result.late, now,
                 ])
             // Those of a picture that lay there before, also where this reading has none.
-            try Self.forgetWords(db, id.rawValue)
+            try Self.forgetWords(
+                db, id.rawValue, labels: earlier == nil || result.labels != nil,
+                vector: earlier == nil || vectorMethod != nil)
             if length > 0 {
                 try db.execute(
                     sql: """
