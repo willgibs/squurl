@@ -25,6 +25,10 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* A browser's window has none: as far from its edge as the toolbar ends from the other. */
+.sq-shell[data-no-window-controls] {
+  --sq-window-controls-end: 28px;
+}
 
 /* A board's picture (boards/still.ts) has no shell around it and may have a scheme of its own. */
 .sq-shell,

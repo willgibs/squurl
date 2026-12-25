@@ -77,6 +77,10 @@ const { client, host } = sampleHost(samples.client, { pictureOf: samples.picture
 const cards = new URLSearchParams(location.search).get("cards");
 if (cards) host.preferences = memoryPreferences({ "grid.cardSize": JSON.stringify(cards) });
 
+// A browser's window has no buttons of its own over the page. The home page draws a Mac's over the
+// frame (`.lights`), and the app leaves them their corner.
+host.windowControls = window.parent !== window;
+
 createRoot(root).render(
   <StrictMode>
     <App client={client} host={host} />

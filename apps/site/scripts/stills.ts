@@ -1,7 +1,7 @@
 // Writes the stills under the home page's live app: the demo's first frame, with small cards as the
 // page shows it, light and dark, as WebP in src/static/still/. One is the size of the window (1128 x
-// 700) at 1x and 2x; one is for a phone, which never loads the app: a smaller window with its
-// sidebar closed, at 2x. Run after a build, and again whenever the app's first frame changes:
+// 700) at 1x and 2x; one is for a phone, which never loads the app: a smaller window, whose
+// sidebar folds by itself, at 2x. Run after a build, and again whenever the app's first frame changes:
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
 //
@@ -193,10 +193,6 @@ try {
       });
       const page = await context.newPage();
       await library(page, DEMO);
-      if (viewport === PHONE) {
-        await page.getByRole("button", { name: "Hide Sidebar" }).click();
-        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      }
       // Off every control, so that none is drawn as pointed at.
       await page.mouse.move(4, viewport.height - 4);
       await settled(page);

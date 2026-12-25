@@ -250,3 +250,32 @@ test("the samples keep it: the way back is in it", async ({ page }) => {
   await openStory(page, "app-first-launch--samples-open");
   await expect(rail(page)).toBeVisible();
 });
+
+test.describe("by a finger", () => {
+  test.use({ hasTouch: true });
+  const tap = async (page: Page, at: ReturnType<typeof row>) => {
+    const box = await at.boundingBox();
+    if (!box) throw new Error("nothing to tap");
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+
+  test("it stays until a row is chosen or the page beside it is pressed", async ({ page }) => {
+    await open(page);
+    await tap(page, shows(page));
+    await inPlace(page);
+    // A finger that lifts has not left it: a scroll in it ends the same way.
+    await rail(page).evaluate((el) => {
+      const init = { pointerType: "touch", bubbles: false };
+      el.dispatchEvent(new PointerEvent("pointerleave", init));
+    });
+    await page.waitForTimeout(700);
+    await expect(rail(page)).toBeVisible();
+    await tap(page, row(page, "Inbox"));
+    await expect(rail(page)).toHaveCount(0);
+    await tap(page, shows(page));
+    await inPlace(page);
+    await expect(row(page, "Inbox")).toHaveAttribute("aria-current", "page");
+    await page.touchscreen.tap(600, 400);
+    await expect(rail(page)).toHaveCount(0);
+  });
+});
