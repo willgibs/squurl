@@ -64,7 +64,10 @@ const STEPS_MARGIN = 24;
 async function steps(page: Page, blank: Page): Promise<void> {
   await page.goto(`http://127.0.0.1:${PORT}/download`);
   const strip = await page.locator(".fo-steps").screenshot();
-  const ground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // The ground is the page's, which the body lets through.
+  const ground = await page.evaluate(
+    () => getComputedStyle(document.documentElement).backgroundColor,
+  );
   const framed = await blank.evaluate(
     async ([data, color, margin]) => {
       const img = new Image();
