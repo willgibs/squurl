@@ -292,6 +292,27 @@
 .sq-shell-kind-chip > .sq-icon {
   flex: none;
 }
+/* On for as long as everything is seen, however it was opened: the ground of a chosen segment, and
+   its tiles a little fuller. */
+.sq-shell-everything[aria-pressed="true"],
+.sq-glass .sq-shell-everything[aria-pressed="true"]:hover {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-shell-everything[aria-pressed="true"] rect {
+  stroke: currentColor;
+  stroke-width: 0.75;
+}
+@media (prefers-contrast: more) {
+  .sq-shell-everything[aria-pressed="true"] {
+    outline: 1.5px solid currentColor;
+    outline-offset: -1.5px;
+  }
+  .sq-shell-everything[aria-pressed="true"]:focus-visible {
+    outline-offset: 1px;
+  }
+}
 /* Board R11-2, w4: the View menu's width. */
 .sq-shell-view-menu {
   min-width: 236px;

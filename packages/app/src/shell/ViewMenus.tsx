@@ -21,6 +21,7 @@ import {
   kindsOffered,
   ORDER_LABELS,
   ORDERS,
+  SEE_EVERYTHING,
   type SearchOrder,
   type ViewOrder,
 } from "./views.ts";
@@ -42,6 +43,8 @@ export type ViewChoices =
       posts: boolean;
       size: CardSize;
       onSize(size: CardSize): void;
+      /** Absent where this view cannot be seen so. */
+      everything?: { on: boolean; toggle(): void } | undefined;
     }
   | {
       of: "collections";
@@ -171,6 +174,16 @@ export function ViewMenuContent({ view: v }: { view: ViewChoices }): ReactElemen
         <>
           <MenuSeparator />
           {sizes}
+          {v.of === "library" && v.everything ? (
+            <MenuItem
+              icon={tick(v.everything.on)}
+              checked={v.everything.on}
+              multiple
+              onClick={v.everything.toggle}
+            >
+              {SEE_EVERYTHING}
+            </MenuItem>
+          ) : null}
         </>
       ) : null}
     </MenuContent>

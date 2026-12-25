@@ -27,6 +27,9 @@ export const CARD_SIZE_LABELS: Record<CardSize, string> = {
   large: "Large",
 };
 
+/** Everything in a view at once, by color: the name of its button and its command. */
+export const SEE_EVERYTHING = "See Everything";
+
 /** The orders of the Collections page's shelves. */
 export const COLLECTION_SORT_IDS = ["custom", "updated", "name"] as const;
 export type CollectionSort = (typeof COLLECTION_SORT_IDS)[number];

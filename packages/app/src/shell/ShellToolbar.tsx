@@ -33,13 +33,14 @@ import { AgentWords, useAtWork } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { AgentsPopoverContent } from "./AgentsPopover.tsx";
+import { EverythingIcon } from "./everythingIcon.ts";
 import { focusIsFree } from "./focus.ts";
 import { AGENTS_PAUSED, agentsConnected, agentsWorking } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
 import { type ToolbarFold, toolbarFold } from "./toolbarFold.ts";
 import type { ViewChoices } from "./ViewMenus.tsx";
-import { MODES, type Mode } from "./views.ts";
+import { MODES, type Mode, SEE_EVERYTHING } from "./views.ts";
 
 const PLACES = MODES.map((m) => ({ ...m, href: `#${m.id}` }));
 
@@ -51,6 +52,8 @@ export interface ShellToolbarProps {
   searchRef: Ref<HTMLInputElement>;
   /** What the View menu chooses on the page that shows; null for no menu. */
   view: ViewChoices | null;
+  /** See Everything, where this view holds more than the window shows; null for no button. */
+  everything: { on: boolean; toggle(): void } | null;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -200,6 +203,18 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         >
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
+            {p.everything && !p.addOnly ? (
+              <Tooltip content={SEE_EVERYTHING} keys={["⌘", "0"]}>
+                <IconButton
+                  className="sq-shell-everything"
+                  label={SEE_EVERYTHING}
+                  aria-pressed={p.everything.on}
+                  onClick={(e) => e.detail <= 1 && p.everything?.toggle()}
+                >
+                  <Icon icon={EverythingIcon} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             {p.view && !p.addOnly ? <ViewMenu key={p.view.of} view={p.view} /> : null}
           </Shut>
           {p.create || p.onAdd ? (

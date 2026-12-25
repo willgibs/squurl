@@ -23,6 +23,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { EverythingIcon } from "../shell/everythingIcon.ts";
 import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import {
   CARD_SIZE_LABELS,
@@ -31,6 +32,7 @@ import {
   type FixedView,
   MODES,
   type Mode,
+  SEE_EVERYTHING,
 } from "../shell/views.ts";
 import { type PaletteCommand, usePaletteCommands } from "./registry.ts";
 
@@ -40,6 +42,8 @@ export interface ShellCommandActions {
   setMode(mode: Mode): void;
   showView(view: FixedView): void;
   setSize(size: CardSize): void;
+  /** Everything in the view at once; absent where this view cannot be seen so. */
+  everything?: { on: boolean; toggle(): void } | undefined;
   add(): void;
   /** Bring In a Folder…; absent where the host names no folders. */
   bringIn?: (() => void) | undefined;
@@ -205,6 +209,17 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
         order: 80 + i,
       }),
     ),
+    {
+      id: "everything.see",
+      label: SEE_EVERYTHING,
+      keywords: ["all", "whole", "overview", "wall", "zoom out", "color", "map"],
+      shortcut: ["⌘", "0"],
+      icon: EverythingIcon,
+      available: () => a.everything !== undefined,
+      checked: () => a.everything?.on ?? false,
+      run: () => a.everything?.toggle(),
+      order: 79,
+    },
     {
       id: "settings.open",
       label: "Settings",

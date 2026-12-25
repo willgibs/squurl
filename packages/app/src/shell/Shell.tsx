@@ -87,6 +87,7 @@ import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
   chosenPart,
+  everythingPart,
   movesPart,
   pairingPromptPart,
   rediscoverPart,
@@ -110,6 +111,7 @@ import { useAnyAppOffer } from "./useAnyAppOffer.ts";
 import { useAppPlace } from "./useAppPlace.ts";
 import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
+import { EVERYTHING_MOST, everythingDraws, useEverything } from "./useEverything.ts";
 import { useFileCommands } from "./useFileCommands.ts";
 import { useFirstDays } from "./useFirstDays.tsx";
 import { useHasPosts } from "./useHasPosts.ts";
@@ -911,6 +913,25 @@ export function Shell({
     [go, onRemember],
   );
 
+  // ------------------------------------------------------- everything at once
+
+  const everything = useEverything({
+    view: at,
+    rows,
+    grid,
+    away: closed || at.board !== null || sorting || rediscover.on || start.whole,
+    size,
+    onSize: setSize,
+  });
+  const { visitOrder } = at;
+  const visitByColor = useCallback(
+    (on: boolean) => visitOrder(on ? "by_color" : null),
+    [visitOrder],
+  );
+  const Everything = usePart(everythingPart, partsHere || everything.open);
+  // What is selected in the grid is out of sight under it.
+  const chosen = rediscover.on || everything.open ? 0 : selection.count;
+
   // ------------------------------------------------------- keys and commands
 
   const closeBoard = useCallback(() => go({ board: null }), [go]);
@@ -921,7 +942,8 @@ export function Shell({
       return;
     }
     leaveSort();
-    go({ mode: "library" });
+    // It lights what it finds there.
+    if (!everything.open) go({ mode: "library" });
     focusSearch();
   };
   const trashSelection = () => void actOnSelection({ kind: "trash" });
@@ -941,6 +963,7 @@ export function Shell({
     newCollection: startCreate,
     newBoard,
     board: at.board ? { view: boardView, tidy: tidyBoard, close: closeBoard } : null,
+    everything,
     searchLibrary,
     undoLatest: undoNow,
     redoLatest: redoNow,
@@ -968,17 +991,16 @@ export function Shell({
       inLibrary: () => mode === "library" && at.board === null,
       newCollection: startCreate,
       newBoard,
-      // Rediscover lies over the grid: what is selected under it is out of sight.
-      selected: () => (rediscover.on ? 0 : selection.count),
+      selected: () => chosen,
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
       trash: trashSelection,
       reveal: revealFiles && {
-        can: () => fileCommands.selected().length > 0,
+        can: () => !everything.open && fileCommands.selected().length > 0,
         run: () => revealFiles(fileCommands.selected()),
       },
       openFile: openFile && {
-        can: () => sole !== null && sole.app !== false,
+        can: () => !everything.open && sole !== null && sole.app !== false,
         run: () => sole && openFile(sole.id),
         app: sole?.app || null,
       },
@@ -1015,8 +1037,9 @@ export function Shell({
       ),
       "rail.toggle": { on: !rail.shown },
       "board.new": {
-        on: mode === "library" && !at.board && !rediscover.on && selection.count > 0,
+        on: mode === "library" && !at.board && chosen > 0,
       },
+      "everything.see": { checked: everything.open },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
     };
@@ -1094,8 +1117,11 @@ export function Shell({
   });
   const showByColor = useEvent(() => {
     if (samples.session) samples.leave();
+    // Everything by color, where this Mac can draw it; else the grid in that order.
+    const { itemCount = 0 } = snap?.info ?? {};
+    if (everythingDraws(itemCount)) everything.openNext("all");
     go({ view: "all", search: NO_SEARCH });
-    at.setOrder("by_color");
+    if (!everythingDraws(itemCount)) at.setOrder("by_color");
   });
   const openOwn = useEvent((id: ItemID) => showOwn("all", { show: id }));
   // What stands in the way of taking folders back: how it is called, and the way there.
@@ -1241,6 +1267,7 @@ export function Shell({
       kinds,
       onKinds: setKinds,
       posts,
+      everything: everything.choice,
       ...sizes,
     }),
     collections: () =>
@@ -1274,6 +1301,26 @@ export function Shell({
         {...start.attributes}
       >
         <main ref={area} className="sq-shell-grid-area">
+          {mode === "library" && Everything ? (
+            <Everything
+              client={client}
+              store={store}
+              grid={grid}
+              area={area}
+              whole={everything.whole}
+              items={rows.items}
+              ready={rows.status.state === "ready"}
+              narrowed={narrowed(at)}
+              most={EVERYTHING_MOST}
+              mediaOf={mediaOf}
+              offered={everything.offered}
+              open={everything.open}
+              onOpen={everything.setOpen}
+              onVisit={visitByColor}
+              size={size}
+              onSize={setSize}
+            />
+          ) : null}
           {pages[mode]()}
           {start.layer}
         </main>
@@ -1318,6 +1365,7 @@ export function Shell({
             onSearch={search.setWords}
             searchRef={searchField}
             view={viewChoices[mode]()}
+            everything={everything.button}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
@@ -1341,7 +1389,7 @@ export function Shell({
         </div>
         {mode === "library" && Chosen ? (
           <Chosen.SelectionBar
-            count={selection.count}
+            count={chosen}
             place={placeOf(view)}
             collections={collections}
             inCollection={openCollection}
@@ -1543,6 +1591,7 @@ export function Shell({
             rediscover: openRediscover,
             inRediscover: () => rediscover.on,
             setSize,
+            everything: everything.choice,
             add: intake.choose,
             bringIn: intake.chooseFolders,
             undo: undoNow,
@@ -1555,10 +1604,13 @@ export function Shell({
               const board = boardView.current;
               if (boardPanel.current?.selectAll()) return;
               if (board) board.engine.select(board.engine.doc.paint);
-              else grid.current?.controller.selectAll();
+              else if (!everything.open) grid.current?.controller.selectAll();
             },
             hasFocused: () =>
-              !shown() && !sorting && (grid.current?.controller.focusIdx ?? -1) >= 0,
+              !shown() &&
+              !sorting &&
+              !everything.open &&
+              (grid.current?.controller.focusIdx ?? -1) >= 0,
             openFocused: () => {
               const ctl = grid.current?.controller;
               if (ctl && ctl.focusIdx >= 0) open(ctl.rows.idAt(ctl.focusIdx));

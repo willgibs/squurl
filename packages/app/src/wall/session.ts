@@ -1,0 +1,622 @@
+// See Everything while it is open: its rows, its drawing, the way in and out, and the hand, the keys
+// and the pointer on it. The grid stays under it as it was, so that going back is going back. No
+// React: `Everything.tsx` gives it its elements and hears what it says.
+import type { Item, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { type ItemChange, ItemQuery, type ViewQuery } from "@squurl/data";
+import type { GridController } from "../grid/controller.ts";
+import type { LayoutRow, Rect } from "../grid/layout.ts";
+import { RecordCache } from "../grid/source.ts";
+import { isTextField } from "../shell/keys.ts";
+import { WallDrawing } from "./draw.ts";
+import { askFamilies, familyStarts, wallThings } from "./families.ts";
+import {
+  litMove,
+  litNear,
+  type WallMove,
+  wallAt,
+  wallMove,
+  wallOrder,
+  wallRect,
+} from "./layout.ts";
+import type { CellMaker } from "./pictures.ts";
+import { type End, Ride } from "./ride.ts";
+import { type Room, WallView } from "./view.ts";
+import { letGo, pinched } from "./zoom.ts";
+
+type Grid = GridController<ItemID, Item>;
+
+/** The thing the pointer or the keys are on. */
+export interface Pointed {
+  thing: number;
+  id: ItemID;
+  /** Its tile, in the wall's own points. */
+  tile: Rect;
+  /** Undefined until its record is here. */
+  item: Item | undefined;
+  /** Reached with the keys, which keep it until they go on. */
+  byKey: boolean;
+  /** Which it is of those one can go to, from the first column's top to the last one's foot, from 1. */
+  place: number;
+}
+
+export interface SessionHost {
+  client: CoreClient;
+  /** Everything of the view by color, whatever is searched for in it: what stands here. */
+  whole: ViewQuery;
+  /** The list the grid shows, in its own order and narrowed by a search. */
+  items(): ItemQuery | null;
+  /** What a search found, null without one: that stays lit. */
+  found(): ReadonlySet<ItemID> | null;
+  /** More things than this are not drawn. */
+  most: number;
+  grid(): Grid | null;
+  /** Hears what changes in the library, until the function it gives is called. */
+  changes(hear: (change: ItemChange) => void): () => void;
+  /** The page's own element: it says what shows by its attributes (wall.css). */
+  area: HTMLElement;
+  canvas: HTMLCanvasElement;
+  room(): Room;
+  make: CellMaker;
+  look(): { words: number; radius: number };
+  reducedMotion(): boolean;
+  /** The grid is to keep the order by color while this view is looked at, or no longer. */
+  visit(on: boolean): void;
+  /** It is open or closed from now on; the way there may still be going. */
+  turned(open: boolean): void;
+  /** It stands there, and takes the keys. */
+  stands(): void;
+  /** So many things can be gone to. */
+  counts(things: number): void;
+  pointed(at: Pointed | null): void;
+  /** It has gone for good. */
+  gone(): void;
+}
+
+/** A note, or a link without a picture: about the shape of its card. */
+const WORDS_SHAPE = 1.25;
+/** Under Reduce Motion one shows in place of the other in this time (--sq-dur-reduced). */
+const FADE_MS = 120;
+/** From this many on, the things are laid out anew only when the window has been still for so long. */
+const MANY = 4000;
+const STILL_MS = 90;
+/** Most who go in come out again: it waits this long for them, with all its pictures. */
+const SLEEP_MS = 120_000;
+/** The rows of the grid in the new order are waited for this long. */
+const ORDER_MS = 1500;
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+export class WallSession {
+  private readonly query: ItemQuery;
+  /** The rows are here already. */
+  private readonly here: boolean;
+  /** What a search found, null without one; and the things one can go to, in reading order. */
+  private lit: ReadonlySet<ItemID> | null = null;
+  private order: Int32Array = new Int32Array(0);
+  private readonly records: RecordCache<ItemID, Item>;
+  private readonly over = new AbortController();
+  private view: WallView | null = null;
+  private rows: readonly LayoutRow<ItemID>[] = [];
+  private ride: Ride | null = null;
+  /** Where the zoom stood when the hand took it. */
+  private taken: { p: number; from: End } | null = null;
+  private readonly ready: Promise<boolean>;
+  private on: Pointed | null = null;
+  private stale = false;
+  /** Set while the grid is the page and this only waits; it goes when the time is up. */
+  private asleep: ReturnType<typeof setTimeout> | null = null;
+  /** The room and the look the things were last laid out for. */
+  private laidFor = "";
+  /** The card the grid showed when it was left, and how far down; and whether its order is ours. */
+  private left: { id: ItemID; y: number } | null = null;
+  private visits = false;
+
+  constructor(private readonly host: SessionHost) {
+    const grid = host.items();
+    // What the grid holds is not read again where it is the same.
+    const same = JSON.stringify(grid?.query) === JSON.stringify(host.whole);
+    const copy = same ? (grid as ItemQuery).copy() : null;
+    this.here = copy !== null;
+    this.query = copy ?? new ItemQuery(host.client, host.whole);
+    this.records = new RecordCache(this.query, () => this.say());
+    const deaf = [
+      this.query.subscribe(() => {
+        this.stale = true;
+        this.changed = true;
+        void this.renew();
+      }),
+      host.changes((change) => {
+        // Nothing is read for what nobody looks at: it is made anew when it is wanted.
+        if (this.asleep !== null) {
+          if (change.truncated || this.query.affectedBy(change.entities)) this.end();
+          return;
+        }
+        this.query.changed(change);
+        this.records.invalidate(change.truncated ? "all" : change.itemIds);
+      }),
+    ];
+    this.signal.addEventListener("abort", () => {
+      for (const stop of deaf) stop();
+    });
+    this.ready = this.make();
+  }
+
+  /** Open, or on its way to be: what its button says. */
+  isOpen = false;
+
+  private turn(open: boolean): void {
+    this.isOpen = open;
+    this.host.turned(open);
+  }
+
+  private get signal(): AbortSignal {
+    return this.over.signal;
+  }
+
+  /** Reads the rows, and draws them where nobody sees it yet. */
+  private async make(): Promise<boolean> {
+    try {
+      if (!this.here)
+        for (let cursor: string | null = null; ; ) {
+          const page = await this.query.page(cursor, this.signal);
+          if (page.total > this.host.most) return false;
+          cursor = page.nextCursor;
+          if (cursor === null) break;
+        }
+      const drawing = WallDrawing.on(this.host.canvas);
+      if (!drawing || this.signal.aborted) return false;
+      this.view = new WallView(drawing, this.host.make, () => devicePixelRatio);
+      this.host.canvas.addEventListener("webglcontextlost", () => this.end(), {
+        signal: this.signal,
+      });
+      this.view.light(this.host.found());
+      await this.lay();
+      return this.rows.length > 0 && !this.signal.aborted;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Where each family of color begins in the rows; and whether these changed since that was asked. */
+  private starts: Int32Array | null = null;
+  private changed = false;
+
+  /** Lays out the rows as they are now. */
+  private async lay(): Promise<void> {
+    this.stale = false;
+    const rows = this.query.rows();
+    if (this.changed) this.starts = null;
+    this.changed = false;
+    const { client } = this.host;
+    const get = async (ids: readonly ItemID[]) =>
+      (await client.call("items.get", { ids: [...ids] })).items;
+    const idAt = (r: number) => (rows[r] as LayoutRow<ItemID>)[0];
+    const starts = this.starts ?? (await familyStarts(rows.length, askFamilies(idAt, get)));
+    if (this.signal.aborted || !this.view) return;
+    this.starts = starts;
+    this.rows = rows;
+    const things = wallThings(rows, starts, ([, w, h]) => (w > 0 && h > 0 ? w / h : WORDS_SHAPE));
+    const { words, radius } = this.host.look();
+    this.laidFor = this.wantedFor();
+    this.view.lay(rows, things, this.host.room(), {
+      grounds: { words },
+      radius,
+      first: this.inGrid(),
+    });
+    this.arrange();
+  }
+
+  /** The search goes on, or has ended: what it found is lit, and the rest falls back. */
+  light(): void {
+    if (this.asleep !== null) return;
+    this.view?.light(this.host.found());
+    // The grid is another under it, and what was left there is not in it.
+    this.left = null;
+    if (this.view?.wall) this.arrange();
+    const { on } = this;
+    if (on && this.placeOf(on.thing) === 0) this.point(-1);
+    else if (on) this.point(on.thing, on.byKey);
+  }
+
+  /** Works out what can be gone to. */
+  private arrange(): void {
+    const lit = this.host.found();
+    this.lit = lit;
+    const things = lit && new Set(this.rows.flatMap((row, i) => (lit.has(row[0]) ? [i] : [])));
+    this.order = wallOrder(this.wall, things);
+    this.host.counts(this.order.length);
+  }
+
+  /** From 1; 0 for what cannot be gone to. */
+  private placeOf(thing: number): number {
+    return this.order.indexOf(thing) + 1;
+  }
+
+  private still: ReturnType<typeof setTimeout> | undefined;
+
+  private wantedFor(): string {
+    return JSON.stringify([this.host.room(), this.host.look()]);
+  }
+
+  /** Ready to be seen, as the library and the window are now; false where there is nothing to see. */
+  private async wake(): Promise<boolean> {
+    if (!(await this.ready)) return false;
+    if (this.asleep !== null) {
+      clearTimeout(this.asleep);
+      this.asleep = null;
+      if (this.view) this.view.asleep = false;
+      if (this.stale || this.laidFor !== this.wantedFor()) await this.lay();
+      this.light();
+    }
+    return !this.signal.aborted;
+  }
+
+  /** The library changed: what stands here is laid out anew, once nothing is on its way. */
+  private async renew(): Promise<void> {
+    if (!this.stale || !this.view || this.ride || this.asleep !== null) return;
+    const id = this.on?.id;
+    await this.lay();
+    if (this.rows.length === 0) return this.end();
+    const thing = id === undefined ? -1 : this.rows.findIndex((row) => row[0] === id);
+    this.point(thing, this.on?.byKey ?? false);
+  }
+
+  /** The room or the colors of the window are others. */
+  measure(): void {
+    this.stale = true;
+    // Many are laid out anew once the window is still; until then the drawing goes along with it.
+    clearTimeout(this.still);
+    const wait = this.rows.length > MANY ? STILL_MS : 0;
+    this.still = setTimeout(() => void this.renew(), wait);
+  }
+
+  /** The things whose cards are in view, whose pictures are wanted first. */
+  private inGrid(): number[] {
+    const grid = this.host.grid();
+    if (!grid) return [];
+    const shown = new Set(grid.visible.map((i) => grid.rows.idAt(i)));
+    return this.rows.flatMap((row, i) => (shown.has(row[0]) ? [i] : []));
+  }
+
+  // ---- the way out of the grid, and back into it
+
+  /** From the grid to the wall, about the card at a point of the window, or the one in the middle. */
+  async open(at?: { x: number; y: number }): Promise<void> {
+    this.isOpen = true;
+    if (!(await this.wake())) return this.end();
+    const grid = this.host.grid();
+    if (!grid) return this.end();
+    // Closed again before there was anything to see.
+    if (!this.isOpen && !this.ride && !this.stands) this.rest();
+    if (!this.isOpen || this.stands) return;
+    this.turn(true);
+    if (this.ride) {
+      this.into = null;
+      (this.ride as Ride).goTo(0);
+      return;
+    }
+    if (this.host.reducedMotion() || !this.setOut(this.cardAt(grid, at), 1)) return this.fade(0);
+    (this.ride as Ride | null)?.goTo(0);
+  }
+
+  /** From the wall back to the grid as it was left. */
+  back(): void {
+    const grid = this.host.grid();
+    if (!grid || !this.view) {
+      this.end();
+      return;
+    }
+    this.turn(false);
+    if (!this.ride && !this.stands) return;
+    if (!this.ride && this.visits && this.left) {
+      // It was gone into and out again: the grid is put back as it was first.
+      this.visits = false;
+      this.host.visit(false);
+      void this.putBack(grid, this.left);
+      return;
+    }
+    if (!this.ride) {
+      this.point(-1);
+      const goes = !this.host.reducedMotion() && this.setOut(this.cardAt(grid), 0);
+      if (!goes) this.fade(1);
+    }
+    (this.ride as Ride | null)?.goTo(1);
+  }
+
+  /** The grid in its own order again, with the card that was in the middle where it was. */
+  private async putBack(grid: Grid, left: { id: ItemID; y: number }): Promise<void> {
+    // The page asks its list for the other order as it draws; then every row is here in it.
+    await frame();
+    await frame();
+    await this.host.items()?.refresh();
+    if (this.signal.aborted) return;
+    grid.bringTo(grid.rows.indexOf(left.id), left.y);
+    this.back();
+  }
+
+  /** Into the grid at a thing: it comes there in this order, at this place. */
+  async goIn(thing: number, byHand = false): Promise<void> {
+    if (this.ride || this.goes) return;
+    this.goes = true;
+    const there = await this.bring(thing);
+    this.goes = false;
+    if (!there || this.ride) return;
+    this.point(-1);
+    if (!byHand) this.turn(false);
+    this.into = (this.rows[thing] as LayoutRow<ItemID>)[0];
+    if (this.host.reducedMotion() || !this.setOut(thing, 0)) return this.fade(1);
+    if (!byHand) (this.ride as Ride | null)?.goTo(1);
+  }
+  /** What was gone into, and whether the grid is being made ready for it. */
+  private into: ItemID | null = null;
+  private goes = false;
+
+  /** Puts the grid under the wall in this order, with the thing where its tile is. */
+  private async bring(thing: number): Promise<boolean> {
+    const grid = this.host.grid();
+    const row = this.rows[thing];
+    if (!grid || !row || !this.view) return false;
+    const items = this.host.items();
+    if (items && items.query.sort !== "by_color") {
+      // At once where these are the same; else the page reads them, as it does for any other order.
+      items.takeOrder(this.query);
+      this.host.visit(true);
+      this.visits = true;
+    }
+    // The grid takes the rows as it can: not while it is still loading.
+    const { lit } = this;
+    const second = this.rows.find(([id], i) => i > thing && (!lit || lit.has(id)))?.[0];
+    await this.ordered((rows) => {
+      const i = rows.indexOf(row[0]);
+      return i >= 0 && (second === undefined || rows.indexOf(second) === i + 1);
+    });
+    if (this.signal.aborted || grid.rows.indexOf(row[0]) < 0) return false;
+    grid.measureBox();
+    const tile = this.view.rectOf(thing);
+    grid.bringTo(grid.rows.indexOf(row[0]), tile.y + tile.h / 2 - grid.box.top);
+    return true;
+  }
+
+  /** Waits until the grid's rows are as they should be, though not without end. */
+  private async ordered(are: (rows: Grid["rows"]) => boolean): Promise<void> {
+    const until = performance.now() + ORDER_MS;
+    for (;;) {
+      const grid = this.host.grid();
+      if (!grid || are(grid.rows) || this.signal.aborted || performance.now() > until) return;
+      await frame();
+    }
+  }
+
+  /** The thing whose card is at a point of the window, or nearest to the middle of the page. */
+  private cardAt(grid: Grid, at?: { x: number; y: number }): number {
+    grid.measureBox();
+    const to = at ?? {
+      x: grid.box.left + grid.viewportW / 2,
+      y: grid.box.top + grid.viewportH / 2,
+    };
+    let best = -1;
+    let least = Number.POSITIVE_INFINITY;
+    for (const i of grid.visible) {
+      const r = grid.viewportRect(i);
+      if (!r) continue;
+      const away = Math.hypot(
+        Math.max(r.x - to.x, to.x - r.x - r.w, 0),
+        Math.max(r.y - to.y, to.y - r.y - r.h, 0),
+      );
+      if (away < least) [best, least] = [i, away];
+    }
+    const id = best < 0 ? undefined : grid.rows.idAt(best);
+    const card = grid.viewportRect(best);
+    if (id && card && !this.left) this.left = { id, y: card.y + card.h / 2 - grid.box.top };
+    return this.rows.findIndex((row) => row[0] === id);
+  }
+
+  /** Stands at one end of the way, ready to go to the other. */
+  private setOut(thing: number, from: End): boolean {
+    const grid = this.host.grid();
+    if (!grid || !this.view) return false;
+    grid.measureBox();
+    grid.covered = true;
+    if (!this.view.setOut(thing, grid, from)) return false;
+    this.show("zooming");
+    this.ride = new Ride(
+      from,
+      (p) => {
+        this.host.area.style.setProperty("--sq-wall-near", String(Math.max(0, p * 4 - 3)));
+        this.view?.stand(p);
+      },
+      (end) => this.arrive(end),
+    );
+    this.anchor = thing;
+    return true;
+  }
+  private anchor = -1;
+
+  private arrive(end: End): void {
+    this.ride = null;
+    this.taken = null;
+    if (end === 0) {
+      const under = this.host.grid();
+      if (under) under.covered = true;
+      this.view?.arrive();
+      this.show("everything");
+      this.into = null;
+      this.host.stands();
+      void this.renew();
+      return;
+    }
+    this.show(null);
+    const grid = this.host.grid();
+    if (grid) {
+      grid.covered = false;
+      // Not out of a field one may be typing in.
+      if (isTextField(document.activeElement)) this.into = null;
+      else if (this.into) grid.startAt(this.into);
+      else grid.focus(true);
+    }
+    // Where it is opened from next is another place.
+    [this.left, this.visits] = [null, false];
+    this.view?.arrive();
+    this.rest();
+  }
+
+  private rest(): void {
+    if (this.view) this.view.asleep = true;
+    if (this.asleep === null) this.asleep = setTimeout(() => this.end(), SLEEP_MS);
+  }
+
+  /** The way without motion: one shows in place of the other. */
+  private fade(end: End): void {
+    const { canvas, area } = this.host;
+    const shown = end === 0 ? canvas : area;
+    shown.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
+    this.arrive(end);
+  }
+
+  private show(what: "zooming" | "everything" | null): void {
+    const { area } = this.host;
+    if (what === null) delete area.dataset.wall;
+    else area.dataset.wall = what;
+  }
+
+  // ---- a hand that pinches
+
+  private get stands(): boolean {
+    return this.host.area.dataset.wall === "everything";
+  }
+
+  /** How far apart the fingers are, against when they took it; null with no hand on it. */
+  private hand: number | null = null;
+
+  /** A pinch begins at a point of the window. It has hold of the zoom as soon as that is there. */
+  async take(at: { x: number; y: number }): Promise<void> {
+    this.hand = 1;
+    this.last = 1;
+    if (!(await this.wake())) return this.end();
+    const from: End = this.stands ? 0 : 1;
+    if (this.host.reducedMotion()) {
+      // Nothing follows the fingers then: that they moved is enough.
+      const { x, y } = this.host.room();
+      if (from === 1) await this.open();
+      else await this.goIn(this.under(at.x - x, at.y - y));
+      return;
+    }
+    if (!this.ride) {
+      const { x, y } = this.host.room();
+      const grid = this.host.grid();
+      if (from === 0) await this.goIn(this.under(at.x - x, at.y - y), true);
+      else if (grid) this.setOut(this.cardAt(grid, at), 1);
+    }
+    const ride = this.ride as Ride | null;
+    if (!ride) return from === 1 ? this.end() : undefined;
+    const p = from === 0 || ride.p < 0.5 ? 0 : 1;
+    this.taken = { p: ride.p, from: p };
+    if (this.hand !== null) this.pinch(this.hand);
+    // Let go before there was anything to hold: a pinch all the same.
+    else this.release();
+  }
+
+  /** The fingers are `scale` times as far apart as when they took it. */
+  pinch(scale: number): void {
+    this.hand = scale;
+    this.last = scale;
+    const { ride, taken, view } = this;
+    if (ride && taken && view) ride.follow(pinched(view.zoom, taken.p, scale));
+  }
+  private last = 1;
+
+  release(): void {
+    this.hand = null;
+    const { ride, taken, view } = this;
+    if (!ride || !taken || !view) return;
+    const at = pinched(view.zoom, taken.p, this.last);
+    const end = letGo(ride.moving ? at : ride.p, ride.speed, taken.from, this.last);
+    this.taken = null;
+    if (end === 0) this.into = null;
+    this.turn(end === 0);
+    ride.goTo(end);
+  }
+
+  // ---- what is pointed at
+
+  private get wall() {
+    return (this.view as WallView).wall as NonNullable<WallView["wall"]>;
+  }
+
+  /** The thing at a point of the wall, in its own points. */
+  thingAt(x: number, y: number): number {
+    const thing = this.view?.wall ? wallAt(this.wall, x, y) : -1;
+    if (this.view) this.view.near = { x, y };
+    return this.isLit(thing) ? thing : -1;
+  }
+
+  move(way: WallMove): void {
+    if (!this.view?.wall || this.ride) return;
+    const from = this.on?.thing ?? this.anchor;
+    const to = this.lit
+      ? litMove(this.wall, this.order, from, way)
+      : wallMove(this.wall, from, way);
+    this.point(to, true);
+  }
+
+  /** The thing at a point of the wall, or under a search the nearest that it found. */
+  private under(x: number, y: number): number {
+    return this.lit ? litNear(this.wall, this.order, x, y) : wallAt(this.wall, x, y);
+  }
+
+  private isLit(thing: number): boolean {
+    const row = this.rows[thing];
+    return row !== undefined && (!this.lit || this.lit.has(row[0]));
+  }
+
+  point(thing: number, byKey = false): void {
+    const row = this.rows[thing];
+    if (!row || !this.view?.wall || !this.isLit(thing)) {
+      this.on = null;
+      this.say();
+      return;
+    }
+    const [id] = row;
+    const { wall } = this;
+    const place = this.placeOf(thing);
+    this.on = { thing, id, tile: wallRect(wall, thing), item: undefined, byKey, place };
+    this.records.request([id]);
+    this.say();
+  }
+
+  private say(): void {
+    const { on } = this;
+    if (on) on.item = this.records.get(on.id);
+    this.host.pointed(on && { ...on });
+  }
+
+  get pointedAt(): Pointed | null {
+    return this.on;
+  }
+
+  // ---- the end
+
+  private ended = false;
+  /** It goes, at once if need be: the grid is the page again. */
+  end(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.over.abort();
+    clearTimeout(this.still);
+    if (this.asleep !== null) clearTimeout(this.asleep);
+    this.ride?.stop();
+    this.ride = null;
+    this.show(null);
+    this.host.area.style.removeProperty("--sq-wall-near");
+    const grid = this.host.grid();
+    if (grid) grid.covered = false;
+    this.view?.dispose();
+    this.view = null;
+    this.records.dispose();
+    this.query.dispose();
+    this.host.pointed(null);
+    this.turn(false);
+    this.host.gone();
+  }
+}

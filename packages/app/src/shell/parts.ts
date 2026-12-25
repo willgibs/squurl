@@ -31,6 +31,11 @@ export const movesPart = lazyPart(() =>
   import("../moves/MovesLayer.tsx").then((m) => m.MovesLayer),
 );
 
+/** The whole view in the window at once, and the pinch that leads there. */
+export const everythingPart = lazyPart(() =>
+  import("../wall/Everything.tsx").then((m) => m.Everything),
+);
+
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 
@@ -50,6 +55,7 @@ export const SHELL_PARTS = [
   sortPart,
   smallPart,
   boardPart,
+  everythingPart,
   movesPart,
   alivePart,
 ] as const;

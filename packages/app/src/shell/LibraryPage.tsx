@@ -29,7 +29,7 @@ import type { CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
-import { GAP, HEAD_ROOM, PAD } from "./gridRoom.ts";
+import { GAP, HEAD_ROOM, PAD, PAD_TOP } from "./gridRoom.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { itemLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -73,8 +73,6 @@ import {
   viewLine,
 } from "./views.ts";
 
-// The grid's top inset clears the floating toolbar (12 + 40 + 12).
-const PAD_TOP = 64;
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards.
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
