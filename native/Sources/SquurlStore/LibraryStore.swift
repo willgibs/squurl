@@ -347,14 +347,17 @@ public final class LibraryStore: Sendable {
                 // Squurl did not end as it should. It can have ended at a value it could not read, and
                 // would again, each time it is started. A library that comes back from somewhere can
                 // say that it was closed whatever it holds. A migration reads and moves whole tables,
-                // and goes no further where a row names one that is not there. And where a change failed
-                // at an index, that may have the right id, and is not made again before that is known.
+                // and goes no further where a row names one that is not there. Nothing reads such a row
+                // wrongly, but whoever misses the tag it was should hear of it now. And where a change
+                // failed at an index, that may have the right id, and is not made again before that is
+                // known.
                 let mayBeMixed =
                     isLookedAt
                     ? options.firstLook == .own
                     : found.hasOddValues || !closedCleanly && !creating || migrates || isMarked
                 return try mayBeMixed
-                    && (!tablesOfMixedValues(db).isEmpty || !idsThatDiffer(db).isEmpty)
+                    && (!tablesOfMixedValues(db).isEmpty || !idsThatDiffer(db).isEmpty
+                        || hasLostReferences(db))
                     || migrates && hasLostReferences(db)
             }
             if found.isUnreadable || needsMending {
