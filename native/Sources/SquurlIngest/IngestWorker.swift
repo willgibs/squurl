@@ -199,9 +199,10 @@ public actor IngestWorker {
     }
 
     /// Queues ingest for items already in the library (the first step of the chain).
-    /// `behind`: the group of a move that brought them, which waits for those before it.
-    public func enqueue(_ ids: [ItemID], behind: Int? = nil) async throws {
-        let first = behind == 0 ? Set(ids.prefix(Self.firstScreenful)) : []
+    /// `behind`: the group of a move that brought them, which waits for those before it. `after`: how
+    /// many the groups before it brought. A group can be smaller than a screenful.
+    public func enqueue(_ ids: [ItemID], behind: Int? = nil, after: Int = 0) async throws {
+        let first = behind == nil ? [] : Set(ids.prefix(max(0, Self.firstScreenful - after)))
         // The last queued goes first among equals, and a move brings the newest first.
         let ids = behind == nil ? ids : ids.reversed()
         try await store.enqueue(

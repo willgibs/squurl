@@ -346,7 +346,7 @@ actor FolderMoves {
                         result.outcomes.filter { $0 != .noRoom }, refused: 0, to: progress,
                         continued, &own)
                     said(id, progress, before)
-                    await made(result.outcomes, rank, core)
+                    await made(result.outcomes, rank, after: so.added, core)
                     return await end(id, .noRoom)
                 }
                 if result.outcomes.contains(.failed), !Self.areThere(paths) {
@@ -354,7 +354,7 @@ actor FolderMoves {
                         result.outcomes.filter { $0 != .failed }, refused: 0, to: progress,
                         continued, &own)
                     said(id, progress, before)
-                    await made(result.outcomes, rank, core)
+                    await made(result.outcomes, rank, after: so.added, core)
                     return await end(id, .folderGone)
                 }
                 let wasStopped = result.outcomes.count < files.count
@@ -363,7 +363,7 @@ actor FolderMoves {
                     result.outcomes, refused: wasStopped ? 0 : refused, to: progress, continued,
                     &own)
                 said(id, progress, before)
-                await made(result.outcomes, rank, core)
+                await made(result.outcomes, rank, after: so.added, core)
                 await core.putBack(result.putBacks)
                 if wasStopped { return await end(id, .stopped) }
             } catch {
@@ -391,9 +391,12 @@ actor FolderMoves {
     }
 
     /// The items a group made: their previews are queued behind those of the groups before it.
-    private func made(_ outcomes: [MovedOutcome], _ rank: Int, _ core: Core) async {
+    private func made(
+        _ outcomes: [MovedOutcome], _ rank: Int, after: Int, _ core: Core
+    ) async {
         await core.queueIngest(
-            outcomes.compactMap { if case .added(let id) = $0 { id } else { nil } }, behind: rank)
+            outcomes.compactMap { if case .added(let id) = $0 { id } else { nil } }, behind: rank,
+            after: after)
         core.announcer.requestFinished(nil)
     }
 
