@@ -135,6 +135,24 @@ enum Rendering {
         default: true
         }
     }
+
+    /// Whether nothing shows through it, by its pixels: many a file could be clear and is not, the
+    /// screenshots of a Mac among them. For small images: it is drawn for this.
+    static func isSolid(_ image: CGImage) -> Bool {
+        guard hasAlpha(image) else { return true }
+        guard let context = bitmapContext(width: image.width, height: image.height, space: srgb)
+        else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let data = context.data else { return false }
+        let bytes = UnsafeRawBufferPointer(
+            start: data, count: context.bytesPerRow * context.height)
+        for y in 0..<context.height {
+            let row = y * context.bytesPerRow
+            // A little less than all of it: HEIC keeps this about as well as it keeps colors.
+            for x in 0..<context.width where bytes[row + x * 4 + 3] < 250 { return false }
+        }
+        return true
+    }
 }
 
 /// Writes derived images: HEIC (which keeps alpha and the colour profile and which WebKit
