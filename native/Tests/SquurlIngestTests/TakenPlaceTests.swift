@@ -79,7 +79,7 @@ import UniformTypeIdentifiers
         #expect(await TakenPlace.look(in: copy) == .notSaid)
     }
 
-    @Test(arguments: [UTType.jpeg, .tiff, .heic]) func itIsTakenOutAndNothingElse(_ type: UTType)
+    @Test(arguments: [UTType.jpeg, .heic]) func itIsTakenOutAndNothingElse(_ type: UTType)
         async throws
     {
         let ext = try #require(type.preferredFilenameExtension)
@@ -101,6 +101,11 @@ import UniformTypeIdentifiers
         #expect(await TakenPlace.look(in: copy) == .notSaid)
         let (before, after) = (try Self.pixels(url), try Self.pixels(copy))
         #expect(before == after, "not a pixel is another")
+        // Nor does it lie in the file where no reader is sent any more: the town, and the table's mark.
+        let bytes = try Data(contentsOf: copy)
+        for left in [Data("Ulm".utf8), Data([0x88, 0x25, 0, 4]), Data([0x25, 0x88, 4, 0])] {
+            #expect(bytes.range(of: left) == nil)
+        }
         let source = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
         let kept = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         #expect(kept?[kCGImagePropertyOrientation] as? Int == 6)
@@ -236,6 +241,18 @@ import UniformTypeIdentifiers
         let blocks = (0..<40).reduce(into: Data()) { data, _ in data += table }
         let many = try jpeg("many.jpg", Data(), behind: blocks)
         #expect(await TakenPlace.look(in: many) == .said)
+    }
+
+    /// macOS writes a TIFF anew behind what was there, coordinates and all.
+    @Test func aTIFFStaysWithItsOwner() async throws {
+        let url = try picture("a.tif", .tiff, [kCGImagePropertyGPSDictionary: Self.gps])
+        #expect(await TakenPlace.look(in: url) == .said)
+        #expect(await !TakenPlace.remove(from: url, to: dir.file("copy.tif")))
+        #expect(!TakenPlace.canBeRemoved(from: "tif") && !TakenPlace.canBeRemoved(from: "TIFF"))
+        // Whatever it is called.
+        let named = dir.file("b.jpg")
+        try FileManager.default.copyItem(at: url, to: named)
+        #expect(await !TakenPlace.remove(from: named, to: dir.file("copy.jpg")))
     }
 
     // MARK: Videos

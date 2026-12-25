@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Where a picture or a video says that it was taken, which is mostly somebody's home. It is looked for
 /// before a file is sent to somebody, and taken out of a copy without touching a pixel.
@@ -11,9 +12,14 @@ public enum TakenPlace {
     /// Pictures in one file that are looked at; an animation has no place for each of its frames.
     private static let mostImages = 32
 
-    /// The endings of what macOS can write again as it is, but for its descriptions.
+    /// The endings of what macOS can write again as it is, but for its descriptions. A TIFF is none: macOS
+    /// writes the new ones behind the old, and leaves the coordinates and the town in the file.
     private static let writable: Set<String> = [
-        "jpg", "jpeg", "heic", "heif", "tif", "tiff", "mov", "qt", "mp4", "m4v",
+        "jpg", "jpeg", "heic", "heif", "mov", "qt", "mp4", "m4v",
+    ]
+    /// The same pictures by what ImageIO calls them, whatever the file is called.
+    private static let writableTypes: Set<String> = [
+        UTType.jpeg.identifier, UTType.heic.identifier, UTType.heif.identifier,
     ]
 
     /// Whether it can be tried at all with a file of this ending. Whether it worked, `remove` says.
@@ -235,7 +241,8 @@ public enum TakenPlace {
     }
 
     private static func removeFromImage(_ url: URL, _ copy: URL) -> Bool {
-        guard let (source, type) = MediaProbe.imageSource(url) else { return false }
+        guard let (source, type) = MediaProbe.imageSource(url), writableTypes.contains(type)
+        else { return false }
         let count = CGImageSourceGetCount(source)
         guard
             let destination = CGImageDestinationCreateWithURL(
