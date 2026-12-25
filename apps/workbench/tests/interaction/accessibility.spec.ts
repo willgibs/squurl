@@ -261,7 +261,7 @@ test("a save, a move to Trash and an undo are announced", async ({ page }) => {
   await page.keyboard.press("Delete");
   await expect(notifications).toContainText("Moved 1 item to Trash");
   await notifications.getByRole("button", { name: "Undo" }).click();
-  await expect(announcer(page)).toHaveText("Undone");
+  await expect(announcer(page)).toHaveText("Undone: Moved 1 item to Trash");
   await expect.poll(() => total(page)).toBe(before + 1);
 });
 

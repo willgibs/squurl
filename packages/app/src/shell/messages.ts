@@ -10,6 +10,10 @@ import { cleanUntrustedText, timeOfDay } from "@squurl/ui";
 /** The most things a board holds (the contract's `BOARD_NODES_MAX`; messages.test.ts compares them). */
 export const BOARD_THINGS_MOST = 5000;
 
+/** Conditions and no words: there are none to quote. */
+export const noResultsTitle = (words: string): string =>
+  words ? `No results for “${words}”` : "No results";
+
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 

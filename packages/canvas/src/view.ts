@@ -196,11 +196,9 @@ const TOOL_WORDS: Record<Tool, string> = {
   color: "Color. Return puts it near the middle",
 };
 const HELP =
-  "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
-  "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
-  "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
-  "Command D copies, Command left and right bracket change the order, Command B makes words bold. " +
-  "Control Shift Tab goes to the bar with what is chosen. ";
+  "Tab goes from thing to thing and chooses each; Space keeps one chosen while you go on. " +
+  "Arrow keys move what is chosen, with Option they resize it. Return opens it. " +
+  "Control Shift Tab goes to the bar, which has the rest. ";
 const HELP_TOOLS =
   "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
 const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
@@ -550,6 +548,7 @@ export class BoardView {
    */
   refresh(): void {
     this.#layer.inkAgain();
+    this.#layer.nameAgain();
     this.#redraw("all");
     this.#redraw("rest");
   }

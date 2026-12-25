@@ -1196,6 +1196,7 @@ export function Shell({
         onDragStart={dragOut.onStart}
         onSort={sort.open}
         onRediscover={openRediscover}
+        announce={announce}
       />
     ),
     collections: () =>
@@ -1572,7 +1573,9 @@ export function Shell({
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
-        {PairingPrompt ? <PairingPrompt store={pairing} onError={toast} /> : null}
+        {PairingPrompt ? (
+          <PairingPrompt store={pairing} onError={toast} announce={announce} />
+        ) : null}
         <SettingsPart
           client={real}
           host={settings.host}
