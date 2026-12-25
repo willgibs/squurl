@@ -21,7 +21,7 @@ import { usePart } from "../lazy.ts";
 import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { focusIsFree } from "../shell/focus.ts";
 import { useEvent } from "../shell/hooks.ts";
-import { isMeta, isTextField } from "../shell/keys.ts";
+import { isMeta, isSliderStep, isTextField } from "../shell/keys.ts";
 import { cleanName, itemLabel, itemName } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { rediscoverPart } from "../shell/parts.ts";
@@ -297,7 +297,7 @@ export function useRediscover(o: {
   };
   const young = snap?.young != null;
   const key = (e: KeyboardEvent): boolean => {
-    if (!on) return false;
+    if (!on || isSliderStep(e)) return false;
     if (steps && shown() && isMeta(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
       if (!e.repeat) toggleLabel();
       return true;

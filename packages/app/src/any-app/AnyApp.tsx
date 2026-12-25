@@ -406,6 +406,9 @@ function Hint(p: {
   );
 }
 
+/** A click this soon after the pointer belongs to it. */
+const PRESS_QUIET_MS = 1000;
+
 function Picture(p: {
   item: Item;
   tile: Tile;
@@ -421,6 +424,7 @@ function Picture(p: {
   const [failed, setFailed] = useState<string | undefined>();
   const self = useRef<HTMLDivElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  const pointerAt = useRef(Number.NEGATIVE_INFINITY);
   const words = cardWordsOf(item, "small");
   const asWords = words !== null && (words.always || !src || failed === src);
   // biome-ignore lint/correctness/useExhaustiveDependencies: brought into view as it becomes the one.
@@ -439,6 +443,7 @@ function Picture(p: {
     p.onDrag({ x: (from.x - box.x) / box.width, y: (from.y - box.y) / box.height });
   };
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the field holds the keys, and Return copies.
     <div
       ref={self}
       id={`sq-any-${item.id}`}
@@ -456,12 +461,18 @@ function Picture(p: {
         height: tile.h,
         ...(asWords || item.color === undefined ? {} : { background: `#${colorHex(item.color)}` }),
       }}
+      // A click with no pointer just before it is a screen reader's press, which sends nothing else.
+      onClick={(e) => {
+        if (e.timeStamp - pointerAt.current >= PRESS_QUIET_MS) p.onPress(false);
+      }}
       onPointerDown={(e) => {
         e.preventDefault();
+        pointerAt.current = e.timeStamp;
         if (e.button === 0) press.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerMove={move}
       onPointerUp={(e) => {
+        pointerAt.current = e.timeStamp;
         if (press.current) p.onPress(e.metaKey);
         press.current = null;
       }}

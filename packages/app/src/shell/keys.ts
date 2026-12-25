@@ -15,6 +15,25 @@ export function take(e: KeyboardEvent): void {
   e.stopPropagation();
 }
 
+/** Opens what a secondary click opens: Control Return is the Mac's own key for it. */
+export const isMenuKey = (e: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey">): boolean =>
+  e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey) || (e.key === "Enter" && e.ctrlKey);
+
+type Arrow = Pick<KeyboardEvent, "key" | "code" | "target">;
+
+/**
+ * A screen reader turned a slider up or down: WebKit sends the page → or ←, from no key at all
+ * (`code` is empty). A real ← or → may mean something else there, as in the focused view.
+ */
+export const isSliderStep = (e: Arrow): boolean =>
+  e.code === "" &&
+  (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+  (e.target as Element | null)?.closest?.("[role='slider']") != null;
+
+/** The key a slider goes by, a screen reader's step among them. */
+export const sliderKey = (e: Arrow): string =>
+  isSliderStep(e) ? (e.key === "ArrowRight" ? "ArrowUp" : "ArrowDown") : e.key;
+
 /** A held Return repeats keydown, and every repeat would press the button again. */
 export function onlyFirstReturn(e: Pick<KeyboardEvent, "key" | "repeat" | "preventDefault">): void {
   if (e.key === "Enter" && e.repeat) e.preventDefault();

@@ -184,6 +184,8 @@ const ZOOMS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 const MOST_RINGS = 60;
 /** How far from an arrow's line, in screen px, a press still takes it. */
 const ARROW_REACH = 7;
+/** A click this soon after the pointer belongs to it. */
+const PRESS_QUIET_MS = 1000;
 /** How many things near a gesture can be lined up with, the nearest ones. */
 const MOST_TARGETS = 160;
 export const NEW_FRAME = { w: 420, h: 300 };
@@ -278,6 +280,8 @@ export class BoardView {
   #style: WordsStyle = { face: "sans", size: "m", bold: false, align: "left", muted: false };
   #cropping: Cropping | null = null;
   #focused: NodeID | null = null;
+  /** When the pointer was last pressed or let go. */
+  #pointerAt = Number.NEGATIVE_INFINITY;
   #byKeys = false;
   #space = { down: false, used: false };
   /** Space was pressed: what is chosen was put together by hand, and Tab leaves it be. */
@@ -383,6 +387,7 @@ export class BoardView {
     root.addEventListener("lostpointercapture", this.#onLost);
     root.addEventListener("dblclick", this.#onDouble);
     root.addEventListener("contextmenu", this.#onMenu);
+    root.addEventListener("click", this.#onBareClick);
     root.addEventListener("wheel", this.#onWheel, { passive: false });
     root.addEventListener("gesturestart", this.#onPinch as EventListener);
     root.addEventListener("gesturechange", this.#onPinch as EventListener);
@@ -1444,7 +1449,28 @@ export class BoardView {
     return { at: this.#local(e), shift: e.shiftKey, alt: e.altKey, free: e.metaKey || e.ctrlKey };
   }
 
+  /**
+   * A click with no pointer just before it is a screen reader's press, which sends nothing else. It
+   * puts a thing with those chosen or takes it out, as Space does and as in the library's grid.
+   */
+  #onBareClick = (e: MouseEvent): void => {
+    if (e.timeStamp - this.#pointerAt < PRESS_QUIET_MS || this.#typing.has(e.target as Node))
+      return;
+    const thing = (e.target as Element).closest<HTMLElement>("[data-node-id]");
+    const n = this.#engine.doc.get(thing?.dataset.nodeId as NodeID);
+    if (!n) return;
+    this.#finish();
+    this.root.focus({ preventScroll: true });
+    this.#focused = n.id;
+    const next = new Set(this.#engine.selection);
+    if (!next.delete(n.id)) next.add(n.id);
+    this.#pinned = true;
+    this.#engine.select(next);
+    this.#saySelected();
+  };
+
   #onDown = (e: PointerEvent): void => {
+    this.#pointerAt = e.timeStamp;
     const target = e.target as Element;
     if (this.#typing.has(target)) return;
     if (this.#press || this.#gesture) {
@@ -1634,6 +1660,7 @@ export class BoardView {
   }
 
   #onUp = (e: PointerEvent): void => {
+    this.#pointerAt = e.timeStamp;
     if (this.#press?.pointer === e.pointerId) {
       const { click } = this.#press;
       this.#press = null;

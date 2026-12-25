@@ -5,6 +5,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import type { GridHandle } from "../grid/index.ts";
+import { isMenuKey } from "../shell/keys.ts";
 
 export type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
@@ -52,7 +53,7 @@ export function useCardMenu(grid: Grid, on: boolean): CardMenu {
       open(e, () => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }));
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) open(e, (card) => card);
+      if (isMenuKey(e)) open(e, (card) => card);
     };
     document.addEventListener("contextmenu", onContext);
     document.addEventListener("keydown", onKey);
