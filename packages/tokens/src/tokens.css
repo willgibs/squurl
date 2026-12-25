@@ -480,3 +480,32 @@
   background: var(--sq-ground);
   -webkit-font-smoothing: antialiased;
 }
+
+/* 6. Reduce Transparency: glass is a solid raised surface. The Mac app says it by an attribute of
+   the root, as WebKit does not know the media feature (ShellWebView.swift)... */
+:root[data-solid-glass],
+:root[data-solid-glass] [data-scheme] {
+  --sq-glass-tint: var(--sq-surface-raised);
+  --sq-glass-panel-tint: var(--sq-surface-raised);
+  --sq-glass-rail-tint: var(--sq-surface-raised);
+  --sq-glass-overlay-tint: var(--sq-surface-raised);
+  --sq-glass-chip-tint: var(--sq-surface-raised);
+  --sq-blur-glass: none;
+  --sq-blur-chip: none;
+  --sq-blur-overlay: none;
+}
+
+/* ...a browser by the feature. Keep identical to the block above. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-solid-glass]),
+  [data-scheme] {
+    --sq-glass-tint: var(--sq-surface-raised);
+    --sq-glass-panel-tint: var(--sq-surface-raised);
+    --sq-glass-rail-tint: var(--sq-surface-raised);
+    --sq-glass-overlay-tint: var(--sq-surface-raised);
+    --sq-glass-chip-tint: var(--sq-surface-raised);
+    --sq-blur-glass: none;
+    --sq-blur-chip: none;
+    --sq-blur-overlay: none;
+  }
+}

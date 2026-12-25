@@ -103,6 +103,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
         webView = ShellWebView(frame: .zero, configuration: configuration)
         webView.allowsMagnification = false
+        webView.followReducedTransparency()
         webView.allowsBackForwardNavigationGestures = false
         webView.autoresizingMask = [.width, .height]
 

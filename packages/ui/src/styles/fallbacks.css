@@ -1,6 +1,7 @@
 /*
  * Fallbacks for glass, imported last so they win over every recipe (glass button).
- * Without backdrop-filter, or with Reduce Transparency on, glass is a solid raised surface.
+ * Without backdrop-filter glass is a solid raised surface. (With Reduce Transparency its tokens
+ * are, tokens.css.)
  * background-color only, so hover fills laid over the tint as a background-image still show.
  */
 @layer components {
@@ -9,15 +10,6 @@
     .sq-glass[data-material],
     .sq-button[data-variant="glass"] {
       background-color: var(--sq-surface-raised);
-    }
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .sq-glass,
-    .sq-glass[data-material],
-    .sq-button[data-variant="glass"] {
-      background-color: var(--sq-surface-raised);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
     }
   }
 }
