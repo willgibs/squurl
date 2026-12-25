@@ -678,20 +678,25 @@ extension PagePicture {
         await h.finish()
     }
 
-    /// 24 million pixels are 96 MB before anything is drawn on them; a quarter of that fits.
-    @Test func aPageThatTakesTooMuchMemoryIsDrawnHalfAsLarge() async throws {
+    /// 24 million pixels are 96 MB before anything is drawn on them; a quarter of that fits. Also when
+    /// the helper is at it between two looks at its memory, or no look comes in time.
+    @Test(arguments: [PDFWire.word, PDFWire.unwatchedWord])
+    func aPageThatTakesTooMuchMemoryIsDrawnHalfAsLarge(word: String) async throws {
         let h = try Harness()
         try await h.worker.start()
         let id = try await PDFPagesTests.added(h, sound())
         #expect(await h.worker.waitUntilIdle())
-        let artist = PageArtist(store: h.store, reader: reader(megabytes: 80))
+        let artist = PageArtist(
+            store: h.store, reader: reader(PDFTool(word: word), megabytes: 80))
         let whole = try #require(PageAsk(item: id.rawValue, variant: "page.1.w4200"))
         let data = try #require(await artist.picture(whole).data)
-        #expect(PDFWire.sizeOfJPEG(data)?.width == 2100)
+        let size = try #require(PDFWire.sizeOfJPEG(data))
+        #expect(size.width == 2100, "drawn \(size)")
         let part = try #require(
             PageAsk(item: id.rawValue, variant: "page.1.z8000.100.200.4800.4900"))
         let drawn = try #require(await artist.picture(part).data)
-        #expect(try #require(PDFWire.sizeOfJPEG(drawn)) == (2400, 2450))
+        let partly = try #require(PDFWire.sizeOfJPEG(drawn))
+        #expect(partly == (2400, 2450), "drawn \(partly)")
         await artist.close()
         await h.finish()
     }

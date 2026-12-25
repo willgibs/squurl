@@ -13,7 +13,12 @@ public enum PDFHelper {
     /// Never returns when this process was started to be the helper; otherwise does nothing.
     public static func runIfAsked() {
         let arguments = CommandLine.arguments
-        guard arguments.count == 4, arguments[1] == PDFWire.word,
+        #if DEBUG
+            let words = [PDFWire.word, PDFWire.unwatchedWord]
+        #else
+            let words = [PDFWire.word]
+        #endif
+        guard arguments.count == 4, words.contains(arguments[1]),
             let role = PDFWire.Role(rawValue: arguments[2]),
             let megabytes = Int(arguments[3]), megabytes > 0
         else { return }
@@ -22,14 +27,15 @@ public enum PDFHelper {
         guard fstat(PDFWire.line, &facts) == 0, facts.st_mode & S_IFMT == S_IFSOCK else {
             exit(64)
         }
-        run(as: role, limit: UInt64(megabytes) << 20)
+        run(
+            as: role, limit: UInt64(megabytes) << 20, isWatched: arguments[1] == PDFWire.word)
     }
 
-    private static func run(as role: PDFWire.Role, limit: UInt64) -> Never {
+    private static func run(as role: PDFWire.Role, limit: UInt64, isWatched: Bool) -> Never {
         endPlainly()
         pthread_set_qos_class_self_np(
             role == .calm ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED, 0)
-        let watch = Watch(limit: limit)
+        let watch = Watch(limit: limit, looks: isWatched)
         // PDFKit looks for its own program's bundle, and finds it while it is known already.
         _ = Bundle.main.bundleIdentifier
         // Where PDFs cannot be read at all, every one would seem to have brought its helper down.
@@ -47,6 +53,7 @@ public enum PDFHelper {
                     let known = pdf ?? PDFFile(file)
                     pdf = known
                     let said = known.answer(ask)
+                    watch.lookBack()
                     answer(
                         said == nil ? PDFWire.Status.unreadable : PDFWire.Status.answered,
                         said ?? Data())
@@ -136,18 +143,23 @@ public enum PDFHelper {
 }
 
 /// Looks at this process's memory every 5 ms while it is at work, and whether Squurl is still there.
-/// Nothing inside a reading PDFKit could, and nobody outside would once Squurl has been killed.
+/// Nothing inside a reading PDFKit could, and nobody outside would once Squurl has been killed. What
+/// came and went between two looks is found before the answer goes out (`lookBack`).
 private final class Watch: Sendable {
+    private let limit: UInt64
     private let atWork = Atomic(false)
     private let began = DispatchSemaphore(value: 0)
 
-    init(limit: UInt64) {
+    /// `looks`: false only in a test, as if every look came too late.
+    init(limit: UInt64, looks: Bool) {
+        self.limit = limit
+        guard looks else { return }
         let squurl = getppid()
         let thread = Thread { [self] in
             while true {
                 began.wait()
                 while atWork.load(ordering: .relaxed) {
-                    if Self.footprint() > limit { _exit(PDFWire.outOfMemory) }
+                    if Self.memory().now > limit { _exit(PDFWire.outOfMemory) }
                     if getppid() != squurl { _exit(0) }
                     usleep(5000)
                 }
@@ -164,8 +176,13 @@ private final class Watch: Sendable {
         atWork.store(false, ordering: .relaxed)
     }
 
-    /// What Activity Monitor calls its memory.
-    private static func footprint() -> UInt64 {
+    /// Ends the process when it took more at any time than it may.
+    func lookBack() {
+        if Self.memory().most > limit { _exit(PDFWire.outOfMemory) }
+    }
+
+    /// What Activity Monitor calls its memory, and the most it has been.
+    private static func memory() -> (now: UInt64, most: UInt64) {
         var facts = task_vm_info_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -174,6 +191,7 @@ private final class Watch: Sendable {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        return result == KERN_SUCCESS ? facts.phys_footprint : 0
+        guard result == KERN_SUCCESS else { return (0, 0) }
+        return (facts.phys_footprint, UInt64(max(0, facts.ledger_phys_footprint_peak)))
     }
 }

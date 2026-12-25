@@ -18,6 +18,11 @@ package enum PDFWire {
 
     /// The first word `squurl` is started with to be the helper, never typed by a person.
     package static let word = "read-pdf"
+    #if DEBUG
+        /// The same helper with nobody looking at its memory while it is at work: only tests ask for
+        /// it, to see that what was missed is found before it answers.
+        package static let unwatchedWord = "read-pdf-unwatched"
+    #endif
     /// The second: what it is there for.
     package enum Role: String {
         /// Pages a person waits for.
