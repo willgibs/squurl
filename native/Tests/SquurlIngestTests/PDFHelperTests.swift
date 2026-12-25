@@ -598,7 +598,7 @@ extension PagePicture {
         let log = Log()
         let falls = try fence(2...99, StandIn.greets + "\(change) '\(url.path)'; exit 11")
         let reader = reader(falls, log: log)
-        await #expect(throws: PDFTrouble.noHelper("its file cannot be read now")) {
+        await #expect(throws: PDFTrouble.notNow("its file cannot be read now")) {
             try await reader.facts(of: url, limit: limit)
         }
         #expect(log.lines == ["A PDF was not read: its file cannot be read now."])
@@ -664,7 +664,7 @@ extension PagePicture {
         #expect(try tool.stands { _ in })
         let log = Log()
         let reader = reader(tool, log: log)
-        await #expect(throws: PDFTrouble.noHelper(PDFTool.late)) {
+        await #expect(throws: PDFTrouble.notNow(PDFTool.late)) {
             try await reader.facts(of: sound(), limit: limit)
         }
         #expect(log.lines == ["A PDF was not read: \(PDFTool.late)."])
@@ -902,6 +902,18 @@ extension PagePicture {
             _ = try? PDFQuestion<CGImage>.firstPage(longEdge: 4).read(data)
             _ = PDFWire.sizeOfJPEG(Data([0xFF, 0xD8, 0xFF]) + data)
         }
+    }
+
+    /// It can greet and be gone before Squurl has said a word to it.
+    @Test func aHelperThatIsGoneAtOnceDoesNotTakeSquurlAlong() throws {
+        let (own, its) = try PDFChild.line()
+        defer { close(own) }
+        var (isSet, size) = (Int32(0), socklen_t(MemoryLayout<Int32>.size))
+        try #require(getsockopt(own, SOL_SOCKET, SO_NOSIGPIPE, &isSet, &size) == 0 && isSet != 0)
+        close(its)
+        let sent = write(own, "ask", 3)
+        let error = errno
+        #expect(sent == -1 && error == EPIPE)
     }
 
     /// An answer is no longer than the longest there is to its question, whatever it says and

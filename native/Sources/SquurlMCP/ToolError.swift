@@ -78,6 +78,10 @@ struct ToolError: Error, Sendable {
             details: ["reason": .string(why?.rawValue ?? "library_closed")])
     }
 
+    static let busy = ToolError(
+        sentence: Sentence.locked, code: "LIBRARY_LOCKED",
+        message: "Squurl is open and did not answer in time.", retryable: true)
+
     static let noIdentity = ToolError(
         sentence: Sentence.noIdentity, code: "ACCESS_DENIED",
         message: "This agent sent no client name and was started without --client.",
@@ -181,6 +185,11 @@ struct ToolError: Error, Sendable {
         let reason = error["details"]?["reason"]?.string
         // The service's own refusal, told in exactly the words the shim has always used.
         if code == "ACCESS_DENIED", reason == "paused" { return .paused }
+        // A library that is missing has the code of one that is busy. Only the busy one is worth
+        // another try.
+        if code == "LIBRARY_LOCKED", let why = reason.flatMap(LibraryMissing.init(rawValue:)) {
+            return .noLibrary(why, message: error["message"]?.string ?? why.message)
+        }
         let sentence: String =
             switch code {
             case "APP_NOT_RUNNING": Sentence.appNotRunning

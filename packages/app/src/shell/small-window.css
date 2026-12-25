@@ -1,0 +1,71 @@
+/*
+ * A window narrower than the Mac app's can be (its least is 720): the interface in a browser, on a
+ * phone say. One row has no room for everything there. The three places stand at the window's foot,
+ * by their names, and leave the toolbar to the sidebar's toggle, the search, View and Add. Unlayered,
+ * as shell.css, and after it.
+ */
+@media (max-width: 559px) {
+  .sq-shell[data-no-window-controls] {
+    --sq-window-controls-end: var(--sq-grid-gutter);
+  }
+  .sq-shell {
+    /* From the window's foot to over the places. */
+    --sq-places-room: calc(24px + var(--sq-control-lg) + var(--sq-space-2));
+  }
+  .sq-shell-toolbar-wrap {
+    right: var(--sq-grid-gutter);
+  }
+  .sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar:nth-child(n) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .sq-shell-toolbar .sq-mode {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    translate: -50% 0;
+    transition: opacity var(--sq-dur-bar-in) var(--sq-ease-travel);
+  }
+  .sq-shell-toolbar > :nth-child(2) {
+    grid-area: 1 / 1;
+  }
+  .sq-shell-toolbar > :last-child {
+    grid-area: 1 / 2;
+  }
+
+  /* Opened, the search has the whole row. */
+  .sq-shell-toolbar-folded > :nth-child(2):has(.sq-shell-search[data-open]) {
+    grid-column: 1 / -1;
+  }
+  .sq-shell-toolbar-folded:has(.sq-shell-search[data-open]) > :first-child {
+    visibility: visible;
+  }
+  .sq-shell-toolbar-folded:has(.sq-shell-search[data-open]) > :last-child {
+    visibility: hidden;
+  }
+  /* Its keys are a keyboard's, and their row is wider than the list. */
+  .sq-shell-toolbar .sq-search > .sq-kbd,
+  .sq-shell-suggest-foot {
+    display: none;
+  }
+
+  /* The selection's bar takes the places' place, and a toast stands over them. */
+  .sq-shell:has(> .sq-shell-selection[data-open]) .sq-mode {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .sq-shell-selection {
+    right: 8px;
+    left: 8px;
+  }
+  .sq-shell-selection-bar .sq-divider-v {
+    display: none;
+  }
+  .sq-toast-viewport:not([data-above-selection-bar]) {
+    bottom: calc(24px + var(--sq-control-lg) + var(--sq-space-2));
+  }
+
+  /* A page's last row can be scrolled clear of them. */
+  .sq-shell-grid .sq-grid-spacer {
+    padding-bottom: calc(var(--sq-places-room) - var(--sq-grid-gutter));
+  }
+}

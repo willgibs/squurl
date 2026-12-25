@@ -144,6 +144,24 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(sent.value?["tags"] as? [String] == ["swiss"])
     }
 
+    @Test func anAppThatIsTooBusyToAnswerIsNotToBeOpened() async throws {
+        let app = try FakeApp { peer, _ in
+            // Its hello, and then nothing for as long as the connection is there.
+            _ = peer.read()
+            _ = peer.read(within: 5)
+        }
+        defer { app.stop() }
+        let link = SocketCoreLink(
+            identity: LinkIdentity(label: "cli", name: "Command line"),
+            options: .init(
+                location: app.location, kind: .cli, handshakeTimeout: .milliseconds(200)))
+        let printed = Printed()
+        let code = await CLI(link: link, output: printed.output())
+            .add(CLI.AddRequest(texts: ["hello"]))
+        #expect(code == 9)
+        #expect(printed.err == [CLI.busy])
+    }
+
     @Test func aDroppedAddIsReportedOnceAndNeverResent() async throws {
         let requests = Mutex(0)
         let app = try FakeApp { peer, _ in
@@ -404,6 +422,28 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         cli.lockedRetries = [.zero, .zero]
         #expect(await cli.search(CLI.SearchRequest()) == 9)
         #expect(Set(ids.withLock { $0 }).count == 3)
+    }
+
+    /// A library that is missing has the same code, and does not come back for waiting. One that is
+    /// about to open at another place does.
+    @Test(arguments: [("disk_away", 1), ("not_there", 1), ("moving", 3)])
+    func aMissingLibraryIsNotWaitedFor(_ reason: String, _ tries: Int) async throws {
+        let ids = Mutex<[String]>([])
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while let request = peer.read(within: 10), let id = request["id"] as? String {
+                ids.withLock { $0.append(id) }
+                peer.write(
+                    #"{"v":1,"id":"\#(id)","status":"error","error":{"code":"LIBRARY_LOCKED","message":"No.","retryable":true,"details":{"reason":"\#(reason)"}}}"#
+                )
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        var cli = CLI(link: cliLink(app.location), output: printed.output())
+        cli.lockedRetries = [.zero, .zero]
+        #expect(await cli.search(CLI.SearchRequest()) == 3)
+        #expect(ids.withLock { $0 }.count == tries)
     }
 
     /// RATE_LIMITED: wait `retryAfterMs` and send again as a new request, writes too, for at

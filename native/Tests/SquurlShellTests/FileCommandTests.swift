@@ -8,7 +8,7 @@ import Testing
 @MainActor
 private func library(_ dir: TempDir) throws -> (TempDir, NativeCommands, FakeHostEffects) {
     try dir.write("itm_1/original.png", png())
-    try dir.write("itm_2/original.mp4", Data([0, 0, 0, 1]))
+    try dir.write("itm_2/original.mp4", Data([0, 0, 0, 0x0C]) + Data("ftypmp42".utf8))
     try dir.write("itm_3/original.jpg", Data([1]))
     let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
     return (dir, native, effects)
@@ -154,13 +154,67 @@ private func outside(_ library: TempDir, _ elsewhere: TempDir) throws -> (
     }
 }
 
+/// A library can hold anything an agent or a web page sent. What is no picture, movie, sound, PDF,
+/// font or document by its bytes and its ending alike is shown in Finder, whichever way it is asked
+/// for: every one of them ends in `shell.openFile`.
+@MainActor @Suite struct FilesThatAreNotOpenedTests {
+    let dir: TempDir
+    init() throws { dir = try TempDir() }
+
+    @Test(arguments: [
+        "original.command", "original.terminal", "original.dmg", "original.pkg", "original.fileloc",
+        "original.html", "original.zip", "original", "original.txt",
+    ])
+    func itIsShownInFinder(_ name: String) async throws {
+        // A picture's bytes help none of them: the Mac goes by the ending.
+        for (id, bytes) in [("itm_1", png()), ("itm_2", Data("words".utf8))] {
+            try dir.write("\(id)/\(name)", bytes)
+            let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+            #expect(try await native.openFile(json(["itemId": id])) == #"{"opened":false}"#)
+            #expect(effects.openedFiles.isEmpty)
+            #expect(effects.revealed.map(\.lastPathComponent) == [name])
+            let answer = try await native.defaultApp(json(["itemId": id]))
+            #expect(answer.contains(#""name":null"#) && answer.contains(#""opens":false"#))
+        }
+    }
+
+    @Test func aPictureThatIsNoneIsShownInFinder() async throws {
+        try dir.write("itm_1/original.png", Data("words".utf8))
+        let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+        #expect(try await native.openFile(json(["itemId": "itm_1"])) == #"{"opened":false}"#)
+        #expect(effects.openedFiles.isEmpty && effects.revealed.count == 1)
+    }
+
+    /// Its panel has a button that opens what it shows.
+    @Test func quickLookIsNotGivenThem() async throws {
+        let names = ["a.png", "b.command", "c.png", "d.html"]
+        for name in names { try dir.write(name, png()) }
+        let files = names.map { dir.url.appending(path: $0) }
+        for (index, place) in [(0, 0), (1, 1), (2, 1), (3, 1)] {
+            let given = await NativeCommands.forQuickLook(files, index: index)
+            #expect(given.files.map(\.lastPathComponent) == ["a.png", "c.png"])
+            #expect(given.index == place)
+        }
+        let none = await NativeCommands.forQuickLook([files[1]], index: 0)
+        #expect(none.files.isEmpty)
+        // Nor what cannot be looked at, whatever it is called.
+        let gone = dir.url.appending(path: "gone.png")
+        let left = await NativeCommands.forQuickLook([gone, files[0]], index: 0)
+        #expect(left.files.map(\.lastPathComponent) == ["a.png"] && left.index == 0)
+        #expect(await FileToOpen.wouldOpen(gone) == nil)
+        #expect(await FileToOpen.look(at: gone) == nil)
+    }
+}
+
 @MainActor @Suite struct DefaultAppTests {
     @Test func answersTheAppsNameOrNull() async throws {
         let dir = try TempDir()
         let (_, native, effects) = try library(dir)
-        #expect(try await native.defaultApp(json(["itemId": "itm_1"])) == #"{"name":"Preview"}"#)
+        var answer = try await native.defaultApp(json(["itemId": "itm_1"]))
+        #expect(answer.contains(#""name":"Preview""#) && answer.contains(#""opens":true"#))
         effects.appName = nil
-        #expect(try await native.defaultApp(json(["itemId": "itm_1"])) == #"{"name":null}"#)
+        answer = try await native.defaultApp(json(["itemId": "itm_1"]))
+        #expect(answer.contains(#""name":null"#) && answer.contains(#""opens":true"#))
     }
 
     @Test func refusesAnUnknownIdOrAFileOutside() async throws {

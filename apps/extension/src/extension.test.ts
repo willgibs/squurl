@@ -268,6 +268,10 @@ describe("state mapping", () => {
     const away = stateFromSave({ host: "queued", id, entry: "01J", why: "disk_away" }, id);
     expect(away).toEqual({ kind: "saved", queued: true, away: true });
     expect(badgeFor(away).title).toBe("Saved. Squurl will add it when its library is back.");
+    // About to open at another place, it is no more than busy.
+    const moving = stateFromSave({ host: "queued", id, entry: "01J", why: "moving" }, id);
+    expect(moving).toEqual({ kind: "saved", queued: true });
+    expect(badgeFor(moving).title).toBe("Saved. Squurl will add it as soon as it can.");
     expect(stateFromSave({ host: "queued", id: "other", entry: "01J" }, id)).toEqual(
       problem("bad_reply"),
     );
@@ -396,7 +400,7 @@ describe("state mapping", () => {
     });
     expect(badgeFor({ kind: "saved", queued: true })).toEqual({
       text: CHECK,
-      title: "Saved. Squurl will add it when it next opens.",
+      title: "Saved. Squurl will add it as soon as it can.",
     });
     expect(badgeFor({ kind: "problem", reason: "not_installed" })).toEqual({
       text: PROBLEM,

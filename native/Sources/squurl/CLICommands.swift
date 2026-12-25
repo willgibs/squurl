@@ -84,6 +84,7 @@ extension CLI {
                 throw Self.refusal(reason, message)
             case .noLibrary(let why, let message):
                 throw Self.noLibrary(why, message)
+            case .busy: throw Self.isBusy
             case .appNotRunning:
                 throw Failure(
                     code: 3, message: Self.notOpen,

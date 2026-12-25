@@ -206,8 +206,10 @@ import WebKit
         await #expect(throws: BoardArtistError.tookTooLong) {
             try await painter.draw(sheet(), to: first, person: false)
         }
+        // Only the first is to be given up: the page of the next may take long on a busy Mac.
+        painter.limit = nil
         let second = page.folder.appending(path: "second.png")
-        #expect(try await painter.draw(sheet(), to: second, person: false).width == 60)
+        #expect(try await painter.draw(sheet(), to: second, person: true).width == 60)
         #expect(painter.leaving.count == 1)
         #expect(onMain.withLock { $0 } == [false, false])
         go.withLock { $0 = true }

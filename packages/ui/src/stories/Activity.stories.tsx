@@ -8,6 +8,7 @@ import {
   RecentActivity,
 } from "../components/ActivityFeed.tsx";
 import { type AgentAppView, AgentsPage } from "../components/AgentsPage.tsx";
+import type { BroughtIn } from "../components/activityWords.ts";
 import { SettingsSurface } from "../components/Settings.tsx";
 
 // What agents did (board R8-6), in states the mock cannot hold still: an undo on its way, a
@@ -195,6 +196,50 @@ const removed: ActivitySessionView = {
   ],
 };
 
+/** Folders that came in, whoever brought them: one row each, by their names (`BROUGHT`). */
+const broughtIn = (
+  batchId: string,
+  items: number,
+  minute: number,
+  undone: Pick<ActivitySessionView["changes"][number], "undone" | "undoneByName"> | null = null,
+  by: Pick<ActivitySessionView, "clientId" | "clientName" | "clientKind"> = {
+    clientId: "cli_0",
+    clientName: "Squurl",
+    clientKind: "app",
+  },
+): ActivitySessionView => ({
+  ...by,
+  batchId,
+  startedAt: at(13, 21, minute),
+  changes: [
+    {
+      id: `${batchId}_1`,
+      command: "moves.start",
+      at: at(13, 21, minute),
+      whole: { items },
+      ...(undone ? { ...undone, undoneAt: at(13, 21, minute + 2) } : {}),
+    },
+  ],
+});
+const LONG_FOLDER = "Reference pictures for the garden site, 2016 to 2026";
+const BROUGHT = new Map<string, BroughtIn>([
+  ["mov_1", { names: ["Work"], given: 1, from: "eagle" }],
+  ["mov_2", { names: ["Work"], given: 1, from: "eagle" }],
+  ["mov_3", { names: [LONG_FOLDER], given: 1 }],
+  ["mov_4", { names: [LONG_FOLDER], given: 1, from: "eagle" }],
+  ["mov_5", { names: ["Posters", "Type"], given: 2 }],
+]);
+const AGENT = { clientId: "cli_1", clientName: "Claude Desktop", clientKind: "agent" } as const;
+/** Newest first, with an agent's session between them: what came in, and what of it was undone. */
+const FOLDERS: ActivitySessionView[] = [
+  broughtIn("mov_1", 99, 44),
+  broughtIn("mov_2", 99, 42, { undone: "you" }),
+  claudeOneUndone,
+  broughtIn("mov_3", 1240, 34, { undone: "you" }),
+  broughtIn("mov_4", 12400, 30),
+  broughtIn("mov_5", 310, 26, { undone: "app", undoneByName: "Claude Desktop" }, AGENT),
+];
+
 /** The host's sentence (Settings builds it from the contract's ACTIVITY_KEEP_DAYS; ui cannot import it). */
 const KEPT = "Kept on this Mac for 30 days.";
 
@@ -273,6 +318,8 @@ interface Args {
   /** A row's menu or the Rename dialog, open. */
   open?: { menu?: string; rename?: string };
   onUndo?: (target: ActivityUndo) => void;
+  /** What folders came in, by the batch. */
+  brought?: ReadonlyMap<string, BroughtIn>;
 }
 
 function Story({
@@ -286,6 +333,7 @@ function Story({
   paired = apps,
   open,
   onUndo = noop,
+  brought,
 }: Args): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const feed = {
@@ -295,6 +343,7 @@ function Story({
     now: NOW,
     timeZone: "UTC",
     kept: KEPT,
+    brought,
     ...(unreadable ? { status: "error" as const, onRetry: () => undefined } : {}),
   };
   const notices = notice ? [{ id: "n1", text: notice }] : [];
@@ -443,6 +492,17 @@ export const Unreadable: S = { args: { sessions: [], unreadable: true } };
 
 /** NOT DRAWN: the Activity page shows the same panel under its header. */
 export const PageUnreadable: S = { args: { page: true, sessions: [], unreadable: true } };
+/** Folders and an Eagle library that came in, two of them undone, and an agent's session between. */
+export const PageFolders: S = {
+  args: { page: true, sessions: FOLDERS, brought: BROUGHT },
+  tags: ["snap-width-1440"],
+};
+/** The same in the narrowest window: the names keep their room, and who undid it is under them. */
+export const PageFoldersNarrow: S = {
+  args: { page: true, sessions: FOLDERS, brought: BROUGHT },
+  tags: ["snap-width-720", "snap-height-820"],
+};
+
 /** R8-6 A: a session of reads only: "read only", no "Undo Session", its row without Undo. */
 export const ReadOnly: S = { args: { sessions: [claude(), cursorRead, tool] } };
 /** A session with reads and changes: the header counts the changes; the read has no Undo. */

@@ -45,6 +45,8 @@ public enum LinkState: Sendable, Hashable {
     case connected(LinkSession)
     /// Squurl isn't running, or the socket refused the connection.
     case appNotRunning
+    /// Squurl is open and did not come to answer in time. Nothing was asked of it yet.
+    case busy
     /// No token, or an unknown one. `canRequest`: the client may ask the user to pair it.
     case unpaired(canRequest: Bool)
     /// The app refused this client (`refused` with `reason`), with a sentence written by the app

@@ -14,6 +14,7 @@ import {
 import { Check } from "lucide-react";
 import { Fragment, type ReactElement, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
+import type { OpensIn } from "../host.ts";
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
@@ -54,7 +55,7 @@ export interface ItemMenuActions {
   ): void;
   reveal?(ids: readonly ItemID[]): void;
   openFile?(id: ItemID): void;
-  defaultApp?(id: ItemID): Promise<string | null>;
+  defaultApp?(id: ItemID): Promise<OpensIn>;
   /** The pictures nearest to this one, as a search (More like this). */
   moreLike?(id: ItemID): void;
   /** The save's file is missing (lane MF1): the rows that need it are dimmed or leave it out. */
@@ -78,8 +79,9 @@ export interface ItemMenuProps {
   actions?: ItemMenuActions;
 }
 
-/** The default app's name per file kind, kept for the session (R17-3 d7). */
-const appNames = new Map<string, string | null>();
+/** What each item's file opens in, as last heard: shown at once, and asked again at each opening. By
+ * the item, since two files said to be of one kind need not be. */
+const opensIn = new Map<ItemID, OpensIn>();
 
 /** Several selected: how many have a file, and how many have a file or an address. */
 interface Counts {
@@ -120,7 +122,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   // The item the menu opened on: a link or post among one selected item gets the link's actions.
   const { anchor, item: target, opening, close } = p.menu;
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [appName, setAppName] = useState<string | null>(null);
+  const [appName, setAppName] = useState<OpensIn>(null);
   // A row that moves focus elsewhere (Open, Rename…) keeps the menu from giving it to the grid.
   const keepFocus = useRef(false);
   const { grid, actions } = p;
@@ -130,22 +132,20 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   if (rowsOf !== opening) {
     setRowsOf(opening);
     setCounts(null);
-    setAppName((target?.mime && appNames.get(target.mime)) || null);
+    setAppName((target && opensIn.get(target.id)) ?? null);
   }
   const read = useEffectEvent((current: () => boolean) => {
     if (!actions) return;
     const ids = actions.selectedIds();
-    const mime = target?.mime;
     if (ids.length > 1) {
       void actions.records(ids).then((records) => {
         if (current()) setCounts(countsOf(records, ids, actions.isMissing));
       });
     } else if (target && hasFile(target) && actions.defaultApp && actions.openFile) {
-      if (mime && appNames.has(mime)) return;
       void actions
         .defaultApp(target.id)
         .then((name) => {
-          if (mime) appNames.set(mime, name);
+          opensIn.set(target.id, name);
           if (current()) setAppName(name);
         })
         .catch(() => {});

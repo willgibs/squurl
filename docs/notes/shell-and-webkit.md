@@ -14,6 +14,7 @@
 - `CGImageDestinationFinalize` writes into a hidden file beside the target and leaves it there when the disk is full.
 - `didFinish` can come before the page's module script has run: wait for the page's own `load`, inside the call.
 - The interface's styles say some things only under `.sq-shell` (the white of a card of words, its inset). What draws a board outside the shell needs `.sq-still`, and `still.test.ts` holds the two together.
+- Tab leaves out links, and buttons, checkboxes and radios without a `tabindex`, on a Mac whose "Keyboard navigation" (System Settings, Keyboard) is off, as it is on every new one. `preferences.tabFocusesLinks` puts all of them in, buttons too, whatever the Mac says; Option-Tab then goes to the fields alone. The browser specs press Option-Tab in WebKit, so they never showed it. A real Tab can be given to a web view in a window that is never shown: `window.sendEvent` with a key event (`KeyboardReachTests`).
 - WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
 - Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.
 - A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.
@@ -28,6 +29,8 @@
 - `sample <pid>` works on the page's own process without rights or a window, and names WebKit's functions: `lsappinfo list` gives the pid as "Squurl Web Content". The drawing is in "Squurl Graphics and Media".
 
 - A press the system takes over (`performDrag`, a file drag of ours) never ends for the page: WebKit hears no mouse-up, keeps its hover still, and spends the next press on it, which then is no click. `ShellWebView.endPress` tells it the button came up, beside the page, or it would be a click on what was pressed.
+- A picture that looks pale after it was dragged into another app, and blue after the next click, is chosen as text. WebKit begins a choice at any press that is dragged, also on `user-select: none` once the pointer has come over something else, and outside the window that is the page itself: the choice then covers all between. It is painted gray in a window that is not the active one, and over pictures too. Refusing `selectstart` ends it and leaves the focus as it is (`choosing.ts`); refusing `mousedown` keeps the focus from moving. `takeSnapshot` leaves the color of a choice out, so ask `getSelection()`.
+- A press that is not captured is heard only while the pointer is over what was pressed: pulled quickly, the pointer is out of the window at its first move, and neither that nor the button coming up is heard there.
 - A `ShellWebView` in a window that is never shown still takes `mouseDown(with:)` and `mouseUp(with:)`, hit test and `click` included (`WindowPressTests`).
 
 ## AppKit
@@ -70,5 +73,5 @@ Measured in WebKit 27 with videos that have their number drawn into each frame, 
 - No engine says which frame comes next. The file does: `frameTimes.ts` reads it from an MP4's or a MOV's own table in a few small ranges.
 - `playbackRate` below 1 is uneven: at a quarter of 24 a second each frame should stay 167 ms and stayed 67 to 204. Seeking frame by frame, each asked for the same number of whole ticks before it is due, gives 165 to 169.
 - A seek while it plays holds the picture that was there when it was asked: to repeat a stretch, ask once its last frame is up and before it is over. Asked later, a frame from beyond it flashes; earlier, its last frame is never seen. At 60 a second there is hardly such a moment, and the last frame is often left out.
-- Going back decodes from the last key frame. A loop often has one, at its start: in the app a frame back took 90 ms (at most 189) near the 20th of a 1000 by 750 one, and a frame on 13.
+- Going back decodes from the last key frame. A loop often has one, at its start: near the 20th frame of a 1000 by 750 one, in the app, a frame back took 21 ms (at most 44) and a frame on 8. On a busy Mac it was 90 (at most 189) and 13.
 - `ImageDecoder` goes back in a GIF by decoding from its first frame: 250 ms at frame 190, 3 ms for the next one.

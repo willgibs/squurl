@@ -1,5 +1,6 @@
 // What plays in the focused view (./FocusPlayer.tsx).
 import type { Item } from "@squurl/api/types";
+import type { OpensIn } from "../host.ts";
 import type { PageFile } from "./FocusPage.tsx";
 
 export type PlayerKind = "video" | "animated";
@@ -7,7 +8,7 @@ export type PlayerKind = "video" | "animated";
 /** Opening the item's original where it plays: the host's `openFile`, and its `defaultApp`. */
 export interface PlayerFile {
   open: () => void;
-  app?: (() => Promise<string | null>) | undefined;
+  app?: (() => Promise<OpensIn>) | undefined;
 }
 
 export interface Player {

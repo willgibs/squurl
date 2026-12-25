@@ -74,7 +74,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = []
+    static let notYet: Set<String> = ["items.fetchPicture", "items.stopPictures"]
 }
 
 enum Handlers {
@@ -297,6 +297,16 @@ enum Handlers {
         }
     }
 
+    /// Whether a file this client names is not taken for the person's own: what an agent, the
+    /// extension or a phone left in the Inbox. In the app and on the command line the person names
+    /// the file. Bytes are the person's own from the app alone.
+    static func sendsStrangersFiles(_ caller: API.CallerInfo) -> Bool {
+        switch caller.kind {
+        case .agent, .extension, .phone: true
+        case .app, .cli: false
+        }
+    }
+
     /// An API input as a store input, or the reason it fails on its own.
     static func newItem(_ call: Call, _ input: API.AddInput, picture: NewLinkPicture? = nil)
         -> Result<NewItem, CoreError>
@@ -312,7 +322,8 @@ enum Handlers {
             return .success(
                 NewItem(
                     .file(URL(fileURLWithPath: v.path)), details: ItemDetails(v),
-                    fileRoots: call.session.fileRoots))
+                    fileRoots: call.session.fileRoots,
+                    isFromElsewhere: sendsStrangersFiles(call.caller)))
         case .url(let v):
             // items.add downloads media inputs before it gets here; sync.upsert never fetches.
             guard v.expect != .media else {
@@ -325,13 +336,18 @@ enum Handlers {
                     CoreError(
                         .invalid, "sync.upsert never fetches; send expect link or the bytes"))
             }
-            return .success(NewItem(.url(v.url), details: ItemDetails(v), picture: picture))
+            return .success(
+                NewItem(
+                    .url(v.url), details: ItemDetails(v), picture: picture,
+                    isFromElsewhere: call.caller.kind != .app))
         case .data(let v):
             guard let bytes = Data(base64Encoded: v.base64) else {
                 return .failure(CoreError(.invalid, "base64 does not decode"))
             }
             return .success(
-                NewItem(.data(bytes, mime: v.mime, fileName: v.fileName), details: ItemDetails(v)))
+                NewItem(
+                    .data(bytes, mime: v.mime, fileName: v.fileName), details: ItemDetails(v),
+                    isFromElsewhere: call.caller.kind != .app))
         case .note(let v): return .success(NewItem(.note(v.text), details: ItemDetails(v)))
         }
     }
@@ -370,7 +386,7 @@ enum Handlers {
                 case .duplicate(let id, _, _, _): pictures[index] == .added ? id : nil
                 case .failed: nil
                 }
-            })
+            }, by: call.session.asker)
         await call.core.putBack(putBacks)
         var stored = zip(outcomes, pictures).makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
@@ -412,7 +428,7 @@ enum Handlers {
         return .success(
             NewItem(
                 .data(bytes, mime: media.mime, fileName: fileName(media.finalURL)),
-                details: details))
+                details: details, isFromElsewhere: true))
     }
 
     /// The last path segment, decoded, when it makes a usable name.

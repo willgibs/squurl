@@ -28,6 +28,11 @@ export {
   SHEET_SIDE_DEFAULT,
   SHEET_SIDE_MAX,
   SHEET_SIDE_MIN,
+  VISIT_PAGE_MAX_BYTES,
+  VISIT_PICTURE_MAX_BYTES,
+  VISIT_PICTURE_MIN_SIDE,
+  VISIT_TIMEOUT_MS,
+  VISITS_AT_ONCE,
 } from "./limits.ts";
 
 import {
@@ -203,7 +208,7 @@ export const ItemSort = named(
   z.enum(["newest", "oldest", "most_viewed", "nearest_color", "best_match", "by_color"]),
   {
     description:
-      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
+      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
   },
 );
 
@@ -229,7 +234,8 @@ export const ItemFilter = named(
     /** Any of these kinds. */
     kinds: z.array(ItemKind).max(7).optional(),
     /**
-     * Words to find: an item matches when every word starts some word of its title, note, author,
+     * Words to find: an item matches when every word starts some word, or is the plural or the
+     * singular of one, in its title, note, author,
      * file name, source title and address, a link's own url, the names of its tags, the words of
      * its details, text read from its picture, or what its picture shows, in any order, with case folded and accents
      * ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao,
@@ -564,6 +570,60 @@ export const ItemsUpdateResult = named(
     item: Item,
     /** Null when the patch changed nothing. */
     activityId: ActivityID.nullable(),
+  }),
+);
+
+// items.fetchPicture, items.stopPictures -----------------------------------
+
+export const ItemsFetchPictureParams = named(
+  "ItemsFetchPictureParams",
+  z.object({
+    /**
+     * A link: an item of kind url or post. Any other item, and a link kept as a file, fails with
+     * INVALID and details.reason not_a_link.
+     */
+    id: ItemID,
+  }),
+);
+
+export const FetchedPicture = named(
+  "FetchedPicture",
+  z.enum(["added", "kept", "none", "unusable", "failed", "stopped"]),
+  {
+    description:
+      "What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning.",
+  },
+);
+
+export const ItemsFetchPictureResult = named(
+  "ItemsFetchPictureResult",
+  z.object({
+    picture: FetchedPicture,
+    /** The link had no title and has the page's now. Also true without a picture. */
+    titled: z.boolean(),
+    /**
+     * With failed and unusable, why: FETCH_FAILED with the reasons of a url input's download
+     * (API README, "Fetching a url input"), for the page or for its picture.
+     */
+    error: ApiError.optional(),
+    /** Undoes the picture and the title together; null when the link is as it was. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
+export const ItemsStopPicturesParams = named(
+  "ItemsStopPicturesParams",
+  z.object({
+    /** The batch the items.fetchPicture requests were made in. */
+    batchId: BatchID,
+  }),
+);
+
+export const ItemsStopPicturesResult = named(
+  "ItemsStopPicturesResult",
+  z.object({
+    /** How many visits were cut off or kept from beginning. */
+    stopped: z.int().nonnegative(),
   }),
 );
 

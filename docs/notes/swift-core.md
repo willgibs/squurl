@@ -32,6 +32,8 @@
 - `F_GETPATH` of a file with hard links answers the name that was looked up last, by anyone, so it can lie in another folder. To be sure that nothing on a path is a link, open it with `O_NOFOLLOW_ANY`.
 
 ## Concurrency and timing
+- A decode that was given up on goes on to its end, minutes later on a busy Mac. Whatever it writes, or a folder it makes, goes through `Awaited.leave`, or it puts an old preview over a newer one and makes a library's folder again where it was moved from.
+- That other items were made does not show that the Mac has time: small pictures pass where a heavy one does not. `Decodes.macHasTime` measures it, and a test says it (`IngestConfiguration.hasTime`).
 - A task group waits for every child even after `cancelAll`; a blocked read or ImageIO call cannot be cancelled. Bound such work with a continuation resumed once (from work, timer or cancel handler) and abandon the stuck thread.
 - macOS can lose the wake-up of a thread blocked in `read` on an AF_UNIX socket after the peer's `shutdown(SHUT_WR)`. Never wait on a socket without a bound; `LineChannel` re-polls.
 - A test that `read`s a pipe must set `O_NONBLOCK`; a pipe to a child needs `F_SETNOSIGPIPE`, or the child's death kills the test runner.
@@ -63,3 +65,4 @@
 - A `URL` keeps what `resourceValues` first answered. Off the main thread nothing clears it, so free room asked of a kept URL never changes: make a new one each time. `volumeAvailableCapacityForImportantUsage` counts what the Mac would clear away, which can be ten times what is free.
 - On a virtual Mac, GitHub's among them, WebKit names no process for the graphics card: `_gpuProcessIdentifier` is 0. `kill` takes 0 for the caller's whole group, so a test that stopped "it" stopped its own run, and nothing was said for ten minutes.
 - With the older build system (`--build-system native`, as on GitHub) an executable's linker settings are put on the test bundle too. Repeat a link that fails only there with `swift build --build-system native --build-tests --scratch-path <another folder>`.
+- An original that came from an agent, the extension, a phone or a download carries macOS's `com.apple.quarantine`, which must outlive every copy. `clonefile` and `FileManager.copyItem` take it along; bytes written by hand do not: call `FromElsewhere.copy` after them.

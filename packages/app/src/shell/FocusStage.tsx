@@ -27,6 +27,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -358,6 +359,26 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
 
   const pointed = useRef<Pointed>(null);
+  /** Whether a moment is of the frame a video stands on; null while it plays. */
+  const stands = useRef<((at: number) => boolean) | null>(null);
+  /** The details of that frame, as one word. */
+  const there = () =>
+    (latest.current.props.item?.details ?? [])
+      .filter(({ place: { at } }) => at !== undefined && stands.current?.(at))
+      .map((d) => d.id)
+      .join(" ");
+  // Drawn again only where others are there than were drawn, not for each frame that is stepped to.
+  // One that was just made is drawn as it comes, with no word from the video.
+  const drawnThere = useRef("");
+  useLayoutEffect(() => {
+    drawnThere.current = there();
+  });
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  const onStand = (is: ((at: number) => boolean) | null) => {
+    stands.current = is;
+    if (there() !== drawnThere.current) drawAgain();
+  };
+  const [unplayed, setUnplayed] = useState<ItemID | null>(null);
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
@@ -543,7 +564,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       const focusIn = !!c && c.contains(document.activeElement);
       // Never while the pointer is over a control, focus is in one or the menu is open.
       const making = pointed.current?.making() ?? false;
-      if (hovering.current || focusIn || menuRef.current || paused.current || making)
+      // A toast stands above a video's bar, and would go down with it from under the pointer.
+      const toast = document.querySelector(".sq-toast:is(:hover, :focus-within)") !== null;
+      if (hovering.current || focusIn || menuRef.current || paused.current || making || toast)
         timer.current = setTimeout(fade, IDLE_MS);
       else setIdle(true);
     };
@@ -692,11 +715,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const r = viewRect(L.v, L.n);
     const grab = { x: (from.x - r.x) / r.w, y: (from.y - r.y) / r.h };
     const picture = { src: overviewSrc, color: cssColor(item.color ?? 0), w: L.n.w, h: L.n.h };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // A synthetic pointer cannot be captured.
-    }
     const session = onDragOut(item, { pictures: [picture], grab }, e.nativeEvent);
     carried.current = { session, last: e.nativeEvent };
     surface.current?.closest(".sq-morph")?.setAttribute("data-carried", "");
@@ -722,6 +740,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     drag.current = null;
+    // The words chosen beside it are let go. WebKit does so by itself; and a field that keeps the focus
+    // through the press, as the words of a detail do, keeps its caret.
+    if (!isTextField(document.activeElement)) getSelection()?.removeAllRanges();
     if (lens.current?.over() || pointed.current?.down(e)) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
@@ -731,7 +752,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const out = held && (!moves || e.metaKey) && !L.props.page && L.props.onDragOut !== undefined;
     const on = held && moves && !out;
     drag.current = { id: e.pointerId, from: p, v: L.v, page: L.page, moved: false, on, out };
-    if (on) {
+    // Held from the press on: a quick pull can be out of the window at its first move, and neither
+    // that nor the button coming up out there would be heard here.
+    if (on || out) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -857,6 +880,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // ------------------------------------------------------------------ details
 
+  const plays = item ? playerOf(item, props.plays, props.file) : undefined;
   const given = props.details;
   const shows = item !== null && !props.missing && !props.page && !shut && known !== "locked";
   const captioned = inspector === 0 && !frame && shows && !held && !seen?.between;
@@ -882,6 +906,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     pan,
     busy: () => props.picture()?.busy ?? false,
     seek: (to) => player.current?.seek(to),
+    still: () => player.current?.still() ?? null,
+    stands: (to) => stands.current?.(to) ?? false,
+    playable: plays?.kind === "video" && unplayed !== props.itemKey,
     small: props.overviewSrc,
     tile,
     pageUrl: (of) => (item && doc ? props.pages?.url(item, of, { width: CROPS_FROM }) : undefined),
@@ -1117,8 +1144,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
-  const plays = item ? playerOf(item, props.plays, props.file) : undefined;
-
   const foot = footMargin(s);
   const ground = {
     // The words of a frame keep the focus while the frame is held.
@@ -1127,6 +1152,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     onPointerMove,
     onPointerUp: endDrag,
     onPointerCancel: endDrag,
+    // However the pointer went, what was taken along is not left hanging.
+    onLostPointerCapture: () => letGo(true),
     onClick,
     onDoubleClick,
   };
@@ -1164,6 +1191,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               ? (el, at) => keepShown(given.client, item, el, at, given.undo.toast)
               : undefined
           }
+          moments={item?.details?.some((d) => d.place.at !== undefined) ?? false}
+          onStand={onStand}
+          onFail={() => setUnplayed(props.itemKey)}
           file={plays.file}
         />
       ) : null}

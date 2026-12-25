@@ -2,7 +2,9 @@ import type { Page } from "@playwright/test";
 
 /**
  * The key that moves focus to the next control. Playwright's WebKit, as Safari by default, Tabs
- * only to fields; Option-Tab reaches buttons and links too. Chromium Tabs to everything.
+ * only to fields and to what has a `tabindex`; Option-Tab reaches buttons and links too. Chromium
+ * Tabs to everything, and so does the Mac app, which asks WebKit for it: `KeyboardReachTests.swift`
+ * and `just smoke` hold that, as no test in a browser can.
  */
 export function tabKey(browserName: string): "Alt+Tab" | "Tab" {
   return browserName === "webkit" ? "Alt+Tab" : "Tab";

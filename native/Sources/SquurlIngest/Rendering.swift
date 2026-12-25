@@ -50,14 +50,15 @@ enum Rendering {
         generator.requestedTimeToleranceAfter = .positiveInfinity
         // A moment in, so a fade from black is not the poster.
         let moment = min(1.0, (duration ?? 0) * 0.1)
+        var passing: IngestError?
         for seconds in [moment, 0] {
-            if let result = try? await generator.image(
-                at: CMTime(seconds: seconds, preferredTimescale: 600))
-            {
-                return result.image
-            }
+            do {
+                return try await generator.image(
+                    at: CMTime(seconds: seconds, preferredTimescale: 600)
+                ).image
+            } catch { passing = MediaProbe.failure(error) ?? passing }
         }
-        throw IngestError.unreadable("no video frame can be decoded")
+        throw passing ?? .unreadable("no video frame can be decoded")
     }
 
     /// Scales down so the long edge is `longEdge`. Returns the image itself if it is already
@@ -149,35 +150,31 @@ enum DerivedEncoder {
     /// caller's to remove.
     static func write(
         _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
-        quality: Double, forceFallback: Bool = false
+        quality: Double, forceFallback: Bool = false, awaited: Awaited = Awaited()
     ) throws -> String {
         let image = try Rendering.normalized(image)
-        let folder = try layout.prepareFolder(for: id)
-        let temporaries = try layout.prepareTemporaryFolder()
+        let (folder, temporaries) = try awaited.leave {
+            (try layout.prepareFolder(for: id), try layout.prepareTemporaryFolder())
+        }
         let base = folder.appending(path: variant.rawValue)
-        if heicAvailable, !forceFallback,
-            (try? encode(
-                image, as: .heic, ext: "heic", base: base, temporaries: temporaries,
-                quality: quality)) != nil
-        {
-            return "heic"
+        func encode(_ type: UTType, _ ext: String) throws -> String {
+            try Self.encode(
+                image, as: type, ext: ext, base: base, temporaries: temporaries, quality: quality,
+                awaited)
+            return ext
         }
-        if Rendering.hasAlpha(image) {
-            try encode(
-                image, as: .png, ext: "png", base: base, temporaries: temporaries,
-                quality: quality)
-            return "png"
+        if heicAvailable, !forceFallback {
+            if let ext = try? encode(.heic, "heic") { return ext }
+            // Not for want of the encoder.
+            if awaited.isOver { throw CancellationError() }
         }
-        try encode(
-            image, as: .jpeg, ext: "jpg", base: base, temporaries: temporaries, quality: quality)
-        return "jpg"
+        return try Rendering.hasAlpha(image) ? encode(.png, "png") : encode(.jpeg, "jpg")
     }
 
-    @discardableResult
     private static func encode(
         _ image: CGImage, as type: UTType, ext: String, base: URL, temporaries: URL,
-        quality: Double
-    ) throws -> Bool {
+        quality: Double, _ awaited: Awaited
+    ) throws {
         let final = base.appendingPathExtension(ext)
         let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -191,11 +188,31 @@ enum DerivedEncoder {
         guard CGImageDestinationFinalize(destination) else {
             throw IngestError.encodeFailed("\(ext) encoding failed")
         }
-        guard rename(temporary.path, final.path) == 0 else {
-            throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
+        try awaited.leave {
+            guard rename(temporary.path, final.path) == 0 else {
+                throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
+            }
         }
-        return true
     }
+}
+
+/// Whether somebody still waits for a piece of work that cannot be stopped. Given up on, it goes on to
+/// its end, and by then its item may show something else or be gone, or the library lie in another
+/// place: so it leaves nothing behind any more, not a file and not a folder.
+final class Awaited: Sendable {
+    private let over = Mutex(false)
+
+    var isOver: Bool { over.withLock { $0 } }
+
+    /// Changes something on disk, unless it is over. It does not become so meanwhile.
+    func leave<T: Sendable>(_ change: () throws -> T) throws -> T {
+        try over.withLock { over in
+            guard !over else { throw CancellationError() }
+            return try change()
+        }
+    }
+
+    fileprivate func end() { over.withLock { $0 = true } }
 }
 
 /// Runs blocking image work on a utility-priority queue, so decoding never holds one of the few
@@ -214,6 +231,9 @@ enum IngestExecutor {
     /// Whether a person is waiting for all that the task does: `run` is then above the queue's own.
     @TaskLocal static var isWatched = false
 
+    /// Knows of every decode for the item the task is at work on.
+    @TaskLocal static var decodes: Decodes?
+
     /// `qos`: higher for what a person waits for, which on a busy Mac takes several times as long at
     /// the queue's own.
     static func run<T: Sendable>(
@@ -221,14 +241,33 @@ enum IngestExecutor {
         _ body: @escaping @Sendable () throws -> T
     ) async throws -> T {
         let qos = qos ?? (isWatched ? .userInitiated : .utility)
-        return try await race(limit: limit) { once in
-            queue.async(qos: qos, flags: .enforceQoS) {
-                // What waited for a thread until its caller had gone is not begun.
-                guard !once.isDecided else { return }
-                once.resume(with: Result { try autoreleasepool { try body() } })
-            }
-            return nil
+        let decodes = decodes
+        let work: @Sendable () throws -> T = {
+            if let decodes { return try decodes.doing(body) }
+            return try body()
         }
+        do {
+            return try await race(limit: limit) { once in
+                queue.async(qos: qos, flags: .enforceQoS) {
+                    // What waited for a thread until its caller had gone is not begun.
+                    guard !once.isDecided else { return }
+                    once.resume(with: Result { try autoreleasepool { try work() } })
+                }
+                return nil
+            }
+        } catch let error as IngestError {
+            if case .timedOut = error, let decodes { throw decodes.verdict(error) }
+            throw error
+        }
+    }
+
+    /// The same for work that leaves files: once this has returned or thrown, it leaves none any more.
+    static func run<T: Sendable>(
+        limit: Duration, leaving body: @escaping @Sendable (Awaited) throws -> T
+    ) async throws -> T {
+        let awaited = Awaited()
+        defer { awaited.end() }
+        return try await run(limit: limit) { try body(awaited) }
     }
 
     /// The same bound for async work (AVFoundation): on the deadline or on cancellation the
@@ -236,9 +275,14 @@ enum IngestExecutor {
     static func deadline<T: Sendable>(
         limit: Duration = defaultLimit, _ body: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        try await race(limit: limit) { once in
+        let decodes = decodes
+        let work: @Sendable () async throws -> T = {
+            if let decodes { return try await decodes.waiting(body) }
+            return try await body()
+        }
+        return try await race(limit: limit) { once in
             let task = Task {
-                do { once.resume(with: .success(try await body())) } catch {
+                do { once.resume(with: .success(try await work())) } catch {
                     once.resume(with: .failure(error))
                 }
             }

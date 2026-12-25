@@ -95,7 +95,7 @@ extension LibraryStore {
         _ body: (_ rid: Int64, _ added: Int64, _ place: Int) -> Void
     ) throws {
         let matching = try matching(db, filter)
-        let found = searchClause(["\"\(phrase)\"\(whole ? "" : "*")"])
+        let found = searchClause([whole ? "\"\(phrase)\"" : begun(phrase)])
         let fit = whole ? wholeFit(phrase) : fit([phrase])
         // As in `matching`: beside another list of items, each of them is asked.
         let asked = matching.source == "items" && filter.batch == nil ? found.sql : "+\(found.sql)"
@@ -192,8 +192,6 @@ private struct ClosestSearch {
                     places.append(
                         (item.rid, item.addedAt, match.onlyVivid ? Self.byVivid : Self.byColor))
                 }
-            } else if places.isEmpty, let one = Self.singular(word.phrase) {
-                places = try self.places(db, filter, one, whole: true)
             }
             having[index] = places.count
             for (rid, added, place) in places {
@@ -221,16 +219,6 @@ private struct ClosestSearch {
             if ofColor?.contains(rid) ?? true { places.append((rid, added, place)) }
         }
         return places
-    }
-
-    /// The word without the one "s" it ends in, after at least three letters from a to z.
-    static func singular(_ phrase: String) -> String? {
-        let bytes = Array(phrase.utf8)
-        let letters = UInt8(ascii: "a")...UInt8(ascii: "z")
-        guard bytes.count > 3, bytes.allSatisfy(letters.contains), bytes.last == UInt8(ascii: "s"),
-            bytes[bytes.count - 2] != UInt8(ascii: "s")
-        else { return nil }
-        return String(phrase.dropLast())
     }
 
     /// The items to list, in order, and what is said of the words; nil when none has any of them.

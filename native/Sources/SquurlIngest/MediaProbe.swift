@@ -6,24 +6,39 @@ import SquurlModels
 import SquurlStore
 import UniformTypeIdentifiers
 
-/// Why ingest gave up on a file. `unreadable` is permanent: retrying will not help.
-/// `timedOut` (a decoder stalled) is retried like other transient errors, up to the limit.
+/// Why a step of ingest came to nothing. `unreadable` is what the file is, and trying again will not
+/// help. Every other says nothing of the file: it is tried again, soon and then later
+/// (`LaterTries`).
 public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(String)
     case encodeFailed(String)
     case timedOut(Duration)
+    /// The Mac could not see to it just now.
+    case notNow(String)
+    /// What macOS plays videos with ended while it was at work on this one: because of it, or of another.
+    case playerEnded
 
     public var description: String {
         switch self {
         case .unreadable(let reason): "unreadable: \(reason)"
         case .encodeFailed(let reason): "encode failed: \(reason)"
         case .timedOut(let limit): "decoding took longer than \(limit)"
+        case .notNow(let reason): "not done: \(reason)"
+        case .playerEnded: "not done: what plays videos ended"
         }
     }
 
     var isPermanent: Bool {
         if case .unreadable = self { return true }
         return false
+    }
+
+    /// Whether nobody came to look at the file: it can be whatever it seems to be.
+    public var hadNoTime: Bool {
+        switch self {
+        case .timedOut, .notNow, .playerEnded: true
+        case .unreadable, .encodeFailed: false
+        }
     }
 }
 
@@ -86,9 +101,10 @@ public enum MediaProbe {
     /// decoder it was not made for. Each decoder runs off the cooperative pool, within `limit`.
     ///
     /// Never for a PDF, which `PDFReader` alone reads: here one is a file like any other.
-    public static func probe(_ url: URL, limit: Duration = .seconds(60)) async throws
-        -> ProbeResult
-    {
+    /// `qos`: higher for what somebody waits for.
+    public static func probe(
+        _ url: URL, limit: Duration = .seconds(60), qos: DispatchQoS? = nil
+    ) async throws -> ProbeResult {
         let size = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let hint = UTType(filenameExtension: url.pathExtension.lowercased())
         let namedImage =
@@ -103,7 +119,13 @@ public enum MediaProbe {
             namedVideo || container || hint == nil
             || hint?.conforms(to: .audiovisualContent) == true
 
-        if let result = try await IngestExecutor.run(limit: limit, { try image(url, size: size) }) {
+        if let result = try await IngestExecutor.run(
+            limit: limit, qos: qos,
+            {
+                try checkOpens(url)
+                return try image(url, size: size)
+            })
+        {
             return result
         }
         if mayBeVideo || namedImage {
@@ -114,7 +136,7 @@ public enum MediaProbe {
             } catch let error as IngestError {
                 // A file named as a video that will not play fails; a mislabelled image says
                 // so below; unnamed content no decoder knows is kept without a preview.
-                if case .timedOut = error { throw error }
+                if error.hadNoTime { throw error }
                 if namedVideo { throw error }
             }
         }
@@ -190,7 +212,8 @@ public enum MediaProbe {
     /// What a picture sent with a link is, from its header; nil for bytes a link cannot carry:
     /// another kind of file, one that moves, one too large. Throws when it was not told in time.
     static func linkPicture(_ bytes: Data, limit: Duration) async throws -> LinkPictureFacts? {
-        try await IngestExecutor.run(limit: limit) {
+        // Somebody waits for the link.
+        try await IngestExecutor.run(limit: limit, qos: .userInitiated) {
             let options = [kCGImageSourceShouldCache: false] as CFDictionary
             guard let source = CGImageSourceCreateWithData(bytes as CFData, options),
                 let type = CGImageSourceGetType(source) as String?,
@@ -353,7 +376,38 @@ public enum MediaProbe {
             throw CancellationError()
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            throw IngestError.unreadable("not a playable video (\(error.localizedDescription))")
+            throw failure(error)
+                ?? .unreadable("not a playable video (\(error.localizedDescription))")
         }
+    }
+
+    // MARK: What is the Mac's
+
+    /// What says nothing of the video: there was no decoder left, no memory, or the service that plays
+    /// videos was just started anew. Nil for everything else.
+    static func failure(_ error: any Error) -> IngestError? {
+        guard let code = (error as? AVError)?.code else { return nil }
+        // These two have no name on the Mac: media services were reset, an operation interrupted.
+        if code.rawValue == -11819 { return .playerEnded }
+        guard
+            [.decoderTemporarilyUnavailable, .outOfMemory].contains(code) || code.rawValue == -11847
+        else { return nil }
+        return .notNow("no decoder for the video (\(code.rawValue))")
+    }
+
+    /// Throws when the file cannot be opened because too many are, or for want of memory. Any other that
+    /// cannot be opened is told by what its reader makes of it.
+    private static func checkOpens(_ url: URL) throws {
+        let file = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard file < 0 else {
+            close(file)
+            return
+        }
+        if let failure = failure(opening: errno) { throw failure }
+    }
+
+    static func failure(opening error: Int32) -> IngestError? {
+        [EMFILE, ENFILE, ENOMEM, EAGAIN, EINTR].contains(error)
+            ? .notNow("the file did not open (errno \(error))") : nil
     }
 }

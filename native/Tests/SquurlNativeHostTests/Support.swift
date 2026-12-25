@@ -90,6 +90,9 @@ final class EchoSession: SocketSession {
     let seen = Mutex<[String]>([])
     /// Set to hold every answer, as an app that hangs or dies mid-request would.
     let stall = Mutex(false)
+    /// Set to refuse every request for want of a library, with this reason; "" gives none, as a
+    /// library that is busy.
+    let locked = Mutex<String?>(nil)
     /// Ids of requests the app was told to cancel (`cancel` cancels the request's task).
     let cancelled = Mutex<[String]>([])
 
@@ -109,6 +112,13 @@ final class EchoSession: SocketSession {
             usleep(20_000)
             await Task.yield()
         }
+        if let reason = locked.withLock({ $0 }) {
+            var error: [String: Any] = [
+                "code": "LIBRARY_LOCKED", "message": "No.", "retryable": true,
+            ]
+            if !reason.isEmpty { error["details"] = ["reason": reason] }
+            return bytes(["status": "error", "id": id, "error": error])
+        }
         return bytes([
             "status": "ok", "id": id,
             "result": ["outcomes": [["status": "added", "index": 0, "id": "itm_1"]]],
@@ -121,6 +131,8 @@ final class EchoSession: SocketSession {
 /// Accepts the extension with the right token and origin; refusals are picked by `refuse`.
 final class App: SocketAuthenticator, SocketSessionProvider {
     let refuse = Mutex<String?>(nil)
+    /// Set to leave every `hello` unanswered, as an app does that the Mac gives no time.
+    let silent = Mutex(false)
     let session = EchoSession()
     let hellos = Mutex<[SocketHello]>([])
 
@@ -128,6 +140,7 @@ final class App: SocketAuthenticator, SocketSessionProvider {
         -> SocketAuthentication
     {
         hellos.withLock { $0.append(hello) }
+        while silent.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(20)) }
         if let reason = refuse.withLock({ $0 }), reason != "library_closed" {
             return .refused(SocketRefusal(reason: reason, message: "No."))
         }

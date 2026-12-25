@@ -7,6 +7,11 @@ import SquurlBench
 //                                                  the first [large] of them large pictures
 //   squurl-bench boards <folder>                   times the core with boards of 5,000 things and
 //                                                  with 200 boards, on a library it makes there
+//   squurl-bench years <library> <count> [<pictures>]
+//                                                  a library as ten years leave it (BenchYears)
+//   squurl-bench years-times <library> <lines> [<part of a name>...]
+//                                                  times the core with a copy of one, which it
+//                                                  changes, a JSON line for each figure
 //   squurl-bench report <mode> <lines> <json>      the table, the JSON, and the exit code
 //   squurl-bench memory <app pid> <launched>       with `lsappinfo list` on stdin: the footprint
 //                                                  in MB of the app and its WebKit processes,
@@ -54,6 +59,27 @@ case ("boards", 2):
             Double(line.response) / 1000)
         print(line.response > 0 ? "\(name) \(times) \(sizes)" : "\(name) \(times)")
     }
+case ("years", 3), ("years", 4):
+    guard let count = Int(arguments[2]) else { fail("count is not a number") }
+    let library = URL(fileURLWithPath: arguments[1], isDirectory: true)
+    let started = ContinuousClock.now
+    try await BenchYears.make(
+        library: library, count: count,
+        pictures: arguments.count > 3
+            ? URL(fileURLWithPath: arguments[3], isDirectory: true) : nil,
+        scratch: library.deletingLastPathComponent().appending(path: "years-scratch")
+    ) { line in
+        let seconds = (ContinuousClock.now - started) / .seconds(1)
+        FileHandle.standardError.write(
+            Data("squurl-bench: \(line), \(String(format: "%.0f", seconds)) s\n".utf8))
+    }
+case ("years-times", 3...):
+    let library = URL(fileURLWithPath: arguments[1], isDirectory: true)
+    try await BenchYearsTimes(
+        library: library, lines: URL(fileURLWithPath: arguments[2]),
+        only: Array(arguments.dropFirst(3)),
+        scratch: library.deletingLastPathComponent().appending(path: "years-scratch")
+    ).run()
 case ("report", 4):
     guard let mode = BenchReport.Mode(rawValue: arguments[1]) else { fail("unknown mode") }
     let text = try String(contentsOfFile: arguments[2], encoding: .utf8)
@@ -90,7 +116,7 @@ case ("memory", 3):
     print("\(String(format: "%.1f", total))\t\(parts.joined(separator: ", "))")
 default:
     fail(
-        "usage: squurl-bench art <folder> <count> | fill <library> <count> | boards <folder> | report <mode> <lines> <json> | memory <app pid> <launched>"
+        "usage: squurl-bench art <folder> <count> | fill <library> <count> | boards <folder> | years <library> <count> [<pictures>] | years-times <library> <lines> [<name>...] | report <mode> <lines> <json> | memory <app pid> <launched>"
     )
 }
 

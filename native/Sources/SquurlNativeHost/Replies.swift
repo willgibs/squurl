@@ -1,10 +1,12 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 
 /// The host's own messages to the extension (native-host.md, "Messages").
 enum Reply {
     static let notPairedMessage = "Turn on the browser extension in Squurl Settings."
     static let closedMessage = "Open Squurl to continue."
+    static let busyMessage = "Squurl is busy; try again shortly."
     static let extensionTooOldMessage = "Update the Squurl extension to keep saving."
     static let spoolMessage =
         "Squurl is closed and its Inbox cannot take more right now. Open Squurl to continue."
@@ -18,6 +20,28 @@ enum Reply {
         if retryable { error["retryable"] = true }
         if let reason { error["details"] = ["reason": reason] }
         return encode(["status": "error", "id": id ?? NSNull(), "error": error])
+    }
+
+    /// Why the app refused a request for want of a library; nil for every other answer, also that of
+    /// a library that is only busy, which has the same code.
+    static func missingLibrary(_ response: Data) -> String? {
+        struct Answer: Decodable {
+            struct Problem: Decodable {
+                struct Details: Decodable { var reason: String? }
+                var code: String
+                var details: Details?
+            }
+            var error: Problem?
+        }
+        guard let error = (try? JSONDecoder().decode(Answer.self, from: response))?.error,
+            error.code == API.ErrorCode.libraryLocked.rawValue
+        else { return nil }
+        return error.details?.reason.flatMap(LibraryMissing.init(rawValue:))?.rawValue
+    }
+
+    /// The app is open and too busy to answer; nothing was sent to it.
+    static func busy(_ id: String) -> Data {
+        error(id, .libraryLocked, busyMessage, retryable: true)
     }
 
     /// `why`: the app is open and its library is not (`disk_away`, `not_there`, `moving`).

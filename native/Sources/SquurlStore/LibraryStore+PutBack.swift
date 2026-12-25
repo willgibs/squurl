@@ -40,7 +40,9 @@ extension LibraryStore {
     /// Squurl last read it, and the file is the person's to edit, so it is read again before an
     /// add is told that it is already here: one that is gone is put back, and one that holds
     /// other bytes is no match.
-    func match(_ digest: String, from source: PutBackSource) async throws -> ContentMatch {
+    func match(
+        _ digest: String, from source: PutBackSource, isFromElsewhere: Bool = false
+    ) async throws -> ContentMatch {
         var last: AddItemResult?
         // Again when the original or its item came or went in between; not for ever.
         for _ in 0..<3 {
@@ -52,7 +54,9 @@ extension LibraryStore {
             case .holds(digest): return ContentMatch(save: save)
             case .holds: return ContentMatch(putBack: (id, .replaced))
             case .missing:
-                if let result = await putBack(id, digest: digest, from: source) {
+                if let result = await putBack(
+                    id, digest: digest, from: source, isFromElsewhere: isFromElsewhere)
+                {
                     return ContentMatch(save: save, putBack: (id, result))
                 }
                 last = save
@@ -74,7 +78,9 @@ extension LibraryStore {
     /// the destination folder (made if gone), checked against the save's SHA-256, then renamed
     /// into place without replacing anything (`RENAME_EXCL`). Nil when there was nothing to put
     /// back, or when a file appeared there meanwhile (it is left alone).
-    func putBack(_ id: ItemID, digest: String, from source: PutBackSource) async -> PutBack? {
+    func putBack(
+        _ id: ItemID, digest: String, from source: PutBackSource, isFromElsewhere: Bool = false
+    ) async -> PutBack? {
         let package = self.package
         let found = try? await pool.read { db -> (String?, String?, String?)? in
             guard
@@ -104,6 +110,7 @@ extension LibraryStore {
                 case .data(let data): try data.write(to: temporary, options: .withoutOverwriting)
                 case .file(let file): try file.write(to: temporary)
                 }
+                if isFromElsewhere { FromElsewhere.note(temporary.path) }
                 guard try Self.sha256(of: temporary) == digest else {
                     throw CocoaError(.fileWriteUnknown)
                 }

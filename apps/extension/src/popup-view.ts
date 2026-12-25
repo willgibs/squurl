@@ -232,9 +232,12 @@ export function viewFor({
     case "queued":
       return {
         ...base(status, "Saved for later", [
+          // Kept also when Squurl is open, with no library or with no time to answer.
           away
             ? "Squurl’s library is away. It will add this when the library is back."
-            : "Squurl is closed. It will add this the next time it opens.",
+            : connection === "connected"
+              ? "Squurl is open. It adds this to your Inbox by itself."
+              : "Squurl is closed. It will add this the next time it opens.",
           ...held,
         ]),
         row: row(last),

@@ -164,6 +164,8 @@ struct WriteTx {
     var answersWithBoards = false
     /// The activity's sentence (`ActivitySentence`), set by the body that makes the change.
     var summary: String?
+    /// The last position in each collection something was filed into (`LibraryStore.collect`).
+    var lastPositions: [CollectionID: Double] = [:]
     /// During an undo: tells a date an undo wrote in the Trash from one of something trashed anew.
     var trashDates = TrashDates()
 

@@ -146,7 +146,7 @@ public final class PDFTool: Sendable {
         do {
             return try PDFChild(self, walled: walled, as: .trial, reading: nil).walled
         } catch .tooSlow {
-            throw .noHelper(Self.late)
+            throw .notNow(Self.late)
         } catch {
             return nil
         }
@@ -159,6 +159,17 @@ enum PDFTrouble: Error, Equatable {
     case ended(memory: Bool)
     /// It took longer than it may.
     case tooSlow
-    /// There was no helper to ask, or it was stopped from outside. Says nothing of the PDF.
+    /// There is no helper to ask. Says nothing of the PDF.
     case noHelper(String)
+    /// This Mac had no time for it, or stopped the helper from outside. Says nothing of the PDF
+    /// either, and will pass.
+    case notNow(String)
+
+    /// What there is to say when it is not the PDF's own trouble.
+    var passing: String? {
+        switch self {
+        case .noHelper(let why), .notNow(let why): why
+        case .ended, .tooSlow: nil
+        }
+    }
 }

@@ -40,8 +40,11 @@ extension PictureAnalyzing {
 /// the delays.
 public struct AnalysisConfiguration: Sendable {
     public var analyzer: any PictureAnalyzing
-    /// The longest one item may take before it is recorded as failed (not tried again).
+    /// The longest one item may take before it is given up on for now.
     public var itemLimit: Double
+    /// How long one that ran out of time waits for each of its next readings while the core runs; after
+    /// the last it waits for the next start.
+    public var latePauses: [Duration] = [.seconds(300), .seconds(900), .seconds(3600)]
     /// How long after a read or a write of the library that failed the queue goes on.
     public var errorWait: Duration
     /// How often a paused queue with pictures left re-checks the conditions. macOS says when they
@@ -84,6 +87,10 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
             return .failed(found.text.failure?.description ?? "no text reading")
         }
         var result = Self.result(found, textMethod: text.method)
+        // Kept without it, the picture would never be like any other, nor have a tag suggested.
+        let late = [found.vector.failure, found.tags.failure].compactMap(\.self)
+            .first { $0.kind == .timedOut }
+        result.late = late?.description
         (result.text, result.textTruncated) = (text.text, text.truncated)
         result.languages = text.languages
         return .done(result)
@@ -208,6 +215,7 @@ final class AnalysisWorker: Sendable {
             await wakeup.wait(after: wakeup.count, atMost: configuration.afterStart)
         }
         var backlog: AnalysisBacklog?
+        var late = LateReadings(pauses: configuration.latePauses)
         var announcedIdle = false
         while !Task.isCancelled {
             let seen = wakeup.count
@@ -220,11 +228,12 @@ final class AnalysisWorker: Sendable {
                 await wakeup.wait(after: wakeup.count, atMost: configuration.errorWait)
                 continue
             }
+            for (row, need) in late.due() { backlog?.insert(row, need) }
             guard let next = backlog?.next else {
                 paused.withLock { $0 = nil }
                 if !announcedIdle { finished(nil) }
                 announcedIdle = true
-                await wakeup.wait(after: seen)
+                await wakeup.wait(after: seen, atMost: late.untilNext)
                 continue
             }
             if let reason = configuration.pauseReason() {
@@ -238,13 +247,14 @@ final class AnalysisWorker: Sendable {
             do {
                 if let item = try await store.analysisCandidate(next.row, next.need) {
                     let pictures = await Self.pictures(of: item, locator)
-                    if next.need == .labels {
-                        try await readLabels(item, pictures)
-                    } else if try await read(item, pictures) == .labelsLeft {
-                        backlog?.insert(next.row, .labels)
+                    let isLabels = next.need == .labels
+                    switch try await isLabels ? readLabels(item, pictures) : read(item, pictures) {
+                    case .whole: break
+                    case .labelsLeft: backlog?.insert(next.row, .labels)
+                    case .late: late.note(next.row, isLabels ? .labels : .readingAgain)
                     }
                 }
-                // Whatever came of it, it is not read again in this launch.
+                // Whatever came of it, only what had no time is read again in this launch.
                 backlog?.remove(next.row, next.need)
             } catch is CancellationError {
                 return
@@ -294,7 +304,7 @@ final class AnalysisWorker: Sendable {
         return result
     }
 
-    private enum Reading { case whole, labelsLeft }
+    private enum Reading { case whole, labelsLeft, late }
 
     /// Reads a picture and stores what came of it. Throws `CancellationError` when stopped, and
     /// what the store threw.
@@ -320,6 +330,7 @@ final class AnalysisWorker: Sendable {
             {
                 finished(item.id)
             }
+            if result.late != nil { return .late }
             return result.labels == nil ? .labelsLeft : .whole
         case .failed(let reason):
             if try await store.recordAnalysisFailure(
@@ -328,14 +339,14 @@ final class AnalysisWorker: Sendable {
             {
                 finished(item.id)
             }
-            return .whole
+            return reason.hasPrefix(LibraryStore.outOfTime) ? .late : .whole
         }
     }
 
     /// Reads the labels of a picture with a done reading and no labels row, and stores them, empty
     /// when the picture cannot be read. A reading that failed or ran out of time stores nothing.
     /// Throws as `read` does.
-    private func readLabels(_ item: AnalysisCandidate, _ pictures: [URL]) async throws {
+    private func readLabels(_ item: AnalysisCandidate, _ pictures: [URL]) async throws -> Reading {
         let analyzer = configuration.analyzer
         let labels: [String]
         do {
@@ -347,7 +358,8 @@ final class AnalysisWorker: Sendable {
         } catch {
             log("analysis could not read the labels of \(item.id.rawValue): \(error)")
             // Cannot load at all (no picture, or the system cannot read it): no try differs.
-            guard (error as? AnalysisFailure)?.kind == .unreadableImage else { return }
+            let kind = (error as? AnalysisFailure)?.kind
+            guard kind == .unreadableImage else { return kind == .timedOut ? .late : .whole }
             labels = []
         }
         try Task.checkCancellation()
@@ -357,5 +369,36 @@ final class AnalysisWorker: Sendable {
         {
             finished(item.id)
         }
+        return .whole
     }
+}
+
+/// The pictures whose reading ran out of time, and when each is read again.
+private struct LateReadings {
+    private struct Late {
+        var need: AnalysisBacklog.Need
+        var times: Int
+        /// Nil while it is being read.
+        var at: ContinuousClock.Instant?
+    }
+    private let pauses: [Duration]
+    private var all: [Int64: Late] = [:]
+
+    init(pauses: [Duration]) { self.pauses = pauses }
+
+    mutating func note(_ row: Int64, _ need: AnalysisBacklog.Need) {
+        let times = all[row]?.times ?? 0
+        let at = pauses.indices.contains(times) ? ContinuousClock.now + pauses[times] : nil
+        all[row] = Late(need: need, times: times + 1, at: at)
+    }
+
+    mutating func due() -> [(Int64, AnalysisBacklog.Need)] {
+        let now = ContinuousClock.now
+        let due = all.filter { $0.value.at.map { $0 <= now } ?? false }
+        for row in due.keys { all[row]?.at = nil }
+        return due.map { ($0.key, $0.value.need) }
+    }
+
+    /// Nil when none waits.
+    var untilNext: Duration? { all.values.compactMap(\.at).min().map { max(.zero, $0 - .now) } }
 }

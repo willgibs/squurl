@@ -1,5 +1,35 @@
 import AppKit
+import SquurlStore
 import UniformTypeIdentifiers
+
+/// An original that is opened from Squurl, in whichever app the Mac opens it with: a picture, a
+/// movie, sound, a PDF, a font or a designer's document, by its bytes and its ending alike. There is
+/// no other way to `HostEffects.openFile`, so that no way in the interface leads around the look.
+public struct FileToOpen: Sendable {
+    public let url: URL
+
+    private init(_ url: URL) { self.url = url }
+
+    /// Reads the file's first and last bytes, and brings it down for that when it is in iCloud alone.
+    /// Nil for every other file, which is shown in Finder instead: a library can hold what an agent
+    /// or a web page sent, and to open that could be to run it.
+    @concurrent
+    static func look(at url: URL) async -> FileToOpen? {
+        guard let bytes = FileBytes(path: url.path(percentEncoded: false), downloading: true),
+            FileKinds.opens(ending: url.pathExtension, bytes)
+        else { return nil }
+        return FileToOpen(url)
+    }
+
+    /// Whether `look` would find that a file is opened, for whoever only asks: nothing is brought down.
+    /// Nil when it could not be looked at, as when it is in iCloud alone.
+    @concurrent
+    static func wouldOpen(_ url: URL) async -> Bool? {
+        FileBytes(path: url.path(percentEncoded: false)).map {
+            FileKinds.opens(ending: url.pathExtension, $0)
+        }
+    }
+}
 
 /// The effects of the card's menu on the Mac: copying, opening and showing originals. The
 /// defaults do nothing, so a fake that does not name them (the smoke run's) never reaches the
@@ -8,7 +38,7 @@ extension HostEffects {
     public func copy(files: [URL]) -> Bool { false }
     public func copy(files: [URL], of originals: [URL]) -> Bool { copy(files: files) }
     public func leaveOriginals() {}
-    public func openFile(_ file: URL) -> Bool { false }
+    public func openFile(_ file: FileToOpen) -> Bool { false }
     public func defaultApp(for file: URL) -> String? { nil }
     public func reveal(files: [URL]) {}
 }
@@ -28,7 +58,7 @@ extension SystemHostEffects {
         self.copied = nil
     }
 
-    public func openFile(_ file: URL) -> Bool { NSWorkspace.shared.open(file) }
+    public func openFile(_ file: FileToOpen) -> Bool { NSWorkspace.shared.open(file.url) }
 
     public func defaultApp(for file: URL) -> String? { PictureCopy.defaultApp(for: file) }
 
@@ -133,21 +163,33 @@ extension NativeCommands {
 
     // MARK: shell.openFile
 
-    /// Opens the original in the app the Mac opens it with.
+    /// Opens the original in the app the Mac opens it with, or shows it in Finder when it is not a
+    /// file that is opened from here (`FileToOpen`).
     func openFile(_ payload: String) async throws -> String {
         let id = try HostInput.itemID(ShellPayload.decode(HostInput.Item.self, payload).itemId)
-        let file = try await original(id, "open")
+        let original = try await original(id, "open")
+        guard let file = await FileToOpen.look(at: original) else {
+            effects.reveal(original)
+            return ShellPayload.encode(["opened": false])
+        }
         guard effects.openFile(file) else { throw BridgeError.failed("the file did not open") }
         return ShellPayload.encode(["opened": true])
     }
 
     // MARK: shell.defaultApp
 
-    /// `{name}`: the app the Mac would open the original with, or null.
+    /// `{name, opens}`: the app the Mac would open the original with, or null; and whether it is a
+    /// file that is opened from here at all, by its ending alone while it is in iCloud alone:
+    /// `openFile` looks at it in any case.
     func defaultApp(_ payload: String) async throws -> String {
         let id = try HostInput.itemID(ShellPayload.decode(HostInput.Item.self, payload).itemId)
         let file = try await original(id, "open")
+        let opens =
+            await FileToOpen.wouldOpen(file) ?? FileKinds.mayOpen(ending: file.pathExtension)
+        guard opens else {
+            return ShellPayload.encode(["name": NSNull(), "opens": false])
+        }
         let name: Any = effects.defaultApp(for: file) ?? NSNull()
-        return ShellPayload.encode(["name": name])
+        return ShellPayload.encode(["name": name, "opens": true])
     }
 }

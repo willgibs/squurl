@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIngest
 import SquurlModels
 import SquurlStore
 import Synchronization
@@ -67,6 +68,12 @@ public final class Session: Sendable {
             return Self.encode(id: header.id, CoreError(.unknownCommand, name).error)
         }
         return await route.run(self, request, header.id)
+    }
+
+    /// Who waits for what is added here. What the host brings in from its folders was put there
+    /// before, however few there are.
+    var asker: IngestWorker.Asker {
+        [.app, .extension].contains(caller.kind) && options.fileRoots == nil ? .person : .program
     }
 
     /// The folders this session's file inputs must lie inside: the host's roots whatever the

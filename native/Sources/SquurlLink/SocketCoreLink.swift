@@ -281,6 +281,10 @@ public final class SocketCoreLink: CoreLink {
         case .untrustedServer:
             options.log("squurl: the socket belongs to another user; not connecting")
             return .appNotRunning
+        // It took the connection, so it is open. The second is what it says when this side was too slow.
+        case .handshakeTimeout, .closed(reason: "hello_expected"?, _):
+            options.log("squurl: could not connect: \(error)")
+            return .busy
         default:
             if error != .appNotRunning { options.log("squurl: could not connect: \(error)") }
             return .appNotRunning

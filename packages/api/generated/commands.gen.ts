@@ -29,6 +29,8 @@ export const commandNames = [
   "items.similar",
   "items.add",
   "items.update",
+  "items.fetchPicture",
+  "items.stopPictures",
   "items.trash",
   "items.restore",
   "items.deleteForever",
@@ -208,6 +210,22 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "items.fetchPicture": {
+    name: "items.fetchPicture",
+    summary: "Visit the page of a saved link once, and give the link the picture that page offers for sharing, and its title when the link has none. A link that has a picture is not visited. Only the app, when the person asks.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "items.stopPictures": {
+    name: "items.stopPictures",
+    summary: "Stop the visits asked for in one batch: those on their way are cut off, and the others never begin. What has come stays. Only the app.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   },
   "items.trash": {
@@ -813,6 +831,8 @@ export interface CommandMap {
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
+  "items.fetchPicture": { params: T.ItemsFetchPictureParams; result: T.ItemsFetchPictureResult };
+  "items.stopPictures": { params: T.ItemsStopPicturesParams; result: T.ItemsStopPicturesResult };
   "items.trash": { params: T.ItemIDsParams; result: T.ItemsStateResult };
   "items.restore": { params: T.ItemIDsParams; result: T.ItemsStateResult };
   "items.deleteForever": { params: T.ItemIDsParams; result: T.ItemsDeleteForeverResult };

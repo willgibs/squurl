@@ -88,6 +88,9 @@ export function useRailOver(
 
   const held = useRef(dragging);
   held.current = dragging;
+  // A finger is on it only while it presses, though `:hover` holds after it: it goes by what was
+  // chosen, or by a press beside it.
+  const finger = useRef(false);
   useEffect(() => {
     if (!open) return;
     const rail = railOf(shell.current);
@@ -99,7 +102,8 @@ export function useRailOver(
       if (!document.hasFocus() && rail.contains(document.activeElement)) return;
       ask(false);
     };
-    const soon = () => {
+    const soon = (e: Event) => {
+      if (e instanceof PointerEvent && e.pointerType === "touch") return;
       clearTimeout(timer);
       timer = setTimeout(foldIfLeft, GRACE_MS);
     };
@@ -111,6 +115,7 @@ export function useRailOver(
     rail.addEventListener("focusout", soon, { signal });
     // A press beside it is meant for the page.
     const onDown = (e: PointerEvent) => {
+      finger.current = e.pointerType === "touch";
       if (e.target instanceof Node && !rail.contains(e.target)) ask(false);
     };
     window.addEventListener("pointerdown", onDown, { signal, capture: true });
@@ -129,7 +134,7 @@ export function useRailOver(
 
   // A row was chosen by its key: it goes. Under a pointer it waits until that has left.
   const chosen = useEffectEvent(() => {
-    if (open && !railOf(shell.current)?.matches(":hover")) ask(false);
+    if (open && (finger.current || !railOf(shell.current)?.matches(":hover"))) ask(false);
   });
   const { visits } = o;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a visit is what chose.

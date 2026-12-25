@@ -352,7 +352,12 @@ export class FilmReel extends Reel {
       }
       const seen = frameAt(t, meta.mediaTime);
       if (this.hears) this.hears(seen);
-      else if (!this.standing) this.frame = seen;
+      else if (!this.standing) {
+        const on = seen !== this.frame;
+        this.frame = seen;
+        // The picture can go one frame on after a pause, and no event says so.
+        if (on && !this.playing) this.changed();
+      }
       if (this.stretch && !this.slowly && !v.paused)
         this.goesRound(
           t,
@@ -493,9 +498,22 @@ export class FilmReel extends Reel {
     return true;
   }
 
+  /** Stands on the frame of a moment, or as near to it as the engine goes where no times are known. */
+  async standAt(at: number): Promise<void> {
+    this.pause();
+    const { turn } = this;
+    const t = await this.know();
+    if (turn !== this.turn || this.gone) return;
+    if (t) this.stand(frameAt(t, at));
+    else this.v.currentTime = at;
+  }
+
   /** It was taken to another time by the bar or a key. */
   moved(to: number): void {
     this.settled = false;
+    // The engine names its frame only once the picture is there, and a step may come before that.
+    this.named = to;
+    this.any = true;
     if (this.times) this.frame = frameAt(this.times, to);
     if (this.slowly) {
       this.turn++;

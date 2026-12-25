@@ -355,7 +355,34 @@ public struct SpoolEntry: Sendable, Hashable {
     }
 }
 
+extension SpoolEntry {
+    /// How many inputs it has, or records.
+    public var inputCount: Int { command.inputs(params).count }
+}
+
 extension SpoolCommand {
+    /// The name of its list: an outcome's `index` is a place in it.
+    private var list: String {
+        switch self {
+        case .itemsAdd: "inputs"
+        case .syncUpsert: "records"
+        }
+    }
+
+    func inputs(_ params: [String: API.JSONValue]) -> [API.JSONValue] {
+        if case .array(let inputs)? = params[list] { inputs } else { [] }
+    }
+
+    /// `params` with only the inputs at these places.
+    func keepInputs(_ params: [String: API.JSONValue], at places: [Int])
+        -> [String: API.JSONValue]
+    {
+        let all = inputs(params)
+        var params = params
+        params[list] = .array(places.filter(all.indices.contains).map { all[$0] })
+        return params
+    }
+
     /// `params` with `transform` applied to each input, in order: `inputs` for `items.add`,
     /// each record's `input` for `sync.upsert`.
     func mapInputs(

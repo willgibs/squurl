@@ -94,6 +94,8 @@ public actor PageArtist {
     /// Pages that were not drawn, so that looking at one again costs nothing.
     private var failed: [Page: Failure] = [:]
     private var closing: Task<Void, Never>?
+    /// To count the pages may take as long as it may in the background (`IngestConfiguration`).
+    static let countPatience = 3
 
     private struct Key: Hashable {
         let ask: PageAsk
@@ -217,11 +219,12 @@ public actor PageArtist {
             let url = DerivedLayout.resolvedInside(original, root: store.package.originalsURL)
         else { return }
         do {
-            let facts = try await reader.facts(of: url, limit: limit)
+            // What a page may take is too short for a verdict on the whole PDF, which this can come to.
+            let facts = try await reader.facts(of: url, limit: limit * Self.countPatience)
             try await store.recordPDF(
                 id, facts, of: path, unlessKnown: true, turn: target.turn)
         } catch let trouble as PDFTrouble {
-            if case .noHelper = trouble { return }
+            if trouble.passing != nil { return }
             try await store.setPDFAside(id, of: path, turn: target.turn)
         }
     }

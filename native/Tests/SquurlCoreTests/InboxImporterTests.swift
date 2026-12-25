@@ -230,6 +230,151 @@ private final class Signal: Sendable {
         await h.core.stop()
     }
 
+    /// A picture saved while Squurl was closed, whose server was too slow at the first look: that will
+    /// pass, so it is tried again as for a library that is busy, and only then given up on.
+    @Test func inputsThatMayWorkLaterAreTriedAgain() async throws {
+        let isSlow = Flag(true)
+        let web = ScriptedTransport { _, sink in
+            if isSlow.value { throw FetchFailure.timedOut }
+            _ = sink.append(FakeFetchTransport.png)
+            return FetchExchange(status: 200, connectedAddresses: [publicAddress])
+        }
+        let h = try Harness(fetcher: MediaFetcher(transport: web))
+        let app = try await h.session()
+        let time = Mutex(Date())
+        let inbox = importer(h, now: { time.withLock { $0 } })
+        let draft = SpoolDraft(
+            command: .itemsAdd,
+            params: [
+                "inputs": .array([
+                    .object([
+                        "kind": .string("url"), "expect": .string("media"),
+                        "url": .string("https://media.squurl.test/a.png"),
+                    ]), .object(["kind": .string("note"), "text": .string("beside it")]),
+                ])
+            ])
+        let id = try inbox.spool.write(draft)
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing") == [id])
+        #expect(names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 1)
+        isSlow.value = false
+        time.withLock { $0 += 61 }
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing").isEmpty)
+        #expect(names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 2)
+
+        // Slow for more than an hour: it says so, with the input it was.
+        isSlow.value = true
+        let other = try inbox.spool.write(draft)
+        for _ in 0..<2 {
+            await inbox.scan()
+            time.withLock { $0 += 3601 }
+        }
+        #expect(names(inbox.spool, "failed") == [other])
+        let failed = try #require(try inbox.failed(API.InboxFailedParams()).entries.first)
+        #expect(failed.reason == "inputs_failed" && failed.inputs.map(\.index) == [0])
+        await inbox.stop()
+    }
+
+    /// Of three inputs the second runs out of time. The others are in the library by then, and are not
+    /// added again with it: not where a server sends other bytes each time, and not when the person
+    /// took one away or wrote on in one meanwhile. A start in between makes no difference.
+    @Test(arguments: [false, true])
+    func onlyWhatRanOutOfTimeIsAddedLater(_ startsAnew: Bool) async throws {
+        let isSlow = Flag(true)
+        let sent = Mutex(0)
+        let web = ScriptedTransport { url, sink in
+            if url.path == "/slow.png", isSlow.value { throw FetchFailure.timedOut }
+            let n = sent.withLock { sent in
+                sent += 1
+                return sent
+            }
+            _ = sink.append(FakeFetchTransport.png + Data("\(url.path) \(n)".utf8))
+            return FetchExchange(status: 200, connectedAddresses: [publicAddress])
+        }
+        let h = try Harness(fetcher: MediaFetcher(transport: web))
+        let app = try await h.session()
+        let time = Mutex(Date())
+        var inbox = importer(h, now: { time.withLock { $0 } })
+        func media(_ name: String) -> API.JSONValue {
+            .object([
+                "kind": .string("url"), "expect": .string("media"),
+                "url": .string("https://media.squurl.test/\(name).png"),
+            ])
+        }
+        let id = try inbox.spool.write(
+            SpoolDraft(
+                command: .itemsAdd,
+                params: [
+                    "inputs": .array([
+                        media("first"), media("slow"),
+                        .object(["kind": .string("note"), "text": .string("beside them")]),
+                    ])
+                ]))
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing") == [id])
+        let rows = try await app.send("items.query", [:]).result["rows"] as? [[Any]] ?? []
+        let ids = rows.compactMap { $0.first as? String }
+        #expect(ids.count == 2)
+        let items = try await app.send("items.get", ["ids": ids]).result["items"]
+        let note = try #require(
+            (items as? [[String: Any]])?.first { $0["kind"] as? String == "note" }?["id"] as? String
+        )
+        _ = try await app.send("items.trash", ["ids": [note]])
+        _ = try await app.send("items.deleteForever", ["ids": [note]])
+        #expect(try await itemCount(app) == 1)
+
+        if startsAnew {
+            await inbox.stop()
+            inbox = importer(h, now: { time.withLock { $0 } })
+        }
+        // Still slow at the next look, then not any more.
+        time.withLock { $0 += 61 }
+        await inbox.scan()
+        #expect(try await itemCount(app) == 1)
+        isSlow.value = false
+        time.withLock { $0 += 601 }
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing").isEmpty && names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 2)
+        #expect(sent.withLock { $0 } == 2)
+        await inbox.stop()
+        await h.core.stop()
+    }
+
+    /// Given up on after its hour, it says which of the inputs as they were sent did not come.
+    @Test func anInputGivenUpOnLaterIsNamedByItsPlace() async throws {
+        let web = ScriptedTransport { _, _ in throw FetchFailure.timedOut }
+        let h = try Harness(fetcher: MediaFetcher(transport: web))
+        let time = Mutex(Date())
+        let inbox = importer(h, now: { time.withLock { $0 } })
+        let slow: API.JSONValue = .object([
+            "kind": .string("url"), "expect": .string("media"),
+            "url": .string("https://media.squurl.test/slow.png"),
+        ])
+        let id = try inbox.spool.write(
+            SpoolDraft(
+                command: .itemsAdd,
+                params: [
+                    "inputs": .array([
+                        .object(["kind": .string("note"), "text": .string("one")]),
+                        .object(["kind": .string("note"), "text": .string("two")]), slow,
+                    ])
+                ]))
+        for _ in 0..<3 {
+            await inbox.scan()
+            time.withLock { $0 += 1801 }
+        }
+        #expect(names(inbox.spool, "failed") == [id])
+        let failed = try #require(try inbox.failed().entries.first)
+        #expect(failed.inputs.map(\.index) == [2])
+        #expect(failed.message == "1 of 3 inputs failed")
+        await inbox.stop()
+        await h.core.stop()
+    }
+
     @Test func failedInputsKeepTheEntryAndTheRestImports() async throws {
         let h = try Harness()
         let root = h.dir.url.appending(path: "Inbox")

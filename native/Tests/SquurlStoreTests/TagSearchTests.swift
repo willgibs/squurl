@@ -72,24 +72,38 @@ import Testing
 
     @Test func queryWordsAreTheIndexsWords() {
         // Words are folded as the index folds them; marks of the five scripts go.
-        #expect(LibraryStore.ftsQuery("don't Cafe\u{301}") == "\"don\"* \"t\"* \"cafe\"*")
-        #expect(LibraryStore.ftsQuery("a\u{305}b ≈ π") == "\"ab\"* \"π\"*")
-        #expect(LibraryStore.ftsQuery("title:x OR \"y\"*") == "\"title\"* \"x\"* \"or\"* \"y\"*")
+        #expect(LibraryStore.ftsQuery("don't Cafe\u{301}") == "\"don\"* AND \"t\"* AND \"cafe\"*")
+        #expect(LibraryStore.ftsQuery("a\u{305}b ≈ π") == "\"ab\"* AND \"π\"*")
+        #expect(
+            LibraryStore.ftsQuery("title:x OR \"y\"*")
+                == "\"title\"* AND \"x\"* AND \"or\"* AND \"y\"*")
         #expect(LibraryStore.ftsQuery("?!. \u{3000}") == nil)
         // Characters typed together are one phrase, its last word a prefix.
         #expect(
-            LibraryStore.ftsQuery("東京、大阪 Tokyo東京2026") == "\"東 京\"* \"大 阪\"* \"tokyo 東 京 2026\"*")
-        #expect(LibraryStore.ftsQuery("ＷＥＢ ｶﾞｲﾄﾞ") == "\"web\"* \"ガ イ ド\"*")
+            LibraryStore.ftsQuery("東京、大阪 Tokyo東京2026")
+                == "\"東 京\"* AND \"大 阪\"* AND \"tokyo 東 京 2026\"*")
+        #expect(LibraryStore.ftsQuery("ＷＥＢ ｶﾞｲﾄﾞ") == "\"web\"* AND \"ガ イ ド\"*")
+        // The plural and the singular of a word beside it, of the last word where several are typed
+        // together. What begins with the word is found by the prefix already.
+        #expect(
+            LibraryStore.ftsQuery("flower berry") == "\"flower\"* AND (\"berry\"* OR \"berries\")")
+        #expect(LibraryStore.ftsQuery("Flowers") == "(\"flowers\"* OR \"flower\")")
+        #expect(
+            LibraryStore.ftsQuery("t-shirts 東京posters")
+                == "\"t\"* AND (\"shirts\"* OR \"shirt\") AND (\"東 京 posters\"* OR \"東 京 poster\")")
+        #expect(
+            LibraryStore.ftsQuery("women news glass")
+                == "(\"women\"* OR \"woman\") AND \"news\"* AND \"glass\"*")
         #expect(LibraryStore.ftsQuery("서우") == "\"\u{1109}\u{1165}\u{110B}\u{116E}\"*")
         // Query syntax never survives: every character is part of a word or a separator.
         #expect(
             LibraryStore.ftsQuery("(a) ^b -c +d NEAR(e, 2) f AND g NOT h note:i\u{0}j\nk*")
-                == "\"a\"* \"b\"* \"c\"* \"d\"* \"near\"* \"e\"* \"2\"* \"f\"* \"and\"* \"g\"* \"not\"* \"h\"* \"note\"* \"i\"* \"j\"* \"k\"*"
+                == "\"a\"* AND \"b\"* AND \"c\"* AND \"d\"* AND \"near\"* AND \"e\"* AND \"2\"* AND \"f\"* AND \"and\"* AND \"g\"* AND \"not\"* AND \"h\"* AND \"note\"* AND \"i\"* AND \"j\"* AND \"k\"*"
         )
         #expect(LibraryStore.ftsQuery("\"\"*:") == nil)
         // The longest text a filter takes, 500 characters: every word is kept, repeats once.
         let long = String(repeating: "a ", count: 249) + "b"
-        #expect(LibraryStore.ftsQuery(long) == "\"a\"* \"b\"*")
+        #expect(LibraryStore.ftsQuery(long) == "\"a\"* AND \"b\"*")
         let han = String(repeating: "東", count: 500)
         #expect(LibraryStore.ftsQuery(han)?.split(separator: " ").count == 500)
         // The index reads a query's own words back as the same words.

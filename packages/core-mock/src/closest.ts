@@ -13,7 +13,6 @@ const COLORS = new Map(COLOR_WORDS);
 const FILLERS = new Set(FILLER_WORDS);
 /** One letter or digit begins a word of nearly everything. */
 const SINGLE = /^[a-z0-9]$/;
-const PLURAL = /^[a-z]{2,}[a-rt-z]s$/;
 /** A color's places come after every text's: a color the picture has, then its vivid color alone. */
 const BY_COLOR = 6;
 const BY_VIVID = 7;
@@ -69,15 +68,13 @@ export function closest<C extends Candidate>(text: string, items: readonly C[]):
     .map((asked) => ({ ...asked, color: COLORS.get(asked.phrase) }));
   const texts = items.map((item) => groupWords(item.groups));
   /** For each word, its place in every item. */
-  const places = sought.map(({ phrase, color }) => {
-    const at = texts.map((words, i) =>
+  const places = sought.map(({ phrase, color }) =>
+    texts.map((words, i) =>
       color === undefined
         ? placeIn(phrase, words)
         : (placeIn(phrase, words, true) ?? colorPlace(items[i]?.palette, color)),
-    );
-    if (!PLURAL.test(phrase) || at.some((place) => place !== null)) return at;
-    return texts.map((words) => placeIn(phrase.slice(0, -1), words, true));
-  });
+    ),
+  );
   const having = places.map((at) => at.filter((place) => place !== null).length);
   const found = items.flatMap((item, i) => {
     let [has, plain, sum, fewest, far] = [0, 0, 0, Number.POSITIVE_INFINITY, 0];

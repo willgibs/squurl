@@ -126,7 +126,7 @@ The extension updates by the browser store's clock and the app by its own, so ea
 
 ## Settled points (2026-11-26)
 
-- **APP_NOT_RUNNING in reply to `items.add` or `sync.upsert`** means the capture was not saved anywhere. It is one of: the spool is full or not writable (`details.reason` `spool_full` or `spool_unwritable`); the app accepted the connection but did not answer `hello` within 10 seconds; or the connection dropped while the request was in flight (no reason, `retryable: true`; the host does not re-send or spool it, since it may have run). A closed app with room in the spool never gives APP_NOT_RUNNING for a capture: it gives `queued`.
+- **APP_NOT_RUNNING in reply to `items.add` or `sync.upsert`** means the capture was not saved anywhere. It is one of: the spool is full or not writable (`details.reason` `spool_full` or `spool_unwritable`); or the connection dropped while the request was in flight (no reason, `retryable: true`; the host does not re-send or spool it, since it may have run). A closed app with room in the spool never gives APP_NOT_RUNNING for a capture: it gives `queued`.
 - **`queued` always carries `entry`.**
 - **`id: null`** is used only when the message's id cannot be read: a request without a string `id` of 1 to 64 characters, an unknown `host` message, a `status` too large for the browser (the stand-in error), or a message refused unread (its size, its nesting, or bytes that cannot be read as a JSON object) whose `id` the byte scan is not certain of (`JSONGuard.topLevelID`, by the rule in `socket.md`, "Unreadable lines"; a message in UTF-16 or UTF-32 never has one) or whose `id` is that of a message still unanswered on the port. Every other reply carries the request's id.
 
@@ -142,7 +142,7 @@ The extension updates by the browser store's clock and the app by its own, so ea
 
 ## When the app is closed
 
-The host treats the app as closed when the socket connect fails (no file, `ECONNREFUSED`) or `hello` is refused with `library_closed`. It never starts the app. When that refusal says `why` (`disk_away`, `not_there` or `moving`, `socket.md`), the app is open and its library is away: `queued` and `status` then carry the same `why`, so that the extension does not tell a person that Squurl is closed.
+The host treats the app as closed when the socket connect fails (no file, `ECONNREFUSED`) or `hello` is refused with `library_closed`. It never starts the app. When that refusal says `why` (`disk_away`, `not_there` or `moving`, `socket.md`), the app is open and its library is away: `queued` and `status` then carry the same `why`, so that the extension does not tell a person that Squurl is closed. The same holds for a request that is refused with LIBRARY_LOCKED and one of these reasons on a connection that was there before: nothing of it was done, so a capture is queued. The extension tells `moving` as it tells a busy Squurl, since the library is there again in a moment. A Squurl that is only busy never has a `why`.
 
 | Request | Host does |
 |---|---|
@@ -150,6 +150,8 @@ The host treats the app as closed when the socket connect fails (no file, `ECONN
 | `items.add`, `sync.upsert`, no token file | ACCESS_DENIED `not_paired`. |
 | Anything else | `{"status":"error","id":…,"error":{"code":"APP_NOT_RUNNING","message":"Open Squurl to continue.","retryable":true}}` |
 | Spool full or not writable (including an `Inbox/` folder that is a symbolic link or not owned by the user) | APP_NOT_RUNNING with `details.reason: "spool_full"` or `"spool_unwritable"` and the message "Squurl is closed and its Inbox can't take more right now. Open Squurl to continue." |
+
+**Open and too busy.** An app that is there and does not answer `hello` within 10 seconds, or whose connection ends before it has, is open and has no time. The host sends a request only after that answer, so none was sent: `items.add` and `sync.upsert` are kept in the spool as above and answered `queued`, and the app imports the entry when it has time. Anything else, and a capture the spool cannot take, gets LIBRARY_LOCKED, retryable, "Squurl is busy; try again shortly." `status` says `running` and `paired`.
 
 The spool entry is written before the reply, and renamed into place only when complete, so a `queued` reply means the capture is on disk. If the app starts while the port is open, the next request goes to the socket again; entries already queued are imported by the app, not resent by the host.
 

@@ -7,7 +7,8 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
-picture (see "Contact sheets"), points at parts of one (see "Details") and says where the library is
+picture (see "Contact sheets"), points at parts of one (see "Details"), visits the page of a link
+for its picture when the person asks (see "The picture of a link") and says where the library is
 (see "Where the library is").
 
 ## Versions
@@ -120,7 +121,9 @@ characters) and comes back on the response; `batchId` groups calls so they undo 
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket, `collection_file` for an input that is a
-collection saved as one file, which only a newer Squurl opens, and the watched folders' reasons
+collection saved as one file, which only a newer Squurl opens, `program` for a program, a script, an
+installer, a disk image or the location of a file that an agent, the extension or a phone sends, or
+the command line as `data` (a picture that is only called one is kept), and the watched folders' reasons
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
@@ -133,7 +136,7 @@ from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_runni
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
-command line), `app_only` (`boards.pdf` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -277,7 +280,8 @@ empty, it is not an error. An activity that changed an item since deleted foreve
 `text` is described under "Text search".
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
-word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
+word of its searchable text, or is the plural or the singular of one (see "One or many"), in any
+order (`posters brutalist` finds "Brutalist posters"; `alist`
 does not: a fragment from inside a word never matches), and words typed together stand together
 (see the scripts written without spaces, below). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
@@ -324,6 +328,22 @@ cores' unit tests) is the reference; what a word is:
   assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
   mark, the two cores agree on all of them.
 
+**One or many.** A word of the search also finds its plural and its singular, as whole words
+(since 1.1.0): `posters` finds "Poster", `berry` finds "Berries". Of words typed together this holds
+for the last (`t-shirts` finds "T-shirt"). It is a rule for English, for words of three letters or
+more from `a` to `z` once they are folded, and not a dictionary:
+
+- The plural of a word is the word and "s"; also the word and "es" after `s`, `x`, `z`, `ch`, `sh` and
+  `o`; also with "ies" for a "y" that follows no vowel.
+- A word that ends in "s" is the plural of the words those steps lead back to, if at least three
+  letters are left. One that ends in `ss`, `us` or `is` is no plural (`glass`, `focus`, `tennis`), and
+  neither is one of `NOT_PLURALS` (`news`, `lens`, `series`, `canvas`).
+- `UNEVEN_PLURALS` holds the common pairs these steps miss (`woman` and `women`, `leaf` and `leaves`,
+  `menu` and `menus`).
+
+Exact words stay first: in "Best match" the other number counts like the beginning of a word. The two
+lists can grow in any version. There is no way to ask for one number alone.
+
 Known limits: the Swift core's index follows the Unicode version of the macOS that wrote it, so
 a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differently by the two
 cores, and by the index and a query after a macOS update, until the index is built again. A
@@ -334,7 +354,7 @@ to `서울`) does not match until the next keystroke.
 `filter.text` best first. For each word (words typed together are one) an item counts by the first
 place where the word stands:
 
-| Where it stands | A whole word there | The beginning of one |
+| Where it stands | A whole word there | The beginning of one, or its plural or singular |
 |---|---|---|
 | its title, its note, the names of its tags | 0 | 1 |
 | its author, file name, source title, source address, a link's own `url`, the words of its details | 2 | 3 |
@@ -345,7 +365,7 @@ The numbers are added up over the words and the smallest sum comes first; equal 
 `cards`, then a picture in which `car` was read. Addresses and file names stand apart from the
 title because they are full of words nobody chose (`gallery`, `shop`, `design`). What a whole word
 is follows from the rule above: `cafe` is all of `Café`, and `card` is only the beginning of
-`cards`. In the scripts whose every character is a word a find is always whole, so there only the
+`cards`, as `cards` is only the plural of `card`. In the scripts whose every character is a word a find is always whole, so there only the
 place and the date order. Paging through it skips and repeats nothing while the library stays the same.
 It changes no result: the same items are found in every order. It is never the order when `sort`
 is left out. Without `filter.text`, or with one that is no filter (empty or only white space),
@@ -377,8 +397,6 @@ before. The rule today:
 - An item has a word where the search would find it. A color word (`COLOR_WORDS`) is different: only
   the whole word counts (`red` is not `redwood`), and the item also has it when its picture has
   that color, by the rule of `filter.color`.
-- A word that no item has and that ends in one "s" after at least three letters from a to z is looked
-  for once more without it, as a whole word: `posters` finds `poster`.
 - Items with more of the words come first; then those with more words that are not color words; then by
   where the words stand, the smallest sum first: the places of "Best match", 6 for a color the picture
   has and 7 for one that only its vivid color is; then the item one of whose words the fewest items
@@ -511,7 +529,9 @@ inside those roots, after resolving links, and nowhere else.
   `data` input (the same duplicate check by content, so an outcome may be `duplicate`; the same
   ingest), with the input's details; `sourceUrl` defaults to `url`, and `fileName` is the last
   path segment of the final address. Otherwise that input's outcome is `failed` with code
-  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected.
+  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected. When the Mac is too
+  busy to look into the bytes in time, what begins as an image or a video is stored, and judged in
+  the library as any other file; it is never `not_media` for that.
 
 | `details.reason` | When | `retryable` |
 |---|---|---|
@@ -561,6 +581,53 @@ others. Closing a session, or stopping the core, cancels its downloads (their in
 nothing is left on disk); a closed session starts no more. Downloads are written to the
 library's own `tmp/fetch` folder (mode 0700, never a link) under names the core makes up,
 removed on every path, and the folder is emptied when the core starts.
+
+**The picture of a link.** `items.fetchPicture { id }` (since 1.1.0) visits the page of a saved link
+once and gives the link the picture that page offers for sharing. It is the person's own act: only
+the app may call it (any other client gets SCOPE_DENIED `app_only`, whatever its scopes), it is not in
+MCP, and nothing calls it by itself. An agent that has the page open hands its picture over with
+`items.add` (see "Links"). An item that is no link, and a link kept as a file, is INVALID
+`not_a_link`.
+
+| `picture` | What happened |
+|---|---|
+| `added` | The link carries the page's picture now. |
+| `kept` | It had one. Nothing was asked of anybody. |
+| `none` | The page was read and offers none. |
+| `unusable` | It offers one that could not be had, or that no link can carry: another kind of file, or one under `VISIT_PICTURE_MIN_SIDE` px on its longer side, which is an icon. `error` says which. |
+| `failed` | The page could not be read. `error` says why. |
+| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning. |
+
+`error` is a FETCH_FAILED with the reasons above; for a visit `too_large` is a picture over
+`VISIT_PICTURE_MAX_BYTES`, and `not_media` one that no link can carry, or a page that came compressed
+though nobody asked for that. A disk that cannot take the picture is INTERNAL, as for a url input. The
+outcome is an answer and never an error of the request, because the title can have come all the same.
+
+- **What is asked.** One GET of the link's address, read to the end of the page's head and at most
+  `VISIT_PAGE_MAX_BYTES`, then the connection is closed; and one GET of the picture that head names
+  first: `og:image` (also written `og:image:url` and `og:image:secure_url`), else `twitter:image`, else
+  a `link` with `rel="image_src"`. A link that is itself a picture is one GET. Nothing on the page runs
+  and nothing else it names is fetched. Each follows at most `URL_FETCH_MAX_REDIRECTS` redirects, and
+  all of it ends after `VISIT_TIMEOUT_MS`.
+- **What is sent.** As for a url input, with an `Accept` for a page or for a still picture: no cookies,
+  credentials, Referer, language or version, and never the part of an address after `#`.
+- **Where to.** The addresses refused above are refused here for the app as well, in the link, in every
+  redirect and in the picture: a link can have come from anybody. Plain http is never requested: an http
+  address on the default port is asked for over https, in a redirect and for the picture too.
+- **The title.** With the picture, or without one, the page's title (`og:title`, else its `title`)
+  becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
+  redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
+  `sso` as one of its parts): such a page speaks of something else.
+- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. Any other still or moving
+  picture macOS can read, and one that is larger than a link can carry, is drawn anew first.
+- **How many.** `VISITS_AT_ONCE` visits run at once in one library, one at a time to a host, apart from
+  the downloads of url inputs. The others wait their turn, and each one's time starts when it begins. A
+  host that answers 429 or 503 is left alone for a minute: visits to it answer `failed` with that status
+  and ask nothing.
+- **Stopping.** `items.stopPictures { batchId }` ends every visit asked for in that batch, whether it runs
+  or waits. A client that asks for many gives them one `batchId`, which also undoes them together.
+
+Picture and title are one change with one activity, undone and done again together.
 
 A conformance fake (no network): the reserved host `media.squurl.test` serves fixtures, and every
 other address is `unreachable` (after the address rules, so `http://127.0.0.1/` is still

@@ -155,6 +155,7 @@ let package = Package(
             name: "SquurlBench",
             dependencies: [
                 "SquurlCore", "SquurlIngest", "SquurlIntelligence", "SquurlModels", "SquurlStore",
+                .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .testTarget(name: "SquurlBenchTests", dependencies: ["SquurlBench"]),
         .executableTarget(name: "squurl-bench", dependencies: ["SquurlBench"]),

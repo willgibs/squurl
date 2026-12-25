@@ -113,8 +113,11 @@ func leftovers(_ dir: TempDir) -> [String] {
     ])
     func anythingButAnImageOrVideoIsNotMedia(_ body: Data) async throws {
         let dir = try TempDir()
+        // One that begins as a picture is taken where there was no time to look further.
+        let limits = FetchLimits(probeTimeout: .seconds(300))
         #expect(
-            await fetch(serving(body), "https://cdn.example/x.png", in: dir) == .failure(.notMedia))
+            await fetch(serving(body), "https://cdn.example/x.png", limits: limits, in: dir)
+                == .failure(.notMedia))
         #expect(leftovers(dir).isEmpty)
     }
 

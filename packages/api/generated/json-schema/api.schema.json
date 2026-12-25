@@ -3389,6 +3389,18 @@
       ],
       "type": "object"
     },
+    "FetchedPicture": {
+      "description": "What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning.",
+      "enum": [
+        "added",
+        "kept",
+        "none",
+        "unusable",
+        "failed",
+        "stopped"
+      ],
+      "type": "string"
+    },
     "HexColor": {
       "description": "Lowercase #rrggbb.",
       "pattern": "^#[0-9a-f]{6}$",
@@ -4081,7 +4093,7 @@
       "type": "string"
     },
     "ItemSort": {
-      "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
+      "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
       "enum": [
         "newest",
         "oldest",
@@ -4233,6 +4245,46 @@
       },
       "required": [
         "deleted",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsFetchPictureParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsFetchPictureResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "picture": {
+          "$ref": "#/$defs/FetchedPicture"
+        },
+        "titled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "picture",
+        "titled",
         "activityId"
       ],
       "type": "object"
@@ -4792,6 +4844,30 @@
         "unchanged",
         "missing",
         "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsStopPicturesParams": {
+      "properties": {
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        }
+      },
+      "required": [
+        "batchId"
+      ],
+      "type": "object"
+    },
+    "ItemsStopPicturesResult": {
+      "properties": {
+        "stopped": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stopped"
       ],
       "type": "object"
     },

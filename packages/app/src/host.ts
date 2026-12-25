@@ -108,6 +108,9 @@ export interface HostAnyApp {
 /** What the page drew first (`HostServices.firstFrame`). */
 export type FirstScreen = "library" | "welcome" | "error" | "collections" | "boards";
 
+/** The name of the app a file opens in, null when it is not known, false when it is not opened. */
+export type OpensIn = string | null | false;
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -130,7 +133,10 @@ export interface HostServices {
    * quiet marker, so nothing pretends to be real.
    */
   sample?: boolean;
-  /** The window draws its own controls at the top left (the Mac app); keep that corner clear. */
+  /**
+   * The window draws its own controls at the top left (the Mac app); keep that corner clear. False: it
+   * has none (a browser), and nothing is kept clear. Absent, the corner is clear and nothing is in it.
+   */
   windowControls?: boolean;
   /**
    * The first real screen (the library, the welcome, an error, or the collections) has been
@@ -190,10 +196,17 @@ export interface HostServices {
    * too). The Mac app's `shell.copyPicture`; absent in a browser. Rejects when one has no file.
    */
   copyPicture?(ids: readonly ItemID[]): Promise<void>;
-  /** Opens an item's original in the Mac's default app for it. Rejects when there is no file. */
+  /**
+   * Opens an item's original in the Mac's default app for it. Rejects when there is no file. One
+   * that is not opened from Squurl (`defaultApp`) is shown in Finder.
+   */
   openFile?(id: ItemID): Promise<void>;
-  /** The display name of the app the Mac opens an item's original with; null when none. */
-  defaultApp?(id: ItemID): Promise<string | null>;
+  /**
+   * The display name of the app the Mac opens an item's original with; null when none; false for a
+   * file that is not opened from Squurl, such as a program or an archive. Asked for each item: what
+   * a file is said to be is no word on what it is.
+   */
+  defaultApp?(id: ItemID): Promise<OpensIn>;
   /**
    * Shows the system's share picker at a page point, for originals, links and a note's text
    * (`shell.share`). Resolves once the picker is up; absent in a browser.

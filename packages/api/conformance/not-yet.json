@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": ["place.look", "place.move", "place.stop"]
+  "swift": ["items.fetchPicture", "items.stopPictures", "place.look", "place.move", "place.stop"]
 }

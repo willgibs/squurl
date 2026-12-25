@@ -12,9 +12,16 @@ final class SheetThreads: Sendable {
     /// so many drawings, which go on while previews do not.
     static let lostMax = 8
 
+    /// So long one may be out before it is taken for one that never comes back: on a busy Mac most do.
+    private let patience: Duration
+
+    init(patience: Duration = .seconds(60)) { self.patience = patience }
+
     enum Refusal: Error {
-        /// This very file still holds a thread from before.
+        /// This very file still holds a thread from before, and will for good.
         case stillHeld
+        /// It holds one, and may yet come back.
+        case heldForNow
         case tooManyLost
     }
 
@@ -32,7 +39,9 @@ final class SheetThreads: Sendable {
         let now = ContinuousClock.now
         let until = now + limit
         let lost = held.withLock { $0.values.filter { $0.until < now } }
-        if let file, lost.contains(where: { $0.file == file }) { throw Refusal.stillHeld }
+        if let file, let since = lost.filter({ $0.file == file }).map(\.until).min() {
+            throw now - since > patience ? Refusal.stillHeld : Refusal.heldForNow
+        }
         guard lost.count(where: { ($0.file == nil) == (file == nil) }) < Self.lostMax
         else { throw Refusal.tooManyLost }
         return try await IngestExecutor.run(limit: limit, qos: .userInitiated) { [self] in

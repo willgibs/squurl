@@ -26,7 +26,7 @@ import {
 import { useDraft } from "../shell/draft.ts";
 import { focusIsFree, leaveField } from "../shell/focus.ts";
 import { errorText } from "../shell/messages.ts";
-import { clock } from "../shell/playback.ts";
+import { moment } from "../shell/playback.ts";
 import type { Size } from "../shell/zoom.ts";
 import { unsentWords } from "./kept.ts";
 import { CROP, cropOf, frameWords } from "./places.ts";
@@ -99,7 +99,10 @@ export function PointedList({ item, pointed }: { item: Item; pointed: On }): Rea
             detail={d}
             on={on}
             source={on.crop(d)}
-            can={pointed.can && d !== removed}
+            // One of a video's still has no frame of the video to be moved on.
+            can={
+              pointed.can && d !== removed && (item.kind === "video") === (d.place.at !== undefined)
+            }
             lit={hot === d.id}
             there={gone === d.id}
             onWriting={(is) =>
@@ -170,7 +173,7 @@ function Row(p: {
         </button>
       ) : at !== undefined ? (
         <button {...goes} className="sq-unbutton sq-pointed-crop sq-pointed-moment">
-          {clock(at)}
+          {moment(at)}
         </button>
       ) : null}
       <Words detail={d} onSay={(words) => on.say(d.id, words)} onWriting={p.onWriting} />
@@ -190,7 +193,7 @@ function Row(p: {
             return false;
           }}
         >
-          {p.can && p.source ? (
+          {p.can && (p.source || at !== undefined) ? (
             <MenuItem
               onClick={() => {
                 adjusting.current = true;

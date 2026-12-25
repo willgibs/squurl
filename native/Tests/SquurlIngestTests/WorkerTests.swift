@@ -533,8 +533,8 @@ import UniformTypeIdentifiers
         async let b: Void = h.worker.start()
         _ = try await (a, b)
         // Two workers and two for a move's first screenful, those for drawings, the look for items left
-        // without a job, and those for older PDFs and pictures.
-        #expect(await h.worker.taskCount == 10)
+        // without a job, the one that tries again later, and those for older PDFs and pictures.
+        #expect(await h.worker.taskCount == 11)
     }
 
     @Test func stopReturnsPromptlyEvenWhilePaused() async throws {

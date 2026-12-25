@@ -53,7 +53,10 @@ export default {
 } satisfies Meta<typeof FirstDaysStory>;
 type Story = StoryObj<typeof FirstDaysStory>;
 
-export const One: Story = { args: { saves: 1 } };
+export const One: Story = {
+  args: { saves: 1 },
+  tags: ["snap-wide", "snap-width-720", "snap-height-500"],
+};
 /** Tall pictures: the ways in begin past the window's foot. */
 export const Five: Story = { args: { saves: 5 }, tags: ["no-snap"] };
 export const Eleven: Story = { args: { saves: 11 }, tags: ["no-snap"] };

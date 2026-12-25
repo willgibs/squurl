@@ -60,7 +60,7 @@ export const BADGE_TEXT_COLOR = "#FFFFFF";
 export const TITLES = {
   idle: "Squurl",
   saved: "Saved to Squurl",
-  queued: "Saved. Squurl will add it when it next opens.",
+  queued: "Saved. Squurl will add it as soon as it can.",
   away: "Saved. Squurl will add it when its library is back.",
   saving: "Still saving…",
   reading: "Capturing the whole page",
@@ -131,14 +131,20 @@ const HOST_FAIL: Record<string, FailReason> = {
  */
 export type Connection = "connected" | "closed" | "away" | "not_connected" | "unknown";
 
+/**
+ * Whether the host's `why` says that the library is missing. One that is about to open at another
+ * place (`moving`) is there again in a moment.
+ */
+const isAway = (why: unknown): boolean => typeof why === "string" && why !== "moving";
+
 /** The connection after a status question (`{host:"status"}`). */
 export function connectionFromStatus(reply: unknown): Connection {
   const state = stateFromStatus(reply);
   if (state.kind === "problem") return state.reason === "not_paired" ? "not_connected" : "unknown";
   if (!isObj(reply)) return "closed";
-  if (reply["app"] === "running") return "connected";
   // The app is open and its library is not: it is on a disk that is away, or not where it was.
-  return typeof reply["why"] === "string" ? "away" : "closed";
+  if (isAway(reply["why"])) return "away";
+  return reply["app"] === "running" || reply["why"] === "moving" ? "connected" : "closed";
 }
 
 /**
@@ -233,7 +239,7 @@ export function stateFromSave(reply: unknown, id: string): State {
 
   if (reply["host"] === "queued") {
     return reply["id"] === id && typeof reply["entry"] === "string"
-      ? { kind: "saved", queued: true, ...(typeof reply["why"] === "string" && { away: true }) }
+      ? { kind: "saved", queued: true, ...(isAway(reply["why"]) && { away: true }) }
       : problem("bad_reply");
   }
 

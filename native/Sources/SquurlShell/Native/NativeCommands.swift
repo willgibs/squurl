@@ -301,16 +301,34 @@ final class NativeCommands {
             if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible { panel.orderOut(nil) }
             return ShellPayload.encode(["shown": false])
         }
-        let files = try await resolveFiles(request.items)
+        let (files, index) = await Self.forQuickLook(
+            try await resolveFiles(request.items), index: request.index ?? 0)
+        guard !files.isEmpty else {
+            if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible { panel.orderOut(nil) }
+            return ShellPayload.encode(["shown": false])
+        }
         let webView = try requireWebView()
         webView.quickLookURLs = files
-        webView.quickLookIndex = min(max(request.index ?? 0, 0), files.count - 1)
+        webView.quickLookIndex = index
         webView.window?.makeFirstResponder(webView)
         panel.updateController()
         panel.reloadData()
         panel.currentPreviewItemIndex = webView.quickLookIndex
         panel.makeKeyAndOrderFront(nil)
         return ShellPayload.encode(["shown": true])
+    }
+
+    /// The files that Quick Look is given: its panel has a button that opens the file it shows, so
+    /// one that is not opened from here (`FileToOpen`), or could not be looked at, is left out. With
+    /// the place the one at `index` has then, or the one after it.
+    static func forQuickLook(_ files: [URL], index: Int) async -> (files: [URL], index: Int) {
+        var kept: [URL] = []
+        var place = 0
+        for (at, file) in files.enumerated() {
+            if at == index { place = kept.count }
+            if await FileToOpen.wouldOpen(file) == true { kept.append(file) }
+        }
+        return (kept, max(0, min(place, kept.count - 1)))
     }
 
     /// The page reloaded or navigated: the old page's Quick Look items are no longer its own.

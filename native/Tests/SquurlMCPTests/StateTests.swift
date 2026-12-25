@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 import Synchronization
 import Testing
@@ -28,6 +29,27 @@ import Testing
         #expect(await h.call("list_tags").structured["error"]?["retryable"] == true)
         // Nothing launched and nothing paired: the link was only asked to connect.
         #expect(link.pairings.withLock { $0 } == 0)
+    }
+
+    @Test func appOpenAndTooBusyToAnswer() async {
+        let link = FakeLink(state: .busy)
+        await expectError(link, code: "LIBRARY_LOCKED", sentence: ToolError.Sentence.locked)
+        let h = Harness(link: { _ in link })
+        #expect(await h.call("list_tags").structured["error"]?["retryable"] == true)
+    }
+
+    /// Both have the same code. Only the busy one is worth another try, and an agent that is told of
+    /// the other can tell the person.
+    @Test func aMissingLibraryIsNotABusyOne() {
+        let busy = ToolError.fromCore(["code": "LIBRARY_LOCKED", "message": "Busy."])
+        #expect(busy.sentence == ToolError.Sentence.locked)
+        for why in [LibraryMissing.diskAway, .notThere, .moving] {
+            let error = ToolError.fromCore([
+                "code": "LIBRARY_LOCKED", "message": .string(why.message),
+                "details": ["reason": .string(why.rawValue)],
+            ])
+            #expect(error.sentence == why.forAgent && error.code == "APP_NOT_RUNNING")
+        }
     }
 
     @Test func notPairedAsksTheUserOnce() async {

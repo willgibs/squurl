@@ -102,15 +102,25 @@
       "finds": ["Glow"]
     },
     { "text": "red poster", "finds": ["Redwood poster"] },
-    {
-      "text": "red posters",
-      "closest": { "words": 2, "most": 2, "missing": [], "colors": ["red"] },
-      "finds": ["Exhibition poster"]
-    },
+    { "text": "red posters", "finds": ["Redwood poster"] },
     {
       "text": "chairs",
-      "closest": { "words": 1, "most": 1, "missing": [], "colors": [] },
       "finds": ["Shell seat", "Sling seat", "Bench by the wall", "Seats, a survey", "Shop window"]
+    },
+    {
+      "text": "green chairs",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": ["green"] },
+      "finds": [
+        "Shell seat",
+        "Sling seat",
+        "Bench by the wall",
+        "Seats, a survey",
+        "Shop window",
+        "Green Room",
+        "Cactus from above",
+        "Moss on slate",
+        "Reading lamp"
+      ]
     },
     {
       "text": "maroon",

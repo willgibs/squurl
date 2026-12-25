@@ -100,4 +100,4 @@ export default {
   component: SvgStory,
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof SvgStory>;
-export const Library = {};
+export const Library = { tags: ["snap-wide", "snap-width-720", "snap-height-500"] };
