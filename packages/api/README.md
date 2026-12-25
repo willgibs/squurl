@@ -1555,7 +1555,9 @@ one that lies within another takes everything itself.
   From the Trash it comes back (`progress.restored`); a hidden one stays hidden.
 - Tags are the person's own (`origin: "user"`), and so are the details: the file does not say who made
   them.
-- An original keeps the mark macOS gave the file for having come from the internet.
+- An original is a stranger's file, also when the app adds it: a program, a script, an installer, a disk
+  image or the location of a file is left out (`leftOut.unreadable`), and the rest is stored under an
+  ending its bytes bear out, with macOS's mark for what came from elsewhere.
 
 One undo of its batch takes all of it back, as with every move, and what had come back from the Trash
 goes there again (see "Trash"), unless somebody worked on it since: then it keeps the undo from being
