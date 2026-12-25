@@ -16,7 +16,32 @@ private let payloadsURL: URL = {
 private func canonical(_ data: Data) throws -> Data {
     let object = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
     return try JSONSerialization.data(
-        withJSONObject: object, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])
+        withJSONObject: spelledAlike(object),
+        options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])
+}
+
+/// Every number as a `Double`. Foundation keeps one written with some twenty characters
+/// (0.000007471069693565369) as a decimal and writes it back that way, so it would differ from the
+/// same number written with an exponent. It is read by its digits: a decimal's own `doubleValue` can
+/// be one off in the last place.
+private func spelledAlike(_ value: Any) -> Any {
+    switch value {
+    case let object as [String: Any]: object.mapValues(spelledAlike)
+    case let array as [Any]: array.map(spelledAlike)
+    case let number as NSDecimalNumber: Double(number.stringValue) ?? number
+    default: value
+    }
+}
+
+@Test func payloadsAreComparedByTheirNumbersAndNotTheirSpelling() throws {
+    func same(_ one: String, _ other: String) throws -> Bool {
+        try canonical(Data("{\"a\":[\(one)]}".utf8)) == canonical(Data("{\"a\":[\(other)]}".utf8))
+    }
+    #expect(try same("0.000007471069693565369", "7.471069693565369e-06"))
+    #expect(try same("0.00000747106969356537", "7.47106969356537e-06"))
+    // The next number there is, and the one after it.
+    #expect(try !same("0.000007471069693565369", "7.4710696935653695e-06"))
+    #expect(try !same("0.000007471069693565369", "0.00000747106969356537"))
 }
 
 private func roundTrip<T: APIPayload>(_: T.Type, _ data: Data) throws -> (
