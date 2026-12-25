@@ -113,20 +113,28 @@ function Shut({ closed, children }: { closed: boolean; children: ReactNode }): R
 }
 
 /**
- * Whether the search and the ink button (Add, New Collection, New Board) fold, measured from the
- * toolbar's own width, not the window's: the rail takes some of that. A hidden probe in the actions
- * capsule finds the toolbar and the capsule. The button's width with each of its words is remembered
- * from when it last showed them, so the measure is the same folded or not; words not seen yet show
- * first, for no frame. Where there is no button (the Trash) the capsule is measured as it is.
+ * Whether the search, the buttons of everything at once (`walls` of them) and the ink button (Add,
+ * New Collection, New Board) fold, measured from the toolbar's own width, not the window's: the rail
+ * takes some of that. A hidden probe in the actions capsule finds the toolbar and the capsule. The
+ * width of those buttons, and of the ink button with each of its words, is remembered from when they
+ * last showed, so the measure is the same folded or not; what was not seen yet shows first, for no
+ * frame. Where there is no ink button (the Trash) the capsule is measured as it is.
  */
 function useToolbarFold(
   searches: boolean,
   label: string,
+  walls: number,
 ): [Ref<HTMLSpanElement>, Ref<HTMLButtonElement>, ToolbarFold] {
   const probe = useRef<HTMLSpanElement>(null);
+  /** One of the wall's buttons, with its gap. */
+  const wall = useRef(0);
   const add = useRef<HTMLButtonElement>(null);
   const words = useRef(new Map<string, number>());
-  const [fold, setFold] = useState<ToolbarFold>({ search: false, add: false });
+  const [fold, setFold] = useState<ToolbarFold>({
+    search: false,
+    everything: false,
+    add: false,
+  });
   const measure = useCallback(() => {
     const el = add.current;
     const bar = probe.current?.closest<HTMLElement>(".sq-toolbar");
@@ -134,15 +142,26 @@ function useToolbarFold(
     if (!bar || !actions) return;
     const width = (x: Element | null) => x?.getBoundingClientRect().width ?? 0;
     if (el && !el.hasAttribute("data-icon-only")) words.current.set(label, width(el));
+    const shown = actions.querySelectorAll(".sq-shell-wall-button");
+    if (shown[0])
+      wall.current =
+        width(shown[0]) + (Number.parseFloat(getComputedStyle(actions).columnGap) || 0);
+    const everything = walls * wall.current;
     const next = toolbarFold({
       bar: width(bar),
       places: width(bar.firstElementChild),
       gap: Number.parseFloat(getComputedStyle(bar).columnGap) || 0,
-      actions: width(actions) - (el ? width(el) - (words.current.get(label) ?? 0) : 0),
+      actions:
+        width(actions) -
+        (el ? width(el) - (words.current.get(label) ?? 0) : 0) +
+        (walls - shown.length) * wall.current,
+      everything,
       searches,
     });
-    setFold((f) => (f.search === next.search && f.add === next.add ? f : next));
-  }, [searches, label]);
+    setFold((f) =>
+      f.search === next.search && f.everything === next.everything && f.add === next.add ? f : next,
+    );
+  }, [searches, label, walls]);
   useLayoutEffect(measure);
   useEffect(() => {
     const bar = probe.current?.closest(".sq-toolbar");
@@ -150,13 +169,15 @@ function useToolbarFold(
     const actions = probe.current?.closest(".sq-toolbar-actions");
     return onResize([bar, bar.firstElementChild, actions], measure);
   }, [measure]);
-  return [probe, add, { search: fold.search, add: fold.add && words.current.has(label) }];
+  return [probe, add, { ...fold, add: fold.add && words.current.has(label) }];
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
   const closed = p.closed === true;
   const ink = p.create?.label ?? "Add";
-  const [probeRef, addRef, fold] = useToolbarFold(p.libraryControls, ink);
+  const everything = p.addOnly ? null : p.everything;
+  const walls = (p.keep ? 1 : 0) + (everything ? 1 : 0);
+  const [probeRef, addRef, fold] = useToolbarFold(p.libraryControls, ink, walls);
   const folded = fold.search && p.libraryControls;
   // With its word or as its icon: the second click of a double click must not ask for files, or
   // make another board (a click whose `detail` is above 1 is ignored).
@@ -205,14 +226,14 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         >
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
-            {p.keep}
-            {p.everything && !p.addOnly ? (
+            {fold.everything ? null : p.keep}
+            {everything && !fold.everything ? (
               <Tooltip content={SEE_EVERYTHING} keys={["⌘", "0"]}>
                 <IconButton
-                  className="sq-shell-everything"
+                  className="sq-shell-wall-button sq-shell-everything"
                   label={SEE_EVERYTHING}
-                  aria-pressed={p.everything.on}
-                  onClick={(e) => e.detail <= 1 && p.everything?.toggle()}
+                  aria-pressed={everything.on}
+                  onClick={(e) => e.detail <= 1 && everything.toggle()}
                 >
                   <Icon icon={EverythingIcon} />
                 </IconButton>
