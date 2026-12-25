@@ -933,6 +933,13 @@ extension ShellPictures {
             window.__picsShown = true;
             return P.done();
             """),
+        // All of it at once. The canvas says as each picture comes, which `settle` waits for.
+        "everything": body(
+            """
+            P.cmd("everything.see");
+            return P.done(
+              await P.until(() => P.all("[data-wall=everything]").length, 8000), "it did not open");
+            """),
         "focus-picture": body("return P.focus(I.picture);"),
         "focus-picture-inspector": inspector("I.picture"),
         "focus-note": body("return P.focus(I.note);"),
