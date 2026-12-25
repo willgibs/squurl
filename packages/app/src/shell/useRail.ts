@@ -11,7 +11,9 @@ import {
 import { usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { focusIsFree } from "./focus.ts";
+import { smallPart } from "./parts.ts";
 import { type Over, useNarrow, useRailOver } from "./railOver.ts";
+import type { Glides } from "./railSlide.ts";
 
 export interface RailPlace {
   /** The page has the window's whole width. */
@@ -37,6 +39,7 @@ export interface RailPlace {
  */
 export function useRail(
   shell: RefObject<HTMLElement | null>,
+  grid: RefObject<{ controller: Glides } | null>,
   {
     temporary,
     needed,
@@ -65,10 +68,15 @@ export function useRail(
   const isOver = over === "in" || over === "stays";
   const shown = !hidden || isOver;
   const toggle = useCallback(() => {
-    if (folds) ask(!isOver);
-    else if (shows) setSession(!besides);
-    else store(!besides);
-  }, [folds, isOver, ask, shows, besides, store]);
+    if (folds) {
+      ask(!isOver);
+      return;
+    }
+    const turn = () => (shows ? setSession(!besides) : store(!besides));
+    const slide = smallPart.ready()?.slideRail;
+    if (slide && shell.current) slide(shell.current, grid.current?.controller, turn);
+    else turn();
+  }, [shell, grid, folds, isOver, ask, shows, besides, store]);
   // A toggle that was clicked is gone once the rail turns: the other one takes the focus.
   const onToggle = useCallback(() => {
     toggle();

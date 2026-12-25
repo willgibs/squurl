@@ -63,17 +63,6 @@
   overscroll-behavior: contain;
   pointer-events: auto;
 }
-/* Text that goes on past an edge fades there: on the bare ground a cut would read as a fault. */
-.sq-shell-inspector-body[data-fades] {
-  --sq-fade: linear-gradient(
-    transparent,
-    #000 var(--sq-fade-above),
-    #000 calc(100% - var(--sq-fade-below)),
-    transparent
-  );
-  -webkit-mask-image: var(--sq-fade);
-  mask-image: var(--sq-fade);
-}
 .sq-shell-inspector-body > * {
   flex: none;
 }

@@ -26,7 +26,7 @@ const PARTS = [
 
 /** What a part is there for, where that is not its first control. */
 const FIRST =
-  ".sq-grid [tabindex='0'], [data-collection][tabindex='0'], [data-board][tabindex='0'], .sq-rail-row[tabindex='0']";
+  ".sq-grid [tabindex='0'], [data-collection][tabindex='0'], [data-board][tabindex='0'], .sq-rail-row[tabindex='0'], .sq-rail-door[tabindex='0']";
 const STOPS = "a[href], button, input, textarea, select, [tabindex]";
 const MESSAGES = ".sq-toast-viewport";
 const MESSAGE = ".sq-toast:not([data-ending-style], [data-limited], [inert])";

@@ -33,6 +33,7 @@ import {
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
+import { useFades } from "./fades.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
@@ -45,6 +46,7 @@ import {
   FIXED_VIEWS,
   type FixedView,
   FOOT_VIEWS,
+  type Mode,
   type ViewId,
 } from "./views.ts";
 
@@ -82,7 +84,9 @@ export interface RailProps {
   /** The boards, the one changed last first. */
   boards: readonly Board[];
   onBoard(id: BoardID): void;
-  /** To the Boards page, where there are more than the rail lists. */
+  /** The page that shows, and the ways to the two that the headings name. */
+  mode: Mode;
+  onAllCollections(): void;
   onAllBoards(): void;
 }
 
@@ -197,36 +201,8 @@ export function useFoldedReading(
   return folded;
 }
 
-/**
- * Marks the foot (`data-edge`) while the list holds more below its visible end, so a hairline
- * shows where the list runs above the notes. It goes when the list is scrolled to its end or fits.
- */
-export function useFootEdge(
-  list: RefObject<HTMLElement | null>,
-  foot: RefObject<HTMLElement | null>,
-  watch: unknown,
-): void {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `watch` re-reads the list's rows.
-  useLayoutEffect(() => {
-    const listEl = list.current;
-    const footEl = foot.current;
-    if (!listEl || !footEl) return;
-    const set = () => {
-      const more = listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 1;
-      if (more) footEl.setAttribute("data-edge", "");
-      else footEl.removeAttribute("data-edge");
-    };
-    set();
-    listEl.addEventListener("scroll", set, { passive: true });
-    const sizes = new ResizeObserver(set);
-    sizes.observe(listEl);
-    for (const child of Array.from(listEl.children)) sizes.observe(child);
-    return () => {
-      listEl.removeEventListener("scroll", set);
-      sizes.disconnect();
-    };
-  }, [list, foot, watch]);
-}
+/** How far in from its top and its end the list fades at most. */
+const FADES = { above: 20, below: 20 };
 
 export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const { view, onView, rediscover } = props;
@@ -235,7 +211,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
   const { boards } = props;
   const listed = boards.length > BOARDS_MOST + 1 ? boards.slice(0, BOARDS_MOST) : boards;
-  useFootEdge(listRef, footRef, props.collections.length + listed.length);
+  useFades(listRef, FADES);
   const { sort } = props;
   const row = (v: { id: FixedView; label: string }) =>
     v.id === "trash" && sort ? (
@@ -301,7 +277,18 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           </div>
           {props.collections.length > 0 ? (
             <>
-              <RailSection title={sort ? "Add to" : "Collections"} />
+              {sort ? (
+                <RailSection title="Add to" />
+              ) : (
+                <RailSection
+                  title="Collections"
+                  door={{
+                    href: "#collections",
+                    current: props.mode === "collections",
+                    onOpen: props.onAllCollections,
+                  }}
+                />
+              )}
               <RailNav label={sort ? "Add to" : "Collections"}>
                 {railOrder(props.collections).map((c, i) => {
                   const id = collectionView(c.id);
@@ -367,7 +354,14 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           ) : null}
           {boards.length > 0 ? (
             <>
-              <RailSection title="Boards" />
+              <RailSection
+                title="Boards"
+                door={{
+                  href: "#boards",
+                  current: props.mode === "boards",
+                  onOpen: props.onAllBoards,
+                }}
+              />
               <RailNav label="Boards">
                 {listed.map((b) => (
                   <RailLink

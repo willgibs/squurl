@@ -159,6 +159,47 @@ describe("GridController", () => {
     ctl.dispose();
   });
 
+  it("a new width with another count is one layout, and each card goes straight from its place", async () => {
+    const { ctl, scroller, moves } = await drawnGrid();
+    ctl.opts.columnsFor = (width) => (width > 300 ? 3 : 2);
+    // The page begins 60 px further to the left: the cards stood still meanwhile.
+    Object.assign(scroller, {
+      getBoundingClientRect: () => ({ left: 40, top: 50 }),
+      clientWidth: 320,
+    });
+    ctl.measure();
+    expect(ctl.layout.cols).toBe(3);
+    expect(moves.map((m) => m.frames[0]?.transform)).toEqual([
+      "translate(60px, 0px) scale(1, 1)",
+      "translate(170px, 0px) scale(1, 1)",
+    ]);
+    // The host's own count comes after it, and is the one that is there.
+    ctl.setColumns(3);
+    expect(moves).toHaveLength(2);
+    ctl.dispose();
+  });
+
+  it("the same count at a new width jumps, but glides as part of a movement", async () => {
+    const { ctl, scroller, moves } = await drawnGrid();
+    const wider = (clientWidth: number) => {
+      Object.assign(scroller, { clientWidth });
+      ctl.measure();
+    };
+    wider(230);
+    expect(moves).toHaveLength(0);
+    ctl.glideNext();
+    wider(250);
+    expect(moves.map((m) => m.frames[0]?.transform)).toEqual([
+      expect.stringMatching(/^translate\(0px, 0px\) scale\(0\.91/),
+      expect.stringMatching(/^translate\(120px, 0px\) scale\(0\.91/),
+    ]);
+    // Two frames on, it is a window that is pulled again.
+    await vi.advanceTimersByTimeAsync(40);
+    wider(270);
+    expect(moves).toHaveLength(2);
+    ctl.dispose();
+  });
+
   it("with reduced motion every card fades in where it is", async () => {
     const { ctl, moves } = await drawnGrid(true);
     ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), {
