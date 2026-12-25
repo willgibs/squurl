@@ -8,6 +8,7 @@ import {
   EyeOff,
   FolderOpen,
   FolderPlus,
+  Image as ImageIcon,
   LayoutDashboard,
   ListFilter,
   PanelRight,
@@ -51,6 +52,8 @@ export interface WindowCommandActions {
   trash(): void;
   /** Show in Finder for the selection's saves kept as files; absent where the host has none. */
   reveal?: { can(): boolean; run(): void } | undefined;
+  /** Get Picture for the link that is open, or the links selected; absent where none is to be had. */
+  pictures?: { count(): number; run(): void } | undefined;
   /** Open in <app> for one selected save kept as a file; `app` once the host has named it. */
   openFile?: { can(): boolean; run(): void; app: string | null } | undefined;
   /** The focused view's Inspector; "none" while no view is open. */
@@ -78,6 +81,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       : (a.alike() ? ALIKE_ORDERS : ORDERS).some((s) => s === o) ||
         a.searchOrders().some((s) => s === o);
   const app = cleanName(a.openFile?.app ?? undefined);
+  const pictures = a.pictures?.count() ?? 0;
   return [
     {
       id: "collection.new",
@@ -114,6 +118,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       available: () => a.inLibrary() && a.selected() === 1 && (a.openFile?.can() ?? false),
       run: () => a.openFile?.run(),
       order: 92,
+    },
+    {
+      id: "selection.getPicture",
+      label: pictures > 1 ? `Get ${pictures.toLocaleString()} Pictures` : "Get Picture",
+      keywords: ["link", "page", "preview", "thumbnail", "fetch"],
+      icon: ImageIcon,
+      available: () => (a.pictures?.count() ?? 0) > 0,
+      run: () => a.pictures?.run(),
+      order: 92.4,
     },
     {
       id: "selection.hide",

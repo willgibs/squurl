@@ -14,6 +14,7 @@ export type Place =
 const HERE: Record<Place, readonly string[]> = {
   selection: [
     "board.new",
+    "selection.getPicture",
     "selection.hide",
     "selection.trash",
     "selection.reveal",
@@ -23,6 +24,7 @@ const HERE: Record<Place, readonly string[]> = {
   item: [
     "focus.page",
     "focus.pick",
+    "selection.getPicture",
     "focus.inspector",
     "selection.trash",
     "selection.reveal",

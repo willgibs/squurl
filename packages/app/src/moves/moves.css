@@ -1,5 +1,5 @@
 /* Bringing in folders: the panel that asks (MovePanel.tsx) and the line at the window's foot
-   (MoveLine.tsx). Unlayered, as shell.css. */
+   (MoveLine.tsx), which the pictures of links have too. Unlayered, as shell.css. */
 
 /* ------------------------------------------------------------------- panel */
 
@@ -104,6 +104,20 @@ body:has(.sq-move-line[data-open]:not([data-covered])) .sq-toast-viewport {
 body:has(.sq-move-line[data-open]:not([data-covered]))
   .sq-toast-viewport[data-above-selection-bar] {
   bottom: calc(24px + var(--sq-control-xl) + var(--sq-control-lg) + 2 * var(--sq-space-2));
+}
+/* Two lines at once, folders coming in and the pictures of links: the second stands over the first. */
+.sq-move-line[data-over] {
+  bottom: calc(24px + var(--sq-control-lg) + var(--sq-space-2));
+}
+.sq-shell:has(> .sq-shell-selection[data-open]) > .sq-move-line[data-over] {
+  bottom: calc(24px + var(--sq-control-xl) + var(--sq-control-lg) + 2 * var(--sq-space-2));
+}
+body:has(.sq-move-line[data-open][data-over]:not([data-covered])) .sq-toast-viewport {
+  bottom: calc(24px + 2 * var(--sq-control-lg) + 2 * var(--sq-space-2));
+}
+body:has(.sq-move-line[data-open][data-over]:not([data-covered]))
+  .sq-toast-viewport[data-above-selection-bar] {
+  bottom: calc(24px + var(--sq-control-xl) + 2 * var(--sq-control-lg) + 3 * var(--sq-space-2));
 }
 /* An empty library's one button makes way: what the person brings comes in its place. */
 .sq-shell[data-start]:has(> .sq-move-line[data-open]) .sq-shell-start-try {

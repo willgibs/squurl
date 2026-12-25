@@ -565,16 +565,32 @@ const madeMissing: Record<CardSize, WeakMap<Item, GridWords | null>> = {
   large: new WeakMap(),
 };
 
+const madeWaiting: Record<CardSize, WeakMap<Item, GridWords | null>> = {
+  small: new WeakMap(),
+  medium: new WeakMap(),
+  large: new WeakMap(),
+};
+
+/** In a link's foot while its page is visited, or waits for its turn. */
+export const GETTING_PICTURE = "Getting its picture…";
+
 /**
  * The grid's words for a record at a card size: null for an image or a GIF. A save kept as a file
- * whose file is `missing` always shows its words, which say so (lane CD1): its card is plain.
+ * whose file is `missing` always shows its words, which say so (lane CD1): its card is plain. A link
+ * that waits for its picture says that in place of its site.
  */
-export function cardWordsOf(item: Item, size: CardSize, missing = false): GridWords | null {
+export function cardWordsOf(
+  item: Item,
+  size: CardSize,
+  missing = false,
+  waiting = false,
+): GridWords | null {
   const gone = missing && keptAsFile(item);
-  const cache = (gone ? madeMissing : made)[size];
+  const cache = (gone ? madeMissing : waiting ? madeWaiting : made)[size];
   let words = cache.get(item);
   if (words === undefined) {
-    const t = gone ? fileText(item) : cardText(item);
+    const own = gone ? fileText(item) : cardText(item);
+    const t = waiting && own?.kind === "link" ? { ...own, foot: GETTING_PICTURE } : own;
     words = t && {
       always: gone || t.kind === "note",
       render: (w, h, clear) => <Words t={t} size={size} w={w} h={h} clear={clear} missing={gone} />,

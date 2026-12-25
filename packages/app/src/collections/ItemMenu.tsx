@@ -58,6 +58,11 @@ export interface ItemMenuActions {
   defaultApp?(id: ItemID): Promise<OpensIn>;
   /** The pictures nearest to this one, as a search (More like this). */
   moreLike?(id: ItemID): void;
+  /** Get Picture: which of these are links it can be asked for, and asking for it. */
+  pictures?: {
+    of(items: Iterable<Item>): Item[];
+    get(links: readonly Item[]): void;
+  };
   /** The save's file is missing (lane MF1): the rows that need it are dimmed or leave it out. */
   isMissing?(id: ItemID): boolean;
 }
@@ -89,6 +94,7 @@ interface Counts {
   files: ItemID[];
   links: string[];
   missing: number;
+  items: Item[];
 }
 
 function countsOf(
@@ -108,7 +114,7 @@ function countsOf(
       if (link) links.push(link);
     }
   }
-  return { files, links, missing };
+  return { files, links, missing, items: [...records.values()] };
 }
 
 /** The highlighted row's right edge, where the share picker shows. */
@@ -168,6 +174,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const here = p.inCollection;
   const one = p.selected === 1 ? target : undefined;
   const link = linkAddress(one);
+  const pictureless = actions?.pictures?.of(one ? [one] : (counts?.items ?? [])) ?? [];
   const { label, groups } = menuRows({
     count: p.selected,
     item: one,
@@ -180,12 +187,14 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       reveal: !!actions?.reveal,
       openFile: !!actions?.openFile,
       similar: !!actions?.moreLike,
+      visits: !!actions?.pictures,
     },
     files: counts ? counts.files.length : null,
     shareable: counts ? counts.files.length + counts.links.length : null,
     appName,
     fileMissing: !!one && !!actions?.isMissing?.(one.id),
     missing: counts ? counts.missing : null,
+    pictureless: pictureless.length,
   });
   const run = (id: RowId) => {
     const item = one;
@@ -205,6 +214,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         return;
       case "openLink":
         if (link) openAddress(link);
+        return;
+      case "getPicture":
+        actions?.pictures?.get(pictureless);
         return;
       case "openPage": {
         const page = foundOnPage(item);

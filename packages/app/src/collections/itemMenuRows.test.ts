@@ -18,6 +18,7 @@ const mac: MenuHost = {
   reveal: true,
   openFile: true,
   similar: false,
+  visits: false,
 };
 const browser: MenuHost = {
   quickLook: false,
@@ -26,6 +27,7 @@ const browser: MenuHost = {
   reveal: false,
   openFile: false,
   similar: false,
+  visits: false,
 };
 const interiors = { id: "col_1", name: "Interiors" } as Collection;
 
@@ -309,5 +311,21 @@ describe("a missing file (lane MF1)", () => {
       `Copy: ${SEVERAL}`,
       `Show in Finder: ${SEVERAL}`,
     ]);
+  });
+
+  test("Get Picture says how many pages it visits, and only where it can", () => {
+    const visits = { ...mac, visits: true };
+    const link = item({ kind: "url", mime: undefined, url: "https://a.example/", width: 0 });
+    expect(shown({ host: visits, item: link, pictureless: 1 }).slice(0, 4)).toEqual([
+      "Open",
+      "Open Link",
+      "Get Picture",
+      "Quick Look (Space)",
+    ]);
+    const several = (pictureless: number | null, host = visits) =>
+      shown({ host, count: 40, item: undefined, pictureless }).filter((r) => r.startsWith("Get"));
+    expect(several(5)).toEqual(["Get 5 Pictures"]);
+    expect(several(1)).toEqual(["Get Picture"]);
+    for (const none of [several(0), several(null), several(5, mac)]) expect(none).toEqual([]);
   });
 });

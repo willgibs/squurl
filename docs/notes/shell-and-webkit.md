@@ -64,6 +64,7 @@
 - A view's `animator()` moves by the display's clock: while the displays sleep a fade never ends. A test holds what is true after it with no animation at all.
 - `WKWebView.createPDF` in a web view of no window keeps words as text, P3 as P3 and lines as lines, but: a side past 14,400 px becomes a second page; an `<img>` goes in whole, with its cropped parts and its EXIF; `text-shadow` puts the words in once for each shadow, where search finds each; `background-clip: text` is an image over invisible words. A canvas in the picture's place and an SVG filter that changes nothing (`feOffset` by 0; `opacity(1)` and `blur(0)` are skipped) are the ways around (`packages/app/src/boards/pages.ts`).
 - PDFKit's `saveImagesAsJPEGOption` fills the clear parts of a picture with gray, and every PDF it or Core Graphics writes names macOS and its build as producer, whatever `producerAttribute` says.
+- The bridge has 256 calls on their way at most, and the page keeps the rest back (`BRIDGE_MAX_IN_FLIGHT`). A call that waits for its turn in the core holds its place all the while: 500 of them at once would shut out every other call of the window, their own Stop included. What asks for many of those sends a few at a time (`packages/app/src/links/runs.ts`).
 
 ## A video's frames
 Measured in WebKit 27 with videos that have their number drawn into each frame, 24 to 60 a second, uneven ones and 4K (`packages/app/src/shell/reel.ts` is built on it).

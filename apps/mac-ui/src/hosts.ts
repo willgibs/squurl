@@ -396,6 +396,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     windowControls: true,
     licenses: macLicenses(bridge),
     mediaUrl: macMediaUrl,
+    visitsPages: true,
     pageUrl: macPageUrl,
     quickLook: (ids, index) =>
       void call("shell.quickLook", {
