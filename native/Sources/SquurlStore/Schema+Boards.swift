@@ -67,4 +67,10 @@ extension Schema {
         default: []
         }
     }
+
+    /// Whether a column of a table is one of these. An undo takes both names from the journal that is
+    /// stored in the library.
+    static func isLink(_ table: String, _ column: String) -> Bool {
+        ["items", "board_nodes"].contains { links(to: $0).contains { $0 == (table, column) } }
+    }
 }

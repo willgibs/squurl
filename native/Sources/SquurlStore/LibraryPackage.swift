@@ -136,6 +136,30 @@ public struct LibraryPackage: Hashable, Sendable {
         }
     }
 
+    /// Makes a folder inside the package, with those it lies in. A link inside the library can lead out
+    /// of it, so what is there already is looked at first: nothing is made through one.
+    public func makeFolder(_ folder: URL) throws {
+        var there = folder.standardizedFileURL
+        var info = stat()
+        while lstat(there.path, &info) != 0 {
+            guard errno == ENOENT, there.path.utf8.count > root.path.utf8.count else { break }
+            there.deleteLastPathComponent()
+        }
+        // Its disk can have gone; no folder is made in the library's place then.
+        guard let base = Self.real(root) else { throw CocoaError(.fileNoSuchFile) }
+        guard let real = Self.real(there), real == base || real.hasPrefix(base + "/") else {
+            throw StoreError.unsafeFolder(folder.lastPathComponent)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    /// Where a path leads once every link in it is followed; nil when that is nowhere.
+    static func real(_ url: URL) -> String? {
+        guard let path = realpath(url.path(percentEncoded: false), nil) else { return nil }
+        defer { free(path) }
+        return String(cString: path)
+    }
+
     /// Deletes a folder of `tmp`, whatever is in it. Never through a link: with one in `tmp`'s place
     /// the folder of that name lies outside the library and is someone else's. A link in the
     /// folder's own place only goes itself.
