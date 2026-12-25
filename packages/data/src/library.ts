@@ -8,6 +8,7 @@ import type {
   ChangesEvent,
   Collection,
   ItemID,
+  KeptSearch,
   LibraryInfoResult,
   MediaReadyEvent,
   MoveChangedEvent,
@@ -33,6 +34,8 @@ export interface LibrarySnapshot {
   /** In the core's order (position). */
   collections: readonly Collection[];
   tags: readonly Tag[];
+  /** The kept searches, in their order. */
+  searches: readonly KeptSearch[];
   /** Items in the library that are in no collection; null until counted. */
   inboxCount: number | null;
   /** The note while many pictures wait to be read; null when there is none. */
@@ -94,6 +97,7 @@ const INITIAL: LibrarySnapshot = {
   info: null,
   collections: [],
   tags: [],
+  searches: [],
   inboxCount: null,
   reading: null,
 };
@@ -121,7 +125,7 @@ export class LibraryStore {
   private readonly itemListeners = new Set<(change: ItemChange) => void>();
   private unsubscribe: (() => void) | null = null;
   private offReconnect: (() => void) | null = null;
-  private dirty = new Set<"info" | "collections" | "tags" | "inbox">();
+  private dirty = new Set<"info" | "collections" | "tags" | "inbox" | "searches">();
   private disposed = false;
   private readonly countInbox: boolean;
   private readonly debounceMs: number;
@@ -145,7 +149,7 @@ export class LibraryStore {
    * finish out of order; only the latest one started may write, so an old answer never
    * replaces a newer one.
    */
-  private readonly started = { info: 0, collections: 0, tags: 0, inbox: 0 };
+  private readonly started = { info: 0, collections: 0, tags: 0, inbox: 0, searches: 0 };
   /** Per item, how many times its media became ready this session; `mediaAll` for everyone. */
   private readonly mediaReady = new Map<ItemID, number>();
   private mediaAll = 0;
@@ -205,7 +209,12 @@ export class LibraryStore {
     });
     this.offReconnect = this.client.onReconnect?.(() => this.onReconnect()) ?? null;
     try {
-      await Promise.all([this.loadInfo(), this.loadCollections(), this.loadTags()]);
+      await Promise.all([
+        this.loadInfo(),
+        this.loadCollections(),
+        this.loadTags(),
+        this.loadSearches(),
+      ]);
       this.set({ status: "ready", error: null });
     } catch (error) {
       this.set({ status: "error", error });
@@ -251,7 +260,7 @@ export class LibraryStore {
     };
     for (const l of this.itemListeners) l(change);
     this.imageTexts.reread("all");
-    for (const d of ["info", "tags"] as const) this.dirty.add(d);
+    for (const d of ["info", "tags", "searches"] as const) this.dirty.add(d);
     this.markCollections();
     if (this.countInbox) this.dirty.add("inbox");
     this.flush();
@@ -260,6 +269,11 @@ export class LibraryStore {
   /** Reads the collections again now (a change was refused because the list moved on). */
   reloadCollections(): Promise<void> {
     return this.loadCollections().catch(() => {});
+  }
+
+  /** Reads the kept searches again now (a change was refused because the list moved on). */
+  reloadSearches(): Promise<void> {
+    return this.loadSearches().catch(() => {});
   }
 
   private onMediaReady(event: MediaReadyEvent): void {
@@ -367,7 +381,19 @@ export class LibraryStore {
     // Trashing an item changes collection counts too.
     if (entities.includes("item")) this.markCollections();
     if (entities.includes("tag") || entities.includes("item_tag")) this.dirty.add("tags");
+    if (entities.includes("search") || this.searchesName(event)) this.dirty.add("searches");
     if (this.dirty.size > 0) this.calm[atOnce ? "soon" : "ask"](this.debounceMs);
+  }
+
+  /** What the kept searches ask for by id may have another name now, or be gone or back. */
+  private searchesName({ entities, itemIds, truncated }: ChangesEvent): boolean {
+    const named = this.snap.searches.flatMap((s) => s.conditions);
+    return (
+      (entities.includes("tag") && named.some((c) => c.type === "tag")) ||
+      (entities.includes("collection") && named.some((c) => c.type === "collection")) ||
+      (entities.includes("item") &&
+        named.some((c) => c.type === "like" && (truncated || itemIds.includes(c.id))))
+    );
   }
 
   /** The list is read again soon, and the pictures with it: until then they may be old. */
@@ -386,6 +412,7 @@ export class LibraryStore {
       collections: () => this.loadCollections(),
       tags: () => this.loadTags(),
       inbox: () => this.loadInbox(),
+      searches: () => this.loadSearches(),
     };
     void Promise.allSettled(dirty.map((what) => load[what]())).then((done) => {
       ended();
@@ -462,6 +489,21 @@ export class LibraryStore {
     const { tags } = await this.client.call("tags.list");
     if (n !== this.started.tags) return;
     this.set({ tags: [...tags].sort((a, b) => a.name.localeCompare(b.name)) });
+  }
+
+  private async loadSearches(): Promise<void> {
+    const n = ++this.started.searches;
+    const { searches } = await this.client.call("searches.list");
+    if (n === this.started.searches) this.showSearches(searches);
+  }
+
+  /**
+   * The kept searches as the core answered them. What a person did here is shown at once by the
+   * answer to it: a list still on its way is older and is not shown after it.
+   */
+  showSearches(searches: readonly KeptSearch[]): void {
+    this.started.searches++;
+    if (JSON.stringify(searches) !== JSON.stringify(this.snap.searches)) this.set({ searches });
   }
 
   private async loadInbox(): Promise<void> {

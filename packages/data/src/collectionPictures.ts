@@ -15,7 +15,7 @@
 import type { Collection, CollectionID, Item, ItemID, ItemKind } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
-import { CLEAR, PICTURE_KINDS, recognized, strong } from "./markPick.ts";
+import { CLEAR, PICTURE_KINDS, recognized, showable, strong } from "./markPick.ts";
 import { type Clock, systemClock } from "./reading.ts";
 
 /** The least time between two readings of pictures already shown. */
@@ -37,13 +37,7 @@ export type CollectionPicture = Item | "empty" | "words" | undefined;
 
 /** Whether an item can stand for `id`: in it, in sight in the library, its picture ready. */
 export function standsFor(item: Item, id: CollectionID): boolean {
-  return (
-    item.trashedAt === undefined &&
-    item.hiddenAt === undefined &&
-    item.collectionIds.includes(id) &&
-    // The core says a color once it has made the smallest thumbnail, which it reads after that.
-    (item.color !== undefined || item.analysis === "done")
-  );
+  return showable(item) && item.collectionIds.includes(id);
 }
 
 /** Each collection and the picture it stays with. */

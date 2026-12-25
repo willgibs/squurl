@@ -147,16 +147,24 @@ export function removeFromCollection(
   });
 }
 
-/** Tags items by name; the tag is created when it does not exist. */
+/**
+ * Tags items by name; the tag is created when it does not exist. `batchId`: the action this is a
+ * part of, when there is more to it.
+ */
 export function addTag(
   client: CoreClient,
   name: string,
   ids: readonly ItemID[],
+  batchId?: BatchID,
 ): Promise<ActionResult> {
-  return inRuns(ids, async (part, options) => {
-    const res = await client.call("tags.add", { name, itemIds: part }, options);
-    return { changed: res.added, activityId: res.activityId };
-  });
+  return inRuns(
+    ids,
+    async (part, options) => {
+      const res = await client.call("tags.add", { name, itemIds: part }, options);
+      return { changed: res.added, activityId: res.activityId };
+    },
+    batchId,
+  );
 }
 
 /** Takes a tag off items; the tag itself stays (with its other items). */

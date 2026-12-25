@@ -20,10 +20,12 @@ import type {
   ItemFilter,
   ItemID,
   ItemKind,
+  ItemSort,
   RGB24,
   TagID,
 } from "@squurl/api/types";
 import { dayText, type SearchClock } from "./days.ts";
+import { holdsWords } from "./palette.ts";
 
 export { ordered } from "@squurl/api/search-days";
 
@@ -444,7 +446,7 @@ export const spanBounds = (
 ): Pick<ItemFilter, "addedAfter" | "addedBefore"> => dayBounds(span, clock.timeZone);
 
 /** The contract's name for each range. */
-const RANGES: Record<DateRange, SearchRangeName> = {
+export const RANGES: Record<DateRange, SearchRangeName> = {
   today: "today",
   last7: "last_7_days",
   last30: "last_30_days",
@@ -568,4 +570,22 @@ export function fitSearches(list: readonly Search[], maxBytes: number): Search[]
   const size = () => bytes(out);
   while (out.length > 0 && size() > maxBytes) out.pop();
   return out;
+}
+
+/** The orders that belong to a search, which brings them (`searchOrders`). */
+export const SEARCH_ORDERS = ["nearest_color", "best_match"] as const satisfies readonly ItemSort[];
+export type SearchOrder = (typeof SEARCH_ORDERS)[number];
+
+/**
+ * The orders a search brings, which the Order holds above the window's own, the one it starts in
+ * first. A Color chip brings "Closest Color", which tells more of its finds apart than words do;
+ * words bring "Best Match". Under a "Like" chip "Most Alike" rules, and neither is there.
+ */
+export function searchOrders(chips: readonly Condition[], text: string): readonly SearchOrder[] {
+  if (likeOf(chips) !== null) return [];
+  const orders: SearchOrder[] = [];
+  if (colorOf(chips) !== null) orders.push("nearest_color");
+  // As the grid's query sends them.
+  if (holdsWords(text.trim())) orders.push("best_match");
+  return orders;
 }
