@@ -360,7 +360,7 @@ extension LibraryStore {
                             continue
                         }
                         // It was there before the move was cut short: it is, or somebody took it out.
-                        if !isNew, !file.isFound,
+                        if !isNew,
                             try Self.wasWritten(
                                 tx.db, by: note.batch.rawValue, "collection_items",
                                 "\(collection.rawValue)/\(id.rawValue)")
@@ -373,7 +373,9 @@ extension LibraryStore {
                             try Self.cover(&tx, collection, isMade: isMade, with: id, of: note)
                         }
                     }
-                    if isNew || file.isFound, try tags.give(file.tags, to: id, &tx) {
+                    if isNew || file.isFound,
+                        try tags.give(file.tags, to: id, &tx, since: isNew ? nil : note.batch)
+                    {
                         isChanged = true
                     }
                     if isNew { try Self.point(&tx, at: file.parts, of: id, context) }
@@ -500,14 +502,23 @@ extension LibraryStore {
 private struct MovedTags {
     private var known: [String: String] = [:]
 
-    /// False when the item had all of them. One it has from an agent stays the agent's.
-    mutating func give(_ names: [String], to item: ItemID, _ tx: inout WriteTx) throws -> Bool {
+    /// False when the item had all of them. One it has from an agent stays the agent's. One that `batch`
+    /// gave it before, and that it has no more, was taken from it since.
+    mutating func give(
+        _ names: [String], to item: ItemID, _ tx: inout WriteTx, since batch: BatchID?
+    ) throws -> Bool {
         var isGiven = false
         for name in names {
             guard let name = LibraryStore.clean(name) else { continue }
             let id = try self.id(of: name, &tx)
             let key: SQLRow = ["item_id": .text(item.rawValue), "tag_id": .text(id)]
             guard try tx.fetchRow("item_tags", key: key) == nil else { continue }
+            if let batch,
+                try LibraryStore.wasWritten(
+                    tx.db, by: batch.rawValue, "item_tags", "\(item.rawValue)/\(id)")
+            {
+                continue
+            }
             var row = key
             row["origin"] = .text(TagOrigin.user.rawValue)
             row["confidence"] = .null
