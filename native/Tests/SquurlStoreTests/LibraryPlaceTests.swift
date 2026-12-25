@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SquurlModels
 import Testing
@@ -75,17 +76,17 @@ import Testing
         #expect(LibraryStore.isLibrary(at: dir.libraryURL), "its database is there")
     }
 
-    /// Asked of a library once it is closed, with and without the log that macOS leaves beside its
-    /// database.
+    /// Asked of a library once it is closed: with the log that macOS leaves beside its database, which
+    /// still holds what was written last, and with the database alone, as another Mac can leave it.
     @Test func whetherAnythingIsInAClosedOne() async throws {
         let dir = try TempDir()
         func isEmpty() throws -> Bool {
             let first = LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL)
-            let log = dir.libraryURL.appending(path: "squurl.db-wal")
-            if FileManager.default.fileExists(atPath: log.path) {
-                try FileManager.default.removeItem(at: log)
-                #expect(LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL) == first)
-            }
+            let database = dir.libraryURL.appending(path: "squurl.db")
+            guard FileManager.default.fileExists(atPath: database.path) else { return first }
+            DatabaseFiles.foldWAL(into: database)
+            for suffix in ["-wal", "-shm"] { unlink(database.path + suffix) }
+            #expect(LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL) == first)
             return first
         }
         #expect(try !isEmpty(), "what cannot be read is not called empty")
