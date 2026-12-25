@@ -1,6 +1,7 @@
 // Draws the focused view's sample media frame by frame and encodes it with ffmpeg (a one-off
 // tool, not a project dependency): `node apps/workbench/scripts/sample-media.mjs`. Everything is
-// drawn here; nothing is downloaded or copied. Writes into apps/workbench/src/shell/media/.
+// drawn here; nothing is downloaded or copied. Writes into apps/workbench/src/shell/media/, all of
+// them or only the one that is named: `... sample-media.mjs numbers.mp4`.
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -70,7 +71,25 @@ function bounce(w, h, t) {
   return c.px;
 }
 
+/** A frame that says its number: ten cells along its top, a light one, eight bits and a dark one
+ * (tests/interaction/motion.spec.ts reads them), over a ball that goes on with each. */
+function numbered(w, h, i) {
+  const c = canvas(w, h);
+  c.rect(0, 0, w, h, hex("#F4EEE4"));
+  const cell = w / 10;
+  const bit = (n, on) =>
+    c.rect(n * cell, 0, (n + 1) * cell, h / 6, hex(on ? "#FFFFFF" : "#000000"));
+  bit(0, true);
+  for (let n = 0; n < 8; n++) bit(n + 1, (i >> n) & 1);
+  bit(9, false);
+  c.disc(24 + ((i * 7) % (w - 48)), h * 0.6, 18, hex("#FF6FA3"));
+  return c.px;
+}
+
+const wanted = process.argv[2];
+
 function encode(name, w, h, frames, fps, args) {
+  if (wanted && name !== wanted) return;
   const raw = Buffer.concat(frames);
   const r = spawnSync(
     "ffmpeg",
@@ -152,3 +171,35 @@ encode("bounce.gif", 160, 120, gif, 10, [
   "-loop",
   "0",
 ]);
+
+// Numbered frames that do not all stay as long: 72 of a clip at 30 a second, with every third left
+// out in its second half and two in three toward its end. As many in a loop, for an animated picture.
+encode(
+  "numbers.mp4",
+  W,
+  H,
+  Array.from({ length: 72 }, (_, i) => numbered(W, H, i)),
+  30,
+  [
+    "-vf",
+    "select='lt(n,24)+between(n,24,47)*gt(mod(n,3),0)+gte(n,48)*not(mod(n,3))'",
+    "-fps_mode",
+    "vfr",
+    ...h264,
+    "-crf",
+    "26",
+  ],
+);
+encode(
+  "numbers.gif",
+  160,
+  120,
+  Array.from({ length: 40 }, (_, i) => numbered(160, 120, i)),
+  10,
+  [
+    "-filter_complex",
+    "[0:v]split[a][b];[a]palettegen=max_colors=8[p];[b][p]paletteuse=dither=none",
+    "-loop",
+    "0",
+  ],
+);

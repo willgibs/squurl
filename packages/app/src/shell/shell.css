@@ -1782,10 +1782,6 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-focus-media[data-pixels] {
   image-rendering: pixelated;
 }
-.sq-shell .sq-focus-video {
-  gap: 10px;
-  padding: 0 6px 0 4px;
-}
 .sq-focus-time {
   font: var(--sq-type-caption);
   font-variant-numeric: tabular-nums;
@@ -1796,7 +1792,6 @@ button.sq-focus-pages-sign:focus-visible,
   position: relative;
   flex: 1;
   align-self: stretch;
-  min-width: 40px;
   outline: none;
   touch-action: none;
 }
@@ -1932,15 +1927,6 @@ button.sq-focus-pages-sign:focus-visible,
   inset: 0;
   transform-origin: 50% 100%;
   background: var(--sq-text-on-glass);
-}
-.sq-shell .sq-focus-loop {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--sq-control-lg);
-  height: var(--sq-control-lg);
-  border-radius: var(--sq-radius-capsule);
 }
 /* At rest only the item, the Inspector and the way out stay. */
 .sq-shell .sq-focus-controls[data-idle] > * {

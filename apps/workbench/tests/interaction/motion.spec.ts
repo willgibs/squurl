@@ -1,0 +1,314 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// Looking closely at what moves: one frame back and on, slowly, and a stretch that goes round. The
+// clips have each frame's number along its top (scripts/sample-media.mjs), and it is the picture that
+// is asked what is seen, never the player.
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const bar = (p: Page) => p.locator(".sq-focus-bar");
+const controls = (p: Page) => p.locator(".sq-focus-controls");
+const sign = (p: Page) => p.locator(".sq-focus-sign");
+const announced = (p: Page) => p.locator("[data-announcer]");
+const end = (p: Page, which: "Start" | "End") =>
+  p.getByRole("slider", { name: `${which} of the stretch` });
+
+/** The numbers of the 48 frames in the video, which leaves some out. */
+const NUMBERS = Array.from({ length: 72 }, (_, i) => i).filter(
+  (i) => i < 24 || (i < 48 ? i % 3 > 0 : i % 3 === 0),
+);
+
+interface Seen {
+  /** The number in the picture that is seen; -1 for none. */
+  seen(): number;
+  /** Every number seen since `watch`, in turn. */
+  trail: number[];
+  watch(): void;
+}
+declare global {
+  interface Window {
+    __frames: Seen;
+  }
+}
+
+async function open(page: Page, story: "numbered" | "numbered-loop"): Promise<void> {
+  await page.addInitScript(() => {
+    const c = document.createElement("canvas");
+    c.width = 10;
+    c.height = 1;
+    const g = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    g.imageSmoothingEnabled = false;
+    const read = (el: HTMLVideoElement | HTMLCanvasElement) => {
+      const [w, h] =
+        el instanceof HTMLVideoElement ? [el.videoWidth, el.videoHeight] : [el.width, el.height];
+      if (w === 0) return -1;
+      g.drawImage(el, 0, h * 0.04, w, h * 0.08, 0, 0, 10, 1);
+      const { data } = g.getImageData(0, 0, 10, 1);
+      const light = (n: number) => (data[n * 4] as number) > 127;
+      if (!light(0) || light(9)) return -1;
+      let n = 0;
+      for (let i = 0; i < 8; i++) if (light(i + 1)) n |= 1 << i;
+      return n;
+    };
+    const s: Seen = {
+      seen: () => {
+        const el = document.querySelector<HTMLVideoElement | HTMLCanvasElement>(".sq-focus-media");
+        return el ? read(el) : -1;
+      },
+      trail: [],
+      watch() {
+        const trail: number[] = [];
+        s.trail = trail;
+        const look = () => {
+          const n = s.seen();
+          if (trail.at(-1) !== n) trail.push(n);
+          if (s.trail === trail) requestAnimationFrame(look);
+        };
+        look();
+      },
+    };
+    window.__frames = s;
+  });
+  await openStory(page, `app-focused-view-video--${story}-playground`);
+  await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+}
+const seen = (p: Page) => p.evaluate(() => window.__frames.seen());
+
+/** Stands on a frame of the video, by its place among them. */
+async function standOn(page: Page, i: number): Promise<void> {
+  await page.keyboard.press(".");
+  // Said once it stands: until then the number is of the frames that went by as it played.
+  await expect(announced(page)).toHaveText(/^Frame \d+ of/);
+  for (;;) {
+    const now = Number(await bar(page).locator(".sq-focus-number > span").textContent()) - 1;
+    if (now === i) return;
+    await step(page, now < i ? "." : ",", now < i ? now + 1 : now - 1);
+  }
+}
+async function step(page: Page, key: "." | ",", to: number): Promise<void> {
+  await page.keyboard.press(key);
+  await expect(bar(page).locator(".sq-focus-number > span")).toHaveText(String(to + 1));
+}
+
+test("comma and period show the very next frame, however long each stays", async ({ page }) => {
+  await open(page, "numbered");
+  await standOn(page, 18);
+  expect(await seen(page)).toBe(NUMBERS[18]);
+  for (let i = 19; i < 46; i++) {
+    await step(page, ".", i);
+    expect(await seen(page)).toBe(NUMBERS[i]);
+  }
+  for (let i = 44; i > 20; i--) {
+    await step(page, ",", i);
+    expect(await seen(page)).toBe(NUMBERS[i]);
+  }
+  await expect(announced(page)).toHaveText("Frame 22 of 48");
+});
+
+test("an animated picture goes a frame back and on, and round its ends", async ({ page }) => {
+  await open(page, "numbered-loop");
+  await standOn(page, 3);
+  for (const i of [2, 1, 0, 39, 38, 37]) {
+    await step(page, ",", i);
+    expect(await seen(page)).toBe(i);
+  }
+  for (const i of [38, 39, 0, 1]) {
+    await step(page, ".", i);
+    expect(await seen(page)).toBe(i);
+  }
+});
+
+test("a held key goes on frame by frame, and stops as it is let go", async ({ page }) => {
+  await open(page, "numbered");
+  await standOn(page, 2);
+  await page.evaluate(() => window.__frames.watch());
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.down(".");
+    await page.waitForTimeout(30);
+  }
+  await page.keyboard.up(".");
+  // The one that was on its way may still come, and none after it.
+  await page.waitForTimeout(300);
+  const at = await seen(page);
+  // Guard: nothing moves once the key is up; only its absence can be checked.
+  await page.waitForTimeout(400);
+  expect(await seen(page)).toBe(at);
+  const trail = await page.evaluate(() => window.__frames.trail);
+  expect(trail.length).toBeGreaterThan(3);
+  expect(trail).toEqual(NUMBERS.slice(2, 2 + trail.length));
+});
+
+test("the controls stay away while keys look closely, and a small sign says the frame or the speed", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  await expect(controls(page)).toHaveAttribute("data-idle", "true", { timeout: 6000 });
+  await page.keyboard.press(".");
+  await expect(sign(page)).toHaveText(/^Frame \d+$/);
+  await expect(sign(page)).toHaveCSS("opacity", "1");
+  await expect(controls(page)).toHaveAttribute("data-idle", "true");
+  await expect(sign(page)).toHaveCount(0, { timeout: 5000 });
+  await page.keyboard.down("s");
+  await expect(sign(page)).toHaveText("¼×");
+  await page.keyboard.up("s");
+  // The pointer brings the bar back, open, as it stands on a frame.
+  await page.keyboard.press(".");
+  await page.mouse.move(500, 300);
+  await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+  await expect(bar(page)).toHaveAttribute("data-open", "true");
+  await expect(sign(page)).toHaveCSS("opacity", "0");
+  // It goes again, though nothing plays.
+  await expect(controls(page)).toHaveAttribute("data-idle", "true", { timeout: 6000 });
+  // Paused by P, the controls stay as on any video.
+  await page.keyboard.press("p");
+  await page.keyboard.press("p");
+  // Guard: only their absence can be checked, past their 2 s.
+  await page.waitForTimeout(2600);
+  await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+});
+
+test("S plays slowly while it is held; tapped it stays, at a quarter, a half and as it was", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  const speed = () => bar(page).locator(".sq-focus-speeds [aria-pressed='true']");
+  await page.mouse.move(500, 300);
+  await page.keyboard.down("s");
+  await expect(speed()).toHaveText("¼×");
+  await expect(announced(page)).toHaveText("Quarter speed");
+  await page.evaluate(() => window.__frames.watch());
+  await page.waitForTimeout(1200);
+  // The video plays, whatever its element says of itself.
+  await expect(bar(page).getByRole("button", { name: "Pause" })).toBeVisible();
+  const trail = await page.evaluate(() => window.__frames.trail);
+  // Four times as long as their 33 ms and more: a busy machine may show fewer, never others.
+  expect(trail.length).toBeGreaterThan(2);
+  expect(trail.length).toBeLessThan(12);
+  const from = NUMBERS.indexOf(trail[0] as number);
+  expect(trail).toEqual(trail.map((_, i) => NUMBERS[(from + i) % NUMBERS.length]));
+  await page.keyboard.up("s");
+  await expect(bar(page).locator(".sq-focus-speeds")).toHaveCount(0);
+  for (const text of ["¼×", "½×"]) {
+    await page.keyboard.press("s");
+    await expect(speed()).toHaveText(text);
+  }
+  // P stops it on its frame, and goes on as slowly.
+  const before = NUMBERS.indexOf(await seen(page));
+  await page.keyboard.press("p");
+  await expect(bar(page).getByRole("button", { name: "Play" })).toBeVisible();
+  // The next frame is asked for before it is due, and one that was asked for still comes.
+  await page.waitForTimeout(300);
+  const at = NUMBERS.indexOf(await seen(page));
+  expect((at - before + NUMBERS.length) % NUMBERS.length).toBeLessThan(4);
+  await expect(bar(page).locator(".sq-focus-number > span")).toHaveText(String(at + 1));
+  // Guard: it stands; only its absence can be checked.
+  await page.waitForTimeout(300);
+  expect(NUMBERS.indexOf(await seen(page))).toBe(at);
+  await expect(speed()).toHaveText("½×");
+  await page.keyboard.press("s");
+  await expect(bar(page).getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+test("played slowly, the seconds go on with the frame that is counted", async ({ page }) => {
+  await open(page, "numbered");
+  await page.mouse.move(500, 300);
+  await standOn(page, 25);
+  await page.keyboard.press("s");
+  const told = await page.evaluate(
+    () =>
+      new Promise<string[]>((done) => {
+        const text = (of: string) => document.querySelector(of)?.textContent ?? "";
+        const out: string[] = [];
+        const last: string[] = [];
+        const look = () => {
+          const number = text(".sq-focus-bar .sq-focus-number > span");
+          last.push(`${number} at ${text(".sq-focus-time:not(.sq-focus-frame, .sq-focus-long)")}`);
+          // What is there for three ticks was read by somebody; a render may take one.
+          const [a, b, c] = last.slice(-3);
+          if (a === b && b === c && a && out.at(-1) !== a) out.push(a);
+          if (Number(number) < 33) requestAnimationFrame(look);
+          else done(out);
+        };
+        look();
+      }),
+  );
+  // The 29th is the first that begins after a whole second.
+  expect(told.length).toBeGreaterThan(3);
+  expect(told).toEqual(
+    told.map(
+      (at) => `${Number.parseInt(at, 10)} at ${Number.parseInt(at, 10) < 29 ? "0:00" : "0:01"}`,
+    ),
+  );
+});
+
+test("a stretch set by keys goes round, and Escape lets go of it before it closes the view", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  await standOn(page, 6);
+  await page.keyboard.press("[");
+  await expect(end(page, "Start")).toHaveAttribute("aria-valuetext", "Frame 7 of 48");
+  for (let i = 7; i <= 12; i++) await step(page, ".", i);
+  await page.keyboard.press("]");
+  await expect(end(page, "End")).toHaveAttribute("aria-valuetext", "Frame 13 of 48");
+  await page.keyboard.press("s");
+  await page.evaluate(() => window.__frames.watch());
+  // Slowly, so that every picture is seen: twice round and more.
+  await expect
+    .poll(() => page.evaluate(() => window.__frames.trail.length), { timeout: 15_000 })
+    .toBeGreaterThan(16);
+  const trail = await page.evaluate(() => window.__frames.trail);
+  expect([...new Set(trail)].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10, 11, 12]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-focus-end[data-set]")).toHaveCount(0);
+  // Then what it does on any picture: one as small as this goes to Fit, and the view closes.
+  const fit = page.locator(".sq-focus-zoom").getByRole("button", { name: "Fit" });
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(fit).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("the bar opens over a line that does not move, and an end is dragged to a frame", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  await page.mouse.move(500, 300);
+  await page.keyboard.press("p");
+  const track = page.getByRole("slider", { name: "Time" });
+  const before = await track.boundingBox();
+  const button = await bar(page).getByRole("button", { name: "Play" }).boundingBox();
+  if (!before || !button) throw new Error("no bar");
+  const y = before.y + before.height / 2;
+  await page.mouse.move(before.x + before.width / 2, y);
+  await expect(bar(page)).toHaveAttribute("data-open", "true");
+  await expect(bar(page)).toHaveCSS("height", "76px");
+  expect(await track.boundingBox()).toEqual(before);
+  // The line above begins where Play begins, and its speeds end where the sound button ends.
+  const back = await bar(page).getByRole("button", { name: "Previous Frame" }).boundingBox();
+  const slow = await bar(page).getByRole("button", { name: "Quarter Speed" }).boundingBox();
+  const sound = await bar(page).getByRole("button", { name: "Sound" }).boundingBox();
+  expect(back?.x).toBeCloseTo(button.x, 0);
+  expect((slow?.x ?? 0) + (slow?.width ?? 0)).toBeCloseTo((sound?.x ?? 0) + (sound?.width ?? 0), 0);
+
+  const grip = await end(page, "Start").boundingBox();
+  if (!grip) throw new Error("no end");
+  await page.mouse.move(grip.x + grip.width - 3, y);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width / 4, y, { steps: 6 });
+  await expect(end(page, "Start")).toHaveAttribute("aria-valuetext", /^Frame 1\d of 48$/);
+  const at = Number(await end(page, "Start").getAttribute("aria-valuenow")) - 1;
+  await expect.poll(() => seen(page)).toBe(NUMBERS[at]);
+  await page.mouse.up();
+  // A frame at a time by the keys, and never past the other end.
+  await end(page, "Start").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(end(page, "Start")).toHaveAttribute("aria-valuenow", String(at + 2));
+  await page.keyboard.press("End");
+  await expect(end(page, "Start")).toHaveAttribute("aria-valuenow", "47");
+  // Back at the start there is no stretch.
+  await page.keyboard.press("Home");
+  await expect(page.locator(".sq-focus-end[data-set]")).toHaveCount(0);
+});
