@@ -28,7 +28,7 @@ UTF-8, at most 64 levels deep. It begins with these very bytes, `N` being one or
  "cover": 0,
  "inside": [{ "name": "Surfaces", "color": "#1f8a8b", "cover": 1 }],
  "items": [
-   { "kind": "file", "file": "Smart ring/001 Movement.jpg", "fileName": "IMG_2034.jpg", "color": "#8a6b3f",
+   { "kind": "file", "file": "Smart ring/001 Movement.jpg", "color": "#8a6b3f",
      "title": "Movement, seventeen jewels", "author": "Orsund",
      "source": "https://example.com/work", "sourceTitle": "Work",
      "tags": ["brass"], "note": "The bridge.",
