@@ -454,6 +454,47 @@ for (const [what, { first, ...kind }] of Object.entries(LATE))
     await expect(here.locator("img[data-loaded]").first()).toBeVisible();
   });
 
+test("a thing whose size comes only after it was placed gets its own shape, and one Undo takes both back", async ({
+  page,
+}) => {
+  await open(page, "open");
+  await bring(page, { pictures: [RED] }, "library");
+  /** What the core knows of the file, told as it tells it. */
+  const measured = (width: number, height: number) =>
+    page.evaluate(
+      ({ width, height }) => {
+        const library = window.__boards?.library;
+        const row = [...(library?.tables.item.values() ?? [])].find(
+          (i) => i.fileName === "red.png",
+        );
+        if (!row) throw new Error("no such item");
+        Object.assign(row, { width, height });
+        library?.mediaReady([row.id], ["thumbnail"]);
+      },
+      { width, height },
+    );
+  await measured(0, 0);
+  const before = await nodes(page);
+  await bring(page, { pictures: [RED] }, { at: FREE, steps: DROP });
+  // The place is kept for some seconds, and then it is put down as things of no known shape are.
+  await expect
+    .poll(async () => (await nodes(page)).length, { timeout: 15_000 })
+    .toBe(before.length + 1);
+  const it = async () => (await nodes(page)).find((n) => !before.some((b) => b.id === n.id));
+  const put = (await it()) as BoardNode;
+  expect(put.w / put.h).toBeCloseTo(4 / 3, 1);
+  await measured(300, 600);
+  await expect
+    .poll(async () => ((await it())?.w ?? 0) / ((await it())?.h ?? 1))
+    .toBeCloseTo(0.5, 1);
+  const now = (await it()) as BoardNode;
+  expect(Math.abs(now.x + now.w / 2 - (put.x + put.w / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(now.y + now.h / 2 - (put.y + put.h / 2))).toBeLessThanOrEqual(1);
+  await still(page);
+  await page.keyboard.press("Meta+z");
+  await expect.poll(async () => (await nodes(page)).length).toBe(before.length);
+});
+
 test("a file the library has already is placed and nothing is said; one in the Trash comes out of it", async ({
   page,
 }) => {
