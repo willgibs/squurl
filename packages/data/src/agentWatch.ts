@@ -85,11 +85,14 @@ export class AgentWatch {
   getSnapshot = (): AgentWatchSnapshot => this.snap;
   now = (): number => this.clock.now();
 
-  start(): void {
-    this.off = this.client.subscribe((event) => {
+  /** `before`: what came until now, for one that is made later than its window. */
+  start(before: readonly Event[] = []): void {
+    const heard = (event: Event) => {
       if (event.event === "agent.activity") this.saw(event);
       else if (event.event === "client.presence" && !event.connected) this.stop(event.clientId);
-    });
+    };
+    before.forEach(heard);
+    this.off = this.client.subscribe(heard);
   }
 
   /** Agents were paused: nothing they send is answered, so none is working. */

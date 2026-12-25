@@ -4,16 +4,10 @@
 // unknown ids, so only saves kept as a file are asked about. The answers are kept for the session.
 import type { Event, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { keptAsFile } from "./keptAsFile.ts";
 
 /** The most ids one `items.media` call takes. */
 export const MEDIA_MAX_IDS = 50;
-
-const KEPT_AS_FILE: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video", "file"]);
-
-/** A save kept as a file (a picture, a GIF, a video, a document): the only ones asked about. */
-export function keptAsFile(item: Pick<Item, "kind">): boolean {
-  return KEPT_AS_FILE.has(item.kind);
-}
 
 /** When the asks of one moment are sent; the window sends them after the frame that drew them. */
 export type Later = (fn: () => void) => void;

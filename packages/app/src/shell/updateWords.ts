@@ -2,7 +2,7 @@
 import { lastUsed, type UpdateRowView } from "@squurl/ui";
 import type { UpdateState } from "../host.ts";
 import { shownVersion } from "./messages.ts";
-import { squurl } from "./updates.ts";
+import { squurl } from "./updateNote.ts";
 
 /** What Settings shows: the rows in order, the switch among them while updates can run. */
 export interface UpdatesWords {

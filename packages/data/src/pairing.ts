@@ -9,28 +9,14 @@
 //
 // A core without the app-level service refuses `clients.list`. That is not something to show:
 // the store keeps what it had and reads again on the next hint.
-import type { PairingRequest, PairingRequestID, Scope } from "@squurl/api/types";
+import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-
-/** What the panel offers. Each level includes the ones before it. */
-export type PairingLevel = "read" | "add" | "organize";
-
-/**
- * The scopes each level grants. Organize includes boards (`canvas`) since boards came; an app that
- * was given Organize before keeps what it was given until the person picks its level again.
- */
-export function scopesFor(level: PairingLevel): Scope[] {
-  if (level === "read") return ["read"];
-  if (level === "add") return ["read", "add"];
-  return ["read", "add", "organize", "canvas"];
-}
-
-/** A pairing request as the stores show it: `nameInUse` is always there (absent is false). */
-export type PairingRequestView = PairingRequest & { nameInUse: boolean };
-
-export function requestView(r: PairingRequest): PairingRequestView {
-  return { ...r, nameInUse: r.nameInUse ?? false };
-}
+import {
+  type PairingLevel,
+  type PairingRequestView,
+  requestView,
+  scopesFor,
+} from "./pairingRequest.ts";
 
 export interface PairingSnapshot {
   /** error: the last read failed. Nothing to show; the panel simply stays away. */

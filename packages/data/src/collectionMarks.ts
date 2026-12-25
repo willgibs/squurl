@@ -80,11 +80,18 @@ export class CollectionMarks {
   };
   getSnapshot = (): CollectionMarksSnapshot => this.snap;
 
-  start(): void {
+  /** `before` as for the watch, which has heard it by now. */
+  start(before: readonly Event[] = []): void {
+    const heard = (e: Event) => {
+      if (e.event === "agent.activity") this.saw(e);
+    };
+    if (before.length > 0) {
+      before.forEach(heard);
+      // Whoever worked then may have left since.
+      this.sync();
+    }
     this.offs = [
-      this.client.subscribe((e) => {
-        if (e.event === "agent.activity") this.saw(e);
-      }),
+      this.client.subscribe(heard),
       // An app that stops working leaves neutral dots behind (or none where the person looks).
       this.watch.subscribe(() => this.sync()),
     ];

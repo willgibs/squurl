@@ -113,6 +113,7 @@ export {
 } from "./ingest.ts";
 export { ItemRecords } from "./itemRecords.ts";
 export { type FramePicture, type KeptFrame, keepFrame } from "./keepFrame.ts";
+export { keptAsFile } from "./keptAsFile.ts";
 export {
   type CollectionsChange,
   type ItemChange,
@@ -123,14 +124,13 @@ export {
 } from "./library.ts";
 export { chunk, LIMITS } from "./limits.ts";
 export { blank, PICTURE_KINDS, recognized } from "./markPick.ts";
+export { type PairingSnapshot, PairingStore } from "./pairing.ts";
 export {
   type PairingLevel,
   type PairingRequestView,
-  type PairingSnapshot,
-  PairingStore,
   requestView,
   scopesFor,
-} from "./pairing.ts";
+} from "./pairingRequest.ts";
 export {
   holdsWords,
   matchByName,
@@ -212,4 +212,4 @@ export {
   PictureTextMatches,
   pictureTextOnly,
 } from "./matches.ts";
-export { keptAsFile, type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+export { type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";

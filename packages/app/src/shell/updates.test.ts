@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import changesFile from "../../../../release/changes.json";
 import type { HostUpdates, UpdateState } from "../host.ts";
 import { allVersionsUrl, RELEASE_NOTES, releaseDate } from "./releaseNotes.ts";
-import { updatedToast, updateNote, updateStore } from "./updates.ts";
+import { updatedToast, updateNote } from "./updateNote.ts";
+import { updateStore } from "./updates.ts";
 import { checkedWhen, noUpdates, updatesWords } from "./updateWords.ts";
 
 /** Friday 13 November 2026, 21:45 UTC (the stories' clock). */

@@ -76,6 +76,36 @@ describe("CollectionMarks", () => {
     expect(fresh.lineFor(picks)).toBeNull();
   });
 
+  it("is as if it had listened when it is given what came before it", async () => {
+    const { own, clock, marks, agent, items, picks } = await setup();
+    const before: Event[] = [];
+    own.subscribe((e) => before.push(e));
+    const claude = agent("Claude Desktop");
+    await claude.call("collections.addItems", { id: picks, itemIds: items.slice(0, 3) });
+    const late = () => {
+      const watch = new AgentWatch(own, { clock });
+      const made = new CollectionMarks(own, watch);
+      watch.start(before);
+      made.start(before);
+      return { watch, made };
+    };
+    const working = late();
+    expect(working.watch.getSnapshot().working.map((w) => w.name)).toEqual(["Claude Desktop"]);
+    expect(working.made.getSnapshot()).toEqual(marks.getSnapshot());
+    expect(working.made.lineFor(picks)).toEqual(marks.lineFor(picks));
+    // An app that has left by then leaves a neutral dot.
+    const [change] = before.filter((e) => e.event === "agent.activity");
+    if (change?.event !== "agent.activity") throw new Error("the change was not told");
+    before.push({
+      event: "client.presence",
+      clientId: change.clientId,
+      connected: false,
+    } as Event);
+    const gone = late();
+    expect(gone.watch.getSnapshot().working).toEqual([]);
+    expect(gone.made.getSnapshot().marks.get(picks)?.working).toBe(false);
+  });
+
   it("sums one session's additions and names the newest session only", async () => {
     const { clock, marks, agent, items, picks } = await setup();
     const claude = agent("Claude Desktop");

@@ -8,17 +8,16 @@
 // person looks at it; it goes when they leave, and after its Undo.
 import type { Collection, CollectionID, UndoTarget } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import {
-  type AgentWatch,
-  type CollectionLine,
-  type CollectionMark,
-  CollectionMarks,
-  type CollectionMarksSnapshot,
-  type Condition,
+import type {
+  CollectionLine,
+  CollectionMark,
+  CollectionMarksSnapshot,
+  Condition,
 } from "@squurl/data";
 import { cleanUntrustedText } from "@squurl/ui";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fullName } from "../collections/names.ts";
+import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { collectionChanged } from "./messages.ts";
 
 /** The line in the collection that shows, for its words and its Undo. */
@@ -44,7 +43,7 @@ const noop = () => () => {};
 
 export function useCollectionMarks(
   client: CoreClient,
-  watch: AgentWatch | null,
+  { watch, marks: store }: Pick<AgentsAtWork, "watch" | "marks">,
   options: {
     /** The collection that is the current view, or null. */
     current: CollectionID | null;
@@ -57,17 +56,6 @@ export function useCollectionMarks(
   },
 ): CollectionMarksView {
   const { current, collections, announce, onUndone, notice } = options;
-  const [store, setStore] = useState<CollectionMarks | null>(null);
-  useEffect(() => {
-    if (!watch) return;
-    const s = new CollectionMarks(client, watch);
-    s.start();
-    setStore(s);
-    return () => {
-      s.dispose();
-      setStore(null);
-    };
-  }, [client, watch]);
   const snap = useSyncExternalStore(
     store ? store.subscribe : noop,
     () => store?.getSnapshot() ?? NONE,
