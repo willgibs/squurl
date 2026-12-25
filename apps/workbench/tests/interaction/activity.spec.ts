@@ -415,6 +415,40 @@ test("folders that were brought in are one row with one Undo, whoever brought th
   expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(2);
 });
 
+for (const [story, width, height] of [
+  ["page-folders-narrow", 720, 820],
+  ["page-folders", 1440, 800],
+] as const)
+  test(`at ${width} a row says what came in, and who undid it does not take its room`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openStory(page, `settings-activity--${story}`);
+    const drawn = await page.locator(".sq-activity-row").evaluateAll((rows) =>
+      (rows as HTMLElement[]).map((row) => {
+        const words = row.querySelector<HTMLElement>(".sq-activity-words");
+        const note = row.querySelector(".sq-agents-sub")?.getBoundingClientRect();
+        const at = words?.getBoundingClientRect();
+        return {
+          says: words?.textContent ?? "",
+          whole: !!words && words.scrollWidth <= words.clientWidth,
+          under: !!note && !!at && note.top >= at.bottom - 1,
+          noted: !!note,
+          height: row.offsetHeight,
+        };
+      }),
+    );
+    // The list counts where its rows stand, and does not measure each.
+    expect(new Set(drawn.map((row) => row.height)).size).toBe(1);
+    const narrow = width === 720;
+    for (const row of drawn.filter((row) => row.noted)) expect(row.under, row.says).toBe(narrow);
+    const cut = drawn.filter((row) => !row.whole).map((row) => row.says);
+    // One name is longer than any narrow row: there its beginning is read.
+    expect(cut).toEqual(
+      narrow ? ["Brought in “Reference pictures for the garden site, 201…”, 1,240 items"] : [],
+    );
+  });
+
 test("what came in this week still has its names after Squurl was closed", async ({ page }) => {
   await openWorked(page);
   await bringIn(page, "window", "Inspiration");
