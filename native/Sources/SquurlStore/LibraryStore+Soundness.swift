@@ -183,7 +183,7 @@ extension LibraryStore {
             throw error
         }
         try putInPlace(staging, package)
-        Snapshots.pruneSafety(package, .prerestore)
+        Snapshots.pruneSafety(package, .prerestore, now: now)
     }
 
     private static func cutOutSearchIndexes(_ db: Database) throws {

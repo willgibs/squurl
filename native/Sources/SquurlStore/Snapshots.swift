@@ -281,9 +281,13 @@ enum Snapshots {
     /// many raw ones (a damaged database's own files), so neither pushes the other out. One that
     /// cannot be read just now could be either, and stays. Manual ones are never deleted.
     static func expiredSafety(
-        _ snapshots: [Snapshot], _ reason: Snapshot.Reason, whole: (Snapshot) -> Bool?
+        _ snapshots: [Snapshot], _ reason: Snapshot.Reason, now: Date, whole: (Snapshot) -> Bool?
     ) -> [Snapshot] {
-        let all = snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
+        // One from days to come: the clock was ahead then, or is behind now. By its date the one just taken
+        // would go before it, so it neither counts nor goes. There are never more than a few. (A second,
+        // since the name of one can be a moment later.)
+        let all = snapshots.filter { $0.reason == reason && $0.date <= now + 1 }
+            .sorted { $0.date > $1.date }
         guard all.count > keptPerSafetyReason else { return [] }
         let groups = Dictionary(grouping: all, by: whole)
         return [true, false].flatMap { (groups[$0] ?? []).dropFirst(keptPerSafetyReason) }
@@ -291,9 +295,9 @@ enum Snapshots {
 
     /// Deletes the snapshots of a safety reason that are past keeping, of a library that is not
     /// open (an open one prunes with its daily snapshot). Best effort.
-    static func pruneSafety(_ package: LibraryPackage, _ reason: Snapshot.Reason) {
+    static func pruneSafety(_ package: LibraryPackage, _ reason: Snapshot.Reason, now: Date) {
         let all = (try? list(in: package)) ?? []
-        delete(expiredSafety(all, reason) { verdict($0.url).isWhole })
+        delete(expiredSafety(all, reason, now: now) { verdict($0.url).isWhole })
     }
 
     /// Deletes snapshots (and the WAL a raw one may carry). One that cannot be deleted (locked in
@@ -420,7 +424,7 @@ extension LibraryStore {
             let expired =
                 Snapshots.expiredDaily(all, calendar: calendar, whole: whole)
                 + [.premigration, .prerestore].flatMap {
-                    Snapshots.expiredSafety(all, $0, whole: whole)
+                    Snapshots.expiredSafety(all, $0, now: now, whole: whole)
                 }
             // A check that closing the library cut short says nothing about its copy.
             try copies.checkOpen()

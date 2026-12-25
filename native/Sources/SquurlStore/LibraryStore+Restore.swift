@@ -68,9 +68,11 @@ extension LibraryStore {
         try afterStep()
         let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
         do {
+            let ids = try queue.inDatabase(mendIDs)
             // The restored feed rewinds, so it gets a new epoch and old cursors expire.
             try queue.write { db in
                 var mended = try mendValues(db, now: now)
+                mended.read += ids
                 if !mended.isNothing {
                     mended.kept = snapshot.url.lastPathComponent
                     try note(mended, db)
@@ -91,7 +93,7 @@ extension LibraryStore {
             throw error
         }
         try putInPlace(staging, package, afterStep: afterStep)
-        Snapshots.pruneSafety(package, .prerestore)
+        Snapshots.pruneSafety(package, .prerestore, now: now)
     }
 
     /// Lets a database that lies ready beside the library's take its place. One rename decides, and

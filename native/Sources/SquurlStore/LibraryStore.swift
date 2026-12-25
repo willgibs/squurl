@@ -404,9 +404,8 @@ public final class LibraryStore: Sendable {
                         putBack(before, package)
                     }
                     // There is no daily snapshot while the library does not open, and every try at
-                    // opening it makes one more of these. Not before that one was used: with copies from
-                    // a clock that was ahead it is the oldest, and would go.
-                    Snapshots.pruneSafety(package, .premigration)
+                    // opening it makes one more of these. Not before that one was used.
+                    Snapshots.pruneSafety(package, .premigration, now: options.clock())
                     throw error
                 }
             }
