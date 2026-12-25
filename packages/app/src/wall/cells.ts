@@ -19,7 +19,8 @@ export interface CellRow {
   there: readonly boolean[];
 }
 
-async function read(url: string | undefined): Promise<ImageBitmap | null> {
+/** A picture by its address; null for one that is not there. */
+export async function readPicture(url: string | undefined): Promise<ImageBitmap | null> {
   if (!url) return null;
   try {
     const answer = await fetch(url);
@@ -31,7 +32,7 @@ async function read(url: string | undefined): Promise<ImageBitmap | null> {
 }
 
 export async function layRow({ urls, aspects, grounds, cell }: RowAsk): Promise<CellRow> {
-  const pictures = await Promise.all(urls.map(read));
+  const pictures = await Promise.all(urls.map(readPicture));
   const canvas = new OffscreenCanvas(urls.length * cell, cell);
   const at = canvas.getContext("2d");
   if (!at) throw new Error("no canvas to lay pictures out on");

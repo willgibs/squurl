@@ -43,9 +43,7 @@ export const linksPart = lazyPart(() =>
 );
 
 /** The whole view in the window at once, and the pinch that leads there. */
-export const everythingPart = lazyPart(() =>
-  import("../wall/Everything.tsx").then((m) => m.Everything),
-);
+export const everythingPart = lazyPart(() => import("../wall/part.ts"));
 
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));

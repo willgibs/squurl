@@ -8,11 +8,13 @@ import type { GridController } from "../grid/controller.ts";
 import type { LayoutRow, Rect } from "../grid/layout.ts";
 import { RecordCache } from "../grid/source.ts";
 import { isTextField } from "../shell/keys.ts";
-import { WallDrawing } from "./draw.ts";
+import { FAINT, WallDrawing } from "./draw.ts";
 import { askFamilies, familyStarts, wallThings } from "./families.ts";
+import { keepWhole } from "./keep.ts";
 import {
   litMove,
   litNear,
+  type Wall,
   type WallMove,
   wallAt,
   wallMove,
@@ -22,6 +24,7 @@ import {
 import type { CellMaker } from "./pictures.ts";
 import { type End, Ride } from "./ride.ts";
 import { type Room, WallView } from "./view.ts";
+import { wholeSize } from "./whole.ts";
 import { letGo, pinched } from "./zoom.ts";
 
 type Grid = GridController<ItemID, Item>;
@@ -58,7 +61,9 @@ export interface SessionHost {
   canvas: HTMLCanvasElement;
   room(): Room;
   make: CellMaker;
-  look(): { words: number; radius: number };
+  look(): { words: number; radius: number; ground: string };
+  get(ids: readonly ItemID[]): Promise<readonly Item[]>;
+  urlOf(item: Item, side: number): string | undefined;
   reducedMotion(): boolean;
   /** The grid is to keep the order by color while this view is looked at, or no longer. */
   visit(on: boolean): void;
@@ -82,11 +87,17 @@ const MANY = 4000;
 const STILL_MS = 90;
 /** Most who go in come out again: it waits this long for them, with all its pictures. */
 const SLEEP_MS = 120_000;
+/** So many records are asked for at a time. */
+const ASK = 200;
 /** The rows of the grid in the new order are waited for this long. */
 const ORDER_MS = 1500;
 
 /** Pictures that become ready within this time are asked for together. */
 const CAME_MS = 300;
+
+function sameThings(a: ReadonlySet<number> | null, b: ReadonlySet<number> | null): boolean {
+  return a === b || (!!a && !!b && a.size === b.size && [...a].every((thing) => b.has(thing)));
+}
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
@@ -207,11 +218,9 @@ export class WallSession {
     const rows = this.query.rows();
     if (this.changed) this.starts = null;
     this.changed = false;
-    const { client } = this.host;
-    const get = async (ids: readonly ItemID[]) =>
-      (await client.call("items.get", { ids: [...ids] })).items;
     const idAt = (r: number) => (rows[r] as LayoutRow<ItemID>)[0];
-    const starts = this.starts ?? (await familyStarts(rows.length, askFamilies(idAt, get)));
+    const starts =
+      this.starts ?? (await familyStarts(rows.length, askFamilies(idAt, this.host.get)));
     if (this.signal.aborted || !this.view) return;
     this.starts = starts;
     this.rows = rows;
@@ -245,7 +254,18 @@ export class WallSession {
     const things = lit && new Set(this.rows.flatMap((row, i) => (lit.has(row[0]) ? [i] : [])));
     this.order = wallOrder(this.wall, things);
     this.host.counts(this.order.length);
+    const { was } = this;
+    if (was.wall === this.wall && sameThings(was.things, things)) return;
+    this.was = { wall: this.wall, things };
+    for (const tell of this.heard) tell();
   }
+
+  private was: { wall: Wall | null; things: ReadonlySet<number> | null } = {
+    wall: null,
+    things: null,
+  };
+  /** Told each time that something else stands here: other things or places, or others lit. */
+  readonly heard = new Set<() => void>();
 
   /** From 1; 0 for what cannot be gone to. */
   private placeOf(thing: number): number {
@@ -612,6 +632,34 @@ export class WallSession {
 
   get pointedAt(): Pointed | null {
     return this.on;
+  }
+
+  // ---- all of it as a picture
+
+  /** Draws all of it as it stands. `tell` hears how many of the things are in it. */
+  async keep(
+    tell: (done: number, of: number) => void,
+    signal: AbortSignal,
+  ): Promise<{ picture: Blob; width: number; height: number }> {
+    if (!(await this.ready) || !this.view) throw new Error("nothing stands here");
+    const { rows, view, host } = this;
+    const { width, height, scale } = wholeSize(this.wall.box);
+    const drawn = view.drawnAt(scale, FAINT);
+    // The previews are chosen by the size things have in the picture, not by that in the window.
+    const side = Math.sqrt((width * height) / Math.max(1, rows.length));
+    const urls: (string | undefined)[] = [];
+    for (let from = 0; from < rows.length; from += ASK) {
+      signal.throwIfAborted();
+      const ids = rows.slice(from, from + ASK).map((row) => row[0]);
+      const items = new Map((await host.get(ids)).map((item) => [item.id, item]));
+      for (const id of ids) {
+        const item = items.get(id);
+        urls.push(item && host.urlOf(item, side));
+      }
+    }
+    const ask = { width, height, ground: host.look().ground, urls, ...drawn };
+    const picture = await keepWhole(ask, (done) => tell(done, rows.length), signal);
+    return { picture, width, height };
   }
 
   // ---- the end
