@@ -304,6 +304,105 @@ test("a video gives the colors of the frame that shows, and one that cannot play
   await expect(page.getByRole("option", { name: "Pick a Color" })).toHaveCount(0);
 });
 
+/**
+ * What a video draws from now on, whatever it shows: a frame of its own, one whose left half is
+ * clear, or nothing, as before its first frame has come and where one is dropped under load.
+ */
+type Film = "itself" | "half clear" | "nothing";
+const film = (page: Page, now: Film) =>
+  page.evaluate((now) => {
+    const w = window as unknown as { __film?: string };
+    const patched = w.__film !== undefined;
+    w.__film = now;
+    if (patched) return;
+    const proto = CanvasRenderingContext2D.prototype;
+    const draw = proto.drawImage as (...of: unknown[]) => void;
+    proto.drawImage = function (this: CanvasRenderingContext2D, ...of: unknown[]) {
+      const [v, ...rest] = of;
+      if (!(v instanceof HTMLVideoElement) || w.__film === "itself") return draw.apply(this, of);
+      if (w.__film === "nothing") return;
+      const half = document.createElement("canvas");
+      [half.width, half.height] = [v.videoWidth, v.videoHeight];
+      const g = half.getContext("2d");
+      if (g) g.fillStyle = "#3366CC";
+      g?.fillRect(half.width / 2, 0, half.width / 2, half.height);
+      draw.call(this, half, ...rest);
+    } as typeof proto.drawImage;
+  }, now);
+
+/** A video that stands still, with the pointer a little right of its middle. */
+async function stillVideo(page: Page): Promise<{ x: number; y: number }> {
+  await open(page, "app-focused-view-video--playground");
+  const video = page.locator("video.sq-focus-media[data-shown]");
+  await expect(video).toBeAttached();
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 3;
+    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
+  });
+  const b = await video.boundingBox();
+  if (!b) throw new Error("no video");
+  const at = { x: b.x + b.width / 2 + 20.2, y: b.y + b.height / 2 + 0.2 };
+  await page.mouse.move(at.x, at.y);
+  return at;
+}
+/** Everything the lens says in the next while, one after another. */
+const saidIn = (page: Page, ms: number) =>
+  page.evaluate(
+    (ms) =>
+      new Promise<string[]>((done) => {
+        const said: string[] = [];
+        const end = performance.now() + ms;
+        const look = () => {
+          const it = document.querySelector(".sq-pick:not([hidden]) .sq-pick-value")?.textContent;
+          if (it && said.at(-1) !== it) said.push(it);
+          if (performance.now() < end) requestAnimationFrame(look);
+          else done(said);
+        };
+        look();
+      }),
+    ms,
+  );
+
+test("over a video that has no frame yet it says nothing, and the color once there is one", async ({
+  page,
+}) => {
+  await stillVideo(page);
+  await film(page, "nothing");
+  await page.keyboard.down("Alt");
+  expect(await saidIn(page, 500)).toEqual([]);
+  await expect(lens(page)).toBeHidden();
+  // It comes while the video's time stands where it stood.
+  await film(page, "half clear");
+  await expect(value(page)).toHaveText("#3366CC");
+  await page.keyboard.up("Alt");
+});
+
+test("a frame that is dropped changes nothing it says, and a clear pixel is still clear", async ({
+  page,
+}) => {
+  const { x, y } = await stillVideo(page);
+  await film(page, "half clear");
+  await page.keyboard.down("Alt");
+  await expect(value(page)).toHaveText("#3366CC");
+  await film(page, "nothing");
+  // Another moment of it, of which nothing comes.
+  await page.locator("video.sq-focus-media").evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 3.5;
+  });
+  expect(await saidIn(page, 500)).toEqual(["#3366CC"]);
+  await film(page, "half clear");
+  await page.mouse.move(x - 60, y);
+  await expect(value(page)).toHaveText("Transparent");
+  // Dropped where the pointer has only just come: no color of another place, and none untrue.
+  await film(page, "nothing");
+  await page.mouse.move(x + 10, y);
+  await expect(lens(page)).toBeHidden();
+  await film(page, "half clear");
+  await expect(value(page)).toHaveText("#3366CC");
+  await page.keyboard.up("Alt");
+});
+
 test("an SVG gives the colors it is drawn in, and what is clear in it has none", async ({
   page,
 }) => {
