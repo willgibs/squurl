@@ -383,8 +383,10 @@ test("a picture without a preview is asked about once for each opening, and one 
   await open(page, "Bare picture");
   await expect.poll(opened).toBe(1);
   await page.keyboard.press("Escape");
+  // Back in its place, or a Return opens nothing.
   await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
-  await card(page, "Bare picture").focus();
+  await expect(page.locator(".sq-morph-image")).not.toHaveAttribute("data-away", "");
+  await expect(card(page, "Bare picture")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(opened).toBe(2);
   await open(page, "Drawn picture");
