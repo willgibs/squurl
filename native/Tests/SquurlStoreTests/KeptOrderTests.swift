@@ -1,0 +1,254 @@
+import Foundation
+import GRDB
+import SquurlModels
+import Testing
+
+@testable import SquurlStore
+
+/// The pages of one list while the library changes between them, and how long what they go by is
+/// kept.
+@Suite struct KeptOrderTests {
+    private struct Dice: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private static let filed = CollectionID(unchecked: "col_01K70000000000000000000001")
+    private static let place: @Sendable ([StoredColor]) -> Int = { ($0.first?.color ?? 7) % 5 }
+    private static let red = ColorCondition(color: 1) { colors in
+        colors.first.map { ColorMatch(tenths: $0.color % 3, share: $0.color % 4) }
+    }
+
+    /// Each order that is worked out, with a filter of each sort that a change can take an item out of.
+    private static let lists: [(name: String, filter: ItemFilter, sort: ItemSort)] = [
+        ("a word", ItemFilter(text: "ink"), .bestMatch),
+        ("a word, newest first", ItemFilter(text: "ink"), .newest),
+        ("a word, oldest first", ItemFilter(text: "ink"), .oldest),
+        ("a word, most viewed", ItemFilter(text: "ink"), .mostViewed),
+        ("a word in a collection", ItemFilter(collections: [filed], text: "ink"), .bestMatch),
+        ("a color", ItemFilter(color: red), .nearestColor),
+        ("a word in a color", ItemFilter(text: "ink", color: red), .bestMatch),
+        ("a color, oldest first", ItemFilter(color: red), .oldest),
+        ("a color, newest first", ItemFilter(kinds: [.note], color: red), .newest),
+        ("a color, most viewed", ItemFilter(color: red), .mostViewed),
+        ("by color", ItemFilter(), .byColor),
+        ("a collection by color", ItemFilter(collections: [filed]), .byColor),
+        ("the untagged by color", ItemFilter(untagged: true), .byColor),
+        ("a color by color", ItemFilter(color: red), .byColor),
+    ]
+
+    /// Notes that all have the word, half of them saved at one moment, with a color each.
+    private static func fill(_ store: LibraryStore, _ count: Int, _ dice: inout Dice) async throws
+        -> [ItemID]
+    {
+        let ids = (0..<count).map { _ in
+            ItemID.generate(
+                at: Date(timeIntervalSince1970: Double.random(in: 0...1e6, using: &dice)))
+        }
+        let rows = ids.map { id in
+            (
+                id.rawValue, Bool.random(using: &dice) ? 5 : Int64.random(in: 1...9, using: &dice),
+                Int.random(in: 0...59, using: &dice)
+            )
+        }
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO collections (id, name, created_at, updated_at, rev)
+                    VALUES (?, 'Filed', 0, 0, 0)
+                    """, arguments: [filed.rawValue])
+            for (id, added, color) in rows {
+                try db.execute(
+                    sql: """
+                        INSERT INTO items (id, kind, title, note, width, height, added_at,
+                                           updated_at, view_count, rev)
+                        VALUES (:id, 'note', :title, 'ink', 0, 0, :added, 0, :views, 0);
+                        INSERT INTO item_analysis (item_id, state, analyzed_at)
+                        VALUES (:id, 'done', 0);
+                        INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                        VALUES (:id, 0, :hex, 0, 0, 0, 1, 0);
+                        INSERT INTO collection_items (collection_id, item_id, added_at, rev)
+                        VALUES (:filed, :id, 0, 0);
+                        """,
+                    arguments: [
+                        "id": id, "title": color % 2 == 0 ? "ink" : "inkwell", "added": added,
+                        "views": color % 3, "hex": String(format: "#%06X", color),
+                        "filed": filed.rawValue,
+                    ])
+            }
+        }
+        return ids
+    }
+
+    /// Something a person or an agent does to one of the items, or to all lists.
+    private static func change(_ store: LibraryStore, _ id: ItemID, _ dice: inout Dice) async throws
+    {
+        switch Int.random(in: 0..<9, using: &dice) {
+        case 0: _ = try await store.setItemState(.trashed, true, ids: [id])
+        case 1: _ = try await store.setItemState(.trashed, false, ids: [id])
+        case 2: _ = try await store.setItemState(.hidden, true, ids: [id])
+        case 3: _ = try await store.setItemState(.hidden, false, ids: [id])
+        case 4:
+            _ = try await store.updateItemDetails(
+                id, ItemDetailsPatch(title: .set("loom"), note: .set("loom")))
+        case 5: _ = try await store.removeFromCollection([id], filed)
+        case 6: _ = try await store.tagItems(named: "ink", [id])
+        case 7:
+            _ = try await store.setItemState(.trashed, true, ids: [id])
+            _ = try await store.deleteForever([id])
+        default: _ = try await store.addItems([NewItem(.note("ink, once more"))], collection: filed)
+        }
+    }
+
+    /// Each row belongs to the list when it is given out, none comes twice, and what belonged to it
+    /// from the first page to the last is on one of them, in the order of the start.
+    @Test(arguments: [1, 2, 3] as [UInt64])
+    func pagesOfAListThatChangesMeanwhile(_ seed: UInt64) async throws {
+        for (number, (name, filter, sort)) in Self.lists.enumerated() {
+            let dir = try TempDir()
+            let store = try makeStore(dir)
+            var dice = Dice(state: seed)
+            let ids = try await Self.fill(store, 90, &dice)
+            func page(after cursor: PageCursor? = nil, run: Int?, limit: Int) async throws
+                -> ItemPage
+            {
+                try await store.queryLayout(
+                    filter, sort: sort, place: Self.place, run: run, after: cursor, limit: limit)
+            }
+            let start = try await page(run: nil, limit: 5000).rows.map(\.id)
+            #expect(start.count > 80, "\(name)")
+            var always = Set(start)
+            var seen: [ItemID] = []
+            var cursor: PageCursor?
+            repeat {
+                let page = try await page(after: cursor, run: number, limit: 7)
+                let now = try await store.queryLayout(filter, sort: .oldest, limit: 5000)
+                let belongs = Set(now.rows.map(\.id))
+                #expect(belongs.isSuperset(of: page.rows.map(\.id)), "\(name)")
+                always.formIntersection(belongs)
+                seen += page.rows.map(\.id)
+                cursor = page.next
+                #expect(page.total >= seen.count, "\(name)")
+                if cursor == nil {
+                    #expect(page.total == seen.count, "\(name)")
+                    #expect(!store.keptOrders.runs.contains(number), "\(name)")
+                }
+                for _ in 0..<Int.random(in: 0...4, using: &dice) {
+                    let id = ids.randomElement(using: &dice)!
+                    // One that was deleted forever cannot be changed again.
+                    if try await store.items([id]).isEmpty { continue }
+                    try await Self.change(store, id, &dice)
+                }
+            } while cursor != nil
+            #expect(Set(seen).count == seen.count, "twice: \(name)")
+            #expect(always.subtracting(seen) == [], "left out: \(name)")
+            let given = Set(seen)
+            #expect(seen == start.filter(given.contains), "\(name)")
+            try await store.close()
+        }
+    }
+
+    /// What was kept can be gone by the next page; that is then worked out anew, and is the same.
+    @Test func aPageWhoseOrderIsKeptNoLonger() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        var dice = Dice(state: 4)
+        _ = try await Self.fill(store, 40, &dice)
+        for (name, filter, sort) in Self.lists {
+            func pages(_ between: () -> Void) async throws -> [LayoutRow] {
+                var (rows, cursor): ([LayoutRow], PageCursor?) = ([], nil)
+                repeat {
+                    let page = try await store.queryLayout(
+                        filter, sort: sort, place: Self.place, run: 1, after: cursor, limit: 6)
+                    #expect(page.total == 40, "\(name)")
+                    rows += page.rows
+                    cursor = page.next
+                    between()
+                } while cursor != nil
+                return rows
+            }
+            let kept = try await pages { #expect(store.keptOrders.runs.count <= 1) }
+            let anew = try await pages { store.keptOrders.end(1) }
+            #expect(kept == anew && kept.count == 40, "\(name)")
+        }
+    }
+
+    /// Of a list whose order an index gives only the total is kept, and it is counted again once
+    /// something was written.
+    @Test func theTotalOfAPlainListFollowsAChange() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let end = KeptOrders.longPage + 10
+        try store.seedSyntheticItems(
+            count: end, start: Date(timeIntervalSince1970: 0), taggedEvery: 3,
+            tag: TagID(unchecked: "tag_01K70000000000000000000001"))
+        let first = try await store.queryLayout(run: 1, limit: KeptOrders.longPage)
+        #expect(first.total == end && store.keptOrders.runs == [1])
+        let second = try await store.queryLayout(run: 1, after: first.next, limit: 3)
+        #expect(second.total == end && store.keptOrders.runs == [1])
+        _ = try await store.setItemState(.trashed, true, ids: [first.rows[0].id])
+        let third = try await store.queryLayout(run: 1, after: second.next, limit: 3)
+        #expect(third.total == end - 1 && store.keptOrders.runs == [1])
+        let last = try await store.queryLayout(run: 1, after: third.next, limit: 10)
+        #expect(last.total == end - 1 && last.next == nil && store.keptOrders.runs == [])
+        // A shelf's few keep nothing.
+        _ = try await store.queryLayout(run: 2, limit: 24)
+        #expect(store.keptOrders.runs == [])
+    }
+
+    private static func order(_ run: Int, _ count: Int, _ text: String? = nil) -> KeptOrder {
+        KeptOrder(
+            run: run, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
+            entries: Array(repeating: KeptOrder.Entry(rid: 1, place: 0, addedAt: 0), count: count),
+            total: count)
+    }
+
+    @Test func whatIsKeptHasABound() {
+        #expect(MemoryLayout<KeptOrder.Entry>.stride == 24)
+        let orders = KeptOrders()
+        let third = KeptOrders.entriesMost / 3
+        orders.keep(Self.order(1, third), goesOn: true)
+        orders.keep(Self.order(2, third), goesOn: false)
+        orders.keep(Self.order(3, third), goesOn: false)
+        #expect(orders.runs == [1, 2, 3])
+        // What was asked for one short page goes before what is being gone through.
+        orders.keep(Self.order(4, third), goesOn: true)
+        #expect(orders.runs == [1, 3, 4])
+        orders.keep(Self.order(5, third), goesOn: true)
+        #expect(orders.runs == [1, 4, 5])
+        orders.keep(Self.order(1, third), goesOn: true)
+        orders.keep(Self.order(6, third), goesOn: false)
+        #expect(orders.runs == [5, 1, 6])
+        // The one asked for last stays, however long it is.
+        orders.keep(Self.order(7, 4 * third), goesOn: false)
+        #expect(orders.runs == [7])
+        // Of one filter's runs a few stay, though they hold next to nothing.
+        for run in 10..<20 { orders.keep(Self.order(run, 1, "ink"), goesOn: true) }
+        #expect(orders.runs == [16, 17, 18, 19])
+    }
+
+    /// The app sits there for days, and a list is asked for only while somebody looks at it.
+    @Test func whatNobodyAsksForGoesAndNothingWaitsAfterwards() async throws {
+        let orders = KeptOrders(time: .milliseconds(300))
+        #expect(!orders.isTimed)
+        orders.keep(Self.order(1, 10), goesOn: true)
+        #expect(orders.isTimed && orders.runs == [1])
+        for _ in 0..<400 where orders.isTimed {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(!orders.isTimed && orders.runs == [])
+        // The next one is timed again.
+        orders.keep(Self.order(2, 10), goesOn: true)
+        #expect(orders.isTimed)
+        for _ in 0..<400 where orders.isTimed {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(!orders.isTimed && orders.runs == [])
+    }
+}
