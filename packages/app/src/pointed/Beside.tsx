@@ -3,7 +3,7 @@
 import { DETAIL_WORDS_MAX } from "@squurl/api/limits";
 import type { ItemDetail } from "@squurl/api/types";
 import { AgentMark, cleanUntrustedText, Glass } from "@squurl/ui";
-import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { type Rect, type Stage, stageRect } from "../shell/zoom.ts";
 import { beside } from "./places.ts";
 import { byAgent } from "./state.ts";
@@ -55,10 +55,13 @@ export function Field(
   p: Place & {
     /** What is in it, for whoever keeps it. */
     words: { current: string };
+    /** Why it was not kept. */
+    refusal?: string | undefined;
     onKeep(byKey: boolean): void;
     onDrop(): void;
   },
 ): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(p.words.current);
   const [high, setHigh] = useState(38);
@@ -69,48 +72,55 @@ export function Field(
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-    setHigh(el.offsetHeight);
-  }, [text]);
+    setHigh(box.current?.offsetHeight ?? el.offsetHeight);
+  }, [text, p.refusal]);
   useEffect(() => field.current?.focus({ preventScroll: true }), []);
   const { x, y } = beside(p.part, { w: WIDE, h: high }, p.room, p.within);
+  const why = useId();
   return (
-    <textarea
-      ref={field}
-      className="sq-pointed-field"
-      style={{ left: x, top: y, width: WIDE }}
-      aria-label="Words for the detail"
-      placeholder="Say why, or press Return"
-      rows={1}
-      value={text}
-      maxLength={DETAIL_WORDS_MAX}
-      onChange={(e) => {
-        p.words.current = e.target.value;
-        setText(e.target.value);
-      }}
-      onBlur={(e) => {
-        // The whole window lost the focus, or the press was on the frame: it is still being written.
-        if (document.activeElement === e.currentTarget) return;
-        const to = e.relatedTarget;
-        if (!to || to.matches(".sq-morph")) {
-          e.currentTarget.focus({ preventScroll: true });
-          return;
-        }
-        if (!to.closest(".sq-focus-zoom")) p.onKeep(false);
-      }}
-      onKeyDown={(e) => {
-        // What an input method is composing with is its own.
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!e.repeat) p.onKeep(true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          p.onDrop();
-        }
-      }}
-    />
+    <div ref={box} className="sq-pointed-field" style={{ left: x, top: y, width: WIDE }}>
+      <textarea
+        ref={field}
+        aria-describedby={p.refusal ? why : undefined}
+        aria-label="Words for the detail"
+        placeholder="Say why, or press Return"
+        rows={1}
+        value={text}
+        maxLength={DETAIL_WORDS_MAX}
+        onChange={(e) => {
+          p.words.current = e.target.value;
+          setText(e.target.value);
+        }}
+        onBlur={(e) => {
+          // The whole window lost the focus, or the press was on the frame: it is still being written.
+          if (document.activeElement === e.currentTarget) return;
+          const to = e.relatedTarget;
+          if (!to || to.matches(".sq-morph")) {
+            e.currentTarget.focus({ preventScroll: true });
+            return;
+          }
+          if (!to.closest(".sq-focus-zoom")) p.onKeep(false);
+        }}
+        onKeyDown={(e) => {
+          // What an input method is composing with is its own.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) p.onKeep(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            p.onDrop();
+          }
+        }}
+      />
+      {p.refusal ? (
+        <p id={why} role="alert">
+          {p.refusal}.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

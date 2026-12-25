@@ -14,11 +14,21 @@ import {
   MenuTrigger,
 } from "@squurl/ui";
 import { Ellipsis } from "lucide-react";
-import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useDraft } from "../shell/draft.ts";
 import { focusIsFree, leaveField } from "../shell/focus.ts";
+import { errorText } from "../shell/messages.ts";
 import { clock } from "../shell/playback.ts";
 import type { Size } from "../shell/zoom.ts";
+import { unsentWords } from "./kept.ts";
 import { CROP, cropOf, frameWords } from "./places.ts";
 import {
   byAgent,
@@ -40,6 +50,10 @@ export function PointedList({ item, pointed }: { item: Item; pointed: On }): Rea
   const all = (item.details ?? []).filter(
     (d) => d.words || d.place.at !== undefined || on.crop(d) !== null,
   );
+  // One that somebody else removes while its words are written stays until they are let go of.
+  const [written, setWritten] = useState<{ detail: ItemDetail; i: number } | null>(null);
+  const removed = written && !all.some((d) => d.id === written.detail.id) ? written.detail : null;
+  if (written && removed) all.splice(written.i, 0, removed);
   const shown = all.slice(0, rowsShown(all.length, open));
 
   // One just made shows where it landed.
@@ -85,10 +99,15 @@ export function PointedList({ item, pointed }: { item: Item; pointed: On }): Rea
             detail={d}
             on={on}
             source={on.crop(d)}
-            can={pointed.can}
+            can={pointed.can && d !== removed}
             lit={hot === d.id}
             there={gone === d.id}
-            onRemove={() => remove(d.id, d)}
+            onWriting={(is) =>
+              setWritten((now) =>
+                is ? { detail: d, i: all.indexOf(d) } : now?.detail.id === d.id ? null : now,
+              )
+            }
+            onRemove={() => (d === removed ? setWritten(null) : remove(d.id, d))}
           />
         ))}
       </ul>
@@ -116,6 +135,8 @@ function Row(p: {
   can: boolean;
   lit: boolean;
   there: boolean;
+  /** Its words are being written, or are written and not saved; and when they no longer are. */
+  onWriting(is: boolean): void;
   onRemove(): void;
 }): ReactElement {
   const { detail: d, on, there } = p;
@@ -152,7 +173,7 @@ function Row(p: {
           {clock(at)}
         </button>
       ) : null}
-      <Words detail={d} said={said} onSay={(words) => on.say(d.id, words)} />
+      <Words detail={d} onSay={(words) => on.say(d.id, words)} onWriting={p.onWriting} />
       <Menu>
         <MenuTrigger
           render={
@@ -223,15 +244,47 @@ function Cut({ detail, source }: { detail: ItemDetail; source: CropSource }): Re
  */
 function Words(p: {
   detail: ItemDetail;
-  /** The words as they show. */
-  said: string;
   onSay(words: string): Promise<void>;
+  onWriting(is: boolean): void;
 }): ReactElement {
-  const stored = p.detail.words ?? "";
-  const draft = useDraft(stored, p.detail.id, (text) => {
+  const { id, words: stored = "" } = p.detail;
+  /** Why what was written is not saved. It stays written, here and when the picture is left. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const draft = useDraft(stored, id, async (text) => {
     const next = text.trim();
-    return next === stored ? Promise.resolve() : p.onSay(next);
+    if (next === stored) return;
+    try {
+      await p.onSay(next);
+    } catch (e) {
+      failed.current = true;
+      setRefusal(errorText(e));
+      throw e;
+    }
   });
+  const failed = useRef(false);
+  const settle = async () => {
+    failed.current = false;
+    await draft.commit();
+    // Refused, or written in again meanwhile.
+    if (failed.current || document.activeElement === field.current) return;
+    setRefusal(null);
+    p.onWriting(false);
+  };
+  const { begin, set } = draft;
+  const writing = useEffectEvent(() => p.onWriting(true));
+  useEffect(() => {
+    const kept = unsentWords.get(id);
+    if (!kept) return;
+    unsentWords.delete(id);
+    begin();
+    set(kept.words);
+    setRefusal(kept.refusal);
+    writing();
+  }, [id, begin, set]);
+  const left = useEffectEvent(() => {
+    if (refusal !== null) unsentWords.set(id, { words: draft.text, refusal });
+  });
+  useEffect(() => () => left(), []);
   const field = useRef<HTMLTextAreaElement>(null);
   const fit = () => {
     const el = field.current;
@@ -242,12 +295,15 @@ function Words(p: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text changes the height.
   useLayoutEffect(fit, [draft.text]);
   const agent = byAgent(p.detail);
+  // What was written shows from the key that saves it, before the core has answered.
+  const said = cleanUntrustedText(draft.text, WORDS_MOST);
+  const why = useId();
   return (
     <div className="sq-pointed-said" data-empty={draft.text === "" || undefined}>
-      {p.said ? (
+      {said ? (
         <p aria-hidden="true">
           {agent ? <AgentMark size={12} /> : null}
-          {p.said}
+          {said}
         </p>
       ) : agent ? (
         <p aria-hidden="true">
@@ -257,6 +313,7 @@ function Words(p: {
       <textarea
         ref={field}
         aria-label={agent ? "Words of the detail, by an agent" : "Words of the detail"}
+        aria-describedby={refusal ? why : undefined}
         placeholder="Add words"
         rows={1}
         value={draft.text}
@@ -265,11 +322,12 @@ function Words(p: {
         onChange={(e) => draft.set(e.target.value)}
         onFocus={() => {
           draft.begin();
+          p.onWriting(true);
           fit();
         }}
         onBlur={(e) => {
           e.currentTarget.style.height = "";
-          void draft.commit();
+          void settle();
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -279,10 +337,16 @@ function Words(p: {
           } else if (e.key === "Escape") {
             e.stopPropagation();
             draft.cancel();
+            setRefusal(null);
             leaveField(e.currentTarget);
           }
         }}
       />
+      {refusal ? (
+        <p id={why} role="alert" className="sq-pointed-refusal">
+          {refusal}.
+        </p>
+      ) : null}
     </div>
   );
 }

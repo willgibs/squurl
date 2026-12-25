@@ -145,7 +145,7 @@ export function Inspector({
               title={titled ? undefined : () => setTitling(true)}
               pointed={pointed}
             />
-            {pointed ? <PointedList item={item} pointed={pointed} /> : null}
+            {pointed ? <PointedList key={item.id} item={item} pointed={pointed} /> : null}
             {palette ? (
               <InspectorPalette
                 itemId={item.id}

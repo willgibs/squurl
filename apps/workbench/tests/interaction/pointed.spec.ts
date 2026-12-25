@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { DetailPlace, ItemDetail } from "@squurl/api/types";
+import { SPRING_MORPH, springEasing } from "@squurl/tokens";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Details, the parts of the open picture somebody pointed at: their list beside it, the corners on
@@ -43,6 +45,8 @@ async function show(page: Page, title: string): Promise<void> {
     return i;
   }, title);
   const card = page.locator(`.sq-grid-card[data-idx='${at}']`);
+  // Hidden while its picture is on its way back, it cannot take the focus.
+  await expect(card).toBeVisible();
   await card.focus();
   await page.keyboard.press("Enter");
   await expect(view(page)).toBeVisible();
@@ -241,41 +245,96 @@ test("back is the view before, also a closer one, and none once the person has m
   await expect(fit(page)).toHaveAttribute("aria-pressed", "true");
 });
 
-/** What each frame shows: where the picture is, and how far its corners are from where they belong. */
+interface Drawn {
+  /** The frame's own time, ms. */
+  t: number;
+  w: number;
+  /** The picture's left, top, right and bottom. */
+  edges: number[];
+  /** How far a corner is from where it belongs; and one that has come since the film began. */
+  off: number;
+  late: number;
+}
+/**
+ * Films every frame: where the picture is, and its corners. WebKit's clock can go on while a frame is
+ * read, and the picture with it. So it is read before and after each corner, which belongs between.
+ */
 async function film(page: Page, of = ".sq-morph-image"): Promise<void> {
   await page.evaluate((of) => {
-    const log: { x: number; w: number; off: number }[] = [];
+    const log: Drawn[] = [];
     Object.assign(window, { __film: log });
+    const first = new Set(document.querySelectorAll(".sq-pointed-mark i"));
+    const clock = () => Number(document.timeline.currentTime);
+    const picture = () => document.querySelector(of)?.getBoundingClientRect() ?? new DOMRect();
+    const outside = (v: number, a: number, b: number) =>
+      Math.max(0, Math.min(a, b) - v, v - Math.max(a, b));
     const tick = () => {
-      const img = document.querySelector(of);
-      const r = img?.getBoundingClientRect() ?? new DOMRect();
-      let off = 0;
-      for (const m of document.querySelectorAll<HTMLElement>(".sq-pointed-mark")) {
-        if (Number(getComputedStyle(m).opacity) < 0.05) continue;
-        for (const i of m.querySelectorAll<HTMLElement>("i")) {
-          const [x = 0, y = 0] = (i.dataset.ride ?? "").split(" ").map(Number);
-          const c = i.getBoundingClientRect();
-          const at = Number(i.dataset.at);
-          const cx = at === 0 || at === 3 ? c.left + 4 : c.right - 4;
-          const cy = at < 2 ? c.top + 4 : c.bottom - 4;
-          off = Math.max(off, Math.abs(cx - r.x - x * r.width), Math.abs(cy - r.y - y * r.height));
-        }
+      let t = clock();
+      let r = picture();
+      for (let i = 0; i < 20 && clock() !== t; i++) [t, r] = [clock(), picture()];
+      const now = { t, w: r.width, edges: [r.left, r.top, r.right, r.bottom], off: 0, late: 0 };
+      for (const i of document.querySelectorAll<HTMLElement>(".sq-pointed-mark i")) {
+        if (Number(getComputedStyle(i.parentElement as Element).opacity) < 0.05) continue;
+        const [x = 0, y = 0] = (i.dataset.ride ?? "").split(" ").map(Number);
+        const at = Number(i.dataset.at);
+        const was = picture();
+        const c = i.getBoundingClientRect();
+        const is = picture();
+        const by = Math.max(
+          outside(
+            at === 0 || at === 3 ? c.left + 4 : c.right - 4,
+            was.x + x * was.width,
+            is.x + x * is.width,
+          ),
+          outside(at < 2 ? c.top + 4 : c.bottom - 4, was.y + y * was.height, is.y + y * is.height),
+        );
+        // The corners of another page come with it.
+        if (first.has(i) || of !== ".sq-morph-image") now.off = Math.max(now.off, by);
+        else now.late = Math.max(now.late, by);
       }
-      log.push({ x: r.x, w: r.width, off });
+      log.push(now);
       requestAnimationFrame(tick);
     };
     tick();
   }, of);
 }
+const filmed = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __film: Drawn[] }).__film.splice(0));
+
 /** The sizes it was seen at. One that is simply there has two, before and after; how many more a
  * glide has is up to how many frames the machine draws. */
 const CUT = 2;
 const sizes = (frames: readonly { w: number }[]) =>
   new Set(frames.map((f) => Math.round(f.w))).size;
-const filmed = (page: Page) =>
-  page.evaluate(() =>
-    (window as unknown as { __film: { x: number; w: number; off: number }[] }).__film.splice(0),
-  );
+
+/** The most of its way the spring goes in a ms. */
+const FASTEST = (() => {
+  const { at, duration } = springEasing(SPRING_MORPH);
+  let most = 0;
+  for (let t = 1; t <= duration; t++) most = Math.max(most, at(t) - at(t - 1));
+  return most;
+})();
+/**
+ * The picture's largest step from one frame to the next, as a share of the most the spring can go
+ * between them: 1 at its fastest, and about 5 where a 60 Hz frame shows it simply there. `ends`: the
+ * places the way can lead between.
+ */
+function step(frames: readonly Drawn[], ends: readonly number[][]): number {
+  const all = [...ends, frames[0]?.edges ?? [], frames.at(-1)?.edges ?? []];
+  let most = 0;
+  for (const e of [0, 1, 2, 3]) {
+    const at = all.map((edges) => edges[e] ?? 0);
+    const way = Math.max(...at) - Math.min(...at);
+    if (way < 20) continue;
+    frames.forEach((f, i) => {
+      const was = frames[i - 1];
+      if (!was) return;
+      const moved = Math.abs((f.edges[e] ?? 0) - (was.edges[e] ?? 0));
+      most = Math.max(most, moved / (FASTEST * (f.t - was.t + 4) * way));
+    });
+  }
+  return most;
+}
 
 test("it glides there with its corners, is turned round half way, and never jumps", async ({
   page,
@@ -293,6 +352,8 @@ test("it glides there with its corners, is turned round half way, and never jump
     expect(w).toBeGreaterThanOrEqual((widths[i - 1] ?? 0) - 0.5);
   });
   expect(Math.max(...there.map((f) => f.off))).toBeLessThan(1);
+  const ends = [there[0]?.edges ?? [], there.at(-1)?.edges ?? []];
+  expect(step(there, ends)).toBeLessThan(1);
 
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => {
@@ -312,7 +373,80 @@ test("it glides there with its corners, is turned round half way, and never jump
     if (i > at) expect(w).toBeGreaterThanOrEqual((all[i - 1] ?? 0) - 0.5);
   });
   expect(Math.max(...turned.map((f) => f.off))).toBeLessThan(1);
+  expect(step(turned, ends)).toBeLessThan(1);
 });
+
+/** A press on the second crop, and what comes once the picture has set out. */
+async function setOut(page: Page): Promise<void> {
+  await page.evaluate(() => document.querySelectorAll<HTMLElement>(".sq-pointed-crop")[1]?.click());
+  await page.waitForFunction(() => {
+    const w = document.querySelector(".sq-morph-image")?.getBoundingClientRect().width ?? 0;
+    return w > 900;
+  });
+}
+const arrivals = {
+  "a detail of an agent's": async (page: Page) => {
+    await page.evaluate(async () => {
+      const p = window.__pointed;
+      await p?.agent.call("details.add", {
+        itemId: p.ids["Risers, issue 12"] as never,
+        place: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 },
+      });
+    });
+  },
+  "the sharper picture": async (page: Page) => {
+    await page.evaluate(() => (window as unknown as { __sharp(): void }).__sharp());
+    await expect(picture(page)).toHaveAttribute("src", /sharp/);
+  },
+  "the room of the Inspector": (page: Page) => page.keyboard.press("ControlOrMeta+i"),
+  "a way to another": (page: Page) =>
+    page.evaluate(() => document.querySelectorAll<HTMLElement>(".sq-pointed-crop")[0]?.click()),
+};
+for (const [what, arrives] of Object.entries(arrivals)) {
+  test(`what comes on the way makes no jump: ${what}`, async ({ page }) => {
+    let sharp = () => {};
+    const released = new Promise<void>((r) => {
+      sharp = r;
+    });
+    await page.exposeFunction("__sharp", () => sharp());
+    if (what === "the sharper picture") {
+      await page.route("**/sharp.svg", async (route) => {
+        await released;
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: `<svg xmlns="http://www.w3.org/2000/svg" width="1846" height="2400"><rect width="1846" height="2400" fill="#1f5b3c"/></svg>`,
+        });
+      });
+      await page.addInitScript((title) => {
+        window.__pointedPictures = { [title]: { focus: "/sharp.svg" } };
+      }, RISERS);
+    }
+    await open(page, RISERS);
+    // The places the picture can be on its way to or from.
+    const ends = [];
+    for (const i of [0, 1]) {
+      const b = await drawn(page);
+      ends.push([b.x, b.y, b.x + b.width, b.y + b.height]);
+      await crop(page, i).click();
+      await still(page);
+    }
+    const b = await drawn(page);
+    ends.push([b.x, b.y, b.x + b.width, b.y + b.height]);
+    await page.keyboard.press("Escape");
+    await still(page);
+    await rest(page, [0.05, 0.4]);
+    await film(page);
+    await setOut(page);
+    await arrives(page);
+    await still(page);
+    const seen = await filmed(page);
+    expect(sizes(seen)).toBeGreaterThan(CUT);
+    expect(step(seen, ends)).toBeLessThan(1);
+    expect(Math.max(...seen.map((f) => f.off))).toBeLessThan(1);
+    // One that joins takes the picture's clock, which WebKit tells in whole ms.
+    expect(Math.max(...seen.map((f) => f.late))).toBeLessThan(FASTEST * 1.5 * 4100);
+  });
+}
 
 test("a hand that takes the picture on its way goes on from where it is seen", async ({ page }) => {
   await open(page, RISERS);
@@ -647,6 +781,28 @@ test("a key pressed as the frame shows is the frame's, not the menu's that is st
   await expect(view(page)).toBeVisible();
 });
 
+test("the menu of a row shows under the pointer and for the keys, not where one was gone to", async ({
+  page,
+  browserName,
+}) => {
+  await open(page, RISERS);
+  const more = rows(page).nth(1).getByRole("button", { name: "More" });
+  await expect(more).toHaveCSS("opacity", "0");
+  await rows(page).nth(1).hover();
+  await expect(more).toHaveCSS("opacity", "1");
+  await crop(page, 1).click();
+  await still(page);
+  await page.mouse.move(1300, 860);
+  await expect(crop(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(more).toHaveCSS("opacity", "0");
+  // On from the crop, which has the focus since the press: its words, and then the menu.
+  await crop(page, 1).focus();
+  await page.keyboard.press(tabKey(browserName));
+  await page.keyboard.press(tabKey(browserName));
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS("opacity", "1");
+});
+
 test("removed, it says so with Undo, and the focus goes to the one in its place", async ({
   page,
 }) => {
@@ -708,17 +864,217 @@ test("fifty fold to four, six show at most, and hidden ones say their words on t
   await rest(page, [0.47, 0.42]);
   await expect(page.locator(".sq-pointed-list [data-lit]")).toHaveCount(1);
   await expect(words(page)).toHaveCount(0);
+});
 
-  // It holds no more, and says so; what was written is still there.
-  await page.getByRole("button", { name: "Show Less" }).click();
+// ------------------------------------------------- nobody's words are thrown away
+
+const refusal = (p: Page) => p.locator(".sq-pointed-field [role=alert]");
+const FULL = "This picture has 50 details, the most it can hold.";
+
+/** The core is not there to answer what changes a detail, and then is again. */
+const away = (page: Page, is: boolean): Promise<void> =>
+  page.evaluate((is) => {
+    const client = window.__pointed?.client as unknown as {
+      call(command: string, ...rest: unknown[]): Promise<unknown>;
+      was?: (command: string, ...rest: unknown[]) => Promise<unknown>;
+    };
+    client.was ??= client.call.bind(client);
+    const { was } = client;
+    client.call = (command, ...rest) =>
+      is && command.startsWith("details.")
+        ? Promise.reject(new Error("the library is not answering"))
+        : was(command, ...rest);
+  }, is);
+const byAgent = (page: Page, title: string, many: number, words?: string): Promise<void> =>
+  page.evaluate(
+    async ([title, many, words]) => {
+      const p = window.__pointed;
+      for (let i = 0; i < many; i++)
+        await p?.agent.call("details.add", {
+          itemId: p.ids[title] as never,
+          place: { x: 0.02 * (i % 40), y: 0.05, width: 0.02, height: 0.02 },
+          ...(words ? { words } : {}),
+        });
+    },
+    [title, many, words] as const,
+  );
+async function writing(page: Page, words: string): Promise<void> {
   await page.getByRole("button", { name: "Add a Detail" }).click();
   await drag(page, [0.5, 0.5], [0.7, 0.6]);
-  await page.keyboard.type("One too many");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(words);
+}
+
+test("a picture that holds no more says so before there is a frame", async ({ page }) => {
+  await open(page, "Fifty parts");
+  const refused = async () => {
+    await expect(toast(page)).toHaveText(FULL);
+    await expect(asking(page)).toHaveCount(0);
+    await expect(frame(page)).toHaveCount(0);
+    await expect(view(page)).not.toHaveAttribute("data-making");
+    await toast(page).getByRole("button", { name: "Dismiss", includeHidden: true }).click();
+    await expect(toast(page)).toHaveCount(0);
+  };
+  await page.getByRole("button", { name: "Add a Detail" }).click();
+  await refused();
+  await view(page).focus();
+  await page.keyboard.press("d");
+  await refused();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.locator("[data-palette] input").fill("add detail");
   await page.keyboard.press("Enter");
-  await expect(toast(page)).toContainText("Could not add the detail");
+  await refused();
+});
+
+test("so does one whose words are full", async ({ page }) => {
+  await open(page, "Plain poster");
+  await byAgent(page, "Plain poster", 10, "x".repeat(2000));
+  await page.getByRole("button", { name: "Add a Detail" }).click();
+  await expect(toast(page)).toHaveText(
+    "The details of this picture hold at most 20,000 characters together, so some words have to go first.",
+  );
+  await expect(asking(page)).toHaveCount(0);
+});
+
+test("somebody else adds the fiftieth meanwhile: the words stay, with the reason beside them", async ({
+  page,
+}) => {
+  await open(page, "Plain poster");
+  await byAgent(page, "Plain poster", 49);
+  await writing(page, "One too many");
+  await byAgent(page, "Plain poster", 1);
+  await page.keyboard.press("Enter");
+  await expect(refusal(page)).toHaveText(
+    "Could not add the detail: this picture has 50 details, the most it can hold.",
+  );
   await expect(field(page)).toHaveValue("One too many");
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveAccessibleDescription(/Could not add the detail/);
+  await expect(frame(page)).toHaveCount(1);
+  await expect(toast(page)).toHaveCount(0);
+  // Room again, and the same press keeps it.
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    const r = await p?.client.call("items.get", { ids: [p.ids["Plain poster"] as never] });
+    const last = r?.items[0]?.details?.at(-1);
+    if (last) await p?.agent.call("details.remove", { id: last.id });
+  });
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toHaveCount(0);
+  await expect
+    .poll(async () => (await kept(page, "Plain poster")).at(-1)?.words)
+    .toBe("One too many");
+});
+
+test("the core is away: the words stay, here, and when the picture is left and opened again", async ({
+  page,
+}) => {
+  await open(page, RISERS);
+  await writing(page, "Written while it was away");
+  await away(page, true);
+  await page.keyboard.press("Enter");
+  await expect(refusal(page)).toHaveText("Could not add the detail: the library is not answering.");
+  await expect(field(page)).toHaveValue("Written while it was away");
+  // Left all the same: said once more, now where it can be read.
+  await page.getByRole("button", { name: "Next" }).first().click();
+  await expect(field(page)).toHaveCount(0);
+  await expect(toast(page)).toContainText("Open it again and the words are there");
+  await page.getByRole("button", { name: "Previous" }).first().click();
+  await expect(field(page)).toHaveValue("Written while it was away");
+  await expect(frame(page)).toHaveCount(1);
+  // And through closing it.
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(view(page)).toHaveCount(0);
+  await show(page, RISERS);
+  await expect(field(page)).toHaveValue("Written while it was away");
+  await away(page, false);
+  await field(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toHaveCount(0);
+  await expect.poll(async () => (await kept(page)).at(-1)?.words).toBe("Written while it was away");
+  near((await kept(page)).at(-1)?.place, 0.5, 0.5, 0.2, 0.1);
+});
+
+test("the picture is deleted forever meanwhile: the words stay to be copied", async ({ page }) => {
+  await open(page, "Plain poster");
+  await writing(page, "Nowhere to put these");
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    const ids = [p?.ids["Plain poster"] as never];
+    await p?.client.call("items.trash", { ids });
+    await p?.client.call("items.deleteForever", { ids });
+  });
+  await expect(field(page)).toHaveValue("Nowhere to put these");
+  await field(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(refusal(page)).toHaveText("Could not add the detail: it was removed meanwhile.");
+  await expect(field(page)).toHaveValue("Nowhere to put these");
   await page.keyboard.press("Escape");
+  await expect(field(page)).toHaveCount(0);
+});
+
+test("changed words that are not saved stay in their row, with the reason under them", async ({
+  page,
+}) => {
+  await open(page, RISERS);
+  const row = rows(page).nth(1);
+  const said = row.getByRole("textbox");
+  await away(page, true);
+  await said.click();
+  await said.fill("One warm line, and it holds");
+  await page.keyboard.press("Enter");
+  const why = row.getByRole("alert");
+  await expect(why).toHaveText("Could not save the words: the library is not answering.");
+  await expect(row.locator("p").first()).toHaveText("One warm line, and it holds");
+  await expect(toast(page)).toHaveCount(0);
+  // Left and opened again they are there still, and the next try saves them.
+  await page.getByRole("button", { name: "Next" }).first().click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Previous" }).first().click();
+  await expect(row.locator("p").first()).toHaveText("One warm line, and it holds");
+  await expect(why).toBeVisible();
+  await away(page, false);
+  await said.click();
+  await page.keyboard.press("Enter");
+  await expect(why).toHaveCount(0);
+  await expect.poll(async () => (await kept(page))[1]?.words).toBe("One warm line, and it holds");
+  // Escape gives them up for the ones that are saved.
+  await away(page, true);
+  await said.click();
+  await said.fill("Something else");
+  await page.keyboard.press("Enter");
+  await expect(why).toBeVisible();
+  await said.click();
+  await page.keyboard.press("Escape");
+  await expect(why).toHaveCount(0);
+  await expect(row.locator("p").first()).toHaveText("One warm line, and it holds");
+});
+
+test("a detail an agent removes while its words are written keeps its row until they are let go", async ({
+  page,
+}) => {
+  await open(page, RISERS);
+  const said = rows(page).nth(1).getByRole("textbox");
+  await said.click();
+  await said.fill("Still being written");
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    const r = await p?.client.call("items.get", { ids: [p.ids["Risers, issue 12"] as never] });
+    const second = r?.items[0]?.details?.[1];
+    if (second) await p?.agent.call("details.remove", { id: second.id });
+  });
+  await expect.poll(async () => (await kept(page)).length).toBe(3);
   await expect(rows(page)).toHaveCount(4);
+  await expect(said).toBeFocused();
+  await expect(said).toHaveValue("Still being written");
+  await page.keyboard.press("Enter");
+  await expect(rows(page).nth(1).getByRole("alert")).toHaveText(
+    "Could not save the words: it was removed meanwhile.",
+  );
+  await expect(rows(page).nth(1).locator("p").first()).toHaveText("Still being written");
+  await said.click();
+  await page.keyboard.press("Escape");
+  await expect(rows(page)).toHaveCount(3);
 });
 
 test("a sixth unfolds the list, so that it shows where it landed", async ({ page }) => {

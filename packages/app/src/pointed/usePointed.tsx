@@ -25,7 +25,6 @@ import {
 import type { PictureFlight } from "../grid/morph.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { isTextField } from "../shell/keys.ts";
-import { errorText } from "../shell/messages.ts";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import {
   footMargin,
@@ -40,6 +39,7 @@ import {
 } from "../shell/zoom.ts";
 import { Beside, Field, Hint } from "./Beside.tsx";
 import { type Copy, copyOf, inksOf } from "./ink.ts";
+import { fullText, refusalOf, type Shown, STILL_THERE, unsent, unsentWords } from "./kept.ts";
 import { cornerOf, Mark } from "./Marks.tsx";
 import {
   ALL_SHOWN,
@@ -151,6 +151,8 @@ interface Hand {
   readonly field: boolean;
   /** On its way to the core. */
   readonly saving: boolean;
+  /** Why the core did not take it, which stands beside its words. */
+  readonly refusal?: string | undefined;
 }
 
 interface Now {
@@ -332,7 +334,14 @@ export function usePointed(p: PointedOnStage): Pointed {
   const ask = (byKeys: boolean): void => {
     const P = props.current;
     if (!live.current.can) return;
-    if (now.current.hand) keep();
+    // Said before there is a frame and words that nothing would take.
+    const { hand } = now.current;
+    const full = fullText(live.current.details, shown(), hand && !hand.of ? 1 : 0);
+    if (full) {
+      P.undo?.toast(full);
+      return;
+    }
+    if (hand) keep();
     left();
     P.wake();
     // Its keys come from the view, not from a button that would take them.
@@ -408,8 +417,60 @@ export function usePointed(p: PointedOnStage): Pointed {
   };
   const instead = (d: ItemDetail) => (all: readonly ItemDetail[]) =>
     all.map((x) => (x.id === d.id ? d : x));
+  const shown = (): Shown => (props.current.page === null ? "picture" : "PDF");
   const refused = (what: string, e: unknown) =>
-    props.current.undo?.toast(`${what}: ${errorText(e)}`);
+    props.current.undo?.toast(refusalOf(what, e, shown()));
+
+  /** Whether the stage is still there: an answer can come after it. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  /** Sends a new one. What the core does not take is as it was, its words in it and the reason
+   * beside them; or it waits until its picture is opened again. */
+  const send = (itemKey: ItemID, h: Hand, said: string): void => {
+    const { client, undo } = props.current;
+    if (!client || !undo) return;
+    const made = client.call("details.add", {
+      itemId: itemKey,
+      place: { ...h.frame, ...(h.page === null ? {} : { page: h.page }) },
+      ...(said ? { words: said } : {}),
+    });
+    undo.begin(made.then((r) => [r.activityId]));
+    const here = () => alive.current && props.current.itemKey === itemKey;
+    made.then(
+      (r) => {
+        took(itemKey, (all) => [...all.filter((d) => d.id !== r.detail.id), r.detail]);
+        if (now.current.hand === h) set({ hand: null });
+        // It shows where it lands: a list that would fold it away opens. One with room for it stays
+        // as it is, so that what an agent adds after it does not unfold the list.
+        if (here()) {
+          const before = live.current.details.filter((d) => d.id !== r.detail.id).length;
+          const hides = before >= rowsShown(before + 1, false);
+          set({ fresh: r.detail.id, open: now.current.open || hides });
+        }
+        props.current.announce("Added the detail");
+      },
+      (e: unknown) => {
+        const refusal = refusalOf(
+          "Could not add the detail",
+          e,
+          h.page === null ? "picture" : "PDF",
+        );
+        const free = now.current.hand === h || (!now.current.hand && !now.current.asked);
+        if (here() && free) {
+          words.current = said;
+          set({ asked: false, hand: { ...h, field: true, saving: false, refusal } });
+          return;
+        }
+        unsent.set(itemKey, { frame: h.frame, page: h.page, words: said, refusal });
+        undo.toast(refusal, undefined, { description: [STILL_THERE] });
+      },
+    );
+  };
 
   const keep = (): void => {
     const { client, undo, itemKey, announce } = props.current;
@@ -444,46 +505,31 @@ export function usePointed(p: PointedOnStage): Pointed {
       set({ hand: null, asked: false, cursor: null });
       return;
     }
-    const said = words.current.trim();
-    const sent: Hand = { ...h, saving: true };
+    const sent: Hand = { ...h, saving: true, refusal: undefined };
     set({ hand: sent, asked: false, cursor: null });
-    const made = client.call("details.add", {
-      itemId: itemKey,
-      place,
-      ...(said ? { words: said } : {}),
-    });
-    undo.begin(made.then((r) => [r.activityId]));
-    made.then(
-      (r) => {
-        took(itemKey, (all) => [...all.filter((d) => d.id !== r.detail.id), r.detail]);
-        if (now.current.hand === sent) set({ hand: null });
-        // It shows where it lands: a list that would fold it away opens. One with room for it stays
-        // as it is, so that what an agent adds after it does not unfold the list.
-        if (props.current.itemKey === itemKey) {
-          const before = live.current.details.filter((d) => d.id !== r.detail.id).length;
-          const hides = before >= rowsShown(before + 1, false);
-          set({ fresh: r.detail.id, open: now.current.open || hides });
-        }
-        announce("Added the detail");
-      },
-      (e: unknown) => {
-        // What was written stays in its field.
-        if (now.current.hand === sent) set({ hand: { ...h, saving: false } });
-        refused("Could not add the detail", e);
-      },
-    );
+    send(itemKey, sent, words.current.trim());
   };
 
   const say = async (id: DetailID, text: string): Promise<void> => {
     const { client, undo, itemKey } = props.current;
     if (!client || !undo) return;
+    const d = find(id);
     const made = client.call("details.update", { id, words: text || null });
     undo.begin(made.then((r) => (r.activityId ? [r.activityId] : undefined)));
     try {
       took(itemKey, instead((await made).detail));
     } catch (e) {
-      refused("Could not save the words", e);
-      throw e;
+      const refusal = refusalOf("Could not save the words", e, shown());
+      // Its row says why, beside what was written. A row that is gone cannot.
+      if (!alive.current || props.current.itemKey !== itemKey) {
+        // Of one that is gone as well, they wait as a new one's.
+        const { page = null, ...frame } = d?.place ?? { x: 0, y: 0, width: 1, height: 1 };
+        if (d && (e as { code?: unknown }).code === "NOT_FOUND")
+          unsent.set(itemKey, { frame, page, words: text, refusal });
+        else unsentWords.set(id, { words: text, refusal });
+        undo.toast(refusal, undefined, { description: [STILL_THERE] });
+      }
+      throw new Error(refusal);
     }
   };
   const remove = async (id: DetailID): Promise<void> => {
@@ -691,7 +737,12 @@ export function usePointed(p: PointedOnStage): Pointed {
     for (const menu of document.querySelectorAll(OPEN_MENU))
       if (menu !== leaving.current) return false;
     const { hand: h } = now.current;
-    if (h?.saving) return true;
+    if (h?.saving) {
+      // It is on its way, and no key waits for the answer. A held Return is still the one that sent it.
+      if (e.key !== "Escape") return e.key === "Enter" || e.key.startsWith("Arrow");
+      set({ hand: null });
+      return true;
+    }
     if (e.key === "Escape") {
       cancel();
       return true;
@@ -742,12 +793,16 @@ export function usePointed(p: PointedOnStage): Pointed {
 
   // Another item has other details. What was being written for the one before is kept.
   const item = useRef(p.itemKey);
-  const last = useRef<() => void>(() => {});
-  if (item.current === p.itemKey) last.current = keepWritten(p, now, words);
+  /** Sends the words in the field for an item that is left, if there are any. */
+  const last = (of: ItemID): void => {
+    const h = now.current.hand;
+    const said = words.current.trim();
+    if (h?.field && !h.saving && said) send(of, h, said);
+  };
   useLayoutEffect(() => {
     if (item.current === p.itemKey) return;
+    last(item.current);
     item.current = p.itemKey;
-    last.current();
     before.current = null;
     pressed.current = null;
     held.current = null;
@@ -755,12 +810,22 @@ export function usePointed(p: PointedOnStage): Pointed {
     way.current = null;
     set({ ...NOTHING, pointer: now.current.pointer });
   });
-  useEffect(() => () => last.current(), []);
+  const closed = useRef(last);
+  closed.current = last;
+  useEffect(() => () => closed.current(item.current), []);
   // Found by the words of one that a folded list would hide, it is shown.
   const opened = useRef<ItemID | null>(null);
   useLayoutEffect(() => {
     if (opened.current === p.itemKey || !p.item) return;
     opened.current = p.itemKey;
+    // What could not be kept when it was left is still to be kept.
+    const kept = unsent.get(p.itemKey);
+    if (kept) {
+      unsent.delete(p.itemKey);
+      const { frame, page, refusal } = kept;
+      words.current = kept.words;
+      set({ hand: { frame, page, of: null, byKeys: false, field: true, saving: false, refusal } });
+    }
     const i = details.findIndex((d) => d.id === p.found);
     if (p.found && i >= rowsShown(details.length, false)) set({ open: true, fresh: p.found });
   });
@@ -864,6 +929,7 @@ export function usePointed(p: PointedOnStage): Pointed {
             room={space}
             within={p.at}
             words={words}
+            refusal={hand.refusal}
             onKeep={(byKey) => {
               keep();
               if (byKey) toStage();
@@ -955,29 +1021,6 @@ export function usePointed(p: PointedOnStage): Pointed {
     marks,
     beside,
     hint,
-  };
-}
-
-/** Sends the words in the field for an item that is left, if there are any: nobody's words are lost. */
-function keepWritten(
-  p: PointedOnStage,
-  now: { readonly current: Now },
-  words: { readonly current: string },
-): () => void {
-  const { client, undo, itemKey } = p;
-  return () => {
-    const h = now.current.hand;
-    const said = words.current.trim();
-    if (!h?.field || h.saving || !said || !client || !undo) return;
-    undo.begin(
-      client
-        .call("details.add", {
-          itemId: itemKey,
-          place: { ...h.frame, ...(h.page === null ? {} : { page: h.page }) },
-          words: said,
-        })
-        .then((r) => [r.activityId]),
-    );
   };
 }
 
