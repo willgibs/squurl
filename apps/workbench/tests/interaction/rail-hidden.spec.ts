@@ -272,7 +272,10 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
   expect(await buttons(page)).toEqual([null, 32, null]);
 });
 
-/** Where things stand in each frame from the press on, by the window. */
+/**
+ * Where things stand in each frame from the press on, by the window. Looked at once the frame is
+ * done: the grid lays itself out for its new size after what runs at a frame's beginning.
+ */
 async function film(page: Page, press: string): Promise<number[][]> {
   return page.evaluate(
     (label) =>
@@ -290,12 +293,14 @@ async function film(page: Page, press: string): Promise<number[][]> {
           });
         const frames = [at()];
         document.querySelector<HTMLElement>(`[aria-label='${label}']`)?.click();
-        const look = () => {
+        const drawn = new MessageChannel();
+        const next = () => requestAnimationFrame(() => drawn.port2.postMessage(null));
+        drawn.port1.onmessage = () => {
           frames.push(at());
-          if (frames.length < 60) requestAnimationFrame(look);
+          if (frames.length < 60) next();
           else done(frames);
         };
-        requestAnimationFrame(look);
+        next();
       }),
     press,
   );
