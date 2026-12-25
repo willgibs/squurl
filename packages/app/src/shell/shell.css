@@ -132,24 +132,23 @@
   margin: -4px -4px 0;
   padding: 4px;
   overflow-y: auto;
+  /* A row that the keys come to is clear of the fade. */
+  scroll-padding-block: 24px;
 }
-/* A hairline where the list runs above the foot, while the list holds more below its end. */
-.sq-shell-rail-foot {
-  position: relative;
+/* What goes on past an edge fades out there: a cut would read as a fault (fades.ts). */
+.sq-shell [data-fades] {
+  --sq-fade: linear-gradient(
+    transparent,
+    #000 var(--sq-fade-above),
+    #000 calc(100% - var(--sq-fade-below)),
+    transparent
+  );
+  -webkit-mask-image: var(--sq-fade);
+  mask-image: var(--sq-fade);
 }
-.sq-shell-rail-foot::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 0.5px;
-  background: var(--sq-line-divider);
-  opacity: 0;
-  pointer-events: none;
-}
-.sq-shell-rail-foot[data-edge]::before {
-  opacity: 1;
+/* The likeness that slides out as the sidebar goes (railSlide.ts), where that stood. */
+.sq-shell-rail-likeness {
+  display: contents;
 }
 .sq-shell-rail-views,
 .sq-shell-rail-foot {
@@ -2232,11 +2231,13 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-shell-search > .sq-search {
   width: 100%;
 }
-/* Decision 1: the capsule widens into the free space between the mode and actions capsules when
-   its chips need it or its list is open; while the agent capsule shows, lane AE1's rule holds. */
+/* Decision 1: the capsule widens into the free space before the actions capsule when its chips need
+   it or its list is open, and its words stay where they were pressed; while the agent capsule shows, lane AE1's rule holds. */
 .sq-shell-toolbar-wrap
   .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
-  grid-template-columns: max-content minmax(200px, 1fr) max-content;
+  grid-template-columns:
+    minmax(max-content, calc((100% - 2 * var(--sq-space-3) - var(--sq-search-width)) / 2))
+    minmax(200px, 1fr) max-content;
 }
 /* Round 15, option C: under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
    search is a 40 px glass button 12 px before the actions capsule; opened, it lies across the

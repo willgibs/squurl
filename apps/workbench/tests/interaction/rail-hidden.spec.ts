@@ -271,3 +271,67 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
   await expect(rail(page)).toBeVisible();
   expect(await buttons(page)).toEqual([null, 32, null]);
 });
+
+/** Where things stand in each frame from the press on, by the window. */
+async function film(page: Page, press: string): Promise<number[][]> {
+  return page.evaluate(
+    (label) =>
+      new Promise<number[][]>((done) => {
+        const at = () =>
+          [
+            ".sq-grid-card[data-idx='0']",
+            ".sq-mode",
+            ".sq-shell-rail",
+            ".sq-toolbar-actions",
+          ].flatMap((what) => {
+            const r = document.querySelector(what)?.getBoundingClientRect();
+            return [Math.round(r?.left ?? -999), Math.round(r?.width ?? 0)];
+          });
+        const frames = [at()];
+        document.querySelector<HTMLElement>(`[aria-label='${label}']`)?.click();
+        const look = () => {
+          frames.push(at());
+          if (frames.length < 60) requestAnimationFrame(look);
+          else done(frames);
+        };
+        requestAnimationFrame(look);
+      }),
+    press,
+  );
+}
+
+for (const [what, width] of [
+  ["one column more", 1440],
+  ["as many columns", 1200],
+] as const)
+  test(`the sidebar, the toolbar and the cards go together, with ${what}`, async ({ page }) => {
+    await open(page, SHOWN, 800, width);
+    for (const press of ["Hide Sidebar", "Show Sidebar"]) {
+      const frames = await film(page, press);
+      const col = (i: number) => frames.map((f) => f[i] as number);
+      for (const [name, i] of [
+        ["the first card", 0],
+        ["its width", 1],
+        ["the places", 2],
+        ["the sidebar", 4],
+      ] as const) {
+        const seen = col(i).filter((v) => v !== -999);
+        const [from, to] = [seen[0] as number, seen.at(-1) as number];
+        // On its way in every frame, one way and never past its end: no jump first, and back.
+        const way = Math.sign(to - from);
+        for (const [n, v] of seen.entries())
+          if (n > 0 && way !== 0)
+            expect(
+              (v - (seen[n - 1] as number)) * way,
+              `${press}, ${name}: ${seen}`,
+            ).toBeGreaterThanOrEqual(-1);
+        if (way !== 0)
+          expect(Math.abs((seen[1] as number) - from), `${press}, ${name}`).toBeLessThan(
+            Math.abs(to - from) / 2,
+          );
+      }
+      // What stands at the other edge does not move.
+      expect(new Set(col(6).map((v, n) => v + (col(7)[n] as number))).size).toBe(1);
+    }
+    await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
+  });

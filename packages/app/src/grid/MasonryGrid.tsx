@@ -68,6 +68,11 @@ export interface MasonryGridProps<Id, R> {
   source: GridSource<Id, R> | null;
   /** 2 to 8. Changes animate the mounted cards only. */
   columns: number;
+  /**
+   * The count for a width of the cards, for a grid whose `columns` follow its size: it then lays a
+   * new size out once, not at the old count first.
+   */
+  columnsFor?: ((width: number) => number) | undefined;
   /** Thumbnail URL for a record; undefined shows the placeholder colour only. */
   imageOf(record: R): string | undefined;
   /**
@@ -412,6 +417,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   }
   const ctl = ctlRef.current;
   ctl.opts.reducedMotion = reducedMotion;
+  ctl.opts.columnsFor = props.columnsFor;
   ctl.sync = flushSync;
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -444,8 +450,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     const layer = layerRef.current;
     if (!el || !layer) return;
     ctl.attach(el, layer);
-    // With what sets the columns from the page's size (`onResize`): drawn apart, whichever came
-    // second would stop the glide the first had begun, or start it a frame late.
+    // Before the frame at the new size, with whatever else follows it (`onResize`).
     let unwatch = () => {};
     ctl.batch(() => {
       unwatch = onResize([el], () => ctl.measure());

@@ -403,7 +403,7 @@ export function Shell({
   const [sorting, setSorting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [filesOver, setFilesOver] = useState(false);
-  const rail = useRail(shell, {
+  const rail = useRail(shell, grid, {
     temporary: !!place,
     needed: sorting,
     closed,
@@ -1424,6 +1424,8 @@ export function Shell({
             onLeaveSamples={samples.session ? samples.leave : undefined}
             boards={boardList.boards}
             onBoard={showBoard}
+            mode={mode}
+            onAllCollections={showCollections}
             onAllBoards={showBoards}
           />
         ) : null}

@@ -51,6 +51,8 @@ import {
 export interface GridOptions {
   /** Column count, 2 to 8 in the library. */
   columns: number;
+  /** The count for a width, where a new width can bring another: both are then one layout. */
+  columnsFor?: ((width: number) => number) | undefined;
   /** Placeholder spacing; the design system will own these. */
   gap: number;
   padding: number;
@@ -255,6 +257,8 @@ export class GridController<Id, R> {
    */
   private held: (Anchor<Id> & { layout: Layout; top: number }) | null = null;
   private pendingRelayout: PendingRelayout | null = null;
+  /** The next change of width glides (`glideNext`). */
+  private gliding = false;
   private pendingFocus = -1;
   /** The grid was given the focus before it had a card: the first to come takes it. */
   private firstTakesFocus = false;
@@ -363,8 +367,22 @@ export class GridController<Id, R> {
     const r = el.getBoundingClientRect();
     const w = el.clientWidth;
     const h = el.clientHeight;
+    const was = this.box;
     this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
-    this.setViewport(w, h);
+    this.setViewport(w, h, { x: was.left - this.box.left, y: was.top - this.box.top });
+  }
+
+  /**
+   * The next change of width is part of a movement (the sidebar goes or comes): the cards glide from
+   * where they stand, at the same count too. It holds for the frame that is on its way.
+   */
+  glideNext(): void {
+    this.gliding = true;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        this.gliding = false;
+      }),
+    );
   }
 
   /** Re-reads only the box (pointer down, before any writes). */
@@ -375,13 +393,16 @@ export class GridController<Id, R> {
     this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
   }
 
-  setViewport(clientW: number, clientH: number): void {
+  /** `moved`: how far the box itself has gone from under its cards, which stood still. */
+  setViewport(clientW: number, clientH: number, moved?: { x: number; y: number }): void {
     const width = Math.max(1, clientW - this.opts.padding * 2);
     this.viewportW = clientW;
     this.viewportH = clientH;
     if (width !== this.width) {
       this.width = width;
-      this.relayout(this.opts.columns, false);
+      const cols = this.countOf(this.opts.columnsFor?.(width) ?? this.opts.columns);
+      const glides = this.gliding || cols !== this.opts.columns;
+      this.relayout(cols, glides && this.animates, moved);
     } else {
       this.refreshMapping();
       this.updateWindow(true);
@@ -654,7 +675,7 @@ export class GridController<Id, R> {
     }
     // Cards still coming in are in their places before the rest changes round them.
     this.endEntrance();
-    const animate = !this.opts.reducedMotion && !this.covered && this.scroller !== null;
+    const animate = this.animates;
     const oldViewTop = this.viewTop;
     const old = this.layout;
     const idAt = (i: number) => this.rows.idAt(i);
@@ -1095,9 +1116,17 @@ export class GridController<Id, R> {
 
   /** `force` lays out again at an unchanged count (the plain rule changed). */
   setColumns(cols: number, force = false): void {
-    const n = clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
+    const n = this.countOf(cols);
     if (!force && n === this.opts.columns && n === this.layout.cols) return;
-    this.relayout(n, !this.opts.reducedMotion && !this.covered && this.scroller !== null);
+    this.relayout(n, this.animates);
+  }
+
+  private countOf(cols: number): number {
+    return clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
+  }
+
+  private get animates(): boolean {
+    return !this.opts.reducedMotion && !this.covered && this.scroller !== null;
   }
 
   /**
@@ -1135,7 +1164,7 @@ export class GridController<Id, R> {
    * mounted cards (FLIP). No DOM
    * reads: in-flight positions come from the flight records.
    */
-  relayout(cols: number, animate: boolean): void {
+  relayout(cols: number, animate: boolean, moved = { x: 0, y: 0 }): void {
     const t0 = performance.now();
     const old = this.layout;
     const oldViewTop = this.viewTop;
@@ -1145,7 +1174,7 @@ export class GridController<Id, R> {
     if (animate) {
       for (const idx of this.visible) {
         const r = this.visualRect(idx);
-        from.set(idx, { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h });
+        from.set(idx, { x: r.x + moved.x, y: r.y + moved.y - oldViewTop, w: r.w, h: r.h });
       }
     }
     this.cancelFlights();

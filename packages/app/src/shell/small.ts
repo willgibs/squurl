@@ -23,6 +23,7 @@ export { pictureCaption } from "./matchCaption.ts";
 export { NewerCollection } from "./NewerCollection.tsx";
 export { OpenCopyQuestion } from "./OpenCopyQuestion.tsx";
 export { PictureCaption } from "./PictureCaption.tsx";
+export { slideRail } from "./railSlide.ts";
 export { SearchList } from "./SearchList.tsx";
 export { ShelfFlight } from "./shelfFlight.ts";
 export { TrashQuestion } from "./Trash.tsx";

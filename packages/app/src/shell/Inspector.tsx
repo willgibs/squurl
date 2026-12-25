@@ -17,6 +17,7 @@ import { PointedList } from "../pointed/PointedList.tsx";
 import { usePointedOn } from "../pointed/state.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
+import { useFades } from "./fades.ts";
 import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { InspectorFacts } from "./InspectorFacts.tsx";
@@ -97,7 +98,7 @@ export function Inspector({
   }, []);
 
   const scroller = useRef<HTMLDivElement>(null);
-  useEdges(scroller);
+  useFades(scroller, FADES);
   // Another item starts at its title.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
   useLayoutEffect(() => {
@@ -232,43 +233,4 @@ function Title({
 }
 
 /** How far in from its top and its foot the label fades at most. */
-const FADE_ABOVE = 28;
-const FADE_BELOW = 56;
-
-/**
- * Tells the scroller how much of the label is past its top and its foot, so the text fades out
- * there instead of being cut on the bare ground (inspector.css). The fade grows with what is past
- * the edge: the last line, scrolled to or short of it by its margin, is never dimmed.
- */
-function useEdges(ref: { readonly current: HTMLDivElement | null }): void {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const mark = () => {
-      const below = el.scrollHeight - el.clientHeight - el.scrollTop;
-      el.toggleAttribute("data-fades", el.scrollTop > 0 || below > 1);
-      el.style.setProperty(
-        "--sq-fade-above",
-        `${Math.max(0, Math.min(FADE_ABOVE, el.scrollTop))}px`,
-      );
-      el.style.setProperty("--sq-fade-below", `${Math.max(0, Math.min(FADE_BELOW, below))}px`);
-    };
-    mark();
-    el.addEventListener("scroll", mark, { passive: true });
-    if (typeof ResizeObserver === "undefined") return () => el.removeEventListener("scroll", mark);
-    const watch = new ResizeObserver(mark);
-    watch.observe(el);
-    const watchLines = () => {
-      for (const line of el.children) watch.observe(line);
-      mark();
-    };
-    watchLines();
-    const lines = new MutationObserver(watchLines);
-    lines.observe(el, { childList: true });
-    return () => {
-      el.removeEventListener("scroll", mark);
-      watch.disconnect();
-      lines.disconnect();
-    };
-  }, [ref]);
-}
+const FADES = { above: 28, below: 56 };

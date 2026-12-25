@@ -99,6 +99,35 @@
     font: var(--sq-type-label);
     color: var(--sq-text-secondary);
   }
+  /* A heading that leads to its page looks as one that does not, until a pointer is on it. */
+  .sq-rail-door {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    margin: 0 -8px;
+    padding: 0 8px;
+    border-radius: var(--sq-radius-row);
+    color: inherit;
+    text-decoration: none;
+    cursor: default;
+    transition: color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-rail-door > .sq-icon {
+    opacity: 0;
+    transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-rail-door:is(:hover, [aria-current]) {
+    color: var(--sq-text-primary);
+  }
+  .sq-rail-door:hover > .sq-icon {
+    opacity: 1;
+  }
+  .sq-rail-door:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
   .sq-rail-row {
     position: relative;
     display: flex;

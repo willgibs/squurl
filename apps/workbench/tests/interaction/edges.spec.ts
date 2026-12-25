@@ -144,3 +144,19 @@ for (const [name, story, last, scrolls] of FEET) {
       .toBe(8);
   });
 }
+
+for (const width of [1440, 1200, 1024]) {
+  test(`at ${width} the search opens to the right: its words stay under the pointer`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openStory(page, LIBRARY);
+    const at = await box(page, ".sq-toolbar .sq-search");
+    await page.locator(".sq-shell-search .sq-search-input").click();
+    await expect(page.locator(".sq-shell-suggest")).toBeVisible();
+    const open = await box(page, ".sq-toolbar .sq-search");
+    expect(open.left).toBeCloseTo(at.left, 0);
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
+    expect(actions.left - open.right).toBeCloseTo(12, 0);
+  });
+}

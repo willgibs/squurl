@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type CSSProperties,
@@ -7,14 +8,14 @@ import {
   useRef,
 } from "react";
 import { Glass } from "../components/Glass.tsx";
-import { cx } from "../components/util.tsx";
+import { cx, Icon } from "../components/util.tsx";
 import { along, useOneStop } from "../oneStop.ts";
 
 const UP_AND_DOWN = along("ArrowUp", "ArrowDown");
 
 /**
  * The slim sidebar rail (recipes §3): a glass panel 8 px from the window edge. Its rows are one stop
- * of Tab together, whatever sections they stand in: up and down go from row to row.
+ * of Tab together, with the headings that lead somewhere: up and down go from one to the next.
  */
 export function SidebarRail({
   children,
@@ -28,7 +29,7 @@ export function SidebarRail({
   style?: CSSProperties | undefined;
 }): ReactElement {
   const box = useRef<HTMLElement>(null);
-  useOneStop(box, ".sq-rail-row", UP_AND_DOWN);
+  useOneStop(box, ".sq-rail-row, .sq-rail-door", UP_AND_DOWN);
   return (
     <Glass
       ref={box}
@@ -57,17 +58,46 @@ export function RailNav({ label, children }: { label: string; children: ReactNod
   );
 }
 
-/** A section label (11 px, the floor), with an optional trailing button such as New collection. */
+/** Where a section's heading leads: the page of everything in it. */
+export interface RailDoor {
+  href: string;
+  /** That page shows. */
+  current: boolean;
+  onOpen(): void;
+}
+
+/**
+ * A section label (11 px, the floor), with an optional trailing button such as New collection. With
+ * a `door` it is a link to the section's own page, which it shows under the pointer alone.
+ */
 export function RailSection({
   title,
   action,
+  door,
 }: {
   title: string;
   action?: ReactNode;
+  door?: RailDoor;
 }): ReactElement {
   return (
     <div className="sq-rail-section">
-      <span>{title}</span>
+      {door ? (
+        <a
+          className="sq-rail-door"
+          href={door.href}
+          aria-label={`Go to ${title}`}
+          aria-current={door.current ? "page" : undefined}
+          onClick={(e: MouseEvent) => {
+            e.preventDefault();
+            door.onOpen();
+          }}
+        >
+          {title}
+          <Icon icon={ChevronRight} size={12} />
+        </a>
+      ) : (
+        <span>{title}</span>
+      )}
       {action}
     </div>
   );

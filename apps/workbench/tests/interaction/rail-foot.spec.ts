@@ -1,7 +1,7 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The notes at the rail's foot (lane RS1): their order, the hairline over the list, and the
+// The notes at the rail's foot (lane RS1): their order, the fade of the list over them, and the
 // reading note's one-line form at the window's smallest height.
 
 test.describe.configure({ timeout: 180_000 });
@@ -10,6 +10,12 @@ const expect = baseExpect.configure({ timeout: 60_000 });
 const list = (page: Page) => page.locator(".sq-shell-rail-list");
 const foot = (page: Page) => page.locator(".sq-shell-rail-foot");
 const reading = (page: Page) => foot(page).locator(".sq-shell-reading");
+
+/** The list goes on under its end, where its last 20 px fade out; or it ends whole. */
+const fadesBelow = (page: Page, on: boolean) =>
+  expect
+    .poll(() => list(page).evaluate((el) => el.style.getPropertyValue("--sq-fade-below")))
+    .toBe(on ? "20px" : "0px");
 
 /** The foot's children, top to bottom, by the first class that names them. */
 const order = (page: Page) =>
@@ -69,23 +75,23 @@ test.describe("at the default size", () => {
     await expect.poll(() => order(page)).toEqual(["row", "row"]);
   });
 
-  test("the hairline shows while the list runs on below, and goes at its end", async ({ page }) => {
+  test("the list fades out while it runs on below, and is whole at its end", async ({ page }) => {
     await openStory(page, "app-rail-foot--none");
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
     await list(page).evaluate((el) => {
       el.scrollTop = el.scrollHeight;
     });
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
     await list(page).evaluate((el) => {
       el.scrollTop = 0;
     });
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
   });
 
-  test("a short list has no hairline", async ({ page }) => {
+  test("a short list has no fade", async ({ page }) => {
     await openStory(page, "app-rail-foot--short-list");
     await expect(reading(page)).toBeVisible();
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
   });
 
   test("the update note's buttons act once on a double click, in their place under reading", async ({
@@ -116,22 +122,22 @@ test.describe("at the default size", () => {
     expect((await update.boundingBox())?.y).toBe(before?.y);
   });
 
-  test("the hairline follows a resize and the list's collections", async ({ page }) => {
+  test("the fade follows a resize and the list's collections", async ({ page }) => {
     await openStory(page, "app-rail-foot--none");
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
     await page.setViewportSize({ width: 1280, height: 2400 });
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
 
     await openStory(page, "app-rail-foot--short-list");
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
     const ids: (string | null)[] = [];
     for (let n = 0; n < 30; n++)
       ids.push(await call(page, "collections.create", { name: `C${n}` }));
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
     for (const id of ids) await call(page, "collections.delete", { id });
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
   });
 
   test("a hostile collection name leaves the measures right and ends in an ellipsis", async ({
@@ -149,7 +155,7 @@ test.describe("at the default size", () => {
       ),
     ).toBe(true);
     await expect(reading(page)).toHaveAttribute("data-folded", "");
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
   });
 });
 
@@ -193,7 +199,7 @@ test.describe("shorter than the window goes", () => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(list(page).locator(".sq-rail-row").last()).toBeInViewport();
-    await expect(foot(page)).not.toHaveAttribute("data-edge");
+    await fadesBelow(page, false);
 
     // Taller, the note unfolds; shorter again, it folds.
     await page.setViewportSize({ width: 900, height: 800 });
@@ -233,7 +239,23 @@ test.describe("shorter than the window goes", () => {
     await expect(foot(page)).toHaveCount(0);
     await page.getByRole("button", { name: "Show Sidebar" }).click();
     await expect(reading(page)).toHaveAttribute("data-folded", "");
-    await expect(foot(page)).toHaveAttribute("data-edge", "");
+    await fadesBelow(page, true);
     expect(errors).toEqual([]);
   });
+});
+
+test("the headings lead to the pages they name", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStory(page, "app-boards--library");
+  const rail = page.locator(".sq-shell-rail");
+  for (const name of ["Collections", "Boards"]) {
+    const door = rail.getByRole("link", { name: `Go to ${name}`, exact: true });
+    await door.click();
+    await expect(door).toHaveAttribute("aria-current", "page");
+    const mode = page.getByRole("navigation", { name: "Mode" });
+    await expect(mode.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
 });
