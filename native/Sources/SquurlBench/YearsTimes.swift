@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import GRDB
 import SquurlCore
 import SquurlModels
 import SquurlStore
@@ -130,6 +131,7 @@ public final class BenchYearsTimes {
         // A line at a time, also into a file: a run takes a while.
         setvbuf(stdout, nil, _IOLBF, 0)
         try await opening()
+        try await openingFirst()
         bench = try await BenchSession.open(library)
         // What a start sets going (the look at every original, for one) is a figure of its own.
         try await Task.sleep(for: .seconds(20))
@@ -186,6 +188,49 @@ public final class BenchYearsTimes {
             }
             try write(line(name, opens, 0, taken.longestHold, taken, nil))
             try write(line("\(name), to the first page", firsts, 0, 0, taken, nil))
+        }
+    }
+
+    /// The first opening of an ordinary day, as the app opens it: the look through the library comes
+    /// afterwards. Then how long that look takes, and how long a close waits that comes in its middle.
+    private func openingFirst() async throws {
+        let name = "open first, look then"
+        guard wants(name) else { return }
+        var times: [String: [Double]] = [:]
+        func one(_ what: String, _ body: () async throws -> Void) async throws {
+            let started = ContinuousClock.now
+            try await body()
+            times[what, default: []].append((ContinuousClock.now - started) / .milliseconds(1))
+        }
+        for isCutShort in [false, true, false, true, false, true] {
+            // As if the last look were long ago.
+            let database = try DatabaseQueue(
+                path: library.appending(path: "squurl.db").path(percentEncoded: false),
+                configuration: .searchWords)
+            try await database.write { db in
+                try db.execute(
+                    sql: "DELETE FROM settings WHERE key = 'integrity.checked_at'")
+            }
+            try database.close()
+            var opened: BenchSession!
+            try await one(isCutShort ? "opened, to be cut short" : "to the first page") {
+                opened = try await BenchSession.open(library, looksAfter: true)
+                _ = try await opened.app("library.info", [:])
+                _ = try await opened.app("items.query", [:])
+            }
+            if isCutShort {
+                try await Task.sleep(for: .milliseconds(500))
+                try await one("a close in the middle of the look") { await opened.close() }
+            } else {
+                try await one("until it is looked through") {
+                    let outcome = await opened.core.lookedThrough()
+                    guard outcome == .passed else { throw BenchYears.Failed("\(outcome)") }
+                }
+                await opened.close()
+            }
+        }
+        for (what, all) in times.sorted(by: { $0.key < $1.key }) {
+            try write(line("\(name): \(what)", all, 0, 0, StatementMeter.Taken(), nil))
         }
     }
 
