@@ -123,9 +123,12 @@ extension LibraryStore {
     }
 
     /// Gives a link that is there the picture and the title its page offers, as one change: the
-    /// picture unless it has one by now, the title only when it has none.
+    /// picture unless it has one by now, the title only when it has none. `isStopped` is asked last,
+    /// when all is written and about to be committed: nothing of it is kept then, and this throws
+    /// `stopped`.
     public func give(
-        _ id: ItemID, picture sent: NewLinkPicture?, title: String?, context: MutationContext? = nil
+        _ id: ItemID, picture sent: NewLinkPicture?, title: String?,
+        isStopped: @escaping @Sendable () -> Bool = { false }, context: MutationContext? = nil
     ) async throws -> GivenPicture {
         guard let link = try await link(id) else { throw StoreError.notFound(id.rawValue) }
         let title = Self.clean(title)
@@ -163,6 +166,8 @@ extension LibraryStore {
                 tx.summary =
                     became == .added
                     ? ActivitySentence.added(0, pictures: 1, to: nil) : ActivitySentence.editedItem
+                self.addStep(.inserted)
+                if isStopped() { throw StoreError.stopped }
                 return GivenPicture(picture: became, titled: titled)
             }
             if case .written(_, let file, _)? = ready, given.picture != .added {

@@ -596,7 +596,7 @@ MCP, and nothing calls it by itself. An agent that has the page open hands its p
 | `none` | The page was read and offers none. |
 | `unusable` | It offers one that could not be had, or that no link can carry: another kind of file, or one under `VISIT_PICTURE_MIN_SIDE` px on its longer side, which is an icon. `error` says which. |
 | `failed` | The page could not be read. `error` says why. |
-| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning. |
+| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning, or the link was thrown away while it waited. Nothing of it is kept. |
 
 `error` is a FETCH_FAILED with the reasons above; for a visit `too_large` is a picture over
 `VISIT_PICTURE_MAX_BYTES`, and `not_media` one that no link can carry, or a page that came compressed
