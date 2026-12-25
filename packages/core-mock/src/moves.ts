@@ -15,6 +15,15 @@ import type {
   MoveID,
   MoveLeftOut,
 } from "@squurl/api/types";
+import {
+  freeName,
+  type MockCollectionFile,
+  readSaved,
+  type SavedCollection,
+  type SavedDetail,
+  type SavedItem,
+  sameName,
+} from "./collection-file.ts";
 import { isEagle, isEagleItem, readEagle } from "./eagle.ts";
 import type { MockClient, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt } from "./media.ts";
@@ -43,6 +52,8 @@ export interface MockFile {
   cloud?: boolean;
   /** It cannot be read when its turn comes. */
   broken?: boolean;
+  /** It is a collection saved as one file. */
+  collection?: MockCollectionFile;
 }
 
 interface Found {
@@ -70,6 +81,9 @@ interface Kept {
   files: Found[];
   /** Where the Eagle library lies that it brings in. */
   eagle?: string;
+  /** What the collection file holds that it brings in, and where each part of it goes. */
+  saved?: SavedCollection;
+  target?: { into?: CollectionID; name: string; made: Map<number, CollectionID> };
   starsAsTags: boolean;
   /** Every collection it may make, in the order they are to stand. */
   places: string[];
@@ -92,6 +106,12 @@ export interface Bringing {
   tag(tx: Tx, item: ItemID, name: string): boolean;
   file(tx: Tx, collection: CollectionID, item: ItemID): boolean;
   arrived(items: ItemID[]): void;
+  /** The item of the library that is the same as one of a collection file. */
+  known(item: SavedItem): ItemID | undefined;
+  add(tx: Tx, item: SavedItem, addedAt: number): ItemID;
+  /** Takes it out of the Trash; false when it is not there. */
+  restore(tx: Tx, item: ItemID): boolean;
+  point(tx: Tx, item: ItemID, details: readonly SavedDetail[], by: Kept["client"]): void;
 }
 
 const none = (): MoveLeftOut => ({
@@ -112,6 +132,8 @@ export class MockMoves {
   private disk: MockFile[] = [];
   private root = MOCK_GIVEN;
   private kept: Kept[] = [];
+  /** The collection files this mock saved, by their paths. */
+  private readonly written = new Map<string, SavedCollection>();
   /** What came in, by its batch: a move that was put away can still be taken back. */
   private readonly came = new Map<BatchID, Kept>();
 
@@ -147,8 +169,16 @@ export class MockMoves {
     this.tell(row);
   }
 
+  /** Puts a collection file on the mock's disk. False when something is there and stays. */
+  write(path: string, saved: SavedCollection, replace: boolean): boolean {
+    if (!replace && (this.written.has(path) || this.disked().has(path))) return false;
+    this.written.set(path, structuredClone(saved));
+    return true;
+  }
+
   look(client: MockClient, p: ParamsOf<"moves.look">): ResultOf<"moves.look"> {
     this.personOnly(client);
+    if (p.paths.some((path) => this.isCollection(path))) return this.lookAtFile(p);
     if (p.into && !this.lib.tables.collection.has(p.into))
       throw new MockError("NOT_FOUND", `no collection ${p.into}`);
     const paths = p.paths.map((path) => (path === "/" ? path : path.replace(/\/+$/, "")));
@@ -207,24 +237,139 @@ export class MockMoves {
     return { move: answer };
   }
 
+  private isCollection(path: string): boolean {
+    if (this.isFolder(path)) return false;
+    return /\.squurl$/i.test(path) || this.disked().get(path)?.collection !== undefined;
+  }
+
+  private lookAtFile(p: ParamsOf<"moves.look">): ResultOf<"moves.look"> {
+    const [path = "", ...others] = p.paths;
+    if (others.length > 0)
+      throw new MockError("INVALID", "Open a collection file by itself.", { reason: "one_file" });
+    if (p.into)
+      throw new MockError("INVALID", "moves.look: invalid request", undefined, [
+        { path: "$.params.into", message: "a collection file is asked about by moves.start" },
+      ]);
+    const file = this.disked().get(path);
+    if (!file && !this.written.has(path))
+      throw new MockError("INVALID", "This file is not there.", { reason: "not_there" });
+    const saved = structuredClone(this.written.get(path) ?? readSaved(file?.collection));
+    for (const other of this.kept.filter((k) => /^(looking|ready|ended)$/.test(k.move.state)))
+      this.putAway(other);
+    const kept: Kept = {
+      move: {
+        id: this.lib.makeId<MoveID>("mov"),
+        state: "looking",
+        from: "collection",
+        names: [saved.name],
+        given: 1,
+        collection: { items: saved.items.length },
+        found: { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0 },
+        leftOut: none(),
+        progress: { total: 0, done: 0, added: 0, there: 0, failed: 0 },
+        batchId: this.lib.makeId<BatchID>("bat"),
+      },
+      saved,
+      files: [],
+      starsAsTags: false,
+      places: [],
+      last: new Map(),
+      next: 0,
+      client: null,
+      there: [],
+      failed: [],
+    };
+    this.kept.unshift(kept);
+    const answer = structuredClone(kept.move);
+    this.later(kept, () => this.countSaved(kept, saved));
+    return { move: answer };
+  }
+
+  private countSaved(kept: Kept, saved: SavedCollection): void {
+    const { items } = saved;
+    const count = (is: (item: SavedItem) => boolean) => items.filter(is).length;
+    const kindOf = (item: SavedItem) =>
+      item.kind !== "file" ? null : (this.kindOf(item.name) ?? "images");
+    const found: MoveFound = {
+      images: count((i) => kindOf(i) === "images"),
+      videos: count((i) => kindOf(i) === "videos"),
+      pdfs: count((i) => kindOf(i) === "pdfs"),
+      // One that holds nothing does not come.
+      folders: new Set([0, ...items.flatMap((i) => i.in)]).size,
+      bytes: 1000 * count((i) => i.kind === "file"),
+      tagged: count((i) => i.tags.length > 0),
+      noted: count((i) => i.note !== undefined),
+      detailed: count((i) => i.details.length > 0),
+      links: count((i) => i.kind === "link"),
+      notes: count((i) => i.kind === "note"),
+    };
+    const { other, unreadable } = saved;
+    this.counted(kept, found, { ...none(), other, unreadable }, items.length);
+  }
+
+  /** What the library has of a collection file, as it is now. */
+  private against(kept: Kept): void {
+    const { move, saved } = kept;
+    if (!saved || !move.collection || move.state !== "ready") return;
+    const known = new Set(saved.items.flatMap((item) => this.bringing.known(item) ?? []));
+    const rows = [...known].flatMap((id) => this.lib.tables.item.get(id) ?? []);
+    move.collection.already = {
+      items: rows.length,
+      hidden: rows.filter((r) => r.hiddenAt !== undefined).length,
+      trashed: rows.filter((r) => r.trashedAt !== undefined).length,
+    };
+    move.collection.sameName = sameName(this.lib, saved.name, known);
+  }
+
+  /** Where a collection file goes: asked for when the library has a collection of its name. */
+  private targetOf(kept: Kept, saved: SavedCollection, p: ParamsOf<"moves.start">): void {
+    this.against(kept);
+    const { sameName: same = [] } = kept.move.collection ?? {};
+    if (p.into && !this.lib.tables.collection.has(p.into))
+      throw new MockError("NOT_FOUND", `no collection ${p.into}`, { id: p.into });
+    if (!p.into && !p.asNew && same.length > 0)
+      throw new MockError("CONFLICT", "There is a collection of this name.", {
+        reason: "name_taken",
+        sameName: same.map((c) => ({ ...c })),
+      });
+    kept.target = {
+      ...(p.into ? { into: p.into } : {}),
+      name: freeName(this.lib, saved.name),
+      made: new Map(),
+    };
+  }
+
   start(client: MockClient, p: ParamsOf<"moves.start">): ResultOf<"moves.start"> {
     this.personOnly(client);
     const kept = this.find(p.id);
     const { move } = kept;
     const refuse = (reason: string, message: string) =>
       new MockError("CONFLICT", message, { reason });
+    const wrong = !kept.saved
+      ? (["into", "asNew"] as const).find((key) => p[key] !== undefined)
+      : p.into && p.asNew
+        ? "asNew"
+        : undefined;
+    if (wrong)
+      throw new MockError("INVALID", "moves.start: invalid request", undefined, [
+        {
+          path: `$.params.${wrong}`,
+          message: kept.saved ? "not together with into" : "only for a collection file",
+        },
+      ]);
     if (this.kept.some((k) => k.move.state === "moving" || k.move.state === "taking_back"))
       throw refuse("move_running", "Another folder is still coming in, or being taken back.");
     if (move.blocked) throw refuse(move.blocked, "This folder cannot be brought in.");
     if (move.state !== "ready" && move.state !== "cut_short")
       throw refuse("not_ready", "This move cannot start.");
+    if (kept.saved && move.state === "ready") this.targetOf(kept, kept.saved, p);
     kept.client = client;
     if (move.state === "ready") kept.starsAsTags = p.starsAsTags === true;
     move.state = "moving";
     move.startedAt ??= this.lib.iso(this.lib.now());
     this.tell(kept);
     const answer = structuredClone(move);
-    this.later(kept, () => this.part(kept));
+    this.later(kept, () => this.goOn(kept));
     return { move: answer };
   }
 
@@ -240,6 +385,7 @@ export class MockMoves {
 
   list(client: MockClient): ResultOf<"moves.list"> {
     this.personOnly(client);
+    for (const kept of this.kept) this.against(kept);
     return { moves: this.kept.slice(0, 20).map((k) => structuredClone(k.move)) };
   }
 
@@ -284,12 +430,17 @@ export class MockMoves {
   /** Takes a move that is held one step further. */
   step(): void {
     const kept = this.kept.find((k) => k.move.state === "looking" || k.move.state === "moving");
-    if (kept?.move.state === "moving") this.part(kept);
+    if (kept?.move.state === "moving") this.goOn(kept);
   }
 
-  private personOnly(client: MockClient): void {
+  private goOn(kept: Kept): void {
+    if (kept.saved) this.partOfFile(kept, kept.saved);
+    else this.part(kept);
+  }
+
+  personOnly(client: MockClient): void {
     if (client.kind === "app" || client.kind === "cli") return;
-    throw new MockError("SCOPE_DENIED", "only the app and the command line bring folders in", {
+    throw new MockError("SCOPE_DENIED", "only the app and the command line may do this", {
       reason: "person_only",
     });
   }
@@ -310,6 +461,11 @@ export class MockMoves {
   private isFolder(path: string): boolean {
     if (path === "/" || path === this.lib.home || path === this.lib.libraryPath) return true;
     return this.disk.some((f) => `${this.root}/${f.path}`.startsWith(`${path}/`));
+  }
+
+  /** The color of the picture that lies at `path`. */
+  colorAt(path: string): string | undefined {
+    return this.disk.length > 0 ? this.disked().get(path)?.color : undefined;
   }
 
   private disked(): Map<string, MockFile> {
@@ -444,10 +600,14 @@ export class MockMoves {
     this.counted(kept, found, leftOut);
   }
 
-  private counted(kept: Kept, found: MoveFound, leftOut: MoveLeftOut): void {
+  private counted(
+    kept: Kept,
+    found: MoveFound,
+    leftOut: MoveLeftOut,
+    total = kept.files.length,
+  ): void {
     const { move } = kept;
     kept.files.sort((a, b) => b.date - a.date || order.compare(a.path, b.path));
-    const total = kept.files.length;
     const room = { needed: found.bytes + SPARE, free: 400_000_000_000 };
     const blocked =
       total === 0
@@ -460,7 +620,99 @@ export class MockMoves {
     Object.assign(move, { state: "ready", found, leftOut, room });
     if (blocked) move.blocked = blocked;
     move.progress.total = total;
+    this.against(kept);
     this.tell(kept);
+  }
+
+  /** A part of a collection file comes in. */
+  private partOfFile(kept: Kept, saved: SavedCollection): void {
+    const { move, client, target } = kept;
+    if (move.state !== "moving" || !client || !target) return;
+    const start = Date.parse(move.startedAt as string);
+    const items = saved.items.slice(kept.next, kept.next + PART);
+    const added: ItemID[] = [];
+    this.came.set(move.batchId, kept);
+    move.progress.restored ??= 0;
+    this.lib.write(client, "moves.start", move.batchId, sentence.broughtIn, (tx) => {
+      let changed = 0;
+      for (const [i, item] of items.entries()) {
+        const known = this.bringing.known(item);
+        const id = known ?? this.bringing.add(tx, item, start - kept.next - i);
+        let isChanged = !known;
+        if (known) {
+          move.progress.there++;
+          kept.there.push({ name: item.name, folder: saved.name, itemId: known });
+          if (this.bringing.restore(tx, known)) {
+            move.progress.restored = (move.progress.restored ?? 0) + 1;
+            isChanged = true;
+          }
+        } else {
+          move.progress.added++;
+          added.push(id);
+          for (const tag of item.tags) this.bringing.tag(tx, id, tag);
+          this.bringing.point(tx, id, item.details, client);
+        }
+        for (const n of item.in)
+          if (this.bringing.file(tx, this.placeOf(tx, kept, saved, n), id)) isChanged = true;
+        for (const [n, c] of [saved, ...saved.inside].entries())
+          if (c.cover === kept.next + i) this.cover(tx, kept, n, id);
+        move.progress.done++;
+        if (isChanged) changed++;
+      }
+      return changed;
+    });
+    kept.next += items.length;
+    if (added.length > 0) this.bringing.arrived(added);
+    if (kept.next >= saved.items.length) this.end(kept, "done");
+    else {
+      this.tell(kept);
+      this.later(kept, () => this.partOfFile(kept, saved));
+    }
+  }
+
+  /** The collection of the library that the nth of the file is; 0 is the file's own. */
+  private placeOf(tx: Tx, kept: Kept, saved: SavedCollection, n: number): CollectionID {
+    const target = kept.target as NonNullable<Kept["target"]>;
+    const known = target.made.get(n);
+    if (known) return known;
+    const joined = target.into && this.lib.tables.collection.get(target.into);
+    // What lies within another holds none itself.
+    const own = n === 0 || joined?.parentId !== undefined;
+    let id = own ? target.into : undefined;
+    if (!id) {
+      const c = n === 0 ? saved : saved.inside[n - 1];
+      const parentId = n === 0 ? undefined : this.placeOf(tx, kept, saved, 0);
+      const rows = [...this.lib.tables.collection.values()].filter((r) => r.parentId === parentId);
+      const name = n === 0 ? target.name : (c?.name ?? "");
+      id = n === 0 ? undefined : rows.find((r) => same(r.name, name))?.id;
+      if (!id) {
+        id = this.lib.makeId<CollectionID>("col");
+        const last = kept.last.get(parentId) ?? Math.max(0, ...rows.map((r) => r.position));
+        kept.last.set(parentId, last);
+        tx.put("collection", id, {
+          id,
+          name,
+          ...(parentId ? { parentId } : {}),
+          ...(c?.color ? { color: c.color } : {}),
+          position: last + Math.max(1, n),
+          createdAt: tx.now,
+          updatedAt: tx.now,
+          rev: 0,
+        });
+        kept.places.push(id);
+      }
+    }
+    target.made.set(n, id);
+    if (n === 0 && kept.move.collection) kept.move.collection.id = id;
+    return id;
+  }
+
+  /** Gives a collection it made the cover it had. One that was there keeps its own. */
+  private cover(tx: Tx, kept: Kept, n: number, item: ItemID): void {
+    const id = kept.target?.made.get(n);
+    const row = id && tx.get("collection", id);
+    if (row && kept.places.includes(row.id))
+      tx.put("collection", row.id, { ...row, coverItemId: item });
   }
 
   private part(kept: Kept): void {

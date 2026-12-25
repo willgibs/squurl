@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a collection saved as one file would hold: how many items, about how large, how many have notes, details or a place where they were taken, and what stays out. Only the app and the command line.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/CollectionID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "collections.fileFacts",
+  "type": "object"
+}

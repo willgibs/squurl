@@ -75,8 +75,8 @@ enum Routes {
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
     static let notYet: Set<String> = [
-        "items.fetchPicture", "items.stopPictures", "searches.list", "searches.create",
-        "searches.update", "searches.reorder", "searches.delete",
+        "collections.fileFacts", "collections.saveFile", "items.fetchPicture", "items.stopPictures",
+        "searches.list", "searches.create", "searches.update", "searches.reorder", "searches.delete",
     ]
 }
 

@@ -13,7 +13,7 @@
       "x-id-prefix": "col"
     },
     "Move": {
-      "description": "Folders on their way into the library, or about to be.",
+      "description": "Folders, or a collection saved as one file, on their way into the library, or about to be.",
       "properties": {
         "back": {
           "$ref": "#/$defs/MoveBack"
@@ -23,6 +23,9 @@
         },
         "blocked": {
           "$ref": "#/$defs/MoveBlock"
+        },
+        "collection": {
+          "$ref": "#/$defs/MoveCollection"
         },
         "end": {
           "$ref": "#/$defs/MoveEnd"
@@ -124,6 +127,32 @@
       ],
       "type": "string"
     },
+    "MoveCollection": {
+      "description": "A collection saved as one file, against what the library has.",
+      "properties": {
+        "already": {
+          "$ref": "#/$defs/MoveHeld"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sameName": {
+          "items": {
+            "$ref": "#/$defs/MoveSameName"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
     "MoveEnd": {
       "description": "done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought.",
       "enum": [
@@ -144,6 +173,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "detailed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "folders": {
           "maximum": 9007199254740991,
           "minimum": 0,
@@ -154,7 +188,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "links": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "noted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "notes": {
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -181,6 +225,32 @@
         "pdfs",
         "folders",
         "bytes"
+      ],
+      "type": "object"
+    },
+    "MoveHeld": {
+      "description": "Which items of a collection file the library has already.",
+      "properties": {
+        "hidden": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trashed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "hidden",
+        "trashed"
       ],
       "type": "object"
     },
@@ -287,6 +357,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "restored": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "there": {
           "maximum": 9007199254740991,
           "minimum": 0,
@@ -326,16 +401,41 @@
       ],
       "type": "object"
     },
+    "MoveSameName": {
+      "description": "A collection of the library that is called as the one in the file.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shared": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "items",
+        "shared"
+      ],
+      "type": "object"
+    },
     "MoveSource": {
-      "description": "What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there.",
+      "description": "What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. collection: a collection saved as one file, by a Squurl.",
       "enum": [
         "folders",
-        "eagle"
+        "eagle",
+        "collection"
       ],
       "type": "string"
     },
     "MoveState": {
-      "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "description": "looking: the folders are being counted; of a collection file, what it holds is being taken out and looked at. ready: counted, and nothing is in the library. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
       "enum": [
         "looking",
         "ready",

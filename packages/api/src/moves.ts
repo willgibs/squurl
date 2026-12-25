@@ -1,4 +1,5 @@
-// Bringing in whole folders of pictures (contract 1.1.0): the folders become collections. It reads
+// Bringing in whole folders of pictures (contract 1.1.0): the folders become collections. And a
+// collection saved as one file (collection-file.ts), which is looked at first and then added. It reads
 // the person's disk, so only the app and the command line may, whatever another client's scopes.
 import { z } from "zod";
 import { MOVE_NAMES_MAX, MOVE_PATHS_MAX } from "./limits.ts";
@@ -14,13 +15,13 @@ export const MoveState = named(
   z.enum(["looking", "ready", "moving", "taking_back", "ended", "cut_short"]),
   {
     description:
-      "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
+      "looking: the folders are being counted; of a collection file, what it holds is being taken out and looked at. ready: counted, and nothing is in the library. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
   },
 );
 
-export const MoveSource = named("MoveSource", z.enum(["folders", "eagle"]), {
+export const MoveSource = named("MoveSource", z.enum(["folders", "eagle", "collection"]), {
   description:
-    "What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there.",
+    "What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. collection: a collection saved as one file, by a Squurl.",
 });
 
 export const MoveFound = named(
@@ -29,14 +30,19 @@ export const MoveFound = named(
     images: Count,
     videos: Count,
     pdfs: Count,
-    /** The folders that hold at least one of them. */
+    /** The folders that hold at least one of them. Of a collection file, itself and those inside it that do. */
     folders: Count,
     /** The size of all of them, in bytes. */
     bytes: Count,
-    /** How many of them have a tag. Set for an Eagle library. */
+    /** How many of them have a tag. Set for an Eagle library and a collection file. */
     tagged: Count.optional(),
-    /** How many of them have a note. Set for an Eagle library. */
+    /** How many of them have a note. Set for an Eagle library and a collection file. */
     noted: Count.optional(),
+    /** How many of them have details. Set for a collection file. */
+    detailed: Count.optional(),
+    /** Links, and notes that are items of their own. Set for a collection file. */
+    links: Count.optional(),
+    notes: Count.optional(),
   }),
   { description: "What a move brings in, counted so far while it is looking." },
 );
@@ -44,7 +50,7 @@ export const MoveFound = named(
 export const MoveLeftOut = named(
   "MoveLeftOut",
   z.object({
-    /** Files of a kind Squurl does not show. */
+    /** Files of a kind Squurl does not show. In a collection file also items of a kind it does not know. */
     other: Count,
     /** Files that are in iCloud, or another such service, and not on this Mac. */
     cloud: Count,
@@ -59,7 +65,8 @@ export const MoveLeftOut = named(
     packages: Count,
     /**
      * Files and folders that could not be read, such as a folder macOS does not let Squurl see. In an
-     * Eagle library an item whose record or file is missing or damaged.
+     * Eagle library an item whose record or file is missing or damaged; in a collection file an item
+     * whose record cannot be read, or whose picture is damaged or no picture.
      */
     unreadable: Count,
     /** Items in the trash of an Eagle library. Set for one. */
@@ -122,6 +129,8 @@ export const MoveProgress = named(
      * tags it had in Eagle.
      */
     there: Count,
+    /** Of those, the ones that came back from the Trash. Set for a collection file. */
+    restored: Count.optional(),
     /** Files that could not be added. */
     failed: Count,
   }),
@@ -149,6 +158,47 @@ export const MoveEnd = named(
   },
 );
 
+export const MoveHeld = named(
+  "MoveHeld",
+  z.object({
+    /** All of them, the hidden and the trashed ones included. */
+    items: Count,
+    hidden: Count,
+    trashed: Count,
+  }),
+  { description: "Which items of a collection file the library has already." },
+);
+
+export const MoveSameName = named(
+  "MoveSameName",
+  z.object({
+    id: CollectionID,
+    /** What it holds that is not in the Trash, with the collections inside it, each item once. */
+    items: Count,
+    /** How many of the file's items are among them. */
+    shared: Count,
+  }),
+  { description: "A collection of the library that is called as the one in the file." },
+);
+
+export const MoveCollection = named(
+  "MoveCollection",
+  z.object({
+    /** What can be added: pictures, videos, PDFs, links and notes. */
+    items: Count,
+    /** Set once it is ready. Asked of the library anew by every moves.list. */
+    already: MoveHeld.optional(),
+    /**
+     * The collections at the top of the library with its name, capitals and small letters alike, the
+     * one that shares most with it first. Set and asked as `already` is.
+     */
+    sameName: z.array(MoveSameName).optional(),
+    /** What it became in the library. Set once something of it is in. */
+    id: CollectionID.optional(),
+  }),
+  { description: "A collection saved as one file, against what the library has." },
+);
+
 export const Move = named(
   "Move",
   z.object({
@@ -158,7 +208,7 @@ export const Move = named(
     from: MoveSource.optional(),
     /**
      * The names of the folders given, never their paths, in the order given, at most 20. That of an
-     * Eagle library is without its ending.
+     * Eagle library is without its ending. For a collection file, what the collection is called.
      */
     names: z.array(z.string().min(1).max(255)).min(1).max(20),
     /** How many folders were given. */
@@ -169,6 +219,8 @@ export const Move = named(
     leftOut: MoveLeftOut,
     /** Set for an Eagle library. */
     noPlace: MoveNoPlace.optional(),
+    /** Set for a collection file. */
+    collection: MoveCollection.optional(),
     /** Set once they are counted. */
     room: MoveRoom.optional(),
     /** Set while the move is ready and moves.start would be refused. */
@@ -183,7 +235,10 @@ export const Move = named(
     /** Set when it has ended. */
     end: MoveEnd.optional(),
   }),
-  { description: "Folders on their way into the library, or about to be." },
+  {
+    description:
+      "Folders, or a collection saved as one file, on their way into the library, or about to be.",
+  },
 );
 
 export const MovesLookParams = named(
@@ -191,10 +246,14 @@ export const MovesLookParams = named(
   z.object({
     /**
      * Absolute paths of folders, at least one, and of files dropped beside them. Files go into no
-     * collection, or into `into`. An Eagle library comes alone.
+     * collection, or into `into`. An Eagle library comes alone, and so does a collection saved as one
+     * file.
      */
     paths: z.array(z.string().min(1).max(1024)).min(1).max(MOVE_PATHS_MAX),
-    /** The collection they are for: the folders become collections within it. */
+    /**
+     * The collection they are for: the folders become collections within it. Not for a collection
+     * file, which moves.start asks about.
+     */
     into: CollectionID.optional(),
   }),
 );
@@ -208,6 +267,16 @@ export const MovesStartParams = named(
      * stars, and a move that goes on does as it was first told.
      */
     starsAsTags: z.boolean().optional(),
+    /**
+     * For a collection file alone: the collection of the library that the one in the file joins. When
+     * that lies within another, what is inside the file's goes into it as well.
+     */
+    into: CollectionID.optional(),
+    /**
+     * For a collection file alone: make a collection of its own though there is one of that name. It
+     * gets a number: "Smart ring 2".
+     */
+    asNew: z.boolean().optional(),
   }),
 );
 

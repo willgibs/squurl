@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "CollectionFileLeftOut": {
+      "description": "Items of a collection that do not go into its file, and why.",
+      "properties": {
+        "hidden": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "otherKinds": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "places": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hidden",
+        "missing",
+        "otherKinds",
+        "places"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "byteSize": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "items": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "leftOut": {
+      "$ref": "#/$defs/CollectionFileLeftOut"
+    },
+    "path": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "items",
+    "byteSize",
+    "leftOut"
+  ],
+  "type": "object"
+}

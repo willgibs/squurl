@@ -3883,6 +3883,28 @@ extension API {
         }
     }
 
+    /// Items of a collection that do not go into its file, and why.
+    public struct CollectionFileLeftOut: APIPayload {
+        public var hidden: Int
+        public var missing: Int
+        public var otherKinds: Int
+        public var places: Int
+
+        public init(hidden: Int, missing: Int, otherKinds: Int, places: Int) {
+            self.hidden = hidden
+            self.missing = missing
+            self.otherKinds = otherKinds
+            self.places = places
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.hidden), at: path + ".hidden", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.missing), at: path + ".missing", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.otherKinds), at: path + ".otherKinds", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.places), at: path + ".places", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
     public struct CollectionResult: APIPayload {
         public var collection: Collection
         public var activityId: ActivityID?
@@ -4033,6 +4055,44 @@ extension API {
         }
     }
 
+    public struct CollectionsFileFactsParams: APIPayload {
+        public var id: CollectionID
+
+        public init(id: CollectionID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct CollectionsFileFactsResult: APIPayload {
+        public var items: Int
+        public var byteSize: Int
+        public var notes: Int
+        public var details: Int
+        public var places: Int
+        public var leftOut: CollectionFileLeftOut
+
+        public init(items: Int, byteSize: Int, notes: Int, details: Int, places: Int, leftOut: CollectionFileLeftOut) {
+            self.items = items
+            self.byteSize = byteSize
+            self.notes = notes
+            self.details = details
+            self.places = places
+            self.leftOut = leftOut
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.notes), at: path + ".notes", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.details), at: path + ".details", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.places), at: path + ".places", min: 0, max: 9007199254740991, into: &issues)
+            self.leftOut.validate(at: path + ".leftOut", into: &issues)
+        }
+    }
+
     public struct CollectionsListParams: APIPayload {
 
         public init() {
@@ -4161,6 +4221,78 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct CollectionsSaveFileParams: APIPayload {
+        public var id: CollectionID
+        public var path: String
+        public var notes: Bool?
+        public var details: Bool?
+        public var places: Bool?
+        public var replace: Bool?
+
+        public init(id: CollectionID, path: String, notes: Bool? = nil, details: Bool? = nil, places: Bool? = nil, replace: Bool? = nil) {
+            self.id = id
+            self.path = path
+            self.notes = notes
+            self.details = details
+            self.places = places
+            self.replace = replace
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case path
+            case notes
+            case details
+            case places
+            case replace
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(CollectionID.self, forKey: .id)
+            self.path = try c.decode(String.self, forKey: .path)
+            self.notes = try c.decodeAbsentOrValue(Bool.self, forKey: .notes)
+            self.details = try c.decodeAbsentOrValue(Bool.self, forKey: .details)
+            self.places = try c.decodeAbsentOrValue(Bool.self, forKey: .places)
+            self.replace = try c.decodeAbsentOrValue(Bool.self, forKey: .replace)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(path, forKey: .path)
+            try c.encodeIfPresent(notes, forKey: .notes)
+            try c.encodeIfPresent(details, forKey: .details)
+            try c.encodeIfPresent(places, forKey: .places)
+            try c.encodeIfPresent(replace, forKey: .replace)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 2, max: 1024, pattern: APIPatterns.p1, into: &issues)
+        }
+    }
+
+    public struct CollectionsSaveFileResult: APIPayload {
+        public var path: String
+        public var items: Int
+        public var byteSize: Int
+        public var leftOut: CollectionFileLeftOut
+
+        public init(path: String, items: Int, byteSize: Int, leftOut: CollectionFileLeftOut) {
+            self.path = path
+            self.items = items
+            self.byteSize = byteSize
+            self.leftOut = leftOut
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 1, into: &issues)
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
+            self.leftOut.validate(at: path + ".leftOut", into: &issues)
         }
     }
 
@@ -7443,7 +7575,7 @@ extension API {
         case original = "original"
     }
 
-    /// Folders on their way into the library, or about to be.
+    /// Folders, or a collection saved as one file, on their way into the library, or about to be.
     public struct Move: APIPayload {
         public var id: MoveID
         public var state: MoveState
@@ -7454,6 +7586,7 @@ extension API {
         public var found: MoveFound
         public var leftOut: MoveLeftOut
         public var noPlace: MoveNoPlace?
+        public var collection: MoveCollection?
         public var room: MoveRoom?
         public var blocked: MoveBlock?
         public var progress: MoveProgress
@@ -7463,7 +7596,7 @@ extension API {
         public var endedAt: Date?
         public var end: MoveEnd?
 
-        public init(id: MoveID, state: MoveState, from: MoveSource? = nil, names: [String], given: Int, into: CollectionID? = nil, found: MoveFound, leftOut: MoveLeftOut, noPlace: MoveNoPlace? = nil, room: MoveRoom? = nil, blocked: MoveBlock? = nil, progress: MoveProgress, back: MoveBack? = nil, batchId: BatchID, startedAt: Date? = nil, endedAt: Date? = nil, end: MoveEnd? = nil) {
+        public init(id: MoveID, state: MoveState, from: MoveSource? = nil, names: [String], given: Int, into: CollectionID? = nil, found: MoveFound, leftOut: MoveLeftOut, noPlace: MoveNoPlace? = nil, collection: MoveCollection? = nil, room: MoveRoom? = nil, blocked: MoveBlock? = nil, progress: MoveProgress, back: MoveBack? = nil, batchId: BatchID, startedAt: Date? = nil, endedAt: Date? = nil, end: MoveEnd? = nil) {
             self.id = id
             self.state = state
             self.from = from
@@ -7473,6 +7606,7 @@ extension API {
             self.found = found
             self.leftOut = leftOut
             self.noPlace = noPlace
+            self.collection = collection
             self.room = room
             self.blocked = blocked
             self.progress = progress
@@ -7493,6 +7627,7 @@ extension API {
             case found
             case leftOut
             case noPlace
+            case collection
             case room
             case blocked
             case progress
@@ -7514,6 +7649,7 @@ extension API {
             self.found = try c.decode(MoveFound.self, forKey: .found)
             self.leftOut = try c.decode(MoveLeftOut.self, forKey: .leftOut)
             self.noPlace = try c.decodeAbsentOrValue(MoveNoPlace.self, forKey: .noPlace)
+            self.collection = try c.decodeAbsentOrValue(MoveCollection.self, forKey: .collection)
             self.room = try c.decodeAbsentOrValue(MoveRoom.self, forKey: .room)
             self.blocked = try c.decodeAbsentOrValue(MoveBlock.self, forKey: .blocked)
             self.progress = try c.decode(MoveProgress.self, forKey: .progress)
@@ -7535,6 +7671,7 @@ extension API {
             try c.encode(found, forKey: .found)
             try c.encode(leftOut, forKey: .leftOut)
             try c.encodeIfPresent(noPlace, forKey: .noPlace)
+            try c.encodeIfPresent(collection, forKey: .collection)
             try c.encodeIfPresent(room, forKey: .room)
             try c.encodeIfPresent(blocked, forKey: .blocked)
             try c.encode(progress, forKey: .progress)
@@ -7555,6 +7692,9 @@ extension API {
             self.leftOut.validate(at: path + ".leftOut", into: &issues)
             if let v = self.noPlace {
                 v.validate(at: path + ".noPlace", into: &issues)
+            }
+            if let v = self.collection {
+                v.validate(at: path + ".collection", into: &issues)
             }
             if let v = self.room {
                 v.validate(at: path + ".room", into: &issues)
@@ -7632,6 +7772,56 @@ extension API {
         }
     }
 
+    /// A collection saved as one file, against what the library has.
+    public struct MoveCollection: APIPayload {
+        public var items: Int
+        public var already: MoveHeld?
+        public var sameName: [MoveSameName]?
+        public var id: CollectionID?
+
+        public init(items: Int, already: MoveHeld? = nil, sameName: [MoveSameName]? = nil, id: CollectionID? = nil) {
+            self.items = items
+            self.already = already
+            self.sameName = sameName
+            self.id = id
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case items
+            case already
+            case sameName
+            case id
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.items = try c.decode(Int.self, forKey: .items)
+            self.already = try c.decodeAbsentOrValue(MoveHeld.self, forKey: .already)
+            self.sameName = try c.decodeAbsentOrValue([MoveSameName].self, forKey: .sameName)
+            self.id = try c.decodeAbsentOrValue(CollectionID.self, forKey: .id)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(items, forKey: .items)
+            try c.encodeIfPresent(already, forKey: .already)
+            try c.encodeIfPresent(sameName, forKey: .sameName)
+            try c.encodeIfPresent(id, forKey: .id)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.already {
+                v.validate(at: path + ".already", into: &issues)
+            }
+            if let v = self.sameName {
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".sameName" + "[\(i0)]", into: &issues)
+                }
+            }
+        }
+    }
+
     /// done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought.
     public enum MoveEnd: String, Codable, Hashable, Sendable, CaseIterable {
         case done = "done"
@@ -7694,8 +7884,11 @@ extension API {
         public var bytes: Int
         public var tagged: Int?
         public var noted: Int?
+        public var detailed: Int?
+        public var links: Int?
+        public var notes: Int?
 
-        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int, tagged: Int? = nil, noted: Int? = nil) {
+        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int, tagged: Int? = nil, noted: Int? = nil, detailed: Int? = nil, links: Int? = nil, notes: Int? = nil) {
             self.images = images
             self.videos = videos
             self.pdfs = pdfs
@@ -7703,6 +7896,9 @@ extension API {
             self.bytes = bytes
             self.tagged = tagged
             self.noted = noted
+            self.detailed = detailed
+            self.links = links
+            self.notes = notes
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -7713,6 +7909,9 @@ extension API {
             case bytes
             case tagged
             case noted
+            case detailed
+            case links
+            case notes
         }
 
         public init(from decoder: any Decoder) throws {
@@ -7724,6 +7923,9 @@ extension API {
             self.bytes = try c.decode(Int.self, forKey: .bytes)
             self.tagged = try c.decodeAbsentOrValue(Int.self, forKey: .tagged)
             self.noted = try c.decodeAbsentOrValue(Int.self, forKey: .noted)
+            self.detailed = try c.decodeAbsentOrValue(Int.self, forKey: .detailed)
+            self.links = try c.decodeAbsentOrValue(Int.self, forKey: .links)
+            self.notes = try c.decodeAbsentOrValue(Int.self, forKey: .notes)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -7735,6 +7937,9 @@ extension API {
             try c.encode(bytes, forKey: .bytes)
             try c.encodeIfPresent(tagged, forKey: .tagged)
             try c.encodeIfPresent(noted, forKey: .noted)
+            try c.encodeIfPresent(detailed, forKey: .detailed)
+            try c.encodeIfPresent(links, forKey: .links)
+            try c.encodeIfPresent(notes, forKey: .notes)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -7749,6 +7954,34 @@ extension API {
             if let v = self.noted {
                 APICheck.number(Double(v), at: path + ".noted", min: 0, max: 9007199254740991, into: &issues)
             }
+            if let v = self.detailed {
+                APICheck.number(Double(v), at: path + ".detailed", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.links {
+                APICheck.number(Double(v), at: path + ".links", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.notes {
+                APICheck.number(Double(v), at: path + ".notes", min: 0, max: 9007199254740991, into: &issues)
+            }
+        }
+    }
+
+    /// Which items of a collection file the library has already.
+    public struct MoveHeld: APIPayload {
+        public var items: Int
+        public var hidden: Int
+        public var trashed: Int
+
+        public init(items: Int, hidden: Int, trashed: Int) {
+            self.items = items
+            self.hidden = hidden
+            self.trashed = trashed
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.hidden), at: path + ".hidden", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.trashed), at: path + ".trashed", min: 0, max: 9007199254740991, into: &issues)
         }
     }
 
@@ -7868,14 +8101,45 @@ extension API {
         public var done: Int
         public var added: Int
         public var there: Int
+        public var restored: Int?
         public var failed: Int
 
-        public init(total: Int, done: Int, added: Int, there: Int, failed: Int) {
+        public init(total: Int, done: Int, added: Int, there: Int, restored: Int? = nil, failed: Int) {
             self.total = total
             self.done = done
             self.added = added
             self.there = there
+            self.restored = restored
             self.failed = failed
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case total
+            case done
+            case added
+            case there
+            case restored
+            case failed
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.total = try c.decode(Int.self, forKey: .total)
+            self.done = try c.decode(Int.self, forKey: .done)
+            self.added = try c.decode(Int.self, forKey: .added)
+            self.there = try c.decode(Int.self, forKey: .there)
+            self.restored = try c.decodeAbsentOrValue(Int.self, forKey: .restored)
+            self.failed = try c.decode(Int.self, forKey: .failed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(total, forKey: .total)
+            try c.encode(done, forKey: .done)
+            try c.encode(added, forKey: .added)
+            try c.encode(there, forKey: .there)
+            try c.encodeIfPresent(restored, forKey: .restored)
+            try c.encode(failed, forKey: .failed)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -7883,6 +8147,9 @@ extension API {
             APICheck.number(Double(self.done), at: path + ".done", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.added), at: path + ".added", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.there), at: path + ".there", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.restored {
+                APICheck.number(Double(v), at: path + ".restored", min: 0, max: 9007199254740991, into: &issues)
+            }
             APICheck.number(Double(self.failed), at: path + ".failed", min: 0, max: 9007199254740991, into: &issues)
         }
     }
@@ -7914,13 +8181,32 @@ extension API {
         }
     }
 
-    /// What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there.
+    /// A collection of the library that is called as the one in the file.
+    public struct MoveSameName: APIPayload {
+        public var id: CollectionID
+        public var items: Int
+        public var shared: Int
+
+        public init(id: CollectionID, items: Int, shared: Int) {
+            self.id = id
+            self.items = items
+            self.shared = shared
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.shared), at: path + ".shared", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. collection: a collection saved as one file, by a Squurl.
     public enum MoveSource: String, Codable, Hashable, Sendable, CaseIterable {
         case folders = "folders"
         case eagle = "eagle"
+        case collection = "collection"
     }
 
-    /// looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.
+    /// looking: the folders are being counted; of a collection file, what it holds is being taken out and looked at. ready: counted, and nothing is in the library. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.
     public enum MoveState: String, Codable, Hashable, Sendable, CaseIterable {
         case looking = "looking"
         case ready = "ready"
@@ -8021,27 +8307,37 @@ extension API {
     public struct MovesStartParams: APIPayload {
         public var id: MoveID
         public var starsAsTags: Bool?
+        public var into: CollectionID?
+        public var asNew: Bool?
 
-        public init(id: MoveID, starsAsTags: Bool? = nil) {
+        public init(id: MoveID, starsAsTags: Bool? = nil, into: CollectionID? = nil, asNew: Bool? = nil) {
             self.id = id
             self.starsAsTags = starsAsTags
+            self.into = into
+            self.asNew = asNew
         }
 
         private enum CodingKeys: String, CodingKey {
             case id
             case starsAsTags
+            case into
+            case asNew
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.id = try c.decode(MoveID.self, forKey: .id)
             self.starsAsTags = try c.decodeAbsentOrValue(Bool.self, forKey: .starsAsTags)
+            self.into = try c.decodeAbsentOrValue(CollectionID.self, forKey: .into)
+            self.asNew = try c.decodeAbsentOrValue(Bool.self, forKey: .asNew)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(id, forKey: .id)
             try c.encodeIfPresent(starsAsTags, forKey: .starsAsTags)
+            try c.encodeIfPresent(into, forKey: .into)
+            try c.encodeIfPresent(asNew, forKey: .asNew)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {

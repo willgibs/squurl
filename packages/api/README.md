@@ -121,22 +121,23 @@ characters) and comes back on the response; `batchId` groups calls so they undo 
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket, `collection_file` for an input that is a
-collection saved as one file, which only a newer Squurl opens, `program` for a program, a script, an
+collection saved as one file, which is no item, `program` for a program, a script, an
 installer, a disk image or the location of a file that an agent, the extension or a phone sends, or
-the command line as `data` (a picture that is only called one is kept), and the watched folders' reasons
-under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
+the command line as `data` (a picture that is only called one is kept), the watched folders' reasons
+under "Folders Squurl watches", those of `moves.look` under "Bringing in folders", and those of a
+collection file under "A collection as one file"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
-`library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
+`library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), `exists` (see "A collection as one file"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
 from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_running`, `not_ready`,
 `too_late` and the words of `RelocationBlock` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, `person_only` (a `moves` command, or a change to a kept search, from a client that is neither the app
-nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+`command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `collections.fileFacts`
+or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -1498,6 +1499,58 @@ were `there` or `failed`.
 The mock core reads no disk and is told what lies in the folders. In a scenario they are those of
 `conformance/given-folders.ts`, which the adapters make on the disk for the real core, and `${given}`
 is where.
+
+## A collection as one file
+
+A collection can be saved as one file, "Smart ring.squurl", and sent to somebody, whose Squurl opens it,
+lets them look around in it, and adds it when they say so (contract 1.1.0). The format, and what a
+reader refuses, is `docs/protocols/collection-file.md`. Making one and opening one are for clients of
+kind `app` and `cli` alone, as every move is: SCOPE_DENIED `person_only` for any other.
+
+**Making it.** `collections.fileFacts { id }` says what would go: how many items, about how many bytes,
+and what is asked about before it leaves, `notes`, `details` and `places`. `collections.saveFile` writes
+it. Notes on items and details stay out unless `notes` and `details` ask for them. Where a picture or a
+video was taken is taken out of it unless `places` asks for it; every file it was taken out of is read
+again, and one that still says it stays out (`leftOut.places`), as does one of a kind it cannot be taken
+out of. Hidden items, items whose file is gone and files Squurl does not show stay out and are counted. A
+collection inside of which nothing goes along is not named.
+Nothing in the library changes, and nothing is recorded.
+
+The file is written beside its place and moved there once it is whole, so a file with that name is never
+half of one. Refused INVALID: `nothing_to_save`, `too_many_items` (more than
+`COLLECTION_FILE_ITEMS_MAX`), `too_large` (more than `COLLECTION_FILE_BYTES_MAX`), `inside_library` (the
+path lies in the library), `not_writable` (its folder is not there, or cannot be written to). CONFLICT:
+`exists` (something has that name, and `replace` was not given, or it is no file) and `no_room`.
+
+**Opening it** is a move with `from: "collection"` ("Bringing in folders"). `moves.look` with its path,
+and nothing beside it (`one_file`), checks the whole container and its `squurl.json` before it answers.
+Refused INVALID: `not_there` (or it cannot be read), `not_a_collection`, `newer_format` (made by a later
+Squurl for later ones only), `damaged` (a part is missing, or it is not laid out as it has to be),
+`too_large`; and CONFLICT `no_room`. Then nothing is kept. Else the move is `looking` while the originals
+are taken out, each once, and looked at, and then `ready`. They wait beside the library, not in it, until
+the move is put away. `found.bytes` is what they take on the disk, by the entries themselves and not by
+what the file claims.
+
+`collection` says what the library has of it: `already`, and `sameName`, the collections with its name.
+Both are asked anew by each `moves.list`. An item is there already when the library has the same bytes,
+the same address or the same words, as for every add.
+
+**Adding it.** `moves.start` makes a collection of it, with its color, its cover and those of the collections
+inside that hold something. When the library has one of its name the person is asked: it is refused CONFLICT `name_taken`,
+with `sameName` in `details`, until `into` names the one to join or `asNew` asks for one of its own, which
+gets a number ("Smart ring 2"). Inside the one it joins, collections of the same name are joined as well;
+one that lies within another takes everything itself.
+
+- New items stand in the file's order, a millisecond apart, the first of them newest.
+- An item that is there already joins the collection and keeps its own title, note, tags and details.
+  From the Trash it comes back (`progress.restored`); a hidden one stays hidden.
+- Tags are the person's own (`origin: "user"`), and so are the details: the file does not say who made
+  them.
+- An original keeps the mark macOS gave the file for having come from the internet.
+
+One undo of its batch takes all of it back, as with every move, and what had come back from the Trash
+goes there again (see "Trash"). `cut_short` works as for a folder: `moves.start` reads the file again,
+and is CONFLICT `folder_gone` when it is not there or holds something else by now.
 
 ## Settings facts
 
