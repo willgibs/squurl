@@ -15,7 +15,8 @@ import {
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName, typedName } from "../collections/names.ts";
 import { focusIsFree } from "../shell/focus.ts";
-import { marked, type PickOption, usePickList } from "../shell/PickList.tsx";
+import { marked } from "../shell/marked.tsx";
+import { type PickOption, usePickList } from "../shell/PickList.tsx";
 import { PickListBox } from "../shell/PickListBox.tsx";
 import { railOrder } from "../shell/Rail.tsx";
 import type { SortPageProps } from "./SortPage.tsx";

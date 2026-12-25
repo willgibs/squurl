@@ -21,9 +21,9 @@ import { cssColor, type LayoutRow, type Rect } from "../grid/index.ts";
 import type { SampleSession } from "../host.ts";
 import { onResize } from "../resize.ts";
 import { noteHeightOf, plainHeight } from "./cardWords.tsx";
-import { START_TEXT, START_TEXT_FOLDERS, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
 import { type StartPlace, startPlaces } from "./startLayout.ts";
+import { START_TEXT, START_TEXT_FOLDERS, START_TITLE, TRY_SAMPLES } from "./startWords.ts";
 import { CARD_WIDTH, type CardSize } from "./views.ts";
 
 /** What the start's buttons do. */

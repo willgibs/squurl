@@ -24,8 +24,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { EverythingIcon } from "../shell/everythingIcon.ts";
-import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import { searchIn } from "../shell/labels.ts";
+import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/startWords.ts";
 import {
   CARD_SIZE_LABELS,
   CARD_SIZES,

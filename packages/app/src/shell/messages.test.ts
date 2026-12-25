@@ -32,6 +32,7 @@ import {
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
+import { itemsShown, missingFileRow } from "./partWords.ts";
 import { CANNOT_PLAY, openFileWords } from "./playWords.ts";
 import {
   ACTIVITY_KEPT_LINE,
@@ -53,10 +54,10 @@ import {
 
 describe("itemsShown", () => {
   it("counts what a collection's page shows, and what a search found of it", () => {
-    expect(m.itemsShown(1)).toBe("1 item");
-    expect(m.itemsShown(5000)).toBe("5,000 items");
-    expect(m.itemsShown(5000, 12)).toBe("12 of 5,000 items");
-    expect(m.itemsShown(1, 0)).toBe("0 of 1 item");
+    expect(itemsShown(1)).toBe("1 item");
+    expect(itemsShown(5000)).toBe("5,000 items");
+    expect(itemsShown(5000, 12)).toBe("12 of 5,000 items");
+    expect(itemsShown(1, 0)).toBe("0 of 1 item");
   });
 });
 
@@ -594,10 +595,10 @@ describe("a missing file (lane MF1)", () => {
   });
   it("names the card and the File row", () => {
     expect(m.missingLabel("Harbor poster")).toBe("Harbor poster, file missing");
-    expect(m.missingFileRow("harbor-poster-final.png")).toBe("harbor-poster-final.png · missing");
+    expect(missingFileRow("harbor-poster-final.png")).toBe("harbor-poster-final.png · missing");
   });
   it("cleans and cuts a hostile file name as the built File row does, then says missing", () => {
-    const row = (fileName: string) => m.missingFileRow(fileWords({ fileName }));
+    const row = (fileName: string) => missingFileRow(fileWords({ fileName }));
     for (const fileName of [
       "a\u0000b\u0007c\nd.png",
       "\u202Egnp.exe\u202C",

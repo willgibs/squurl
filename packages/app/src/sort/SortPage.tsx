@@ -17,9 +17,10 @@ import {
 } from "react";
 import { roomOn } from "../grid/tile.ts";
 import { onResize } from "../resize.ts";
-import { cardWordsOf, pageTile, pageWidthAt } from "../shell/cardWords.tsx";
+import { cardWordsOf } from "../shell/cardWords.tsx";
 import { focusIsFree } from "../shell/focus.ts";
 import type { MediaOf } from "../shell/media.ts";
+import { pageTile, pageWidthAt } from "../shell/pageTile.tsx";
 import { EmptyState, LoadingState } from "../shell/States.tsx";
 import { MORE_WIDTH, ROW_HEIGHT, rowsOf } from "./rows.ts";
 import { SortBar } from "./SortBar.tsx";

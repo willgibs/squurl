@@ -1,7 +1,7 @@
 // Squurl's own updates as the interface words them: the note at the rail's foot
 // and the toast after an update. Apart from their state (updates.ts), which the first screen follows.
 import type { UpdateState } from "../host.ts";
-import { shownVersion } from "./messages.ts";
+import { shownVersion } from "./partWords.ts";
 
 /** The note at the rail's foot: its words and its two buttons. */
 export interface UpdateNoteView {

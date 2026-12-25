@@ -1,13 +1,7 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import {
-  addressParts,
-  decodeCodes,
-  foundOnPage,
-  httpAddress,
-  shortAddress,
-  siteOf,
-} from "./address.ts";
+import { addressParts, decodeCodes, httpAddress, shortAddress, siteOf } from "./address.ts";
+import { foundOnPage } from "./foundOnPage.ts";
 
 // The board's window 5 address, as stored.
 const BOARD5 =

@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
-import { PopupLayer } from "../modal.ts";
+import { PopupLayer } from "../popupRoot.ts";
 import { cx } from "./util.tsx";
 
 const CONTROLS =

@@ -14,7 +14,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { cardWordsOf, PageFoot } from "../shell/cardWords.tsx";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
-import { boardDaysLeft, daysLeft, missingLabel } from "../shell/messages.ts";
+import { daysLeft, missingLabel } from "../shell/messages.ts";
+import { boardDaysLeft } from "../shell/partWords.ts";
 import type { CardSize } from "../shell/views.ts";
 import { type Moving, movingIn } from "./moving.ts";
 

@@ -3,7 +3,8 @@ import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@s
 import { cleanUntrustedText } from "@squurl/ui";
 import { byteWords } from "./details.ts";
 import { tagName } from "./labels.ts";
-import { FSI, PDI, plural, VERSION_MAX } from "./messages.ts";
+import { FSI, PDI, plural } from "./messages.ts";
+import { VERSION_MAX } from "./partWords.ts";
 
 /** Settings → General, "Backups and history" (round 16, R16-3): the days are the contract's, not settings. */
 export const TRASH_KEPT_LINE = `Deleted ${TRASH_DAYS} days after they were moved there.`;

@@ -42,13 +42,15 @@ export { LicensesPage, type LicenseView } from "./components/LicensesPage.tsx";
 export {
   Menu,
   MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
   MenuItem,
-  MenuSeparator,
-  MenuSubmenu,
   MenuTrigger,
 } from "./components/Menu.tsx";
+export {
+  MenuGroup,
+  MenuGroupLabel,
+  MenuSeparator,
+  MenuSubmenu,
+} from "./components/MenuParts.tsx";
 export { ModeSwitcher } from "./components/ModeSwitcher.tsx";
 export { PairingPanel } from "./components/PairingPanel.tsx";
 export { PictureMark } from "./components/PictureMark.tsx";

@@ -8,7 +8,8 @@ import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName } from "../collections/names.ts";
 import { tagName } from "./labels.ts";
-import { marked, type PickOption, usePickList } from "./PickList.tsx";
+import { marked } from "./marked.tsx";
+import { type PickOption, usePickList } from "./PickList.tsx";
 import { PickListBox } from "./PickListBox.tsx";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
 

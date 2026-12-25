@@ -2,16 +2,7 @@
 // the consent panel (the pairing prompt, an alert dialog), modal panels (`data-sq-modal`:
 // Settings), and the other modal surfaces (`aria-modal="true"`: the command palette, the focused
 // view). How they stack is in tokens.css (`--sq-layer-*`).
-import {
-  createContext,
-  type RefObject,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { usePart } from "./lazy.ts";
 import { popupPart } from "./popupPart.tsx";
 
@@ -102,12 +93,12 @@ type MovedOn = () => boolean;
 export const PopupMovedOn = createContext<MovedOn>(() => false);
 
 /** Has the focus, and is not in a popup that is itself on its way out. */
-const isElsewhere = (el: Element | null): el is Element =>
+export const isElsewhere = (el: Element | null): el is Element =>
   !!el && el !== document.body && el.closest("[data-closed], [data-ending-style]") === null;
 const TYPED_IN =
   "input, textarea, [contenteditable]:not([contenteditable='false']), [role='textbox']";
 
-type FocusTarget = boolean | HTMLElement | null | undefined;
+export type FocusTarget = boolean | HTMLElement | null | undefined;
 /**
  * Where focus goes when a menu or popover closes: an element, or a function that names one. The
  * function is always asked, once; `movedOn` says that nothing it names will be focused, so one
@@ -117,26 +108,6 @@ export type FinalFocus<How> =
   | boolean
   | RefObject<HTMLElement | null>
   | ((how: How, movedOn: boolean) => FocusTarget);
-
-/**
- * The `finalFocus` for Base UI's popup. A popup gives focus back when it has left the page, some
- * 100 ms after it closed. By then the person can have opened the next menu, which closes when it
- * loses focus, or be typing in a field. Base UI looks where focus has gone only when no target is
- * named, and does not see a menu that has just opened and has no focus yet, so this does.
- */
-export function useFinalFocus<How>(
-  target: FinalFocus<How> = true,
-): boolean | ((how: How) => FocusTarget) {
-  const movedOn = useContext(PopupMovedOn);
-  if (target === false) return false;
-  return (how) => {
-    // With no target named, anything that has the focus by then keeps it.
-    const moved = movedOn() || (target === true && isElsewhere(document.activeElement));
-    if (target === true) return !moved;
-    const to = typeof target === "function" ? target(how, moved) : target.current;
-    return moved ? false : to;
-  };
-}
 
 /** `fn` on the next frame, or 100 ms later in a window that gets no frames (covered, out). */
 function nextFrame(fn: () => void): void {
@@ -315,43 +286,4 @@ export function usePopupRoot<D, A extends { close: () => void }>(
     movedOn,
     takeFocus,
   };
-}
-
-/**
- * For whoever draws Base UI's Root, whether that is open. It is closed in its first commit, before
- * anything is painted, so a menu that was asked for before its code came opens like any other. A
- * press of the keyboard is given to the trigger again once that hears Base UI: a menu opens on its
- * first row then, and at once.
- */
-export function useRootOpen(root: Pick<PopupRoot, "open" | "setRooted" | "pressed">): boolean {
-  const { open, setRooted, pressed } = root;
-  const [step, setStep] = useState<"new" | "pressing" | "here">("new");
-  useLayoutEffect(() => {
-    setRooted(true);
-    return () => setRooted(false);
-  }, [setRooted]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: what is open as the Root comes in
-  useLayoutEffect(() => {
-    if (step === "here") return;
-    const was = open ? pressed.current : null;
-    if (step === "new" && was?.key) {
-      setStep("pressing");
-      return;
-    }
-    pressed.current = null;
-    if (step === "pressing") was?.trigger.click();
-    setStep("here");
-  }, [step]);
-  return step === "here" && open;
-}
-
-/**
- * The layer a menu or popover opens on: over the library, or, inside a modal panel or dialog
- * (which provide `"modal"`), over that panel and still under the consent panel.
- */
-export const PopupLayer = createContext<"library" | "modal">("library");
-
-/** The class that puts a menu's or a popover's positioner on its layer. */
-export function usePopupLayerClass(): string {
-  return useContext(PopupLayer) === "modal" ? "sq-layer-modal-popup" : "sq-layer-popup";
 }

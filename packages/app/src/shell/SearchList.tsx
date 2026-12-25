@@ -27,7 +27,8 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { fullName } from "../collections/names.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
-import { marked, type PickList } from "./PickList.tsx";
+import { marked } from "./marked.tsx";
+import type { PickList } from "./PickList.tsx";
 import { CHOOSE } from "./SearchCapsule.tsx";
 import { type ChipContext, chipIcon, chipName, chipText } from "./searchChip.tsx";
 

@@ -1,6 +1,7 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { type FinalFocus, useFinalFocus, usePopupLayerClass, useRootOpen } from "../modal.ts";
+import type { FinalFocus } from "../modal.ts";
+import { useFinalFocus, usePopupLayerClass, useRootOpen } from "../popupRoot.ts";
 import { usePopoverRoot } from "./Popover.tsx";
 import { cx } from "./util.tsx";
 
