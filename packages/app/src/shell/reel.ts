@@ -352,7 +352,12 @@ export class FilmReel extends Reel {
       }
       const seen = frameAt(t, meta.mediaTime);
       if (this.hears) this.hears(seen);
-      else if (!this.standing) this.frame = seen;
+      else if (!this.standing) {
+        const on = seen !== this.frame;
+        this.frame = seen;
+        // The picture can go one frame on after a pause, and no event says so.
+        if (on && !this.playing) this.changed();
+      }
       if (this.stretch && !this.slowly && !v.paused)
         this.goesRound(
           t,

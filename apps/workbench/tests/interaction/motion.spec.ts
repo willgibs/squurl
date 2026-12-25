@@ -351,3 +351,19 @@ for (const [story, size] of [
     await page.keyboard.press("Meta+z");
     await expect.poll(items).toHaveLength(before);
   });
+
+test("a pause at full speed says the frame that is then seen", async ({ page }) => {
+  await open(page, "numbered");
+  await standOn(page, 3);
+  // Under the pointer the bar stays open also while it plays.
+  await bar(page).hover();
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("p");
+    await page.waitForTimeout(250 + i * 37);
+    await page.keyboard.press("p");
+    // Guard: the picture can go one on after the pause, and it is that one which is asked for.
+    await page.waitForTimeout(250);
+    const at = NUMBERS.indexOf(await seen(page));
+    await expect(bar(page).locator(".sq-focus-number > span")).toHaveText(String(at + 1));
+  }
+});
