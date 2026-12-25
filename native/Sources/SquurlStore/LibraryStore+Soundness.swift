@@ -3,18 +3,22 @@ import GRDB
 import SQLite3
 import SquurlICU
 
-// Whether a database is whole, and what of it can be made again. A search index is made from the
-// library and holds nothing of its own, so nothing that is wrong with one keeps a person out: it is
-// made again when the library opens. It can also come to disagree with nothing at fault, since
-// `SquurlWords.c` tells words apart by the tables of macOS, and a newer macOS brings newer ones.
+// Whether a database is whole, and what of it can be made again or mended (LibraryStore+Values.swift).
+// A search index is made from the library and holds nothing of its own, so nothing that is wrong with
+// one keeps a person out: it is made again when the library opens. It can also come to disagree with
+// nothing at fault, since `SquurlWords.c` tells words apart by the tables of macOS, and a newer macOS
+// brings newer ones.
 
 extension LibraryStore {
-    /// What a check found that can be made again.
+    /// What a check found that can be made again or mended.
     struct Soundness {
         /// The search indexes that disagree with the library.
         var searchIndexes: [String] = []
         /// Whether a part of one cannot be read, so that SQLite could not even remove it.
         var isUnreadable = false
+        /// Whether SQLite saw a value that its column does not hold. It does not say so of every one
+        /// (`tablesOfMixedValues` does), nor whether the table is ours.
+        var hasOddValues = false
     }
 
     /// The search indexes, and the rows of the library that each has an entry for.
@@ -23,6 +27,8 @@ extension LibraryStore {
         (name: "page_search", rows: "SELECT rid FROM page_text"),
         (name: "detail_search", rows: "SELECT rid FROM item_details WHERE words IS NOT NULL"),
     ]
+
+    static var searchIndexNames: [String] { searchIndexes.map(\.name) }
 
     /// They and the tables SQLite keeps each of them in.
     static let searchTables = Set(
@@ -41,7 +47,13 @@ extension LibraryStore {
         let passing = [SQLITE_INTERRUPT, SQLITE_NOMEM, SQLITE_BUSY, SQLITE_LOCKED]
         var (problems, sound) = ([String](), Soundness())
         do {
-            for found in try String.fetchAll(db, sql: "PRAGMA quick_check") where found != "ok" {
+            // It stops at a hundred by itself, and as many odd values would hide what is damage.
+            for found in try String.fetchAll(db, sql: "PRAGMA quick_check(10000)")
+            where found != "ok" {
+                if isAboutAValue(found) {
+                    sound.hasOddValues = true
+                    continue
+                }
                 if found.hasPrefix(isUnchecked),
                     let code = passing.first(where: {
                         found.hasSuffix(String(cString: sqlite3_errstr($0)))
@@ -63,7 +75,9 @@ extension LibraryStore {
             guard try isWholeButForSearch(db) else {
                 throw StoreError.integrityCheckFailed(problems)
             }
-            return Soundness(searchIndexes: searchIndexes.map(\.name), isUnreadable: true)
+            return Soundness(
+                searchIndexes: searchIndexNames, isUnreadable: true,
+                hasOddValues: sound.hasOddValues)
         }
         // An entry that was never made, or never taken out, is nothing SQLite could know of.
         for (index, rows) in searchIndexes where !sound.searchIndexes.contains(index) {
@@ -89,11 +103,17 @@ extension LibraryStore {
         do {
             return try tables.allSatisfy { table in
                 let name = table.quotedDatabaseIdentifier
-                return try String.fetchAll(db, sql: "PRAGMA quick_check(\(name))") == ["ok"]
+                return try String.fetchAll(db, sql: "PRAGMA quick_check(\(name))")
+                    .allSatisfy { $0 == "ok" || isAboutAValue($0) }
             }
         } catch let error as DatabaseError where isAboutTheFile(error) {
             return false
         }
+    }
+
+    /// A number written as text, a text written as a number, and none where there always is one.
+    private static func isAboutAValue(_ found: String) -> Bool {
+        ["TEXT", "NUMERIC", "NULL"].contains { found.hasPrefix("\($0) value in ") }
     }
 
     /// A page that cannot be read, or an index in a format SQLite does not know, with which it does not
@@ -119,19 +139,34 @@ extension LibraryStore {
         }
     }
 
-    /// Makes all search indexes again in a library where a part of one cannot be read: they are cut
-    /// out of a copy, which then takes the place of the database as in a restore, so that a Squurl
-    /// that ends in the middle has lost nothing. What was there is kept as it was. With the lock held
-    /// and the database closed.
-    static func cutOutSearchIndexes(_ package: LibraryPackage, now: Date) throws {
-        try Snapshots.keepRaw(package, now: now)
+    /// Mends in a copy what would keep a library from being read, and lets the copy take the place of
+    /// the database as in a restore, so that a Squurl that ends in the middle has lost nothing: search
+    /// indexes of which a part cannot be read are cut out and made again, and values of another type
+    /// than their column says are read as what they should be (`mendValues`). What was there is kept as
+    /// it was. With the lock held and the database closed.
+    static func mendInACopy(_ package: LibraryPackage, _ sound: Soundness, now: Date) throws {
+        let kept = try Snapshots.keepRaw(package, now: now)
         let staging = package.restoringURL
         DatabaseFiles.remove(staging)
         defer { DatabaseFiles.remove(staging) }
         try DatabaseFiles.copy(package.databaseURL, to: staging)
         let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
         do {
-            try queue.inDatabase(cutOutSearchIndexes)
+            try queue.inDatabase { db in
+                if sound.isUnreadable { try cutOutSearchIndexes(db) }
+                try db.inTransaction {
+                    // The values change it.
+                    if !sound.isUnreadable { try makeAgain(db, searchIndexes: sound.searchIndexes) }
+                    var mended = try mendValues(db, now: now)
+                    if !mended.isNothing {
+                        mended.kept = kept.lastPathComponent
+                        try note(mended, db)
+                    }
+                    return .commit
+                }
+                let mode = try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
+                guard mode == "delete" else { throw StoreError.snapshotNotWhole }
+            }
             try queue.close()
         } catch {
             try? queue.close()
@@ -165,11 +200,9 @@ extension LibraryStore {
         }
         try db.inTransaction {
             for statement in statements { try db.execute(sql: statement) }
-            try makeAgain(db, searchIndexes: searchIndexes.map(\.name))
+            try makeAgain(db, searchIndexes: searchIndexNames)
             return .commit
         }
-        let mode = try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
-        guard mode == "delete" else { throw StoreError.snapshotNotWhole }
     }
 
     /// Reads what our migrations make, up to `last`, in a database of its own in memory.

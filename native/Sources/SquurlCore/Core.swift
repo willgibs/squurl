@@ -185,6 +185,16 @@ public final class Core: Sendable {
                     "What search goes by did not agree with the library, and was made again from it."
                 )
             }
+            if let mended = try? await store.mended() {
+                log(
+                    """
+                    Values in the library could not be read. \(mended.read) were read as what they \
+                    should be, \(mended.reset) were set anew and \(mended.removed) rows were taken \
+                    out. The library as it was is kept among its copies.
+                    """)
+                // Nothing the person would miss.
+                if mended.lost == 0 { try? await store.forgetMended() }
+            }
         }
         // A move that was being taken back goes on by itself.
         Task(priority: .utility) { [moves] in try? await moves.load() }

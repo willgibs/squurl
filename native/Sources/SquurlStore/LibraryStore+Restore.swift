@@ -65,6 +65,11 @@ extension LibraryStore {
         do {
             // The restored feed rewinds, so it gets a new epoch and old cursors expire.
             try queue.write { db in
+                var mended = try mendValues(db, now: now)
+                if !mended.isNothing {
+                    mended.kept = snapshot.url.lastPathComponent
+                    try note(mended, db)
+                }
                 try renewFeedEpoch(db)
                 try makePicturesReadyAgain(db)
                 // A copy made during an add holds the notes of files that were saved right after.

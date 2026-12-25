@@ -149,6 +149,8 @@ struct WriteTx {
     let now: Int64
     /// When true (during undo), expectations are checked before each operation.
     var checkExpectations = false
+    /// The columns of the tables an undo wrote to so far.
+    private var typed: [String: [TypedColumn]] = [:]
     /// During an undo that is not forced: the undone activity's client and batch. A delete
     /// refuses to cascade into rows another client wrote outside that batch.
     var undoGuard: (client: String, batch: String)?
@@ -472,8 +474,11 @@ struct WriteTx {
     /// Applies one recorded operation (used by undo).
     mutating func apply(_ op: RowOp) throws {
         switch op {
-        case .insert(let table, let row): try insert(table, row)
+        case .insert(let table, let row):
+            try checkTaken(row, by: table)
+            try insert(table, row)
         case .update(let table, let key, let values, let expect):
+            try checkTaken(values, by: table)
             try update(table, key: key, set: values, expect: expect)
         case .delete(let table, let key): try delete(table, key: key)
         case .link(let table, let key, let column, let target):
@@ -483,6 +488,16 @@ struct WriteTx {
             else { return }
             try setLink(table, row, column, to: target)
         case .updates: for one in [op].unpacked().reversed() { try apply(one) }
+        }
+    }
+
+    /// Refuses what a column does not hold. A journal can name such a value: one that a fault left in
+    /// the library, and that was mended since (LibraryStore+Values.swift).
+    private mutating func checkTaken(_ values: SQLRow, by table: String) throws {
+        if typed[table] == nil { typed[table] = try db.columns(in: table).map(TypedColumn.init) }
+        for column in typed[table] ?? [] {
+            guard let value = values[column.name], !column.takes(value) else { continue }
+            throw StoreError.undoConflict("a value in \(table) could not be read any more")
         }
     }
 

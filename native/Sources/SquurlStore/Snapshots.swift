@@ -86,7 +86,8 @@ enum Snapshots {
 
     /// Keeps the files of a database SQLite cannot copy (a damaged one) as they are, under a
     /// `prerestore` name: its WAL, if it has one, stays beside it.
-    static func keepRaw(_ package: LibraryPackage, now: Date) throws {
+    @discardableResult
+    static func keepRaw(_ package: LibraryPackage, now: Date) throws -> URL {
         let files = FileManager.default
         try files.createDirectory(at: package.snapshotsURL, withIntermediateDirectories: true)
         let partial = partialURL(in: package)
@@ -98,6 +99,7 @@ enum Snapshots {
             try files.moveItem(atPath: partial.path + suffix, toPath: url.path + suffix)
         }
         DatabaseFiles.syncFolder(package.snapshotsURL)
+        return url
     }
 
     private static func partialURL(in package: LibraryPackage) -> URL {
@@ -210,6 +212,7 @@ enum Snapshots {
                 path: url.absoluteString + "?immutable=1", configuration: configuration)
             let migrator = Schema.migrator()
             return try work.read(copy) { db in
+                try LibraryStore.checkMigrationsCanBeRead(db)
                 // A copy cut short has no tables, and passes `quick_check`.
                 guard try !migrator.appliedIdentifiers(db).isEmpty,
                     try !LibraryStore.check(db).isUnreadable
