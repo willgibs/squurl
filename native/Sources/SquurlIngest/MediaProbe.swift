@@ -29,6 +29,14 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
         if case .unreadable = self { return true }
         return false
     }
+
+    /// Whether nobody came to look at the file: it can be whatever it seems to be.
+    public var hadNoTime: Bool {
+        switch self {
+        case .timedOut, .notNow: true
+        case .unreadable, .encodeFailed: false
+        }
+    }
 }
 
 /// What kind of preview a file can have.
@@ -90,9 +98,10 @@ public enum MediaProbe {
     /// decoder it was not made for. Each decoder runs off the cooperative pool, within `limit`.
     ///
     /// Never for a PDF, which `PDFReader` alone reads: here one is a file like any other.
-    public static func probe(_ url: URL, limit: Duration = .seconds(60)) async throws
-        -> ProbeResult
-    {
+    /// `qos`: higher for what somebody waits for.
+    public static func probe(
+        _ url: URL, limit: Duration = .seconds(60), qos: DispatchQoS? = nil
+    ) async throws -> ProbeResult {
         let size = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let hint = UTType(filenameExtension: url.pathExtension.lowercased())
         let namedImage =
@@ -107,7 +116,9 @@ public enum MediaProbe {
             namedVideo || container || hint == nil
             || hint?.conforms(to: .audiovisualContent) == true
 
-        if let result = try await IngestExecutor.run(limit: limit, { try image(url, size: size) }) {
+        if let result = try await IngestExecutor.run(
+            limit: limit, qos: qos, { try image(url, size: size) })
+        {
             return result
         }
         if mayBeVideo || namedImage {
@@ -118,7 +129,7 @@ public enum MediaProbe {
             } catch let error as IngestError {
                 // A file named as a video that will not play fails; a mislabelled image says
                 // so below; unnamed content no decoder knows is kept without a preview.
-                if case .timedOut = error { throw error }
+                if error.hadNoTime { throw error }
                 if namedVideo { throw error }
             }
         }
