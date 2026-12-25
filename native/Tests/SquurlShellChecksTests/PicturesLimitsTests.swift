@@ -20,6 +20,16 @@ import Testing
         #expect(steps / 2 > ShellPictures.watchdogSeconds)
     }
 
+    /// The run fails on what has no picture, and its last line has to say it to a person.
+    @Test func whatHasNoPictureIsNamed() {
+        let undrawn = [
+            (state: "focus-details", name: "focus-details-light-narrow"),
+            (state: "sort", name: "sort-light-narrow"),
+            (state: "focus-details", name: "focus-details-dark-wide"),
+        ]
+        #expect(ShellPictures.named(undrawn) == "focus-details (2 pictures), sort-light-narrow")
+    }
+
     @Test func workThatNeverEndsIsLeft() async throws {
         await #expect(throws: ShellPictures.Late.self) {
             try await ShellPictures.inTime(.now + .milliseconds(50)) {
