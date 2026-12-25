@@ -751,16 +751,20 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
 
 /* ------------------------------------------------- items on a board */
 
+/* What React draws a card in: no box of its own. */
+.sq-board-drawn {
+  display: contents;
+}
 /* A card without a picture: the grid's plain card, at the board's size. */
 .sq-node__face[data-words] {
   background: var(--sq-plain-card-fill);
   box-shadow: inset var(--sq-plain-card-edge);
 }
-.sq-node__face[data-words] > .sq-grid-words {
+.sq-node__face[data-words] .sq-grid-words {
   display: flex;
   flex-direction: column;
 }
-.sq-node__face[data-words][data-trashed] > .sq-grid-words {
+.sq-node__face[data-words][data-trashed] .sq-grid-words {
   opacity: 0.4;
 }
 /* An animated picture hides the still under it, also where it is clear itself. */
