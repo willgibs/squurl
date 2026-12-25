@@ -163,7 +163,7 @@ enum Handlers {
         } else {
             page = try await call.store.queryLayout(
                 ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
-                run: queryID, after: after, limit: limit)
+                run: queryID, client: call.caller.id, after: after, limit: limit)
             if page.total == 0, params.cursor == nil, params.closest == true {
                 query.closest = true
                 queryID = cursors.remember(query)
