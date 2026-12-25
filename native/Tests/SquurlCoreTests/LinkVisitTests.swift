@@ -83,6 +83,13 @@ private final class HeldSites: FetchTransport {
     }
 }
 
+/// What became of the picture of each link that was asked for.
+private final class Answers: Sendable {
+    private let given = Mutex<[String: String]>([:])
+    var all: [String: String] { given.withLock { $0 } }
+    func note(_ id: String, _ picture: String?) { given.withLock { $0[id] = picture } }
+}
+
 /// A page that answers and a picture that does not, and the time each request was given.
 private final class SlowPicture: FetchTransport {
     let given = Mutex<[Duration]>([])
@@ -395,7 +402,7 @@ private final class SlowPicture: FetchTransport {
         let app = try await h.session()
         let ids = try await links(app, (0..<7).map { "https://s\($0).example/" })
         let (batch, other) = (BatchID.generate(), BatchID.generate())
-        let answers = Mutex<[String: String]>([:])
+        let answers = Answers()
         @Sendable func press(_ ids: some Sequence<String> & Sendable, _ batch: BatchID) async {
             await withTaskGroup(of: Void.self) { group in
                 for id in ids {
@@ -403,7 +410,7 @@ private final class SlowPicture: FetchTransport {
                         let reply = try? await app.send(
                             "items.fetchPicture", ["id": id], batch: batch)
                         let picture = reply?.result["picture"] as? String
-                        answers.withLock { $0[id] = picture }
+                        answers.note(id, picture)
                     }
                 }
             }
@@ -411,18 +418,19 @@ private final class SlowPicture: FetchTransport {
         async let kept: Void = press([ids[6]], other)
         while sites.asked.count < 1 { try await Task.sleep(for: .milliseconds(5)) }
         async let stopped: Void = press(ids.prefix(6), batch)
-        // Three run beside the other, and three wait.
-        while await h.core.visitor.places.load != (4, 3) {
+        // Three run beside the other, and three wait. One that has its place looks its link up before it
+        // asks, and a stop in between keeps it from asking at all.
+        while await h.core.visitor.places.load != (4, 3) || sites.asked.count < 4 {
             try await Task.sleep(for: .milliseconds(5))
         }
         let reply = try await app.send("items.stopPictures", ["batchId": batch.rawValue])
         #expect(reply.result["stopped"] as? Int == 6)
         await stopped
-        #expect(answers.withLock { $0.values.allSatisfy { $0 == "stopped" } && $0.count == 6 })
-        #expect(sites.asked.count == 4)
+        #expect(answers.all.values.allSatisfy { $0 == "stopped" } && answers.all.count == 6)
+        #expect(sites.asked.count == 4 && Set(sites.asked).count == 4, "\(sites.asked)")
         sites.open()
         await kept
-        #expect(answers.withLock { $0[ids[6]] } == "added")
+        #expect(answers.all[ids[6]] == "added")
         for id in ids.prefix(6) {
             let left = try await item(app, id)
             #expect(left["width"] as? Int == 0 && left["title"] == nil)
@@ -449,14 +457,14 @@ private final class SlowPicture: FetchTransport {
             }
             return try await group.reduce(into: [String?]()) { $0.append($1) }
         }
-        while await h.core.visitor.places.load != (4, 2) {
+        while await h.core.visitor.places.load != (4, 2) || sites.asked.count < 4 {
             try await Task.sleep(for: .milliseconds(5))
         }
         if session { app.close() } else { await h.core.stop() }
         #expect(try await answers.allSatisfy { $0 == "stopped" })
         let later = try await app.send("items.fetchPicture", ["id": ids[0]])
         #expect(later.result["picture"] as? String == "stopped" || !later.ok)
-        #expect(sites.asked.count == 4)
+        #expect(sites.asked.count == 4 && Set(sites.asked).count == 4, "\(sites.asked)")
     }
 
     // MARK: What changed meanwhile
