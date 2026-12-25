@@ -278,7 +278,8 @@ export function saveFile(
       kind,
       key: row.contentKey,
       facts: { ...facts, kind: row.kind },
-      name: row.fileName ?? row.title ?? row.url ?? "Item",
+      // The name of its file stays here once it has a title.
+      name: row.title ?? row.fileName ?? row.url ?? "Item",
       ...optional("url", row.url),
       ...optional("text", row.kind === "note" ? row.note : undefined),
       ...optional("title", row.title),

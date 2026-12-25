@@ -288,8 +288,12 @@ export class MockMoves {
   private countSaved(kept: Kept, saved: SavedCollection): void {
     const { items } = saved;
     const count = (is: (item: SavedItem) => boolean) => items.filter(is).length;
-    const kindOf = (item: SavedItem) =>
-      item.kind !== "file" ? null : (this.kindOf(item.name) ?? "images");
+    const kindOf = (item: SavedItem) => {
+      if (item.kind !== "file") return null;
+      if (item.facts?.kind === "video") return "videos";
+      if (item.facts?.mime === "application/pdf") return "pdfs";
+      return this.kindOf(item.name) ?? "images";
+    };
     const found: MoveFound = {
       images: count((i) => kindOf(i) === "images"),
       videos: count((i) => kindOf(i) === "videos"),
