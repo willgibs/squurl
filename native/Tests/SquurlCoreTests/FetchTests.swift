@@ -128,12 +128,21 @@ func leftovers(_ dir: TempDir) -> [String] {
         let rebinding = serving(FakeFetchTransport.png, from: .v4(0x0A00_0001))
         #expect(
             await fetch(rebinding, "https://cdn.example/a.png", in: dir)
-                == .failure(.blockedAddress))
+                == .failure(.privateAddress))
         #expect(leftovers(dir).isEmpty)
         // The app is not guarded.
         #expect(
             (try? await fetch(rebinding, "https://cdn.example/a.png", guarded: false, in: dir).get())
                 != nil)
+    }
+
+    /// What stands in this network is not told: an agent hears the same of a name that leads there as
+    /// of an address that is written out.
+    @Test func aPrivateAnswerLooksLikeAnyRefusedAddress() {
+        #expect(FetchFailure.privateAddress.apiError == FetchFailure.blockedAddress.apiError)
+        #expect(
+            FetchFailure.afterUpgrade(.privateAddress).apiError
+                == FetchFailure.afterUpgrade(.blockedAddress).apiError)
     }
 
     @Test func anUnknownConnectedAddressIsRefusedWhenGuarded() async throws {
@@ -201,7 +210,7 @@ func leftovers(_ dir: TempDir) -> [String] {
         }
         #expect(
             await fetch(transport, "https://cdn.example/start", in: dir)
-                == .failure(.blockedAddress))
+                == .failure(.privateAddress))
         #expect(transport.urls.count == 1)
     }
 
@@ -627,8 +636,8 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
         ])
         let transport = NetworkTransport(resolve: names.resolve)
         for (name, failure) in [
-            ("inward.example", FetchFailure.blockedAddress),
-            ("mixed.example", .blockedAddress), ("nowhere.example", .unreachable),
+            ("inward.example", FetchFailure.privateAddress),
+            ("mixed.example", .privateAddress), ("nowhere.example", .unreachable),
             ("127.0.0.1", .blockedAddress), ("0x7f.1", .blockedAddress),
             ("[::ffff:127.0.0.1]", .blockedAddress),
         ] {
@@ -658,7 +667,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
                     return n > 1
                 }
             })
-        await #expect(throws: FetchFailure.blockedAddress) {
+        await #expect(throws: FetchFailure.privateAddress) {
             _ = try await transport.exchange(
                 URL(string: "http://rebind.example:\(server.port)/a.png")!, for: .media,
                 guarded: true,

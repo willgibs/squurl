@@ -29,10 +29,18 @@ describe("why a page brought no picture", () => {
     expect(whyNone(failed(details), URL)?.sentence).toBe(sentence);
   });
 
-  test("an address on this Mac says what Squurl does instead", () => {
-    expect(whyNone(failed({ reason: "blocked_address" }), "https://localhost/")?.sentence).toBe(
+  test("a refused address says whose doing it is", () => {
+    const refused = (address?: string) =>
+      whyNone(failed({ reason: "blocked_address", ...(address ? { address } : {}) }), URL)
+        ?.sentence;
+    expect(refused("local")).toBe(
       "This address is on this Mac or its network. Squurl gets pictures only from the web.",
     );
+    // The site is on the web, and the person knows it; or it sends on to one that is not.
+    expect(refused("private")).toBe(
+      "Your network gives this page a private address, and Squurl visits none.",
+    );
+    expect(refused()).toBe("This link leads to an address that Squurl does not visit.");
   });
 
   test("a picture that cannot be had is not the page's failing, and a full disk is neither's", () => {

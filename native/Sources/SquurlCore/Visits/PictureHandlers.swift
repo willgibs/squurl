@@ -31,7 +31,8 @@ enum PictureHandlers {
                 params.id, session: call.session.token, batch: call.batch
             ) { visit -> API.ItemsFetchPictureResult in
                 switch visit.brought {
-                case .failed(let failure): return without(.failed, failure.apiError)
+                case .failed(let failure):
+                    return without(.failed, told(failure, visit.link))
                 case .page(let title, let picture):
                     return try await keep(call, visit.link, title: title, picture)
                 }
@@ -45,6 +46,25 @@ enum PictureHandlers {
         case .rests(let status): return without(.failed, FetchFailure.httpStatus(status).apiError)
         case .visited(let result): return result
         }
+    }
+
+    /// A visit's failure, which says of a refused address what kind it is: `local`, the link's own
+    /// address is one on this Mac or its network, or `private`, the network answered the name of its
+    /// site, or of one it redirects to, with one.
+    /// Only the person's own app hears this (`onlyTheApp`).
+    static func told(_ failure: FetchFailure, _ link: LinkTarget) -> API.ApiError {
+        var error = failure.apiError
+        var kind: String?
+        switch failure {
+        case .privateAddress, .afterUpgrade(.privateAddress): kind = "private"
+        case .blockedAddress, .afterUpgrade(.blockedAddress):
+            if let host = LinkVisitor.host(of: link.url), AddressPolicy.refuses(host: host) {
+                kind = "local"
+            }
+        default: break
+        }
+        if let kind { error.details?["address"] = .string(kind) }
+        return error
     }
 
     /// Gives the link what its page brought, in one change.

@@ -256,6 +256,23 @@ private final class SlowPicture: FetchTransport {
         #expect(server.connections == 0)
     }
 
+    /// The person hears whose doing a refusal is: a site they know is no address on their Mac.
+    @Test(arguments: [
+        ("https://192.168.1.1/", "local"), ("http://localhost/", "local"),
+        ("https://inside.example/", "private"), ("http://inside.example/", "private"),
+        ("http://inside.example:8080/", nil),
+    ])
+    func aRefusedAddressSaysWhatKindItIs(_ address: String, _ kind: String?) async throws {
+        let h = try harness(NetworkTransport(resolve: { _ in [.v4(0x0A00_0001)] }))
+        let app = try await h.session()
+        let id = try await links(app, [address])[0]
+        let reply = try await app.send("items.fetchPicture", ["id": id])
+        #expect(reply.result["picture"] as? String == "failed")
+        #expect(reason(reply) == "blocked_address")
+        let details = (reply.result["error"] as? [String: Any])?["details"] as? [String: Any]
+        #expect(details?["address"] as? String == kind)
+    }
+
     @Test func httpIsAskedForOverHTTPSThroughout() async throws {
         let sites = ScriptedTransport { url, sink in
             switch url.path() {
