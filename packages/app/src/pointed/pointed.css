@@ -93,26 +93,49 @@
 }
 .sq-pointed-field {
   position: absolute;
-  box-sizing: border-box;
-  max-height: 156px;
-  padding: 9px 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  resize: none;
-  border: 0;
+  overflow: hidden;
   border-radius: var(--sq-radius-cover);
   background: var(--sq-glass-overlay-tint);
   box-shadow: var(--sq-overlay-shadow);
   color: var(--sq-text-primary);
   font: var(--sq-type-body);
   overflow-wrap: anywhere;
-  outline: none;
-  caret-color: var(--sq-accent);
   pointer-events: auto;
   animation: sq-fade-in var(--sq-dur-hover-in) var(--sq-ease-standard);
 }
-.sq-pointed-field::placeholder {
+.sq-pointed-field > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 156px;
+  padding: 9px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  resize: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: inherit;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-pointed-field > textarea::placeholder {
   color: var(--sq-text-secondary);
+}
+/* Why it was not kept, under the words, which are still there. */
+.sq-pointed-field > p,
+.sq-pointed-said > .sq-pointed-refusal {
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+.sq-pointed-field > p {
+  padding: 0 12px 9px;
+}
+.sq-pointed-said > .sq-pointed-refusal {
+  margin-top: 4px;
 }
 .sq-shell .sq-pointed-hint {
   position: absolute;
@@ -221,7 +244,7 @@
   line-height: 18px;
   text-wrap: pretty;
 }
-.sq-pointed-said > p {
+.sq-pointed-said > p:not(.sq-pointed-refusal) {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
@@ -268,7 +291,7 @@
   background: var(--sq-surface-raised);
   box-shadow: var(--sq-focus-ring);
 }
-.sq-pointed-said:has(> textarea:focus) > p {
+.sq-pointed-said:has(> textarea:focus) > p:not(.sq-pointed-refusal) {
   display: none;
 }
 /* "…" lies over the end of the first line, whose words fade under it, so no line breaks anew. */
@@ -288,7 +311,7 @@
 .sq-pointed-list
   li:is([data-lit], :hover, :has(:focus-visible), :has(.sq-pointed-more[data-popup-open]))
   .sq-pointed-said
-  > p {
+  > p:not(.sq-pointed-refusal) {
   -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 40px);
   mask-image: linear-gradient(to left, transparent 22px, #000 40px);
 }
