@@ -1,5 +1,5 @@
-// What a person reads as they bring in folders, or a library of the app Eagle: the panel that asks,
-// and the line at the window's foot. Kept apart from both, so the words are tested without a window.
+// What a person reads as they bring in folders, a library of the app Eagle, or a collection saved as a
+// file: the panel that asks, and the line at the window's foot. Kept apart from both, so the words are tested without a window.
 // A folder is only ever its name here, and a name is text from outside.
 
 import { MOVE_FILES_MAX, MOVE_WHOLE_MAX } from "@squurl/api/limits";
@@ -31,6 +31,11 @@ export const folderWords = ({ names, given }: Pick<Move, "names" | "given">): st
 
 const totalOf = (found: MoveFound): number => found.images + found.videos + found.pdfs;
 const isEagle = (move: Pick<Move, "from">): boolean => move.from === "eagle";
+/** A collection saved as a file: it holds items of every kind, and is no folder. */
+const isFile = (move: Pick<Move, "from">): boolean => move.from === "collection";
+/** The kinds that came in, under one count; those of a file have links and notes among them. */
+const cameWords = (count: number, move: Move): string =>
+  isFile(move) ? plural(count, "item") : savesWords(count, move.found);
 
 /** "2,418 pictures and videos": the kinds that are there, under one count. */
 export function savesWords(count: number, found: MoveFound): string {
@@ -305,24 +310,27 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
   switch (showing.is) {
     case "looking": {
       const so = totalOf(found);
+      const title = `${isFile(move) ? "Opening" : "Looking through"} ${name}`;
       return {
-        title: `Looking through ${name}`,
+        title,
         ...(so > 0 ? { count: `${n(so)} so far`, widest: `${n(Math.max(so, 1000))} so far` } : {}),
         acts: ["cancel"],
-        said: `Looking through ${name}`,
+        said: title,
         passing: false,
       };
     }
-    case "moving":
+    case "moving": {
+      const title = `${isFile(move) ? "Adding" : "Bringing in"} ${name}`;
       return {
-        title: `Bringing in ${name}`,
+        title,
         count: of(p.done, p.total),
         widest: of(p.total + hidden, p.total + hidden),
         part: p.total > 0 ? p.done / p.total : 0,
         acts: ["stop"],
-        said: `Bringing in ${name}`,
+        said: title,
         passing: false,
       };
+    }
     case "cut_short": {
       const title = `${name} stopped at ${of(p.done, p.total)}`;
       return { title: `${title}.`, acts: ["goOn", "undo", "close"], said: title, passing: false };
@@ -361,7 +369,9 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
           `${n(stayed)} ${stayed === 1 ? "was changed meanwhile and stays" : "were changed meanwhile and stay"}.`,
         isEagle(move)
           ? "Your Eagle library was not touched."
-          : `Your own ${many ? "folders were" : "folder was"} not touched.`,
+          : isFile(move)
+            ? "The file was not touched."
+            : `Your own ${many ? "folders were" : "folder was"} not touched.`,
       ]
         .filter(Boolean)
         .join(" ");
@@ -401,7 +411,9 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
       // The one collection that has the name of what was given.
       const isOne = found.folders === (isEagle(move) ? 0 : 1);
       const alone = given === 1 && isOne && !into ? quoted(names[0] ?? "") : "";
+      const { restored = 0 } = p;
       const note = [
+        restored > 0 && `${n(restored)} came back from the Trash.`,
         hidden > 0 &&
           move.end === "done" &&
           `${n(hidden)} ${hidden === 1 ? "was" : "were"} hidden in Eagle meanwhile.`,
@@ -437,9 +449,9 @@ export const goesInParts = (move: Move): boolean =>
 
 /** How a move ended, in one sentence; what went wrong stays until it was read. */
 function endWords(move: Move): { title: string; passing: boolean } {
-  const { progress: p, found, end } = move;
+  const { progress: p, end } = move;
   const name = folderWords(move);
-  const saves = savesWords(p.added, found);
+  const saves = cameWords(p.added, move);
   const are = p.added === 1 ? "is" : "are";
   const here = `${saves} ${are} in your library.`;
   const came = `${n(p.done)} of ${n(p.total)} came in.`;
@@ -454,7 +466,7 @@ function endWords(move: Move): { title: string; passing: boolean } {
     case "folder_gone":
       // An Eagle library is gone as well when its list of folders cannot be read any more.
       return {
-        title: `${name} ${isEagle(move) ? "can no longer be read" : "is no longer there"}. ${came}`,
+        title: `${name} ${isEagle(move) ? "can no longer be read" : isFile(move) ? "is no longer there, or is another file by now" : "is no longer there"}. ${came}`,
         passing: false,
       };
     case "failed":

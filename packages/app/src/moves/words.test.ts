@@ -316,3 +316,46 @@ describe("the line", () => {
     });
   });
 });
+
+describe("a collection saved as a file", () => {
+  const ring = (over: Partial<Move> = {}) =>
+    move({
+      from: "collection",
+      names: ["Smart ring"],
+      found: { images: 26, videos: 0, pdfs: 0, folders: 4, bytes: 48_000_000, links: 3, notes: 1 },
+      collection: { items: 30 },
+      progress: counts(30, 0),
+      ...over,
+    });
+  test("is opened, added and undone, and is no folder", () => {
+    expect(lineWords({ is: "looking", move: ring() }).title).toBe("Opening “Smart ring”");
+    const on = lineWords({ is: "moving", move: ring({ progress: counts(30, 12) }) });
+    expect(on).toMatchObject({
+      title: "Adding “Smart ring”",
+      count: "12 of 30",
+      said: "Adding “Smart ring”",
+    });
+    const back = ring({ state: "ended", end: "taken_back" });
+    expect(lineWords({ is: "taken_back", move: back })).toMatchObject({
+      title: "“Smart ring” is out of your library again.",
+      note: "The file was not touched.",
+    });
+  });
+  test("its links and notes are counted with its pictures, and what left the Trash is said", () => {
+    const progress = { ...counts(30, 30, 12), restored: 3 };
+    const line = lineWords({ is: "ended", move: ring({ state: "ended", end: "done", progress }) });
+    expect(line).toMatchObject({
+      title: "18 items are in your library.",
+      there: "12 were there already",
+      note: "3 came back from the Trash.",
+    });
+    const one = ring({ state: "ended", end: "stopped", progress: counts(30, 1) });
+    expect(lineWords({ is: "ended", move: one }).title).toBe("Stopped. 1 item is in your library.");
+  });
+  test("a file that is gone when it goes on may also be another one", () => {
+    const gone = ring({ state: "ended", end: "folder_gone", progress: counts(30, 12) });
+    expect(lineWords({ is: "ended", move: gone }).title).toBe(
+      "“Smart ring” is no longer there, or is another file by now. 12 of 30 came in.",
+    );
+  });
+});
