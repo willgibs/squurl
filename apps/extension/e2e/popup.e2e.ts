@@ -155,6 +155,19 @@ for (const [name, state] of Object.entries(STATES)) {
         await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();
         await expect(page.getByRole("button", { name: "Copy Address" })).toBeVisible();
       }
+      // Two axes: every sign centered 24 px from the left, every end 14 px from the right.
+      const axes = await page.evaluate(() => {
+        const boxes = (what: string) =>
+          [...document.querySelectorAll(what)]
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 0);
+        return {
+          signs: boxes(".mark, .rows svg").map((r) => r.left + r.width / 2),
+          ends: boxes(".status, .switch").map((r) => document.body.clientWidth - r.right),
+        };
+      });
+      expect(new Set(axes.signs)).toEqual(new Set([24]));
+      expect(new Set(axes.ends)).toEqual(new Set([14]));
       await expect(page.locator("body")).toHaveScreenshot(`popup-${name}-${scheme}.png`);
       await page.close();
     });

@@ -1371,10 +1371,6 @@ main > section + section {
     display: none;
   }
 
-  .part .sq-activity-row {
-    padding-left: 14px;
-  }
-
   .part .sq-activity-time {
     min-width: 52px;
   }

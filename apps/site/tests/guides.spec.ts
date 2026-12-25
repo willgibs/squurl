@@ -84,7 +84,15 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   await expect(main.locator(".guide-row-tall")).toHaveText(
     "Allow agentsOff disconnects every app at once",
   );
-  await expect(main.locator(".guide-toast")).toHaveText("Undo Session");
+  // The app's own list, which has the last change first, as the words beside it say.
+  await expect(main.locator(".sq-activity-undo-session")).toHaveText("Undo Session");
+  await expect(main.locator(".sq-activity-words")).toHaveText([
+    /^Tagged \d+ items with /,
+    /^Added \d+ items to /,
+    /^Created collection /,
+  ]);
+  const times = await main.locator(".sq-activity-time").allTextContents();
+  expect(times).toEqual([...times].sort().reverse());
   await expect(main.locator(".code-line code")).toHaveText([
     "squurl search poster --json",
     "squurl search --color 1f6feb",
@@ -102,7 +110,11 @@ test("what lies on a guide's plate lies on it whole, at every width", async ({ p
       const cut = await page.locator(".guide-frag").evaluateAll((plates) =>
         plates.flatMap((plate) => {
           const { left, right } = plate.getBoundingClientRect();
-          return [...plate.querySelectorAll(".sq-pairing, .sq-pairing *, li, .code-line, button")]
+          return [
+            ...plate.querySelectorAll(
+              ".sq-pairing, .sq-pairing *, .sq-activity-panel, li, .code-line, button",
+            ),
+          ]
             .filter((e) => {
               const box = e.getBoundingClientRect();
               return box.width > 1 && (box.left < left + 12 || box.right > right - 12);
@@ -112,6 +124,34 @@ test("what lies on a guide's plate lies on it whole, at every width", async ({ p
       );
       expect(cut, `${route} at ${width}`).toEqual([]);
     }
+  }
+});
+
+test("a section without a picture has its words beside its heading, and none leaves a half empty", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const route of ["/agents", "/iphone", "/privacy"]) {
+    await page.goto(route);
+    const reach = await page.locator(".guide-sec").evaluateAll((sections) =>
+      sections.map((section) => {
+        const { left, width } = section.getBoundingClientRect();
+        const right = section.lastElementChild?.getBoundingClientRect();
+        return ((right?.left ?? left) - left) / width;
+      }),
+    );
+    for (const at of reach) expect(at, route).toBeGreaterThan(0.49);
+  }
+});
+
+test("a word of code has the code's face", async ({ page }) => {
+  for (const route of ["/agents", "/download"]) {
+    await page.goto(route);
+    const faces = await page
+      .locator("main code")
+      .evaluateAll((all) => all.map((el) => getComputedStyle(el).fontFamily));
+    expect(faces.length, route).toBeGreaterThan(0);
+    for (const face of faces) expect(face, route).toMatch(/SF Mono|ui-monospace/);
   }
 });
 

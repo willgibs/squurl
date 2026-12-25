@@ -21,7 +21,7 @@ import {
   usePictureCaptions,
 } from "@squurl/app/parts";
 import { type Condition, ItemRecords } from "@squurl/data";
-import { PairingPanel, RecentActivity, ToastProvider, TooltipProvider } from "@squurl/ui";
+import { ActivityPage, PairingPanel, ToastProvider, TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SIZE } from "./dom.ts";
@@ -249,18 +249,22 @@ async function board(f: Facts): Promise<HTMLElement> {
   document.body.replaceChildren();
   return page;
 }
+/** Settings › Activity, of which the page shows the list. */
 const activity = (sessions: Facts["before"]): ReactElement => (
-  <RecentActivity
+  <ActivityPage
     sessions={sessions}
     undoing={new Set()}
     onUndo={nothing}
-    onShowAll={nothing}
+    apps={[]}
+    filter={null}
+    onFilter={nothing}
     now={NOW}
     timeZone="UTC"
     locale="en-US"
-    kept="Kept on this Mac for 30 days."
   />
 );
+/** What stands around the list there. */
+const ACTIVITY = ['class="up sq-activity"'];
 
 const pictureOf = (item: Item) => ({
   file: fileOf(item),
@@ -353,8 +357,14 @@ export async function renderParts() {
     });
   }
 
-  const before = await drawn(activity(f.before), ".sq-activity", ".sq-activity-undo");
-  const after = await drawn(activity(f.after), ".sq-activity", ".sq-activity-undo");
+  const listed = (sessions: Facts["before"]) =>
+    drawn(activity(sessions), ".sq-activity-panel", ".sq-activity-undo");
+  const before = await listed(f.before);
+  // What an agent changed, without what it only looked at.
+  const session = await listed(
+    f.before.slice(0, 1).map((s) => ({ ...s, changes: s.changes.filter((c) => !c.read) })),
+  );
+  const after = await listed(f.after);
   // The change as it reads once undone lies beside itself, unseen until it is.
   const undone = after.querySelector(".sq-activity-row") as HTMLElement;
   undone.setAttribute("hidden", "");
@@ -399,6 +409,7 @@ export async function renderParts() {
         ".sq-pairing-allow",
       ),
     ),
-    activity: within([], before),
+    activity: within(ACTIVITY, before),
+    session: within(ACTIVITY, session),
   };
 }

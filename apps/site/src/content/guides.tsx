@@ -93,15 +93,24 @@ function Section(props: {
   fragment?: ReactNode;
   children: ReactNode;
 }): ReactElement {
-  return (
+  const title = (
+    <h2 id={props.id} className="doc-h2">
+      {props.title}
+    </h2>
+  );
+  // With nothing to show, the words stand where that would, beside their heading (as on /guides).
+  return props.fragment ? (
     <section className="guide-sec" aria-labelledby={props.id}>
       <div className="guide-col">
-        <h2 id={props.id} className="doc-h2">
-          {props.title}
-        </h2>
+        {title}
         {props.children}
       </div>
-      {props.fragment ? <div className="guide-frag">{props.fragment}</div> : null}
+      <div className="guide-frag">{props.fragment}</div>
+    </section>
+  ) : (
+    <section className="guide-sec guide-sec-words" aria-labelledby={props.id}>
+      {title}
+      <div className="guide-col">{props.children}</div>
     </section>
   );
 }
@@ -166,47 +175,12 @@ function AppList(): ReactElement {
   );
 }
 
-const CHANGES = [
-  ["9:38 PM", "Created collection Harbor festival"],
-  ["9:39 PM", "Added 14 items to Harbor festival"],
-  ["9:40 PM", "Tagged 6 items lettering"],
-] as const;
-
-/** One session in Settings › Activity (ActivityFeed in @squurl/ui). */
-function ActivitySession(): ReactElement {
+/** A part of the app, for what it shows: nothing in it can be used. */
+function PartPlate(props: { says: string; html: string; className?: string }): ReactElement {
   return (
-    <div className="guide-mini">
-      <div className="guide-row">
-        <span className="guide-tile" aria-hidden="true">
-          C
-        </span>
-        <strong>Claude Desktop</strong>
-        <span className="small">Today, 9:38 PM · 3 changes</span>
-      </div>
-      {CHANGES.map(([time, change]) => (
-        <div key={time} className="guide-row guide-row-flat">
-          <span className="small">{time}</span>
-          {change}
-        </div>
-      ))}
-      <div className="guide-row guide-row-flat guide-row-end">
-        <span className="guide-toast">
-          <span>Undo Session</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function PairingPlate({ html }: { html: string }): ReactElement {
-  return (
-    <div
-      className="consent-plate"
-      role="img"
-      aria-label="Squurl’s question when an app asks to connect"
-    >
+    <div className={props.className} role="img" aria-label={props.says}>
       {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the app's own markup, drawn in the build */}
-      <div inert dangerouslySetInnerHTML={{ __html: html }} />
+      <div inert dangerouslySetInnerHTML={{ __html: props.html }} />
     </div>
   );
 }
@@ -227,8 +201,8 @@ const ASKS = [
   ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
-/** `pairing` is the app's own request, as it was drawn (build/parts). */
-export function Agents({ pairing }: { pairing: string }): ReactElement {
+/** The app's own request, and what an agent did, as they were drawn (build/parts). */
+export function Agents(props: { pairing: string; session: string }): ReactElement {
   return (
     <Guide eyebrow="Agents" guide="agents">
       <Section id="connect" title="Connect an app" fragment={<AppList />}>
@@ -256,7 +230,17 @@ export function Agents({ pairing }: { pairing: string }): ReactElement {
       >
         <p className="doc-p">Ask in your own words, in the app you already use.</p>
       </Section>
-      <Section id="can" title="What an agent can do" fragment={<PairingPlate html={pairing} />}>
+      <Section
+        id="can"
+        title="What an agent can do"
+        fragment={
+          <PartPlate
+            className="consent-plate"
+            says="Squurl’s question when an app asks to connect"
+            html={props.pairing}
+          />
+        }
+      >
         <p className="doc-p">When an app first connects, you choose how far it goes.</p>
         <List
           items={[
@@ -283,7 +267,13 @@ export function Agents({ pairing }: { pairing: string }): ReactElement {
           ]}
         />
       </Section>
-      <Section id="undo" title="Undo what it did" fragment={<ActivitySession />}>
+      <Section
+        id="undo"
+        title="Undo what it did"
+        fragment={
+          <PartPlate says="One session of an agent in Settings, Activity" html={props.session} />
+        }
+      >
         <p className="doc-p">
           Settings, then Activity, lists every change agents made, newest first, kept on this Mac
           for 30 days. Undo one change or a whole session.

@@ -1,9 +1,11 @@
 /* Design round 12, board R12-3 option A. Values copied from packages/tokens/src/tokens.css (the
    tokens choose dark by attribute and the whole file would outweigh this page): grounds
    --sq-surface-raised, text --sq-text-primary and --sq-text-secondary, --sq-icon-default,
-   --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent and --sq-focus-halo,
-   radii --sq-radius-row and capsule,
-   the rows' highlight --sq-fill-current. Round 17's rows: board 1, option C. */
+   --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent, --sq-focus-gap and
+   --sq-focus-line, radii --sq-radius-row and capsule,
+   the rows' highlight --sq-fill-current. Round 17's rows: board 1, option C.
+   Every sign stands centered 24 px from the panel's left edge, with its words at 42; everything at
+   the other side ends 14 px from that edge. */
 :root {
   color-scheme: light dark;
   --ground: #ffffff;
@@ -15,7 +17,8 @@
   --outline: rgba(0, 0, 0, 0.2);
   --cur: rgba(0, 0, 0, 0.06);
   --accent: #e5531a;
-  --halo: rgba(229, 83, 26, 0.2);
+  --focus-gap: #ffffff;
+  --focus-line: #7f2a08;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,7 +31,8 @@
     --outline: rgba(255, 255, 255, 0.2);
     --cur: rgba(255, 255, 255, 0.09);
     --accent: #ff7a3d;
-    --halo: rgba(255, 122, 61, 0.22);
+    --focus-gap: #0f0f10;
+    --focus-line: #ff9a66;
   }
 }
 html,
@@ -94,9 +98,9 @@ body {
 .rows .row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 6px;
   border-radius: 8px;
   background: transparent;
   font-size: 13px;
@@ -104,6 +108,7 @@ body {
   text-align: left;
 }
 .rows .row svg {
+  padding: 0 1px;
   color: var(--icon);
 }
 .rows .row:hover:enabled {
@@ -113,7 +118,7 @@ body {
 .rows .with {
   height: 28px;
   margin-top: -4px;
-  padding-left: 38px;
+  padding-left: 34px;
   justify-content: space-between;
   font-size: 12px;
   font-weight: 400;
@@ -248,8 +253,8 @@ button:focus {
 }
 button:focus-visible {
   box-shadow:
-    inset 0 0 0 1.5px var(--accent),
-    0 0 0 3px var(--halo);
+    0 0 0 1px var(--focus-gap),
+    0 0 0 3px var(--focus-line);
 }
 .ft {
   padding: 10px 14px;
