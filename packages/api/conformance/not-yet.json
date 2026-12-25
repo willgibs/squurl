@@ -1,8 +1,6 @@
 {
   "mock": [],
   "swift": [
-    "items.fetchPicture",
-    "items.stopPictures",
     "place.forgetEarlier",
     "place.get",
     "place.look",

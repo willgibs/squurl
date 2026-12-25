@@ -71,6 +71,9 @@ public final class Core: Sendable {
 
     /// Downloads url inputs that expect media.
     let fetcher: MediaFetcher
+    /// Visits the pages of links for their pictures, when the person asks, and keeps count of it.
+    let visitor: LinkVisitor
+    let visits = Visits()
     /// How often the thirty-day rules run while the library is open (a day; tests pass less).
     let expiryInterval: Duration
     /// The task that runs them; cancelled by `stop()`.
@@ -105,7 +108,7 @@ public final class Core: Sendable {
     public init(
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
         analysis: AnalysisConfiguration = AnalysisConfiguration(),
-        fetcher: MediaFetcher = MediaFetcher(),
+        fetcher: MediaFetcher = MediaFetcher(), visitor: LinkVisitor? = nil,
         originals pace: OriginalsPace = OriginalsPace(),
         expiryInterval: Duration = .seconds(86_400),
         copyCheckInterval: Duration = .seconds(3_600),
@@ -128,6 +131,7 @@ public final class Core: Sendable {
         self.pages = PageArtist(
             store: store, tool: configuration.pdfs, drawing: configuration.drawings, log: log)
         self.fetcher = fetcher
+        self.visitor = visitor ?? LinkVisitor(transport: fetcher.transport)
         self.pictures = BoardPictureFiles(package: store.package)
         self.moves = FolderMoves(store: store)
         self.log = log
@@ -406,13 +410,14 @@ public final class Core: Sendable {
         return results
     }
 
-    /// Cancels a closed session's downloads; it starts no more.
+    /// Cancels a closed session's downloads and visits; it starts no more.
     func closeDownloads(session: UUID) {
         let tasks = downloads.withLock { d in
             d.closed.insert(session)
             return d.running.removeValue(forKey: session).map { Array($0.values) } ?? []
         }
         for task in tasks { task.cancel() }
+        visits.close(session: session)
         fetcher.forget(session: session)
     }
 
@@ -442,6 +447,7 @@ public final class Core: Sendable {
             return d.running.values.flatMap(\.values)
         }
         for task in tasks { task.cancel() }
+        visits.stopAll()
         expiryTask.withLock { $0?.cancel() }
         copyTask.withLock { $0?.cancel() }
         await analysis.stop()

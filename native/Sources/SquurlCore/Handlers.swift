@@ -18,6 +18,8 @@ enum Routes {
             Route.make(C.ItemsGet.self, Handlers.itemsGet),
             Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
             Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
+            Route.make(C.ItemsFetchPicture.self, PictureHandlers.fetch),
+            Route.make(C.ItemsStopPictures.self, PictureHandlers.stop),
             Route.make(C.ItemsTrash.self) { try await Handlers.state($0, $1, .trashed, true) },
             Route.make(C.ItemsRestore.self) { try await Handlers.state($0, $1, .trashed, false) },
             Route.make(C.ItemsDeleteForever.self, Handlers.itemsDeleteForever),
@@ -75,8 +77,8 @@ enum Routes {
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
     static let notYet: Set<String> = [
-        "items.fetchPicture", "items.stopPictures", "searches.list", "searches.create",
-        "searches.update", "searches.reorder", "searches.delete",
+        "searches.list", "searches.create", "searches.update", "searches.reorder",
+        "searches.delete",
     ]
 }
 

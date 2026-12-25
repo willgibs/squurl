@@ -35,6 +35,7 @@ struct Harness {
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil },
         quiet: @escaping @Sendable () -> Bool = { true },
         originals: OriginalsPace = .test(), reopening: TempDir? = nil,
+        visitor: LinkVisitor? = nil,
         adjust: (inout IngestConfiguration) -> Void = { _ in },
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
@@ -56,7 +57,8 @@ struct Harness {
         adjust(&ingest)
         core = Core(
             store: store, ingest: ingest,
-            analysis: analysis, fetcher: fetcher, originals: originals, log: log)
+            analysis: analysis, fetcher: fetcher, visitor: visitor, originals: originals,
+            log: log)
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]
