@@ -144,11 +144,136 @@ describe("ShelfStore", () => {
       s.pass(1000);
       expect(s.asked).toHaveLength(2);
     });
+    // The second has failed, and its wait begins, before time goes on.
+    await new Promise((r) => setTimeout(r, 5));
     s.pass(1000);
     await new Promise((r) => setTimeout(r, 5));
     expect(s.asked).toHaveLength(2);
     s.pass(1000);
     await vi.waitFor(() => expect(s.store.ready).toBe(true));
     expect(s.asked).toHaveLength(3);
+  });
+});
+
+describe("the shelf of a kept search", () => {
+  /** A library with its kept searches, each query the shelves asked counted. */
+  async function kept() {
+    const lib = new MockLibrary({ items: 40, seed: 1 });
+    const real = createCoreClient(inProcessTransport(lib.connect({ kind: "app" })));
+    const other = createCoreClient(inProcessTransport(lib.connect({ kind: "cli" })));
+    const asked: string[] = [];
+    const client: CoreClient = {
+      ...real,
+      subscribe: (h) => real.subscribe(h),
+      call: ((command: string, params?: unknown) => {
+        asked.push(command);
+        return (real.call as (c: string, p?: unknown) => Promise<unknown>)(command, params);
+      }) as CoreClient["call"],
+    };
+    const [first, second] = (await real.call("items.query", { limit: 2 })).rows.map((r) => r[0]);
+    const { tag } = await real.call("tags.add", { name: "poster", itemIds: [first as ItemID] });
+    const { search } = await real.call("searches.create", {
+      name: "Posters",
+      conditions: [{ type: "tag", id: tag.id }],
+    });
+    let now = 0;
+    const timers: { at: number; fn: () => void }[] = [];
+    const clock: Clock = {
+      now: () => now,
+      after(ms, fn) {
+        const t = { at: now + ms, fn };
+        timers.push(t);
+        return () => void timers.splice(timers.indexOf(t), timers.includes(t) ? 1 : 0);
+      },
+    };
+    const pass = (ms: number) => {
+      now += ms;
+      for (const t of timers.splice(0)) (t.at <= now ? t.fn : () => timers.push(t))();
+    };
+    const library = new LibraryStore(real, { debounceMs: 1 });
+    await library.start();
+    let day = 10;
+    const store = new ShelfStore(client, library, clock, () => ({
+      now: new Date(Date.UTC(2026, 2, day, 12)),
+      timeZone: "UTC",
+    }));
+    const follow = () => store.follow([], "newest", undefined, library.getSnapshot().searches);
+    follow();
+    library.subscribe(follow);
+    const next = () => {
+      day++;
+    };
+    return { real, other, asked, store, pass, search, first, second, tag, follow, next };
+  }
+
+  it("is read when it is in view, and gains what comes to fit it", async () => {
+    const s = await kept();
+    expect(s.asked).toEqual([]);
+    s.store.want([s.search.id]);
+    await vi.waitFor(() => expect(s.store.get(s.search.id)?.total).toBe(1));
+    await s.real.call("tags.add", { name: "poster", itemIds: [s.second as ItemID] });
+    await vi.waitFor(() => {
+      s.pass(1000);
+      expect(s.store.get(s.search.id)?.total).toBe(2);
+    });
+  });
+
+  it("is asked again calmly while items keep changing, and not at all out of view", async () => {
+    const s = await kept();
+    s.store.want([s.search.id]);
+    await vi.waitFor(() => expect(s.store.ready).toBe(true));
+    s.asked.length = 0;
+    // Thirty changes by somebody else within one second.
+    for (let i = 0; i < 30; i++) {
+      await s.other.call("items.add", { inputs: [{ kind: "note", text: `n${i}` }] });
+      s.pass(30);
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    expect(s.asked.length).toBeLessThanOrEqual(2);
+    s.pass(5000);
+    await new Promise((r) => setTimeout(r, 5));
+    s.store.want([]);
+    s.asked.length = 0;
+    await s.real.call("items.add", { inputs: [{ kind: "note", text: "last" }] });
+    s.pass(5000);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(s.asked).toEqual([]);
+  });
+
+  it("asks nothing for what is deleted, a tag or the picture it is about", async () => {
+    const s = await kept();
+    const { search } = await s.real.call("searches.create", {
+      name: "Like it",
+      conditions: [{ type: "like", id: s.second as ItemID }],
+    });
+    await s.real.call("items.trash", { ids: [s.second as ItemID] });
+    await s.real.call("items.deleteForever", { ids: [s.second as ItemID] });
+    await s.real.call("tags.delete", { id: s.tag.id });
+    await vi.waitFor(() => {
+      s.follow();
+      s.asked.length = 0;
+      s.store.want([s.search.id, search.id]);
+      expect(s.store.get(search.id)).toEqual({ rows: [], total: 0 });
+      expect(s.store.get(s.search.id)).toEqual({ rows: [], total: 0 });
+    });
+    expect(s.asked).toEqual([]);
+  });
+
+  it("past midnight is asked for the new day", async () => {
+    const s = await kept();
+    const { search } = await s.real.call("searches.create", {
+      name: "Today",
+      conditions: [{ type: "added", range: "today" }],
+    });
+    s.store.want([search.id]);
+    await vi.waitFor(() => expect(s.store.ready).toBe(true));
+    await vi.waitFor(() => expect(s.store.get(search.id)).toBeDefined());
+    s.asked.length = 0;
+    s.pass(1000);
+    s.store.want([search.id]);
+    expect(s.asked).toEqual([]);
+    s.next();
+    s.store.want([search.id]);
+    expect(s.asked).toEqual(["items.query"]);
   });
 });

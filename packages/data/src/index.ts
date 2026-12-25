@@ -168,7 +168,12 @@ export {
   type RediscoverSnapshot,
 } from "./rediscover.ts";
 export { type RediscoverKept, readKept } from "./rediscoverKept.ts";
-export { SHELF_ITEMS, type Shelf, type ShelfEvents, ShelfStore } from "./shelves.ts";
+export {
+  SHELF_ITEMS,
+  type Shelf,
+  type ShelfEvents,
+  ShelfStore,
+} from "./shelves.ts";
 export {
   hasPicture,
   LIKE_FIRST,
@@ -205,6 +210,7 @@ export {
   today,
 } from "./days.ts";
 export { ItemCount } from "./itemCount.ts";
+export { SEARCH_PICKS_MOST, type SearchPicks } from "./markPick.ts";
 export {
   type FoundWords,
   foundWords,
@@ -213,3 +219,29 @@ export {
   pictureTextOnly,
 } from "./matches.ts";
 export { type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+export {
+  changeSearch,
+  conditionsToKeep,
+  deleteSearch,
+  give,
+  keepSearch,
+  likeTitleOf,
+  reorderSearches,
+  type SearchChanged,
+} from "./searchChanges.ts";
+export {
+  type Asked,
+  askedBy,
+  asksTheSame,
+  chipsOf,
+  type Given,
+  given,
+  goneFrom,
+  isSearchID,
+  isSearchShelf,
+  type ShelfID,
+  type Shelved,
+} from "./searches.ts";
+export { searchName } from "./searchName.ts";
+export { type SearchPicture, SearchPictures } from "./searchPictures.ts";
+export { type SearchQuery, searchQuery } from "./searchQuery.ts";

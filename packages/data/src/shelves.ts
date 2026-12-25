@@ -1,14 +1,26 @@
-// The shelves of the Collections page: the first items of each collection. Only the shelves near
-// the view are read, a few at a time from the top, and one is read again only when a change
-// touches it: its own count or cover, or an item standing on it. So an import costs the shelves it
-// fills and no others, and a page of hundreds of collections costs a screenful of reads.
+// The shelves of the Collections page: the first items of each collection and of each kept search.
+// Only the shelves near the view are read, a few at a time from the top, and one is read again only
+// when a change touches it: its own count or cover, or an item standing on it. So an import costs
+// the shelves it fills and no others, and a page of hundreds of collections costs a screenful of
+// reads. What a change brings into a search nobody says: the searches in view are asked again after
+// any, at a calm pace.
 import { isPage } from "@squurl/api/page-card";
-import type { Collection, CollectionID, Item, ItemID, ItemSort } from "@squurl/api/types";
+import type {
+  Collection,
+  CollectionID,
+  Item,
+  ItemID,
+  ItemSort,
+  KeptSearch,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
+import type { SearchClock } from "./days.ts";
 import type { ItemChange } from "./library.ts";
 import { rowsOf, type ViewRow } from "./query.ts";
 import { type Clock, systemClock } from "./reading.ts";
+import { goneFrom, isSearchShelf, type ShelfID, type Shelved } from "./searches.ts";
+import { searchQuery } from "./searchQuery.ts";
 
 /** The most items on a shelf; the rest are inside the collection. */
 export const SHELF_ITEMS = 60;
@@ -23,7 +35,7 @@ const RETRY_MOST_MS = 30_000;
 export interface Shelf {
   /** The chosen cover first, then the collection's own order. */
   readonly rows: readonly ViewRow[];
-  /** Items in the collection's page, beyond `rows` too. */
+  /** Items in the page, beyond `rows` too. */
   readonly total: number;
 }
 
@@ -42,19 +54,21 @@ export interface ShelfEvents {
 }
 
 export class ShelfStore {
-  private readonly entries = new Map<CollectionID, Entry>();
+  private readonly entries = new Map<ShelfID, Entry>();
   private readonly listeners = new Set<() => void>();
-  private byId: ReadonlyMap<CollectionID, Collection> = new Map();
-  private wanted: readonly CollectionID[] = [];
+  private byId: ReadonlyMap<ShelfID, Shelved> = new Map();
+  private wanted: readonly ShelfID[] = [];
   private order: ItemSort = "newest";
   private hidden: number | undefined;
   /** Shelves being read, and whether a change touched one meanwhile. */
-  private readonly reading = new Map<CollectionID, { touched: boolean }>();
+  private readonly reading = new Map<ShelfID, { touched: boolean }>();
   /** When a shelf may be read again, and its failures in a row. */
-  private readonly waits = new Map<CollectionID, { until: number; failures: number }>();
+  private readonly waits = new Map<ShelfID, { until: number; failures: number }>();
   private cancelWake: (() => void) | null = null;
-  /** Reads every shelf again while pictures are read, in the order by color. */
+  /** Reads the searches again as items change, and every shelf in the order by color. */
   private readonly calm: Calm;
+  /** What `calm` is to read: "all" as pictures are read in the order by color. */
+  private again: "searches" | "all" = "searches";
   private roundEnded: (() => void) | null = null;
   private readonly off: () => void;
   private disposed = false;
@@ -64,9 +78,11 @@ export class ShelfStore {
     private readonly client: CoreClient,
     events: ShelfEvents | null,
     private readonly clock: Clock = systemClock,
+    /** By which a search's days are reckoned. */
+    private readonly today: () => SearchClock = () => ({ now: new Date() }),
   ) {
     this.off = events?.onItemsChanged((change) => this.onChange(change)) ?? (() => {});
-    this.calm = new Calm(clock, () => this.readAll());
+    this.calm = new Calm(clock, () => this.readAgain());
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -75,16 +91,21 @@ export class ShelfStore {
   };
   getSnapshot = (): number => this.version;
 
-  get(id: CollectionID): Shelf | undefined {
+  get(id: ShelfID): Shelf | undefined {
     return this.entries.get(id)?.shelf;
   }
 
   /**
-   * The collections as they are now, the order their pages show, and how many items are hidden
-   * (an item hidden or shown again changes a shelf and no collection's count).
+   * The collections and the kept searches as they are now, the order their pages show, and how many
+   * items are hidden (an item hidden or shown again changes a shelf and no collection's count).
    */
-  follow(collections: readonly Collection[], order: ItemSort, hidden?: number): void {
-    this.byId = new Map(collections.map((c) => [c.id, c]));
+  follow(
+    collections: readonly Collection[],
+    order: ItemSort,
+    hidden?: number,
+    searches: readonly KeptSearch[] = [],
+  ): void {
+    this.byId = new Map<ShelfID, Shelved>([...collections, ...searches].map((s) => [s.id, s]));
     this.order = order;
     for (const id of this.entries.keys()) if (!this.byId.has(id)) this.entries.delete(id);
     if (hidden !== undefined && this.hidden !== undefined && hidden !== this.hidden) this.touch();
@@ -93,7 +114,7 @@ export class ShelfStore {
   }
 
   /** The shelves near the view, from the top; the rest are not read. */
-  want(ids: readonly CollectionID[]): void {
+  want(ids: readonly ShelfID[]): void {
     this.wanted = ids;
     this.pump();
   }
@@ -103,7 +124,9 @@ export class ShelfStore {
     return this.wanted.every((id) => this.entries.has(id) || !this.byId.has(id));
   }
 
-  private keyOf(c: Collection): string {
+  /** What a shelf is read for. A search's days are in it: past midnight it is another search. */
+  private keyOf(c: Shelved): string {
+    if (isSearchShelf(c)) return JSON.stringify([searchQuery(c, this.today()), this.order]);
     return `${c.itemCount}:${c.coverItemId ?? ""}:${this.order}`;
   }
 
@@ -123,14 +146,23 @@ export class ShelfStore {
     this.pump();
     // In the order by color a picture just read can come onto a shelf it did not stand on, and which
     // one is not said. Pictures are read several times a second, so all are asked again calmly.
-    if (this.order === "by_color" && change.entities.includes("item_text"))
+    const all = this.order === "by_color" && change.entities.includes("item_text");
+    if (all) this.again = "all";
+    if (all || this.wanted.some((id) => this.entries.has(id) && this.isSearch(id)))
       this.calm[change.atOnce ? "soon" : "ask"](0);
   }
 
-  private readAll(): void {
+  private isSearch(id: ShelfID): boolean {
+    const s = this.byId.get(id);
+    return s !== undefined && isSearchShelf(s);
+  }
+
+  private readAgain(): void {
     this.roundEnded?.();
     this.roundEnded = this.calm.begin();
-    this.touch();
+    if (this.again === "all") this.touch();
+    else for (const [id, e] of this.entries) if (this.isSearch(id)) e.changed = true;
+    this.again = "searches";
     this.pump();
     this.endRound();
   }
@@ -166,22 +198,43 @@ export class ShelfStore {
     }
   }
 
-  private async read(c: Collection): Promise<void> {
+  /** What a shelf holds, its first rows and how many there are. */
+  private async holds(c: Shelved): Promise<Shelf> {
+    if (isSearchShelf(c)) {
+      // What it asks for is deleted: nothing can have it, and the core knows no such picture.
+      if (goneFrom(c).size > 0) return { rows: [], total: 0 };
+      const { filter, sort, like } = searchQuery(c, this.today());
+      if (like) {
+        const res = await this.client.call("items.similar", { id: like, filter });
+        const rows = rowsOf(res);
+        return { rows, total: rows.length };
+      }
+      const res = await this.client.call("items.query", {
+        filter,
+        sort: sort ?? this.order,
+        limit: SHELF_ITEMS,
+      });
+      return { rows: rowsOf(res), total: res.total };
+    }
+    const res = await this.client.call("items.query", {
+      filter: { collectionIds: [c.id] },
+      sort: this.order,
+      limit: SHELF_ITEMS,
+    });
+    const all = rowsOf(res);
+    return { rows: c.coverItemId ? await this.coverFirst(c, all) : all, total: res.total };
+  }
+
+  private async read(c: Shelved): Promise<void> {
     const run = { touched: false };
     this.reading.set(c.id, run);
     const key = this.keyOf(c);
     try {
-      const res = await this.client.call("items.query", {
-        filter: { collectionIds: [c.id] },
-        sort: this.order,
-        limit: SHELF_ITEMS,
-      });
-      const all = rowsOf(res);
-      const rows = c.coverItemId ? await this.coverFirst(c, all) : all;
+      const { rows, total } = await this.holds(c);
       this.waits.set(c.id, { until: this.clock.now() + AGAIN_MS, failures: 0 });
       if (this.byId.has(c.id)) {
         this.entries.set(c.id, {
-          shelf: { rows: rows.slice(0, SHELF_ITEMS), total: res.total },
+          shelf: { rows: rows.slice(0, SHELF_ITEMS), total },
           ids: new Set(rows.map((r) => r[0])),
           key,
           changed: run.touched,

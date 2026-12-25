@@ -1,11 +1,23 @@
 // Which picture is still recognized when it is as small as an icon: one with clear color, and not
 // the color of paper, which old prints, pages and photographs of plain things share. The marks of
 // collections and of boards both choose by it.
-import type { Item, ItemKind, RGB24 } from "@squurl/api/types";
+import type { Item, ItemID, ItemKind, RGB24, SearchID } from "@squurl/api/types";
 import { tileOf } from "./clearGround.ts";
+
+/** The picture each kept search is known by, as it is kept between launches (searchPictures.ts). */
+export type SearchPicks = readonly (readonly [SearchID, ItemID])[];
+/** A preference holds 16 KB, and one takes 68 bytes of it. */
+export const SEARCH_PICKS_MOST = 200;
 
 /** What is a picture itself; every other kind holds one of something else, a page or a sheet. */
 export const PICTURE_KINDS: readonly ItemKind[] = ["image", "gif", "video"];
+
+/** Whether an item's picture may be a mark's: it is in sight in the library, and its picture is ready. */
+export const showable = (item: Item): boolean =>
+  item.trashedAt === undefined &&
+  item.hiddenAt === undefined &&
+  // The core says a color once it has made the smallest thumbnail, which it reads after that.
+  (item.color !== undefined || item.analysis === "done");
 
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 
@@ -59,3 +71,20 @@ export function recognized(item: Pick<Item, "color" | "palette">): number {
   const plain = 0.02 * sum((c) => seen(c)[1]);
   return blank(color) ? 0.3 * sum(colored) + plain : sum(colored) + plain + 0.0005;
 }
+
+/** How much of a picture is close to a color, in thousandths of it; a hair where it is unknown. */
+export function near(palette: Item["palette"], color: RGB24): number {
+  const at = (c: RGB24): readonly [number, number, number] => {
+    const [light, strong, hue] = seen(c);
+    const turn = (hue * Math.PI) / 180;
+    return [light, strong * Math.cos(turn), strong * Math.sin(turn)];
+  };
+  const [l, a, b] = at(color);
+  return (palette ?? []).reduce((sum, { color: c, share }) => {
+    const [x, y, z] = at(c);
+    return Math.hypot(x - l, y - a, z - b) < CLOSE ? sum + share : sum;
+  }, 0);
+}
+
+/** In `seen`'s lightness and strength: a teal beside a darker teal, and not beside a blue. */
+const CLOSE = 0.1;
