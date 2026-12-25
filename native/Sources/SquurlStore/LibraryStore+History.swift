@@ -350,6 +350,7 @@ extension LibraryStore {
         var left = false
         var grown: [String: BoardGrowth] = [:]
         var detailed = DetailGrowth()
+        var searches = Set<String>()
         for row in rows {
             let target = ActivityID(unchecked: row["id"])
             if let missing = try Self.undoRefusal(db, row) { throw missing }
@@ -391,12 +392,14 @@ extension LibraryStore {
             left = left || inverse.contains(where: \.takesPicture)
             for track in tx.boards.all { grown[track.id, default: BoardGrowth()] += track.grown }
             detailed += DetailGrowth(tx)
+            searches.formUnion(tx.searches)
             try Self.requeueRestoredItems(db, inverse: inverse)
             created.append(try recordUndo(db, &tx, of: row, context))
         }
         // Once all of a batch is undone: what one step adds, the next may take away.
         for (board, grown) in grown { try Self.checkRoom(db, grown, on: board) }
         try Self.checkDetails(db, detailed)
+        try Self.checkSearches(db, searches)
         return (created, left)
     }
 
