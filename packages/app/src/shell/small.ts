@@ -18,6 +18,7 @@ export { CollectionLineContent } from "./CollectionLine.tsx";
 export { ColorPopover } from "./ColorPopover.tsx";
 export { ColorStrip } from "./ColorStrip.tsx";
 export { closestLine } from "./closestWords.ts";
+export { offeredCopy } from "./copyWords.ts";
 export { DatePicker } from "./DatePicker.tsx";
 export { answerTrash } from "./deleting.ts";
 export { FirstDays } from "./FirstDays.tsx";
