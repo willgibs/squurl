@@ -11,7 +11,7 @@ import type {
 } from "@squurl/api/types";
 import type { Context, MockLibrary } from "./library.ts";
 import { sentence } from "./sentences.ts";
-import { MockError, type SearchRow } from "./store.ts";
+import { MockError, type RowOp, type SearchRow } from "./store.ts";
 
 type SearchCommand = Extract<CommandName, `searches.${string}`>;
 type Issue = { path: string; message: string };
@@ -69,15 +69,23 @@ export function filterOf(
   return filter;
 }
 
+/** Nothing was added before this, so a filter that asks for it finds nothing. */
+const BEFORE_ANYTHING = new Date(0).toISOString();
+
 function searchView(lib: MockLibrary, row: SearchRow): KeptSearch {
-  const { createdAt, updatedAt, conditions, ...rest } = row;
+  const { createdAt, updatedAt, conditions, sort, ...rest } = row;
   const like = conditions.find((c) => c.type === "like");
+  const filter = filterOf(row, new Date(lib.now()));
+  // The filter names no picture, so on its own it would find all that the picture was to narrow.
+  if (like && !named(lib, like)) filter.addedBefore = BEFORE_ANYTHING;
   return {
     ...rest,
     conditions: conditions.map((c) => conditionView(lib, c)),
+    // An undo can leave the order of a color without its color.
+    ...(sort && !sortIssue(sort, row) ? { sort } : {}),
     createdAt: new Date(createdAt).toISOString(),
     updatedAt: new Date(updatedAt).toISOString(),
-    filter: filterOf(row, new Date(lib.now())),
+    filter,
     ...(like?.type === "like" ? { likeId: like.id } : {}),
   };
 }
@@ -204,6 +212,20 @@ function search(lib: MockLibrary, id: SearchID): SearchRow {
   const row = lib.tables.search.get(id);
   if (!row) throw new MockError("NOT_FOUND", `search ${id} does not exist`, { id });
   return row;
+}
+
+/**
+ * Refuses an undo that takes away the last thing a search asks for, when what it asked for besides
+ * was taken away since: a search that asks for nothing would find everything.
+ */
+export function checkSearches(lib: MockLibrary, ops: readonly RowOp[]): void {
+  for (const op of ops) {
+    const row = op.entity === "search" ? lib.tables.search.get(op.key) : undefined;
+    if (!row || row.words || row.conditions.length > 0) continue;
+    throw new MockError("CONFLICT", `search ${row.id} would ask for nothing`, {
+      reason: "changed_since",
+    });
+  }
 }
 
 // Commands ---------------------------------------------------------------------

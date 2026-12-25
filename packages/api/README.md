@@ -786,15 +786,20 @@ fills itself, and nothing is ever put into one.
   collection had when the search was kept or changed (an item's title goes with the item), and stays
   in the filter: the search finds nothing, rather than more than was asked for. An undo of the
   deletion makes it whole. An update may repeat a condition whose tag is gone; a new one, or one in
-  another search, is NOT_FOUND. An item in the Trash is not gone.
+  another search, is NOT_FOUND. An item in the Trash is not gone. The filter has no place for the
+  item of a `like`, so once that is gone the filter is one that nothing fits (and `items.similar`
+  answers NOT_FOUND for `likeId`).
 - *Order.* `sort` is the order it was kept with, absent for none in particular. It has to be one `items.query`
   would take with the filter, and a search with `like` has none: else INVALID at `$.params.sort`.
-  When an update takes away the color or the words that `sort` was the order of, `sort` goes too.
+  When an update takes away the color or the words that `sort` was the order of, `sort` goes too;
+  when an undo does, `sort` is absent until they are back.
 - *Changing them.* `searches.create` puts it last; `searches.update` is a patch, `conditions` all of
   them at once; `searches.reorder` takes every id once (CONFLICT `siblings_changed`). Each is one
-  activity with one undo. **Only the app and the command line may** (SCOPE_DENIED `person_only`): a kept search
+  activity with one undo. An undo out of order that would leave a search asking for nothing is
+  CONFLICT `changed_since`. **Only the app and the command line may** (SCOPE_DENIED `person_only`): a kept search
   goes on by itself, so a person makes it. An agent reads them with `searches.list`.
-- *From a newer Squurl.* A search with a condition this one does not know says `newer: true`, lists the
+- *From a newer Squurl.* A search with a condition this one does not know, or does not know all of (a
+  field more, a second color), says `newer: true`, lists the
   conditions it does know, and has a filter that nothing fits. It can be renamed, moved and deleted, and
   is as it was in the newer one.
 - *In the feed* it is a `search`, its key its id. `touched.searchIds` names the ones a change touched.
