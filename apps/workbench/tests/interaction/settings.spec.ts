@@ -229,11 +229,16 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
     await expect(claudeMore).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(cursorRead).toBeFocused();
-    // Shift+Tab from the heading reaches the rail, and focus never leaves Settings.
+    // Shift+Tab from the heading reaches the rail, one stop on the page that shows, and focus
+    // never leaves Settings.
+    const row = (name: string) => settings(page).getByRole("link", { name });
     await heading.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(row("Agents")).toBeFocused();
+    await page.keyboard.press("End");
     for (const name of ["About", "Activity", "Agents", "Tags", "Browser", "Capture", "General"]) {
-      await page.keyboard.press("Shift+Tab");
-      await expect(settings(page).getByRole("link", { name })).toBeFocused();
+      await expect(row(name)).toBeFocused();
+      await page.keyboard.press("ArrowUp");
     }
     await page.keyboard.press("Shift+Tab");
     await expect(settings(page).getByRole("button", { name: "Close Settings" })).toBeFocused();

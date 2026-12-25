@@ -1,6 +1,7 @@
 import { Toast as BaseToast } from "@base-ui/react/toast";
 import { X } from "lucide-react";
 import {
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
@@ -15,6 +16,14 @@ import type { ToastManager } from "./Toast.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
+/** F6 gives the focus to the region itself, which has nothing to press and shows no ring. */
+function toItsButton(e: FocusEvent<HTMLElement>): void {
+  if (e.target !== e.currentTarget) return;
+  e.currentTarget
+    .querySelector<HTMLElement>(".sq-toast:not([data-ending-style], [data-limited]) button")
+    ?.focus({ preventScroll: true });
+}
+
 /** Hands the toasts there are, and every one after, to Base UI. */
 function Connect({ toasts }: { toasts: ToastManager }): null {
   const { add, close } = BaseToast.useToastManager();
@@ -25,8 +34,8 @@ function Connect({ toasts }: { toasts: ToastManager }): null {
 /**
  * The toasts as drawn (recipes §14). One glass capsule at the bottom centre that rises and drops like the
  * selection bar (§5); a newer toast replaces the older one, and the timer pauses while hovered.
- * The region is announced politely; F6 moves focus into it, and its action and close buttons are
- * real buttons, on which a double click counts once (`ownPresses`). Toasts stack above dialogs and
+ * The region is announced politely; F6 moves focus to its action, or its close button without one.
+ * Both are real buttons, on which a double click counts once (`ownPresses`). Toasts stack above dialogs and
  * sheets.
  */
 export function ToastStack({
@@ -45,6 +54,7 @@ export function ToastStack({
         <BaseToast.Viewport
           className="sq-toast-viewport"
           data-above-selection-bar={aboveSelectionBar ? "" : undefined}
+          onFocus={toItsButton}
         >
           <ToastList />
         </BaseToast.Viewport>

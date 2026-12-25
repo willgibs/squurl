@@ -47,6 +47,7 @@ import {
   useSearchConditions,
 } from "../shell/useSearchConditions.tsx";
 import { useSelection } from "../shell/useSelection.ts";
+import { useToResults } from "../shell/useToResults.ts";
 import { EMPTY_LIBRARY_TEXT, EMPTY_LIBRARY_TITLE } from "./openWords.ts";
 
 /** What the panel reads: the library the shell shows. */
@@ -127,6 +128,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
   });
   const { query, searched, like } = useOrderedQuery(search, "all", true);
   const rows = useLibraryRows({ client, store, grid, query, searched, like, files: files.files });
+  const toResults = useToResults({ search, rows, grid, field: input });
   const selection = useSelection(grid, client);
 
   const { onSearch } = p;
@@ -296,6 +298,7 @@ export function BoardLibrary(p: BoardLibraryProps): ReactElement {
         <div className="sq-board-library-head">
           <SearchCapsule
             {...search.props}
+            onResults={toResults}
             search={search.words}
             onSearch={search.setWords}
             searchRef={input}

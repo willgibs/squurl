@@ -168,15 +168,18 @@
 .sq-board-ground {
   position: absolute;
   inset: 0;
+  z-index: -1;
   background: var(--sq-ground);
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
 .sq-board-page[data-ground] > .sq-board-ground {
   animation: none;
 }
+/* The controls come before the things in the page, for Tab, and lie over them. */
 .sq-board-host {
   position: absolute;
   inset: 0;
+  z-index: -1;
 }
 /* The page's own ground lies under it, so that the ground can come and go without the things. */
 .sq-board-host > .sq-board {

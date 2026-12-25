@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // Settings → General and About, and the card for an app in a temporary place (board R11-4), in
@@ -58,13 +59,15 @@ test("the rail by keyboard", async ({ page, browserName }) => {
     await expect(heading(page, title)).toBeFocused();
     await expect(link(name)).toHaveAttribute("aria-current", "page");
   }
-  // WebKit in Playwright does not Tab to links and buttons: the order is checked in Chromium.
-  if (browserName !== "chromium") return;
-  for (const name of ["About", "Activity", "Agents", "Tags", "Browser", "Capture", "General"]) {
-    await page.keyboard.press("Shift+Tab");
+  // The rail is one stop, on the page that shows, and the arrows go through it.
+  const back = tabKey(browserName).replace("Tab", "Shift+Tab");
+  await page.keyboard.press(back);
+  await expect(link("General")).toBeFocused();
+  for (const name of ["Capture", "Browser", "Tags", "Agents", "Activity", "About"]) {
+    await page.keyboard.press("ArrowDown");
     await expect(link(name)).toBeFocused();
   }
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(back);
   await expect(settings(page).getByRole("button", { name: "Close Settings" })).toBeFocused();
 });
 

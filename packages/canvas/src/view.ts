@@ -199,7 +199,8 @@ const HELP =
   "Tab moves through the things on the board and chooses each; Space keeps one chosen while you go on. " +
   "Arrow keys move what is chosen, with Shift further, with Option they resize it. " +
   "Return opens an item or edits words, Shift Return crops a picture. Delete removes from the board. " +
-  "Command D copies, Command left and right bracket change the order, Command B makes words bold. ";
+  "Command D copies, Command left and right bracket change the order, Command B makes words bold. " +
+  "Control Shift Tab goes to the bar with what is chosen. ";
 const HELP_TOOLS =
   "T, L, F and C are the tools for text, an arrow, a frame and a color, V goes back. ";
 const HELP_VIEW = "With nothing chosen the arrow keys move the view. Shift 1 shows everything.";
