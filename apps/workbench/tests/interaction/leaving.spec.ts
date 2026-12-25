@@ -171,3 +171,37 @@ test("the name of a tag, in Settings", async ({ page }) => {
   );
   expect(names).toEqual(["navy"]);
 });
+
+test.describe("while the pages of links are visited, which nobody typed", () => {
+  // Every visit here waits until it is let through or stopped, so a wait for one ends in its name.
+  const visits = (page: Page) =>
+    page.evaluate(() => ({
+      asked: window.__visits?.asked.length,
+      waiting: window.__visits?.waiting(),
+    }));
+  const link = (page: Page) =>
+    page.locator(".sq-grid").getByRole("option", { name: /^ondel\.example/ });
+
+  test("many: they are stopped, and no other page is visited", async ({ page }) => {
+    await openStory(page, "app-get-picture--held");
+    await link(page).click();
+    await page.keyboard.press("Meta+a");
+    await link(page).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Get 14 Pictures" }).click();
+    await expect.poll(() => visits(page)).toEqual({ asked: 4, waiting: 4 });
+    expect(await leave(page)).toEqual([]);
+    expect(await visits(page)).toEqual({ asked: 4, waiting: 0 });
+  });
+
+  test("one, with a note half written: the note is saved", async ({ page }) => {
+    await openStory(page, "app-get-picture--held");
+    await link(page).dblclick();
+    await page.getByRole("button", { name: "Get Picture", exact: true }).click();
+    await expect.poll(() => visits(page)).toEqual({ asked: 1, waiting: 1 });
+    await page.getByRole("button", { name: "Add a Note" }).click();
+    await page.getByRole("textbox", { name: "Note" }).fill("Half a thought");
+    expect(await leave(page)).toEqual([]);
+    expect(await visits(page)).toEqual({ asked: 1, waiting: 0 });
+    await expect(page.getByText("Half a thought")).toBeVisible();
+  });
+});

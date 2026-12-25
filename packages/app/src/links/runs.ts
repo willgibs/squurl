@@ -139,6 +139,11 @@ export class LinkRuns {
       if (run.on === "page" && run.links.some((l) => l.id === id)) this.stop(run);
   }
 
+  /** Ends them all. */
+  stopAll(): void {
+    for (const run of [...this.runs]) this.stop(run);
+  }
+
   /** The line has been read. */
   dismiss(): void {
     if (this.told && goes(this.told.run)) return;

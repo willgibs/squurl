@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { onLeaving } from "../leaving.ts";
 import { FootLine } from "../moves/FootLine.tsx";
 import type { NamedFiles } from "../moves/MoveLine.tsx";
 import type { LineAct } from "../moves/words.ts";
@@ -55,6 +56,8 @@ export function LinksLayer(p: LinksLayerProps): ReactElement {
   const [runs] = useState((): LinkRuns => new LinkRuns(client, board, { onEnded }));
   const { onStop } = p;
   useEffect(() => onStop((id) => runs.stopOne(id)), [onStop, runs]);
+  // Squurl does not wait for pages as it quits, and visits no more of them.
+  useEffect(() => onLeaving("items.fetchPicture", () => runs.stopAll()), [runs]);
   const taken = useRef(0);
   useEffect(() => {
     for (const press of presses.slice(taken.current)) {
