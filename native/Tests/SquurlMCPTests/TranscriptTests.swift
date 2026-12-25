@@ -269,7 +269,7 @@ import Testing
                 "find_similar",
                 "list_collections",
                 "list_tags", "add_items", "update_item", "organize_items", "edit_details",
-                "edit_collection",
+                "describe_pictures", "edit_collection",
                 "edit_tag", "trash_items", "restore_items", "sync_upsert", "sync_changes",
                 "list_activity", "undo", "list_boards", "get_board", "view_board", "edit_board",
             ])

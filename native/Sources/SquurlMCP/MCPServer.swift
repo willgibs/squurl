@@ -21,6 +21,7 @@ public final class MCPServer: Sendable {
     private let writeLock = Mutex(())
     private let ids = RequestIDs()
     private let turns = Turns()
+    private let seen = SeenPictures()
 
     private struct State {
         /// The negotiated legacy version, once `initialize` has been answered.
@@ -428,7 +429,8 @@ public final class MCPServer: Sendable {
                 }
             }
             return Context(
-                link: link, session: session, configuration: configuration, ids: ids, turns: turns)
+                link: link, session: session, configuration: configuration, ids: ids, turns: turns,
+                seen: seen)
         }
     }
 

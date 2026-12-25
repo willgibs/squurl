@@ -89,7 +89,9 @@ enum WriteTools {
             "items.update", .object(args.pick(["id", "expectedRev"] + fields)))
         let changed = !(result["activityId"] ?? .null).isNull
         let item = result["item"].map(ItemRecords.named) ?? .null
-        let note = DetailRecords.of(item).isEmpty ? "" : DetailRecords.notice
+        let note =
+            (DetailRecords.of(item).isEmpty ? "" : DetailRecords.notice)
+            + DescribeTool.notice([item])
         return ToolOutput(
             summary: (changed ? "Updated the item." : "Nothing changed.") + note,
             structured: [

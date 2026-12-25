@@ -84,6 +84,27 @@ actor Turns {
     }
 }
 
+/// Which picture of an item the agent was shown last: the marks that came with the pictures, by the
+/// item's id. `describe_pictures` sends them with the words, so an agent has none to carry over.
+final class SeenPictures: Sendable {
+    private static let most = 10_000
+    private let marks = Mutex<[String: String]>([:])
+
+    /// `shown`: what the core said of pictures that went to the agent.
+    func note(_ shown: [JSON]) {
+        marks.withLock { marks in
+            if marks.count > Self.most { marks = [:] }
+            for one in shown {
+                guard let id = one["id"]?.string, let mark = one["pictureVersion"]?.string
+                else { continue }
+                marks[id] = mark
+            }
+        }
+    }
+
+    func mark(of id: String) -> String? { marks.withLock { $0[id] } }
+}
+
 /// What a tool handler works with: a connected session and a way to call the core.
 struct Context: Sendable {
     let link: any CoreLink
@@ -92,6 +113,7 @@ struct Context: Sendable {
     let ids: RequestIDs
     /// Whose turn it is on a board.
     let turns: Turns
+    let seen: SeenPictures
 
     /// Runs one Core API command and returns its result, or throws the mapped tool error. Read
     /// commands retry LIBRARY_LOCKED; nothing that writes is ever sent twice.

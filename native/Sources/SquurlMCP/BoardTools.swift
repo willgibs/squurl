@@ -67,14 +67,15 @@ enum BoardTools {
         let ids = page.compactMap { $0["item"]?["itemId"] }.filter {
             seen.insert($0.string ?? "").inserted
         }
-        let items = try await ItemRecords.fetch(ids, context).found.map { item in
+        let records = try await ItemRecords.fetch(ids, context).found
+        let items = records.map { item in
             ItemRecords.summary(item).setting("trashedAt", item["trashedAt"])
         }
         let next = start + page.count
         let more = next < all.count
         return ToolOutput(
             summary:
-                "The board holds \(counted(all.count, "thing")); returning \(page.count).\(more ? " Pass nextOffset as offset for more." : "")",
+                "The board holds \(counted(all.count, "thing")); returning \(page.count).\(DescribeTool.notice(records))\(more ? " Pass nextOffset as offset for more." : "")",
             structured: [
                 "board": result["board"] ?? .null, "nodes": .array(page), "items": .array(items),
                 "nextOffset": more ? .int(next) : .null,
