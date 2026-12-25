@@ -454,6 +454,9 @@ enum ShellSmoke {
                 "invalid envelope answered by the core", page["invalid"] as? String == "INVALID",
                 text(page["invalid"]))
             check(
+                "a page on this Mac is not visited for a picture",
+                page["visit"] as? String == "failed blocked_address", text(page["visit"]))
+            check(
                 "changes event reached the page", page["changesEvent"] as? Bool == true,
                 text(page["changesEvent"]))
             check(
@@ -927,6 +930,16 @@ enum ShellSmoke {
         out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
         const invalid = await rpc("items.get", { ids: [] });
         out.invalid = invalid.status === "error" ? invalid.error.code : "ok";
+        // Get Picture, through to the core's own fetcher: an address on this Mac is refused before
+        // anything is asked of anybody, so this sends nothing.
+        const local = await rpc("items.add",
+          { inputs: [{ kind: "url", url: "https://localhost/smoke" }] });
+        const ids = [local.result?.outcomes?.[0]?.id];
+        const visit = await rpc("items.fetchPicture", { id: ids[0] });
+        out.visit = visit.status === "ok"
+          ? `${visit.result.picture} ${visit.result.error?.details?.reason}` : JSON.stringify(visit.error);
+        await rpc("items.trash", { ids });
+        await rpc("items.deleteForever", { ids });
         out.changesEvent = await Promise.race(
           [changes, new Promise((r) => setTimeout(() => r(false), ceiling))]);
         if (!out.changesEvent) out.timedOut.push("changes event");

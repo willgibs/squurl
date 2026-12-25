@@ -31,6 +31,22 @@ public struct LinkPictureFacts: Sendable, Hashable {
     }
 }
 
+/// A link that is there, as a visit to its page needs it.
+public struct LinkTarget: Sendable, Hashable {
+    public var id: ItemID
+    public var url: String
+    /// It carries a picture whose file is there.
+    public var hasPicture: Bool
+}
+
+/// What `give` did.
+public struct GivenPicture: Sendable, Hashable {
+    /// Nil when none was given.
+    public var picture: API.AddPicture?
+    public var titled: Bool
+    public var activity: ActivityID?
+}
+
 /// A link's picture on its way into the library.
 enum PreparedPicture: Sendable {
     /// Written, for the link its file's name ends with. `columns` is what its row then holds.
@@ -77,6 +93,80 @@ extension LibraryStore {
     }
 
     // MARK: Giving one
+
+    /// The link with this id, wherever it is; nil for an item that is none, or that was kept as a file.
+    public func link(_ id: ItemID) async throws -> LinkTarget? {
+        let found = try await pool.read { db -> (url: String?, path: String?)? in
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT kind, url, content_key, original_path FROM items WHERE id = ?",
+                    arguments: [id.rawValue])
+            else { return nil }
+            return (Self.isAddress(row) ? row["url"] : nil, row["original_path"])
+        }
+        guard let found else { throw StoreError.notFound(id.rawValue) }
+        guard let url = found.url else { return nil }
+        let package = self.package
+        var hasPicture = false
+        if let path = found.path {
+            hasPicture = try await !Self.fileWork { Self.isGone(path, package) }
+        }
+        return LinkTarget(id: id, url: url, hasPicture: hasPicture)
+    }
+
+    /// Gives a link that is there the picture and the title its page offers, as one change: the
+    /// picture unless it has one by now, the title only when it has none.
+    public func give(
+        _ id: ItemID, picture sent: NewLinkPicture?, title: String?, context: MutationContext? = nil
+    ) async throws -> GivenPicture {
+        guard let link = try await link(id) else { throw StoreError.notFound(id.rawValue) }
+        let title = Self.clean(title)
+        var picture: PreparedPicture?
+        if let sent {
+            // An id of no item's, so that the file's name is not that of a picture it had before.
+            picture = await preparePicture(
+                sent, key: "url:" + link.url, new: .generate(), earlier: nil, title: title,
+                at: clock(), isFromElsewhere: true)
+        }
+        if case .written(_, let file, _)? = picture {
+            do {
+                if try await place([file]).contains(file) { picture = .failed }
+            } catch {
+                await discard([file])
+                throw error
+            }
+        }
+        let (ready, package) = (picture, self.package)
+        do {
+            let (given, activity) = try await recordedWrite("items.fetchPicture", context) {
+                tx -> GivenPicture in
+                let key: SQLRow = ["id": .text(id.rawValue)]
+                guard let row = try tx.fetchRow("items", key: key) else {
+                    throw StoreError.notFound(id.rawValue)
+                }
+                let became = try Self.givePicture(&tx, to: id, ready, allowed: true, package)
+                var titled = false
+                if let title, (row["title"] ?? .null) == .null {
+                    try tx.update(
+                        "items", key: key,
+                        set: ["title": .text(title), "updated_at": .int(tx.now)])
+                    titled = true
+                }
+                tx.summary =
+                    became == .added
+                    ? ActivitySentence.added(0, pictures: 1, to: nil) : ActivitySentence.editedItem
+                return GivenPicture(picture: became, titled: titled)
+            }
+            if case .written(_, let file, _)? = ready, given.picture != .added {
+                await discard([file])
+            }
+            return GivenPicture(
+                picture: given.picture, titled: given.titled, activity: activity)
+        } catch {
+            if case .written(_, let file, _)? = ready { await discard([file]) }
+            throw error
+        }
+    }
 
     /// Writes the picture of the link with this key where the link's row will name it. `new` is the
     /// id the link gets if it is not there yet, `earlier` the one it gets from an input before this
