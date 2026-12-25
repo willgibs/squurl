@@ -374,6 +374,8 @@ features:
     by_hand: "The drop itself, in Finder and in another app."
     tests:
       - apps/workbench/tests/interaction/drag-out.spec.ts
+      - apps/workbench/tests/interaction/drag-opened.spec.ts
+      - apps/workbench/tests/interaction/choosing.spec.ts
       - packages/app/src/grid/drop.test.ts
       - native/Tests/SquurlShellTests/DragOutTests.swift
       - native/Tests/SquurlShellTests/DragPictureTests.swift

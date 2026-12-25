@@ -338,6 +338,9 @@
   z-index: 3;
   outline: none;
   touch-action: none;
+  /* A drag moves the board, and chooses none of the names a screen reader is told. */
+  user-select: none;
+  -webkit-user-select: none;
   cursor: none;
 }
 .sq-board-show[data-awake] {

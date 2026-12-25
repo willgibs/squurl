@@ -70,6 +70,7 @@ import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
+import { onlyWordsAreChosen } from "./choosing.ts";
 import { FocusInspector } from "./FocusInspector.tsx";
 import { firstScreen, useFirstFrame } from "./firstFrame.ts";
 import { focusIsFree } from "./focus.ts";
@@ -415,6 +416,7 @@ export function Shell({
     // Rediscover and the stage take the focus themselves.
     if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
   });
+  useEffect(() => onlyWordsAreChosen(window), []);
   useWholeWindow({
     shell,
     open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null,

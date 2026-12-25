@@ -29,6 +29,8 @@
 - `sample <pid>` works on the page's own process without rights or a window, and names WebKit's functions: `lsappinfo list` gives the pid as "Squurl Web Content". The drawing is in "Squurl Graphics and Media".
 
 - A press the system takes over (`performDrag`, a file drag of ours) never ends for the page: WebKit hears no mouse-up, keeps its hover still, and spends the next press on it, which then is no click. `ShellWebView.endPress` tells it the button came up, beside the page, or it would be a click on what was pressed.
+- A picture that looks pale after it was dragged into another app, and blue after the next click, is chosen as text. WebKit begins a choice at any press that is dragged, also on `user-select: none` once the pointer has come over something else, and outside the window that is the page itself: the choice then covers all between. It is painted gray in a window that is not the active one, and over pictures too. Refusing `selectstart` ends it and leaves the focus as it is (`choosing.ts`); refusing `mousedown` keeps the focus from moving. `takeSnapshot` leaves the color of a choice out, so ask `getSelection()`.
+- A press that is not captured is heard only while the pointer is over what was pressed: pulled quickly, the pointer is out of the window at its first move, and neither that nor the button coming up is heard there.
 - A `ShellWebView` in a window that is never shown still takes `mouseDown(with:)` and `mouseUp(with:)`, hit test and `click` included (`WindowPressTests`).
 
 ## AppKit
