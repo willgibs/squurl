@@ -24,6 +24,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
+import { searchIn } from "../shell/labels.ts";
 import {
   CARD_SIZE_LABELS,
   CARD_SIZES,
@@ -49,6 +50,8 @@ export interface ShellCommandActions {
   redo(): void;
   canRedo(): boolean;
   focusSearch(): void;
+  /** Where the search looks, as its field says it. */
+  searchPlace(): string;
   /** False while the start stands in the search's place. Absent: always. */
   canSearch?(): boolean;
   /** Everything in the grid, or on the open board. */
@@ -74,10 +77,10 @@ const MODE_ICONS: Record<Mode, LucideIcon> = {
 
 const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   // The rail's icons for the same rows.
-  { view: "all", label: "Show All", icon: Images },
-  { view: "inbox", label: "Show Inbox", icon: Inbox },
-  { view: "hidden", label: "Show Hidden", icon: EyeOff },
-  { view: "trash", label: "Show Trash", icon: Trash2 },
+  { view: "all", label: "All", icon: Images },
+  { view: "inbox", label: "Inbox", icon: Inbox },
+  { view: "hidden", label: "Hidden", icon: EyeOff },
+  { view: "trash", label: "Trash", icon: Trash2 },
 ];
 
 /** The shell's commands, built from its actions. Pure, for tests. */
@@ -143,7 +146,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     },
     {
       id: "view.search",
-      label: "Search This View",
+      label: searchIn(a.searchPlace().replace("the library", "the Library")),
       keywords: ["find", "filter"],
       shortcut: ["⌘", "F"],
       icon: Search,
@@ -166,8 +169,8 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     ...VIEWS.map(
       (v, i): PaletteCommand => ({
         id: `view.${v.view}`,
-        label: v.label,
-        keywords: ["go", "view", "library"],
+        label: `Go to ${v.label}`,
+        keywords: [`show ${v.label}`, "view", "library"],
         icon: v.icon,
         run: () => a.showView(v.view),
         order: 60 + i,

@@ -573,7 +573,8 @@
 .sq-shell-view-line {
   position: absolute;
   top: 64px;
-  left: calc(var(--sq-grid-gutter) + 4px);
+  /* The words begin where a collection's name does, at the cards' edge as the eye takes it. */
+  left: calc(var(--sq-grid-gutter) + 2px);
   right: var(--sq-grid-gutter);
   display: flex;
   align-items: center;
@@ -817,10 +818,9 @@ button.sq-first-days-way:hover {
   position: static;
   margin-top: 10px;
 }
-/* Board R11-1 w1: the view's action (Empty Trash…) at the right, inset as the words are. */
+/* The view's action (Empty Trash…) ends where the last card does. */
 .sq-shell-view-line > .sq-button {
   margin-left: auto;
-  margin-right: 4px;
   pointer-events: auto;
 }
 /* It counts down while a long deletion is under way: the words do not move with the figures. */
@@ -829,7 +829,7 @@ button.sq-first-days-way:hover {
 }
 /* Round 14, R14-1 w10: a second action sits beside the first at the right, 12 px apart. */
 .sq-shell-view-line > :where(.sq-button) + .sq-button {
-  margin-left: calc(var(--sq-space-3) - 4px);
+  margin-left: var(--sq-space-3);
 }
 
 /* Round 12, board 1, w9: inside a collection an agent app added to, the app's line in ink. */
@@ -2382,8 +2382,9 @@ button.sq-focus-pages-sign:focus-visible,
   gap: 6px;
   padding: 4px 10px 8px;
 }
+/* The one that Return would take has the rows' fill, over its own: the ring is the field's alone. */
 .sq-shell-suggest-form[data-highlighted] {
-  box-shadow: var(--sq-focus-ring);
+  background-image: linear-gradient(var(--sq-fill-current), var(--sq-fill-current));
 }
 .sq-shell-suggest-foot {
   display: flex;

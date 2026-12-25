@@ -127,6 +127,7 @@ function search(f: Facts, words: string, chips: Condition[]): ReactElement {
       onClearTag={nothing}
       chips={chips}
       onChips={nothing}
+      place="the library"
       scope={null}
       onClearScope={nothing}
       recent={[]}

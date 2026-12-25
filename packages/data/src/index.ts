@@ -159,6 +159,7 @@ export {
   systemClock,
 } from "./reading.ts";
 export {
+  holdsOld,
   Rediscover,
   type RediscoverEnd,
   type RediscoverMemory,

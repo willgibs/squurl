@@ -253,7 +253,7 @@ test("words typed into the search show their results from the first row, and cle
     }, count);
   await loaded(total);
   await still(page);
-  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const field = page.getByRole("searchbox", { name: "Search the library" });
   const search = async (words: string, count: number) => {
     await field.fill(words);
     await loaded(count);

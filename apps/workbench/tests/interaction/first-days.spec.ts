@@ -158,7 +158,7 @@ test("stand in All alone: not in the Inbox, a search, or an empty library", asyn
   await expect(ways(page)).toHaveCount(0);
   await page.getByRole("link", { name: "All", exact: true }).click();
   await expect(ways(page)).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search this view" }).fill("zzzz");
+  await page.getByRole("searchbox", { name: "Search the library" }).fill("zzzz");
   await expect(page.getByText("No results", { exact: false }).first()).toBeVisible();
   await expect(ways(page)).toHaveCount(0);
   await openStory(page, "app-first-launch--empty");

@@ -4,6 +4,8 @@ import type { ItemKind } from "@squurl/api/types";
 import {
   ArrowDownUp,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   FolderPlus,
   LayoutDashboard,
@@ -43,6 +45,9 @@ export interface WindowCommandActions {
   selected(): number;
   inTrash(): boolean;
   clearSelection(): void;
+  /** Hides what is selected, or unhides it where Hidden is shown. */
+  inHidden(): boolean;
+  hide(): void;
   trash(): void;
   /** Show in Finder for the selection's saves kept as files; absent where the host has none. */
   reveal?: { can(): boolean; run(): void } | undefined;
@@ -111,6 +116,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       order: 92,
     },
     {
+      id: "selection.hide",
+      label: a.inHidden() ? "Unhide" : "Hide",
+      keywords: ["archive", "out of sight"],
+      icon: a.inHidden() ? Eye : EyeOff,
+      available: () => some() && !a.inTrash(),
+      run: a.hide,
+      order: 92.5,
+    },
+    {
       id: "selection.trash",
       label: "Move to Trash",
       keywords: ["delete", "remove"],
@@ -153,7 +167,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     {
       id: "kinds.all",
       label: "Show: All Kinds",
-      keywords: ["kind", "filter"],
+      keywords: ["kind", "filter", "show all kinds"],
       icon: ListFilter,
       available: a.inLibrary,
       run: () => {
@@ -165,7 +179,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       (k, i): PaletteCommand => ({
         id: `kinds.${k.id}`,
         label: `Show: ${k.label}`,
-        keywords: ["kind", "filter"],
+        keywords: ["kind", "filter", `show ${k.label}`],
         icon: ListFilter,
         available: () =>
           a.inLibrary() && kindsOffered(a.posts(), a.kinds()).some((o) => o.id === k.id),

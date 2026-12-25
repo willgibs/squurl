@@ -288,7 +288,9 @@ describe("a color (round 14, R14-1 A)", () => {
     expect(conditionsFilter(list, { now: new Date() }).color).toBeUndefined();
   });
   it("is named by its six upper-case digits, and its remove control says so", () => {
-    expect(conditionName(color(0x0a0b0c), catalog)).toBe("0A0B0C");
+    expect(conditionName({ type: "color", color: 0x0a0b0c, word: "0A0B0C" }, catalog)).toBe(
+      "0A0B0C",
+    );
     expect(removeLabel(color(0xf05a28), "F05A28")).toBe("Color: F05A28. Remove");
   });
   it("is typed as color: with six hex digits, either case, with or without #", () => {
@@ -297,7 +299,7 @@ describe("a color (round 14, R14-1 A)", () => {
       expect(typed?.form, words).toBe("color");
       if (!typed) continue;
       expect(choices(typed, catalog), words).toEqual([
-        { condition: color(0xf05a28), name: "F05A28" },
+        { condition: { ...color(0xf05a28), word: "F05A28" }, name: "F05A28" },
       ]);
       expect(colorBegun(typed), words).toBe(true);
       expect(choose({ words, conditions: [] }, typed, color(0xf05a28)).conditions).toEqual([
@@ -444,13 +446,33 @@ describe("a color said in plain words", () => {
       name: "Green",
       words: "old packaging red",
     });
-    expect(said("#2f7d4f poster")).toEqual({ color: 0x2f7d4f, name: "2F7D4F", words: "poster" });
+    expect(said("#2f7d4f poster")).toEqual({
+      color: 0x2f7d4f,
+      word: "2F7D4F",
+      name: "2F7D4F",
+      words: "poster",
+    });
   });
-  it("names a chip by the word it was asked for, and any other color by its number", () => {
+  it("names a chip by what it was asked for, and a color that was picked by the nearest word", () => {
+    const name = (color: number, word?: string) =>
+      conditionName({ type: "color", color, ...(word ? { word } : {}) }, catalog);
     const gray = parseColor("gray") ?? 0;
-    const name = (word?: string) =>
-      conditionName({ type: "color", color: gray, ...(word ? { word } : {}) }, catalog);
-    expect([name("gray"), name("grey"), name()]).toEqual(["Gray", "Grey", "8A8A8A"]);
+    expect([name(gray, "gray"), name(gray, "grey"), name(gray, "8A8A8A"), name(gray)]).toEqual([
+      "Gray",
+      "Grey",
+      "8A8A8A",
+      "Gray",
+    ]);
+    const picked = [0x499130, 0xf05a28, 0x16d85e, 0x1d3a8f, 0xf7e7c6];
+    expect(picked.map((c) => name(c))).toEqual(["Green", "Orange", "Green", "Indigo", "Cream"]);
+    // Paper, ink and stone have a tint nobody would name them by.
+    expect([0xf0ebe0, 0x2b2b35, 0x000000, 0x7d8285, 0xffffff].map((c) => name(c))).toEqual([
+      "White",
+      "Black",
+      "Black",
+      "Gray",
+      "White",
+    ]);
   });
   it("takes no part of a word, and no digits without #", () => {
     for (const words of ["", "greenhouse", "facade", "2F7D4F", "#2f7d4", "#teal", "te al"])

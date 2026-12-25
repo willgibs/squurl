@@ -23,11 +23,8 @@ const MACHINE_NAME =
 /** Longest name, in characters as the person sees them: enough to tell items apart, short to hear. */
 export const LABEL_MAX = 120;
 
-/**
- * In the empty field of the window and of the panel over another app: both search by what is typed.
- * A color's plain name is read as a color too: the window offers it in a row, the panel takes it.
- */
-export const SEARCH_BY = "Search by text";
+/** What a search is called everywhere, by where it looks (`placeName`): "Search the library". */
+export const searchIn = (place: string): string => `Search ${place}`;
 
 /** Untrusted text as a one-line name, through the shared cleaner in `@squurl/ui`. */
 export function cleanName(text: string | undefined, max = LABEL_MAX): string {

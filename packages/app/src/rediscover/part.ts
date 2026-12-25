@@ -3,3 +3,4 @@ export { Rediscover } from "@squurl/data";
 export { RediscoverAround } from "./RediscoverAround.tsx";
 export { RediscoverPage } from "./RediscoverPage.tsx";
 export { leavingFrom, travel } from "./travel.ts";
+export { whenOld } from "./whenOld.ts";

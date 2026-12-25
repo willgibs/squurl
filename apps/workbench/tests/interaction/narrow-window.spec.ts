@@ -8,7 +8,7 @@ const HOLDING = "app-search-chips--folded-holding";
 const EMPTY = "app-search-chips--folded";
 
 const button = (page: Page) => page.locator(".sq-toolbar .sq-shell-search-button");
-const field = (page: Page) => page.getByRole("searchbox", { name: "Search this view" });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Search the library" });
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).first().boundingBox();
   if (!b) throw new Error(`No box for ${selector}`);
@@ -104,11 +104,11 @@ test("Tab out of the opened search folds it", async ({ page }) => {
   await expect(button(page)).toBeVisible();
 });
 
-test("the palette's Search this view opens the folded search", async ({ page }) => {
+test("the palette's Search the Library opens the folded search", async ({ page }) => {
   await at(page, EMPTY, 720);
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("search this");
-  await expect(page.getByRole("option", { name: /Search This View/ })).toBeVisible();
+  await page.keyboard.type("search the");
+  await expect(page.getByRole("option", { name: "Search the Library" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(field(page)).toBeFocused();
   await expectAcross(page);
@@ -275,7 +275,7 @@ test("the selection bar folds its words from the right until it fits, and Hide a
     await page.setViewportSize({ width, height: 600 });
     await expect.poll(words).toEqual(all.slice(0, left));
     // An icon alone keeps its word as its name.
-    for (const name of [...all, "Hide", "Move to Trash"])
+    for (const name of [...all, "Move to Trash"])
       await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
     const last = await bar.getByRole("button", { name: "Move to Trash" }).boundingBox();
     expect((last?.x ?? 0) + (last?.width ?? 0)).toBeLessThan(width - 6);

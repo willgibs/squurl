@@ -107,6 +107,7 @@ describe("the palette's sample library command", () => {
       redo: () => {},
       canRedo: () => false,
       focusSearch: none,
+      searchPlace: () => "the library",
       selectAll: none,
       openFocused: none,
       hasFocused: () => false,

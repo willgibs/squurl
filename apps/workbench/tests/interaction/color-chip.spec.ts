@@ -12,7 +12,7 @@ declare global {
 // Color as a search condition (round 14, R14-1 A) on the mock core: the popover's ways in, the
 // chip, Recent, the typed form, the sampler through a fake host only, and "Closest Color".
 
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const popover = (page: Page) => page.locator(".sq-shell-colors");
 const chip = (page: Page) =>
   page
@@ -72,7 +72,10 @@ test("Color in Add a condition opens the popover; a swatch makes the chip, neare
   const hex = colors[1] as string;
   await swatchesOf(page, "Colors in your library").nth(1).click();
   await expect(popover(page)).toHaveCount(0);
-  await expect(chip(page)).toHaveText(`Color ${hex.slice(1)}`);
+  // By its name, with the digits for who rests on it.
+  await expect(chip(page)).toHaveText(/^[A-Z][a-z]+$/);
+  await chip(page).hover();
+  await expect(page.locator(".sq-tooltip", { hasText: hex })).toBeVisible();
   await expect(input(page)).toBeFocused();
   const want = await answer(page, { color: hexNumber(hex) }, "nearest_color");
   expect(want.length).toBeGreaterThan(0);
@@ -83,7 +86,8 @@ test("the chip's click opens the popover with its color ringed; × and ⌫ remov
   page,
 }) => {
   await open(page, "chip");
-  const hex = `#${((await chip(page).textContent()) ?? "").slice(6)}`;
+  const hex = (await libraryColors(page))[0] as string;
+  const name = (await chip(page).textContent()) ?? "";
   await chip(page).locator(".sq-shell-search-chip-open").click();
   const ringed = popover(page).locator(".sq-swatch-button[aria-pressed='true']");
   await expect(ringed).toHaveCount(1);
@@ -92,7 +96,7 @@ test("the chip's click opens the popover with its color ringed; × and ⌫ remov
   await expect(popover(page)).toHaveCount(0);
   await expect(input(page)).toBeFocused();
 
-  await page.getByRole("button", { name: `Color: ${hex.slice(1)}. Remove`, exact: true }).click();
+  await page.getByRole("button", { name: `Color: ${name}. Remove`, exact: true }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect.poll(() => shown(page)).toEqual(await answer(page, {}, "newest"));
 
@@ -175,7 +179,7 @@ test("Pick a color on screen… asks the host's sampler; a cancel changes nothin
     if (window.__hostMock) window.__hostMock.sampled = 0x16d85e;
   });
   await pick.click();
-  await expect(chip(page)).toHaveText("Color 16D85E");
+  await expect(chip(page)).toHaveText("Green");
   await expect(popover(page)).toHaveCount(0);
   expect(await page.evaluate(() => window.__hostMock?.calls)).toEqual([
     ["sampleColor", ""],

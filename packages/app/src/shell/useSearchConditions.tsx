@@ -23,7 +23,7 @@ import { PREFERENCES, perLibrary, useRecents } from "../preferences.ts";
 import { useDebounced } from "./hooks.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
-import { collectionOf, kindsOffered, type ViewId } from "./views.ts";
+import { collectionOf, kindsOffered, placeName, type ViewId } from "./views.ts";
 
 /** The preference store's limit for one value, in bytes of UTF-8. */
 const VALUE_MAX = 16_384;
@@ -217,6 +217,7 @@ export function useSearchConditions(o: {
       chips,
       onChips: setChips,
       catalog,
+      place: placeName(view, scope ?? "the library"),
       scope,
       onClearScope: () => onView("all"),
       recent,
@@ -239,6 +240,7 @@ export function useSearchConditions(o: {
     [
       chips,
       catalog,
+      view,
       scope,
       onView,
       recent,

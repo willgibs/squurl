@@ -364,17 +364,69 @@ test("More Like This leaves for the whole library's pictures like it", async ({ 
   await expect(page.locator(".sq-shell-search")).toContainText("Like");
 });
 
-test("a library too young says when, beside a rail in use", async ({ page }) => {
+test("a library too young says when to one who asks by the key, beside a rail in use", async ({
+  page,
+}) => {
   await openStory(page, story("young"));
   await expect(page.getByRole("heading", { name: "Nothing to rediscover yet" })).toBeVisible();
   await expect(page.getByText("The first are ready on December 2.")).toBeVisible();
-  await expect(rail(page)).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "All", exact: true }).click();
   await expect(page_(page)).toHaveCount(0);
   await expect(page.locator(".sq-grid [role='option']").first()).toBeVisible();
-  await rail(page).click();
+  await page.keyboard.press("Shift+ControlOrMeta+r");
+  await expect(page_(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page_(page)).toHaveCount(0);
+});
+
+const rowKept = (page: Page) =>
+  page.evaluate(
+    () =>
+      Object.entries(window.__storyPreferencesKept?.initial ?? {}).find(([key]) =>
+        key.startsWith("rediscover.row:"),
+      )?.[1],
+  );
+
+test("its row comes once something is old enough, and is there from then on", async ({ page }) => {
+  await openStory(page, story("young"));
+  await expect(rail(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Days pass with the window open, and it is come back to.
+  await page.evaluate(() => {
+    if (window.__rediscover) window.__rediscover.now = new Date("2026-12-05T09:00:00Z");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(rail(page)).toBeVisible();
+  await expect.poll(() => rowKept(page)).toBe("true");
+  // What was old is taken away: the row does not go under a person's eyes.
+  await page.evaluate(async () => {
+    const story = window.__rediscover;
+    const ids = [...(story?.library.tables.item.keys() ?? [])];
+    await story?.client.call("items.trash", { ids: ids as never[] });
+  });
+  await expect(page.locator(".sq-grid [role='option']")).toHaveCount(0);
+  await expect(rail(page)).toBeVisible();
+});
+
+test("a row there was the last time stands from the first frame, until the next start", async ({
+  page,
+}) => {
+  await openStory(page, story("young"));
+  const kept = await page.evaluate(
+    () =>
+      Object.keys(window.__storyPreferencesKept?.initial ?? {}).find((key) =>
+        key.startsWith("rediscover.day:"),
+      ) ?? "",
+  );
+  const key = kept.replace("rediscover.day:", "rediscover.row:");
+  await page.addInitScript((k) => {
+    window.__storyPreferences = { [k]: "true" };
+  }, key);
+  await openStory(page, story("young"));
+  await expect(rail(page)).toBeVisible();
+  // The core says there is nothing: that is for the next start.
+  await expect.poll(() => rowKept(page)).toBe("false");
+  await expect(rail(page)).toBeVisible();
 });
 
 test("going elsewhere leaves it: the search, and a page of the rail's", async ({ page }) => {

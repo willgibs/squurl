@@ -90,11 +90,11 @@ export function chipName(c: Condition, ctx: ChipContext): string | null {
   }
 }
 
-/** A chip's words: "Orange" or "Color F05A28" for a color (round 14), "From Cursor" for a session. */
+/** A chip's words: "Orange", "Color F05A28" where digits were typed, "From Cursor" for a session. */
 export function chipText(c: Condition, name: string): string {
   switch (c.type) {
     case "color":
-      return c.word ? name : `Color ${name}`;
+      return name === colorHex(c.color) ? `Color ${name}` : name;
     case "batch":
       return `From ${name}`;
     case "like":
@@ -106,6 +106,10 @@ export function chipText(c: Condition, name: string): string {
       return name;
   }
 }
+
+/** What a chip's tooltip says: its words whole, or the digits of its color. */
+export const chipTip = (c: Condition, name: string): string =>
+  c.type === "color" ? `#${colorHex(c.color)}` : chipText(c, name);
 
 /** The chips to draw, in their order: a tag or a collection that no longer exists has none. */
 export function shownChips(list: readonly Condition[], ctx: ChipContext): ShownChip[] {
