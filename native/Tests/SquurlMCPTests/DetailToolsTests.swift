@@ -369,6 +369,33 @@ import Testing
         }
     }
 
+    /// A corrected frame stays on its page, or at its moment, unless it names another: the core takes
+    /// one without for page 1 and for the still.
+    @Test(
+        arguments: [
+            (["mime": "application/pdf", "kind": "file", "pageCount": 12], "page", 3, 5),
+            (["kind": "video", "duration": 9.5], "at", 2.5, 4),
+        ] as [([String: JSON], String, JSON, JSON)])
+    func aCorrectedFrameStaysWhereItWas(
+        _ record: [String: JSON], _ key: String, _ was: JSON, _ other: JSON
+    ) async {
+        let there = Self.detail(Self.one).setting("place", Self.corner.setting(key, was))
+        let link = Self.link(
+            Self.record(record.merging(["details": [there]]) { _, new in new }))
+        let place = Self.corner.setting("x", 0.5)
+        for given in [place, place.setting(key, other)] {
+            _ = await Self.call(
+                link, ["change": [["id": .string(Self.one), "place": given]]])
+            let sent = link.sent.withLock { $0.last?.params["place"] }
+            #expect(sent == place.setting(key, given[key] ?? was))
+        }
+        // The picture that is there now has neither.
+        let picture = Self.link(Self.record(["details": [there]]))
+        _ = await Self.call(
+            picture, ["change": [["id": .string(Self.one), "place": place]]])
+        #expect(picture.sent.withLock { $0.last?.params["place"] } == place)
+    }
+
     /// The service counts every command, so a long call waits where it says to.
     @Test func theRateLimitIsWaitedOut() async {
         let calls = Counter()

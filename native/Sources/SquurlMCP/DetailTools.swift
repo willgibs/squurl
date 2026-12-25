@@ -28,7 +28,9 @@ enum DetailTools {
                             [
                                 "id": Schema.contract("DetailID"),
                                 "place": Schema.described(
-                                    place, "The whole new frame, as in add."),
+                                    place,
+                                    "The whole new frame, as in add. A page or an at left out stays."
+                                ),
                                 "words": Schema.described(
                                     Schema.nullable(words), "null clears them."),
                                 "expectedRev": Schema.described(
@@ -201,7 +203,8 @@ extension DetailTools {
         var idPath: String { kind == .remove ? path : "\(path).id" }
 
         /// The step as it is sent, once nothing in the item's record speaks against it. A change
-        /// names the revision it was checked at, so it never covers one made in between.
+        /// names the revision it was checked at, so it never covers one made in between, and the page
+        /// or the moment of a frame that is given without: the core would take page 1, or the still.
         func checked(against item: JSON, _ details: [JSON], _ room: inout Room) throws -> Step {
             var step = self
             var before: JSON?
@@ -221,8 +224,16 @@ extension DetailTools {
                     }
                     step.given = given.setting("expectedRev", rev)
                 }
+                if var place = given["place"], let was = before["place"] {
+                    let kept =
+                        ItemRecords.isPDF(item) ? "page" : item["kind"] == "video" ? "at" : nil
+                    if let kept, place[kept] == nil { place = place.setting(kept, was[kept]) }
+                    step.given = step.given.setting("place", place)
+                }
             }
-            if let place = given["place"] { try Self.check(place, on: item, path: "\(path).place") }
+            if let place = step.given["place"] {
+                try Self.check(place, on: item, path: "\(path).place")
+            }
             try room.take(self, before)
             return step
         }
