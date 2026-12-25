@@ -1,11 +1,13 @@
 // Minimal static server for storybook-static, used by Playwright's webServer.
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("../storybook-static", import.meta.url)));
 const port = Number(process.env.PORT ?? 6007);
+/** Given to every page as `window.__latePictures` (.storybook/preview.tsx), as JSON. */
+const late = process.env.LATE_PICTURES;
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -39,6 +41,12 @@ createServer((req, res) => {
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!existsSync(file)) {
     res.writeHead(404).end("not found");
+    return;
+  }
+  if (late && file.endsWith("iframe.html")) {
+    const page = readFileSync(file, "utf8");
+    res.writeHead(200, { "content-type": types[".html"] });
+    res.end(page.replace("<head>", `<head><script>window.__latePictures = ${late};</script>`));
     return;
   }
   const { size } = statSync(file);

@@ -23,6 +23,16 @@ let port =
 while (UNSAFE.has(port)) port += 1;
 const mac = process.platform === "darwin";
 
+/**
+ * WORKBENCH_LATE_PICTURES=1500, or "1500 fails": the pictures of new saves come so many milliseconds
+ * after them, or fail at first and come after as long again. The mock has them at once, which hides
+ * what the app does in between.
+ */
+function latePictures(): string {
+  const [after, fails] = (process.env.WORKBENCH_LATE_PICTURES ?? "").split(" ");
+  return after ? JSON.stringify({ after: Number(after), failsFirst: fails === "fails" }) : "";
+}
+
 // Screenshot baselines are generated on macOS only (font rasterisation differs per OS),
 // so the snapshot projects exist only there.
 export default defineConfig({
@@ -53,7 +63,7 @@ export default defineConfig({
     command: "node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/index.json`,
     reuseExistingServer: false,
-    env: { PORT: String(port) },
+    env: { PORT: String(port), LATE_PICTURES: latePictures() },
   },
   projects: [
     ...(mac

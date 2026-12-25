@@ -1,6 +1,7 @@
 // A stand-in for the Mac app's host commands (opening an address, copying, "Show in Finder"):
 // each call is recorded, and can be refused or held, so the stories and the interaction tests
 // see what the interface asks the host for without a browser, a clipboard or Finder.
+
 import type { Item } from "@squurl/api/types";
 import type {
   HostPreferences,
@@ -10,6 +11,7 @@ import type {
   UpdateState,
 } from "@squurl/app";
 import { memoryPreferences } from "@squurl/app/sample";
+import { type LatePictures, MockPictures } from "@squurl/core-mock";
 import { LICENSES } from "./licensesFixture.ts";
 
 type Command =
@@ -38,6 +40,8 @@ type Command =
 
 declare global {
   interface Window {
+    /** `MockOptions.pictures` for every story's library (.storybook/preview.tsx). */
+    __latePictures?: LatePictures;
     /** Set before the page loads (an init script) to give a story the fake host. */
     __useFakeHost?: boolean;
     /**
@@ -192,11 +196,21 @@ export function pdfPage(item: Item): string {
 }
 
 /**
+ * Where the mock makes its pictures late (`__latePictures`), a card's has an address before it is
+ * made, with nothing there. The file itself is there with the save, as in the app.
+ */
+const lately =
+  (own: HostServices["mediaUrl"]): HostServices["mediaUrl"] =>
+  (item, use, size) =>
+    use === "card" && !MockPictures.isMade(item.id) ? "/not-made-yet.png" : own(item, use, size);
+
+/**
  * The stories' picture addresses: a PDF shows its page, as in the real app; every other save shows
  * its colour, so screenshots do not wait on decoding.
  */
-export const storyMediaUrl: HostServices["mediaUrl"] = (item) =>
-  item.mime === "application/pdf" ? pdfPage(item) : undefined;
+export const storyMediaUrl = lately((item) =>
+  item.mime === "application/pdf" ? pdfPage(item) : undefined,
+);
 
 /**
  * The story's host: with the fake commands when the story or the test asks for them, and its
@@ -209,5 +223,6 @@ export function storyHost(
   update?: UpdateState,
 ): HostServices {
   const host = fake || update || window.__useFakeHost === true ? withFakeHost(base, update) : base;
-  return { ...host, preferences: storyPreferences(preferences) };
+  const mediaUrl = window.__latePictures ? lately(host.mediaUrl) : host.mediaUrl;
+  return { ...host, mediaUrl, preferences: storyPreferences(preferences) };
 }

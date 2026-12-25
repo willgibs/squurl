@@ -148,7 +148,9 @@ function FirstLaunchStory({
   drive,
 }: Setup): ReactElement {
   const [env] = useState(() => {
-    const real = new MockLibrary({ items, seed: 3, agentAccess: true });
+    // `lateThumbs` is a lateness of its own, inside the arrival: one more would be after it.
+    const own = lateThumbs ? { pictures: false as const } : {};
+    const real = new MockLibrary({ items, seed: 3, agentAccess: true, ...own });
     const core = inProcessTransport(real.connect());
     let thumbs = !lateThumbs;
     const unsaid: (() => void)[] = [];
