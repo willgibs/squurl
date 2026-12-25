@@ -92,6 +92,22 @@ function panorama(): string {
   );
 }
 
+/** Streets around a harbor, as somebody scans a map: too many pixels to be shown at their own size. */
+function map(): string {
+  const [w, h] = [14_000, 10_000];
+  let body = `<rect width="${w}" height="${h}" fill="#EFE9DC"/>`;
+  for (let y = 0; y < 13; y++)
+    for (let x = 0; x < 18; x++) {
+      const [wide, tall] = [560 + ((x * 7 + y * 3) % 4) * 40, 520 + ((x + y * 5) % 3) * 60];
+      const fill = ["#D9CFB9", "#E2D9C6", "#CFC4AC", "#B9CDA8"][(x * 5 + y * 11) % 4];
+      body += `<rect x="${x * 780 + 60}" y="${y * 770 + 60}" width="${wide}" height="${tall}" fill="${fill}"/>`;
+    }
+  body += `<path d="M0 6400C3000 5600 4600 7800 7400 7000S11600 5200 14000 6100V10000H0z" fill="#9DBBCB"/>`;
+  body += `<path d="M9200 0L4300 10000" stroke="#F8F4EA" stroke-width="260"/>`;
+  body += `<path d="M0 2900L14000 4300" stroke="#F8F4EA" stroke-width="200"/>`;
+  return svg(w, h, body);
+}
+
 // A 32 px tree, pixel by pixel.
 const TREE = [
   "..........GGGGGGGGGG............",
@@ -154,9 +170,11 @@ const PICTURES = {
 } as const;
 /** Only in the Unsized story: an item whose size the library does not know (0 by 0). */
 const UNSIZED = { "No stated size": { w: 0, h: 0, draw: poster } } as const;
-type Title = keyof typeof PICTURES | keyof typeof UNSIZED;
-const picture = (t: Title) =>
-  t in PICTURES ? PICTURES[t as keyof typeof PICTURES] : UNSIZED["No stated size"];
+/** Only in the story of one that is not shown at 100%. */
+const LARGE = { "Harbor map": { w: 14_000, h: 10_000, draw: map } } as const;
+const ALL = { ...PICTURES, ...UNSIZED, ...LARGE };
+type Title = keyof typeof ALL;
+const picture = (t: Title) => ALL[t];
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -186,12 +204,13 @@ function move(x: number, y: number): void {
   window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true }));
 }
 
-export type Show = "fit" | "rest" | "zoomed" | "between" | "edge" | "open" | "plain";
+export type Show = "fit" | "rest" | "zoomed" | "between" | "edge" | "open" | "plain" | "why";
 
 interface Setup {
   item: Title;
   show: Show;
   unsized?: boolean;
+  large?: boolean;
   /** The Inspector's button pressed: hidden in a wide window, shown in a narrow one. */
   toggle?: boolean;
   /** The picture saved under a long title, with twelve tags. */
@@ -239,6 +258,13 @@ async function drive({ item, show, toggle, long }: Setup): Promise<void> {
   const stageW = window.innerWidth - 304;
   let at = { x: stageW / 2, y: window.innerHeight / 2 };
   if (show === "zoomed") key("1", true);
+  if (show === "why") {
+    // As close as it comes, and then closer still.
+    for (let i = 0; i < 6; i++) key("=", true);
+    await animationsDone();
+    key("1", true);
+    await until(() => document.querySelector(".sq-focus-full button"));
+  }
   if (show === "between") {
     key("=", true);
     await frame();
@@ -264,12 +290,18 @@ function FocusStory(setup: Setup): ReactElement {
     const buttons: (number | null)[] = [];
     if (setup.windowControls) window.__windowButtons = buttons;
     const host: HostServices = {
+      ...(setup.large
+        ? {
+            openFile: async () => document.body.setAttribute("data-opened-elsewhere", ""),
+            defaultApp: async () => "Preview",
+          }
+        : {}),
       ...(setup.windowControls
         ? { windowControls: true, setWindowButtons: (y: number | null) => void buttons.push(y) }
         : {}),
       mediaUrl: (it: Item) => {
         const title = (it.title === LONG_TITLE ? "Stripes and squares" : (it.title ?? "")) as Title;
-        if (!(title in PICTURES) && !(title in UNSIZED)) return undefined;
+        if (!(title in ALL)) return undefined;
         const p = picture(title);
         if (!urls.has(title)) urls.set(title, p.draw());
         return urls.get(title);
@@ -285,6 +317,7 @@ function FocusStory(setup: Setup): ReactElement {
         inputs: [
           ...(Object.keys(PICTURES) as Title[]),
           ...(setup.unsized ? (Object.keys(UNSIZED) as Title[]) : []),
+          ...(setup.large ? (Object.keys(LARGE) as Title[]) : []),
         ].map((title) => ({
           kind: "data" as const,
           mime: "image/png",
@@ -302,7 +335,7 @@ function FocusStory(setup: Setup): ReactElement {
         }
         setReady(true);
       });
-  }, [client, setup.unsized, setup.long]);
+  }, [client, setup.unsized, setup.large, setup.long]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     if (ready)
@@ -353,6 +386,15 @@ export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
+/** More pixels than a window may hold: it stops at half its size, and 100% says why. */
+export const TooLargeForFull: Story = {
+  args: { item: "Harbor map", show: "why", large: true },
+};
+/** The same in a narrow window. */
+export const TooLargeForFullNarrow: Story = {
+  args: { item: "Harbor map", show: "why", large: true },
+  tags: ["snap-width-720"],
+};
 /** The Inspector hidden by its button: the picture has its room, its name on a line under it. */
 export const Hidden: Story = {
   args: { item: "Stripes and squares", show: "open", toggle: true },

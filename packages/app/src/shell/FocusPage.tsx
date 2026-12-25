@@ -20,7 +20,7 @@ export interface PageFile {
 }
 
 /** One press per click: the second click of a double click is not another. */
-const once = (act: () => void) => (e: { detail: number }) => {
+export const once = (act: () => void) => (e: { detail: number }) => {
   if (e.detail <= 1) act();
 };
 
@@ -151,7 +151,7 @@ export function LinkPage(p: {
 
 /** "Open in Preview", or "Open in Default App" until the app's name has come; null without the verb,
  * and for a file that is not opened from Squurl. */
-function useOpenWords({ open, app: appOf }: PageFile): string | null {
+export function useOpenWords({ open, app: appOf }: PageFile): string | null {
   const [app, setApp] = useState<OpensIn | undefined>(undefined);
   useEffect(() => {
     let gone = false;

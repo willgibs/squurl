@@ -12,6 +12,11 @@ export interface Size {
   readonly paper?:
     | { readonly most: number; readonly pages: number; readonly least?: number | undefined }
     | undefined;
+  /**
+   * The closest zoom of a picture that would take too much memory closer in (`closestOf`): where that
+   * is less than Fit, Fit is the end.
+   */
+  readonly closest?: number | undefined;
 }
 export interface Point {
   readonly x: number;
@@ -59,6 +64,25 @@ export const TALL = 3;
 /** An item with no stated size (0 by 0, or broken) is taken as a square this large: at Fit it
  * fills the stage, as before round 10, rather than opening as a dot at 800%. */
 export const UNSIZED: Size = { w: 1024, h: 1024 };
+
+/**
+ * At its own size a picture of more pixels than this takes WebKit over a gigabyte. The largest
+ * photographs of common cameras stay below it.
+ */
+export const MANY_PIXELS = 104_000_000;
+/** So many are read of a larger one: WebKit reads a picture at half its size, or a quarter, where the
+ * screen shows no more of it. */
+const READ_PIXELS = 64_000_000;
+
+/** How far in a picture is seen on a screen of `ratio` pixels to the point; undefined as far as any
+ * other. */
+export function closestOf({ w, h }: Size, ratio: number): number | undefined {
+  const pixels = w * h;
+  if (!(pixels > MANY_PIXELS)) return undefined;
+  let part = 1 / 2;
+  while (pixels * part * part > READ_PIXELS) part /= 2;
+  return part / Math.max(1, ratio);
+}
 
 export function usable(n: Size): Size {
   return n.w > 0 && n.h > 0 && Number.isFinite(n.w * n.h) ? n : UNSIZED;
@@ -111,8 +135,13 @@ export function isTall(n: Size): boolean {
 
 /** The closest zoom; a small page can fill the stage from further in. */
 export function maxZoom(n: Size, s: Stage): number {
-  return n.paper ? Math.max(n.paper.most, fitScale(n, s)) : MAX_ZOOM;
+  if (n.paper) return Math.max(n.paper.most, fitScale(n, s));
+  return Math.max(fitScale(n, s), Math.min(MAX_ZOOM, n.closest ?? MAX_ZOOM));
 }
+
+/** Whether a picture is never seen at its own size. */
+export const stopsShort = (n: Size, s: Stage): boolean =>
+  n.closest !== undefined && maxZoom(n, s) < 1;
 
 /** The farthest zoom: Fit, or the own size of one that Fit shows larger. */
 export function minZoom(n: Size, s: Stage): number {

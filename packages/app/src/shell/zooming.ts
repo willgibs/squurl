@@ -42,7 +42,7 @@ export function zoomStep(k: number, dir: 1 | -1, n: Size, s: Stage): number {
   ];
   if (isTall(n)) stops.push(fitWidthScale(n, s));
   stops.sort((a, b) => a - b);
-  if (dir > 0) return stops.find((z) => z > k && !near(z, k)) ?? clampZoom(k, n, s);
+  if (dir > 0) return clampZoom(stops.find((z) => z > k && !near(z, k)) ?? k, n, s);
   return [...stops].reverse().find((z) => z < k && !near(z, k)) ?? least;
 }
 
