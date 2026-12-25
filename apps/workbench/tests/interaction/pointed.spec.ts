@@ -450,6 +450,7 @@ for (const [what, arrives] of Object.entries(arrivals)) {
 
 test("a hand that takes the picture on its way goes on from where it is seen", async ({ page }) => {
   await open(page, RISERS);
+  const fitted = await drawn(page);
   await crop(page, 1).click();
   await still(page);
   await page.mouse.move(500, 500);
@@ -471,12 +472,11 @@ test("a hand that takes the picture on its way goes on from where it is seen", a
     return true;
   });
   await still(page);
-  const all = (await filmed(page)).map((f) => f.w);
-  // No frame is far from the one before it: neither at the end it was on its way to, nor its start.
-  all.forEach((w, i) => {
-    if (i > 0) expect(Math.abs(w - (all[i - 1] ?? 0))).toBeLessThan(900);
-  });
-  const end = all.at(-1) ?? 0;
+  const seen = await filmed(page);
+  // It shows neither at the end it was on its way to nor at its start, which both would be a jump.
+  const { x, y, width, height } = fitted;
+  expect(step(seen, [[x, y, x + width, y + height]])).toBeLessThan(1);
+  const end = seen.at(-1)?.w ?? 0;
   expect(end).toBeGreaterThan(1200);
   expect(end).toBeLessThan(3000);
 });
