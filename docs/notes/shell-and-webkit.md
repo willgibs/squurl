@@ -70,5 +70,5 @@ Measured in WebKit 27 with videos that have their number drawn into each frame, 
 - No engine says which frame comes next. The file does: `frameTimes.ts` reads it from an MP4's or a MOV's own table in a few small ranges.
 - `playbackRate` below 1 is uneven: at a quarter of 24 a second each frame should stay 167 ms and stayed 67 to 204. Seeking frame by frame, each asked for the same number of whole ticks before it is due, gives 165 to 169.
 - A seek while it plays holds the picture that was there when it was asked: to repeat a stretch, ask once its last frame is up and before it is over. Asked later, a frame from beyond it flashes; earlier, its last frame is never seen. At 60 a second there is hardly such a moment, and the last frame is often left out.
-- Going back decodes from the last key frame. A loop often has one, at its start: in the app a frame back took 90 ms (at most 189) near the 20th of a 1000 by 750 one, and a frame on 13.
+- Going back decodes from the last key frame. A loop often has one, at its start: near the 20th frame of a 1000 by 750 one, in the app, a frame back took 21 ms (at most 44) and a frame on 8. On a busy Mac it was 90 (at most 189) and 13.
 - `ImageDecoder` goes back in a GIF by decoding from its first frame: 250 ms at frame 190, 3 ms for the next one.
