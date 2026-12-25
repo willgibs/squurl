@@ -26,8 +26,8 @@ struct LaterTries {
     let gap: Duration
     private var failedInARow = 0
     private var hasPassed = false
-    /// Of these tries, how many ended, either way.
-    private(set) var ended = 0
+    /// The one that is tried now, until it is known whether it had time.
+    var trying: ItemID?
     private var tries = 0
     private var tried: [ItemID: Tried] = [:]
 
@@ -53,7 +53,12 @@ struct LaterTries {
     /// A step made something, or it is known what the file is. `isLater`: it was one of these tries.
     mutating func made(_ id: ItemID, isLater: Bool) {
         tried[id] = nil
-        if isLater { (hasPassed, failedInARow, ended) = (true, 0, ended + 1) }
+        if isLater { (hasPassed, failedInARow) = (true, 0) }
+        ends(id)
+    }
+
+    private mutating func ends(_ id: ItemID) {
+        if trying == id { trying = nil }
     }
 
     /// A step had no time at any of its first tries.
@@ -62,16 +67,16 @@ struct LaterTries {
     /// It is not to be tried again in this run.
     mutating func leaves(_ id: ItemID) {
         tries += 1
-        ended += 1
         tried[id] = Tried(at: tries, strikes: Self.strikesMax)
+        ends(id)
     }
 
     /// A later try came to nothing either. Answers whether that was the last in this run.
     mutating func failed(_ id: ItemID, isStrike: Bool) -> Bool {
         tries += 1
-        ended += 1
         hasPassed = false
         failedInARow += 1
+        ends(id)
         var one = tried[id] ?? Tried(at: tries)
         one.at = tries
         if isStrike { one.strikes += 1 }
