@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import GRDB
 import SquurlModels
 import Testing
 
@@ -98,5 +99,23 @@ import Testing
         try await again.trash([item])
         try await again.close()
         #expect(try !isEmpty(), "what is in the Trash can be put back")
+    }
+
+    /// Somebody made a search and saved nothing yet: that is something to go back to. And one from
+    /// before there were any has no table for them, so it cannot be told.
+    @Test func aKeptSearchIsSomething() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        _ = try await store.keepSearch(named: "Lamps", words: "lamp", conditions: [])
+        try await store.close()
+        #expect(!LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL))
+
+        let older = try TempDir()
+        try await makeStore(older).close()
+        #expect(LibraryStore.isEmpty(closedLibraryAt: older.libraryURL))
+        let queue = try DatabaseQueue(path: older.libraryURL.appending(path: "squurl.db").path)
+        try await queue.write { try $0.execute(sql: "DROP TABLE searches") }
+        try queue.close()
+        #expect(!LibraryStore.isEmpty(closedLibraryAt: older.libraryURL))
     }
 }
