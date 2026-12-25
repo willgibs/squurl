@@ -61,6 +61,34 @@ public struct MediaRef: Hashable, Sendable, Codable {
     }
 }
 
+/// Many small pictures in one answer, for a library seen whole:
+/// `squurl-media://media/small/<side>?ids=<item id>,<item id>,...`.
+public struct SmallPicturesAsk: Hashable, Sendable {
+    public var ids: [String]
+    /// Of each picture, in pixels: one of `sides`.
+    public var side: Int
+    public static let sides = [8, 16, 32, 64]
+
+    /// `isOne` when the address asks for some; `ask` is nil then where it asks wrongly.
+    public static func parse(_ url: URL, most: Int) -> (ask: SmallPicturesAsk?, isOne: Bool) {
+        guard url.scheme == ShellScheme.media, url.host() == ShellScheme.mediaHost else {
+            return (nil, false)
+        }
+        let parts = url.path(percentEncoded: true).split(
+            separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].isEmpty, parts[1] == "small" else { return (nil, false) }
+        guard let side = Int(parts[2]), sides.contains(side),
+            let query = url.query(percentEncoded: true), query.hasPrefix("ids=")
+        else { return (nil, true) }
+        let ids = query.dropFirst(4).split(separator: ",", omittingEmptySubsequences: false)
+            .map(String.init)
+        guard (1...most).contains(ids.count), ids.allSatisfy(MediaRef.isValidToken) else {
+            return (nil, true)
+        }
+        return (SmallPicturesAsk(ids: ids, side: side), true)
+    }
+}
+
 /// Maps `squurl-app://app/<path>` onto a file inside the bundled interface folder.
 public enum AppPath {
     /// The file a request names, or nil when the request is not for this origin or tries to

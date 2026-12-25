@@ -283,4 +283,53 @@ extension SchemeCSPTests {
         let empty = try await answer(.drawn(Data()))
         #expect(empty.status == 503 && empty.length == "0")
     }
+
+    // MARK: Many small pictures at once
+
+    @Test func manySmallPicturesAreAskedForByIds() throws {
+        let url = try #require(URL(string: "squurl-media://media/small/16?ids=itm_1,itm_2"))
+        let (ask, isOne) = SmallPicturesAsk.parse(url, most: 2)
+        #expect(isOne && ask == SmallPicturesAsk(ids: ["itm_1", "itm_2"], side: 16))
+        #expect(SmallPicturesAsk.parse(url, most: 1) == (nil, true))
+    }
+
+    @Test(arguments: [
+        "small/16", "small/16?ids=", "small/16?ids=itm_1,", "small/16?ids=../itm_1",
+        "small/16?ids=a%2Fb", "small/7?ids=itm_1", "small/65?ids=itm_1", "small/-16?ids=itm_1",
+        "small/x?ids=itm_1", "small/16?v=1&ids=itm_1", "small/16?ids=itm_1&side=64",
+    ]) func aWrongAskIsNoneAndNoItemEither(path: String) throws {
+        let url = try #require(URL(string: "squurl-media://media/\(path)"))
+        #expect(SmallPicturesAsk.parse(url, most: 256) == (nil, true))
+    }
+
+    @Test(arguments: [
+        "squurl-media://media/itm_1/thumb256", "squurl-media://media/small/16/x?ids=itm_1",
+        "squurl-app://app/small/16?ids=itm_1", "squurl-media://other/small/16?ids=itm_1",
+    ]) func everythingElseIsAskedForAsBefore(address: String) throws {
+        #expect(!SmallPicturesAsk.parse(try #require(URL(string: address)), most: 256).isOne)
+    }
+
+    private struct Small: MediaResolver {
+        func resolve(_ ref: MediaRef) async -> URL? { nil }
+        func small(_ ask: SmallPicturesAsk) async -> Data? {
+            Data("\(ask.side):\(ask.ids.joined(separator: "+"))".utf8)
+        }
+    }
+
+    /// A resolver that is not the library's own, such as a board's, has none to give.
+    @Test func onlyTheLibraryAnswersWithMany() async throws {
+        func answer(_ resolver: any MediaResolver, _ path: String) async -> Asked {
+            let task = Asked("squurl-media://media/\(path)")
+            let handler = MediaSchemeHandler(resolver: resolver)
+            handler.start(task)
+            let end = ContinuousClock.now + .seconds(30)
+            while !task.finished, ContinuousClock.now < end { await Task.yield() }
+            return task
+        }
+        let given = await answer(Small(), "small/16?ids=itm_1,itm_2")
+        #expect(given.status == 200 && given.body == Data("16:itm_1+itm_2".utf8))
+        #expect(await answer(Small(), "small/16?ids=").status == 404)
+        #expect(
+            await answer(Pages(picture: .missing), "small/16?ids=itm_1").status == 404)
+    }
 }

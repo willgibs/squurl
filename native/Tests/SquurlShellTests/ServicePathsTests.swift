@@ -22,6 +22,8 @@ import Testing
             #expect(
                 paths.originsFile.path(percentEncoded: false).hasPrefix(folder + "/credentials/"))
             #expect(paths.browserRoot.path(percentEncoded: false).hasPrefix(folder + "/browsers"))
+            // Beside the library and never in it: they are made anew on each Mac.
+            #expect(paths.caches.path(percentEncoded: false) == folder + "/Caches/")
             #expect(
                 FileManager.default.fileExists(
                     atPath: folder + "/browsers/Google/Chrome"))
@@ -30,6 +32,9 @@ import Testing
                     .path(percentEncoded: false).hasPrefix(folder + "/Main.squurllibrary") == true)
         #else
             #expect(paths.browserRoot.path(percentEncoded: false).hasPrefix("/Users/u/Library/"))
+            #expect(
+                paths.caches.path(percentEncoded: false)
+                    == "/Users/u/Library/Caches/com.squurl.app/")
         #endif
     }
 

@@ -92,6 +92,10 @@ extension ShellSmoke {
                 && size == seen["kept"] as? [Int],
             "copied \(text(seen["copied"])), \(file?.lastPathComponent ?? "no file"), \(size) "
                 + "of \(text(seen["kept"]))")
+        check(
+            "the small pictures of the Inbox come in one answer",
+            (seen["small"] as? Int ?? -1) > 0,
+            "\(text(seen["small"])) of \(text(seen["pictures"])) pictures")
     }
 
     /// What both halves use. Events are dispatched as the pictures walk does (ShellPicturesPage).
@@ -248,6 +252,11 @@ extension ShellSmoke {
         const ids = listed().split(",");
         const { items } = await core.call("items.get", { ids: ids.slice(0, 500) });
         out.pictures = items.filter((item) => (item.palette?.length ?? 0) > 0).length;
+        // What a wall of a thousand and more reads: all of them in one answer.
+        const small = await fetch(`squurl-media://media/small/16?ids=${ids.join()}`)
+          .then((r) => r.arrayBuffer()).catch(() => null);
+        out.small = small?.byteLength === ids.length * (1 + 16 * 16 * 4)
+          ? new Uint8Array(small, 0, ids.length).reduce((sum, one) => sum + one, 0) : -1;
         menu("everything.see");
         out.stood = await until(() => area()?.dataset.wall === "everything", "everything");
         const came = () => Number(document.querySelector(".sq-wall canvas")?.dataset.pictures ?? 0);

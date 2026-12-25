@@ -18,6 +18,9 @@ public protocol MediaResolver: Sendable {
     /// The picture of a PDF's page or of an SVG for a variant that names one (`page.…`, BRIDGE.md),
     /// drawn now and in no file.
     func page(_ ref: MediaRef) async -> PagePicture
+    /// The small pictures of many items in one answer (`SmallPictureDesk`); nil where only single files
+    /// are given.
+    func small(_ ask: SmallPicturesAsk) async -> Data?
     /// The folder every file it returns lies in (the library), or nil when it has none. Checked
     /// again before a file is shown in Finder.
     func libraryFolder() async -> URL?
@@ -28,6 +31,7 @@ extension MediaResolver {
     public func names(of ids: [String]) async -> [String: OriginalNames] { [:] }
     public func libraryFolder() async -> URL? { nil }
     public func page(_ ref: MediaRef) async -> PagePicture { .missing }
+    public func small(_ ask: SmallPicturesAsk) async -> Data? { nil }
 }
 
 /// Resolves `<root>/<item id>/<variant>.<ext>`. For tests and the demo until the store lands.
@@ -77,6 +81,10 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func start(_ task: any WKURLSchemeTask) {
         let token = registry.begin(task)
+        if let url = task.request.url {
+            let (ask, isOne) = SmallPicturesAsk.parse(url, most: SmallPictureDesk.most)
+            if isOne { return startSmall(ask, token) }
+        }
         guard let url = task.request.url, let ref = MediaRef.parse(url) else {
             registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
             return
@@ -130,6 +138,24 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
                     return
                 }
             }
+            registry.finish(token)
+        }
+    }
+
+    private func startSmall(_ ask: SmallPicturesAsk?, _ token: SchemeTaskRegistry.Token) {
+        let resolver = self.resolver
+        work[token] = Task {
+            defer { work[token] = nil }
+            guard let ask, let answer = await resolver.small(ask), !answer.isEmpty else {
+                registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+                return
+            }
+            var head = MediaResponseHead.make(
+                range: .full, fileSize: answer.count, mimeType: "application/octet-stream")
+            // The same address answers with another picture once one of them is replaced.
+            head.headers["Cache-Control"] = "no-store"
+            registry.respond(token, status: head.status, headers: head.headers)
+            registry.send(token, answer)
             registry.finish(token)
         }
     }
