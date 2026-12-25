@@ -111,6 +111,33 @@ import Testing
         await h.core.stop()
     }
 
+    /// The same as it is asked for, when nobody comes to measure it.
+    @Test func aPreviewNobodyMeasuredHasItsSizeAllTheSame() async throws {
+        let h = try Harness(adjust: { $0.headerProbeLimit = .milliseconds(50) })
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await ContactSheetTests.add(
+            app,
+            [
+                [
+                    "kind": "data", "mime": "image/png",
+                    "base64": try ContactSheetTests.picture(640, 480),
+                ]
+            ])
+        #expect(await h.core.waitUntilIngestIdle())
+        let hold = Hold()
+        defer { hold.letGo() }
+        let decodes = Decodes(most: .seconds(60), begins: { hold.wait() })
+        let reply = try await IngestExecutor.$decodes.withValue(decodes) {
+            try await app.send("items.media", ["ids": ids, "variant": "thumbnail"])
+        }
+        #expect(decodes.isOut)
+        let media = try #require((reply.result["media"] as? [[String: Any]])?.first)
+        #expect(media["width"] as? Int == 256 && media["height"] as? Int == 192)
+        hold.letGo()
+        await h.core.stop()
+    }
+
     /// Who waits for what is added: the person at the app or in the browser, and with a share of their
     /// own the programs. What the host brings in from a folder nobody sits and waits for.
     @Test func whoAddsSomethingSaysHowSoonItIsMade() async throws {
