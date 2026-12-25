@@ -294,6 +294,7 @@ test("an action from the selection bar's keyboard leaves focus in the grid", asy
   const trash = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", {
     name: "Move to Trash",
   });
+  await expect(page.locator(".sq-shell-selection")).toHaveAttribute("data-open", "");
   await trash.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Moved 1 item to Trash")).toBeVisible();

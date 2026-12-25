@@ -412,13 +412,7 @@ test("a row there was the last time stands from the first frame, until the next 
   page,
 }) => {
   await openStory(page, story("young"));
-  const kept = await page.evaluate(
-    () =>
-      Object.keys(window.__storyPreferencesKept?.initial ?? {}).find((key) =>
-        key.startsWith("rediscover.day:"),
-      ) ?? "",
-  );
-  const key = kept.replace("rediscover.day:", "rediscover.row:");
+  const key = await page.evaluate(() => `rediscover.row:${window.__rediscover?.library.id}`);
   await page.addInitScript((k) => {
     window.__storyPreferences = { [k]: "true" };
   }, key);
