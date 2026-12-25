@@ -112,6 +112,7 @@ export {
   toBase64,
 } from "./ingest.ts";
 export { ItemRecords } from "./itemRecords.ts";
+export { type FramePicture, type KeptFrame, keepFrame } from "./keepFrame.ts";
 export {
   type CollectionsChange,
   type ItemChange,

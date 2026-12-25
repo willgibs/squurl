@@ -437,7 +437,7 @@ export const OverAnHour: Story = {
   // Just short of 52 minutes: at exactly that, the last digit of a division says which one it reads.
   args: { item: "Harbor, one long take", show: "track", at: 2892, hover: 0.7999 },
 };
-/** Stepped to a frame: the bar open, with the frame's number. */
+/** Stepped to a frame: the bar open, with the frame's number and Keep Frame. */
 export const Standing: Story = {
   args: { item: "Dusk over the bay", show: "standing", at: 1.5 },
 };

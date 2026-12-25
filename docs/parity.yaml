@@ -279,12 +279,13 @@ features:
       - apps/workbench/tests/interaction/focus-video.spec.ts
   - id: view.motion
     area: view
-    does: "Look closely at how a video or an animated picture moves: comma and period go one frame back and on, S plays at a quarter of the speed while it is held and stays there when tapped and the brackets or the two ends on the bar set a stretch that goes round."
-    by_hand: "The feel of a held key on a long 4K video."
+    does: "Look closely at how a video or an animated picture moves: comma and period go one frame back and on, S plays at a quarter of the speed while it is held and stays there when tapped, the brackets or the two ends on the bar set a stretch that goes round, and F keeps the frame that is seen as a picture of its own, in its full size, with one Undo."
+    by_hand: "The feel of a held key on a long 4K video, and a kept frame of an HDR video beside the video."
     tests:
       - packages/app/src/shell/frameTimes.test.ts
       - packages/app/src/shell/reel.test.ts
       - packages/app/src/shell/playback.test.ts
+      - packages/data/src/keepFrame.test.ts
       - apps/workbench/tests/interaction/motion.spec.ts
   - id: view.pick-color
     area: view

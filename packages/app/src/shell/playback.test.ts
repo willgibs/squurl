@@ -90,6 +90,7 @@ describe("the keys that look closely", () => {
       expect(playbackKey(key(","), kind)).toEqual({ act: "step", by: -1 });
       expect(playbackKey(key("."), kind)).toEqual({ act: "step", by: 1 });
       expect(playbackKey(key("s"), kind)).toEqual({ act: "slow" });
+      expect(playbackKey(key("f"), kind)).toEqual({ act: "keep" });
       for (const k of ["[", "i", "I"])
         expect(playbackKey(key(k), kind)).toEqual({ act: "end", which: "from" });
       for (const k of ["]", "o"])
@@ -102,18 +103,21 @@ describe("the keys that look closely", () => {
       which: "from",
     });
   });
-  it("leave Settings, the Inspector and the sidebar their keys", () => {
+  it("leave Settings, Find, the Inspector and the sidebar their keys", () => {
     for (const [k, mods] of [
       [",", { metaKey: true }],
       ["i", { metaKey: true }],
+      ["f", { metaKey: true }],
       ["s", { metaKey: true, ctrlKey: true }],
       ["[", { altKey: true }],
     ] as const)
       expect(playbackKey(key(k, mods), "video")).toBeNull();
   });
   it("keep the controls away only while a frame is looked at", () => {
-    const quiet = [",", ".", "s", "p", "[", "m", "x"].map((k) => looksClosely(key(k), "video"));
-    expect(quiet).toEqual([true, true, true, false, false, false, false]);
+    const quiet = [",", ".", "s", "f", "p", "[", "m", "x"].map((k) =>
+      looksClosely(key(k), "video"),
+    );
+    expect(quiet).toEqual([true, true, true, true, false, false, false, false]);
   });
 });
 
