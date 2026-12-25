@@ -103,7 +103,7 @@ A window under 560 px wide is only ever a browser's (`small-window.css`). One ro
 .rail-row .picture-mark::after { box-shadow: inset 0 0 0 0.5px var(--line-divider); /* over the picture's edge */ }
 ```
 
-A collection's mark is one picture from it: its cover, or else the first with clear color, since a white page, a gray print or a black photograph says nothing at this size (`markPick.ts`). With five items in it the picture stays until it leaves the collection: a mark is learned. A board's mark is its largest picture with the next two beside it, or alone where fewer than two would be recognized there. A mark takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection or board is its outline icon, with no tile round it; one that holds only notes, links or words has a few lines of text on it. The search, its chips and the command palette draw the same mark.
+A collection's mark is one picture from it: its cover, or else the first with clear color, since a white page, a gray print or a black photograph says nothing at this size (`markPick.ts`). With five items in it the picture stays until it leaves the collection: a mark is learned. A board's mark is its largest picture with the next two beside it, or alone where fewer than two would be recognized there. A mark takes the 16 px of an icon, so every name starts at one line, and a nested collection's picture sits under its parent's name. An empty collection or board is its outline icon, with no tile round it, and so is one whose pictures are still being read; one that holds only notes, links or words has a few lines of text on it. The search, its chips and the command palette draw the same mark.
 
 **Hidden** stands above Trash while something is hidden, and as items are dragged, since they can be dropped on it. In the same way Posts stands under Show only in a library with a post.
 
@@ -427,6 +427,8 @@ Use a switch only for a true on/off with consequence (for example Allow agents).
 ```
 
 No button is ever filled with Ember.
+
+Every page of Settings has one inset: a heading begins at the page's edge, what is in a card 16 px from the card's, and words beside a small sign (16 to 20 px) at 44. A row with a 32 px tile has both its lines beside it, whatever the tile stands for. In a card under 480 px two controls stand under the words. A session of the activity is drawn one way, on the Agents page, which shows the last, and on Activity: the app with its time under it, a change with its note under it.
 
 ## 11. Focus ring and agent states
 
