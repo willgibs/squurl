@@ -46,6 +46,9 @@ struct SavedCollection: Sendable, Hashable {
         var sourceTitle: String?
         /// What it was called where it came from.
         var fileName: String?
+        /// `0xRRGGBB`: what stands in the place of its picture until that is made. The sender says so, and
+        /// no library keeps it.
+        var ground: UInt32?
         var tags: [String] = []
         /// 0 for the collection itself, n for the nth inside it.
         var places: [Int] = [0]
@@ -101,6 +104,7 @@ extension SavedCollection {
             var picture: String?
             var text: String?
             var fileName: String?
+            var color: String?
             var title: String?
             var note: String?
             var author: String?
@@ -117,6 +121,7 @@ extension SavedCollection {
                 case .note(let words): (kind, text) = ("note", words)
                 }
                 (fileName, title, note) = (item.fileName, item.title, item.note)
+                color = item.ground.map { String(format: "#%06x", $0 & 0xFF_FFFF) }
                 (author, source, sourceTitle) = (item.author, item.source, item.sourceTitle)
                 tags = item.tags.isEmpty ? nil : item.tags
                 `in` = item.places == [0] ? nil : item.places
@@ -264,6 +269,10 @@ extension SavedCollection {
             }
     }
 
+    private static func ground(_ value: Any?) -> UInt32? {
+        (value as? String).flatMap { isColor($0) ? UInt32($0.dropFirst(), radix: 16) : nil }
+    }
+
     private static func number(_ value: Any?) -> Int? {
         (value as? NSNumber).flatMap { Int(exactly: $0.doubleValue) }
     }
@@ -306,11 +315,13 @@ extension SavedCollection {
             guard let entry = row["file"] as? String else { throw .unreadable }
             item = Item(content: .file(entry))
             item.fileName = text(row["fileName"], atMost: 255)
+            item.ground = ground(row["color"])
             item.note = text(row["note"], atMost: 20_000, lines: true)
             item.details = Self.details(row["details"])
         case "link":
             guard let address = Self.address(row["url"]) else { throw .unreadable }
             item = Item(content: .link(address, picture: row["picture"] as? String))
+            item.ground = ground(row["color"])
             item.note = text(row["note"], atMost: 20_000, lines: true)
             item.details = Self.details(row["details"])
         case "note":

@@ -30,6 +30,8 @@ public struct SentCollection: Sendable {
         /// Its original, or a link's picture, where it lies inside the library; nil when the row names
         /// none.
         public var file: URL?
+        /// `0xRRGGBB`: what stands in its picture's place in the grid; nil while there is none.
+        public var ground: UInt32?
         public var isHidden: Bool
         /// 0 for the collection itself, n for the nth inside it.
         public var places: [Int]
@@ -88,7 +90,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT id, kind, title, note, url, source_url, source_title, author, original_name,
-                        mime, byte_size, original_path, hidden_at
+                        mime, byte_size, original_path, placeholder, hidden_at
                     FROM items WHERE id IN (SELECT value FROM json_each(?)) AND trashed_at IS NULL
                     ORDER BY added_at DESC, id DESC
                     """, arguments: [ids]
@@ -101,6 +103,7 @@ extension LibraryStore {
                     author: row["author"], fileName: row["original_name"], mime: row["mime"],
                     byteSize: row["byte_size"],
                     file: Self.insidePackage(row["original_path"], package),
+                    ground: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) },
                     isHidden: row["hidden_at"] as Int64? != nil, places: places[id] ?? [0],
                     tags: tags[id] ?? [], details: details[id] ?? [])
             }

@@ -437,6 +437,7 @@ extension CollectionFileWriter {
             if case .file = content, OutgoingName.title(item.title) == nil {
                 kept.fileName = item.fileName
             }
+            if going.file != nil { kept.ground = item.ground }
             kept.tags = Array(item.tags.prefix(SavedCollection.maxTags))
             kept.places = item.places.compactMap { numbers[$0] }
             if choice.notes { kept.note = Self.ownNote(item) }

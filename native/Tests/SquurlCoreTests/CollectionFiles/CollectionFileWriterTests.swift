@@ -199,6 +199,33 @@ import UniformTypeIdentifiers
             ])
     }
 
+    /// The color each picture has in the grid stands in its place on the other Mac until it is made there.
+    @Test func itSaysTheColorOfEachPicture() async throws {
+        try await h.core.start()
+        let ring = try await collection("Ring")
+        try await add(
+            [
+                ["kind": "file", "path": try file("a.gif", Given.picture(0x33_6699))],
+                ["kind": "note", "text": "Words"],
+            ], to: ring)
+        #expect(await h.core.waitUntilIngestIdle())
+        #expect(try await save(ring).ok)
+        let items = try opened().record.items
+        #expect(items.map(\.ground) == [nil, 0x33_6699])
+        await h.core.stop()
+
+        // Whatever else a stranger writes there is as if there were none.
+        for color in ["336699", "#33669", "#3366999", "#33669g", "red", 5, ["#336699"]] as [Any] {
+            let record: [String: Any] = [
+                "name": "Ring", "items": [["kind": "file", "file": "a.gif", "color": color]],
+            ]
+            let zip = try MadeZip(record, [("a.gif", Given.picture(1))]).made()
+            let url = h.dir.url.appending(path: "Theirs.squurl")
+            try zip.write(to: url)
+            #expect(try CollectionFileReader(url.path).record.items.map(\.ground) == [nil])
+        }
+    }
+
     @Test func theSameCollectionIsTheSameFile() async throws {
         let ring = try await collection("Ring")
         try await add(
