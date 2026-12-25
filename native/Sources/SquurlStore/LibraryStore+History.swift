@@ -369,6 +369,14 @@ extension LibraryStore {
             tx.checkExpectations = true
             tx.trashDates = TrashDates(undoing: target)
             if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
+            if isMove {
+                // All of them go, or this throws and nothing does.
+                for case .delete("items", let key) in inverse {
+                    if case .text(let id)? = key["id"] {
+                        try MovedThings.dropSearchLine(db, of: id)
+                    }
+                }
+            }
             for op in inverse.reversed() {
                 if isMove, try MovedThings.isTagInUse(db, op, journal.inserted) { continue }
                 try tx.apply(Self.withDigestOfItsFile(op, db, package))

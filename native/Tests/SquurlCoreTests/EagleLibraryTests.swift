@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import GRDB
 import SquurlModels
 import Testing
 
@@ -631,6 +632,104 @@ import Testing
         #expect(tags.map(\.itemCount) == [1, 0])
         #expect(try await h.core.store.collections().isEmpty)
         #expect(try await h.core.store.moveNotes().isEmpty)
+        #expect(try await Self.searchIsWhole(h))
+    }
+
+    /// What was there before has exactly the tags it had, an agent's guess among them.
+    @Test(arguments: [3, 330])
+    func anUndoLeavesWhatWasThereAsItWas(_ count: Int) async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent)
+        let library = try Maker(h.dir)
+        var mine: [String] = []
+        for n in 0..<count {
+            try library.picture(n, ["tags": ["old", "new"], "folders": ["F4"]])
+            try Given.picture(n).write(to: h.dir.url.appending(path: "\(n).gif"))
+        }
+        for start in stride(from: 0, to: count, by: 50) {
+            let inputs = (start..<min(count, start + 50)).map {
+                ["kind": "file", "path": h.dir.url.appending(path: "\($0).gif").path]
+            }
+            let added = try await app.send("items.add", ["inputs": inputs])
+            mine += (added.result["outcomes"] as? [[String: Any]] ?? []).compactMap {
+                $0["id"] as? String
+            }
+        }
+        let guess: [String: Any] = [
+            "name": "old", "itemIds": Array(mine.prefix(2)), "confidence": 0.5,
+        ]
+        #expect(try await agent.send("tags.add", guess).code == nil)
+        func rows() async throws -> [String] {
+            try await h.core.store.pool.read { db in
+                try String.fetchAll(
+                    db,
+                    sql: """
+                        SELECT concat_ws(' ', item_id, tag_id, origin, confidence, added_at, rev)
+                            FROM item_tags
+                        UNION ALL SELECT concat_ws(' ', id, name, color, rev) FROM tags ORDER BY 1
+                        """)
+            }
+        }
+        let before = try await rows()
+        #expect(before.count == 3)
+        let move = try await Self.bring(h, library)
+        #expect((move.progress.there, move.progress.added) == (count, 0))
+        #expect(try await rows().count == count * 2 + 2)
+        #expect(try await Self.undo(app, move.batchId).code == nil)
+        #expect(try await rows() == before)
+        #expect(try await h.core.store.collections().isEmpty)
+        #expect(try await Self.searchIsWhole(h))
+    }
+
+    /// Between two parts a tag is taken off an item, one is given to something else and one renamed.
+    @Test func tagsThatAreUsedWhileItGoesBackStay() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let library = try Maker(h.dir)
+        for n in 0..<330 {
+            try library.picture(n, ["tags": ["all", "of \(n % 3)"], "folders": ["F4"]])
+        }
+        let move = try await Self.bring(h, library)
+        let mine = try await app.notes(["mine"])
+        let moves = h.core.moves
+        moves.atPart.withLock { hook in
+            hook = { @Sendable part in
+                guard part == 1 else { return }
+                let left = try await Self.all(h).first { $0.kind == .gif }?.id.rawValue ?? ""
+                let ids = Dictionary(
+                    uniqueKeysWithValues: try await h.core.store.tags().map {
+                        ($0.name, $0.id.rawValue)
+                    })
+                _ = try await app.send(
+                    "tags.remove", ["id": ids["all"] ?? "", "itemIds": [left]])
+                _ = try await app.send("tags.add", ["name": "of 1", "itemIds": mine])
+                _ = try await app.send("tags.rename", ["id": ids["of 2"] ?? "", "name": "kept"])
+            }
+        }
+        #expect(try await Self.undo(app, move.batchId).code == nil)
+        #expect(try await moves.list().first?.back?.stayed == 1)
+        // The note, and the item somebody was at, in its collection and with the tag it still had.
+        #expect(try await h.core.store.counts().library == 2)
+        #expect(try await h.core.store.collections().map(\.itemCount) == [1])
+        let tags = try await h.core.store.tags()
+        #expect(!tags.contains { $0.name == "all" })
+        #expect(Set(tags.map(\.name)).isSuperset(of: ["of 1", "kept"]))
+        #expect(tags.map(\.itemCount).reduce(0, +) == 2)
+        #expect(try await Self.searchIsWhole(h))
+    }
+
+    /// The search index has a line for each item, and no other. Asked of a new connection: one that has
+    /// read the index before takes what was written since for damage.
+    private static func searchIsWhole(_ h: Harness) async throws -> Bool {
+        let database = try DatabaseQueue(
+            path: h.core.store.package.databaseURL.path, configuration: .searchWords)
+        return try await database.read { db in
+            let lines = try Int64.fetchAll(db, sql: "SELECT rowid FROM item_search ORDER BY 1")
+            let items = try Int64.fetchAll(db, sql: "SELECT rid FROM items ORDER BY 1")
+            return try lines == items
+                && String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"]
+        }
     }
 
     @Test func aSmallOneCanBeDoneAgainWithItsTags() async throws {
@@ -647,8 +746,10 @@ import Testing
         #expect(again.code == nil)
         #expect(try await Self.all(h).map(\.note) == ["words"])
         #expect(try await h.core.store.tags().map(\.itemCount) == [1])
+        #expect(try await Self.searchIsWhole(h))
         #expect(try await Self.undo(app, move.batchId).code == nil)
         #expect(try await h.core.store.tags().isEmpty)
+        #expect(try await Self.searchIsWhole(h))
     }
 
     /// An agent that tagged one of its items: its work is not taken away unasked.
