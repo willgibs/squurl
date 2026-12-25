@@ -32,7 +32,7 @@ public final class BoardPainter: BoardArtist {
     private let interfaceRoot: URL
     private let startURL: URL
     private let resolver: any MediaResolver
-    private let limit: Duration?
+    var limit: Duration?
     /// Compresses the picture into its file, which takes seconds for a large one: never on the
     /// app's own thread. A slow one in a test.
     var write: @Sendable (CGImage, URL) -> Bool = Easel.write
