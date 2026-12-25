@@ -28,6 +28,8 @@ export function slideRail(shell: HTMLElement, grid: Glides | undefined, turn: ()
     turn();
     return;
   }
+  // Turned again before it was away.
+  shell.querySelector(":scope > .sq-shell-rail-likeness")?.remove();
   const { duration, easing } = springEasing(SPRING_RELAYOUT);
   const timing = { duration, easing };
   const left = (el: Element) => el.getBoundingClientRect().left;

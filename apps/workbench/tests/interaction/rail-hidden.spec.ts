@@ -335,3 +335,24 @@ for (const [what, width] of [
     }
     await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
   });
+
+test("turned again and again, there is one sidebar, and it is the one to use", async ({ page }) => {
+  await open(page, SHOWN, 800, 1440);
+  await page.evaluate(async () => {
+    const press = (label: string) =>
+      document.querySelector<HTMLElement>(`:not([inert] *)[aria-label='${label}']`)?.click();
+    const frames = async (n: number) => {
+      for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+    };
+    for (let i = 0; i < 3; i++) {
+      press("Hide Sidebar");
+      await frames(4);
+      press("Show Sidebar");
+      await frames(4);
+    }
+  });
+  await expect(page.locator(".sq-shell-rail-likeness")).toHaveCount(0);
+  await expect(rail(page)).toHaveCount(1);
+  await hideToggle(page).click();
+  await expect(rail(page)).toHaveCount(0);
+});
