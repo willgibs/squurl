@@ -420,3 +420,30 @@ test("chosen in the palette it slides as well, and leaves nothing behind", async
   // Only a sidebar that goes leaves a likeness of itself.
   expect(await slides()).toBe(1);
 });
+
+test("pressed with the pointer, no toggle says a hint while the sidebar goes or comes, nor after", async ({
+  page,
+}) => {
+  await open(page, SHOWN, 800, 1440);
+  const hint = page.locator(".sq-tooltip");
+  // It has one, and the code that shows it is here.
+  await hideToggle(page).hover();
+  await expect(hint).toHaveText(/^Hide Sidebar/);
+  await page.mouse.move(700, 500);
+  await expect(hint).toHaveCount(0);
+  for (const toggle of [hideToggle(page), showToggle(page)]) {
+    await toggle.click();
+    // As long as the slide and a hint's delay after it take.
+    const seen = await page.evaluate(async () => {
+      const said = new Set<string>();
+      const end = performance.now() + 1600;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        for (const el of document.querySelectorAll(".sq-tooltip")) said.add(el.textContent ?? "");
+      }
+      return [...said];
+    });
+    expect(seen).toEqual([]);
+  }
+  await expect(rail(page)).toBeVisible();
+});
