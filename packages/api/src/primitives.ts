@@ -32,6 +32,7 @@ export const TagID = prefixedId("TagID", "tag", "A tag");
 export const BoardID = prefixedId("BoardID", "brd", "A board");
 export const NodeID = prefixedId("NodeID", "nod", "A thing on a board");
 export const DetailID = prefixedId("DetailID", "det", "A detail of an item's picture");
+export const SearchID = prefixedId("SearchID", "sch", "A kept search");
 export const ClientID = prefixedId("ClientID", "cli", "A client of the core");
 export const ActivityID = prefixedId("ActivityID", "act", "One entry in the activity log");
 export const BatchID = prefixedId("BatchID", "bat", "A group of activities that undo together");

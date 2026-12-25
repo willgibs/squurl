@@ -64,6 +64,7 @@ import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
+import { searchHandlers } from "./searches.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
 import {
@@ -2142,6 +2143,7 @@ export const handlers: Handlers = {
   },
 
   ...detailHandlers,
+  ...searchHandlers,
   ...boardHandlers,
   "history.undo": historyUndo,
   "sync.changes": syncChanges,

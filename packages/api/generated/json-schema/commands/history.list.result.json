@@ -135,6 +135,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "searchIds": {
+          "items": {
+            "$ref": "#/$defs/SearchID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "tagIds": {
           "items": {
             "$ref": "#/$defs/TagID"
@@ -207,6 +214,12 @@
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "col"
+    },
+    "SearchID": {
+      "description": "A kept search: \"sch_\" and a 26-character ULID.",
+      "pattern": "^sch_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "sch"
     },
     "TagID": {
       "description": "A tag: \"tag_\" and a 26-character ULID.",

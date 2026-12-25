@@ -21,6 +21,7 @@ export const HAND_WRITTEN_IDS: Record<string, string> = {
   BoardID: "brd",
   NodeID: "nod",
   DetailID: "det",
+  SearchID: "sch",
   ClientID: "cli",
   ActivityID: "act",
   BatchID: "bat",

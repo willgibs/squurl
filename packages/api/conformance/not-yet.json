@@ -1,4 +1,10 @@
 {
   "mock": [],
-  "swift": []
+  "swift": [
+    "searches.list",
+    "searches.create",
+    "searches.update",
+    "searches.reorder",
+    "searches.delete"
+  ]
 }

@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "SearchID": {
+      "description": "A kept search: \"sch_\" and a 26-character ULID.",
+      "pattern": "^sch_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "sch"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete a kept search. What it finds is untouched; undoable. Only for the app and the command line.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/SearchID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "searches.delete",
+  "type": "object"
+}
