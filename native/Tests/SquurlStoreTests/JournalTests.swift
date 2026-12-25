@@ -67,4 +67,48 @@ import Testing
         }
         #expect(!Journals.namesAny(of: [], id))
     }
+
+    /// The names in a journal were written by whoever wrote the library. What an undo puts back by
+    /// `link` is one of our references and nothing else.
+    @Test func onlyAReferenceIsPutBackAsOne() async throws {
+        #expect(
+            Schema.isLink("board_nodes", "item_id") && Schema.isLink("board_nodes", "parent_id"))
+        #expect(!Schema.isLink("board_nodes", "data") && !Schema.isLink("items", "title"))
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (board, frame, thing) = ("brd_1", "nod_1", "nod_2")
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO boards (id, name, created_at, updated_at, rev)
+                    VALUES (?, 'One', 0, 0, 0)
+                    """, arguments: [board])
+            for (id, kind) in [(frame, "frame"), (thing, "text")] {
+                try db.execute(
+                    sql: """
+                        INSERT INTO board_nodes (id, board_id, kind, x, y, w, h, z, created_at,
+                                                 updated_at, rev)
+                        VALUES (?, ?, ?, 0, 0, 10, 10, 1, 0, 0, 0)
+                        """, arguments: [id, board, kind])
+            }
+        }
+        let client = store.appClientID
+        func link(_ column: String) async throws -> (x: Double, parent: String?)? {
+            try await store.pool.write { db in
+                var tx = WriteTx(db: db, activityID: .generate(), client: client, now: 1)
+                try? tx.apply(
+                    .link(
+                        table: "board_nodes", key: ["id": .text(thing)], column: column,
+                        to: .text(frame)))
+                return try Row.fetchOne(
+                    db, sql: "SELECT x, parent_id FROM board_nodes WHERE id = ?",
+                    arguments: [thing]
+                ).map { ($0["x"], $0["parent_id"]) }
+            }
+        }
+        let same = try await link("x = 5, parent_id")
+        #expect(same?.x == 0 && same?.parent == nil)
+        #expect(try await link("parent_id")?.parent == frame)
+        try await store.close()
+    }
 }
