@@ -55,11 +55,21 @@ function parsed(file: MockFile | undefined): Json | null {
   }
 }
 
-/** Whether a folder of the mock's disk is one: by its name, its list of folders and its pictures. */
-export const isEagle = (path: string, disk: ReadonlyMap<string, MockFile>): boolean =>
-  /\.library$/i.test(path) &&
-  disk.has(`${path}/metadata.json`) &&
-  [...disk.keys()].some((name) => name.startsWith(`${path}/images/`));
+/**
+ * Whether a folder of the mock's disk is one: by its name, its list of folders and its pictures. One
+ * whose list is gone is known by the folders of its items.
+ */
+export function isEagle(path: string, disk: ReadonlyMap<string, MockFile>): boolean {
+  if (!/\.library$/i.test(path)) return false;
+  const inside = [...disk.keys()].filter((name) => name.startsWith(`${path}/images/`));
+  return disk.has(`${path}/metadata.json`)
+    ? inside.length > 0
+    : inside.some((name) => /^[^/]*\.info\//i.test(name.slice(path.length + 8)));
+}
+
+/** Whether a folder is that of one item in such a library. */
+export const isEagleItem = (path: string, disk: ReadonlyMap<string, MockFile>): boolean =>
+  /\.info$/i.test(path) && disk.has(`${path}/metadata.json`);
 
 /** What is in it; null when its list of folders cannot be read. */
 export function readEagle(path: string, disk: ReadonlyMap<string, MockFile>): EagleLibrary | null {

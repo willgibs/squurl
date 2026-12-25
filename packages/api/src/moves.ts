@@ -54,7 +54,7 @@ export const MoveLeftOut = named(
     links: Count,
     /**
      * Folders the Mac shows as one file: an app, a Photos library. Also an Eagle library that lies in
-     * a given folder.
+     * a given folder, or what holds the pictures of one.
      */
     packages: Count,
     /**

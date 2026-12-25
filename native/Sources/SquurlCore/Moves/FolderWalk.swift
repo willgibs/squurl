@@ -104,6 +104,10 @@ struct FolderWalk: Sendable {
                 }
                 continue
             }
+            if GivenFile.isEagleItem(path) {
+                leftOut.packages += 1
+                continue
+            }
             // Its own files, and the folders that wait, with the names on the way to each.
             var waiting: [(path: String, names: [String])] = [(path, [])]
             let own = Self.title((path as NSString).lastPathComponent)
@@ -139,7 +143,13 @@ struct FolderWalk: Sendable {
             if errno == EDEADLK { leftOut.cloudFolders += 1 } else { leftOut.unreadable += 1 }
             return []
         }
-        defer { closedir(folder) }
+        // The insides of an Eagle library that is not known as one, by its name say: what lies in its
+        // trash would come in with the rest. They count as one.
+        var hasEagleItems = false
+        defer {
+            closedir(folder)
+            if hasEagleItems { leftOut.packages += 1 }
+        }
         var inside: [(path: String, names: [String])] = []
         while true {
             errno = 0
@@ -182,6 +192,8 @@ struct FolderWalk: Sendable {
             if child == limits.library { continue }
             if info.st_flags & UInt32(SF_DATALESS) != 0 {
                 leftOut.cloudFolders += 1
+            } else if GivenFile.isEagleItem(child) {
+                hasEagleItems = true
             } else if Self.isPackage(child, name) {
                 leftOut.packages += 1
             } else {
