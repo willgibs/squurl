@@ -88,7 +88,9 @@ import Testing
         #expect(
             LibraryStore.ftsQuery("flower berry") == "\"flower\"* AND (\"berry\"* OR \"berries\")")
         #expect(LibraryStore.ftsQuery("Flowers") == "(\"flowers\"* OR \"flower\")")
-        #expect(LibraryStore.ftsQuery("t-shirts") == "(\"t shirts\"* OR \"t shirt\")")
+        #expect(
+            LibraryStore.ftsQuery("t-shirts 東京posters")
+                == "\"t\"* AND (\"shirts\"* OR \"shirt\") AND (\"東 京 posters\"* OR \"東 京 poster\")")
         #expect(
             LibraryStore.ftsQuery("women news glass")
                 == "(\"women\"* OR \"woman\") AND \"news\"* AND \"glass\"*")
