@@ -131,6 +131,21 @@ describe("scripts/slot", () => {
     expect(readdirSync(slots)).toEqual([]);
   });
 
+  it("refuses a command that cannot run before it waits for a turn", () => {
+    hold();
+    const script = join(temp("script"), "turn.sh");
+    writeFileSync(script, "#!/bin/sh\necho ran\n", { mode: 0o644 });
+    const locked = run([script]);
+    expect([locked.status, locked.stdout]).toEqual([126, ""]);
+    expect(locked.stderr).toBe(
+      `slot: ${script} may not be executed (chmod +x, or run it with bash)\n`,
+    );
+    expect(run([`${script}.gone`]).status).toBe(127);
+    // An option of ours that is none is no command either.
+    expect(run(["--help"]).status).toBe(64);
+    expect(readdirSync(slots)).toEqual(["slot-1"]);
+  });
+
   it("--try with the slot held exits 75 at once and does not run the command", () => {
     hold();
     const marker = join(slots, "ran");

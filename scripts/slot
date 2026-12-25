@@ -19,6 +19,7 @@
 # Waiters go in the order they came: each leaves a ticket in the slot folder, named so that the
 # oldest sorts first, and only the first in line may take a slot. A newcomer joins the end of the
 # line even when a slot is free at that moment. --try stands in no line: it takes a free slot or none.
+# A command that is not there (127) or may not be executed (126) is refused before the wait.
 # The command runs with SQUURL_SLOT_HELD=1 in its environment, so a script that takes a slot
 # for itself (native/App/scripts/bench.sh) can see that it already has one.
 # Wrap only the OUTERMOST command; never call slot from inside a wrapped one.
@@ -45,9 +46,27 @@ if [ "${1:-}" = "--try" ]; then
   try=1
   shift
 fi
-if [ $# -eq 0 ]; then
-  echo "usage: slot [--try] <command> [args...]" >&2
-  exit 64
+case "${1:-}" in
+  "" | -*)
+    echo "usage: slot [--try] <command> [args...]" >&2
+    exit 64
+    ;;
+esac
+# A command that cannot run is refused here, as a shell refuses it, and not after an hour in the line.
+# (Of a path, dash's `command -v` does not say whether it may be executed.)
+runs() {
+  case "$1" in
+    */*) [ -f "$1" ] && [ -x "$1" ] ;;
+    *) command -v "$1" > /dev/null 2>&1 ;;
+  esac
+}
+if ! runs "$1"; then
+  if [ -f "$1" ]; then
+    echo "slot: $1 may not be executed (chmod +x, or run it with bash)" >&2
+    exit 126
+  fi
+  echo "slot: $1 is not there" >&2
+  exit 127
 fi
 
 held=""
