@@ -67,6 +67,19 @@ test("a shelf's pictures go to the grid and come back, and nothing of the flight
   await expect(link(page, "Typography")).toHaveAttribute("tabindex", "0");
 });
 
+test("a flight that cannot be drawn keeps nobody from the page", async ({ page }) => {
+  await open(page, "board");
+  await page.evaluate(() => {
+    Node.prototype.cloneNode = () => {
+      throw new Error("no copy of the page for the flight");
+    };
+  });
+  await link(page, "Typography").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Typography");
+  await back(page).click();
+  await expect(list(page)).toBeVisible();
+});
+
 test("a key in the middle of the flight ends it, with the page as it is", async ({ page }) => {
   await open(page, "board");
   await page.evaluate(() => {
