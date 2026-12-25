@@ -5,6 +5,7 @@
 // is the argument: `pdfs-unread-2026-12` was written that way by the last build that read no pages.
 // For `reads-2026-12` one original is edited as another app would, and read anew by the build.
 // For `details-2026-12` parts of the pictures are pointed at, by the app and by an agent.
+// For `searches-2026-12` searches are kept, one of each condition there is.
 // Everything is drawn here; nothing is downloaded. See README.md beside this file.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -233,6 +234,35 @@ try {
       removed: { activity: removed.activityId, item: riso, detail: corner.detail.id, words: "Where the brick begins to fade" },
     };
   }
+  let searches;
+  if (name.startsWith("searches-")) {
+    const keep = (named, conditions, more = {}) =>
+      core.call("searches.create", { name: named, conditions, ...more });
+    const { tag: clay } = await core.call("tags.add", { name: "Clay", itemIds: [kiln] });
+    const { tag: loom } = await core.call("tags.add", { name: "Loom", itemIds: [single, note] });
+    await keep("Clay in the studios", [{ type: "tag", id: clay.id }, { type: "collection", id: made }]);
+    await keep("Brick posters, this year", [
+      { type: "color", color: 0xc4553a, word: "red" },
+      { type: "added", range: "this_year" },
+    ], { words: "poster", sort: "newest" });
+    await keep("Like Riso poster", [{ type: "like", id: riso }]);
+    await keep("Untagged links in March", [
+      { type: "untagged" },
+      { type: "kinds", kinds: ["url", "post"] },
+      { type: "dates", from: "2026-03-01", to: "2026-03-31" },
+    ]);
+    const { search: woven } = await keep("Woven", [{ type: "tag", id: loom.id }], { words: "linen" });
+    const { search: brief } = await keep("Kept for a day", [], { words: "kiln" });
+    const taken = await core.call("tags.delete", { id: loom.id });
+    await core.call("searches.update", { id: brief.id, name: "Kept for a while" });
+    const deleted = await core.call("searches.delete", { id: brief.id });
+    const { searches: kept } = await core.call("searches.list", {});
+    searches = {
+      kept,
+      gone: { id: woven.id, activity: taken.activityId },
+      deleted: { id: brief.id, activity: deleted.activityId, name: "Kept for a while" },
+    };
+  }
   const { board, nodes } = await core.call("boards.get", { id: wall.board.id });
   const boards = [{ id: board.id, name: board.name, trashed: false, nodes }];
   await core.close();
@@ -265,6 +295,7 @@ try {
     // Originals that hold other content than they were saved with.
     ...(replaced.length && { replaced }),
     ...(details && { details }),
+    ...(searches && { searches }),
     migrations: sql(db, "SELECT identifier FROM grdb_migrations ORDER BY rowid").split("\n"),
   };
   // Checkpointed and empty, so the database alone is the library (SQLite makes them again).

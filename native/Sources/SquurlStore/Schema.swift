@@ -23,6 +23,7 @@ enum Schema {
         "models": ["id"],
         "embeddings": ["item_id", "model_id"],
         "boards": ["id"],
+        "searches": ["id"],
         "board_nodes": ["id"],
         "dismissed_social": ["system", "external_id"],
         "external_refs": ["system", "external_id"],
@@ -101,6 +102,7 @@ enum Schema {
         migrator.registerMigration("v19_pdf_pages", migrate: v19PDFPages)
         migrator.registerMigration("v20_original_reads", migrate: v20OriginalReads)
         migrator.registerMigration("v21_details", migrate: v21Details)
+        migrator.registerMigration("v22_searches", migrate: v22Searches)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

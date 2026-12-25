@@ -78,6 +78,10 @@ enum ActivitySentence {
         "Deleted collection \(name(collection))"
     }
     static let reorderedCollections = "Reordered collections"
+    static func keptSearch(_ search: String) -> String { "Kept search \(name(search))" }
+    static func editedSearch(_ search: String) -> String { "Edited search \(name(search))" }
+    static func deletedSearch(_ search: String) -> String { "Deleted search \(name(search))" }
+    static let reorderedSearches = "Reordered searches"
     static func removed(_ n: Int, from collection: String) -> String {
         "Removed \(items(n)) from \(name(collection))"
     }
@@ -166,12 +170,13 @@ extension LibraryStore {
 
     /// What a change's row operations touched: items through their own rows, their tags, their
     /// details and their memberships; collections through their rows and memberships; tags through their rows
-    /// and their items; `boards` are the boards it changed or changed anything on. Ids are sorted
-    /// and cut at 20.
+    /// and their items; kept searches through their rows; `boards` are the boards it changed or
+    /// changed anything on. Ids are sorted and cut at 20.
     static func touched(_ ops: [RowOp], boards: [String] = []) -> API.ActivityTouched {
         var items = Set<String>()
         var collections = Set<String>()
         var tags = Set<String>()
+        var searches = Set<String>()
         for op in ops {
             let (table, key): (String, SQLRow) =
                 switch op {
@@ -187,6 +192,7 @@ extension LibraryStore {
             switch table {
             case "items": items.formUnion([id("id")].compactMap { $0 })
             case "collections": collections.formUnion([id("id")].compactMap { $0 })
+            case "searches": searches.formUnion([id("id")].compactMap { $0 })
             case "tags": tags.formUnion([id("id")].compactMap { $0 })
             case "item_details": items.formUnion([id("item_id")].compactMap { $0 })
             case "collection_items":
@@ -205,7 +211,11 @@ extension LibraryStore {
             tagIds: tags.sorted().prefix(touchedLimit).map(TagID.init(unchecked:)),
             boardIds: boards.isEmpty
                 ? nil : boards.sorted().prefix(touchedLimit).map(BoardID.init(unchecked:)),
-            truncated: [collections.count, tags.count, boards.count].contains { $0 > touchedLimit })
+            searchIds: searches.isEmpty
+                ? nil : searches.sorted().prefix(touchedLimit).map(SearchID.init(unchecked:)),
+            truncated: [collections.count, tags.count, boards.count, searches.count].contains {
+                $0 > touchedLimit
+            })
     }
 
     /// Who wrote an activity, as it was then: the session's kind and name when the context
@@ -244,9 +254,11 @@ extension LibraryStore {
         let boards = first(one.boardIds ?? [], other.boardIds ?? [])
         let collections = first(one.collectionIds, other.collectionIds)
         let tags = first(one.tagIds, other.tagIds)
+        let searches = first(one.searchIds ?? [], other.searchIds ?? [])
         return API.ActivityTouched(
             items: one.items + other.items, collectionIds: collections, tagIds: tags,
-            boardIds: boards.isEmpty ? nil : boards, truncated: cut)
+            boardIds: boards.isEmpty ? nil : boards,
+            searchIds: searches.isEmpty ? nil : searches, truncated: cut)
     }
 
     /// `touched` as stored: the contract's object as JSON text.

@@ -14,6 +14,7 @@ enum Entities {
         "collections": .collection,
         "collection_items": .collectionItem, "tags": .tag, "boards": .board,
         "board_nodes": .boardNode, "external_refs": .externalRef, "clients": .client,
+        "searches": .search,
     ]
     static let byEntity: [API.ChangeEntity: String] = Dictionary(
         uniqueKeysWithValues: byTable.map { ($0.value, $0.key) })

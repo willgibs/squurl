@@ -33,6 +33,25 @@ import Testing
         var pdfs: [PDF]?
         /// Pictures whose originals were edited after they were saved, with their size since.
         var replaced: [Page]?
+        /// Searches somebody kept, from the first build that keeps them.
+        var searches: Searches?
+        struct Searches: Decodable {
+            /// As they were answered, but for the days of a range and chosen days, which are those of
+            /// the Mac that asks.
+            var kept: [API.KeptSearch]
+            /// The one that asks for a deleted tag, and the activity that gets the tag back.
+            var gone: Gone
+            var deleted: Deleted
+            struct Gone: Decodable {
+                var id: SearchID
+                var activity: ActivityID
+            }
+            struct Deleted: Decodable {
+                var id: SearchID
+                var activity: ActivityID
+                var name: String
+            }
+        }
         /// Parts of its pictures somebody pointed at, from the first build that keeps them.
         var details: Details?
         struct Details: Decodable {
@@ -89,6 +108,7 @@ import Testing
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
         "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12", "details-2026-12",
+        "searches-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
@@ -302,6 +322,28 @@ import Testing
             let back = try #require(try await store.items([details.removed.item]).first).details
             #expect(
                 back.first { $0.id == details.removed.detail }?.words == details.removed.words)
+        }
+        // Every kept search asks for what it asked for, one that was deleted comes back, and one whose
+        // tag was deleted is whole again with it.
+        let kept = try await store.keptSearches()
+        #expect(kept.map(\.id) == (expected.searches?.kept ?? []).map(\.id))
+        for (search, was) in zip(kept, expected.searches?.kept ?? []) {
+            #expect(search.name == was.name && search.words == was.words && search.sort == was.sort)
+            #expect(search.conditions == was.conditions && search.likeID == was.likeId)
+            #expect(
+                search.position == was.position && Int(search.rev) == was.rev && !search.isNewer)
+            #expect(search.createdAt == was.createdAt && search.updatedAt == was.updatedAt)
+            #expect(search.filter.tagIds == was.filter.tagIds)
+            #expect(search.filter.collectionIds == was.filter.collectionIds)
+        }
+        if let searches = expected.searches {
+            #expect(Set(kept.flatMap(\.conditions).map(\.type)).count == 8)
+            try await store.undo(searches.gone.activity)
+            try await store.undo(searches.deleted.activity)
+            let now = try await store.keptSearches()
+            #expect(now.first { $0.id == searches.deleted.id }?.name == searches.deleted.name)
+            let whole = try #require(now.first { $0.id == searches.gone.id })
+            for case .tag(let tag) in whole.conditions { #expect(tag.gone == nil) }
         }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {
