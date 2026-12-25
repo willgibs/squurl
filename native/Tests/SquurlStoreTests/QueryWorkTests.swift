@@ -176,6 +176,26 @@ import Testing
             #expect(try await $0.items([id]).first?.details.count == 1)
             _ = try await $0.removeDetail(made.id)
         },
+        Work("a description written, corrected, found and removed") {
+            let id = Library.id(44)
+            let says = { (words: String?) in [(item: id, words: words)] }
+            let store = $0
+            func write(_ words: String?) async throws -> API.DescriptionStatus? {
+                try await store.writeDescriptions(
+                    says(words), language: nil, replace: false, asPerson: true
+                ).outcomes.first?.status
+            }
+            #expect(try await write("A quoll asleep") == .written)
+            #expect(try await write("A potoroo asleep") == .written)
+            #expect(try await store.queryLayout(ItemFilter(text: "potoroo")).rows.map(\.id) == [id])
+            let match = try await store.textMatches("potoroo", ids: [id])[id]
+            #expect(match?.description?.snippet == "A potoroo asleep")
+            #expect(try await write(nil) == .removed)
+        },
+        Work("the first pictures without a description", grows: total) {
+            let page = try await $0.queryLayout(ItemFilter(description: .wanted), limit: 20)
+            #expect(page.rows.count == 20)
+        },
         Work("the next PDF to read, with none left") {
             let next = try await $0.nextUnreadPDF()
             #expect(next == nil)
@@ -499,6 +519,10 @@ import Testing
                                               created_at, updated_at, rev)
                     SELECT 'det_' || id, id, 0, 0, 1, 1, 'poster', 'cli_1', 0, 0, 0
                     FROM items WHERE rid % 8 = 1;
+                    INSERT INTO item_descriptions (item_id, layer, words, origin, made_by,
+                                                   created_at, updated_at, rev)
+                    SELECT id, 'written', 'a poster of 1 thing', 'agent', 'cli_1', 0, 0, 0
+                    FROM items WHERE rid % 2 = 1;
                     """,
                 arguments: [
                     "tag": Self.bigTag.rawValue, "batch": Self.batch.rawValue,

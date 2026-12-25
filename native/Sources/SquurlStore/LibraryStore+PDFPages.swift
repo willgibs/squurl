@@ -366,25 +366,31 @@ extension LibraryStore {
     // MARK: Searching
 
     /// The rows of `items` that hold every phrase: each in the item's own texts, on some page of its
-    /// PDF or in one of its details. The first half alone answers for a library without the last two;
-    /// the second starts from the pages and the details any phrase is in.
-    static func searchClause(_ phrases: [String]) -> (sql: String, arguments: StatementArguments) {
+    /// PDF, in one of its details or in its description. The first half alone answers for a library
+    /// without the last three; the second starts from those that any phrase is in.
+    static func searchClause(_ phrases: [PhraseQuery], inDescriptions: Bool = true) -> (
+        sql: String, arguments: StatementArguments
+    ) {
         let own = "SELECT rowid FROM item_search WHERE item_search MATCH ?"
         let paged =
             "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
-        let any = phrases.joined(separator: " OR ")
-        var arguments: StatementArguments = [every(phrases), any, any]
+        let told = inDescriptions ? " UNION ALL \(toldOf)" : ""
+        let anyText = any(phrases.map(\.text))
+        var arguments: StatementArguments = [every(phrases.map(\.text)), anyText, anyText]
+        if inDescriptions { arguments += [any(phrases.map(\.told))] }
         var each = ""
         if phrases.count > 1 {
             for phrase in phrases {
-                each += " AND (i.rid IN (\(own)) OR i.rid IN (\(paged) UNION ALL \(detailed)))"
-                arguments += [phrase, phrase, phrase]
+                each +=
+                    " AND (i.rid IN (\(own)) OR i.rid IN (\(paged) UNION ALL \(detailed)\(told)))"
+                arguments += [phrase.text, phrase.text, phrase.text]
+                if inDescriptions { arguments += [phrase.told] }
             }
         }
         return (
             """
             rid IN (\(own) UNION SELECT i.rid FROM items i \
-            WHERE i.rid IN (\(paged) UNION ALL \(detailed))\(each))
+            WHERE i.rid IN (\(paged) UNION ALL \(detailed)\(told))\(each))
             """,
             arguments
         )

@@ -211,6 +211,80 @@ import Testing
         #expect(gray.ids == [ids[2]] && gray.words?.missing == ["oak"])
     }
 
+    /// A library described in part: what a search found by the colors of its pictures it goes on
+    /// finding when a description holds the color's name. An item with every word outside its
+    /// description ends the search for the color, as before.
+    @Test func aDescriptionDoesNotEndTheSearchForAColor() async throws {
+        let h = try Harness()
+        let store = h.core.store
+        let app = try await h.session()
+        func query(_ text: String, _ filter: [String: Any] = [:]) async throws -> (
+            ids: [String], total: Int?, closest: [String: Any]?
+        ) {
+            var (ids, total, closest): ([String], Int?, [String: Any]?) = ([], nil, nil)
+            var cursor: String?
+            repeat {
+                let params: [String: Any] =
+                    cursor.map { ["cursor": $0, "limit": 2] }
+                    ?? [
+                        "filter": filter.merging(["text": text]) { $1 }, "closest": true,
+                        "limit": 2,
+                    ]
+                let result = try await app.send("items.query", params).result
+                ids += (result["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
+                (total, closest) = (result["total"] as? Int, result["closest"] as? [String: Any])
+                cursor = result["cursor"] as? String
+            } while cursor != nil
+            return (ids, total, closest)
+        }
+        func describe(_ id: ItemID, _ words: String?) async throws {
+            let outcome = try await store.writeDescriptions(
+                [(id, words)], language: nil, replace: false, asPerson: true
+            ).outcomes.first
+            #expect(outcome?.status == (words == nil ? .removed : .written))
+        }
+        let ids = try await Self.fill(
+            store,
+            [
+                Self.item("lamp", color: 0xF28C28), Self.item("lamp", color: 0xF28C28),
+                Self.item("moss", color: 0xF28C28), Self.item("lamp"), Self.item("IMG 1"),
+                Self.item("IMG 2"),
+            ])
+        try await store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE items SET original_path = 'originals/none.png', ingest_state = 'ready'"
+            )
+        }
+        let names = ids.map(\.rawValue)
+        let (lamps, orange) = (Array(names[..<2]), Array(names[..<3]))
+        #expect(try await query("orange lamp").ids == lamps)
+        #expect(try await query("orange").ids == orange)
+
+        try await describe(ids[4], "An orange lamp beside a bed")
+        let both = try await query("orange lamp")
+        #expect(both.ids == lamps + [names[4]] && both.total == 3)
+        #expect(both.closest?["colors"] as? [String] == ["orange"])
+        #expect(both.closest?["most"] as? Int == 2 && both.closest?["words"] as? Int == 2)
+        let one = try await query("orange")
+        #expect(one.ids == [names[4]] + orange && one.total == 4)
+        #expect(one.closest?["colors"] as? [String] == ["orange"])
+        // The other conditions hold, also for whether anything has the words outside a description.
+        let trash = try await query("orange", ["scope": "trash"])
+        #expect(trash.ids == [] && trash.closest == nil)
+
+        // Where no picture has the color the search is the usual one, and so it is without a color.
+        try await describe(ids[5], "A teal vase")
+        for text in ["teal", "vase", "teal vase"] {
+            let usual = try await query(text)
+            #expect(usual.ids == [names[5]] && usual.closest == nil, "\(text)")
+        }
+
+        // The word in a title: only what has every word is listed, a description's too.
+        _ = try await store.updateItemDetails(ids[3], ItemDetailsPatch(title: .set("orange lamp")))
+        let usual = try await query("orange lamp")
+        #expect(Set(usual.ids) == [names[3], names[4]] && usual.closest == nil)
+    }
+
     @Test func aWordIsNamedAsItWasTyped() {
         let asked = SearchWords.asked("“Görvelt” 東京、 GÖRVELT x-ray Ａ４")
         #expect(asked.map(\.phrase) == ["gorvelt", "東 京", "x", "ray", "a4"])

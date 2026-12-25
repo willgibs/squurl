@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": ["descriptions.removeAll", "descriptions.write"]
+  "swift": []
 }

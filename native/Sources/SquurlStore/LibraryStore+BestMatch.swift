@@ -7,10 +7,12 @@ import SQLite3
 extension LibraryStore {
     /// How well a row of `items` fits the phrases a search asks for, the smallest best: an SQL
     /// expression, for rows the search finds. Each phrase counts by the first place where it stands:
-    /// 0 and 1 in the title, the note and the tags, 2 and 3 in what came with the item (the index's
-    /// `source`: author, file name, addresses) or is said of a part of its picture, 4 and 5 in what was read in its picture or its PDF;
-    /// the first of the two for a whole word, the second for the beginning of one, its plural or its
-    /// singular.
+    /// 0 and 1 in the title, the note and the tags; 2 and 3 in what came with the item (the index's
+    /// `source`: author, file name, addresses) or is said of a part of its picture; 4 and 5 in what
+    /// was read in its picture or its PDF; the first of the two for a whole word, the second for the
+    /// beginning of one, its plural or its singular. In its description alone it counts 6, however it
+    /// stands there, so that a row found by nothing but its description comes after every row that has
+    /// any of the phrases elsewhere.
     ///
     /// Each set of rows is read from the index once for the whole statement, however many rows ask.
     static func fit(_ phrases: [String]) -> (sql: String, arguments: StatementArguments) {
@@ -19,17 +21,19 @@ extension LibraryStore {
             "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
         var arguments = StatementArguments()
         let sums = phrases.map { phrase in
-            let (whole, begun) = ("\"\(phrase)\"", Self.begun(phrase))
+            let (whole, begun) = ("\"\(phrase)\"", PhraseQuery(phrase).text)
             arguments += [
                 "{title note tags} : \(begun)", "{title note tags} : \(whole)",
                 "source : \(begun)", begun, "source : \(whole)", whole, "body : \(whole)", whole,
+                "body : \(begun)", begun,
             ]
             return """
                 CASE WHEN rid IN (\(own)) THEN rid NOT IN (\(own))
                      WHEN rid IN (\(own)) OR rid IN (\(detailed))
                      THEN 2 + (rid NOT IN (\(own)) AND rid NOT IN (\(detailed)))
                      WHEN rid IN (\(own)) OR rid IN (\(paged)) THEN 4
-                     ELSE 5 END
+                     WHEN rid IN (\(own)) OR rid IN (\(paged)) THEN 5
+                     ELSE 6 END
                 """
         }
         return (sums.joined(separator: " + "), arguments)

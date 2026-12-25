@@ -191,7 +191,8 @@ struct MovedThings {
         }
     }
 
-    /// What hangs on an item: its places in collections and on boards, its tags and its details.
+    /// What hangs on an item: its places in collections and on boards, its tags, its details
+    /// and what is said of its picture.
     private static func hung(_ db: Database, on item: String) throws -> [Row] {
         try Row.fetchAll(
             db.cachedStatement(
@@ -202,6 +203,8 @@ struct MovedThings {
                         FROM item_tags WHERE item_id = ?1
                     UNION ALL SELECT 'item_details', item_id || '/' || id, rev
                         FROM item_details WHERE item_id = ?1
+                    UNION ALL SELECT 'item_descriptions', item_id || '/' || layer, rev
+                        FROM item_descriptions WHERE item_id = ?1
                     UNION ALL SELECT 'board_nodes', id, rev FROM board_nodes WHERE item_id = ?1
                     UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
                         FROM external_refs WHERE entity = 'items' AND entity_id = ?1

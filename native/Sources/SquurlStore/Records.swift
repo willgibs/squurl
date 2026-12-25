@@ -151,6 +151,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var collectionIDs: [CollectionID]
     /// The parts of its picture somebody pointed at, in the order they were made.
     public var details: [DetailRecord] = []
+    /// What its picture shows, in a sentence or two.
+    public var description: DescriptionRecord? = nil
     /// The placeholder colour (`0xRRGGBB`) once ingest has seen the file.
     public var placeholder: UInt32? = nil
     /// Where reading its picture stands; nil for an item that is never analysed.
@@ -198,11 +200,19 @@ public struct ItemFilter: Hashable, Sendable {
     public var kinds: Set<ItemKind>?
     /// Full-text search over title, note, item text and source.
     public var text: String?
+    /// The words of `text` are looked for everywhere but in descriptions.
+    public var passesOverDescriptions = false
     public var untagged: Bool
     public var addedAfter: Date?
     public var addedBefore: Date?
     /// Only items that have a still picture of their own (`analysable`), or only the others.
     public var picture: Bool?
+    public enum Description: Hashable, Sendable {
+        case written
+        /// An agent may still describe them (`LibraryStore.wantsDescription`).
+        case wanted
+    }
+    public var description: Description?
     /// Only items whose palette matches this color (`ColorCondition`). SQL cannot measure it:
     /// the other conditions pick the candidates and their palettes are measured in memory.
     public var color: ColorCondition?
@@ -211,7 +221,7 @@ public struct ItemFilter: Hashable, Sendable {
         scope: Scope = .library, collections: Set<CollectionID> = [], tags: Set<TagID> = [],
         batch: BatchID? = nil, kinds: Set<ItemKind>? = nil, text: String? = nil,
         untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil,
-        picture: Bool? = nil, color: ColorCondition? = nil
+        picture: Bool? = nil, description: Description? = nil, color: ColorCondition? = nil
     ) {
         self.scope = scope
         self.collections = collections
@@ -223,6 +233,7 @@ public struct ItemFilter: Hashable, Sendable {
         self.addedAfter = addedAfter
         self.addedBefore = addedBefore
         self.picture = picture
+        self.description = description
         self.color = color
     }
 }

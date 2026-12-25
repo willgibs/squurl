@@ -95,7 +95,7 @@ extension LibraryStore {
         _ body: (_ rid: Int64, _ added: Int64, _ place: Int) -> Void
     ) throws {
         let matching = try matching(db, filter)
-        let found = searchClause([whole ? "\"\(phrase)\"" : begun(phrase)])
+        let found = searchClause([PhraseQuery(phrase, whole: whole)])
         let fit = whole ? wholeFit(phrase) : fit([phrase])
         // As in `matching`: beside another list of items, each of them is asked.
         let asked = matching.source == "items" && filter.batch == nil ? found.sql : "+\(found.sql)"
@@ -111,13 +111,17 @@ extension LibraryStore {
     /// `fit` for rows that have the phrase as a whole word somewhere.
     private static func wholeFit(_ phrase: String) -> (sql: String, arguments: StatementArguments) {
         let own = "SELECT rowid FROM item_search WHERE item_search MATCH ?"
+        let paged =
+            "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
+        let whole = "\"\(phrase)\""
         return (
             """
             CASE WHEN rid IN (\(own)) THEN 0 WHEN rid IN (\(own)) OR rid IN (\(detailed)) THEN 2 \
-            ELSE 4 END
+            WHEN rid IN (\(own)) OR rid IN (\(paged)) THEN 4 ELSE 6 END
             """,
             [
-                "{title note tags} : \"\(phrase)\"", "source : \"\(phrase)\"", "\"\(phrase)\"",
+                "{title note tags} : \(whole)", "source : \(whole)", whole, "body : \(whole)",
+                whole,
             ]
         )
     }
@@ -152,8 +156,8 @@ private struct ClosestSearch {
     }
 
     /// A color's places come after every text's: a color the picture has, then its vivid one alone.
-    static let byColor = 6
-    static let byVivid = 7
+    static let byColor = 7
+    static let byVivid = 8
     /// How far an item without a palette is from any color, in tenths.
     static let far = 10_000
 
