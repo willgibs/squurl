@@ -38,11 +38,9 @@ const frames = (page: Page, n = 10) =>
     for (let i = 0; i < count; i++) await new Promise((r) => requestAnimationFrame(r));
   }, n);
 
-test("what an agent did before the marks are here shows as if they had been", async ({ page }) => {
-  const letGo = await hold(page, AFTER);
-  await open(page, "app-agents-at-work--live");
-  await drawn(page);
-  await page.evaluate(async () => {
+/** An agent adds three items to Interiors. */
+const addsThree = (page: Page) =>
+  page.evaluate(async () => {
     const c = window.__agentsMock?.app("Claude Desktop");
     if (!c) throw new Error("No story");
     const { collections } = await c.call("collections.list", {});
@@ -56,7 +54,14 @@ test("what an agent did before the marks are here shows as if they had been", as
       itemIds: free.filter((x) => !kept.has(x)).slice(0, 3),
     });
   });
-  const row = page.locator(".sq-shell-rail a").filter({ hasText: "Interiors" });
+const interiors = (page: Page) => page.locator(".sq-shell-rail a").filter({ hasText: "Interiors" });
+
+test("what an agent did before the marks are here shows as if they had been", async ({ page }) => {
+  const letGo = await hold(page, AFTER);
+  await open(page, "app-agents-at-work--live");
+  await drawn(page);
+  await addsThree(page);
+  const row = interiors(page);
   await frames(page);
   await expect(row.locator(".sq-shell-rail-dot")).toHaveCount(0);
 
@@ -64,6 +69,28 @@ test("what an agent did before the marks are here shows as if they had been", as
   await expect(row.locator(".sq-shell-rail-dot")).toBeVisible();
   await row.click();
   await expect(page.locator(".sq-shell-view-line")).toContainText("added 3 items here");
+});
+
+test("a collection opened before the marks are here has its line as they come", async ({
+  page,
+}) => {
+  const letGo = await hold(page, AFTER);
+  await open(page, "app-agents-at-work--live");
+  await drawn(page);
+  await addsThree(page);
+  await interiors(page).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Interiors" })).toBeVisible();
+  await frames(page);
+  const line = page.locator(".sq-shell-view-line");
+  await expect(line).toHaveCount(0);
+
+  await letGo();
+  await expect(line).toContainText("added 3 items here");
+  // As any other: it goes with the visit.
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await interiors(page).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Interiors" })).toBeVisible();
+  await expect(line).toHaveCount(0);
 });
 
 test("a file found missing says so for a card drawn before anyone could ask", async ({ page }) => {

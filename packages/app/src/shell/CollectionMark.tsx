@@ -64,10 +64,15 @@ export function useCollectionMarks(
   // Before paint: the row of the collection just opened never shows its dot.
   useLayoutEffect(() => store?.open(current), [store, current]);
 
-  // The line shows only if the collection had one as it opened; Undo takes it away.
-  const opened = useRef<{ id: CollectionID | null; shown: boolean }>({ id: null, shown: false });
-  if (opened.current.id !== current) {
-    opened.current = { id: current, shown: !!(current && store?.lineFor(current)) };
+  // The line shows only if the collection had one as it opened; Undo takes it away. One that was
+  // opened before the marks were here is asked about as they come: they know what came before them.
+  const opened = useRef<{ id: CollectionID | null; by: typeof store; shown: boolean }>({
+    id: null,
+    by: null,
+    shown: false,
+  });
+  if (opened.current.id !== current || opened.current.by !== store) {
+    opened.current = { id: current, by: store, shown: !!(current && store?.lineFor(current)) };
   }
   const line = opened.current.shown && current && store ? store.lineFor(current) : null;
 
