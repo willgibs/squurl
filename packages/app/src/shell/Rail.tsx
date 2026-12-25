@@ -11,6 +11,7 @@ import {
   RailNav,
   RailSection,
   SidebarRail,
+  useFades,
 } from "@squurl/ui";
 import {
   Check,
@@ -38,7 +39,6 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
-import { useFades } from "./fades.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import { RailToggle } from "./RailToggle.tsx";

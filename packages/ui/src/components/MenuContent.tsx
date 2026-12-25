@@ -11,6 +11,7 @@ import {
 import type { FinalFocus } from "../modal.ts";
 import { useFinalFocus, usePopupLayerClass, useRootOpen } from "../popupRoot.ts";
 import { useMenuRoot } from "./Menu.tsx";
+import { MenuRows } from "./MenuRows.tsx";
 import { cx, Icon } from "./util.tsx";
 
 export function MenuGroup(props: ComponentProps<typeof BaseMenu.Group>): ReactElement {
@@ -161,7 +162,7 @@ export function MenuContent({
             finalFocus={focusAfter}
             {...(label ? { "aria-label": label } : {})}
           >
-            {children}
+            <MenuRows>{children}</MenuRows>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -322,7 +323,7 @@ export function MenuSubmenu({
             // (a dialog the row opened keeps it).
             finalFocus={false}
           >
-            {children}
+            <MenuRows>{children}</MenuRows>
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
