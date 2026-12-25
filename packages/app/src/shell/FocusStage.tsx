@@ -692,11 +692,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const r = viewRect(L.v, L.n);
     const grab = { x: (from.x - r.x) / r.w, y: (from.y - r.y) / r.h };
     const picture = { src: overviewSrc, color: cssColor(item.color ?? 0), w: L.n.w, h: L.n.h };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // A synthetic pointer cannot be captured.
-    }
     const session = onDragOut(item, { pictures: [picture], grab }, e.nativeEvent);
     carried.current = { session, last: e.nativeEvent };
     surface.current?.closest(".sq-morph")?.setAttribute("data-carried", "");
@@ -734,7 +729,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const out = held && (!moves || e.metaKey) && !L.props.page && L.props.onDragOut !== undefined;
     const on = held && moves && !out;
     drag.current = { id: e.pointerId, from: p, v: L.v, page: L.page, moved: false, on, out };
-    if (on) {
+    // Held from the press on: a quick pull can be out of the window at its first move, and neither
+    // that nor the button coming up out there would be heard here.
+    if (on || out) {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -1130,6 +1127,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     onPointerMove,
     onPointerUp: endDrag,
     onPointerCancel: endDrag,
+    // However the pointer went, what was taken along is not left hanging.
+    onLostPointerCapture: () => letGo(true),
     onClick,
     onDoubleClick,
   };

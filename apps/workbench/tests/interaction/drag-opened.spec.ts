@@ -191,3 +191,38 @@ test("nothing is chosen as text on the way out, and the next click beside it clo
   await page.mouse.click(left - 12, y);
   await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });
+
+test("a quick pull is out of the window at its first move, and goes along all the same", async ({
+  page,
+}) => {
+  await open(page);
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(-60, y);
+  await expect.poll(() => calls(page)).toHaveLength(1);
+  await page.mouse.up();
+  await page.evaluate(() => window.__dragOut?.answer?.("copy"));
+  // The button is up: the pointer coming back over the picture carries nothing.
+  await page.mouse.move(x, y, { steps: 6 });
+  await expect(carried(page)).toHaveCount(0);
+  await expect(stack(page)).toHaveCount(0);
+  expect(await calls(page)).toHaveLength(1);
+});
+
+test("what is taken along is let go when the pointer is taken from the page", async ({ page }) => {
+  await open(page);
+  const { x, y } = await middle(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 30, y);
+  await expect(carried(page)).toHaveCount(1);
+  // The pointer is taken from the page, as a system alert does.
+  await stage(page).evaluate((el) => {
+    for (let id = 0; id < 100; id++) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+  });
+  await page.mouse.move(x - 32, y);
+  await expect(carried(page)).toHaveCount(0);
+  await expect(stack(page)).toHaveCount(0);
+  await page.mouse.up();
+});
