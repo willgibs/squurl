@@ -15,8 +15,14 @@ extension Handlers {
         }
         return try await call.core.sheetTurns.turn(call.caller.id) {
             let found = try await sheetItems(call, params)
+            // Before the previews are looked for (`pictureVersions`).
+            let versions = try await call.store.pictureVersions(of: found.records.map(\.id))
+            let locator = MediaLocator(store: call.store)
             var places: [SheetPlace] = []
+            var marks: [String?] = []
             for (index, record) in found.records.enumerated() {
+                let hasLarge = await locator.locate(record.id, .thumb1536) != nil
+                marks.append(versions[record.id]?.text(hasLarge: hasLarge))
                 places.append(
                     try await place(record, number: found.reached + index + 1, call.store))
             }
@@ -33,7 +39,8 @@ extension Handlers {
                         kind: API.ItemKind(rawValue: record.kind.rawValue) ?? .file,
                         name: place.name.isEmpty
                             ? nil : ItemNames.short(place.name, units: API.Limits.sheetNameMax),
-                        plays: place.plays, shows: shows[index])
+                        plays: place.plays, shows: shows[index],
+                        pictureVersion: shows[index] == .picture ? marks[index] : nil)
                 },
                 missing: found.missing, picture: picture, cursor: found.cursor)
         }

@@ -25,6 +25,26 @@ enum Closest {
         )
     }
 
+    /// The first page of what comes closest, where a search goes on beyond the `page` it found; nil
+    /// where that is the answer. It goes on when it found nothing, and for a color word also when only
+    /// their descriptions gave what it found every word: a description names colors, and the pictures
+    /// that have the color are to be found beside it as they are without one. Then its answer counts
+    /// only when it has every word and a picture's color is among them.
+    static func beyond(_ page: ItemPage, _ call: Call, _ filter: API.ItemFilter, limit: Int)
+        async throws -> (ItemPage, API.ClosestAnswer?)?
+    {
+        if page.total > 0 {
+            guard words(filter.text ?? "").contains(where: { $0.color != nil }) else { return nil }
+            var others = ItemFilter(filter)
+            others.passesOverDescriptions = true
+            guard try await call.store.queryLayout(others, limit: 1).total == 0 else { return nil }
+        }
+        let near = try await self.page(call, filter, after: nil, limit: limit)
+        guard page.total > 0 else { return near }
+        guard let says = near.1, says.most == says.words, !says.colors.isEmpty else { return nil }
+        return near
+    }
+
     /// The words of a search without the fillers, and without the single letters and digits that
     /// begin a word of nearly everything.
     static func words(_ text: String) -> [SoughtWord] {

@@ -10,6 +10,8 @@ import Testing
 @Suite struct EveryColumnMendedTests {
     typealias Made = SearchIndexAgainTests
 
+    /// The one that needs no migration any more.
+    static let newest = "descriptions-2026-12"
     static var fixtures: [String] {
         get throws {
             try FileManager.default.contentsOfDirectory(
@@ -101,6 +103,10 @@ import Testing
             (id, item_id, x, y, w, h, words, made_by, created_at, updated_at, rev)
             SELECT 'det_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', id, 1, 1, 5, 5, 'Grain', 'cli_1', 1, 1, 1 FROM items LIMIT 1;
         INSERT INTO searches VALUES ('sch_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'Lamps', 1, 'lamp', '{}', NULL, 1, 1, 1);
+        INSERT INTO models VALUES ('mdl_1', 'Feature print', '2', 1, 1, 1);
+        INSERT INTO embeddings SELECT id, 'mdl_1', x'00000000', 1, 1 FROM items LIMIT 1;
+        INSERT OR IGNORE INTO item_analysis (item_id, state, analyzed_at) SELECT id, 'done', 1 FROM items LIMIT 1;
+        INSERT INTO item_text SELECT id, 'ocr', 'Kiln', NULL, 1, 1 FROM items LIMIT 1;
         """
 
     /// A closed fixture that is only read and rolled back here.
@@ -124,7 +130,7 @@ import Testing
     /// Each column by itself, so that none hides behind another that took its row away.
     @Test func eachColumnOfEachTable() async throws {
         let dir = try TempDir()
-        let queue = try Self.database("searches-2026-12", dir)
+        let queue = try Self.database(Self.newest, dir)
         defer { try? queue.close() }
         try await queue.writeWithoutTransaction { db in
             try #require(try Schema.migrator().hasCompletedMigrations(db), "there is a newer one")
@@ -175,6 +181,218 @@ import Testing
             print("Of another type:", reached[.type, default: []].sorted().joined(separator: ", "))
             print("Against its rule:", reached[.rule, default: []].sorted().joined(separator: ", "))
         }
+    }
+
+    /// What a fault leaves of descriptions. One that cannot be read goes, and the person is told: were it
+    /// only empty, it would say that the person wants none. Whose it is, stands also in where it lies, and
+    /// the other way about.
+    @Test(arguments: [
+        "words = x'FFFE'", "words = ''", "origin = 'usgr'", "made_by = x'FFFE'",
+        "picture = x'FFFE'",
+        "layer = 'x' || substr(layer, 2)",
+    ])
+    func aDescriptionIsReadOrGoes(_ fault: String) async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try Made.copy(ofFixture: Self.newest, in: dir)
+        func rows(_ db: Database) throws -> [String: [String?]] {
+            let all = try Row.fetchAll(
+                db,
+                sql: "SELECT item_id || ' ' || layer AS place, words, origin FROM item_descriptions"
+            )
+            return Dictionary(
+                uniqueKeysWithValues: all.map {
+                    ($0["place"] as String, [$0["words"], $0["origin"]])
+                })
+        }
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        let before = try await store.pool.read(rows)
+        let app = try await store.pool.read { db in
+            try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'app.client_id'")
+        }
+        try await store.close()
+        // An item of which the agent and the person said something.
+        let both = try #require(
+            before.keys.filter { $0.hasSuffix(" own") && before[$0]?[0] != nil }
+                .map { String($0.dropLast(4)) }.first { before["\($0) written"] != nil })
+        for layer in ["own", "written"] {
+            try Made.change(
+                package,
+                """
+                PRAGMA ignore_check_constraints = ON;
+                UPDATE item_descriptions SET \(fault) WHERE item_id = '\(both)' AND layer = '\(layer)';
+                """)
+            try? FileManager.default.removeItem(at: package.cleanCloseURL)
+            let opened = try LibraryStore.open(at: package.root, options: clock.options)
+            let after = try await opened.pool.read(rows)
+            // The words are gone, or who wrote the agent's.
+            let goes =
+                fault.hasPrefix("words")
+                || fault.hasPrefix("made_by") && layer == "written"
+            var expected = before
+            if layer == "written", fault.hasPrefix("words") {
+                expected["\(both) own"] = nil
+            }
+            if goes { expected["\(both) \(layer)"] = nil }
+            #expect(after == expected, "\(layer)")
+            let lost = try await opened.mended()?.lost ?? 0
+            // Nobody misses which picture it was: the item is described again. The key is whole again.
+            let isTold = !["picture", "layer"].contains { fault.hasPrefix($0) }
+            #expect((lost > 0) == isTold, "\(layer)")
+            if !goes, fault.hasPrefix("made_by") {
+                let by = try await opened.pool.read { db in
+                    try String.fetchOne(
+                        db,
+                        sql:
+                            "SELECT made_by FROM item_descriptions WHERE item_id = ? AND layer = 'own'",
+                        arguments: [both])
+                }
+                #expect(by == app)
+            }
+            // The search goes by what stands now.
+            let (index, standing) = try await opened.pool.read { db in
+                (
+                    try Int64.fetchSet(db, sql: "SELECT id FROM description_search_docsize"),
+                    try Int64.fetchSet(
+                        db, sql: "SELECT rid FROM (\(LibraryStore.standingDescriptions))")
+                )
+            }
+            #expect(index == standing, "\(layer)")
+            try await opened.close()
+        }
+    }
+
+    /// What a mending makes of rows that name one that is not there, and what it says of that.
+    private static func mended(
+        _ package: LibraryPackage, after fault: String, _ rows: String
+    ) throws -> (rows: [String], its: LibraryStore.Mended) {
+        let queue = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: .searchWords)
+        defer { try? queue.close() }
+        var result: (rows: [String], its: LibraryStore.Mended) = ([], .init())
+        try queue.inDatabase { db in
+            try db.inTransaction {
+                // A fault asks nobody who names what it changes.
+                try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
+                try db.execute(sql: fault)
+                result.its = try LibraryStore.mendValues(db, now: Date())
+                result.rows = try String.fetchAll(db, sql: rows)
+                #expect(try !LibraryStore.hasLostReferences(db))
+                return .rollback
+            }
+        }
+        return result
+    }
+
+    /// One letter of an id that a row names is not enough to lose the row, where that can only be a fault.
+    @Test(arguments: [
+        ("item_descriptions", "item_id, layer, words"), ("item_tags", "item_id, tag_id, origin"),
+        ("collection_items", "item_id, collection_id, position"),
+    ])
+    func aRowIsGivenBackToTheOneItNames(_ table: String, _ columns: String) throws {
+        let dir = try TempDir()
+        let package = try Made.copy(ofFixture: Self.newest, in: dir)
+        let says = columns.split(separator: ", ").map { "quote(\($0))" }.joined(
+            separator: " || ' ' || ")
+        let rows = "SELECT \(says) FROM \(table) ORDER BY 1"
+        let before = try Self.mended(package, after: "SELECT 1", rows).rows
+        #expect(before.count >= 2)
+        let first = "(SELECT min(item_id) FROM \(table))"
+        for changed in [
+            "'i4m' || substr(item_id, 4)", "substr(item_id, 1, 11) || '?' || substr(item_id, 13)",
+        ] {
+            let (after, its) = try Self.mended(
+                package,
+                after: "UPDATE \(table) SET item_id = \(changed) WHERE item_id = \(first)", rows)
+            #expect(after == before, "\(changed)")
+            #expect(its.read > 0 && its.lost == 0, "\(changed)")
+        }
+        // The last letters say nothing certain, so it goes, and is told of.
+        let (after, its) = try Self.mended(
+            package,
+            after:
+                "UPDATE \(table) SET item_id = substr(item_id, 1, 29) || '?' WHERE item_id = \(first)",
+            rows)
+        #expect(after.count < before.count && Set(after).isSubset(of: before))
+        #expect(its.read == 0 && its.lost == before.count - after.count)
+    }
+
+    /// The person did not see the first any more, and wrote it again.
+    @Test func whatWasWrittenAgainSinceStands() throws {
+        let dir = try TempDir()
+        let package = try Made.copy(ofFixture: Self.newest, in: dir)
+        let own =
+            "SELECT words FROM item_descriptions WHERE layer = 'own' AND words IS NOT NULL ORDER BY 1"
+        let before = try Self.mended(package, after: "SELECT 1", own).rows
+        let first =
+            "(SELECT min(item_id) FROM item_descriptions WHERE layer = 'own' AND words IS NOT NULL)"
+        let (after, its) = try Self.mended(
+            package,
+            after: """
+                CREATE TEMP TABLE said AS SELECT * FROM item_descriptions
+                    WHERE layer = 'own' AND item_id = \(first);
+                UPDATE said SET item_id = substr(item_id, 1, 11) || '?' || substr(item_id, 13), words = 'Old';
+                INSERT INTO item_descriptions SELECT * FROM said;
+                """, own)
+        #expect(after == before)
+        #expect(its.read == 0 && its.lost == 1)
+    }
+
+    /// A fault changes one id. Where a hundred are not found, it is what they name that is gone.
+    @Test(arguments: [100, 101]) func manyThatNameNothingAreNotLookedFor(_ count: Int) throws {
+        let dir = try TempDir()
+        let package = try Made.copy(ofFixture: Self.newest, in: dir)
+        let tags = "SELECT tag_id FROM item_tags WHERE tag_id GLOB 'tag_01JD3R5?8Q*' ORDER BY 1"
+        let (after, its) = try Self.mended(
+            package,
+            after: """
+                CREATE TEMP TABLE numbers AS WITH RECURSIVE n(i) AS
+                    (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(count)) SELECT i FROM n;
+                INSERT INTO tags (id, name, name_key, created_at, rev)
+                    SELECT printf('tag_01JD3R5V8Q2W6Y9Z0A1%03d2C3D', i), 'Tag ' || i, 'tag ' || i, 1, 1
+                    FROM numbers;
+                INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT (SELECT min(id) FROM items), printf('tag_01JD3R5?8Q2W6Y9Z0A1%03d2C3D', i), 'user', 1, 1
+                    FROM numbers;
+                """, tags)
+        #expect(after.count == (count == 100 ? 100 : 0))
+        #expect(after.allSatisfy { $0.hasPrefix("tag_01JD3R5V8Q") })
+        #expect(its.read == after.count && its.lost == count - after.count)
+    }
+
+    /// Ids that are made at once count up in their last letters. Where the row of one is gone, what it had is
+    /// not its neighbour's.
+    @Test func whatOneHadIsNotGivenToItsNeighbour() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir, clock: TestClock(Date()))
+        var ids: [String] = []
+        for seed in UInt8(1)...2 {
+            ids.append(
+                try await store.addItem(fromFile: dir.png("\(seed).png", seed: seed)).itemID
+                    .rawValue)
+        }
+        let id = ItemID(unchecked: ids[0])
+        _ = try await store.writeDescriptions(
+            [(id, "Grandmother's lantern")], language: nil, replace: false, asPerson: true)
+        _ = try await store.addTag(named: "teal", to: [id])
+        try await store.close()
+        // As near to each other as two ids can be, and what the first had stays behind.
+        let near = ids[0].dropLast() + (ids[0].hasSuffix("Z") ? "Y" : "Z")
+        let (left, its) = try Self.mended(
+            LibraryPackage(root: dir.libraryURL),
+            after: """
+                CREATE TEMP TABLE said AS SELECT * FROM item_descriptions;
+                CREATE TEMP TABLE tagged AS SELECT * FROM item_tags;
+                UPDATE items SET id = '\(near)' WHERE id = '\(ids[1])';
+                DELETE FROM items WHERE id = '\(ids[0])';
+                INSERT INTO item_descriptions SELECT * FROM said;
+                INSERT INTO item_tags SELECT * FROM tagged;
+                """,
+            """
+            SELECT item_id FROM item_descriptions UNION ALL SELECT item_id FROM item_tags
+            """)
+        #expect(left == [])
+        #expect(its.read == 0 && its.lost == 2)
     }
 
     /// Every table of every version at once, whatever that version made of it, and as it is opened.
@@ -481,11 +699,43 @@ import Testing
         try await opened.close()
     }
 
+    /// What a picture shows is said again of the picture it was said of, and found by, as the library opens.
+    @Test func aDescriptionIsGivenBackAsTheLibraryOpens() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let store = try makeStore(dir, clock: clock)
+        let id = try await store.addItem(fromFile: dir.png("a.png")).itemID
+        let other = try await store.addItem(fromFile: dir.png("b.png", seed: 9)).itemID
+        _ = try await store.writeDescriptions(
+            [(item: id, words: "A carved lintel")], language: nil, replace: false, asPerson: true)
+        try await store.close()
+        let package = LibraryPackage(root: dir.libraryURL)
+        try Made.change(
+            package,
+            """
+            PRAGMA foreign_keys = OFF;
+            UPDATE item_descriptions SET item_id = substr(item_id, 1, 11)
+                || CASE substr(item_id, 12, 1) WHEN '7' THEN '8' ELSE '7' END || substr(item_id, 13);
+            """)
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
+        let opened = try LibraryStore.open(at: package.root, options: clock.options)
+        let mended = try #require(try await opened.mended())
+        #expect((mended.read, mended.lost) == (1, 0))
+        #expect(
+            try await opened.items([id, other]).map(\.description?.words) == [
+                "A carved lintel", nil,
+            ])
+        let found = try await opened.queryLayout(ItemFilter(text: "lintel"), limit: 10).rows.map(
+            \.id)
+        #expect(found == [id])
+        try await opened.close()
+    }
+
     /// Ids were written by every version and will be by others. How one looks is no reason to touch it.
     @Test func idsOfAnotherFormAreLeftAsTheyAre() async throws {
         let dir = try TempDir()
         let clock = TestClock(Date())
-        let package = try Made.copy(ofFixture: "searches-2026-12", in: dir)
+        let package = try Made.copy(ofFixture: Self.newest, in: dir)
         let queue = try DatabaseQueue(
             path: package.databaseURL.path, configuration: .searchWords)
         /// All that is written in our tables but what Squurl notes at each opening.

@@ -10,7 +10,8 @@ enum Entities {
     /// settings, jobs...) are bookkeeping and never reach clients.
     static let byTable: [String: API.ChangeEntity] = [
         "items": .item, "item_media": .itemMedia, "item_tags": .itemTag,
-        "item_colors": .itemColor, "item_details": .itemDetail, "item_text": .itemText,
+        "item_colors": .itemColor, "item_details": .itemDetail,
+        "item_descriptions": .itemDescription, "item_text": .itemText,
         "collections": .collection,
         "collection_items": .collectionItem, "tags": .tag, "boards": .board,
         "board_nodes": .boardNode, "external_refs": .externalRef, "clients": .client,
@@ -50,7 +51,18 @@ extension API.Item {
                     confidence: $0.confidence)
             },
             collectionIds: record.collectionIDs,
-            details: record.details.isEmpty ? nil : record.details.map(API.ItemDetail.init))
+            details: record.details.isEmpty ? nil : record.details.map(API.ItemDetail.init),
+            description: record.description.map(API.ItemDescription.init))
+    }
+}
+
+extension API.ItemDescription {
+    init(_ record: DescriptionRecord) {
+        self.init(
+            words: record.words,
+            origin: API.DescriptionOrigin(rawValue: record.origin) ?? .agent, madeBy: record.madeBy,
+            writtenAt: record.writtenAt, language: record.language,
+            earlierPicture: record.isOfEarlierPicture ? true : nil)
     }
 }
 
@@ -201,7 +213,9 @@ extension ItemFilter {
             kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
             text: filter.text, untagged: filter.untagged ?? false,
             addedAfter: filter.addedAfter, addedBefore: filter.addedBefore,
-            picture: filter.picture, color: filter.color.map(Colors.condition))
+            picture: filter.picture,
+            description: filter.description.map { $0 == .written ? .written : .wanted },
+            color: filter.color.map(Colors.condition))
     }
 }
 

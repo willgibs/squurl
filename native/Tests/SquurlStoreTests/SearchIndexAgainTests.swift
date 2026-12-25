@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SQLite3
+import SquurlModels
 import Testing
 
 @testable import SquurlStore
@@ -167,6 +168,83 @@ import Testing
             try String.fetchAll(db, sql: schema)
         }
         #expect(there == ours)
+    }
+
+    /// What can happen to the index of descriptions. It keeps no words, so it is filled from the ones
+    /// that stand.
+    enum DescriptionsDisagree: String, CaseIterable {
+        case neverHeardOf = "DELETE FROM description_search;"
+        case longGone = "INSERT INTO description_search (rowid, words) VALUES (999, 'ghost');"
+        case rowMissing = "DELETE FROM description_search_docsize;"
+        case partsUnreadable = "UPDATE description_search_data SET block = x'FFFFFFFFFF';"
+        case formatUnknown = "UPDATE description_search_config SET v = 99 WHERE k = 'version';"
+        case pageUnreadable = ""
+
+        func make(_ package: LibraryPackage) throws {
+            switch self {
+            // These go through the index, which needs the words of its own.
+            case .neverHeardOf, .longGone: try SearchIndexAgainTests.change(package, rawValue)
+            case .pageUnreadable:
+                try Disagreement.pageUnreadable.spoil("description_search_data", package)
+            default: try SearchIndexAgainTests.changeWithTool(package.databaseURL, rawValue)
+            }
+        }
+    }
+
+    @Test(arguments: DescriptionsDisagree.allCases)
+    func theIndexOfDescriptionsIsFilledAgainFromThoseThatStand(_ disagreement: DescriptionsDisagree)
+        async throws
+    {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let store = try makeStore(dir, clock: clock)
+        let agent = ClientID.generate()
+        try await store.registerClient(
+            id: agent, name: "Agent", kind: .agent, scopes: ["read", "organize"])
+        var items: [ItemID] = []
+        for seed in UInt8(1)...3 {
+            let file = try dir.png("\(seed).png", seed: seed)
+            items.append(try await store.addItem(fromFile: file).itemID)
+        }
+        // The first is the agent's, over the second the person wrote, and the third is taken away.
+        _ = try await store.writeDescriptions(
+            [
+                (items[0], "A teal chair"), (items[1], "A covered lamp"),
+                (items[2], "A removed kettle"),
+            ],
+            language: nil, replace: false, asPerson: false,
+            context: MutationContext(client: agent))
+        _ = try await store.writeDescriptions(
+            [(items[1], "Grandmother's lantern"), (items[2], nil)],
+            language: nil, replace: false, asPerson: true)
+        try await store.close()
+        let package = LibraryPackage(root: dir.libraryURL)
+        try disagreement.make(package)
+        try Self.files.removeItem(at: package.cleanCloseURL)
+
+        let words = ["teal", "lantern", "covered", "removed", "ghost"]
+        let found = try await Self.read(package, clock.options) { db in
+            try words.map { word in
+                try String.fetchAll(
+                    db,
+                    sql: """
+                        SELECT id FROM items WHERE rid IN (SELECT rowid FROM description_search
+                                                           WHERE description_search MATCH ?)
+                        """, arguments: [word])
+            }
+        }
+        #expect(found == [[items[0].rawValue], [items[1].rawValue], [], [], []])
+        let checks = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: .searchWords)
+        let (problems, sound) = try await checks.read { db in
+            (try String.fetchAll(db, sql: "PRAGMA integrity_check"), try LibraryStore.check(db))
+        }
+        try checks.close()
+        #expect(problems == ["ok"] && sound.searchIndexes.isEmpty && !sound.isUnreadable)
+        // The words themselves are the library's, and nothing touched them.
+        let again = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await again.items([items[0]]).first?.description?.words == "A teal chair")
+        try await again.close()
     }
 
     /// A check that was cut short says nothing of the index, which is left alone.

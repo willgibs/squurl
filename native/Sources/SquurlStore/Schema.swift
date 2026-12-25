@@ -17,6 +17,7 @@ enum Schema {
         "tags": ["id"],
         "item_tags": ["item_id", "tag_id"],
         "item_details": ["item_id", "id"],
+        "item_descriptions": ["item_id", "layer"],
         "item_colors": ["item_id", "idx"],
         "item_text": ["item_id", "source"],
         "item_analysis": ["item_id"],
@@ -51,6 +52,7 @@ enum Schema {
             [
                 ("item_media", "item_id", "id"), ("collection_items", "item_id", "id"),
                 ("item_tags", "item_id", "id"), ("item_details", "item_id", "id"),
+                ("item_descriptions", "item_id", "id"),
                 ("item_colors", "item_id", "id"),
                 ("item_text", "item_id", "id"), ("item_analysis", "item_id", "id"),
                 ("embeddings", "item_id", "id"),
@@ -103,6 +105,7 @@ enum Schema {
         migrator.registerMigration("v20_original_reads", migrate: v20OriginalReads)
         migrator.registerMigration("v21_details", migrate: v21Details)
         migrator.registerMigration("v22_searches", migrate: v22Searches)
+        migrator.registerMigration("v23_descriptions", migrate: v23Descriptions)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

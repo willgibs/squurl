@@ -6,6 +6,7 @@
 // For `reads-2026-12` one original is edited as another app would, and read anew by the build.
 // For `details-2026-12` parts of the pictures are pointed at, by the app and by an agent.
 // For `searches-2026-12` searches are kept, one of each condition there is.
+// For `descriptions-2026-12` an agent says what pictures show, and the app corrects it.
 // Everything is drawn here; nothing is downloaded. See README.md beside this file.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -263,6 +264,34 @@ try {
       deleted: { id: brief.id, activity: deleted.activityId, name: "Kept for a while" },
     };
   }
+  let descriptions;
+  if (name.startsWith("descriptions-")) {
+    await core.open("a", "Curator", "agent", ["read", "organize"]);
+    const say = async (session, ...said) => {
+      const { outcomes, activityId } = await core.call(
+        "descriptions.write",
+        { language: "en", descriptions: said.map(([id, words]) => ({ id, words })) },
+        session,
+      );
+      if (outcomes.some((o) => o.status !== "written" && o.status !== "removed"))
+        throw new Error(JSON.stringify(outcomes));
+      return activityId;
+    };
+    await say("a", [riso, "Bands of indigo over a brick red ground, printed on rough paper"],
+      [kiln, "A page about a pottery studio with its oven"], [book, "A plain sheet of typewritten lines"]);
+    await say("s", [kiln, "The studio where we bought the blue bowls"]);
+    await say("s", [old, "Kept in the Trash with its item"]);
+    // Taken away by the person: what the agent wrote is still under it.
+    const removed = await say("s", [book, null]);
+    const { items } = await core.call("items.get", { ids: [riso, kiln, old, book] });
+    descriptions = {
+      kept: items.flatMap(({ id, description }) => (description ? [{ item: id, description }] : [])),
+      search: { text: "bowl", finds: [kiln] },
+      // Only an agent's words under the person's have it.
+      covered: "pottery",
+      removed: { activity: removed, item: book, words: "A plain sheet of typewritten lines", word: "typewritten" },
+    };
+  }
   const { board, nodes } = await core.call("boards.get", { id: wall.board.id });
   const boards = [{ id: board.id, name: board.name, trashed: false, nodes }];
   await core.close();
@@ -296,6 +325,7 @@ try {
     ...(replaced.length && { replaced }),
     ...(details && { details }),
     ...(searches && { searches }),
+    ...(descriptions && { descriptions }),
     migrations: sql(db, "SELECT identifier FROM grdb_migrations ORDER BY rowid").split("\n"),
   };
   // Checkpointed and empty, so the database alone is the library (SQLite makes them again).

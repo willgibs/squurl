@@ -57,6 +57,8 @@ extension Handlers {
             try await call.store.items(params.ids).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
         let wanted = MediaVariants.ingest(params.variant)
+        // Before the files are looked for (`pictureVersions`).
+        let versions = try await call.store.pictureVersions(of: params.ids)
         var media: [API.MediaFile] = []
         var missing: [ItemID] = []
         var pending: [ItemID] = []
@@ -90,10 +92,18 @@ extension Handlers {
                 (width, height) = await call.core.measure(url) ?? known
                 mime = MediaVariants.mime(ofDerived: url)
             }
+            let version: String?
+            if wanted == .original {
+                version = versions[id]?.ofOriginal
+            } else {
+                let hasLarge = await locator.locate(id, .thumb1536) != nil
+                version = versions[id]?.text(hasLarge: hasLarge)
+            }
             media.append(
                 API.MediaFile(
                     id: id, variant: params.variant, path: withPath ? url.path : nil, mime: mime,
-                    width: max(0, width), height: max(0, height), byteSize: max(0, size)))
+                    width: max(0, width), height: max(0, height), byteSize: max(0, size),
+                    pictureVersion: version))
         }
         return API.ItemsMediaResult(media: media, missing: missing, pending: pending)
     }

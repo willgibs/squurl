@@ -12,6 +12,8 @@ public struct TextMatch: Sendable, Hashable {
     public var page: PageMatch?
     /// Which of its details; only when `fields` holds `detail`.
     public var detail: DetailMatch?
+    /// Where in its description; only when `fields` holds `description`.
+    public var description: API.DescriptionMatch?
 }
 
 extension LibraryStore {
@@ -25,8 +27,9 @@ extension LibraryStore {
     public func textMatches(_ text: String, ids: [ItemID]) async throws -> [ItemID: TextMatch] {
         let raw = Array(Set(ids.map(\.rawValue)))
         guard !raw.isEmpty else { return [:] }
-        let phrases = Self.ftsPhrases(text)
-        let query = phrases?.joined(separator: " OR ")
+        let asked = Self.asked(text)
+        let phrases = asked?.map(\.text)
+        let query = phrases.map(Self.any)
         let fields = API.MatchField.allCases
         // The texts read here, in the order of `fields` (a field with no column never matches).
         // Rows are keyed by `perItem`.
@@ -52,7 +55,7 @@ extension LibraryStore {
                     """, arguments: StatementArguments(raw))
             var found: [ItemID: TextMatch] = [:]
             for row in rows { found[ItemID(unchecked: row["id"])] = TextMatch() }
-            guard let query, let phrases else { return found }
+            guard let query, let phrases, let asked else { return found }
             try db.execute(
                 sql: """
                     CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_match
@@ -85,8 +88,8 @@ extension LibraryStore {
                     found[id]?.imageTextSnippet = Self.snippet(marked: marked, text: text)
                 }
             }
-            // The words on a PDF's pages are asked of their own index, and then those of the details,
-            // last as in the contract.
+            // The words on a PDF's pages are asked of their own index, then those of the details and
+            // of the description, last as in the contract.
             for (id, page) in try Self.matchedPages(db, phrases, ids: raw) {
                 found[ItemID(unchecked: id)]?.fields.append(.pageText)
                 found[ItemID(unchecked: id)]?.page = page
@@ -94,6 +97,10 @@ extension LibraryStore {
             for (id, detail) in try Self.matchedDetails(db, phrases, ids: raw) {
                 found[ItemID(unchecked: id)]?.fields.append(.detail)
                 found[ItemID(unchecked: id)]?.detail = detail
+            }
+            for (id, description) in try Self.matchedDescriptions(db, asked, ids: raw) {
+                found[ItemID(unchecked: id)]?.fields.append(.description)
+                found[ItemID(unchecked: id)]?.description = description
             }
             return found
         }
