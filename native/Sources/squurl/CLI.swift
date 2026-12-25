@@ -39,6 +39,7 @@ struct CLI: Sendable {
     }
 
     static let notOpen = "Squurl is not open. Open Squurl to continue."
+    static let busy = "Squurl is busy; try again shortly."
     static let notPaired = "Squurl has not allowed the command line yet. Run `squurl pair`."
     static let pairingTimeout =
         "No answer in Squurl; the request stays in Settings › Agents. Run `squurl pair` again after allowing it."
@@ -113,6 +114,10 @@ struct CLI: Sendable {
 
     // MARK: Connecting and calling
 
+    static var isBusy: Failure {
+        Failure(code: 9, message: busy, error: apiError("LIBRARY_LOCKED", busy))
+    }
+
     /// Connects as the paired command line, or fails as cli.md says.
     func connect() async throws(Failure) -> LinkSession {
         if let socketProblem {
@@ -126,6 +131,7 @@ struct CLI: Sendable {
             throw Failure(
                 code: 3, message: Self.notOpen,
                 error: Self.apiError("APP_NOT_RUNNING", Self.notOpen))
+        case .busy: throw Self.isBusy
         case .unpaired:
             throw Failure(
                 code: 4, message: Self.notPaired,

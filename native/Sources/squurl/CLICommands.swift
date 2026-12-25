@@ -77,6 +77,7 @@ extension CLI {
                         "ACCESS_DENIED", Self.pairingTimeout, reason: "pairing_timeout"))
             case .refused(let reason, let message):
                 throw Self.refusal(reason, message)
+            case .busy: throw Self.isBusy
             case .appNotRunning:
                 throw Failure(
                     code: 3, message: Self.notOpen,

@@ -66,6 +66,10 @@ struct ToolError: Error, Sendable {
         sentence: Sentence.appNotRunning, code: "APP_NOT_RUNNING", message: "Squurl is not open.",
         retryable: true)
 
+    static let busy = ToolError(
+        sentence: Sentence.locked, code: "LIBRARY_LOCKED",
+        message: "Squurl is open and did not answer in time.", retryable: true)
+
     static let noIdentity = ToolError(
         sentence: Sentence.noIdentity, code: "ACCESS_DENIED",
         message: "This agent sent no client name and was started without --client.",
