@@ -10,9 +10,9 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { IconButton } from "./Button.tsx";
+import { Button, IconButton } from "./Button.tsx";
 import { swallowHeldReturn } from "./heldReturn.ts";
-import type { ToastManager } from "./Toast.tsx";
+import type { ToastAlso, ToastManager } from "./Toast.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";
 
@@ -177,6 +177,8 @@ function useFocusFromBefore({ limited }: ToastObject) {
 export function ToastItem({ toast }: { toast: ToastObject }): ReactElement {
   const lines = linesOf(toast.description);
   const root = useFocusFromBefore(toast);
+  const { close } = BaseToast.useToastManager();
+  const also = (toast.data as { also?: ToastAlso } | undefined)?.also;
   const title = <BaseToast.Title className="sq-toast-title">{clean(toast.title)}</BaseToast.Title>;
   return (
     <BaseToast.Root
@@ -209,6 +211,17 @@ export function ToastItem({ toast }: { toast: ToastObject }): ReactElement {
             </BaseToast.Description>
           </>
         )}
+        {also ? (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              close(toast.id);
+              also.run();
+            }}
+          >
+            {also.label}
+          </Button>
+        ) : null}
         {toast.actionProps ? (
           <BaseToast.Action className="sq-unbutton sq-button" data-variant="quiet" />
         ) : null}

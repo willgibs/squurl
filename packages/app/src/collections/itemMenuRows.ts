@@ -4,6 +4,7 @@ import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import type { OpensIn } from "../host.ts";
+import { getWords } from "../links/board.ts";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
 import { FILE_MISSING, FILES_MISSING, plural } from "../shell/messages.ts";
 import { hasFile } from "./hasFile.ts";
@@ -98,7 +99,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   const links = c.pictureless ?? 0;
   const get = when(c.host.visits && links > 0, {
     id: "getPicture",
-    text: links === 1 ? "Get Picture" : `Get ${links.toLocaleString()} Pictures`,
+    text: getWords(links),
   });
   let groups: Row[][];
   if (c.count > 1) {
