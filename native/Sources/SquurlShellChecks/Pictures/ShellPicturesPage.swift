@@ -80,6 +80,23 @@ extension ShellPictures {
         // A move in the page (never the system's pointer), clear of the stage's edges, as a person's.
         const stir = () => window.dispatchEvent(
           new PointerEvent("pointermove", { clientX: 200, clientY: innerHeight / 2, bubbles: true }));
+        // The pointer at a place of the opened picture, in fractions of it: in the page only.
+        const over = (x, y) => {
+          const r = (document.querySelector(".sq-pdf[data-up] .sq-pdf-page[data-shown]")
+            ?? document.querySelector(".sq-morph-image")).getBoundingClientRect();
+          const [clientX, clientY] = [r.x + x * r.width, r.y + y * r.height];
+          for (const by of [4, 0]) document.elementFromPoint(clientX, clientY)?.dispatchEvent(
+            new PointerEvent("pointermove", { clientX: clientX - by, clientY, bubbles: true,
+              pointerType: "mouse", isPrimary: true }));
+        };
+        // Details made for one state; `home` takes them away, so that no other picture shows them.
+        const pointed = [];
+        const point = async (itemId, parts) => {
+          for (const { words, page, at: [x, y, width, height] } of parts) {
+            const place = { x, y, width, height, ...(page ? { page } : {}) };
+            pointed.push((await rpc("details.add", { itemId, place, ...(words ? { words } : {}) })).detail.id);
+          }
+        };
         // How far the grid is from its top.
         const scrolled = () => {
           let most = 0;
@@ -165,6 +182,7 @@ extension ShellPictures {
             key("Escape");
             await settle(2000, 150);
           }
+          for (const id of pointed.splice(0)) await rpc("details.remove", { id });
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
           // A search can hold more than words: a color, a picture that the others are to be like. In a
@@ -260,7 +278,7 @@ extension ShellPictures {
           for (const [id, itemIds] of Object.entries(out)) await rpc("collections.removeItems", { id, itemIds });
         };
         window.__pics = { every, records, inbox, stir, emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
-          done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover };
+          done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover, over, point };
         return "{}";
         """#
 
@@ -851,6 +869,44 @@ extension ShellPictures {
             """)
     }
 
+    /// A save with parts of it pointed at, their list beside it, or without it as the view is that
+    /// narrow. `then` is done before the picture.
+    private static func details(_ id: String, _ parts: String, beside: Bool = true, _ then: String)
+        -> String
+    {
+        body(
+            """
+            const id = \(id);
+            const parts = \(parts);
+            if (!id) return P.done(false, "the save to point at was not found");
+            await P.point(id, parts);
+            const r = await P.focus(id);
+            if (!r.ok) return r;
+            const shown = () => P.all(".sq-shell-inspector .sq-shell-details").length > 0;
+            if (shown() !== \(beside)) P.cmd("focus.inspector");
+            if (!(await P.until(() => shown() === \(beside), 4000))) return P.done(false, "the Inspector did not come or go");
+            const rows = () => P.all(".sq-pointed-crop img").length;
+            if (\(beside) && !(await P.until(() => rows() === parts.length, 20000)))
+              return P.done(false, `${rows()} of ${parts.length} details have their crop in the list`);
+            await P.until(() => !P.all(".sq-shell-inspector [aria-busy=true]").length, 30000);
+            await P.settle();
+            \(then)
+            const marks = () =>
+              [...document.querySelectorAll(".sq-pointed-mark")].some((m) => Number(m.style.opacity) > 0);
+            if (!(await P.until(marks, 2000))) return P.done(false, "no corners show on the picture");
+            return P.done();
+            """)
+    }
+    private static let risers = """
+        (await P.rpc("items.query", { filter: { text: "Risers" }, limit: 5 })).rows[0]?.[0]
+        """
+    private static let risersParts = """
+        [{ at: [0.225, 0.045, 0.075, 0.055], words: "The dot of the i stands exactly on the cap line" },
+         { at: [0.665, 0.62, 0.15, 0.095], words: "One warm line against all that green" },
+         { at: [0.7, 0.91, 0.25, 0.06], words: "Three lines ranged right, in the size of the issue line at the top" },
+         { at: [0.33, 0.55, 0.22, 0.17] }]
+        """
+
     /// The states after the seed, in the order they are drawn.
     static let states: KeyValuePairs<String, String> = [
         "grid-small": cards("small"),
@@ -898,6 +954,28 @@ extension ShellPictures {
                 new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
               return P.until(() => P.all(".sq-pdf-page[data-shown] > div:nth-of-type(2) > img").length, 4000);
             })()
+            """),
+        // Parts of a picture somebody pointed at: their list, with the pointer on the second; the way
+        // to it gone; without the Inspector, where the words stand on the picture; and on a PDF's page.
+        "focus-details": details(risers, risersParts, "P.over(0.74, 0.667);"),
+        "focus-details-there": details(
+            risers, risersParts,
+            """
+            P.press(P.all(".sq-pointed-crop")[1]);
+            await P.settle();
+            P.over(0.74, 0.667);
+            """),
+        "focus-details-alone": details(risers, risersParts, beside: false, "P.over(0.74, 0.667);"),
+        "focus-details-pdf": details(
+            "I.pdf",
+            """
+            [{ page: 1, at: [0.09, 0.18, 0.82, 0.31], words: "One flower carries it from across the street" },
+             { page: 2, at: [0.06, 0.1, 0.5, 0.26], words: "The two letters show the whole face" }]
+            """,
+            """
+            P.press(P.all(".sq-pointed-crop")[1]);
+            await P.settle();
+            P.over(0.3, 0.2);
             """),
         "focus-file": body("return P.focus(I.file);"),
         // A logo on nothing stands on the tile it is seen on, whatever the window's ground.
