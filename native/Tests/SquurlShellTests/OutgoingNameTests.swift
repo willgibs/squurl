@@ -123,6 +123,40 @@ import WebKit
         }
     }
 
+    /// macOS's note of where a file came from goes along, and so does no ending that only its sender
+    /// gave it.
+    @Test func whatCameFromElsewhereLeavesAsThat() async throws {
+        try await withLibrary { library in
+            let agent = try await library.core.openSession(
+                id: .generate(), name: "Agent", kind: .agent, scopes: [.add])
+            let picture = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0)
+            let png = try #require(picture?.representation(using: .png, properties: [:]))
+            let inputs = [("image/jpeg", png), ("text/html", Data("only words".utf8))].map {
+                ["kind": "data", "mime": $0, "base64": $1.base64EncodedString(), "title": "Chair"]
+            }
+            let answer = try BoardPictureConsentTests.object(
+                await agent.handle(
+                    Data(
+                        json([
+                            "v": 1, "id": "a", "command": "items.add", "params": ["inputs": inputs],
+                        ]).utf8)))
+            let outcomes = (answer["result"] as? [String: Any])?["outcomes"] as? [[String: Any]]
+            let ids = (outcomes ?? []).compactMap { $0["id"] as? String }
+            try #require(ids.count == 2, "\(answer)")
+            let native = native(library.mediaResolver)
+            _ = try await native.beginFileDrag(
+                json(["items": ids.map { ["id": $0, "variant": "original"] }]))
+            _ = try await native.copyPicture(json(["itemIds": ids]))
+            for files in [try dragged(), try #require(effects.copiedFiles.last)] {
+                #expect(files.map(\.lastPathComponent) == ["Chair.png", "Chair"])
+                #expect(files.allSatisfy { FromElsewhere.isNoted($0.path) })
+            }
+        }
+    }
+
     /// The panel's page has the names of what it was given, and of nothing else.
     @Test func thePanelHasNoNameOfAnItemItWasNotGiven() async throws {
         let library = MapResolver([:], names: ["a": .init(title: "A"), "b": .init(title: "B")])

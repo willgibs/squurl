@@ -60,8 +60,9 @@ declare global {
       sampled: number | null;
       /** What `shell.licenses` answers. */
       licenses: LicensePackage[];
-      /** What `defaultApp` answers (the card's menu's "Open in …"); null: no app. */
-      appName: string | null;
+      /** What `defaultApp` answers (the card's menu's "Open in …"); null: no app; false: a file
+       * that is not opened from Squurl. */
+      appName: string | null | false;
     };
     /** The fake host's update state: read it, or set it (as `shell.updateChanged` would). */
     __updateMock?: { state: UpdateState; set(state: UpdateState): void };

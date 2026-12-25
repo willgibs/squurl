@@ -400,6 +400,8 @@ extension LibraryStore {
                     if isStopped() { throw CancellationError() }
                     try output.write(contentsOf: Data($0))
                 }
+                // A clone has it already.
+                FromElsewhere.copy(from: descriptor, to: temporary.path)
             }
             Self.unlock(temporary)
         }

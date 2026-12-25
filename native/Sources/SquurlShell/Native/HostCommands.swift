@@ -18,7 +18,7 @@ public protocol HostEffects: AnyObject {
     /// Squurl quits: copies that a paste would still bring give way to their originals.
     func leaveOriginals()
     /// Opens a file in the app the Mac opens it with. False when the system refused.
-    func openFile(_ file: URL) -> Bool
+    func openFile(_ file: FileToOpen) -> Bool
     /// The display name of the app the Mac opens `file` with; nil when there is none.
     func defaultApp(for file: URL) -> String?
     /// Selects every file in one Finder window.

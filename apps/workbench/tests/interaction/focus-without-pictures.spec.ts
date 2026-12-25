@@ -322,6 +322,20 @@ test("the file's first button says default app until the host names the app", as
   await expect(first).toHaveText("Open in Preview");
 });
 
+test("a file that is not opened from Squurl is shown in Finder alone", async ({ page }) => {
+  await useFakeHost(page);
+  await page.addInitScript(() => {
+    const check = setInterval(() => {
+      if (!window.__hostMock) return;
+      window.__hostMock.appName = false;
+      clearInterval(check);
+    });
+  });
+  await openStory(page, story("closed"));
+  await openCase(page, "file");
+  await expect(page.locator(".sq-focus-page .sq-button")).toHaveText(["Show in Finder"]);
+});
+
 test("in a browser a file has no buttons", async ({ page }) => {
   await openStory(page, story("file-in-browser"));
   await expect(page.locator(".sq-focus-page")).toContainText("moodboard-assets.zip");

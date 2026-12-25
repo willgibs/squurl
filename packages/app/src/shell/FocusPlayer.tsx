@@ -20,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { takePlaying } from "../alive.ts";
+import type { OpensIn } from "../host.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { frameAt, frameEnd, frameStart } from "./frameTimes.ts";
 import { type BarParts, FrameNumber, numberOf, once, PlayerBar } from "./PlayerBar.tsx";
@@ -351,7 +352,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   // A video that cannot be played says so once the morph has landed (an animated picture keeps
   // its still picture and says nothing); the host names the app that opens it.
   const [said, setSaid] = useState(false);
-  const [app, setApp] = useState<string | null | undefined>(undefined);
+  const [app, setApp] = useState<OpensIn | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per failure; props read late.
   useEffect(() => {
     if (!failed || kind !== "video") return;

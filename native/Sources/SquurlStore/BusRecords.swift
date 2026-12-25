@@ -50,15 +50,20 @@ public struct NewItem: Sendable, Hashable {
     public var isFound = false
     /// For a link: the picture of its page that came with it.
     public var picture: NewLinkPicture?
+    /// Its bytes are not the person's own file: another program sent them, or they were downloaded.
+    /// They are stored under the ending they bear out, with macOS's note of where they came from,
+    /// and no program is taken (`FileKinds`, `FromElsewhere`).
+    public var isFromElsewhere: Bool
 
     public init(
         _ content: NewItemContent, details: ItemDetails = ItemDetails(), fileRoots: [URL]? = nil,
-        picture: NewLinkPicture? = nil
+        picture: NewLinkPicture? = nil, isFromElsewhere: Bool = false
     ) {
         self.content = content
         self.details = details
         self.fileRoots = fileRoots
         self.picture = picture
+        self.isFromElsewhere = isFromElsewhere
     }
 }
 

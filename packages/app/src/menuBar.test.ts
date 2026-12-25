@@ -175,6 +175,7 @@ it("never dims Go's page for being the one that shows (the palette hides its row
 
 it("names the default app in File › Open in, cleaned and short enough for the menu", () => {
   expect(openInTitle(null)).toBe("Open in Default App");
+  expect(openInTitle(false)).toBe("Open in Default App");
   expect(openInTitle("")).toBe("Open in Default App");
   expect(openInTitle("\u200B\u202E")).toBe("Open in Default App");
   expect(openInTitle("Pre\u202Eview")).toBe("Open in Preview");

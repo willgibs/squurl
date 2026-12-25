@@ -965,9 +965,9 @@ export function Shell({
         run: () => revealFiles(fileCommands.selected()),
       },
       openFile: openFile && {
-        can: () => sole !== null,
+        can: () => sole !== null && sole.app !== false,
         run: () => sole && openFile(sole.id),
-        app: sole?.app ?? null,
+        app: sole?.app || null,
       },
       inspector: inspectorState,
       toggleInspector: label.toggle,

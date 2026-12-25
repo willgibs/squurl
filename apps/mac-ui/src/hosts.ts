@@ -440,7 +440,8 @@ export function macHost(bridge: SquurlBridge): HostServices {
     defaultApp: async (id) => {
       const answer = JSON.parse(
         await bridge.request("shell.defaultApp", JSON.stringify({ itemId: id })),
-      ) as { name?: unknown };
+      ) as { name?: unknown; opens?: unknown };
+      if (answer.opens === false) return false;
       return typeof answer.name === "string" && answer.name !== "" ? answer.name : null;
     },
     share: async ({ items, urls, text }, { x, y }) => {

@@ -99,6 +99,12 @@ extension Core {
                 "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
                 details: ["reason": .string(CollectionFile.reason)]
             ).error
+        case .program:
+            return CoreError(
+                .invalid,
+                "a program, script, installer, disk image or file location is not saved from another app; send a picture, a video, a PDF or a link",
+                details: ["reason": .string(FileKinds.programReason)]
+            ).error
         case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
         case .siblingsChanged:
             return conflict("siblings_changed", "ids are not exactly that level’s collections")

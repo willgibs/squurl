@@ -68,6 +68,9 @@ public enum StoreError: Error, Hashable, Sendable {
     case outsideFileRoots(String)
     /// The file is a collection saved as one file, which this Squurl does not open (`CollectionFile`).
     case collectionFile
+    /// The file came from elsewhere and is a program, a script, an installer, a disk image or the
+    /// location of another file (`FileKinds`).
+    case program
     /// Another store (in this or another process) has the library open.
     case libraryLocked
     /// A change-feed cursor from another epoch (the library was restored since). Discard local
@@ -102,6 +105,7 @@ extension StoreError: CustomStringConvertible {
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"
         case .collectionFile: return "collectionFile"
+        case .program: return "program"
         case .libraryLocked: return "libraryLocked"
         case .cursorExpired: return "cursorExpired"
         case .closed: return "closed"

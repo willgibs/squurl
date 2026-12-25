@@ -5,7 +5,7 @@
 // the shell's menu, MainMenu.swift, its row).
 import { modalOpen } from "@squurl/ui";
 import { useEffect, useRef } from "react";
-import type { HostServices, MenuItemState } from "./host.ts";
+import type { HostServices, MenuItemState, OpensIn } from "./host.ts";
 import { paletteCommands } from "./palette/registry.ts";
 import { cleanName } from "./shell/labels.ts";
 
@@ -83,10 +83,10 @@ export function menuTitle(command: string, on = false): string {
 const REFUSED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}]/u;
 
 /** File › Open in Default App names the app once the host has: "Open in Preview". */
-export function openInTitle(app: string | null | undefined): string {
+export function openInTitle(app: OpensIn | undefined): string {
   // The host refuses a title over 80 characters or with an invisible one: cleaned and cut, and a
   // name it would still refuse is not named (one refused title would leave every item stale).
-  const name = cleanName(app ?? undefined, 80 - "Open in ".length);
+  const name = cleanName(app || undefined, 80 - "Open in ".length);
   return name && !REFUSED.test(name) ? `Open in ${name}` : menuTitle("selection.openFile");
 }
 
