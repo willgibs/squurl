@@ -83,11 +83,11 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         var stand = Stand.opening
         /// The library Squurl knows of: the one that is open, or that is missing.
         var record: LibraryRecord?
-        /// The one that was missing when a person opened another.
-        var earlier: LibraryRecord?
-        /// It was found the last time it was looked for.
-        var earlierIsThere = false
-        /// It is being looked for, and once more after that.
+        /// Those that were left for another, the last first.
+        var earlier: [EarlierRecord] = []
+        /// Those of them that were found the last time they were looked for.
+        var there: Set<API.EarlierID> = []
+        /// They are being looked for, and once more after that.
         var seeking = false
         var seekAgain = false
         var serving: (any LibraryServing)?
@@ -546,7 +546,7 @@ extension LibrarySeat: PlaceCommands {
                     .invalid, "There is no Squurl library there.",
                     details: ["reason": .string("not_a_library")])
             }
-            try await replace(with: url, making: false, remembering: missingOnes)
+            try await replace(with: url, making: false)
             return API.PlaceResult(place: place())
         }
     }
@@ -554,37 +554,38 @@ extension LibrarySeat: PlaceCommands {
     public func openNew() async throws -> API.PlaceResult {
         try await inTurn {
             try refuseWhileOpen()
-            try await replace(with: freePlace(), making: true, remembering: missingOnes)
+            try await replace(with: freePlace(), making: true)
             return API.PlaceResult(place: place())
         }
     }
 
-    public func openEarlier() async throws -> API.PlaceResult {
+    public func openEarlier(_ params: API.PlaceOpenEarlierParams) async throws -> API.PlaceResult {
         try await inTurn {
-            guard let earlier = state.withLock({ $0.earlier }) else {
-                throw ServiceError(.notFound, "No library was missing.")
+            guard let earlier = state.withLock({ $0.earlier }).first(where: { $0.id == params.id })
+            else {
+                throw ServiceError.notFound(
+                    "no earlier library \(params.id)", id: params.id.rawValue)
             }
-            switch whereabouts.find(earlier) {
+            switch whereabouts.find(earlier.library) {
             case .away: throw refused(.diskAway)
             case .gone: throw refused(.notThere)
-            case .here(let url):
-                try await replace(with: url, making: false, as: earlier.id)
+            case .here(let url): try await replace(with: url, making: false, by: earlier)
             }
             return API.PlaceResult(place: place())
         }
     }
 
-    public func forgetEarlier() async throws {
+    public func forgetEarlier(_ params: API.PlaceForgetEarlierParams) async throws {
         try await inTurn {
-            let (record, earlier) = state.withLock { ($0.record, $0.earlier) }
-            guard let earlier else { return }
-            state.withLock { $0.earlier = nil }
+            let (record, before) = state.withLock { ($0.record, $0.earlier) }
+            let left = before.filter { $0.id != params.id }
+            guard left != before else { return }
             if let record, record.id != nil, let notes = configuration.notes {
-                do { try notes.save(.library(record, earlier: nil)) } catch {
-                    state.withLock { $0.earlier = earlier }
+                do { try notes.save(.library(record, earlier: left)) } catch {
                     throw ServiceError(.internal, "That could not be noted.", retryable: true)
                 }
             }
+            state.withLock { $0.earlier = left }
             tell()
         }
     }
@@ -612,8 +613,7 @@ extension LibrarySeat: PlaceCommands {
     /// Opens another library, notes it, and only then lets go of the one that is open. Whatever
     /// fails before the note, everything is as it was; what stopped after it goes on with the new one.
     private func replace(
-        with url: URL, making: Bool, as wanted: LibraryID? = nil,
-        remembering: [LibraryRecord?] = []
+        with url: URL, making: Bool, by chosen: EarlierRecord? = nil
     ) async throws {
         let library: Library
         do { library = try await opening(url, making) } catch {
@@ -622,13 +622,11 @@ extension LibrarySeat: PlaceCommands {
                 details: ["reason": .string("not_opened")])
         }
         let record = whereabouts.record(library.core.store.manifest.id, at: url)
-        // The missing one may turn out to be this very library. The one that was missing before it is
-        // missing still.
-        let earlier = remembering.lazy.compactMap { $0 }.first {
-            isWorthKeeping($0, beside: record)
-        }
+        var earlier = remembered(beside: record, without: chosen)
         do {
-            if let wanted, wanted != record.id { throw LibraryMissing.notThere }
+            if let wanted = chosen?.library.id, wanted != record.id {
+                throw LibraryMissing.notThere
+            }
             try configuration.notes?.save(.library(record, earlier: earlier))
         } catch {
             await library.close()
@@ -643,16 +641,38 @@ extension LibrarySeat: PlaceCommands {
                     : "Squurl could not note where that library is, so it did not open it.",
                 details: ["reason": .string("not_opened")])
         }
+        let left = now
         await leave(.moving)
+        // Nothing leads back to one with nothing in it. Asked once it is closed: until then something
+        // can still be saved into it.
+        if let left, LibraryStore.isEmpty(closedLibraryAt: left.url) {
+            let id = left.core.store.manifest.id
+            earlier.removeAll { $0.library.id == id }
+        }
         state.withLock {
             $0.earlier = earlier
-            $0.earlierIsThere = false
+            $0.there.formIntersection(earlier.map(\.id))
         }
+        note(record)
         await seat(library, as: record)
     }
 
-    /// The one that is missing now, and the one that was before it.
-    private var missingOnes: [LibraryRecord?] { state.withLock { [$0.record, $0.earlier] } }
+    /// What there is to go back to once `new` is open: the library that is left for it, and all that
+    /// were before. None is forgotten for another. A library is the same one by its id, so one that
+    /// was moved, or whose disk has another name, is here once, and never while it is the open one.
+    private func remembered(
+        beside new: LibraryRecord, without chosen: EarlierRecord?
+    ) -> [EarlierRecord] {
+        let (record, before) = state.withLock { ($0.record, $0.earlier) }
+        var earlier = before.filter {
+            $0.id != chosen?.id && isWorthKeeping($0.library, beside: new)
+        }
+        guard let left = record, isWorthKeeping(left, beside: new) else { return earlier }
+        earlier.removeAll {
+            $0.library.id == nil ? $0.library.path == left.path : $0.library.id == left.id
+        }
+        return [EarlierRecord(library: left)] + earlier
+    }
 
     /// Removes the library that was made at `url` just now, which nobody but this has seen. Only that
     /// one: it still has the id it was made with.
@@ -665,10 +685,10 @@ extension LibrarySeat: PlaceCommands {
 
     /// Not one that turned out to be this very library, and not a place of which nothing is known
     /// and where nothing lies.
-    private func isWorthKeeping(_ missing: LibraryRecord, beside new: LibraryRecord) -> Bool {
-        if let id = missing.id { return id != new.id }
-        return missing.path != new.path
-            && (missing.disk != nil || LibraryWhereabouts.isThere(missing.path))
+    private func isWorthKeeping(_ left: LibraryRecord, beside new: LibraryRecord) -> Bool {
+        if let id = left.id { return id != new.id }
+        return left.path != new.path
+            && (left.disk != nil || LibraryWhereabouts.isThere(left.path))
     }
 
     /// The usual place, or one beside it when anything is there, a link that leads nowhere too.
@@ -704,21 +724,24 @@ extension LibrarySeat: PlaceCommands {
             disk: record?.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) }, found: found)
     }
 
-    private func earlier() -> API.EarlierLibrary? {
-        guard let earlier = state.withLock({ $0.earlier }) else { return nil }
-        return API.EarlierLibrary(
-            displayPath: display(earlier.path),
-            disk: earlier.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) },
-            there: state.withLock { $0.earlierIsThere })
+    private func earlier() -> [API.EarlierLibrary]? {
+        let (earlier, there) = state.withLock { ($0.earlier, $0.there) }
+        guard !earlier.isEmpty else { return nil }
+        return earlier.map { one in
+            API.EarlierLibrary(
+                id: one.id, displayPath: display(one.library.path),
+                disk: one.library.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) },
+                there: there.contains(one.id))
+        }
     }
 
-    /// Whether the one before is there is looked for beside everything else, and told when it is
+    /// Whether those before are there is looked for beside everything else, and told when it is
     /// known: that asks every disk there is, and one that does not answer would keep the person from
     /// the library that is open.
     private func lookForEarlier() {
         let begins = state.withLock { s in
-            guard s.earlier != nil else {
-                s.earlierIsThere = false
+            guard !s.earlier.isEmpty else {
+                s.there = []
                 return false
             }
             s.seekAgain = s.seeking
@@ -730,20 +753,36 @@ extension LibrarySeat: PlaceCommands {
         DispatchQueue.global(qos: .utility).async { [self] in
             var more = true
             while more {
+                // Each is told by itself, those on this Mac first: a disk that does not answer keeps
+                // back only what comes after it.
                 let earlier = state.withLock { $0.earlier }
-                let isThere =
-                    if let earlier, case .here = whereabouts.find(earlier) { true } else { false }
-                let isNews = state.withLock { s in
-                    s.seeking = s.seekAgain
-                    more = s.seekAgain
-                    s.seekAgain = false
-                    guard s.earlier == earlier, s.earlierIsThere != isThere else { return false }
-                    s.earlierIsThere = isThere
-                    return true
+                let mine = earlier.filter { $0.library.disk?.own == true }
+                for one in mine + earlier.filter({ $0.library.disk?.own != true }) {
+                    let (place, isThere) = lastPlace(one.library)
+                    let isNews = state.withLock { s in
+                        guard let index = s.earlier.firstIndex(of: one),
+                            s.there.contains(one.id) != isThere || place != one.library
+                        else { return false }
+                        if isThere { s.there.insert(one.id) } else { s.there.remove(one.id) }
+                        s.earlier[index].library = place
+                        return true
+                    }
+                    if isNews { Task { await inTurn { tell() } } }
                 }
-                if isNews { Task { await inTurn { tell() } } }
+                more = state.withLock { s in
+                    s.seeking = s.seekAgain
+                    defer { s.seekAgain = false }
+                    return s.seekAgain
+                }
             }
         }
+    }
+
+    /// Where it is now, when it is there, which can be on a disk that got another name; else where it
+    /// was last.
+    private func lastPlace(_ library: LibraryRecord) -> (LibraryRecord, isThere: Bool) {
+        guard case .here(let url) = whereabouts.find(library) else { return (library, false) }
+        return (library.id.map { whereabouts.record($0, at: url) } ?? library, true)
     }
 
     private func display(_ path: String) -> String {

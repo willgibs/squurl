@@ -27,7 +27,7 @@ import Testing
             let id = try await mac.library(url)
             try mac.notes.save(
                 .library(
-                    LibraryWhereabouts(volumes: mac.disks).record(id, at: url), earlier: nil))
+                    LibraryWhereabouts(volumes: mac.disks).record(id, at: url), earlier: []))
             seat = mac.start()
             location = SocketLocation(
                 supportFolder: mac.support.path(percentEncoded: false), fallbackFolder: nil)

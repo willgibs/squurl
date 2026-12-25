@@ -89,6 +89,12 @@ import Testing
         return await seat.get().place
     }
 
+    /// Opens the library that was left last.
+    func goBack(_ seat: Seat) async throws -> API.PlaceResult {
+        let id = try #require(await seat.get().earlier?.first?.id)
+        return try await seat.openEarlier(.init(id: id))
+    }
+
     func reason(_ error: any Error) -> String? {
         guard case .string(let reason)? = (error as? ServiceError)?.error.details?["reason"]
         else { return nil }
@@ -104,7 +110,7 @@ import Testing
         let place = await seat.get().place
         #expect(place.state == .open && place.disk?.own == true)
         #expect(place.displayPath == "~/Pictures/Squurl/Main.squurllibrary")
-        guard case .library(let record, earlier: nil) = mac.notes.load() else {
+        guard case .library(let record, let earlier) = mac.notes.load(), earlier.isEmpty else {
             Issue.record("not noted: \(mac.notes.load())")
             return
         }
@@ -195,7 +201,7 @@ import Testing
         // A new one goes beside the link, never through it or in its place.
         _ = try await seat.openNew()
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: path) == target)
-        #expect(await seat.get().earlier?.disk?.name == "squurl-there-is-none")
+        #expect(await seat.get().earlier?.first?.disk?.name == "squurl-there-is-none")
         await seat.close()
     }
 
@@ -254,7 +260,7 @@ import Testing
         let url = top.appending(path: "Kept/Main.squurllibrary", directoryHint: .isDirectory)
         let id = try await mac.library(url)
         let whereabouts = LibraryWhereabouts(volumes: mac.disks)
-        try mac.notes.save(.library(whereabouts.record(id, at: url), earlier: nil))
+        try mac.notes.save(.library(whereabouts.record(id, at: url), earlier: []))
         return (id, url)
     }
 
@@ -442,19 +448,19 @@ import Testing
         #expect(place.displayPath == "~/Pictures/Squurl/Main.squurllibrary")
         let new = try await seat.library()
         #expect(new.core.store.manifest.id != id)
-        #expect(await seat.get().earlier?.there == false)
+        #expect(await seat.get().earlier?.first?.there == false)
         await seat.close()
 
         // After a restart the new one opens, and the other is remembered still.
         let again = mac.start()
         #expect(try await again.library().core.store.manifest.id == new.core.store.manifest.id)
-        await #expect(throws: ServiceError.self) { _ = try await again.openEarlier() }
+        await #expect(throws: ServiceError.self) { _ = try await goBack(again) }
         #expect(again.now != nil, "the open library went, though the other cannot be opened")
         try mac.disks.bring("T7")
-        for _ in 0..<2000 where await again.get().earlier?.there != true {
+        for _ in 0..<2000 where await again.get().earlier?.first?.there != true {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(try await again.openEarlier().place.disk?.name == "T7")
+        #expect(try await goBack(again).place.disk?.name == "T7")
         #expect(try await again.library().core.store.manifest.id == id)
         #expect(await again.get().earlier == nil)
         await again.close()
@@ -472,10 +478,16 @@ import Testing
         let seat = mac.start()
         await seat.settled()
         _ = try await seat.openNew()
-        try await seat.forgetEarlier()
-        try await seat.forgetEarlier()
+        let id = try #require(await seat.get().earlier?.first?.id)
+        try await seat.forgetEarlier(.init(id: .generate()))
+        #expect(await seat.get().earlier?.count == 1)
+        try await seat.forgetEarlier(.init(id: id))
+        try await seat.forgetEarlier(.init(id: id))
         #expect(await seat.get().earlier == nil)
-        await #expect(throws: ServiceError.self) { _ = try await seat.openEarlier() }
+        let error = await #expect(throws: ServiceError.self) {
+            _ = try await seat.openEarlier(.init(id: id))
+        }
+        #expect(error?.error.code == .notFound)
         await seat.close()
         let again = mac.start()
         _ = try await again.library()
@@ -574,20 +586,21 @@ import Testing
         let whereabouts = LibraryWhereabouts(volumes: mac.disks)
         try mac.notes.save(
             .library(
-                whereabouts.record(other, at: mac.usual), earlier: whereabouts.record(id, at: url)))
+                whereabouts.record(other, at: mac.usual),
+                earlier: [EarlierRecord(library: whereabouts.record(id, at: url))]))
         let answers = DispatchSemaphore(value: 0)
         mac.disks.holdsAll.withLock { $0 = answers }
         let seat = mac.start()
         let isOpen = await endsWithin(.seconds(20)) { _ = try? await seat.library() }
         #expect(isOpen)
-        #expect(await seat.get().earlier?.there == false)
+        #expect(await seat.get().earlier?.first?.there == false)
         // Once it answers, that is told.
         mac.disks.holdsAll.withLock { $0 = nil }
         answers.signal()
-        for _ in 0..<2000 where await seat.get().earlier?.there != true {
+        for _ in 0..<2000 where await seat.get().earlier?.first?.there != true {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(await seat.get().earlier?.there == true)
+        #expect(await seat.get().earlier?.first?.there == true)
         await seat.close()
     }
 
@@ -642,7 +655,7 @@ import Testing
         let id = try await mac.library(mac.usual)
         try mac.notes.save(
             .library(
-                LibraryWhereabouts(volumes: mac.disks).record(id, at: mac.usual), earlier: nil))
+                LibraryWhereabouts(volumes: mac.disks).record(id, at: mac.usual), earlier: []))
         let elsewhere = mac.home.appending(path: "Moved.squurllibrary")
         try FileManager.default.moveItem(at: mac.usual, to: elsewhere)
         let seat = mac.start()
@@ -667,7 +680,7 @@ import Testing
                 LibraryRecord(
                     id: id, path: "/Users/before/Pictures/Squurl/Main.squurllibrary",
                     disk: .init(uuid: "UUID-other-mac", name: "Macintosh HD", own: true, below: "")),
-                earlier: nil))
+                earlier: []))
         let seat = mac.start()
         #expect(try await seat.library().core.store.manifest.id == id)
         await seat.close()
@@ -678,7 +691,7 @@ import Testing
                     id: id, path: "/Volumes/T7/Main.squurllibrary",
                     disk: .init(
                         uuid: "UUID-T7", name: "T7", own: false, below: "Main.squurllibrary")),
-                earlier: nil))
+                earlier: []))
         let again = mac.start()
         await #expect(throws: LibraryMissing.diskAway) { _ = try await again.library() }
         await again.close()

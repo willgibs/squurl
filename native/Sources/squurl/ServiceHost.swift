@@ -59,10 +59,10 @@
                 throw refused()
             }
             func openNew() async throws -> API.PlaceResult { throw refused() }
-            func openEarlier() async throws -> API.PlaceResult {
+            func openEarlier(_ params: API.PlaceOpenEarlierParams) async throws -> API.PlaceResult {
                 throw ServiceError(.notFound, "No library was missing.")
             }
-            func forgetEarlier() async throws {}
+            func forgetEarlier(_ params: API.PlaceForgetEarlierParams) async throws {}
         }
     }
 #endif

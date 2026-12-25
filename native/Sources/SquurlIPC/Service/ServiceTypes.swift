@@ -331,6 +331,6 @@ public protocol PlaceCommands: Sendable {
     func get() async -> API.PlaceGetResult
     func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult
     func openNew() async throws -> API.PlaceResult
-    func openEarlier() async throws -> API.PlaceResult
-    func forgetEarlier() async throws
+    func openEarlier(_ params: API.PlaceOpenEarlierParams) async throws -> API.PlaceResult
+    func forgetEarlier(_ params: API.PlaceForgetEarlierParams) async throws
 }

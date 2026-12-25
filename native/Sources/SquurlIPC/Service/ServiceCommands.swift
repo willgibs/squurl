@@ -140,12 +140,12 @@ extension ClientService {
                 try await self.place().openNew()
             }
         case API.Commands.PlaceOpenEarlier.info.name:
-            return await run(API.Commands.PlaceOpenEarlier.self, request, id, caller) { _ in
-                try await self.place().openEarlier()
+            return await run(API.Commands.PlaceOpenEarlier.self, request, id, caller) {
+                try await self.place().openEarlier($0)
             }
         case API.Commands.PlaceForgetEarlier.info.name:
-            return await run(API.Commands.PlaceForgetEarlier.self, request, id, caller) { _ in
-                try await self.place().forgetEarlier()
+            return await run(API.Commands.PlaceForgetEarlier.self, request, id, caller) {
+                try await self.place().forgetEarlier($0)
                 return API.PlaceForgetEarlierResult()
             }
         case API.Commands.ExtensionBrowsers.info.name:

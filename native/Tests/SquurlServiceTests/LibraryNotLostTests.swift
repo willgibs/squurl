@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlStore
@@ -20,7 +21,7 @@ import Testing
         let id = try await mac.library(mac.usual)
         try mac.notes.save(
             .library(
-                LibraryWhereabouts(volumes: mac.disks).record(id, at: mac.usual), earlier: nil))
+                LibraryWhereabouts(volumes: mac.disks).record(id, at: mac.usual), earlier: []))
         return id
     }
 
@@ -155,7 +156,7 @@ import Testing
             at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: mac.usual, to: kept)
         try mac.notes.save(
-            .library(LibraryWhereabouts(volumes: mac.disks).record(id, at: kept), earlier: nil))
+            .library(LibraryWhereabouts(volumes: mac.disks).record(id, at: kept), earlier: []))
         // It is given another name.
         try FileManager.default.moveItem(
             at: kept, to: mac.home.appending(path: "Kept/Other.squurllibrary"))
@@ -197,20 +198,20 @@ import Testing
         let seat = mac.start()
         await seat.settled()
         _ = try await seat.openNew()
-        #expect(await seat.get().earlier?.disk?.name == "T7")
+        #expect(await seat.get().earlier?.first?.disk?.name == "T7")
         await seat.close()
 
         let elsewhere = mac.home.appending(path: "New.squurllibrary", directoryHint: .isDirectory)
         try FileManager.default.moveItem(at: mac.usual, to: elsewhere)
         let again = mac.start()
         await #expect(throws: LibraryMissing.notThere) { _ = try await again.library() }
-        #expect(await again.get().earlier?.disk?.name == "T7")
+        #expect(await again.get().earlier?.first?.disk?.name == "T7")
         _ = try await again.open(.init(path: elsewhere.path(percentEncoded: false)))
-        #expect(await again.get().earlier?.disk?.name == "T7", "nothing leads back to it")
+        #expect(await again.get().earlier?.first?.disk?.name == "T7", "nothing leads back to it")
         await again.close()
         let last = mac.start()
         _ = try await last.library()
-        #expect(await last.get().earlier?.disk?.name == "T7")
+        #expect(await last.get().earlier?.first?.disk?.name == "T7")
         await last.close()
     }
 
@@ -222,9 +223,161 @@ import Testing
         let seat = mac.start()
         await seat.settled()
         _ = try await seat.openNew()
-        let error = await #expect(throws: ServiceError.self) { _ = try await seat.openEarlier() }
+        let error = await #expect(throws: ServiceError.self) { _ = try await seats.goBack(seat) }
         #expect(error?.error.code == .conflict)
         #expect(error.flatMap(seats.reason) == "disk_away")
+        await seat.close()
+    }
+
+    /// Something a person saved.
+    private func save(_ text: String, in seat: Seat) async throws {
+        try await Self.save(text, in: try await seat.library().core)
+    }
+
+    private static func save(_ text: String, in core: Core) async throws {
+        let session = try await core.openSession(
+            id: core.store.appClientID, name: "T", kind: .app, scopes: API.Scope.allCases)
+        let request =
+            #"{"v":1,"id":"a","command":"items.add","params":{"inputs":[{"kind":"note","text":"\#(text)"}]}}"#
+        let answer = String(decoding: await session.handle(Data(request.utf8)), as: UTF8.self)
+        #expect(answer.contains(#""status":"ok""#), "\(answer)")
+        session.close()
+    }
+
+    private func names(_ seat: Seat) async -> [String] {
+        (await seat.get().earlier ?? []).map {
+            (($0.displayPath as NSString).lastPathComponent as NSString).deletingPathExtension
+        }
+    }
+
+    /// The disk was away for weeks, and what was saved in that time is in another library. Whoever goes
+    /// back to the one on the disk finds that other one again.
+    @Test func whatWasSavedWhileTheDiskWasAwayHasAWayBack() async throws {
+        let mac = try Mac()
+        let (id, _) = try await seats.onDisk(mac)
+        try mac.disks.take("T7")
+        let seat = mac.start()
+        await seat.settled()
+        _ = try await seat.openNew()
+        let weeks = try await seat.library().core.store.manifest.id
+        try await save("weeks of work", in: seat)
+        try mac.disks.bring("T7")
+        #expect(try await soon { await seat.get().earlier?.first?.there == true })
+        _ = try await seats.goBack(seat)
+        #expect(seat.now?.core.store.manifest.id == id)
+        #expect(await seat.get().earlier?.count == 1, "nothing leads back to the weeks")
+        #expect(await seat.get().earlier?.first?.disk?.own == true)
+        await seat.close()
+
+        let again = mac.start()
+        #expect(try await again.library().core.store.manifest.id == id)
+        #expect(try await soon { await again.get().earlier?.first?.there == true })
+        _ = try await seats.goBack(again)
+        #expect(again.now?.core.store.manifest.id == weeks)
+        #expect(await again.get().earlier?.map(\.disk?.name) == ["T7"])
+        await again.close()
+    }
+
+    /// One disk away, a second library moved, a third one made: all three hold something.
+    @Test func noneIsForgottenForAnother() async throws {
+        let mac = try Mac()
+        _ = try await seats.onDisk(mac)
+        try mac.disks.take("T7")
+        let first = mac.start()
+        await first.settled()
+        _ = try await first.openNew()
+        try await save("in the second", in: first)
+        await first.close()
+        let moved = mac.home.appending(path: "Second.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.moveItem(at: mac.usual, to: moved)
+
+        let seat = mac.start()
+        await #expect(throws: LibraryMissing.notThere) { _ = try await seat.library() }
+        _ = try await seat.openNew()
+        try await save("in the third", in: seat)
+        let earlier = await seat.get().earlier ?? []
+        #expect(earlier.map(\.disk?.name) == ["Macintosh HD", "T7"])
+        await seat.close()
+
+        // The second is found again: it is one library wherever it lies, and is not listed while it is
+        // open. The other two are.
+        try FileManager.default.moveItem(
+            at: mac.usual, to: mac.home.appending(path: "Third.squurllibrary"))
+        let last = mac.start()
+        await last.settled()
+        _ = try await last.open(.init(path: moved.path(percentEncoded: false)))
+        #expect(await last.get().earlier?.map(\.disk?.name) == ["Macintosh HD", "T7"])
+        #expect(await names(last) == ["Main", "Main"])
+        // A person forgets one, and no other goes with it.
+        if let own = await last.get().earlier?.first {
+            try await last.forgetEarlier(.init(id: own.id))
+        }
+        #expect(await last.get().earlier?.map(\.disk?.name) == ["T7"])
+        await last.close()
+    }
+
+    /// Saves something as the library is let go, when it was empty until then.
+    private final class SavesAtTheLast: LibraryServing {
+        let save: @Sendable () async throws -> Void
+        init(_ save: @escaping @Sendable () async throws -> Void) { self.save = save }
+        func attach(_ core: Core) async {}
+        func detach(_ why: LibraryMissing) async {
+            do { try await save() } catch { Issue.record(error) }
+        }
+        func missing(_ why: LibraryMissing?) {}
+    }
+
+    /// Somebody goes back to the library on the disk while the first thing is still being saved.
+    @Test func whatIsSavedAsItIsLeftHasAWayBackToo() async throws {
+        let mac = try Mac()
+        _ = try await seats.onDisk(mac)
+        try mac.disks.take("T7")
+        let seat = mac.start()
+        await seat.settled()
+        _ = try await seat.openNew()
+        let core = try await seat.library().core
+        try mac.disks.bring("T7")
+        #expect(try await soon { await seat.get().earlier?.first?.there == true })
+        _ = try await seat.serve { _ in
+            SavesAtTheLast { try await Self.save("at the last", in: core) }
+        }
+        _ = try await seats.goBack(seat)
+        #expect(await seat.get().earlier?.map(\.disk?.own) == [true])
+        await seat.close()
+    }
+
+    /// The row names the disk as it is called now, and there is still one row.
+    @Test func anEarlierOneOnADiskWithAnotherName() async throws {
+        let mac = try Mac()
+        let (id, _) = try await seats.onDisk(mac)
+        try mac.disks.take("T7")
+        let seat = mac.start()
+        await seat.settled()
+        _ = try await seat.openNew()
+        let entry = try #require(await seat.get().earlier?.first?.id)
+        try mac.disks.bring("T7", as: "Pictures")
+        #expect(try await soon { await seat.get().earlier?.first?.there == true })
+        let earlier = await seat.get().earlier
+        #expect(earlier?.map(\.id) == [entry])
+        #expect(earlier?.first?.disk?.name == "Pictures")
+        #expect(earlier?.first?.displayPath.contains("/Pictures/Kept/") == true)
+        _ = try await seat.openEarlier(.init(id: entry))
+        #expect(seat.now?.core.store.manifest.id == id)
+        await seat.close()
+    }
+
+    /// Made by mistake, or only to look: there is nothing to go back to.
+    @Test func anOpenOneWithNothingInItIsNotListed() async throws {
+        let mac = try Mac()
+        _ = try await seats.onDisk(mac)
+        try mac.disks.take("T7")
+        let seat = mac.start()
+        await seat.settled()
+        _ = try await seat.openNew()
+        try mac.disks.bring("T7")
+        #expect(try await soon { await seat.get().earlier?.first?.there == true })
+        _ = try await seats.goBack(seat)
+        #expect(await seat.get().earlier == nil)
         await seat.close()
     }
 

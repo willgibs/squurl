@@ -18,6 +18,11 @@ import Testing
     let old = LibraryRecord(
         id: .generate(), path: "/old", disk: .init(uuid: "U", name: "T7", own: false, below: "x"))
     let new = LibraryRecord(id: .generate(), path: "/new", disk: nil)
+    /// Two that were left for another; of one nothing but its place is known.
+    let before = [
+        EarlierRecord(library: LibraryRecord(id: .generate(), path: "/before", disk: nil)),
+        EarlierRecord(library: LibraryRecord(id: nil, path: "/long/before", disk: nil)),
+    ]
 
     /// Whenever the Mac goes dark, the old note is there or the new one, and the next is written over
     /// whatever was left behind.
@@ -26,16 +31,16 @@ import Testing
         let folder = try Self.support()
         defer { try? FileManager.default.removeItem(at: folder) }
         let notes = Self.notes(folder)
-        try notes.save(.library(old, earlier: nil))
+        try notes.save(.library(old, earlier: []))
         var failing = notes
         failing.fault = { _, at in if at == step { throw SimulatedCrash() } }
-        try? failing.save(.library(new, earlier: old))
+        try? failing.save(.library(new, earlier: before))
         let found = notes.load()
         #expect(
-            found == .library(old, earlier: nil) || found == .library(new, earlier: old),
+            found == .library(old, earlier: []) || found == .library(new, earlier: before),
             "\(found)")
-        try notes.save(.library(new, earlier: nil))
-        #expect(notes.load() == .library(new, earlier: nil))
+        try notes.save(.library(new, earlier: []))
+        #expect(notes.load() == .library(new, earlier: []))
     }
 
     @Test(arguments: [
@@ -52,10 +57,29 @@ import Testing
         let notes = Self.notes(folder)
         #expect(notes.load() == .unusable)
         #expect(try Data(contentsOf: file) == Data(text.utf8), "reading changed it")
-        try notes.save(.library(new, earlier: nil))
-        #expect(notes.load() == .library(new, earlier: nil))
+        try notes.save(.library(new, earlier: []))
+        #expect(notes.load() == .library(new, earlier: []))
         let aside = folder.appending(path: LibraryPlaceFile.name + ".unreadable")
         #expect(try Data(contentsOf: aside) == Data(text.utf8))
+    }
+
+    /// One that would be too large to be read again is not written: the note that stands is worth more.
+    @Test func whatCouldNotBeReadAgainIsNotWritten() throws {
+        let folder = try Self.support()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = Self.notes(folder)
+        try notes.save(.library(old, earlier: before))
+        let long = "/" + String(repeating: "x", count: 1000)
+        let many = (0..<1200).map { _ in
+            EarlierRecord(library: LibraryRecord(id: .generate(), path: long, disk: nil))
+        }
+        #expect(throws: LibraryPlaceFile.TooLarge.self) {
+            try notes.save(.library(new, earlier: many))
+        }
+        #expect(notes.load() == .library(old, earlier: before))
+        // As many as anybody has are no trouble.
+        try notes.save(.library(new, earlier: Array(many.prefix(100))))
+        #expect(notes.load() == .library(new, earlier: Array(many.prefix(100))))
     }
 
     @Test func aNewerOneIsNeverWritten() throws {
@@ -68,7 +92,7 @@ import Testing
         let notes = Self.notes(folder)
         #expect(notes.load() == .newer(nil))
         #expect(throws: LibraryPlaceFile.WrittenByNewer.self) {
-            try notes.save(.library(new, earlier: nil))
+            try notes.save(.library(new, earlier: []))
         }
         #expect(try Data(contentsOf: file) == text)
     }
@@ -81,7 +105,7 @@ import Testing
         let file = folder.appending(path: LibraryPlaceFile.name)
         let elsewhere = folder.appending(path: "elsewhere.json")
         let notes = Self.notes(folder)
-        try notes.save(.library(old, earlier: nil))
+        try notes.save(.library(old, earlier: []))
         try FileManager.default.moveItem(at: file, to: elsewhere)
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: elsewhere)
         #expect(notes.load() == .unusable)

@@ -58,8 +58,8 @@ import Testing
             ("place.get", [:]),
             ("place.open", ["path": "/tmp/Main.squurllibrary"]),
             ("place.openNew", [:]),
-            ("place.openEarlier", [:]),
-            ("place.forgetEarlier", [:]),
+            ("place.openEarlier", ["id": "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
+            ("place.forgetEarlier", ["id": "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
         ]
         // In the contract, and not answered here yet: nobody gets anything from them.
         let notYet: Set<String> = ["place.look", "place.move", "place.stop"]
