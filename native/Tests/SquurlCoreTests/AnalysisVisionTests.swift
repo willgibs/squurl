@@ -9,8 +9,12 @@ import UniformTypeIdentifiers
 
 /// The real, on-device reading through the core, on pictures made in the test.
 @Suite(.serialized) struct AnalysisVisionTests {
+    /// Reads for real, which takes a busy Mac longer than the app would wait before it reads again.
     static func vision() -> AnalysisConfiguration {
-        AnalysisConfiguration(errorWait: .milliseconds(50), pauseReason: { nil })
+        AnalysisConfiguration(
+            analyzer: VisionPictureAnalyzer(
+                analyzer: ItemAnalyzer(limits: .init(text: 300, vector: 300, tags: 300))),
+            itemLimit: 900, errorWait: .milliseconds(50), pauseReason: { nil })
     }
 
     static func close(_ a: Int, _ b: Int) -> Bool {
