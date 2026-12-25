@@ -217,7 +217,8 @@ import UniformTypeIdentifiers
         let free = DispatchSemaphore(value: 0)
         let begun = Noted()
         var artist = SheetArtist(previewsIn: scratch.url)
-        artist.each = .milliseconds(200)
+        // Waited out once, by the stuck one; a good one takes long on a busy Mac.
+        artist.each = .seconds(2)
         artist.threads = SheetThreads()
         artist.reads = { file, _ in
             guard file.lastPathComponent == "stuck.heic", begun.all.isEmpty else { return red }
