@@ -848,6 +848,22 @@ features:
       - apps/workbench/tests/interaction/settings-text-size.spec.ts
       - native/Tests/SquurlShellTests/TextSizeTests.swift
       - native/Tests/SquurlShellTests/DragPictureTests.swift
+  - id: app.access
+    area: app
+    does: "All of the window is reached by the keyboard, whatever the Mac's keyboard navigation is set to: Tab goes round in a few stops, the arrows go on inside a group, and F6 or Control Tab goes from part to part. A screen reader has a name for every control, hears what a search found and what was taken back, and its press and step work on a board, in the panel over other apps and on a video's time. The focus is seen on any ground. Reduce Motion, Increase Contrast and Reduce Transparency are followed."
+    by_hand: "The ten short tasks with VoiceOver."
+    tests:
+      - native/Tests/SquurlShellTests/KeyboardReachTests.swift
+      - native/Tests/SquurlShellTests/ReducedTransparencyTests.swift
+      - packages/ui/src/oneStop.test.ts
+      - packages/tokens/src/index.test.ts
+      - apps/workbench/tests/interaction/keyboard.spec.ts
+      - apps/workbench/tests/interaction/window-parts.spec.ts
+      - apps/workbench/tests/interaction/names.spec.ts
+      - apps/workbench/tests/interaction/heard.spec.ts
+      - apps/workbench/tests/interaction/screen-reader.spec.ts
+      - apps/workbench/tests/interaction/focus-stays.spec.ts
+      - apps/workbench/tests/interaction/reduced-motion.spec.ts
   - id: extension.save
     area: extension
     does: "Right-click a picture, a link or a page in Chrome to save it, with the page it came from."
