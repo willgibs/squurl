@@ -124,7 +124,8 @@ main > section + section {
 .window {
   position: relative;
   z-index: 1;
-  height: 700px;
+  /* The sidebar's list ends here between Collections and Boards: no row lies in its fade. */
+  height: 652px;
   border-radius: 16px;
   overflow: hidden;
   background: var(--sq-ground);
