@@ -363,7 +363,7 @@ const parts = (page: Page) =>
       start: one(".sq-toolbar > :first-child"),
       // Under the fold point (round 15) the search is its button.
       search: one(".sq-toolbar .sq-shell-search-button") ?? one(".sq-toolbar .sq-search"),
-      actions: one(".sq-toolbar-actions"),
+      actions: one(".sq-toolbar .sq-toolbar-actions"),
       capsule: box(cap ?? null),
       words: box(cap?.querySelector(".sq-shell-agent-words") ?? null),
       pause: box(cap?.querySelector("[aria-label='Pause']") ?? null),

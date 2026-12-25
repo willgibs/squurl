@@ -27,7 +27,7 @@ async function at(page: Page, story: string, width: number, height = 800) {
 async function expectAcross(page: Page) {
   const bar = await box(page, ".sq-toolbar");
   const search = await box(page, ".sq-toolbar .sq-search");
-  const actions = await box(page, ".sq-toolbar-actions");
+  const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
   expect(Math.abs(search.left - bar.left)).toBeLessThan(1);
   expect(Math.abs(actions.left - 12 - search.right)).toBeLessThan(1);
 }
@@ -41,7 +41,7 @@ for (const width of [720, 800]) {
     await expect(field(page)).toHaveCount(0);
     // 12 px before the actions capsule.
     const b = await box(page, ".sq-toolbar .sq-shell-search-button");
-    const actions = await box(page, ".sq-toolbar-actions");
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
     expect(Math.abs(actions.left - 12 - b.right)).toBeLessThan(1);
 
     await button(page).click();
@@ -120,7 +120,7 @@ const points = (page: Page) =>
     const w = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().width ?? 0;
     const bar = document.querySelector(".sq-toolbar") as HTMLElement;
     const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
-    const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar-actions");
+    const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar .sq-toolbar-actions");
     const inset = window.innerWidth - w(".sq-toolbar");
     return { search: before + 200 + inset, add: before + 40 + inset };
   });
@@ -131,7 +131,7 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
   // From where the sidebar has folded: beside it the toolbar never gets that narrow.
   await at(page, EMPTY, 890);
   const p = await points(page);
-  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  const add = page.locator(".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
   const sizes = (edge: number) => [Math.ceil(edge) + 1, Math.floor(edge) - 1];
   for (const pass of ["down", "up"]) {
     const widths = [...sizes(p.search), ...sizes(p.add)];
@@ -143,7 +143,7 @@ test("the search folds and Add drops its word at the toolbar's own fold points, 
       if (width < p.add) {
         await expect(add, where).toHaveText("");
         await expect(add, where).toHaveAccessibleName("Add");
-        const b = await box(page, ".sq-toolbar-actions .sq-button[data-variant='ink']");
+        const b = await box(page, ".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
         expect(Math.abs(b.width - (b.bottom - b.top)), where).toBeLessThan(0.5);
       } else await expect(add, where).toHaveText("Add");
     }
@@ -191,7 +191,7 @@ for (const width of [896, 960]) {
     await expect(button(page)).toHaveCount(0);
     const bar = await box(page, ".sq-toolbar");
     const search = await box(page, ".sq-toolbar .sq-search");
-    const actions = await box(page, ".sq-toolbar-actions");
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
     expect(search.width).toBeGreaterThanOrEqual(200 - 0.5);
     expect(actions.right).toBeLessThanOrEqual(bar.right + 0.5);
     expect(search.right).toBeLessThanOrEqual(actions.left);
@@ -201,7 +201,7 @@ for (const width of [896, 960]) {
 test("New Collection and New Board keep their words while they fit, and nothing ends outside the toolbar", async ({
   page,
 }) => {
-  const add = page.locator(".sq-toolbar-actions .sq-button[data-variant='ink']");
+  const add = page.locator(".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
   await at(page, EMPTY, 720);
   for (const [place, label] of [
     ["Collections", "New Collection"],
@@ -219,7 +219,7 @@ test("New Collection and New Board keep their words while they fit, and nothing 
       await expect(add).toHaveAccessibleName(label);
       if (word) await expect(add).toHaveText(word);
       const bar = await box(page, ".sq-toolbar");
-      const b = await box(page, ".sq-toolbar-actions");
+      const b = await box(page, ".sq-toolbar .sq-toolbar-actions");
       expect(b.right, `${label} at ${width}`).toBeLessThanOrEqual(bar.right + 0.5);
     }
   }

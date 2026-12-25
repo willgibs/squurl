@@ -1,14 +1,21 @@
-import type {
-  ButtonHTMLAttributes,
-  CSSProperties,
-  MouseEvent,
-  ReactElement,
-  ReactNode,
+import {
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useRef,
 } from "react";
 import { Glass } from "../components/Glass.tsx";
 import { cx } from "../components/util.tsx";
+import { along, useOneStop } from "../oneStop.ts";
 
-/** The slim sidebar rail (recipes §3): a glass panel 8 px from the window edge. */
+const UP_AND_DOWN = along("ArrowUp", "ArrowDown");
+
+/**
+ * The slim sidebar rail (recipes §3): a glass panel 8 px from the window edge. Its rows are one stop
+ * of Tab together, whatever sections they stand in: up and down go from row to row.
+ */
 export function SidebarRail({
   children,
   label = "Sidebar",
@@ -20,8 +27,11 @@ export function SidebarRail({
   className?: string;
   style?: CSSProperties | undefined;
 }): ReactElement {
+  const box = useRef<HTMLElement>(null);
+  useOneStop(box, ".sq-rail-row", UP_AND_DOWN);
   return (
     <Glass
+      ref={box}
       as="aside"
       material="rail"
       shape="window"

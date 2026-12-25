@@ -410,7 +410,6 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       inert={leaving || covered}
     >
       <div className="sq-board-ground" />
-      <div ref={host} className="sq-board-host" />
       <span className="sq-shell-drag sq-board-drag" data-drag-region="" aria-hidden="true" />
       {empty && !leaving ? (
         <div className="sq-shell-state sq-board-empty">
@@ -451,6 +450,8 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           toast={p.toast}
         />
       ) : null}
+      {/* After the controls, so that Shift Tab goes from the first thing to the bar; drawn under them. */}
+      <div ref={host} className="sq-board-host" />
       {view ? (
         <BoardLibrary
           library={p.library}

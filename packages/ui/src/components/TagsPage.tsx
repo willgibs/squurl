@@ -1,6 +1,7 @@
 import { Pencil, Search, Tag, Trash2, TriangleAlert, X } from "lucide-react";
 import {
   type ReactElement,
+  type ReactNode,
   type Ref,
   useEffect,
   useId,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { inRows, useOneStop } from "../oneStop.ts";
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Kbd } from "./Kbd.tsx";
@@ -64,6 +66,9 @@ interface Editing {
   id: string;
   text: string;
 }
+
+/** Rename and Delete, on each row. */
+const TWO_ACROSS = inRows(2);
 
 /**
  * Settings → Tags (round 16, R16-2 A): every tag with how many saves carry it, found by the field
@@ -210,7 +215,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
               <p>{props.noMatch}</p>
             </div>
           ) : (
-            <ul className="sq-agents-panel sq-agents-list sq-tags-list">
+            <TagList>
               {props.rows.map((row) =>
                 editing?.id === row.id ? (
                   <RenameRow
@@ -230,11 +235,22 @@ export function TagsPage(props: TagsPageProps): ReactElement {
                   />
                 ),
               )}
-            </ul>
+            </TagList>
           )}
         </>
       )}
     </section>
+  );
+}
+
+/** One stop of Tab, however many tags: up and down go from tag to tag, left and right between the two. */
+function TagList({ children }: { children: ReactNode }): ReactElement {
+  const box = useRef<HTMLUListElement>(null);
+  useOneStop(box, "[data-act]", TWO_ACROSS);
+  return (
+    <ul ref={box} className="sq-agents-panel sq-agents-list sq-tags-list">
+      {children}
+    </ul>
   );
 }
 

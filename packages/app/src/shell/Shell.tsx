@@ -133,6 +133,7 @@ import { useShelfFlight } from "./useShelfFlight.ts";
 import { useShellKeys } from "./useShellKeys.ts";
 import { useStage } from "./useStage.ts";
 import { useStart } from "./useStart.tsx";
+import { useToResults } from "./useToResults.ts";
 import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
 import { useUpdateNotice } from "./useUpdateNotice.ts";
@@ -273,6 +274,7 @@ export function Shell({
     like: at.like,
     files: files.files,
   });
+  const toResults = useToResults({ search, rows, grid, field: searchField });
   const flight = useShelfFlight(area, grid);
   const showMode = useCallback(
     (to: Mode) => {
@@ -855,6 +857,7 @@ export function Shell({
   const searchConditions = useMemo(
     () => ({
       ...search.props,
+      onResults: toResults,
       onManageTags: manageTags,
       like: likeChip,
       loadColors: () =>
@@ -862,7 +865,7 @@ export function Shell({
       sampleColor: host.sampleColor,
       liveBatch,
     }),
-    [search.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
+    [search.props, toResults, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
   const { words, kinds, chips, setKinds } = search;
   // The kind chip's remove button: every kind again, focus back in the field it sat in.
@@ -1262,6 +1265,42 @@ export function Shell({
           {pages[mode]()}
           {start.layer}
         </main>
+        {/* What acts on the page comes right after it, for Tab: before the sidebar and the toolbar. */}
+        {mode === "library" && Chosen ? (
+          <Chosen.SelectionBar
+            count={selection.count}
+            place={placeOf(view)}
+            collections={collections}
+            inCollection={openCollection}
+            tags={snap?.tags ?? []}
+            onAction={actOnSelection}
+            onNewCollection={newCollectionForSelection}
+            toBoard={toBoard}
+            onClear={selection.clear}
+            onDeleteForever={trash.askDelete}
+            onFocusLeaving={focusGrid}
+            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
+          />
+        ) : null}
+        {MovesLayer ? (
+          <MovesLayer
+            client={real}
+            ownId={ownId}
+            given={given}
+            collections={samples.session ? NO_COLLECTIONS : collections}
+            pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
+            undo={undo}
+            announce={announce}
+            notice={notice}
+            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            onChoose={intake.chooseFolders}
+            onTelling={setMoveTells}
+            onByColor={showByColor}
+            onOpenItem={openOwn}
+            nameOf={nameOf}
+            onShow={showWay}
+          />
+        ) : null}
         {rail.hidden ? (
           <div className="sq-shell-rail-hidden">
             {/* The rail's drag strip went with it: the window drags by its top left. */}
@@ -1324,22 +1363,6 @@ export function Shell({
             closed={!!libraryError}
           />
         </div>
-        {mode === "library" && Chosen ? (
-          <Chosen.SelectionBar
-            count={selection.count}
-            place={placeOf(view)}
-            collections={collections}
-            inCollection={openCollection}
-            tags={snap?.tags ?? []}
-            onAction={actOnSelection}
-            onNewCollection={newCollectionForSelection}
-            toBoard={toBoard}
-            onClear={selection.clear}
-            onDeleteForever={trash.askDelete}
-            onFocusLeaving={focusGrid}
-            blocked={stage.id !== null || sorting || rediscover.on || at.board !== null}
-          />
-        ) : null}
         {inTrash && Chosen ? (
           <Chosen.TrashMenu
             grid={grid}
@@ -1483,25 +1506,6 @@ export function Shell({
             mediaOf={mediaOf}
             right={pictureRoom(label.shown)}
             onRediscover={openRediscover}
-          />
-        ) : null}
-        {MovesLayer ? (
-          <MovesLayer
-            client={real}
-            ownId={ownId}
-            given={given}
-            collections={samples.session ? NO_COLLECTIONS : collections}
-            pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
-            undo={undo}
-            announce={announce}
-            notice={notice}
-            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
-            onChoose={intake.chooseFolders}
-            onTelling={setMoveTells}
-            onByColor={showByColor}
-            onOpenItem={openOwn}
-            nameOf={nameOf}
-            onShow={showWay}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />

@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { tabKey } from "../helpers/keys.ts";
 import { openStory } from "../helpers/story.ts";
 
 // The sidebar in a narrow window: it folds by itself, and slides over the page when it is asked for,
@@ -70,7 +69,6 @@ test("a press beside it puts it away, and so does its own button", async ({ page
 
 test("by the keys: they are in it at once, a row chosen puts it away, and Escape does", async ({
   page,
-  browserName,
 }) => {
   await open(page);
   await page.keyboard.press("ArrowRight");
@@ -84,7 +82,7 @@ test("by the keys: they are in it at once, a row chosen puts it away, and Escape
 
   await page.keyboard.press("Control+Meta+s");
   await expect(row(page, "All")).toBeFocused();
-  await page.keyboard.press(tabKey(browserName));
+  await page.keyboard.press("ArrowDown");
   await expect(row(page, "Inbox")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(rail(page)).toHaveCount(0);
@@ -95,7 +93,6 @@ test("by the keys: they are in it at once, a row chosen puts it away, and Escape
 
 test("the window's width folds it and brings it back, but never from under a pointer or the focus", async ({
   page,
-  browserName,
 }) => {
   await page.setViewportSize(WIDE);
   await open(page);
@@ -119,7 +116,7 @@ test("the window's width folds it and brings it back, but never from under a poi
   // The keys are in it.
   await page.setViewportSize(WIDE);
   await row(page, "Inbox").focus();
-  await page.keyboard.press(tabKey(browserName));
+  await page.keyboard.press("ArrowDown");
   await expect(row(page, "Rediscover")).toBeFocused();
   await page.setViewportSize(NARROW);
   await expect.poll(() => leftOf(page)).toBe(16);

@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { tabKey } from "../helpers/keys.ts";
 import { doubleClick } from "../helpers/press.ts";
 import { openStory } from "../helpers/story.ts";
 
@@ -396,10 +395,10 @@ test("by pointer: a row adds, Shift stays, a double click adds one save only", a
   await expect(last(page)).toHaveText("Moved to Trash");
 });
 
-test("a row reached by keyboard is pressed by Return", async ({ page, browserName }) => {
+test("a row reached by keyboard is pressed by Return", async ({ page }) => {
   await open(page);
   await row(page, "Books").focus();
-  await page.keyboard.press(`Shift+${tabKey(browserName)}`);
+  await page.keyboard.press("ArrowUp");
   await expect(row(page, "Woodblocks")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(last(page)).toHaveText("Added to Woodblocks");
