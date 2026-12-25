@@ -109,7 +109,7 @@ A collection's mark is one picture from it: its cover, or else the first with cl
 
 **In a window narrower than 900 px** the sidebar folds, as beside it two columns would be left. The button in its place, ⌃⌘S, or items that are dragged bring it over the page, from the left edge in `--dur-bar-in`; the page under it does not move. It goes on a press beside it, on Escape, with a row that was chosen by key, and 400 ms after the pointer and the focus have left it, never from under either. Opened by key it takes the focus on the current row. In a wider window it stands as the person left it: folding by itself is not remembered. While the samples show it does not fold, since the way back is in it. Over the page it has the notes at its foot that it has in a wide window; folded away only one is said, that backups fail, at the foot of the page.
 
-**The headings Collections and Boards** lead to those pages. They look like the headings they are; a pointer brings a small chevron, and on its page a heading is in the primary color.
+**The headings Collections and Boards** lead to those pages. They look like the headings they are; a pointer brings a small chevron, and on its page a heading is in the primary color. The arrows stop at them on their way through the rows.
 
 **The list fades out** over its last 20 px where it goes on under the foot, and over its first 20 once it is scrolled (`fades.ts`, the Inspector's own way). There is no line above Trash.
 
