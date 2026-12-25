@@ -675,6 +675,12 @@ extension LibraryStore {
         case "name_key": return text("name").map { tagKey($0).databaseValue }
         // Whoever gave the tag, it is theirs now, and nobody takes it away as a suggestion.
         case "origin" where table == "item_tags": return "user".databaseValue
+        // That there is a date is what the person decided, and with none it would be on the wall again.
+        // Where there was none, a fault leaves bytes; where there was a date, a text.
+        case "hidden_at":
+            let lost: DatabaseValue = row[column]
+            if case .blob = lost.storage { return DatabaseValue.null }
+            return now.millis.databaseValue
         // The least that is trusted. Whoever it is says so again as they connect.
         case "kind" where table == "clients": return "agent".databaseValue
         default: return nil
