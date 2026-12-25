@@ -26,6 +26,8 @@ public struct InboxClient: Sendable, Hashable {
 /// renamed in), and again in a minute only while something is left to do; once a day it clears
 /// away what is too old. It runs at most `concurrency` entries at once. Each entry runs as its source's client in its
 /// own session, allowed only the entry's command and only files inside the entry's folder.
+/// An entry goes once the library has it, so none is touched before the library was looked through
+/// (`LibraryStore.isLookedThrough`): should it be damaged, they wait for the one that takes its place.
 /// `Core.stop()` stops it; an entry interrupted by a stop stays in `processing/` and runs again
 /// at the next start (adds de-duplicate by content and upserts by external id).
 public final class InboxImporter: Sendable {
@@ -118,7 +120,7 @@ public final class InboxImporter: Sendable {
             state.loop = loop
         }
         rearmWatch()
-        kick.yield()
+        core.onceLookedThrough { kick.yield() }
     }
 
     /// Stops scanning and waits for the scan in progress. Entries not yet claimed stay in
@@ -193,6 +195,16 @@ public final class InboxImporter: Sendable {
 
     // MARK: Scanning
 
+    /// Imports what is waiting, before the client it runs as goes. False when something is that has to
+    /// wait for the look through the library.
+    public func importWaiting() async -> Bool {
+        if !core.store.isLookedThrough {
+            return (try? spool.waiting().isEmpty && spool.inProcessing().isEmpty) ?? false
+        }
+        await scan()
+        return true
+    }
+
     private enum Work {
         case recover(String)
         case claim(String)
@@ -203,7 +215,8 @@ public final class InboxImporter: Sendable {
     public func scan() async {
         await gate.acquire()
         defer { gate.release() }
-        guard !isStopped else { return }
+        // `start()` sees to it that one follows the look.
+        guard !isStopped, core.store.isLookedThrough else { return }
         await pass()
         let wait = untilNextScan()
         state.withLock { state in

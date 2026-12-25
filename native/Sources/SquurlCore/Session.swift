@@ -224,6 +224,16 @@ struct Route: Sendable {
                 // The batch of the activity a read was recorded in (a merged read keeps its own).
                 var readBatch: BatchID?
                 do {
+                    // A person's own work goes through at once; what others change waits until the
+                    // database is known to be whole.
+                    if info.mutates, RecordedReads.kinds.contains(session.caller.kind) {
+                        let limit = session.core.waitsForLook.withLock { $0 }
+                        guard await call.store.waitForLook(limit) else {
+                            throw CoreError(
+                                .libraryLocked, "the library is being checked; try again shortly",
+                                retryable: true)
+                        }
+                    }
                     if info.mutates, isAboutBoards(info.name) {
                         try await call.store.checkBoardAllowance(call.context)
                     }
