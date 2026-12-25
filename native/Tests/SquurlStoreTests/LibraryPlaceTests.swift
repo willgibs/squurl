@@ -74,4 +74,28 @@ import Testing
         try FileManager.default.removeItem(at: store.package.manifestURL)
         #expect(LibraryStore.isLibrary(at: dir.libraryURL), "its database is there")
     }
+
+    /// Asked of a library once it is closed, with and without the log that macOS leaves beside its
+    /// database.
+    @Test func whetherAnythingIsInAClosedOne() async throws {
+        let dir = try TempDir()
+        func isEmpty() throws -> Bool {
+            let first = LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL)
+            let log = dir.libraryURL.appending(path: "squurl.db-wal")
+            if FileManager.default.fileExists(atPath: log.path) {
+                try FileManager.default.removeItem(at: log)
+                #expect(LibraryStore.isEmpty(closedLibraryAt: dir.libraryURL) == first)
+            }
+            return first
+        }
+        #expect(try !isEmpty(), "what cannot be read is not called empty")
+        let store = try makeStore(dir)
+        try await store.close()
+        #expect(try isEmpty())
+        let again = try LibraryStore.open(at: dir.libraryURL)
+        let item = try await again.addItem(fromFile: try dir.png("a.png")).itemID
+        try await again.trash([item])
+        try await again.close()
+        #expect(try !isEmpty(), "what is in the Trash can be put back")
+    }
 }

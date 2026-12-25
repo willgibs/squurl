@@ -146,14 +146,17 @@ public final class LibraryStore: Sendable {
     /// also when it cannot be told.
     public static func isEmpty(closedLibraryAt url: URL) -> Bool {
         let database = LibraryPackage(root: url).databaseURL
-        // With a log beside it the file alone does not say everything.
-        guard !FileManager.default.fileExists(atPath: database.path + "-wal") else { return false }
         var configuration = Configuration()
         configuration.readonly = true
+        configuration.busyMode = .timeout(5)
         configuration.label = "squurl.empty"
         configuration.registerSearchWords()
+        // macOS leaves the `-wal` where it is at a close, and what it holds counts. Without one the
+        // file is read as immutable, as `refuseNewerDatabase` does.
+        let hasWAL = FileManager.default.fileExists(atPath: database.path + "-wal")
         let isEmpty = try? DatabaseQueue(
-            path: database.absoluteString + "?immutable=1", configuration: configuration
+            path: hasWAL ? database.path : database.absoluteString + "?immutable=1",
+            configuration: configuration
         ).read { db in
             try ["items", "collections", "boards"].allSatisfy { table in
                 try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table))") == false
