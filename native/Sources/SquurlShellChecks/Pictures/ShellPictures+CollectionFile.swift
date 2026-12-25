@@ -196,7 +196,7 @@ extension ShellPictures {
           return { made: made.length, seen: seen.length };
         };
         const ways = () => document.querySelector(".sq-opened").getAnimations({ subtree: true })
-          .filter((a) => a.animationName?.startsWith("sq-fade"));
+          .filter((a) => a.transitionProperty === "opacity" && !a.effect.target.closest(".sq-opened > * > *"));
         // Its first `count` pictures in view have come up, and the others wait.
         const openHeld = async (count) => {
           await open(".sq-opened .sq-grid-card > img:not([data-first]) { visibility: hidden !important; }");
@@ -215,8 +215,15 @@ extension ShellPictures {
         };
         // So many ms on its way in.
         const openAt = async (ms) => {
-          await open(".sq-opened::before, .sq-opened > * { animation-play-state: paused !important; }");
-          for (const a of ways()) a.currentTime = ms;
+          new MutationObserver((_, self) => {
+            if (P.all(".sq-opened").length === 0) return;
+            self.disconnect();
+            for (const a of ways()) {
+              a.pause();
+              a.currentTime = ms;
+            }
+          }).observe(document.body, { subtree: true, childList: true });
+          await open();
           await wait(50);
         };
         const full = async () => {
