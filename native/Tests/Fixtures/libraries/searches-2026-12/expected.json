@@ -1,0 +1,297 @@
+{
+  "items": [
+    "itm_01MAP79MPW3XGGE666ZT2AZQD3",
+    "itm_01MAP79MPZFXE12R7RKJHB3RRQ",
+    "itm_01MAP79MPZFXE12R7RKJHB3RRR",
+    "itm_01MAP79MQ002A1FJT6TRZAX9RK",
+    "itm_01MAP79MQ002A1FJT6TRZAX9RM",
+    "itm_01MAP79MQ002A1FJT6TRZAX9RN",
+    "itm_01MAP79MQ002A1FJT6TRZAX9RP",
+    "itm_01MAP79MQ002A1FJT6TRZAX9RQ",
+    "itm_01MAP79MQ1DRTMBX6QG9P373J1"
+  ],
+  "collections": [
+    "col_01MAP79MQ61VSV4CNVZ3M95NB4",
+    "col_01MAP79MQ8F9TJ5384VK8SYRPK"
+  ],
+  "tags": [
+    "tag_01MAP79MQFBSH8VTDYDNC40MEE"
+  ],
+  "activity": [
+    "act_01MAP79MQ37SHR5TK8F653702N",
+    "act_01MAP79MQ61VSV4CNVZ3M95NB5",
+    "act_01MAP79MQ8F9TJ5384VK8SYRPM",
+    "act_01MAP79MQBFGQ9936YSZRF9P19",
+    "act_01MAP79MQDAA7AQZ960Y18765T",
+    "act_01MAP79MQEDT12ZH9X012JH5PT",
+    "act_01MAP79MQH83EX6996H1QZ7T1G",
+    "act_01MAP79N4C240FQHJ4CCWDADPZ",
+    "act_01MAP79N4F6EB19YY5YBE8JBRQ",
+    "act_01MAP79N4GF8ZNYZC38RXHVJ4C",
+    "act_01MAP79N4J3FPY9YNMF9CF5N43",
+    "act_01MAP79N4M68GQA3YY6C6J15Z0",
+    "act_01MAP79N4N0M6MS6RF3C44XD82",
+    "act_01MAP79N4P5Y9XY1H0HHNFPFRY",
+    "act_01MAP79N4QB4C222N0QNNQJ14G",
+    "act_01MAP79N4R2ZT8Q8QSKZ6X9JWS",
+    "act_01MAP79N4SCR4CXXDJ464KV6RM",
+    "act_01MAP79N4SCR4CXXDJ464KV6RP",
+    "act_01MAP79N4VAQSNASEET5254V99",
+    "act_01MAP79N4VAQSNASEET5254V9B"
+  ],
+  "nested": {
+    "col_01MAP79MQ8F9TJ5384VK8SYRPK": "col_01MAP79MQ61VSV4CNVZ3M95NB4"
+  },
+  "trashed": [
+    "itm_01MAP79MPZFXE12R7RKJHB3RRR"
+  ],
+  "hidden": [
+    "itm_01MAP79MQ002A1FJT6TRZAX9RN"
+  ],
+  "search": {
+    "text": "kiln",
+    "finds": [
+      "itm_01MAP79MPZFXE12R7RKJHB3RRQ"
+    ]
+  },
+  "boards": [
+    {
+      "id": "brd_01MAP79MQH83EX6996H1QZ7T1F",
+      "name": "Studio pages",
+      "trashed": false,
+      "nodes": [
+        {
+          "h": 363.11,
+          "id": "nod_01MAP79MQH83EX6996H1QZ7T1H",
+          "item": {
+            "itemId": "itm_01MAP79MPZFXE12R7RKJHB3RRQ"
+          },
+          "w": 314.45,
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAP79MQH83EX6996H1QZ7T1J",
+          "item": {
+            "itemId": "itm_01MAP79MPW3XGGE666ZT2AZQD3"
+          },
+          "w": 363.1,
+          "x": 330.45,
+          "y": 0,
+          "z": 2
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAP79MQH83EX6996H1QZ7T1K",
+          "item": {
+            "itemId": "itm_01MAP79MQ002A1FJT6TRZAX9RK"
+          },
+          "w": 314.45,
+          "x": 709.55,
+          "y": 0,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "itm_01MAP79MPZFXE12R7RKJHB3RRQ",
+      "side": 64
+    },
+    {
+      "id": "itm_01MAP79MPZFXE12R7RKJHB3RRR",
+      "side": 40
+    }
+  ],
+  "pdfs": [
+    {
+      "id": "itm_01MAP79MQ002A1FJT6TRZAX9RP",
+      "count": 4,
+      "word": "straw",
+      "page": 2
+    },
+    {
+      "id": "itm_01MAP79MQ002A1FJT6TRZAX9RQ",
+      "count": 1,
+      "word": "loom",
+      "page": 1
+    },
+    {
+      "id": "itm_01MAP79MQ1DRTMBX6QG9P373J1",
+      "count": 0
+    }
+  ],
+  "takenAway": {
+    "activity": "act_01MAP79N4C240FQHJ4CCWDADPZ",
+    "id": "itm_01MAP79MQ002A1FJT6TRZAX9RK",
+    "side": 56
+  },
+  "searches": {
+    "kept": [
+      {
+        "conditions": [
+          {
+            "id": "tag_01MAP79MQFBSH8VTDYDNC40MEE",
+            "name": "Clay",
+            "type": "tag"
+          },
+          {
+            "id": "col_01MAP79MQ61VSV4CNVZ3M95NB4",
+            "name": "Studios",
+            "type": "collection"
+          }
+        ],
+        "createdAt": "2026-12-25T09:07:47.476Z",
+        "filter": {
+          "collectionIds": [
+            "col_01MAP79MQ61VSV4CNVZ3M95NB4"
+          ],
+          "tagIds": [
+            "tag_01MAP79MQFBSH8VTDYDNC40MEE"
+          ]
+        },
+        "id": "sch_01MAP79N4M68GQA3YY6C6J15YZ",
+        "name": "Clay in the studios",
+        "position": 1,
+        "rev": 29,
+        "updatedAt": "2026-12-25T09:07:47.476Z"
+      },
+      {
+        "conditions": [
+          {
+            "color": 12866874,
+            "type": "color",
+            "word": "red"
+          },
+          {
+            "range": "this_year",
+            "type": "added"
+          }
+        ],
+        "createdAt": "2026-12-25T09:07:47.478Z",
+        "filter": {
+          "addedAfter": "2026-01-01T04:59:59.999Z",
+          "color": 12866874,
+          "text": "poster"
+        },
+        "id": "sch_01MAP79N4N0M6MS6RF3C44XD81",
+        "name": "Brick posters, this year",
+        "position": 2,
+        "rev": 30,
+        "sort": "newest",
+        "updatedAt": "2026-12-25T09:07:47.478Z",
+        "words": "poster"
+      },
+      {
+        "conditions": [
+          {
+            "id": "itm_01MAP79MPW3XGGE666ZT2AZQD3",
+            "name": "Riso poster",
+            "type": "like"
+          }
+        ],
+        "createdAt": "2026-12-25T09:07:47.478Z",
+        "filter": {},
+        "id": "sch_01MAP79N4P5Y9XY1H0HHNFPFRX",
+        "likeId": "itm_01MAP79MPW3XGGE666ZT2AZQD3",
+        "name": "Like Riso poster",
+        "position": 3,
+        "rev": 31,
+        "updatedAt": "2026-12-25T09:07:47.478Z"
+      },
+      {
+        "conditions": [
+          {
+            "type": "untagged"
+          },
+          {
+            "kinds": [
+              "url",
+              "post"
+            ],
+            "type": "kinds"
+          },
+          {
+            "from": "2026-03-01",
+            "to": "2026-03-31",
+            "type": "dates"
+          }
+        ],
+        "createdAt": "2026-12-25T09:07:47.479Z",
+        "filter": {
+          "addedAfter": "2026-03-01T04:59:59.999Z",
+          "addedBefore": "2026-04-01T04:00:00.000Z",
+          "kinds": [
+            "url",
+            "post"
+          ],
+          "untagged": true
+        },
+        "id": "sch_01MAP79N4QB4C222N0QNNQJ14F",
+        "name": "Untagged links in March",
+        "position": 4,
+        "rev": 32,
+        "updatedAt": "2026-12-25T09:07:47.479Z"
+      },
+      {
+        "conditions": [
+          {
+            "gone": true,
+            "id": "tag_01MAP79N4KCWJW05YK50AWS1CN",
+            "name": "Loom",
+            "type": "tag"
+          }
+        ],
+        "createdAt": "2026-12-25T09:07:47.480Z",
+        "filter": {
+          "tagIds": [
+            "tag_01MAP79N4KCWJW05YK50AWS1CN"
+          ],
+          "text": "linen"
+        },
+        "id": "sch_01MAP79N4R2ZT8Q8QSKZ6X9JWR",
+        "name": "Woven",
+        "position": 5,
+        "rev": 33,
+        "updatedAt": "2026-12-25T09:07:47.480Z",
+        "words": "linen"
+      }
+    ],
+    "gone": {
+      "id": "sch_01MAP79N4R2ZT8Q8QSKZ6X9JWR",
+      "activity": "act_01MAP79N4SCR4CXXDJ464KV6RP"
+    },
+    "deleted": {
+      "id": "sch_01MAP79N4SCR4CXXDJ464KV6RK",
+      "activity": "act_01MAP79N4VAQSNASEET5254V9B",
+      "name": "Kept for a while"
+    }
+  },
+  "migrations": [
+    "v1",
+    "v2",
+    "v3",
+    "v4_ingest",
+    "v5_bus",
+    "v6_link_url",
+    "v7_source_search",
+    "v8_tag_search",
+    "v9_analysis",
+    "v10_trash",
+    "v11_activity_record",
+    "v12_activity_reads",
+    "v13_who_and_twins",
+    "v14_search_scripts",
+    "v15_search_composed",
+    "v16_boards",
+    "v17_link_pictures",
+    "v18_incoming",
+    "v19_pdf_pages",
+    "v20_original_reads",
+    "v21_details",
+    "v22_searches"
+  ]
+}

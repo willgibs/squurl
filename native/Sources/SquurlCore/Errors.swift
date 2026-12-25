@@ -156,6 +156,8 @@ extension Core {
             return conflict("no_picture", "item \(id) has no picture to point at")
         case .placeRefused(let issues):
             return CoreError.invalid("the place is not one on this picture", issues: issues).error
+        case .searchRefused(let issues):
+            return CoreError.invalid("the search cannot be kept like this", issues: issues).error
         case .detailsFull(let most):
             return conflict(
                 "details_full", "an item holds at most \(most) details",
