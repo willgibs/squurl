@@ -15,7 +15,7 @@ import {
   expect,
   type Page,
 } from "@playwright/test";
-import type { AddInput, ItemID } from "@squurl/api/types";
+import type { AddInput, Event, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient } from "@squurl/core-client";
 import { Host, openPayload } from "../../../packages/api/conformance/adapters/stdio.ts";
 import { Agent } from "./agent.ts";
@@ -51,6 +51,8 @@ export class Rig {
   private readonly pids = new Set<number>();
   private readonly errors: string[] = [];
   private client?: CoreClient;
+  /** Who hears what the witness's session is told (`core`). */
+  private readonly hearing = new Set<(event: Event) => void>();
 
   constructor(
     private readonly browser: Browser,
@@ -102,12 +104,16 @@ export class Rig {
     if (host.pid) this.pids.add(host.pid);
     host.onEvent = (session, event) => {
       if (session === "app") this.shell.tell(event);
+      else for (const hear of this.hearing) hear(event);
     };
     for (const session of ["app", "witness"])
       await host.open(session, openPayload("Squurl", { kind: "app" }), ANSWER_MS);
     this.client = createCoreClient({
       send: (request) => host.send("witness", request, ANSWER_MS),
-      subscribe: () => () => {},
+      subscribe: (hear) => {
+        this.hearing.add(hear);
+        return () => this.hearing.delete(hear);
+      },
     });
     this.context = await this.browser.newContext({
       viewport: { width: 1440, height: 900 },
