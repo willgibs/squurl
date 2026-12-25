@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "DescriptionMatch": {
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/DescriptionOrigin"
+        },
+        "snippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "snippet",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "DescriptionOrigin": {
+      "description": "Who wrote a description: the person, on-device intelligence, or an agent or the command line.",
+      "enum": [
+        "user",
+        "auto",
+        "agent"
+      ],
+      "type": "string"
+    },
     "DetailID": {
       "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
       "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -31,6 +57,9 @@
     },
     "ItemMatch": {
       "properties": {
+        "description": {
+          "$ref": "#/$defs/DescriptionMatch"
+        },
         "detail": {
           "$ref": "#/$defs/DetailMatch"
         },
@@ -59,7 +88,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details, description what somebody wrote its picture shows (all three contract 1.1.0).",
       "enum": [
         "title",
         "note",
@@ -71,7 +100,8 @@
         "imageText",
         "label",
         "pageText",
-        "detail"
+        "detail",
+        "description"
       ],
       "type": "string"
     },

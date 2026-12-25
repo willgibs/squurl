@@ -588,8 +588,8 @@ export interface Change {
   at: Timestamp;
 }
 
-export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client" | "item_detail" | "search";
-export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client", "item_detail", "search"] as const;
+export type ChangeEntity = "item" | "item_media" | "item_tag" | "item_color" | "item_text" | "collection" | "collection_item" | "tag" | "board" | "board_node" | "external_ref" | "client" | "item_detail" | "search" | "item_description";
+export const ChangeEntityValues = ["item", "item_media", "item_tag", "item_color", "item_text", "collection", "collection_item", "tag", "board", "board_node", "external_ref", "client", "item_detail", "search", "item_description"] as const;
 
 export type ChangeOp = "upsert" | "delete";
 export const ChangeOpValues = ["upsert", "delete"] as const;
@@ -917,6 +917,58 @@ export interface DatesCondition {
   to?: SearchDay | undefined;
 }
 
+/** written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one. */
+export type DescriptionFilter = "written" | "wanted";
+export const DescriptionFilterValues = ["written", "wanted"] as const;
+
+export interface DescriptionInput {
+  id: ItemID;
+  words: string | null;
+  pictureVersion?: PictureVersion | undefined;
+}
+
+export interface DescriptionMatch {
+  snippet: string;
+  origin: DescriptionOrigin;
+}
+
+/** Who wrote a description: the person, on-device intelligence, or an agent or the command line. */
+export type DescriptionOrigin = "user" | "auto" | "agent";
+export const DescriptionOriginValues = ["user", "auto", "agent"] as const;
+
+export interface DescriptionOutcome {
+  id: ItemID;
+  status: DescriptionStatus;
+  reason?: DescriptionReason | undefined;
+}
+
+/** Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than 300 characters. address: it holds a web or mail address. */
+export type DescriptionReason = "by_person" | "by_another" | "earlier_picture" | "no_picture" | "out_of_reach" | "too_long" | "address";
+export const DescriptionReasonValues = ["by_person", "by_another", "earlier_picture", "no_picture", "out_of_reach", "too_long", "address"] as const;
+
+/** What became of one description. written: it stands. removed: it was taken away. unchanged: it was so already. kept: what was there stays, and reason says why. refused: it cannot be written, and reason says why. missing: no item has this id. */
+export type DescriptionStatus = "written" | "removed" | "unchanged" | "kept" | "refused" | "missing";
+export const DescriptionStatusValues = ["written", "removed", "unchanged", "kept", "refused", "missing"] as const;
+
+export type DescriptionsRemoveAllParams = Record<string, never>;
+
+export interface DescriptionsRemoveAllResult {
+  removed: number;
+  left: number;
+  activityId: ActivityID | null;
+}
+
+export interface DescriptionsWriteParams {
+  descriptions: DescriptionInput[];
+  language?: LanguageTag | undefined;
+  replace?: boolean | undefined;
+}
+
+export interface DescriptionsWriteResult {
+  outcomes: DescriptionOutcome[];
+  activityId: ActivityID | null;
+}
+
 /** A detail of an item's picture: "det_" and a 26-character ULID. */
 export type DetailID = string & z.$brand<"DetailID">;
 
@@ -1171,6 +1223,17 @@ export interface Item {
   tags: ItemTag[];
   collectionIds: CollectionID[];
   details?: ItemDetail[] | undefined;
+  description?: ItemDescription | undefined;
+}
+
+/** What an item's picture shows, in a sentence or two: the person's own words when there are any, else those of an agent. Not a tag, a title or a note. */
+export interface ItemDescription {
+  words: string;
+  origin: DescriptionOrigin;
+  madeBy: ClientStamp;
+  writtenAt: Timestamp;
+  language?: LanguageTag | undefined;
+  earlierPicture?: true | undefined;
 }
 
 /** A part of an item's picture somebody pointed at, and what they said of it. */
@@ -1195,6 +1258,7 @@ export interface ItemFilter {
   addedAfter?: Timestamp | undefined;
   addedBefore?: Timestamp | undefined;
   picture?: boolean | undefined;
+  description?: DescriptionFilter | undefined;
   color?: RGB24 | undefined;
 }
 
@@ -1214,13 +1278,14 @@ export interface ItemMatch {
   imageTextSnippet?: string | undefined;
   page?: PageMatch | undefined;
   detail?: DetailMatch | undefined;
+  description?: DescriptionMatch | undefined;
 }
 
 /** library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed. */
 export type ItemScope = "library" | "unsorted" | "hidden" | "trash" | "all";
 export const ItemScopeValues = ["library", "unsorted", "hidden", "trash", "all"] as const;
 
-/** nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out. */
+/** nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out. */
 export type ItemSort = "newest" | "oldest" | "most_viewed" | "nearest_color" | "best_match" | "by_color";
 export const ItemSortValues = ["newest", "oldest", "most_viewed", "nearest_color", "best_match", "by_color"] as const;
 
@@ -1459,6 +1524,9 @@ export interface KindsCondition {
   kinds: ItemKind[];
 }
 
+/** A language (BCP 47), with its script and its region where they matter: en, pt-BR, zh-Hans, es-419. */
+export type LanguageTag = string;
+
 /** [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known. */
 export type LayoutRow = [id: ItemID, width: number, height: number, color: RGB24 | null];
 
@@ -1523,9 +1591,9 @@ export interface LinkPictureInput {
   base64: string;
 }
 
-/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0). */
-export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label" | "pageText" | "detail";
-export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label", "pageText", "detail"] as const;
+/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details, description what somebody wrote its picture shows (all three contract 1.1.0). */
+export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label" | "pageText" | "detail" | "description";
+export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label", "pageText", "detail", "description"] as const;
 
 export interface MediaFile {
   id: ItemID;
@@ -1535,6 +1603,7 @@ export interface MediaFile {
   width: number;
   height: number;
   byteSize: number;
+  pictureVersion?: PictureVersion | undefined;
 }
 
 export interface MediaReadyEvent {
@@ -1768,6 +1837,9 @@ export interface PaletteEntry {
   share: number;
 }
 
+/** A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one. */
+export type PictureVersion = string;
+
 export interface PlaceAboutParams {
   path: string;
 }
@@ -1926,6 +1998,7 @@ export interface SheetEntry {
   name?: string | undefined;
   plays: boolean;
   shows: SheetShows;
+  pictureVersion?: PictureVersion | undefined;
 }
 
 export interface SheetPicture {

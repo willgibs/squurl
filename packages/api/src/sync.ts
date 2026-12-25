@@ -46,6 +46,7 @@ export const ChangeEntity = named(
     "client",
     "item_detail",
     "search",
+    "item_description",
   ]),
 );
 

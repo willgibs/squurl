@@ -5,6 +5,7 @@
 import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
 import type { ActivityID, ItemID } from "@squurl/api/types";
 import { emptyPlaces, isUpkeep, settleBoards } from "./board-rows.ts";
+import { descriptionKey } from "./descriptions.ts";
 import type { MockLibrary } from "./library.ts";
 import type { Entity, Tx } from "./store.ts";
 
@@ -18,6 +19,7 @@ export function deleteItemRows(lib: MockLibrary, tx: Tx, id: ItemID): void {
   }
   for (const r of [...t.item_tag.forItem(id)]) tx.delete("item_tag", `${id}/${r.tagId}`);
   for (const d of t.item_detail.forItem(id)) tx.delete("item_detail", `${id}/${d.id}`);
+  for (const d of t.item_description.forItem(id)) tx.delete("item_description", descriptionKey(d));
   for (const [k, r] of [...t.external_ref]) if (r.itemId === id) tx.delete("external_ref", k);
   for (const [k, c] of [...t.collection]) {
     if (c.coverItemId === id) {

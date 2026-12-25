@@ -212,6 +212,13 @@ export const DETAIL_WORDS_MAX = 2000;
 /** The most in the words of all the details of one item together: as many as a note holds. */
 export const DETAILS_WORDS_MAX = 20_000;
 
+/** The most characters (code points) in one description. */
+export const DESCRIPTION_MAX = 300;
+/** The most descriptions one `descriptions.write` takes: as many as a contact sheet shows items. */
+export const DESCRIPTIONS_MAX = 50;
+/** The most descriptions one `descriptions.removeAll` removes, so that no other write waits long. */
+export const DESCRIPTIONS_REMOVE_MAX = 1000;
+
 /** Rows `items.similar` returns when no limit is given, and the most it returns. */
 export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;

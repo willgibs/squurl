@@ -3104,6 +3104,7 @@ extension API {
         case client = "client"
         case itemDetail = "item_detail"
         case search = "search"
+        case itemDescription = "item_description"
     }
 
     public enum ChangeOp: String, Codable, Hashable, Sendable, CaseIterable {
@@ -4445,6 +4446,251 @@ extension API {
         }
     }
 
+    /// written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one.
+    public enum DescriptionFilter: String, Codable, Hashable, Sendable, CaseIterable {
+        case written = "written"
+        case wanted = "wanted"
+    }
+
+    public struct DescriptionInput: APIPayload {
+        public var id: ItemID
+        public var words: String?
+        public var pictureVersion: PictureVersion?
+
+        public init(id: ItemID, words: String?, pictureVersion: PictureVersion? = nil) {
+            self.id = id
+            self.words = words
+            self.pictureVersion = pictureVersion
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case words
+            case pictureVersion
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.words = try c.decode(String?.self, forKey: .words)
+            self.pictureVersion = try c.decodeAbsentOrValue(PictureVersion.self, forKey: .pictureVersion)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(words, forKey: .words)
+            try c.encodeIfPresent(pictureVersion, forKey: .pictureVersion)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let n0 = self.words {
+                APICheck.string(n0, at: path + ".words", max: 5000, into: &issues)
+            }
+            if let v = self.pictureVersion {
+                APICheck.string(v, at: path + ".pictureVersion", min: 1, max: 64, into: &issues)
+            }
+        }
+    }
+
+    public struct DescriptionMatch: APIPayload {
+        public var snippet: String
+        public var origin: DescriptionOrigin
+
+        public init(snippet: String, origin: DescriptionOrigin) {
+            self.snippet = snippet
+            self.origin = origin
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.snippet, at: path + ".snippet", min: 1, max: 120, into: &issues)
+        }
+    }
+
+    /// Who wrote a description: the person, on-device intelligence, or an agent or the command line.
+    public enum DescriptionOrigin: String, Codable, Hashable, Sendable, CaseIterable {
+        case user = "user"
+        case auto = "auto"
+        case agent = "agent"
+    }
+
+    public struct DescriptionOutcome: APIPayload {
+        public var id: ItemID
+        public var status: DescriptionStatus
+        public var reason: DescriptionReason?
+
+        public init(id: ItemID, status: DescriptionStatus, reason: DescriptionReason? = nil) {
+            self.id = id
+            self.status = status
+            self.reason = reason
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case status
+            case reason
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.status = try c.decode(DescriptionStatus.self, forKey: .status)
+            self.reason = try c.decodeAbsentOrValue(DescriptionReason.self, forKey: .reason)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(status, forKey: .status)
+            try c.encodeIfPresent(reason, forKey: .reason)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than 300 characters. address: it holds a web or mail address.
+    public enum DescriptionReason: String, Codable, Hashable, Sendable, CaseIterable {
+        case byPerson = "by_person"
+        case byAnother = "by_another"
+        case earlierPicture = "earlier_picture"
+        case noPicture = "no_picture"
+        case outOfReach = "out_of_reach"
+        case tooLong = "too_long"
+        case address = "address"
+    }
+
+    /// What became of one description. written: it stands. removed: it was taken away. unchanged: it was so already. kept: what was there stays, and reason says why. refused: it cannot be written, and reason says why. missing: no item has this id.
+    public enum DescriptionStatus: String, Codable, Hashable, Sendable, CaseIterable {
+        case written = "written"
+        case removed = "removed"
+        case unchanged = "unchanged"
+        case kept = "kept"
+        case refused = "refused"
+        case missing = "missing"
+    }
+
+    public struct DescriptionsRemoveAllParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct DescriptionsRemoveAllResult: APIPayload {
+        public var removed: Int
+        public var left: Int
+        public var activityId: ActivityID?
+
+        public init(removed: Int, left: Int, activityId: ActivityID?) {
+            self.removed = removed
+            self.left = left
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case removed
+            case left
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.removed = try c.decode(Int.self, forKey: .removed)
+            self.left = try c.decode(Int.self, forKey: .left)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(removed, forKey: .removed)
+            try c.encode(left, forKey: .left)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.removed), at: path + ".removed", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.left), at: path + ".left", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct DescriptionsWriteParams: APIPayload {
+        public var descriptions: [DescriptionInput]
+        public var language: LanguageTag?
+        public var replace: Bool?
+
+        public init(descriptions: [DescriptionInput], language: LanguageTag? = nil, replace: Bool? = nil) {
+            self.descriptions = descriptions
+            self.language = language
+            self.replace = replace
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case descriptions
+            case language
+            case replace
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.descriptions = try c.decode([DescriptionInput].self, forKey: .descriptions)
+            self.language = try c.decodeAbsentOrValue(LanguageTag.self, forKey: .language)
+            self.replace = try c.decodeAbsentOrValue(Bool.self, forKey: .replace)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(descriptions, forKey: .descriptions)
+            try c.encodeIfPresent(language, forKey: .language)
+            try c.encodeIfPresent(replace, forKey: .replace)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.descriptions.count, at: path + ".descriptions", min: 1, max: 50, into: &issues)
+            for (i0, e0) in self.descriptions.enumerated() {
+                e0.validate(at: path + ".descriptions" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.language {
+                APICheck.string(v, at: path + ".language", pattern: APIPatterns.p6, into: &issues)
+            }
+        }
+    }
+
+    public struct DescriptionsWriteResult: APIPayload {
+        public var outcomes: [DescriptionOutcome]
+        public var activityId: ActivityID?
+
+        public init(outcomes: [DescriptionOutcome], activityId: ActivityID?) {
+            self.outcomes = outcomes
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case outcomes
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.outcomes = try c.decode([DescriptionOutcome].self, forKey: .outcomes)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(outcomes, forKey: .outcomes)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.outcomes.enumerated() {
+                e0.validate(at: path + ".outcomes" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
     public struct DetailMatch: APIPayload {
         public var id: DetailID
         public var snippet: String
@@ -5204,7 +5450,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p7, into: &issues)
         }
     }
 
@@ -5265,11 +5511,11 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p7, into: &issues)
             if let v = self.sourceApp {
                 APICheck.string(v, at: path + ".sourceApp", max: 120, into: &issues)
             }
-            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p7, into: &issues)
+            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p8, into: &issues)
             APICheck.string(self.message, at: path + ".message", max: 2000, into: &issues)
             APICheck.count(self.inputs.count, at: path + ".inputs", max: 200, into: &issues)
             for (i0, e0) in self.inputs.enumerated() {
@@ -5456,8 +5702,9 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
         public var details: [ItemDetail]?
+        public var description: ItemDescription?
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID], details: [ItemDetail]? = nil) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID], details: [ItemDetail]? = nil, description: ItemDescription? = nil) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -5490,6 +5737,7 @@ extension API {
             self.tags = tags
             self.collectionIds = collectionIds
             self.details = details
+            self.description = description
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5525,6 +5773,7 @@ extension API {
             case tags
             case collectionIds
             case details
+            case description
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5561,6 +5810,7 @@ extension API {
             self.tags = try c.decode([ItemTag].self, forKey: .tags)
             self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
             self.details = try c.decodeAbsentOrValue([ItemDetail].self, forKey: .details)
+            self.description = try c.decodeAbsentOrValue(ItemDescription.self, forKey: .description)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5597,6 +5847,7 @@ extension API {
             try c.encode(tags, forKey: .tags)
             try c.encode(collectionIds, forKey: .collectionIds)
             try c.encodeIfPresent(details, forKey: .details)
+            try c.encodeIfPresent(description, forKey: .description)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5669,6 +5920,68 @@ extension API {
                 for (i0, e0) in v.enumerated() {
                     e0.validate(at: path + ".details" + "[\(i0)]", into: &issues)
                 }
+            }
+            if let v = self.description {
+                v.validate(at: path + ".description", into: &issues)
+            }
+        }
+    }
+
+    /// What an item's picture shows, in a sentence or two: the person's own words when there are any, else those of an agent. Not a tag, a title or a note.
+    public struct ItemDescription: APIPayload {
+        public var words: String
+        public var origin: DescriptionOrigin
+        public var madeBy: ClientStamp
+        public var writtenAt: Date
+        public var language: LanguageTag?
+        public var earlierPicture: Bool?
+
+        public init(words: String, origin: DescriptionOrigin, madeBy: ClientStamp, writtenAt: Date, language: LanguageTag? = nil, earlierPicture: Bool? = nil) {
+            self.words = words
+            self.origin = origin
+            self.madeBy = madeBy
+            self.writtenAt = writtenAt
+            self.language = language
+            self.earlierPicture = earlierPicture
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case words
+            case origin
+            case madeBy
+            case writtenAt
+            case language
+            case earlierPicture
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.words = try c.decode(String.self, forKey: .words)
+            self.origin = try c.decode(DescriptionOrigin.self, forKey: .origin)
+            self.madeBy = try c.decode(ClientStamp.self, forKey: .madeBy)
+            self.writtenAt = try c.decode(Date.self, forKey: .writtenAt)
+            self.language = try c.decodeAbsentOrValue(LanguageTag.self, forKey: .language)
+            self.earlierPicture = try c.decodeAbsentOrValue(Bool.self, forKey: .earlierPicture)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(words, forKey: .words)
+            try c.encode(origin, forKey: .origin)
+            try c.encode(madeBy, forKey: .madeBy)
+            try c.encode(writtenAt, forKey: .writtenAt)
+            try c.encodeIfPresent(language, forKey: .language)
+            try c.encodeIfPresent(earlierPicture, forKey: .earlierPicture)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.words, at: path + ".words", min: 1, into: &issues)
+            self.madeBy.validate(at: path + ".madeBy", into: &issues)
+            if let v = self.language {
+                APICheck.string(v, at: path + ".language", pattern: APIPatterns.p6, into: &issues)
+            }
+            if let v = self.earlierPicture {
+                APICheck.equal(v, true, at: path + ".earlierPicture", into: &issues)
             }
         }
     }
@@ -5746,9 +6059,10 @@ extension API {
         public var addedAfter: Date?
         public var addedBefore: Date?
         public var picture: Bool?
+        public var description: DescriptionFilter?
         public var color: RGB24?
 
-        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, picture: Bool? = nil, color: RGB24? = nil) {
+        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, picture: Bool? = nil, description: DescriptionFilter? = nil, color: RGB24? = nil) {
             self.scope = scope
             self.collectionIds = collectionIds
             self.tagIds = tagIds
@@ -5759,6 +6073,7 @@ extension API {
             self.addedAfter = addedAfter
             self.addedBefore = addedBefore
             self.picture = picture
+            self.description = description
             self.color = color
         }
 
@@ -5773,6 +6088,7 @@ extension API {
             case addedAfter
             case addedBefore
             case picture
+            case description
             case color
         }
 
@@ -5788,6 +6104,7 @@ extension API {
             self.addedAfter = try c.decodeAbsentOrValue(Date.self, forKey: .addedAfter)
             self.addedBefore = try c.decodeAbsentOrValue(Date.self, forKey: .addedBefore)
             self.picture = try c.decodeAbsentOrValue(Bool.self, forKey: .picture)
+            self.description = try c.decodeAbsentOrValue(DescriptionFilter.self, forKey: .description)
             self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
         }
 
@@ -5803,6 +6120,7 @@ extension API {
             try c.encodeIfPresent(addedAfter, forKey: .addedAfter)
             try c.encodeIfPresent(addedBefore, forKey: .addedBefore)
             try c.encodeIfPresent(picture, forKey: .picture)
+            try c.encodeIfPresent(description, forKey: .description)
             try c.encodeIfPresent(color, forKey: .color)
         }
 
@@ -5853,13 +6171,15 @@ extension API {
         public var imageTextSnippet: String?
         public var page: PageMatch?
         public var detail: DetailMatch?
+        public var description: DescriptionMatch?
 
-        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil, page: PageMatch? = nil, detail: DetailMatch? = nil) {
+        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil, page: PageMatch? = nil, detail: DetailMatch? = nil, description: DescriptionMatch? = nil) {
             self.id = id
             self.fields = fields
             self.imageTextSnippet = imageTextSnippet
             self.page = page
             self.detail = detail
+            self.description = description
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -5868,6 +6188,7 @@ extension API {
             case imageTextSnippet
             case page
             case detail
+            case description
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5877,6 +6198,7 @@ extension API {
             self.imageTextSnippet = try c.decodeAbsentOrValue(String.self, forKey: .imageTextSnippet)
             self.page = try c.decodeAbsentOrValue(PageMatch.self, forKey: .page)
             self.detail = try c.decodeAbsentOrValue(DetailMatch.self, forKey: .detail)
+            self.description = try c.decodeAbsentOrValue(DescriptionMatch.self, forKey: .description)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -5886,6 +6208,7 @@ extension API {
             try c.encodeIfPresent(imageTextSnippet, forKey: .imageTextSnippet)
             try c.encodeIfPresent(page, forKey: .page)
             try c.encodeIfPresent(detail, forKey: .detail)
+            try c.encodeIfPresent(description, forKey: .description)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -5897,6 +6220,9 @@ extension API {
             }
             if let v = self.detail {
                 v.validate(at: path + ".detail", into: &issues)
+            }
+            if let v = self.description {
+                v.validate(at: path + ".description", into: &issues)
             }
         }
     }
@@ -5910,7 +6236,7 @@ extension API {
         case all = "all"
     }
 
-    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.
+    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.
     public enum ItemSort: String, Codable, Hashable, Sendable, CaseIterable {
         case newest = "newest"
         case oldest = "oldest"
@@ -7140,6 +7466,9 @@ extension API {
         }
     }
 
+    /// A language (BCP 47), with its script and its region where they matter: en, pt-BR, zh-Hans, es-419.
+    public typealias LanguageTag = String
+
     /// [id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.
     /// Encoded as a JSON array: [id, width, height, color].
     public struct LayoutRow: APIPayload {
@@ -7486,7 +7815,7 @@ extension API {
         }
     }
 
-    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details (both contract 1.1.0).
+    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows, pageText the words on a PDF's pages, detail the words of its details, description what somebody wrote its picture shows (all three contract 1.1.0).
     public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
         case title = "title"
         case note = "note"
@@ -7499,6 +7828,7 @@ extension API {
         case label = "label"
         case pageText = "pageText"
         case detail = "detail"
+        case description = "description"
     }
 
     public struct MediaFile: APIPayload {
@@ -7509,8 +7839,9 @@ extension API {
         public var width: Int
         public var height: Int
         public var byteSize: Int
+        public var pictureVersion: PictureVersion?
 
-        public init(id: ItemID, variant: MediaVariant, path: String? = nil, mime: String, width: Int, height: Int, byteSize: Int) {
+        public init(id: ItemID, variant: MediaVariant, path: String? = nil, mime: String, width: Int, height: Int, byteSize: Int, pictureVersion: PictureVersion? = nil) {
             self.id = id
             self.variant = variant
             self.path = path
@@ -7518,6 +7849,7 @@ extension API {
             self.width = width
             self.height = height
             self.byteSize = byteSize
+            self.pictureVersion = pictureVersion
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -7528,6 +7860,7 @@ extension API {
             case width
             case height
             case byteSize
+            case pictureVersion
         }
 
         public init(from decoder: any Decoder) throws {
@@ -7539,6 +7872,7 @@ extension API {
             self.width = try c.decode(Int.self, forKey: .width)
             self.height = try c.decode(Int.self, forKey: .height)
             self.byteSize = try c.decode(Int.self, forKey: .byteSize)
+            self.pictureVersion = try c.decodeAbsentOrValue(PictureVersion.self, forKey: .pictureVersion)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -7550,6 +7884,7 @@ extension API {
             try c.encode(width, forKey: .width)
             try c.encode(height, forKey: .height)
             try c.encode(byteSize, forKey: .byteSize)
+            try c.encodeIfPresent(pictureVersion, forKey: .pictureVersion)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -7560,6 +7895,9 @@ extension API {
             APICheck.number(Double(self.width), at: path + ".width", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.height), at: path + ".height", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.pictureVersion {
+                APICheck.string(v, at: path + ".pictureVersion", min: 1, max: 64, into: &issues)
+            }
         }
     }
 
@@ -8512,6 +8850,9 @@ extension API {
         }
     }
 
+    /// A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one.
+    public typealias PictureVersion = String
+
     public struct PlaceAboutParams: APIPayload {
         public var path: String
 
@@ -8806,7 +9147,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
-            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p8, into: &issues)
+            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p9, into: &issues)
             self.params.validate(at: path + ".params", into: &issues)
         }
     }
@@ -9243,14 +9584,16 @@ extension API {
         public var name: String?
         public var plays: Bool
         public var shows: SheetShows
+        public var pictureVersion: PictureVersion?
 
-        public init(number: Int, id: ItemID, kind: ItemKind, name: String? = nil, plays: Bool, shows: SheetShows) {
+        public init(number: Int, id: ItemID, kind: ItemKind, name: String? = nil, plays: Bool, shows: SheetShows, pictureVersion: PictureVersion? = nil) {
             self.number = number
             self.id = id
             self.kind = kind
             self.name = name
             self.plays = plays
             self.shows = shows
+            self.pictureVersion = pictureVersion
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -9260,6 +9603,7 @@ extension API {
             case name
             case plays
             case shows
+            case pictureVersion
         }
 
         public init(from decoder: any Decoder) throws {
@@ -9270,6 +9614,7 @@ extension API {
             self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
             self.plays = try c.decode(Bool.self, forKey: .plays)
             self.shows = try c.decode(SheetShows.self, forKey: .shows)
+            self.pictureVersion = try c.decodeAbsentOrValue(PictureVersion.self, forKey: .pictureVersion)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -9280,12 +9625,16 @@ extension API {
             try c.encodeIfPresent(name, forKey: .name)
             try c.encode(plays, forKey: .plays)
             try c.encode(shows, forKey: .shows)
+            try c.encodeIfPresent(pictureVersion, forKey: .pictureVersion)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.number), at: path + ".number", min: 1, max: 9007199254740991, into: &issues)
             if let v = self.name {
                 APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
+            }
+            if let v = self.pictureVersion {
+                APICheck.string(v, at: path + ".pictureVersion", min: 1, max: 64, into: &issues)
             }
         }
     }
@@ -10354,8 +10703,9 @@ extension API {
         static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
         static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
         static let p5 = APIPattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", icu: "^[0-9]{4}-[0-9]{2}-[0-9]{2}\\z")
-        static let p6 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
-        static let p7 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
-        static let p8 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
+        static let p6 = APIPattern("^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$", icu: "^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?\\z")
+        static let p7 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
+        static let p8 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
+        static let p9 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
     }
 }

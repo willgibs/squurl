@@ -3,7 +3,7 @@
 // packages/api/conformance/closest-pairs.json holds the two equal.
 import { CLOSEST_ENOUGH, CLOSEST_MAX, COLOR_MATCH_MIN_SHARE } from "@squurl/api/limits";
 import { COLOR_WORDS, FILLER_WORDS } from "@squurl/api/search-words";
-import { askedPhrases, groupWords, placeIn } from "@squurl/api/text-search";
+import { askedPhrases, groupWords, placeIn, wordSpans } from "@squurl/api/text-search";
 import type { ClosestAnswer, PaletteEntry } from "@squurl/api/types";
 import { colorDistance, colorMatch, named, vividEntry } from "./color.ts";
 
@@ -14,8 +14,8 @@ const FILLERS = new Set(FILLER_WORDS);
 /** One letter or digit begins a word of nearly everything. */
 const SINGLE = /^[a-z0-9]$/;
 /** A color's places come after every text's: a color the picture has, then its vivid color alone. */
-const BY_COLOR = 6;
-const BY_VIVID = 7;
+const BY_COLOR = 7;
+const BY_VIVID = 8;
 /** How far a picture without colors is from any, in tenths. */
 const FAR = 10_000;
 /** How much further, in tenths, a color without a name is from one that has a name. */
@@ -26,6 +26,7 @@ export interface Candidate {
   id: string;
   addedAt: number;
   groups: (string | undefined)[][];
+  description?: string | undefined;
   palette: Palette;
 }
 
@@ -66,13 +67,16 @@ export function closest<C extends Candidate>(text: string, items: readonly C[]):
   const sought = askedPhrases(text)
     .filter(({ phrase }) => !FILLERS.has(phrase) && !SINGLE.test(phrase))
     .map((asked) => ({ ...asked, color: COLORS.get(asked.phrase) }));
-  const texts = items.map((item) => groupWords(item.groups));
+  const texts = items.map((item) => ({
+    groups: groupWords(item.groups),
+    said: item.description ? wordSpans(item.description) : [],
+  }));
   /** For each word, its place in every item. */
   const places = sought.map(({ phrase, color }) =>
-    texts.map((words, i) =>
+    texts.map(({ groups, said }, i) =>
       color === undefined
-        ? placeIn(phrase, words)
-        : (placeIn(phrase, words, true) ?? colorPlace(items[i]?.palette, color)),
+        ? placeIn(phrase, groups, false, said)
+        : (placeIn(phrase, groups, true, said) ?? colorPlace(items[i]?.palette, color)),
     ),
   );
   const having = places.map((at) => at.filter((place) => place !== null).length);

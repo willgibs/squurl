@@ -33,7 +33,8 @@ import Testing
                 items.update items.fetchPicture items.trash items.restore items.hide items.unhide
                 collections.create collections.update collections.delete collections.addItems
                 collections.reorder collections.removeItems tags.add tags.remove tags.rename tags.update
-                tags.delete details.add details.update details.remove searches.create searches.update
+                tags.delete details.add details.update details.remove descriptions.write
+                descriptions.removeAll searches.create searches.update
                 searches.reorder searches.delete moves.start moves.stop history.undo
                 """
             ),

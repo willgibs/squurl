@@ -553,6 +553,9 @@ export class SwiftEmitter {
       visitPictureMinSide: number;
       detailsMax: number;
       detailsWordsMax: number;
+      descriptionMax: number;
+      descriptionsMax: number;
+      descriptionsRemoveMax: number;
     },
     apiVersion: string,
   ): string {
@@ -666,6 +669,12 @@ export class SwiftEmitter {
       `    public static let detailsMax = ${limits.detailsMax}`,
       "    /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).",
       `    public static let detailsWordsMax = ${limits.detailsWordsMax}`,
+      "    /// The most code points in one description (DESCRIPTION_MAX).",
+      `    public static let descriptionMax = ${limits.descriptionMax}`,
+      "    /// The most descriptions one descriptions.write takes (DESCRIPTIONS_MAX).",
+      `    public static let descriptionsMax = ${limits.descriptionsMax}`,
+      `    /// The most descriptions one descriptions.removeAll removes.`,
+      `    public static let descriptionsRemoveMax = ${limits.descriptionsRemoveMax}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

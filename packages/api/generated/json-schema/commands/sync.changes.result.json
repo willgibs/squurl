@@ -61,7 +61,8 @@
         "external_ref",
         "client",
         "item_detail",
-        "search"
+        "search",
+        "item_description"
       ],
       "type": "string"
     },

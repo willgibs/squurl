@@ -51,6 +51,15 @@
       "type": "string",
       "x-id-prefix": "col"
     },
+    "DescriptionOrigin": {
+      "description": "Who wrote a description: the person, on-device intelligence, or an agent or the command line.",
+      "enum": [
+        "user",
+        "auto",
+        "agent"
+      ],
+      "type": "string"
+    },
     "DetailID": {
       "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
       "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -132,6 +141,9 @@
         },
         "color": {
           "$ref": "#/$defs/RGB24"
+        },
+        "description": {
+          "$ref": "#/$defs/ItemDescription"
         },
         "details": {
           "items": {
@@ -260,6 +272,38 @@
       ],
       "type": "object"
     },
+    "ItemDescription": {
+      "description": "What an item's picture shows, in a sentence or two: the person's own words when there are any, else those of an agent. Not a tag, a title or a note.",
+      "properties": {
+        "earlierPicture": {
+          "const": true,
+          "type": "boolean"
+        },
+        "language": {
+          "$ref": "#/$defs/LanguageTag"
+        },
+        "madeBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "origin": {
+          "$ref": "#/$defs/DescriptionOrigin"
+        },
+        "words": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "writtenAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "words",
+        "origin",
+        "madeBy",
+        "writtenAt"
+      ],
+      "type": "object"
+    },
     "ItemDetail": {
       "description": "A part of an item's picture somebody pointed at, and what they said of it.",
       "properties": {
@@ -341,6 +385,11 @@
         "origin"
       ],
       "type": "object"
+    },
+    "LanguageTag": {
+      "description": "A language (BCP 47), with its script and its region where they matter: en, pt-BR, zh-Hans, es-419.",
+      "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$",
+      "type": "string"
     },
     "PaletteEntry": {
       "description": "One color of an item's palette and the share of the picture it covers.",

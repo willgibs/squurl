@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "DescriptionOutcome": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "reason": {
+          "$ref": "#/$defs/DescriptionReason"
+        },
+        "status": {
+          "$ref": "#/$defs/DescriptionStatus"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "type": "object"
+    },
+    "DescriptionReason": {
+      "description": "Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than 300 characters. address: it holds a web or mail address.",
+      "enum": [
+        "by_person",
+        "by_another",
+        "earlier_picture",
+        "no_picture",
+        "out_of_reach",
+        "too_long",
+        "address"
+      ],
+      "type": "string"
+    },
+    "DescriptionStatus": {
+      "description": "What became of one description. written: it stands. removed: it was taken away. unchanged: it was so already. kept: what was there stays, and reason says why. refused: it cannot be written, and reason says why. missing: no item has this id.",
+      "enum": [
+        "written",
+        "removed",
+        "unchanged",
+        "kept",
+        "refused",
+        "missing"
+      ],
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/DescriptionOutcome"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "outcomes",
+    "activityId"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,91 @@
+name: descriptions-of-an-earlier-picture
+description: >-
+  Whoever is handed a picture gets a mark of it and may send it back with the words. When the item has
+  another picture by then, the words are said to be of the earlier one, the item is still wanted, and
+  words that stand for the picture it has are not written over.
+covers: [descriptions.write, items.sheet, items.media]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+            }
+    save: { link: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${link}" }, variants: { $contains: large } } }
+  - call: items.sheet
+    as: helper
+    params: { ids: ["${link}"] }
+    expect:
+      {
+        result: { entries: [{ id: "${link}", shows: picture, pictureVersion: { $type: string } }] },
+      }
+    save: { ferns: result.entries.0.pictureVersion }
+  - call: items.media
+    as: helper
+    note: the same picture has the same mark, however it is handed out
+    params: { ids: ["${link}"], variant: large }
+    expect: { result: { media: [{ id: "${link}", pictureVersion: "${ferns}" }] } }
+  - call: items.update
+    params: { id: "${link}", picture: null }
+  - call: items.add
+    params:
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+            }
+    expect: { result: { outcomes: [{ status: duplicate, picture: added }] } }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${link}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: helper
+    note: looked at before, written after
+    params:
+      { descriptions: [{ id: "${link}", words: A page about ferns, pictureVersion: "${ferns}" }] }
+    expect: { result: { outcomes: [{ status: written, reason: earlier_picture }] } }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 1 } }
+  - call: items.media
+    as: helper
+    params: { ids: ["${link}"], variant: large }
+    expect: { result: { media: [{ pictureVersion: { $type: string } }] } }
+    save: { mosses: result.media.0.pictureVersion }
+  - call: descriptions.write
+    as: helper
+    params:
+      { descriptions: [{ id: "${link}", words: A page about mosses, pictureVersion: "${mosses}" }] }
+    expect: { result: { outcomes: [{ status: written, reason: { $absent: true } }] } }
+  - call: descriptions.write
+    as: helper
+    note: what stands is of the picture the item has
+    params:
+      {
+        replace: true,
+        descriptions: [{ id: "${link}", words: A page about ferns, pictureVersion: "${ferns}" }],
+      }
+    expect: { result: { outcomes: [{ status: kept, reason: earlier_picture }], activityId: null } }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect:
+      {
+        result:
+          {
+            items:
+              [{ description: { words: A page about mosses, earlierPicture: { $absent: true } } }],
+          },
+      }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 0 } }

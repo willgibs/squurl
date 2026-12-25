@@ -126,6 +126,11 @@ export const PATTERN_FIELDS: [command: string, params: (v: string) => object, va
     (v) => ({ kind: "agent", label: v, name: "A", scopes: ["read"], setup: "manual" }),
     "cursor",
   ],
+  [
+    "descriptions.write",
+    (v) => ({ descriptions: [{ id: ITM, words: "A lamp" }], language: v }),
+    "pt-BR",
+  ],
   ["clients.answerPairing", (v) => ({ requestId: v, allow: false }), "req_1"],
   ["inbox.retry", (v) => ({ id: v }), "abcdefgh1"],
 ];

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Remove the descriptions that agents wrote, also of hidden and trashed items, at most 1000 a call: call it again until `left` is 0. The person's own stay. Undoable. Only for the app and the command line.",
+  "properties": {},
+  "title": "descriptions.removeAll",
+  "type": "object"
+}

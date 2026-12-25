@@ -1,0 +1,78 @@
+name: descriptions-found
+description: >-
+  A description is read last: an item found by its description alone comes after every item that has one of
+  the words in another text, however many words were asked for. In it a short word is found whole or in its
+  other number, and only one of five letters or more by its beginning.
+covers: [descriptions.write, items.query]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+            title: Harvest,
+          }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+          }
+    save: { titled: result.outcomes.0.id, bare: result.outcomes.1.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${bare}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    as: helper
+    params:
+      descriptions:
+        - { id: "${titled}", words: "Carved wooden doors, cats asleep beneath an orchard wall" }
+        - {
+            id: "${bare}",
+            words: "The harvest in an orchard with a wooden cart, a car and two berries",
+          }
+  - call: items.query
+    note: four letters begin nothing in a description
+    params: { filter: { text: harvest wooden orch }, sort: best_match }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    note: the newer one's description holds all three, the older one's title only the first
+    params: { filter: { text: harvest wooden orcha }, sort: best_match }
+    expect:
+      result:
+        total: 2
+        rows:
+          - ["${titled}", { $any: true }, { $any: true }, { $any: true }]
+          - ["${bare}", { $any: true }, { $any: true }, { $any: true }]
+  - call: items.query
+    note: not carved
+    params: { filter: { text: car } }
+    expect:
+      { result: { total: 1, rows: [["${bare}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    params: { filter: { text: carve } }
+    expect:
+      {
+        result: { total: 1, rows: [["${titled}", { $any: true }, { $any: true }, { $any: true }]] },
+      }
+  - call: items.query
+    params: { filter: { text: cat } }
+    expect:
+      {
+        result: { total: 1, rows: [["${titled}", { $any: true }, { $any: true }, { $any: true }]] },
+      }
+  - call: items.query
+    params: { filter: { text: berry carts } }
+    expect:
+      { result: { total: 1, rows: [["${bare}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    note: nothing has both, and a description counts in what comes closest
+    params: { filter: { text: asleep submarine }, closest: true }
+    expect:
+      result:
+        total: 1
+        rows: [["${titled}", { $any: true }, { $any: true }, { $any: true }]]
+        closest: { words: 2, most: 1, missing: [submarine], colors: [] }

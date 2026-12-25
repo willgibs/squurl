@@ -240,7 +240,8 @@ enum ContractSchemas {
               "external_ref",
               "client",
               "item_detail",
-              "search"
+              "search",
+              "item_description"
             ],
             "type": "string"
           },
@@ -260,6 +261,14 @@ enum ContractSchemas {
             "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
             "maxLength": 1024,
             "minLength": 1,
+            "type": "string"
+          },
+          "DescriptionFilter": {
+            "description": "written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one.",
+            "enum": [
+              "written",
+              "wanted"
+            ],
             "type": "string"
           },
           "DetailID": {
@@ -350,7 +359,7 @@ enum ContractSchemas {
             "type": "string"
           },
           "ItemSort": {
-            "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
+            "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, and those before its description, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
             "enum": [
               "newest",
               "oldest",
@@ -359,6 +368,11 @@ enum ContractSchemas {
               "best_match",
               "by_color"
             ],
+            "type": "string"
+          },
+          "LanguageTag": {
+            "description": "A language (BCP 47), with its script and its region where they matter: en, pt-BR, zh-Hans, es-419.",
+            "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?$",
             "type": "string"
           },
           "LinkPictureInput": {

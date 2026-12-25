@@ -144,6 +144,9 @@ export class Sampler {
     if (t.pattern === "^[a-z][a-z0-9-]{0,31}$")
       return this.pick(["raindrop", "chrome-bookmarks", "x"]);
     if (t.pattern === "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$") return "items.query";
+    if (t.pattern?.startsWith("^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?")) {
+      return this.pick(["en", "pt-BR", "zh-Hans", "es-419", "sr-Latn-RS"]);
+    }
     // Pairing request ids, Inbox entry ids and Inbox failure reasons.
     if (t.pattern === "^[A-Za-z0-9_-]{1,64}$") return this.pick(["p1", "pair_01JD3R5V8Q"]);
     if (t.pattern === "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$") {
