@@ -162,6 +162,17 @@ test("the first pictures rise to their places in one movement, whatever else cha
     const it = window.__bringIn;
     const seen: { t: number; ys: Map<string, number>; window: number; gone: boolean }[] = [];
     let changed = 0;
+    // The page's own word for when they set out and when that is over: on a busy machine the first
+    // frame of it comes a good while after the one, and the last a while before the other.
+    const span: number[] = [];
+    new MutationObserver(() => {
+      const going = !!document.querySelector("[data-start-gone]");
+      if (span.length === (going ? 0 : 1)) span.push(performance.now());
+    }).observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-start-gone"],
+      subtree: true,
+    });
     it?.library.moves.step();
     const from = performance.now();
     while (performance.now() - from < 6000) {
@@ -185,7 +196,6 @@ test("the first pictures rise to their places in one movement, whatever else cha
       if (!going && t - (seen[0]?.t ?? t) > 1600) break;
     }
     const rests = seen.findLast((f) => f.gone === false)?.ys ?? new Map<string, number>();
-    const start = seen[0]?.t ?? 0;
     let fastest = 0;
     let furthest = 0;
     for (const [n, f] of seen.entries()) {
@@ -202,7 +212,7 @@ test("the first pictures rise to their places in one movement, whatever else cha
     const going = seen.filter((f) => !f.gone);
     return {
       changed: changed > 0,
-      lasted: (going.at(-1)?.t ?? 0) - start,
+      lasted: (span[1] ?? 0) - (span[0] ?? 0),
       furthest,
       fastest,
       // In the last frame before the start is gone, how much of the window is there.
