@@ -16,7 +16,6 @@ import type {
   NodeID,
 } from "@squurl/api/types";
 import type { MockLibrary } from "./library.ts";
-import { layoutSize } from "./noteText.ts";
 import { type ActivityRow, changedFields, type RowOp, type Tables, type Tx } from "./store.ts";
 
 export interface BoardRow {
@@ -69,7 +68,7 @@ export function itemsOf(lib: MockLibrary, nodes: readonly BoardNode[]): BoardIte
       {
         id,
         kind: row.kind,
-        ...layoutSize(row),
+        ...lib.sizeOf(row),
         ...(row.color !== undefined ? { color: row.color } : {}),
         ...(row.trashedAt !== undefined ? { trashedAt: iso(row.trashedAt) } : {}),
       },

@@ -29,10 +29,12 @@ import { MockAnalysis } from "./analysis.ts";
 import { BoardAllowance } from "./board-allowance.ts";
 import { type BoardChange, boardChanges, boardEvent, deleteBoardRows } from "./board-rows.ts";
 import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
-import { bringing, type Handlers, handlers } from "./handlers.ts";
+import { bringing, type Handlers, handlers, tellMedia } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { type MockFile, MockMoves } from "./moves.ts";
+import { layoutSize } from "./noteText.ts";
 import { MockPages } from "./pdf.ts";
+import { type LatePictures, MockPictures } from "./pictures.ts";
 import { sentence, touchedBy } from "./sentences.ts";
 import {
   BOARDS_NOT_ALLOWED,
@@ -43,7 +45,7 @@ import {
   type QueuedSave,
   revokedMessage,
 } from "./service.ts";
-import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
+import { type ActivityRow, type ItemRow, MockError, Tables, Tx } from "./store.ts";
 import {
   DAY_MS,
   deleteItemRows,
@@ -81,6 +83,12 @@ export interface MockOptions {
    * on a timer right after its add. "manual": it stays pending until `finishAnalysis()`.
    */
   analysis?: "auto" | "manual";
+  /**
+   * Pictures come some time after their save, as a real core's do. Absent: with it, or as
+   * `MockLibrary.latePictures` says. False: with it whatever that says, for a story that acts out
+   * its own late picture.
+   */
+  pictures?: LatePictures | false;
   /**
    * A library given whole (the sample library): its items with their ages, collections
    * (one level of nesting), tags, palettes and texts, in place of the seeded one; `items` is then
@@ -214,6 +222,7 @@ export class MockLibrary {
   readonly analysis: MockAnalysis;
   /** The pages of saved PDFs and their words. */
   readonly pages: MockPages;
+  readonly pictures: MockPictures;
   /** Folders being brought in. */
   readonly moves: MockMoves;
   /** The app-level service: client registry, pairing and the Inbox. */
@@ -252,6 +261,12 @@ export class MockLibrary {
   private readonly queries = new Map<string, unknown>();
   private queryCount = 0;
 
+  /**
+   * `MockOptions.pictures` of every library that is not told otherwise, asked as something comes in: a
+   * whole run of specs with late pictures.
+   */
+  static latePictures: (() => LatePictures | undefined) | undefined;
+
   constructor(options: MockOptions = {}) {
     const seed = options.seed ?? 1;
     this.live = options.clock === "live";
@@ -279,7 +294,17 @@ export class MockLibrary {
         truncated: itemIds.length > 1000,
       });
     const manual = options.analysis === "manual";
-    this.analysis = new MockAnalysis(this.tables, manual, read);
+    this.pictures = new MockPictures(
+      () => (options.pictures ?? MockLibrary.latePictures?.()) || undefined,
+      (ids, made) => tellMedia(this, ids, made),
+      () => manual || this.analysis.finish(),
+    );
+    this.analysis = new MockAnalysis(
+      this.tables,
+      manual,
+      read,
+      (id) => this.pictures.waits(id) !== null,
+    );
     this.pages = new MockPages(manual, read);
     this.moves = new MockMoves(this, bringing(this));
     this.analysis.seed(given);
@@ -363,10 +388,16 @@ export class MockLibrary {
 
   /**
    * Finishes every pending picture analysis and reads the words of every PDF now (and emits
-   * analysis.ready for each); returns the ids.
+   * analysis.ready for each); returns the ids. Only what is made is read: late pictures are made first.
    */
   finishAnalysis(): ItemID[] {
+    this.pictures.finish();
     return [...new Set([...this.analysis.finish(), ...this.pages.finish()])];
+  }
+
+  /** The size an item is told with: none before it is known. */
+  sizeOf(row: ItemRow): { width: number; height: number } {
+    return this.pictures.isUnsized(row.id) ? { width: 0, height: 0 } : layoutSize(row);
   }
 
   /** Sends media.ready for these items (the first 1000 named), as the real core's announcer does. */

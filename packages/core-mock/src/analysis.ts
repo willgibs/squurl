@@ -283,6 +283,8 @@ export class MockAnalysis {
     private readonly tables: Tables,
     private readonly manual: boolean,
     private readonly emit: (itemIds: ItemID[]) => void,
+    /** Whether an item's picture is still to be made: none is read before that. */
+    private readonly waits: (id: ItemID) => boolean,
   ) {}
 
   /** Drops what was read from an item deleted forever. */
@@ -353,7 +355,7 @@ export class MockAnalysis {
     this.timer = undefined;
     const done: ItemID[] = [];
     for (const [id, reading] of this.readings) {
-      if (reading.state !== "pending" || !this.tables.item.has(id)) continue;
+      if (reading.state !== "pending" || !this.tables.item.has(id) || this.waits(id)) continue;
       reading.state = "done";
       done.push(id);
     }

@@ -65,7 +65,7 @@ import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
-import { layoutSize, textAmount } from "./noteText.ts";
+import { textAmount } from "./noteText.ts";
 import { isProgram } from "./programs.ts";
 import { checkSearches, searchHandlers } from "./searches.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
@@ -104,8 +104,8 @@ function pagesOf(rows: readonly ItemRow[]): { pages?: number[] } {
 }
 
 /** An item's layout row. */
-function layoutRow(row: ItemRow): LayoutRow {
-  const { width, height } = layoutSize(row);
+function layoutRow(lib: MockLibrary, row: ItemRow): LayoutRow {
+  const { width, height } = lib.sizeOf(row);
   return [row.id, width, height, row.color ?? null];
 }
 
@@ -140,7 +140,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
   const details = detailsOf(lib, row.id);
   return {
     ...rest,
-    ...layoutSize(row),
+    ...lib.sizeOf(row),
     ...(amount !== undefined ? { textAmount: amount } : {}),
     ...(capturedAt !== undefined ? { capturedAt: iso(capturedAt) } : {}),
     addedAt: iso(addedAt),
@@ -397,7 +397,7 @@ function itemsQuery(
   const more = start >= 0 && start + limit < all.length;
   return {
     total: all.length,
-    rows: page.map(({ row }): LayoutRow => layoutRow(row)),
+    rows: page.map(({ row }): LayoutRow => layoutRow(ctx.lib, row)),
     // One amount per row, and none at all on a page without a note.
     ...(page.some(({ row }) => row.kind === "note")
       ? { textAmounts: page.map(({ row }) => textAmount(row) ?? 0) }
@@ -795,7 +795,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       done: added.length,
       total: added.length,
     });
-    announceMedia(lib, [...added, ...pictured]);
+    announceMedia(lib, [...added, ...pictured], isMeasuredAtOnce);
   }
   if (back.length) lib.mediaReady(back, ["original"]);
   return { outcomes, activityId };
@@ -834,7 +834,7 @@ export function bringing(lib: MockLibrary): Bringing {
     file: (tx, collection, item) => addToCollection(lib, tx, collection, item),
     // The tags are the person's own, whichever of the two clients brings them.
     tag: (tx, item, name) => tagItem(tx, item, ensureTag({ lib }, tx, name).row.id, "user"),
-    arrived: (items) => announceMedia(lib, items),
+    arrived: (items) => announceMedia(lib, items, (row) => !isSvg(row)),
     known: (item) => findByContent(lib, savedKey(item))?.id,
     add(tx, item, addedAt) {
       const id = lib.makeId<ItemID>("itm");
@@ -920,15 +920,31 @@ function hasPreview(row: ItemRow | undefined): row is ItemRow {
   return hasOriginal(row) && row.ingest === undefined && row.width > 0 && row.height > 0;
 }
 
+const isSvg = (row: ItemRow): boolean => row.mime === "image/svg+xml";
+
+/** The real core reads a picture's size as it stores it; a move's videos and PDFs have theirs too. */
+const isMeasuredAtOnce = (row: ItemRow): boolean =>
+  (row.kind === "image" || row.kind === "gif" || isPage(row)) && !isSvg(row);
+
 /**
- * The mock makes derived media at once, where the real core's ingest worker sends media.ready as
- * it goes: every save kept as a file is named (its probe filled in its size and type), with the
- * previews made, if any.
+ * The mock makes derived media at once, or late where it was asked to (`MockPictures`): every save
+ * kept as a file is named (its probe filled in its size and type), with the previews made, if any.
  */
-function announceMedia(lib: MockLibrary, ids: readonly ItemID[]): void {
+function announceMedia(
+  lib: MockLibrary,
+  ids: readonly ItemID[],
+  isSized: (row: ItemRow) => boolean,
+): void {
+  const files = ids.filter((id) => hasOriginal(lib.tables.item.get(id)));
+  if (files.length) lib.pictures.begin(files, (id) => !isSized(lib.tables.item.get(id) as ItemRow));
+}
+
+/** Names what became of these files, as the real core's ingest worker does as it goes. */
+export function tellMedia(lib: MockLibrary, ids: readonly ItemID[], made: boolean): void {
+  // One can have been undone, or deleted forever, since.
   const files = ids.filter((id) => hasOriginal(lib.tables.item.get(id)));
   if (!files.length) return;
-  const previews = files.some((id) => hasPreview(lib.tables.item.get(id)));
+  const previews = made && files.some((id) => hasPreview(lib.tables.item.get(id)));
   lib.mediaReady(files, previews ? ["thumbnail", "large"] : []);
 }
 
@@ -1037,11 +1053,17 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
   const lib = ctx.lib;
   const media: MediaFile[] = [];
   const missing: ItemID[] = [];
+  const pending: ItemID[] = [];
   // Host-side programs read the file themselves; nobody else gets a path.
   const withPath = ctx.client.kind === "agent" || ctx.client.kind === "cli";
   for (const id of p.ids) {
     const row = lib.tables.item.get(id);
     const original = p.variant === "original";
+    const waits = original ? null : lib.pictures.waits(id);
+    if (waits) {
+      (waits === "pending" ? pending : missing).push(id);
+      continue;
+    }
     // An original is there unless it left the library; a preview stays when it does.
     if (original ? !hasOriginal(row) || row.originalGone : !hasPreview(row)) {
       missing.push(id);
@@ -1075,7 +1097,7 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
         original && row.byteSize !== undefined ? row.byteSize : Math.ceil((width * height) / 8),
     });
   }
-  return { media, missing, pending: [] };
+  return { media, missing, pending };
 }
 
 // Item state changes -------------------------------------------------------------
@@ -1666,7 +1688,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
         return { status: "updated", index, id: item.id };
       }),
   );
-  if (activityId) announceMedia(lib, created);
+  if (activityId) announceMedia(lib, created, isMeasuredAtOnce);
   return { outcomes, activityId };
 }
 
@@ -1875,7 +1897,7 @@ export const handlers: Handlers = {
     found.sort((a, b) => a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1));
     const nearest = found.slice(0, p.limit ?? SIMILAR_LIMIT_DEFAULT);
     return {
-      rows: nearest.map(({ row }): LayoutRow => layoutRow(row)),
+      rows: nearest.map(({ row }): LayoutRow => layoutRow(ctx.lib, row)),
       distances: nearest.map((n) => n.distance),
       ...pagesOf(nearest.map((n) => n.row)),
       state: pending ? "pending" : "ready",
