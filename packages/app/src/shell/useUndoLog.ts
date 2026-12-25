@@ -42,6 +42,7 @@ export type Toast = (title: string, undoable?: Undoable, more?: ToastMore) => vo
  */
 export interface Apart {
   onSent(): void;
+  onDone(): void;
   onRefused(error: unknown): void;
   /** Whether it can be done again, asked once it is undone. */
   again(): boolean;
@@ -456,6 +457,7 @@ export class UndoSession {
       change.refused = false;
       if (!apart.again()) change.undoneAt = 0;
       change.onUndone?.();
+      apart.onDone();
     } catch (e) {
       change.undoneAt = 0;
       if (!leavesLog(change, e)) change.undone = false;

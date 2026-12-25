@@ -235,3 +235,27 @@ test("the home folder is refused with words of its own", async () => {
   expect(w.store.get().panel).toMatchObject({ refused: { another: true } });
   w.stop();
 });
+
+test("a small one is taken back to its end also when the line had gone", async () => {
+  const w = window([...many("Years", 120), ...many("Type", 3)]);
+  await w.give("Years");
+  await w.asked();
+  w.store.bringIn();
+  await w.line("moving");
+  w.library.moves.step();
+  w.library.moves.step();
+  await w.line("ended");
+  // Its time is over: the core lists it no more, and will tell nothing of its undo.
+  w.store.stop((w.store.get().line as { move: Move }).move.id);
+  await expect.poll(async () => (await w.client.call("moves.list", {})).moves).toEqual([]);
+  w.undo.undoLatest(w.client, null);
+  await w.line("taken_back");
+  expect(w.library.tables.item.size).toBe(0);
+  // The next one does not wait behind it.
+  expect(w.store.get().running).toBeNull();
+  await w.give("Type");
+  await w.asked();
+  w.store.bringIn();
+  await w.line("moving");
+  w.stop();
+});
