@@ -512,6 +512,14 @@ features:
       - packages/app/src/menuBar.test.ts
       - native/Tests/SquurlShellTests/MainMenuTests.swift
       - apps/workbench/tests/interaction/everything.spec.ts
+  - id: library.everything.picture
+    area: library
+    does: "While everything is seen, Keep as Picture makes one JPEG of it, 4,096 pixels wide, as the window shows it: what a search has not found is faint there too, and nothing hidden is in it. It can be saved, copied, shared or dragged out under the name Everything and the day. In a browser it can be saved."
+    by_hand: "Share it, and drag it onto the desktop and into Mail."
+    tests:
+      - packages/app/src/wall/whole.test.ts
+      - native/Tests/SquurlShellTests/KeptPictureCommandTests.swift
+      - apps/workbench/tests/interaction/everything.spec.ts
   - id: library.vivid-color
     area: library
     does: "A picture's palette keeps the one vivid color in it, however small: the orange handle of a black radio. Stray pixels, noise and skin in a gray portrait are left out. Pictures saved by an earlier version get theirs in the background, while nobody is at work."

@@ -28,6 +28,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | detail | A part of a picture somebody pointed at, with a few words or none | annotation, mark, region, crop |
 | library | Everything kept in one place on this Mac | |
 | See Everything | All of a view in the window at once, by color | wall, map, overview (the code's word is wall) |
+| Keep as Picture | Everything, as it stands there, as one picture to save, copy, share or drag out | export, screenshot, poster |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
 | collection | A named group; one can hold others | folder, board |
 | board | A canvas where items, words and colors are arranged | canvas, moodboard, space |
