@@ -265,7 +265,7 @@ extension LibraryStore {
                         guard let collection = try collections.id(of: place, &tx, &note) else {
                             continue
                         }
-                        if try collections.file(id, into: collection, &tx) { isChanged = true }
+                        if try LibraryStore.collect(&tx, id, into: collection) { isChanged = true }
                     }
                     if try tags.give(file.tags, to: id, &tx) { isChanged = true }
                     if isChanged { changed += 1 }
@@ -360,8 +360,6 @@ private struct MovedTags {
 private struct MovedCollections {
     let into: CollectionID?
     private var known: [MovePlace: CollectionID] = [:]
-    /// The last position in each collection. Asked for once: a folder can hold tens of thousands.
-    private var last: [CollectionID: Double] = [:]
     /// The collections in one another, or at the top, by the names they are found by. Read once: a
     /// group from an Eagle library can go to a hundred places.
     private var inside: [CollectionID?: (byName: [String: CollectionID], last: Double)] = [:]
@@ -382,16 +380,6 @@ private struct MovedCollections {
         for step in place.steps { parent = try find(step, in: parent, &tx, &note) }
         known[place] = parent
         return parent
-    }
-
-    /// Appends an item to a collection; false when it is already there.
-    mutating func file(_ item: ItemID, into collection: CollectionID, _ tx: inout WriteTx) throws
-        -> Bool
-    {
-        let last = try last[collection] ?? LibraryStore.lastPosition(tx.db, in: collection)
-        let filed = try LibraryStore.collect(&tx, item, into: collection, after: last)
-        self.last[collection] = filed ? last + 1 : last
-        return filed
     }
 
     private mutating func find(
