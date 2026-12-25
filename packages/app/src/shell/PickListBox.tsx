@@ -1,5 +1,6 @@
 // The open list of a PickList (PickList.tsx), as its fields draw it.
 
+import { MenuRows } from "@squurl/ui";
 import type { ReactElement } from "react";
 import type { PickList, PickOption } from "./PickList.tsx";
 
@@ -25,7 +26,7 @@ export function PickListBox({
       style={top === undefined ? undefined : { top }}
     >
       {options.length > 0 ? (
-        <div role="listbox" id={`${list.id}-list`} aria-label={label}>
+        <MenuRows role="listbox" id={`${list.id}-list`} aria-label={label}>
           {options.map((o, i) => (
             <div key={o.key} role="presentation">
               {o.rule ? <div className="sq-menu-separator" role="presentation" /> : null}
@@ -50,7 +51,7 @@ export function PickListBox({
               </div>
             </div>
           ))}
-        </div>
+        </MenuRows>
       ) : null}
     </div>
   );

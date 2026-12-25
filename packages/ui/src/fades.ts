@@ -1,9 +1,9 @@
 import { type RefObject, useLayoutEffect } from "react";
-import { onResize } from "../resize.ts";
+import { onResize } from "./resize.ts";
 
 /**
  * Tells a scroller how much of what it holds is past its top and its foot, so that it fades out
- * there instead of being cut (`data-fades`, shell.css). The fade grows with what is past the edge,
+ * there instead of being cut (`data-fades`, base.css). The fade grows with what is past the edge,
  * up to `most`: the last line, scrolled to or short of it by its margin, is never dimmed.
  */
 export function useFades(

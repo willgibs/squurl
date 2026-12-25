@@ -61,7 +61,7 @@ const standing = (menu: Locator) =>
       left: r.left,
       right: r.right,
       height: r.height,
-      scrolls: el.scrollHeight > el.clientHeight,
+      scrolls: [...el.children].some((rows) => rows.scrollHeight > rows.clientHeight),
       rows: el.querySelectorAll("[role^='menuitem']").length,
       cut: cut.map((row) => row.textContent),
     };
@@ -116,8 +116,25 @@ test("in a window shorter than the menu it is as tall as the window allows and s
   expect(m.scrolls).toBe(true);
   expect(m.top).toBeCloseTo(EDGE, 0);
   expect(m.bottom).toBeCloseTo(340 - EDGE, 0);
+  // The rows fade out where they go on, and only there; the glass under them does not.
+  const rows = menu.locator("> .sq-menu-rows");
+  const fades = () =>
+    rows.evaluate((el) =>
+      ["above", "below"].map((edge) => el.style.getPropertyValue(`--sq-fade-${edge}`)),
+    );
+  await expect.poll(fades).toEqual(["0px", "20px"]);
+  expect(await rows.evaluate((el) => getComputedStyle(el).maskImage)).toContain("gradient");
+  expect(await menu.evaluate((el) => getComputedStyle(el).maskImage)).toBe("none");
+  // A row the keys come to is clear of the fade.
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("ArrowDown");
+    const row = await page.locator(":focus").boundingBox();
+    const [, below = ""] = await fades();
+    expect(row && row.y + row.height <= m.bottom - Number.parseFloat(below) + 1).toBe(true);
+  }
   // The last row is reached: from the keyboard it scrolls into view, whole.
   await page.keyboard.press("End");
+  await expect.poll(fades).toEqual(["20px", "0px"]);
   const last = menu.getByRole("menuitem", { name: "Move to Trash" });
   await expect(last).toBeFocused();
   const b = await last.boundingBox();

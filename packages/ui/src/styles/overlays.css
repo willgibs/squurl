@@ -73,6 +73,23 @@
     border-radius: var(--sq-radius-group);
     font: var(--sq-type-ui);
   }
+  /* Its rows do, and fade out at the edge they go on past: the glass they lie on stands still and
+     whole (MenuRows.tsx). */
+  .sq-menu:has(> .sq-menu-rows) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: visible;
+  }
+  .sq-menu-rows {
+    flex: 1;
+    min-height: 0;
+    padding: 6px;
+    overflow-y: auto;
+    /* A row that the keys come to is clear of the fade. */
+    scroll-padding-block: 24px;
+    border-radius: inherit;
+  }
   .sq-menu-item {
     display: flex;
     align-items: center;

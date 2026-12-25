@@ -5,6 +5,7 @@
 // passes under it (the stage marks the view `data-under`). It scrolls as one, facts included.
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
 import type { ImageTextStore } from "@squurl/data";
+import { useFades } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -17,7 +18,6 @@ import { PointedList } from "../pointed/PointedList.tsx";
 import { usePointedOn } from "../pointed/state.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
-import { useFades } from "./fades.ts";
 import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
 import { InspectorFacts } from "./InspectorFacts.tsx";

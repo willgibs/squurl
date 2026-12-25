@@ -48,6 +48,7 @@ export {
   MenuSubmenu,
   MenuTrigger,
 } from "./components/Menu.tsx";
+export { MenuRows } from "./components/MenuRows.tsx";
 export { ModeSwitcher } from "./components/ModeSwitcher.tsx";
 export { PairingPanel } from "./components/PairingPanel.tsx";
 export { PictureMark } from "./components/PictureMark.tsx";
@@ -82,6 +83,8 @@ export {
 } from "./compositions/SidebarRail.tsx";
 export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
 
+export { useFades } from "./fades.ts";
 export { type LazyPart, lazyPart, usePart } from "./lazy.ts";
 export { closeMenus, modalOpen, topModal } from "./modal.ts";
 export { popupPart } from "./popupPart.tsx";
+export { onResize } from "./resize.ts";

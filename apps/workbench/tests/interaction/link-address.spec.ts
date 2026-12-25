@@ -288,7 +288,9 @@ test("a menu taller than the window scrolls, and every item is reachable by key 
   });
   const box = await menu.boundingBox();
   expect(box && box.y >= 0 && box.y + box.height <= 260).toBe(true);
-  expect(await menu.evaluate((m) => m.scrollHeight > m.clientHeight)).toBe(true);
+  expect(
+    await menu.locator("> .sq-menu-rows").evaluate((m) => m.scrollHeight > m.clientHeight),
+  ).toBe(true);
   const last = items.last();
   // By key: the highlighted item scrolls into view, down and back up.
   await page.keyboard.press("End");
@@ -303,7 +305,8 @@ test("a menu taller than the window scrolls, and every item is reachable by key 
   const y = await menu.evaluate((m) => {
     const top = m.getBoundingClientRect().top;
     const row = m.querySelector("[aria-haspopup]")?.getBoundingClientRect();
-    const end = m.scrollHeight - m.clientHeight;
+    const rows = m.querySelector(".sq-menu-rows") ?? m;
+    const end = rows.scrollHeight - rows.clientHeight;
     const clear = (at: number) => !row || at < row.top - top - 4 || at > row.bottom - top + 4;
     for (let at = 12; at < m.clientHeight - 12; at += 4)
       if (clear(at) && clear(at + end)) return at;

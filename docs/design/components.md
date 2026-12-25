@@ -475,7 +475,7 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 
 - **Key cap** (in lists and footers): 20 px high, radius 6, `--fill-control-on-glass`, 11 px medium, `--text-on-glass`. Inside the search capsule the hint is the 24 px pill from §2.
 - **Tag:** remove button 16 px; a tag that leads with a swatch gets 6 px left padding, and one that leads with a picture 4 px.
-- **Menu:** overlay surface, radius 14, 30 px rows that match the rail rows, highlighted row `--fill-current`.
+- **Menu:** overlay surface, radius 14, 30 px rows that match the rail rows, highlighted row `--fill-current`. One taller than the window scrolls, and its rows fade out over 20 px where they go on, as the sidebar's list does; the glass stands whole.
 - **Tooltip:** overlay surface, radius 8, caption type, `--dur-tooltip-delay`; no delay when moving from one tooltip to the next.
 - **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.

@@ -136,17 +136,6 @@
   /* A row that the keys come to is clear of the fade. */
   scroll-padding-block: 24px;
 }
-/* What goes on past an edge fades out there: a cut would read as a fault (fades.ts). */
-.sq-shell [data-fades] {
-  --sq-fade: linear-gradient(
-    transparent,
-    #000 var(--sq-fade-above),
-    #000 calc(100% - var(--sq-fade-below)),
-    transparent
-  );
-  -webkit-mask-image: var(--sq-fade);
-  mask-image: var(--sq-fade);
-}
 /* The likeness that slides out as the sidebar goes (railSlide.ts), where that stood. */
 .sq-shell-rail-likeness {
   display: contents;
