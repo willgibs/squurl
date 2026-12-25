@@ -555,19 +555,21 @@ extension LibraryStore {
 
     // MARK: Reads
 
-    /// Item, collection and tag counts.
+    /// Item, collection and tag counts. Each is counted in the index that lists just those items: a
+    /// window asks for them after every change, and an item's own row is large.
     public func counts() async throws -> LibraryCounts {
         try await pool.read { db in
             let row = try Row.fetchOne(
                 db,
                 sql: """
                     SELECT
-                        coalesce(SUM(trashed_at IS NULL AND hidden_at IS NULL), 0) AS library,
-                        coalesce(SUM(trashed_at IS NULL AND hidden_at IS NOT NULL), 0) AS hidden,
-                        coalesce(SUM(trashed_at IS NOT NULL), 0) AS trashed,
+                        (SELECT COUNT(*) FROM items
+                         WHERE trashed_at IS NULL AND hidden_at IS NULL) AS library,
+                        (SELECT COUNT(*) FROM items
+                         WHERE hidden_at IS NOT NULL AND trashed_at IS NULL) AS hidden,
+                        (SELECT COUNT(*) FROM items WHERE trashed_at IS NOT NULL) AS trashed,
                         (SELECT COUNT(*) FROM collections) AS collections,
                         (SELECT COUNT(*) FROM tags) AS tags
-                    FROM items
                     """)
             return LibraryCounts(
                 library: row?["library"] ?? 0, hidden: row?["hidden"] ?? 0,
