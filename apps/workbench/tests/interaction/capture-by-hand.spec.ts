@@ -348,12 +348,16 @@ test("a 200-character collection name is cut inside the smallest window, by the 
     await window.__captureMock?.client.call("collections.create", { name: n });
   }, name);
   const row = page.locator(ROW, { hasText: "Longnnn" });
-  // The sidebar has folded there, and comes with what is dragged in.
-  await carry(page, {
-    over: ".sq-shell-grid",
-    seeds: [21],
-    steps: ["dragenter", "dragover", "dragover"],
-  });
+  // The sidebar has folded there, and comes with what is dragged in: a browser goes on saying where
+  // the drag is, also while the hand rests.
+  await expect(page.locator(".sq-shell-rail")).toHaveCount(0);
+  await carry(page, { over: ".sq-shell-grid", seeds: [21], steps: ["dragenter"] });
+  await expect
+    .poll(async () => {
+      await carry(page, { over: ".sq-shell-grid", seeds: [21], steps: ["dragover"] });
+      return row.count();
+    })
+    .toBe(1);
   await expect(row).toBeVisible();
   const inside = (selector: string) =>
     page.evaluate((s) => {
