@@ -74,6 +74,7 @@ import Testing
             (Self.data(Self.words + [0x2E], "image/png", "a.png"), ""),
             (Self.data(Self.words + [0x2C], "text/html", "a.html"), ""),
             (Self.data(Data([0x50, 0x4B, 3, 4]), "application/zip", "Fonts.zip"), "zip"),
+            (Self.data(Self.words + [0x3B], "application/octet-stream", "scene.c4d"), "c4d"),
         ] {
             let file = try #require(try await Self.add(session, input, in: h).file, "\(input)")
             #expect(file.pathExtension == ending, "\(input)")

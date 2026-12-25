@@ -28,8 +28,8 @@ extension LibraryStore {
     /// became of the picture that came with each link, nil where none was used.
     public func upsertReportingPutBacks(
         system: String, _ records: [UpsertInput], collection: CollectionID? = nil,
-        force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
-        context: MutationContext? = nil
+        force: Bool = false, changesOthers: Bool = true, tagOrigin: TagOrigin = .user,
+        measure: MediaMeasure? = nil, context: MutationContext? = nil
     ) async throws -> (
         outcomes: [UpsertOutcome], activity: ActivityID?,
         putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
@@ -66,7 +66,7 @@ extension LibraryStore {
                         outcomes.append(
                             try Self.upsert(
                                 &tx, system: system, record, item, collection: collection,
-                                force: force, origin: tagOrigin))
+                                force: force, changesOthers: changesOthers, origin: tagOrigin))
                     }
                 }
                 return outcomes
@@ -98,9 +98,19 @@ extension LibraryStore {
         "title", "note", "source_url", "source_title", "author", "captured_at",
     ]
 
+    /// Whether the client that writes is the one that linked a record last.
+    private static func wasLinked(_ tx: WriteTx, _ ref: SQLRow?) throws -> Bool {
+        guard case .int(let rev)? = ref?["rev"] else { return false }
+        let client = try String.fetchOne(
+            tx.db, sql: "SELECT client_id FROM changes WHERE seq = ?", arguments: [rev])
+        return client == tx.client.rawValue
+    }
+
+    /// `changesOthers`: false for a client that may only add. It changes what it brought itself, and
+    /// any other item counts as edited in Squurl.
     private static func upsert(
         _ tx: inout WriteTx, system: String, _ record: UpsertInput, _ item: PreparedItem,
-        collection: CollectionID?, force: Bool, origin: TagOrigin
+        collection: CollectionID?, force: Bool, changesOthers: Bool, origin: TagOrigin
     ) throws -> UpsertOutcome {
         let refKey: SQLRow = ["system": .text(system), "external_id": .text(record.externalID)]
         let ref = try tx.fetchRow("external_refs", key: refKey)
@@ -116,11 +126,13 @@ extension LibraryStore {
                 _ = try self.tag(&tx, id, tag, origin: origin, confidence: nil)
             }
         }
-        func link(_ id: ItemID) throws {
+        /// `asSynced`: what the item says now came from this record, so a later one may change it.
+        func link(_ id: ItemID, asSynced: Bool = true) throws {
             let rev = try tx.fetchRow("items", key: ["id": .text(id.rawValue)])?["rev"] ?? .null
             let values: SQLRow = [
                 "entity": .text("items"), "entity_id": .text(id.rawValue),
-                "url": .of(record.externalURL), "synced_rev": rev, "synced_at": .int(tx.now),
+                "url": .of(record.externalURL), "synced_rev": asSynced ? rev : .null,
+                "synced_at": .int(tx.now),
             ]
             let exists = try ref != nil || tx.fetchRow("external_refs", key: refKey) != nil
             if exists {
@@ -164,10 +176,12 @@ extension LibraryStore {
         let differs = wanted.contains { (current[$0.key] ?? .null) != $0.value }
         let linkedHere = ref?["entity_id"] == .text(raw)
         if !differs {
-            if !linkedHere { try link(id) }
+            // The item was there: its words are the person's, or another client's.
+            if !linkedHere { try link(id, asSynced: changesOthers) }
             return .unchanged(id)
         }
-        let syncedRev = linkedHere ? ref?["synced_rev"] ?? .null : .null
+        let isOwn = try linkedHere && (changesOthers || wasLinked(tx, ref))
+        let syncedRev = isOwn ? ref?["synced_rev"] ?? .null : .null
         if syncedRev == .null || syncedRev != current["rev"], !force {
             return .conflict(id, .editedLocally)
         }

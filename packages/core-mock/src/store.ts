@@ -97,8 +97,11 @@ export interface ExternalRefRow {
   externalId: string;
   itemId: ItemID;
   url?: string;
-  /** The item's rev right after the last upsert; a different rev means it was edited here since. */
-  syncedRev: number;
+  /** Who linked it last. */
+  clientId: ClientID;
+  /** The item's rev right after the last upsert; a different rev means it was edited here since,
+   * and none that the item was there before the record. */
+  syncedRev: number | null;
   rev: number;
 }
 

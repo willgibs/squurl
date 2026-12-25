@@ -85,7 +85,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `edit_tag` | `tags.rename`, `tags.delete` (`action`) | organize | · ✓ · · | `{ tag?, deleted?, activityId }` |
 | `trash_items` | `items.trash` | organize | · ✓ ✓ · | `{ changed, unchanged, missing, activityId }` |
 | `restore_items` | `items.restore` | organize | · · ✓ · | same as `trash_items` |
-| `sync_upsert` | `sync.upsert` (no `force`) | add | · ✓ ✓ ✓ | `{ outcomes, activityId, batchId }` (it updates existing items) |
+| `sync_upsert` | `sync.upsert` (no `force`) | add | · ✓ ✓ ✓ | `{ outcomes, activityId, batchId }` (it updates what this agent brought; with organize, any item it is linked to) |
 | `sync_changes` | `sync.changes`, `excludeOwn: true` by default | read | ✓ · · · | `{ changes, cursor, hasMore }` |
 | `list_activity` | `history.list` | read | ✓ · · · | `{ activities, hasMore }` |
 | `undo` | `history.undo` (no `force`) | organize | · ✓ · · | `{ undone, activityIds }`; `target`: an activity id, a batch id, or `"last_batch"` |
