@@ -19,30 +19,25 @@ enum PictureHandlers {
         -> API.ItemsFetchPictureResult
     {
         try onlyTheApp(call)
-        let (core, store) = (call.core, call.store)
-        let target: LinkTarget?
-        do { target = try await store.link(params.id) } catch StoreError.notFound {
-            throw CoreError.notFound("item", params.id.rawValue)
-        }
-        guard let link = target else {
-            throw CoreError(
-                .invalid, "this item is not a link", details: ["reason": .string("not_a_link")])
-        }
         func without(_ picture: API.FetchedPicture, _ error: API.ApiError? = nil)
             -> API.ItemsFetchPictureResult
         {
             API.ItemsFetchPictureResult(
                 picture: picture, titled: false, error: error, activityId: nil)
         }
-        if link.hasPicture { return without(.kept) }
-        let turn = try await core.visit(
-            link, session: call.session.token, batch: call.batch
-        ) { visited -> API.ItemsFetchPictureResult in
-            switch visited {
-            case .failed(let failure): return without(.failed, failure.apiError)
-            case .page(let title, let picture):
-                return try await keep(call, link, title: title, picture)
+        let turn: Core.VisitTurn<API.ItemsFetchPictureResult>
+        do {
+            turn = try await call.core.visit(
+                params.id, session: call.session.token, batch: call.batch
+            ) { visit -> API.ItemsFetchPictureResult in
+                switch visit.brought {
+                case .failed(let failure): return without(.failed, failure.apiError)
+                case .page(let title, let picture):
+                    return try await keep(call, visit.link, title: title, picture)
+                }
             }
+        } catch StoreError.notFound {
+            throw CoreError.notFound("item", params.id.rawValue)
         }
         switch turn {
         case .kept: return without(.kept)
@@ -104,7 +99,7 @@ enum PictureHandlers {
 
 extension Core {
     enum VisitTurn<Kept: Sendable>: Sendable {
-        /// It has got a picture while it waited.
+        /// It had a picture, or has got one while it waited.
         case kept
         case stopped
         /// Its host asked to be left alone, with this status.
@@ -112,42 +107,75 @@ extension Core {
         case visited(Kept)
     }
 
+    /// A visit that was made: to which link, as it was then, and what it brought.
+    struct Visit: Sendable {
+        var link: LinkTarget
+        /// Where its place is held.
+        var host: String
+        var brought: Visited
+    }
+
     /// Visits a link's page when it is its host's turn. `keep` is given what came while the host's place
     /// is still held, so that a second visit to the same link sees what the first one brought.
     func visit<Kept: Sendable>(
-        _ link: LinkTarget, session: UUID, batch: BatchID,
-        keep: (Visited) async throws -> Kept
+        _ id: ItemID, session: UUID, batch: BatchID, keep: (Visit) async throws -> Kept
     ) async throws -> VisitTurn<Kept> {
-        let (visitor, store, places) = (visitor, store, visitor.places)
-        let host = LinkVisitor.host(of: link.url) ?? ""
-        let turn = await visits.run(session: session, batch: batch) { () -> VisitTurn<Visited> in
-            switch await places.take(host) {
-            case .cancelled: return .stopped
-            case .rests(let status): return .rests(status)
-            case .yours: break
+        let places = visitor.places
+        // Entered before its link is looked up, so that a stop which comes meanwhile finds it.
+        let turn = await visits.run(session: session, batch: batch) { [self] in
+            do { return .success(try await visit(id)) } catch {
+                return Task.isCancelled ? .success(.stopped) : .failure(error)
             }
-            // While it waited the link may have got one, from the browser or by being asked twice.
-            let now = try? await store.link(link.id)
-            if let now, !now.hasPicture, !Task.isCancelled {
-                let visited = await visitor.visit(link.url)
-                if !Task.isCancelled { return .visited(visited) }
-            }
-            await places.give(back: host)
-            return .stopped
         }
-        switch turn {
-        case .visited(let visited)?:
+        switch try turn?.get() {
+        case .visited(let visit)?:
             do {
-                let kept = try await keep(visited)
-                await places.give(back: host)
+                let kept = try await keep(visit)
+                await places.give(back: visit.host)
                 return .visited(kept)
             } catch {
-                await places.give(back: host)
+                await places.give(back: visit.host)
                 throw error
             }
         case .rests(let status)?: return .rests(status)
-        case .kept?, .stopped?, nil:
-            return try await store.link(link.id)?.hasPicture == true ? .kept : .stopped
+        case .kept?: return .kept
+        case .stopped?, nil: return .stopped
+        }
+    }
+
+    /// The part of a visit that a stop cuts off. After `visited` the place at its host is still held.
+    private func visit(_ id: ItemID) async throws -> VisitTurn<Visit> {
+        func look() async throws -> LinkTarget {
+            guard let link = try await store.link(id) else {
+                throw CoreError(
+                    .invalid, "this item is not a link", details: ["reason": .string("not_a_link")])
+            }
+            return link
+        }
+        let asked = try await look()
+        if asked.hasPicture { return .kept }
+        let (places, host) = (visitor.places, LinkVisitor.host(of: asked.url) ?? "")
+        switch await places.take(host) {
+        case .cancelled: return .stopped
+        case .rests(let status): return .rests(status)
+        case .yours: break
+        }
+        do {
+            // While it waited the link may have got one, from the browser or by being asked twice, or
+            // a person may have thrown it away.
+            let link = try await look()
+            let isThrownAway = link.isTrashed && !asked.isTrashed
+            if !link.hasPicture, !isThrownAway, !Task.isCancelled {
+                let brought = await visitor.visit(link.url)
+                if !Task.isCancelled {
+                    return .visited(Visit(link: link, host: host, brought: brought))
+                }
+            }
+            await places.give(back: host)
+            return link.hasPicture ? .kept : .stopped
+        } catch {
+            await places.give(back: host)
+            throw error
         }
     }
 }

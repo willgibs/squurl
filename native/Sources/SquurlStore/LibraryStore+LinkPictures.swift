@@ -37,6 +37,7 @@ public struct LinkTarget: Sendable, Hashable {
     public var url: String
     /// It carries a picture whose file is there.
     public var hasPicture: Bool
+    public var isTrashed: Bool
 }
 
 /// What `give` did.
@@ -96,13 +97,19 @@ extension LibraryStore {
 
     /// The link with this id, wherever it is; nil for an item that is none, or that was kept as a file.
     public func link(_ id: ItemID) async throws -> LinkTarget? {
-        let found = try await pool.read { db -> (url: String?, path: String?)? in
+        let found = try await pool.read { db -> (url: String?, path: String?, isTrashed: Bool)? in
             guard
                 let row = try Row.fetchOne(
-                    db, sql: "SELECT kind, url, content_key, original_path FROM items WHERE id = ?",
-                    arguments: [id.rawValue])
+                    db,
+                    sql: """
+                        SELECT kind, url, content_key, original_path, trashed_at FROM items
+                        WHERE id = ?
+                        """, arguments: [id.rawValue])
             else { return nil }
-            return (Self.isAddress(row) ? row["url"] : nil, row["original_path"])
+            return (
+                Self.isAddress(row) ? row["url"] : nil, row["original_path"],
+                row["trashed_at"] as Int64? != nil
+            )
         }
         guard let found else { throw StoreError.notFound(id.rawValue) }
         guard let url = found.url else { return nil }
@@ -111,7 +118,8 @@ extension LibraryStore {
         if let path = found.path {
             hasPicture = try await !Self.fileWork { Self.isGone(path, package) }
         }
-        return LinkTarget(id: id, url: url, hasPicture: hasPicture)
+        return LinkTarget(
+            id: id, url: url, hasPicture: hasPicture, isTrashed: found.isTrashed)
     }
 
     /// Gives a link that is there the picture and the title its page offers, as one change: the
