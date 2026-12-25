@@ -21,6 +21,7 @@ import { Host, openPayload } from "../../../packages/api/conformance/adapters/st
 import { Agent } from "./agent.ts";
 import { sayWhatWasRefused } from "./refusals.ts";
 import { Shell } from "./shell.ts";
+import { sayWhichSizes } from "./sizes.ts";
 import { spoiled } from "./spoil.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -121,6 +122,7 @@ export class Rig {
       if (line.type() === "error" && !early) this.errors.push(line.text());
     });
     await page.addInitScript(sayWhatWasRefused);
+    await page.addInitScript(sayWhichSizes);
     this.window = page;
     const before = this.shell.drawn.length;
     await this.shell.open(page);

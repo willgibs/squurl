@@ -31,7 +31,7 @@ test("what a person does, and what comes of it", async ({ squurl }) => {
 - Find things by their role and by what the person gave them. A label of ours comes from `WORDS` in `shell.ts`, so that a renamed one is one line.
 - Wait for a state, never for a time.
 - `await squurl.quit()` and `await squurl.open()` are the next start, on the same library; take `squurl.page` anew after it.
-- An uncaught error in the page fails the walk at its end, however well the rest went. Where the browser refused a number, the error says which call it was, on what and with what (`refusals.ts`).
+- An uncaught error in the page fails the walk at its end, however well the rest went. Where the browser refused a number, the error says which call it was, on what and with what (`refusals.ts`). Where a ResizeObserver's loop did not come to its end, the page says beside it whose sizes were left and who was told in that frame (`sizes.ts`).
 - A command of the shell's that nothing answers here is refused and fails the walk at its end. Answer it in `shell.ts` as `BRIDGE.md` has it.
 - At its end each walk also fails on an error in the page, on something the content policy stopped, and on a process or a folder left behind.
 
