@@ -284,7 +284,9 @@ public protocol InboxCommands: Sendable {
     /// Imports what is waiting now, before the extension's client goes. An entry waiting to be
     /// retried is not run early. There is no default: an Inbox that left it out would lose the
     /// person's saves without a word when the extension is turned off.
-    func importWaiting() async
+    /// False when something is waiting that the library cannot take yet. The client then stays, and
+    /// `libraryCame` is called again once it can.
+    func importWaiting() async -> Bool
 }
 
 /// Why no library is open just now, though Squurl knows of one. What it says is for every client, so

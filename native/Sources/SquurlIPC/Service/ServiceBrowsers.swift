@@ -88,10 +88,11 @@ extension ClientService {
     /// Imports what the extension queued, then revokes the `extension` client (its token goes and
     /// its connections close) and removes its record; a record left revoked by a quit goes too.
     /// While no library is open nothing can be imported, and what is queued needs its client to be:
-    /// the client stays until a library has opened. No browser can use it, for its manifest is gone.
+    /// the client stays until a library has opened, and can take it. No browser can use it, for its
+    /// manifest is gone.
     func extensionOff() async {
         guard !host.withLock({ $0.isClosed }) else { return }
-        await importWaitingSaves()
+        guard await importWaitingSaves() else { return }
         // The library may have gone meanwhile, and what is left of the queue with it.
         guard !host.withLock({ $0.isClosed }) else { return }
         removeExtensionRecords()
@@ -111,9 +112,10 @@ extension ClientService {
         return found ?? nil
     }
 
-    func importWaitingSaves() async {
+    /// False when something of it has to wait still.
+    func importWaitingSaves() async -> Bool {
         let inbox = host.withLock { $0.inbox }
-        await inbox?.importWaiting()
+        return await inbox?.importWaiting() ?? true
     }
 
     /// Revokes (when still active) and removes every record of the `extension` label.
@@ -152,7 +154,8 @@ extension ClientService {
                     }
                 }
             }
-            await importWaitingSaves()
+            // What has to wait still finds no client then, and is kept among what failed.
+            _ = await importWaitingSaves()
             let revoked = try revoke(p)
             removeExtensionRecords()
             return revoked

@@ -23,7 +23,8 @@ import Synchronization
 ///    turning the extension off would revoke its client without importing what it queued.
 /// 5. The socket accepts. When it cannot (it throws), nothing has been imported.
 /// 6. The importer: what was saved while Squurl was closed.
-/// 7. The watcher, which is then told the folders.
+/// 7. The watcher, which is then told the folders. Neither brings anything in before the library was
+///    looked through.
 /// 8. The browsers. With the extension on in none of them its client goes, so this comes once the
 ///    importer can still run what that client queued; and manifests written again close the
 ///    extension's connections, for which the server has to be there.
@@ -151,6 +152,10 @@ public final class ServiceComposition: LibraryServing {
             log("the Inbox importer did not start: \(error)")
         }
         part.watcher.start()
+        // The extension's client stayed for what it had queued, if it is on in no browser.
+        if !part.core.store.isLookedThrough {
+            part.core.onceLookedThrough { [service] in Task { await service.libraryCame() } }
+        }
     }
 
     /// A library has opened while none was: it is served from here on, in the order of the start.
@@ -163,7 +168,7 @@ public final class ServiceComposition: LibraryServing {
         service.setInbox(ImporterInbox(importer: part.importer))
         opener.use(core)
         await start(part)
-        await service.libraryCame()
+        if core.store.isLookedThrough { await service.libraryCame() }
     }
 
     /// The library is about to be closed: nobody new comes in, who is there is sent away, and

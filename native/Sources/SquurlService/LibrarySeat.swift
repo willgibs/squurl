@@ -364,6 +364,38 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         state.withLock { $0.record = record }
         become(.open(library))
         await state.withLock { $0.serving }?.attach(library.core)
+        // An opening can put off the look through the whole database.
+        Task { [weak self] in
+            switch await library.core.lookedThrough() {
+            case .damaged(let problems): await self?.isDamaged(library, problems)
+            case .leftToOpening: await self?.opensAgain(library)
+            case .passed, .stopped: break
+            }
+        }
+    }
+
+    /// The library that is open turned out to be damaged: it is closed, and the window says so as it
+    /// does for one that did not open.
+    private func isDamaged(_ library: Library, _ problems: [String]) async {
+        await inTurn {
+            guard now === library else { return }
+            configuration.log("the library was found damaged after it had opened")
+            await saveFirst()
+            await leave(.moving)
+            become(.failed(StoreError.integrityCheckFailed(problems)))
+        }
+    }
+
+    /// What is wrong with the library that is open is mended by opening it. The window has the same
+    /// library again after that, as with a disk that got another name.
+    private func opensAgain(_ library: Library) async {
+        await inTurn {
+            guard now === library, let record = state.withLock({ $0.record }) else { return }
+            configuration.log("the library is opened again, which mends what it found")
+            await saveFirst()
+            await leave(.moving)
+            await open(at: library.core.store.package.root, as: record)
+        }
     }
 
     private func saveFirst() async {
