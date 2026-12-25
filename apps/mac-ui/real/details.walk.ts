@@ -50,7 +50,7 @@ test("a detail of a picture is made, changed, removed and brought back, and is t
   await expect(rows()).toContainText("The rail");
 
   await rows().hover();
-  await ours(rows(), "button", "more").click();
+  await ours(rows(), "button", "moreForTheRail").click();
   await ours(page, "menuitem", "removeDetail").click();
   await expect(rows()).toHaveCount(0);
   await expect.poll(words).toEqual([]);
