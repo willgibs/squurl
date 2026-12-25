@@ -623,24 +623,34 @@ extension LibraryStore {
             }
             guard !queued.isEmpty else { return (0, 0) }
             var done: [Data] = []
+            var gone: [ItemID] = []
             for entry in queued {
                 if entry.isLeft, let own = entry.own {
                     let result = try pool.write { db in
                         try Self.removeLeft(entry.path, own, package, db: db)
                     }
                     if result == .refused { refused += 1 }
+                    // A link that is there, but its picture is not any more.
+                    if result == .gone, case .derived(let id) = own {
+                        gone.append(ItemID(unchecked: id))
+                    }
                     continue
                 }
                 let result = entry.own.map {
                     Self.removeInsideLibrary(entry.path, package, accepts: $0)
                 }
                 switch result ?? .refused {
-                case .gone: done.append(entry.bytes)
+                case .gone:
+                    done.append(entry.bytes)
+                    if case .derived(let id)? = entry.own { gone.append(ItemID(unchecked: id)) }
                 case .refused:
                     refused += 1
                     done.append(entry.bytes)
                 case .waits: break
                 }
+            }
+            if !gone.isEmpty {
+                for tell in filesGone.withLock({ $0 }) { tell(gone) }
             }
             // A few at a time, so that nobody else's write waits for all of them.
             for start in stride(from: 0, to: done.count, by: 1000) {

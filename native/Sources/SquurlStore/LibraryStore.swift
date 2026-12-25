@@ -93,6 +93,7 @@ public final class LibraryStore: Sendable {
     private let tellsItsPlace: Bool
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
     let lastWrite: LastWrite
+    let filesGone = Mutex<[@Sendable ([ItemID]) -> Void]>([])
     /// `OpenOptions.dailySnapshot`, for the core.
     public let dailySnapshotAtStart: Bool
     /// The snapshots being taken and checked.
@@ -605,6 +606,12 @@ public final class LibraryStore: Sendable {
     /// the library is open. On the writer's own queue, so it must be quick and ask the store
     /// nothing.
     public func onWrite(_ handler: @escaping @Sendable () -> Void) { lastWrite.tell(handler) }
+
+    /// Calls `handler` with the items whose own files were removed for good, each time that happens, for
+    /// whoever keeps something made of them. Quick, and asking the store nothing.
+    public func onFilesGone(_ handler: @escaping @Sendable ([ItemID]) -> Void) {
+        filesGone.withLock { $0.append(handler) }
+    }
 
     /// Runs one mutation in a transaction and records its activity. A mutation that changes no
     /// rows records nothing.
