@@ -466,7 +466,6 @@ private struct Multiplier {
                 values["rev"] = try change("items", id).databaseValue
                 values["added_at"] = at.databaseValue
                 values["updated_at"] = at.databaseValue
-                values["view_count"] = Int(pow(words.next(), 6) * 60).databaseValue
                 if words.next() < 0.004 { values["hidden_at"] = at.databaseValue }
                 if let path = file.path {
                     values["original_path"] = path.databaseValue
