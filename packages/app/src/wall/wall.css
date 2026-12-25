@@ -51,8 +51,7 @@
 }
 .sq-wall-mark[data-key] {
   z-index: 1;
-  outline: 2px solid var(--sq-accent);
-  outline-offset: 1px;
+  box-shadow: var(--sq-focus-ring);
 }
 .sq-wall-near {
   position: absolute;
@@ -64,8 +63,7 @@
   pointer-events: none;
 }
 .sq-wall-mark[data-key] + .sq-wall-near {
-  outline: 2px solid var(--sq-accent);
-  outline-offset: 1px;
+  box-shadow: var(--sq-focus-ring), var(--sq-overlay-shadow);
 }
 .sq-wall-near > img {
   display: block;

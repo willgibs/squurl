@@ -41,10 +41,12 @@
   --sq-ref-grey-dark-text: #f2f2f3;
 
   /* Ember: the one accent */
+  --sq-ref-ember-300: #ff9a66; /* dark scheme focus ring */
   --sq-ref-ember-400: #ff7a3d; /* dark scheme accent */
   --sq-ref-ember-500: #e5531a; /* light scheme accent (rings, switches) */
   --sq-ref-ember-600: #c8460f; /* fill under white text */
   --sq-ref-ember-700: #b8410f; /* Ember as text on light grounds */
+  --sq-ref-ember-800: #7f2a08; /* light scheme focus ring */
 
   /* Window controls (system, shown for fidelity only) */
   --sq-ref-traffic-close: #ff5f57;
@@ -241,8 +243,11 @@
   --sq-accent-text: var(--sq-ref-ember-700);
   --sq-accent-fill-under-white: var(--sq-ref-ember-600);
   --sq-accent-on: var(--sq-ref-grey-950); /* tick inside the selection badge */
-  --sq-focus-halo: 0 0 0 3px rgba(229, 83, 26, 0.2);
-  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
+  /* Two lines, one light and one dark. They are over 9:1 apart, so on any ground one of them is at
+     3:1 or more: on Ember itself, on a picture, on glass over either. */
+  --sq-focus-gap: var(--sq-ref-white);
+  --sq-focus-line: var(--sq-ref-ember-800);
+  --sq-focus-ring: 0 0 0 1px var(--sq-focus-gap), 0 0 0 3px var(--sq-focus-line);
   --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
   --sq-selection-ring-offset: -4px; /* ring sits 2 px clear of the card edge */
   --sq-agent-capsule-edge: 0 0 0 1px rgba(229, 83, 26, 0.55);
@@ -325,8 +330,8 @@
   --sq-accent-text: var(--sq-ref-ember-400);
   --sq-accent-fill-under-white: var(--sq-ref-ember-600);
   --sq-accent-on: var(--sq-ref-grey-950);
-  --sq-focus-halo: 0 0 0 3px rgba(255, 122, 61, 0.22);
-  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
+  --sq-focus-gap: var(--sq-ref-grey-950);
+  --sq-focus-line: var(--sq-ref-ember-300);
   --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
   --sq-selection-ring-offset: -4px;
   --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
@@ -409,8 +414,8 @@
     --sq-accent-text: var(--sq-ref-ember-400);
     --sq-accent-fill-under-white: var(--sq-ref-ember-600);
     --sq-accent-on: var(--sq-ref-grey-950);
-    --sq-focus-halo: 0 0 0 3px rgba(255, 122, 61, 0.22);
-    --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
+    --sq-focus-gap: var(--sq-ref-grey-950);
+    --sq-focus-line: var(--sq-ref-ember-300);
     --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
     --sq-selection-ring-offset: -4px;
     --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
@@ -495,8 +500,8 @@
   --sq-blur-overlay: none;
 }
 
-/* ...a browser by the feature. Keep identical to the block above. */
-@media (prefers-reduced-transparency: reduce) {
+/* ...a browser by the feature; and Increase Contrast brings it. Keep identical to the block above. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root:not([data-solid-glass]),
   [data-scheme] {
     --sq-glass-tint: var(--sq-surface-raised);
@@ -507,5 +512,67 @@
     --sq-blur-glass: none;
     --sq-blur-chip: none;
     --sq-blur-overlay: none;
+  }
+}
+
+/* 7. Increase Contrast: the quiet words, the lines and the fills are told apart at a glance. */
+@media (prefers-contrast: more) {
+  :root,
+  [data-scheme="light"] {
+    --sq-accent: var(--sq-ref-ember-600);
+    --sq-text-secondary: var(--sq-ref-grey-750);
+    --sq-text-tertiary: var(--sq-ref-grey-700);
+    --sq-line-hairline: rgba(0, 0, 0, 0.5);
+    --sq-line-divider: rgba(0, 0, 0, 0.5);
+    --sq-line-in-capsule: rgba(0, 0, 0, 0.5);
+    --sq-line-outline: rgba(0, 0, 0, 0.6);
+    --sq-fill-current: rgba(0, 0, 0, 0.12);
+    --sq-fill-control: rgba(0, 0, 0, 0.1);
+    --sq-switch-off: var(--sq-ref-grey-600);
+    --sq-segment-on-shadow: 0 0 0 1px var(--sq-text-primary);
+    --sq-button-outline-edge: inset 0 0 0 1px var(--sq-line-outline);
+    --sq-glass-edge: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    --sq-card-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    --sq-panel-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    --sq-opacity-disabled: 0.55;
+  }
+  :root[data-scheme="dark"],
+  [data-scheme="dark"] {
+    --sq-accent: var(--sq-ref-ember-400);
+    --sq-text-secondary: var(--sq-ref-grey-200);
+    --sq-text-tertiary: var(--sq-ref-grey-300);
+    --sq-line-hairline: rgba(255, 255, 255, 0.5);
+    --sq-line-divider: rgba(255, 255, 255, 0.5);
+    --sq-line-in-capsule: rgba(255, 255, 255, 0.5);
+    --sq-line-outline: rgba(255, 255, 255, 0.6);
+    --sq-fill-current: rgba(255, 255, 255, 0.18);
+    --sq-fill-control: rgba(255, 255, 255, 0.16);
+    --sq-switch-off: rgba(255, 255, 255, 0.45);
+    --sq-segment-on-shadow: 0 0 0 1px var(--sq-text-primary);
+    --sq-button-outline-edge: inset 0 0 0 1px var(--sq-line-outline);
+    --sq-glass-edge: 0 0 0 1px rgba(255, 255, 255, 0.5);
+    --sq-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+    --sq-panel-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+  }
+}
+
+/* ...where the system chooses the dark scheme. Keep identical to the dark block above. */
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) {
+    --sq-accent: var(--sq-ref-ember-400);
+    --sq-text-secondary: var(--sq-ref-grey-200);
+    --sq-text-tertiary: var(--sq-ref-grey-300);
+    --sq-line-hairline: rgba(255, 255, 255, 0.5);
+    --sq-line-divider: rgba(255, 255, 255, 0.5);
+    --sq-line-in-capsule: rgba(255, 255, 255, 0.5);
+    --sq-line-outline: rgba(255, 255, 255, 0.6);
+    --sq-fill-current: rgba(255, 255, 255, 0.18);
+    --sq-fill-control: rgba(255, 255, 255, 0.16);
+    --sq-switch-off: rgba(255, 255, 255, 0.45);
+    --sq-segment-on-shadow: 0 0 0 1px var(--sq-text-primary);
+    --sq-button-outline-edge: inset 0 0 0 1px var(--sq-line-outline);
+    --sq-glass-edge: 0 0 0 1px rgba(255, 255, 255, 0.5);
+    --sq-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+    --sq-panel-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
   }
 }

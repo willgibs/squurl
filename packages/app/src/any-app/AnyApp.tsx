@@ -391,7 +391,7 @@ function Hint(p: {
     <button
       type="button"
       tabIndex={-1}
-      className="sq-unbutton sq-any-hint"
+      className="sq-unbutton sq-any-hint sq-reach"
       onPointerDown={(e) => e.preventDefault()}
       onClick={p.onPress}
     >

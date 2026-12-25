@@ -118,7 +118,7 @@ export function PointedList({ item, pointed }: { item: Item; pointed: On }): Rea
         rowsShown(all.length, false) < all.length ? (
           <button
             type="button"
-            className="sq-unbutton sq-shell-text-action"
+            className="sq-unbutton sq-shell-text-action sq-reach"
             aria-expanded={open}
             onClick={(e) => e.detail <= 1 && on.unfold(!open)}
           >

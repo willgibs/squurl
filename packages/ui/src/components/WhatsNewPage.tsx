@@ -117,7 +117,7 @@ export function WhatsNewPage(props: WhatsNewPageProps): ReactElement {
       ) : null}
       <p className="sq-whatsnew-foot">
         <a
-          className="sq-whatsnew-all"
+          className="sq-whatsnew-all sq-reach"
           href={props.allVersionsUrl}
           target="_blank"
           rel="noreferrer"

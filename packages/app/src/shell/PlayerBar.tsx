@@ -557,7 +557,7 @@ function Sound(p: {
       </Tooltip>
       <Glass className="sq-focus-volume" shape="none">
         <div
-          className="sq-focus-volume-track"
+          className="sq-focus-volume-track sq-reach"
           role="slider"
           tabIndex={0}
           aria-label="Volume"
@@ -591,7 +591,10 @@ function Sound(p: {
             set(level + d);
           }}
         >
-          <div className="sq-focus-volume-fill" style={{ transform: `scaleY(${level})` }} />
+          <div
+            className="sq-focus-volume-fill"
+            style={{ clipPath: `inset(${(1 - level) * 100}% 0 0 round 2px)` }}
+          />
         </div>
       </Glass>
     </div>

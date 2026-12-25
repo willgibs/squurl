@@ -91,7 +91,7 @@ export function SearchField({
       {text || onClear ? (
         <button
           type="button"
-          className="sq-unbutton sq-search-clear"
+          className="sq-unbutton sq-search-clear sq-reach"
           aria-label="Clear Search"
           onClick={clear}
         >

@@ -34,7 +34,7 @@ function Site({ item }: { item: Item }): ReactElement | null {
         url={link}
         tip={cleanName(link, 512)}
         parts={[site]}
-        className="sq-shell-link"
+        className="sq-shell-link sq-reach"
         wide
         above
       />

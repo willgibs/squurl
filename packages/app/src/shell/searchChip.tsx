@@ -146,7 +146,7 @@ export function SearchChip(props: {
       {props.onOpen ? (
         <button
           type="button"
-          className="sq-unbutton sq-shell-search-chip-open"
+          className="sq-unbutton sq-shell-search-chip-open sq-reach"
           tabIndex={tabIndex}
           onClick={(e) => e.detail <= 1 && props.onOpen?.()}
           onMouseDown={(e) => e.preventDefault()}
@@ -162,7 +162,7 @@ export function SearchChip(props: {
       )}
       <button
         type="button"
-        className="sq-unbutton sq-tag-remove"
+        className="sq-unbutton sq-tag-remove sq-reach"
         aria-label={props.label}
         tabIndex={tabIndex}
         // The second click of a double click lands on the chip that took this one's place.

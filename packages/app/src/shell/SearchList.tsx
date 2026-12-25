@@ -194,7 +194,7 @@ export function SearchList({
             Recent
             <button
               type="button"
-              className="sq-unbutton sq-shell-suggest-clear"
+              className="sq-unbutton sq-shell-suggest-clear sq-reach"
               aria-label="Clear Recent Searches"
               tabIndex={-1}
               onClick={(e) => {
@@ -234,7 +234,7 @@ export function SearchList({
               <Tooltip content="Remove from Recent">
                 <button
                   type="button"
-                  className="sq-unbutton sq-shell-suggest-forget"
+                  className="sq-unbutton sq-shell-suggest-forget sq-reach"
                   aria-label="Remove from Recent"
                   tabIndex={-1}
                   onClick={(e) => {

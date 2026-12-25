@@ -87,7 +87,7 @@ export function InspectorSimilar({
         <button
           type="button"
           id="sq-inspector-similar"
-          className="sq-unbutton"
+          className="sq-unbutton sq-reach"
           onClick={(e) => e.detail <= 1 && source.onMore(item.id)}
           onKeyDown={once}
         >

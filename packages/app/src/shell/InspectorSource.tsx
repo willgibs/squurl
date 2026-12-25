@@ -100,7 +100,7 @@ export function AddressLink(p: {
       side={p.above ? "top" : "bottom"}
     >
       <a
-        className={p.className ?? "sq-shell-link"}
+        className={`${p.className ?? "sq-shell-link"} sq-reach`}
         dir="ltr"
         href={href}
         target="_blank"
@@ -175,7 +175,12 @@ export function InspectorSource({
       <p>
         {/* Only an http(s) address is a link: anything else is shown as cleaned text. */}
         {httpAddress(item.sourceUrl) ? (
-          <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
+          <a
+            className="sq-shell-link sq-reach"
+            href={item.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
             {words}
           </a>
         ) : (

@@ -52,7 +52,7 @@ export function Tag({
       {onRemove ? (
         <button
           type="button"
-          className="sq-unbutton sq-tag-remove"
+          className="sq-unbutton sq-tag-remove sq-reach"
           aria-label={removeLabel ?? `Remove ${typeof children === "string" ? children : "tag"}`}
           // The second click of a double click lands on the tag that took this one's place, and a
           // held Return's repeats on the one that took its focus.

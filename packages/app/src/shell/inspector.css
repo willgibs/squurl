@@ -408,14 +408,11 @@
 .sq-inspector-strip > button:only-child {
   border-radius: var(--sq-radius-row);
 }
-/* On any color the ring holds: the ground between the two. */
 .sq-inspector-strip > button:focus-visible {
   z-index: 1;
   outline: none;
   border-radius: var(--sq-radius-mosaic);
-  box-shadow:
-    0 0 0 1.5px var(--sq-ground),
-    0 0 0 3px var(--sq-accent);
+  box-shadow: var(--sq-focus-ring);
 }
 .sq-inspector-hex {
   /* Half the value's width, so it stays between the label's edges at either end of the strip. */
@@ -515,9 +512,7 @@
 .sq-inspector-near:focus-visible {
   outline: none;
   overflow: visible;
-  box-shadow:
-    0 0 0 1.5px var(--sq-ground),
-    0 0 0 3px var(--sq-accent);
+  box-shadow: var(--sq-focus-ring);
 }
 .sq-inspector-near:focus-visible > img {
   border-radius: inherit;

@@ -56,7 +56,7 @@ export function InspectorNote({
       {long ? (
         <button
           type="button"
-          className="sq-unbutton sq-shell-text-action"
+          className="sq-unbutton sq-shell-text-action sq-reach"
           aria-expanded={open}
           onClick={(e) => e.detail <= 1 && setOpen(!open)}
         >

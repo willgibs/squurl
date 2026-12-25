@@ -536,7 +536,11 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
           Recent activity
         </h2>
         {last.length > 0 && props.status !== "error" ? (
-          <button type="button" className="sq-unbutton sq-activity-link" onClick={props.onShowAll}>
+          <button
+            type="button"
+            className="sq-unbutton sq-activity-link sq-reach"
+            onClick={props.onShowAll}
+          >
             All Activity
           </button>
         ) : null}

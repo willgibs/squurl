@@ -50,7 +50,7 @@ export function InspectorFacts({
       ) : null}
       {file && onReveal ? (
         <p>
-          <button type="button" className="sq-unbutton sq-shell-link" {...reveal}>
+          <button type="button" className="sq-unbutton sq-shell-link sq-reach" {...reveal}>
             Show in Finder
           </button>
         </p>
@@ -58,7 +58,7 @@ export function InspectorFacts({
       {left && onRestore ? (
         <p>
           In the Trash, {left.toLowerCase()}{" "}
-          <button type="button" className="sq-unbutton sq-shell-link" {...restore}>
+          <button type="button" className="sq-unbutton sq-shell-link sq-reach" {...restore}>
             Restore
           </button>
         </p>

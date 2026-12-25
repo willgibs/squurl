@@ -73,7 +73,7 @@ export function MoveLine(p: MoveLineProps): ReactElement {
       <Popover open={names === which} onOpenChange={(to) => setNames(to ? which : null)}>
         <PopoverTrigger
           render={
-            <button type="button" className="sq-unbutton sq-move-group">
+            <button type="button" className="sq-unbutton sq-move-group sq-reach">
               {text}
             </button>
           }

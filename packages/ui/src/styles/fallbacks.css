@@ -12,4 +12,15 @@
       background-color: var(--sq-surface-raised);
     }
   }
+  /* Increase Contrast: what only a fill told apart gets an edge. */
+  @media (prefers-contrast: more) {
+    .sq-rail-row[aria-current="page"],
+    .sq-switch,
+    .sq-segmented,
+    .sq-tags-find,
+    .sq-button[data-variant="neutral"] {
+      outline: 1px solid var(--sq-line-outline);
+      outline-offset: -1px;
+    }
+  }
 }

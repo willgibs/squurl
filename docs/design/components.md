@@ -432,6 +432,10 @@ Every page of Settings has one inset: a heading begins at the page's edge, what 
 
 ## 11. Focus ring and agent states
 
+**One ring, everywhere.** It lies outside the control: 1 px of `--focus-gap`, then 2 px of `--focus-line`, one of them light and the other dark, over 9:1 apart. So it holds on Ember (a switch that is on), on a picture and on glass, and no place needs a ring of its own. Anything that clips needs 3 px of room.
+
+**Reach.** Whatever is pressed takes the pointer in at least 24 by 24 px. A mark drawn smaller gets the class `sq-reach`, which widens where it is pressed and draws nothing.
+
 ```css
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }   /* on capsules, keep the glass lift: var(--focus-ring), var(--glass-lift) */
 textarea:focus-visible, input:focus-visible { caret-color: var(--accent); }
@@ -465,7 +469,7 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
 - **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open, and above a video's bar where the two would meet; it goes back down as that bar recedes, which waits while the pointer is on the toast. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
-- **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
+- **Selected and focused card:** the selection ring with the focus ring outside it: `box-shadow: var(--selection-ring), var(--focus-ring)`.
 
 ### 14a. Folders on their way in
 
