@@ -274,6 +274,9 @@ public final class ShellHost: NSObject {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Tab goes to every control. Without this WebKit leaves out links, and buttons that have no
+        // `tabindex`, on a Mac whose "Keyboard navigation" is off, which is how every Mac comes.
+        config.preferences.tabFocusesLinks = true
         if configuration.ephemeralDataStore { config.websiteDataStore = .nonPersistent() }
         bridge.install(in: config)
         frameRateStatus = FrameRateOverride.apply(to: config.preferences)

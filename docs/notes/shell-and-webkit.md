@@ -14,6 +14,7 @@
 - `CGImageDestinationFinalize` writes into a hidden file beside the target and leaves it there when the disk is full.
 - `didFinish` can come before the page's module script has run: wait for the page's own `load`, inside the call.
 - The interface's styles say some things only under `.sq-shell` (the white of a card of words, its inset). What draws a board outside the shell needs `.sq-still`, and `still.test.ts` holds the two together.
+- Tab leaves out links, and buttons, checkboxes and radios without a `tabindex`, on a Mac whose "Keyboard navigation" (System Settings, Keyboard) is off, as it is on every new one. `preferences.tabFocusesLinks` puts all of them in, buttons too, whatever the Mac says; Option-Tab then goes to the fields alone. The browser specs press Option-Tab in WebKit, so they never showed it. A real Tab can be given to a web view in a window that is never shown: `window.sendEvent` with a key event (`KeyboardReachTests`).
 - WKURLSchemeHandler: never call `didReceive`/`didFinish` after `stop` (crash); key live tasks by a counter, not `ObjectIdentifier`. Media error responses need the CORS headers too, or `fetch` sees "Load failed".
 - Inserting about 500 `<img>` in one frame stalls the page 100 to 400 ms; 25 a frame is clean.
 - A WKWebView drop gives the page `File`s without paths: the shell reads the drag pasteboard in `performDragOperation`, before the DOM `drop`.
