@@ -216,7 +216,8 @@ struct CollectionFileWriter: Sendable {
         }
         try Self.put(whole, at: place.path(percentEncoded: false), replace: choice.replace)
         return API.CollectionsSaveFileResult(
-            path: path, items: gathered.items.count, byteSize: Int(size), leftOut: gathered.leftOut)
+            path: path, items: gathered.items.count, byteSize: Int(size), leftOut: gathered.leftOut,
+            unchecked: 0)
     }
 
     private static let nothing = refused("nothing_to_save", "there is nothing in it to save")
