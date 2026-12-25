@@ -1,16 +1,7 @@
 // The Boards page: every board by its cover, which is the board itself, small. A press opens it,
 // and it grows out of its cover. Boards are made, renamed and moved to the Trash here.
 import type { Board, BoardID, BoardItem, ItemID } from "@squurl/api/types";
-import {
-  Button,
-  Glass,
-  Icon,
-  IconButton,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-} from "@squurl/ui";
+import { Button, Glass, Icon, IconButton, Menu } from "@squurl/ui";
 import { Ellipsis } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -28,6 +19,7 @@ import { isMenuKey } from "../shell/keys.ts";
 import { errorText } from "../shell/messages.ts";
 import { ErrorState, LoadingState } from "../shell/States.tsx";
 import type { BoardSort } from "../shell/views.ts";
+import { BoardCardMenu } from "./BoardCardMenu.tsx";
 import { BoardCover } from "./BoardCover.tsx";
 import { editedWhen, NO_BOARDS_TEXT, NO_BOARDS_TITLE, thingsOn } from "./openWords.ts";
 import type { Boards } from "./useBoards.ts";
@@ -149,8 +141,6 @@ function Covers(p: BoardsViewProps): ReactElement {
     e.stopPropagation();
   };
 
-  // A row that moves the focus itself keeps the menu from giving it to the card.
-  const keep = useRef(false);
   const want = useCallback((ids: readonly ItemID[]) => void records?.want(ids), [records]);
   return (
     <section className="sq-boards" aria-label="Boards">
@@ -180,44 +170,15 @@ function Covers(p: BoardsViewProps): ReactElement {
       </ul>
       <Menu open={menu !== null} onOpenChange={(open) => !open && setMenu(null)}>
         {menu ? (
-          <MenuContent
+          <BoardCardMenu
+            board={menu.board}
             anchor={menu.anchor}
-            align="start"
-            label={`Actions for ${displayName(menu.board)}`}
-            finalFocus={() => {
-              const kept = keep.current;
-              keep.current = false;
-              return kept ? false : linkOf(menu.board.id);
-            }}
-          >
-            <MenuItem
-              onClick={() => {
-                keep.current = true;
-                onOpen(menu.board.id);
-              }}
-            >
-              Open
-            </MenuItem>
-            <MenuItem
-              shortcut="F2"
-              onClick={() => {
-                keep.current = true;
-                setRenaming(menu.board.id);
-              }}
-            >
-              Rename
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              shortcut="⌫"
-              onClick={() => {
-                keep.current = true;
-                trash(menu.board);
-              }}
-            >
-              Move to Trash
-            </MenuItem>
-          </MenuContent>
+            keys
+            finalFocus={() => linkOf(menu.board.id)}
+            onOpen={() => onOpen(menu.board.id)}
+            onRename={() => setRenaming(menu.board.id)}
+            onTrash={() => trash(menu.board)}
+          />
         ) : null}
       </Menu>
     </section>

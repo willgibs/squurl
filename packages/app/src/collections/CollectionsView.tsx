@@ -533,6 +533,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
         {menu ? (
           <CollectionMenu
             state={menu}
+            keys
             canMove={sort === "custom"}
             {...siblingPlace(base, menu.collection.id)}
             finalFocus={() => linkOf(menu.collection.id)}

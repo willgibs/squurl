@@ -131,6 +131,7 @@ import { useMended } from "./useMended.ts";
 import { useFileCheck } from "./useMissingFiles.ts";
 import { useRail } from "./useRail.ts";
 import { useReveal } from "./useReveal.ts";
+import { useRowMenu } from "./useRowMenu.tsx";
 import { samplesHost, useRealCounts, useSampleLibrary } from "./useSampleLibrary.ts";
 import { useSaveEdits } from "./useSaveEdits.ts";
 import { NO_SEARCH, type SearchClockOptions, viewSearch } from "./useSearchConditions.tsx";
@@ -636,6 +637,7 @@ export function Shell({
     },
     [leaveSort, showView],
   );
+  const rowMenu = useRowMenu({ collections, ctl: collectionsPage, boards, showRow, focusGrid });
   const { on: inRediscover, open: beginRediscover, leave: leaveRediscover } = rediscover;
   const openRediscover = useCallback(() => {
     leaveSort();
@@ -1433,6 +1435,9 @@ export function Shell({
             staying={staying}
             marks={changed.marks}
             onLeaveSamples={samples.session ? samples.leave : undefined}
+            onRowMenu={rowMenu.open}
+            menuOf={rowMenu.menuOf}
+            naming={rowMenu.naming}
             boards={boardList.boards}
             onBoard={showBoard}
             mode={mode}
@@ -1500,6 +1505,7 @@ export function Shell({
           />
         ) : null}
         {trash.question}
+        {rowMenu.menu}
         {Small ? (
           <Small.NewCollectionDialog
             count={newFor.length}
