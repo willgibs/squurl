@@ -22,7 +22,7 @@ import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { focusIsFree } from "../shell/focus.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { isMeta, isSliderStep, isTextField } from "../shell/keys.ts";
-import { cleanName, itemLabel, itemName } from "../shell/labels.ts";
+import { cleanName, itemName, spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { rediscoverPart } from "../shell/parts.ts";
 import type { InspectorPlacing } from "../shell/useInspectorPlace.ts";
@@ -202,7 +202,7 @@ export function useRediscover(o: {
       label: (item) => {
         const { current } = at() ?? {};
         const line = current?.id === item.id ? current.line : "";
-        return line ? `${itemLabel(item)}. ${line}` : itemLabel(item);
+        return line ? `${spokenLabel(item)}. ${line}` : spokenLabel(item);
       },
       // At the end the stage closes onto it. Closed by the person half way, the place is left.
       closed: () => {

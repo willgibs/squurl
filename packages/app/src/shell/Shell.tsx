@@ -1904,6 +1904,8 @@ export function Shell({
             ) : (
               <FocusInspector
                 {...saveEdits}
+                // As `foundOn`: a save opened on a board was not found by the library's search.
+                search={at.board === null ? (at.query?.filter.text ?? "") : ""}
                 client={client}
                 // A similar one is opened in the focused view, not in Sort or among the day's saves.
                 stage={sorting || day ? { ...stage, show: showSave } : stage}

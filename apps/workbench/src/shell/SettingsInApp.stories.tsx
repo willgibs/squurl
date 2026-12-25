@@ -48,6 +48,8 @@ declare global {
       tag(name: string, count: number): Promise<void>;
       /** Deletes every tag, as another client would: the library starts with none. */
       untagAll(): Promise<void>;
+      /** An app describes every picture there is; answers how many have a description. */
+      describe(app: string): Promise<number>;
       /** Every tag, by name: its name and the ids of the saves that carry it. */
       tags(): Promise<{ name: string; itemCount: number; saves: string[] }[]>;
       /** Folders come in, by the window itself or the command line, until they are all there. */
@@ -252,6 +254,18 @@ function SettingsInAppStory({
       tag: async (name, count) => {
         const ids = (await real.call("items.query", {})).rows.map((r) => r[0]);
         await other.call("tags.add", { name, itemIds: ids.slice(0, count) });
+      },
+      describe: async (name) => {
+        const app = createCoreClient(inProcessTransport(library.connect({ kind: "agent", name })));
+        const paired = (await real.call("clients.list", {})).clients.find((c) => c.name === name);
+        if (paired) {
+          await real.call("clients.update", { id: paired.id, scopes: ["read", "add", "organize"] });
+        }
+        const { rows } = await real.call("items.query", { filter: { description: "wanted" } });
+        await app.call("descriptions.write", {
+          descriptions: rows.map((r) => ({ id: r[0], words: "A lamp" })),
+        });
+        return (await real.call("items.query", { filter: { description: "written" } })).total;
       },
       untagAll: async () => {
         for (const t of (await real.call("tags.list", {})).tags) {

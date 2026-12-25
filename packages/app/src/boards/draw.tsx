@@ -12,7 +12,7 @@ import type { ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { cardWordsOf, PageFoot } from "../shell/cardWords.tsx";
-import { itemLabel } from "../shell/labels.ts";
+import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { daysLeft, missingLabel } from "../shell/messages.ts";
 import { boardDaysLeft } from "../shell/partWords.ts";
@@ -287,7 +287,8 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     name: (item) => {
       const rec = records.get(item.id);
       if (!rec) return undefined;
-      const name = o.isMissing(item.id) ? missingLabel(itemLabel(rec)) : itemLabel(rec);
+      const label = spokenLabel(rec);
+      const name = o.isMissing(item.id) ? missingLabel(label) : label;
       const left = boardDaysLeft(item.trashedAt, now());
       return left ? `${name}, ${left}` : name;
     },

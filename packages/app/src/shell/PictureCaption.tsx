@@ -1,9 +1,10 @@
 // What the picture-text caption draws: the quote cut to the card it stands on, which is measured,
 // the found words marked, and before it where they stand: in the picture, on a page, or in what was
-// said of a part of it.
+// said of a part of it. A description is a sentence of its own and goes without quotes, after the mark
+// of who wrote it.
 import type { FoundWords } from "@squurl/data";
-import { Icon } from "@squurl/ui";
-import { Scan, Type } from "lucide-react";
+import { AgentMark, Icon } from "@squurl/ui";
+import { Scan, TextQuote, Type } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { onResize } from "../resize.ts";
 import {
@@ -37,7 +38,8 @@ function measure(span: HTMLElement, room: number) {
 
 export function PictureCaption(p: { found: FoundWords; search: string }) {
   const { search } = p;
-  const { snippet, page, detail } = p.found;
+  const { snippet, page, detail, describedBy } = p.found;
+  const bare = page !== undefined || describedBy !== undefined;
   const ref = useRef<HTMLSpanElement>(null);
   const [parts, setParts] = useState<CaptionPart[]>([]);
   useLayoutEffect(() => {
@@ -50,14 +52,15 @@ export function PictureCaption(p: { found: FoundWords; search: string }) {
       const room =
         card.clientWidth - chip.offsetLeft - EDGE - (chip.offsetWidth - span.offsetWidth);
       // A pixel to spare: canvas and layout round apart.
-      setParts(captionParts(snippet, search, measure(span, room - 1)));
+      const fits = measure(span, room - 1);
+      setParts(captionParts(snippet, search, fits, describedBy && "description"));
     };
     // A card changes size with the window and the card size.
     return onResize([card], cut);
-  }, [snippet, search]);
+  }, [snippet, search, describedBy]);
   const quote = (
     <span ref={ref} className="sq-card-quote">
-      {page ? null : "“"}
+      {bare ? null : "“"}
       <bdi dir={textDirection(snippetText(snippet))}>
         {parts.map((p, i) =>
           p.found ? (
@@ -68,7 +71,7 @@ export function PictureCaption(p: { found: FoundWords; search: string }) {
           ),
         )}
       </bdi>
-      {page ? null : "”"}
+      {bare ? null : "”"}
     </span>
   );
   return page ? (
@@ -78,7 +81,11 @@ export function PictureCaption(p: { found: FoundWords; search: string }) {
     </>
   ) : (
     <>
-      <Icon icon={detail ? Scan : Type} size={14} />
+      {describedBy === "agent" ? (
+        <AgentMark size={14} />
+      ) : (
+        <Icon icon={describedBy ? TextQuote : detail ? Scan : Type} size={14} />
+      )}
       {quote}
     </>
   );

@@ -1,5 +1,15 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { type AgentAppView, appSubLine, sharedNames, twinsLine } from "./AgentsPage.tsx";
+import {
+  type AgentAppView,
+  AgentsPage,
+  type AgentsPageProps,
+  appSubLine,
+  askFor,
+  sharedNames,
+  twinsLine,
+} from "./AgentsPage.tsx";
 
 // Board R13-2 A: one app connected twice. Friday 13 November 2026, 21:45 UTC.
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -100,5 +110,76 @@ describe("the line under the paired apps", () => {
     expect(twinsLine(3).join("Claude Code")).toBe(
       "3 apps are named Claude Code. Rename one from its menu to tell them apart.",
     );
+  });
+});
+
+describe("the descriptions agents wrote", () => {
+  const noop = () => {};
+  const page = (over: Partial<AgentsPageProps>, written = 12) =>
+    renderToStaticMarkup(
+      createElement(AgentsPage, {
+        status: "ready",
+        agentAccess: true,
+        agentsPaused: false,
+        apps: [app()],
+        revoked: [],
+        requests: [],
+        onAccessChange: noop,
+        onResumeAll: noop,
+        onLevelChange: noop,
+        onRevoke: noop,
+        onReview: noop,
+        descriptions: { written, pictures: 40, onRemoveAll: noop },
+        ...over,
+      }),
+    );
+  const removes = (html: string) => html.includes("Remove All…");
+  const asks = (html: string) => html.includes("your agent");
+
+  it("say nothing in a library without a picture, where there is none to ask for", () => {
+    const empty = { written: 0, pictures: 0, onRemoveAll: noop };
+    expect(page({ apps: [app()], descriptions: empty })).not.toContain("Descriptions");
+    expect(page({ apps: [app()], descriptions: { ...empty, pictures: 1 } })).toContain(
+      "Descriptions",
+    );
+    // What was written can be taken away also when the last picture went.
+    expect(page({ apps: [app()], descriptions: { ...empty, written: 1 } })).toContain(
+      "Remove All…",
+    );
+  });
+
+  it("can be removed for as long as there are any, also with no app left and agents off", () => {
+    expect(removes(page({}))).toBe(true);
+    expect(removes(page({ apps: [], revoked: [app({ state: "revoked" })] }))).toBe(true);
+    expect(removes(page({ apps: [], agentAccess: false }))).toBe(true);
+    expect(removes(page({ agentAccess: false }))).toBe(true);
+  });
+
+  it("are asked for only where there is an app to ask, and offered to nobody who has none", () => {
+    expect(asks(page({}))).toBe(true);
+    expect(asks(page({ apps: [] }))).toBe(false);
+    expect(asks(page({ agentAccess: false }))).toBe(false);
+    for (const over of [{ apps: [] }, { agentAccess: false }]) {
+      expect(page(over, 0)).not.toContain("Descriptions");
+    }
+  });
+
+  it("are asked for a thousand at a time, and the last of them as the rest, with their own time", () => {
+    const allowance = "It uses your agent’s allowance.";
+    expect(askFor(8000, false)).toEqual({
+      ask: "Describe my newest 1,000 pictures.",
+      takes: `About 15 minutes for 1,000 pictures. ${allowance}`,
+    });
+    expect(askFor(1000, true).ask).toBe("Describe my next 1,000 pictures.");
+    expect(askFor(999, true)).toEqual({
+      ask: "Describe the rest of my pictures.",
+      takes: `About 15 minutes. ${allowance}`,
+    });
+    expect(askFor(70, true).takes).toBe(`About 1 minute. ${allowance}`);
+    expect(askFor(17, true).takes).toBe(allowance);
+    expect(askFor(118, false)).toEqual({
+      ask: "Describe my pictures.",
+      takes: `About 2 minutes. ${allowance}`,
+    });
   });
 });

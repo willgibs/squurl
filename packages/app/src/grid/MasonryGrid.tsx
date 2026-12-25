@@ -154,10 +154,12 @@ export interface MasonryGridProps<Id, R> {
   ref?: Ref<GridHandle<Id, R>>;
 }
 
-/** A caption at rest: its words (the card's accessible description) and what it shows. */
+/** Why a card was found: its words (the card's accessible description) and what it shows. */
 export interface GridNote {
   label: string;
   content: ReactNode;
+  /** Shown under the pointer and on focus, where a card has no caption of its own, and not at rest. */
+  onHover?: boolean | undefined;
 }
 
 export interface GridHandle<Id, R> {
@@ -319,9 +321,13 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           {p.words.render(p.w, p.h, p.clear)}
         </div>
       ) : null}
-      {p.note ? (
-        // The same source chip as the hover caption, shown at rest.
-        <span className="sq-glass sq-card-source" data-material="chip" aria-hidden="true">
+      {p.note && !(p.note.onHover && p.caption) ? (
+        // The same source chip as the hover caption, shown at rest unless it waits for the pointer.
+        <span
+          className={`sq-glass sq-card-source${p.note.onHover ? " sq-grid-caption" : ""}`}
+          data-material="chip"
+          aria-hidden="true"
+        >
           {p.note.content}
         </span>
       ) : p.caption ? (

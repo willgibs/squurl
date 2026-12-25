@@ -26,6 +26,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | picture | What an item shows, and what a person adds | |
 | Get Picture | The command that has Squurl visit a link's page once, for the picture it offers | fetch, preview, thumbnail |
 | detail | A part of a picture somebody pointed at, with a few words or none | annotation, mark, region, crop |
+| description | What a picture shows, in a sentence or two, by an agent or by you. Never a title, and never said to be one: VoiceOver hears "Picture: …" | caption, alt text, summary, AI description |
 | library | Everything kept in one place, on this Mac or on a disk | |
 | disk | Where the library can be, by the name Finder gives it | drive, volume |
 | See Everything | All of a view in the window at once, by color | wall, map, overview (the code's word is wall) |

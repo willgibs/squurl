@@ -50,7 +50,7 @@ import type {
   ClientRecord,
   UndoTarget,
 } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import { type CoreClient, newBatchId } from "@squurl/core-client";
 import { isAgentClient } from "./clients.ts";
 import { retryWait } from "./retry.ts";
 import { undo } from "./undo.ts";
@@ -112,6 +112,11 @@ export interface ActivityChange {
    * which stays while more come.
    */
   whole?: { batchId: BatchID; parts: readonly ActivityID[]; items: number };
+  /**
+   * Pictures an app described, fifty at a time, in one session, or its undo of that: the activities,
+   * newest first. An undo of this change takes back each of them, and nothing else the session did.
+   */
+  run?: readonly ActivityID[];
   /** Some of its parts are undone, and some are not. */
   partlyUndone?: true;
 }
@@ -373,11 +378,16 @@ export class ActivityStore {
     }
   }
 
-  /** Reads on while a move goes on below the last entry: its number is that of all its parts. */
+  /**
+   * Reads on while a move, or a run of described pictures, goes on below the last entry: its number
+   * is that of all its parts.
+   */
   private async toTheFirst(read: History): Promise<History> {
     let { activities, hasMore } = read;
     const byId = new Map(activities.map((a) => [a.id, a]));
-    const parts = activities.filter((a) => ofMove(a, byId) !== undefined);
+    const parts = activities.filter(
+      (a) => ofMove(a, byId) !== undefined || typeof ofRun(a, byId) === "number",
+    );
     for (const batchId of new Set(parts.map((a) => a.batchId))) {
       if (this.begun.has(batchId)) continue;
       let first: ActivityID | undefined;
@@ -444,7 +454,10 @@ export class ActivityStore {
     if (running) return running;
     const done = (async () => {
       try {
-        const back = await undo(this.client, target, batchId);
+        const run = this.runIn(target);
+        const back = run
+          ? await undoEach(this.client, run, batchId)
+          : await undo(this.client, target, batchId);
         await this.refresh();
         return back;
       } finally {
@@ -457,6 +470,23 @@ export class ActivityStore {
     return done;
   }
 
+  /**
+   * The activities behind a change that stands for several, that are not undone yet. One that nobody
+   * can undo any more, since a picture it names was deleted forever, keeps none of the others; null
+   * when it is all that is left, and the core says why.
+   */
+  private runIn(target: ActivityUndoTarget): ActivityID[] | null {
+    if (target.kind !== "activity") return null;
+    for (const s of this.snap.sessions) {
+      const run = s.changes.find((c) => c.id === target.id)?.run;
+      if (!run) continue;
+      const done = new Set(this.raw.filter((a) => a.undoneBy || a.cannotUndo).map((a) => a.id));
+      const left = run.filter((id) => !done.has(id));
+      return left.length > 0 ? left : null;
+    }
+    return null;
+  }
+
   private compute(): ActivitySnapshot {
     const listed = this.clients.filter(isAgentClient);
     const records = new Map(listed.map((c) => [c.id, c]));
@@ -465,6 +495,8 @@ export class ActivityStore {
     const sessions = new Map<BatchID, ActivitySession & { changes: ActivityChange[] }>();
     /** The parts of each move, and of each undo of one, and where their one change stands. */
     const wholes = new Map<string, { in: ActivityChange[]; at: number; parts: Activity[] }>();
+    /** The same of the pictures an app described in a session, and of the sheets it looked at. */
+    const runs = new Map<string, { in: ActivityChange[]; at: number; parts: Activity[] }>();
     for (const a of this.raw) {
       const of = ofMove(a, byId);
       const clientKind = kind(a) ?? (of === 0 && a.clientKind === "app" ? "app" : undefined);
@@ -493,6 +525,16 @@ export class ActivityStore {
         }
         wholes.set(key, { in: s.changes, at: s.changes.length, parts: [a] });
       }
+      const alike = ofRun(a, byId);
+      if (alike !== undefined) {
+        const key = `${a.batchId} ${alike}`;
+        const run = runs.get(key);
+        if (run) {
+          run.parts.push(a);
+          continue;
+        }
+        runs.set(key, { in: s.changes, at: s.changes.length, parts: [a] });
+      }
       s.changes.push({
         id: a.id,
         command: a.command,
@@ -512,6 +554,9 @@ export class ActivityStore {
     }
     for (const { in: changes, at, parts } of wholes.values())
       changes[at] = wholeOf(parts, byId, kind);
+    for (const { in: changes, at, parts } of runs.values()) {
+      if (parts.length > 1) changes[at] = runOf(parts, byId, kind);
+    }
     const all = [...sessions.values()];
     const seen = new Set(all.map((s) => s.clientId));
     const paired = listed.filter((c) => seen.has(c.id));
@@ -562,6 +607,89 @@ function ofMove(a: Activity, byId: ReadonlyMap<ActivityID, Activity>): number | 
   const undone = a.undoes ? byId.get(a.undoes) : undefined;
   const below = undone ? ofMove(undone, byId) : undefined;
   return below === undefined ? undefined : below + 1;
+}
+
+const DESCRIBED = "descriptions.write";
+const SHEET = "items.sheet";
+
+/**
+ * What is one line in a session however often it was done: 0 pictures described, 1 an undo of that,
+ * 2 the undo of that; "sheet" the sheets looked at for it; undefined for all else.
+ */
+function ofRun(
+  a: Activity,
+  byId: ReadonlyMap<ActivityID, Activity>,
+): number | typeof SHEET | undefined {
+  if (a.command === DESCRIBED) return 0;
+  if (a.command === SHEET) return SHEET;
+  if (a.command !== "history.undo") return undefined;
+  if (a.undoesCommand === DESCRIBED) return 1;
+  const undone = a.undoes ? byId.get(a.undoes) : undefined;
+  const below = undone ? ofRun(undone, byId) : undefined;
+  return typeof below === "number" ? below + 1 : undefined;
+}
+
+const counted = (n: number, one: string): string =>
+  `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * What these did together, by the core's sentence of each (packages/api README, "Activity"): how many
+ * pictures they described, and of how many they took the description away.
+ */
+function describedBy(parts: readonly Activity[]): string {
+  let described = 0;
+  let removed = 0;
+  for (const { summary = "", touched } of parts) {
+    const away = Number(/removed the description of (\d+)/i.exec(summary)?.[1] ?? 0);
+    removed += away;
+    described += Number(
+      /Described (\d+)/.exec(summary)?.[1] ?? (away > 0 ? 0 : (touched?.items ?? 0)),
+    );
+  }
+  if (described === 0 && removed > 0)
+    return `Removed the description of ${counted(removed, "picture")}`;
+  const said = `Described ${counted(described, "picture")}`;
+  return removed === 0
+    ? said
+    : `${said}, and removed the description of ${removed.toLocaleString("en-US")}`;
+}
+
+/** What `parts` are together, newest first: more than one of a run. */
+function runOf(
+  parts: readonly Activity[],
+  byId: ReadonlyMap<ActivityID, Activity>,
+  kind: (a: Activity) => "agent" | "cli" | undefined,
+): ActivityChange {
+  const newest = parts[0] as Activity;
+  // Of the first, which stays while more come.
+  const { id, command, at } = parts.at(-1) as Activity;
+  if (newest.read) {
+    const add = (of: "calls" | "items") => parts.reduce((n, a) => n + (a.read?.[of] ?? 0), 0);
+    const read = { calls: add("calls"), items: add("items") };
+    const summary = `Looked at ${counted(read.items, "item")} on ${counted(read.calls, "contact sheet")}`;
+    return { id, command, at, read, summary };
+  }
+  const times = Number(ofRun(newest, byId));
+  const said = describedBy(parts);
+  const undone = parts.filter((a) => a.undoneBy);
+  const left = parts.some((a) => !a.undoneBy && !a.cannotUndo);
+  return {
+    id,
+    command,
+    at,
+    summary: `${"Undid: ".repeat(times)}${said}`,
+    ...(undone[0] && !left ? undoneOf(undone[0], byId, kind) : {}),
+    ...(undone[0] && left ? { partlyUndone: true } : {}),
+    ...(times > 0
+      ? {
+          undid: {
+            ...(newest.undoesCommand ? { command: newest.undoesCommand } : {}),
+            summary: `${"Undid: ".repeat(times - 1)}${said}`,
+          },
+        }
+      : {}),
+    run: parts.map((a) => a.id),
+  };
 }
 
 /** The one change that all of `parts` are, newest first. */
@@ -648,4 +776,19 @@ export function undoRefusal(error: unknown): string | null {
   if (reason === "changed_since") return "Something else changed these items since.";
   if (reason === "depends_on_later") return "Something was added to these items since.";
   return null;
+}
+
+/**
+ * Undoes these activities one after another, newest first, in one batch, which takes it all back in
+ * turn. One that is refused ends it, and what was undone before it stays so.
+ */
+async function undoEach(
+  client: CoreClient,
+  ids: readonly ActivityID[],
+  batchId = newBatchId(),
+): Promise<UndoTarget | null> {
+  let any = false;
+  for (const id of ids)
+    any = (await undo(client, { kind: "activity", id }, batchId)) !== null || any;
+  return any ? { kind: "batch", id: batchId } : null;
 }

@@ -35,7 +35,7 @@ import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
 import { GAP, HEAD_ROOM, PAD, PAD_TOP } from "./gridRoom.ts";
 import { onlyFirstReturn } from "./keys.ts";
-import { itemLabel } from "./labels.ts";
+import { spoken, spokenLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
 import {
   daysLeft,
@@ -57,7 +57,7 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { isGone } from "./searchChip.tsx";
-import { siteAfterName } from "./source.ts";
+import { saidAfterName } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
 import { useFoundSaid } from "./useFoundSaid.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
@@ -219,8 +219,12 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   }, [onFoundOn, notes.foundOn]);
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
-    (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
-    [missing],
+    (r: Item, id: ItemID) => {
+      // `aboutOf` says the rest of a long one, where it says anything.
+      const name = captioned ? spokenLabel(r) : spoken(r).name;
+      return missing.has(id) ? missingLabel(name) : name;
+    },
+    [missing, captioned],
   );
   const { waiting } = useSyncExternalStore(p.visits.subscribe, p.visits.get);
   // A save without a picture shows its own words, laid out for the card size.
@@ -406,7 +410,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         noteOf={notes.noteOf}
         // After its name a card found by its picture's words says where they stand, and nothing else
         // does then, or a site would sound like the reason a card was found.
-        aboutOf={captioned ? undefined : siteAfterName}
+        aboutOf={captioned ? undefined : saidAfterName}
         pagesOf={pagesOf}
         playsOf={plays}
         onVisibleIds={notes.onVisibleIds}

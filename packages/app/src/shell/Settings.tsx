@@ -18,6 +18,7 @@ import type {
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import {
+  type ActionResult,
   type ActivityStore,
   type BrowsersSnapshot,
   BrowsersStore,
@@ -29,6 +30,8 @@ import {
   type LibraryStore,
   levelOf,
   type PairingStore,
+  PartialChangeError,
+  removeDescriptions as removeAllDescriptions,
   setupText,
   undoRefusal,
 } from "@squurl/data";
@@ -119,6 +122,7 @@ import { textSizesFor } from "./textSizes.ts";
 import { useUpdateState } from "./updates.ts";
 import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
 import { useAnyApp } from "./useAnyApp.ts";
+import { useDescribed } from "./useDescribed.ts";
 import type { Undoable } from "./useUndoLog.ts";
 
 export { StayingNote } from "./StayingNote.tsx";
@@ -478,6 +482,7 @@ export function Settings({
   const { brought } = useBrought(ownId);
   const activity = useActivity(client, mounted);
   const anyApp = useAnyApp(host.anyApp, open);
+  const described = useDescribed(client, mounted && page === "agents");
   // Then there is nothing of it to show in Finder.
   const isMissing = where?.place.state === "disk_away" || where?.place.state === "not_there";
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
@@ -725,6 +730,18 @@ export function Settings({
       },
     );
   };
+  const removeDescriptions = () => {
+    const told = ({ changed, activityIds }: ActionResult) => {
+      const n = changed.toLocaleString("en-US");
+      const title = `Removed ${n} ${changed === 1 ? "description" : "descriptions"}`;
+      if (activityIds.length > 0) onChanged?.(activityIds, { title, onUndone: () => {} });
+      else say("What is there you wrote yourself.");
+    };
+    removeAllDescriptions(client).then(told, (e: unknown) => {
+      if (e instanceof PartialChangeError) told(e.done);
+      fail("remove the descriptions")(e);
+    });
+  };
   const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
     id: r.requestId,
     name: r.name,
@@ -951,6 +968,7 @@ export function Settings({
           notices={notices}
           onDismissNotice={dismiss}
           recentActivity={<RecentActivity {...feed} onShowAll={() => turn("activity")} />}
+          descriptions={described ? { ...described, onRemoveAll: removeDescriptions } : undefined}
           {...(now === undefined ? {} : { now })}
           timeZone={timeZone}
           onRetry={() => void store?.refresh()}

@@ -8,17 +8,18 @@ import type { InspectorEdits } from "./InspectorFiling.tsx";
 import { errorText } from "./messages.ts";
 import { doingPart } from "./parts.ts";
 import type { BarAction } from "./SelectionBar.tsx";
+import type { Saving } from "./saveDescription.ts";
 import type { Stage } from "./useStage.ts";
 import type { Toast } from "./useUndoLog.ts";
 
 /** What can be changed about the save on the stage. */
-export interface SaveEdits extends Pick<InspectorProps, "onRename" | "onNote"> {
+export interface SaveEdits extends Pick<InspectorProps, "onRename" | "onNote" | "saving"> {
   edits: InspectorEdits;
 }
 
 /**
- * The changes made to the one save on the stage: its title, its note, its tags and its
- * collections. Each says so with its Undo, as the selection bar's do, resolves once the stage has
+ * The changes made to the one save on the stage: its title, its note, its tags and its collections,
+ * and what its description is saved with (`saveDescription`). Each says so with its Undo, as the selection bar's do, resolves once the stage has
  * the record as the core now holds it, and rejects when the core refused it.
  */
 export function useSaveEdits(o: {
@@ -63,6 +64,8 @@ export function useSaveEdits(o: {
     [update],
   );
 
+  const saving = useMemo<Saving>(() => ({ client, take, toast }), [client, take, toast]);
+
   const edits = useMemo<InspectorEdits>(() => {
     const run = async (change: (on: ItemID) => Promise<boolean>) => {
       if (!id) return;
@@ -89,5 +92,5 @@ export function useSaveEdits(o: {
     };
   }, [act, client, id, take, toast, newCollectionFor, manageTags]);
 
-  return { onRename, onNote, edits };
+  return { onRename, onNote, saving, edits };
 }

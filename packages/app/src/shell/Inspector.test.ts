@@ -1,9 +1,11 @@
 import type { Collection, Item } from "@squurl/api/types";
+import { ToastProvider } from "@squurl/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Inspector, type InspectorProps } from "./Inspector.tsx";
 import { tagName } from "./labels.ts";
+import { agentName } from "./messages.ts";
 
 // A name an agent or an import chose: a bidi override, a zero-width space and far too long.
 const HOSTILE = `\u202Egnp.exe\u200B ${"x".repeat(300)}`;
@@ -24,23 +26,52 @@ const collections = [{ id: "col_01", name: HOSTILE }] as unknown as Collection[]
 
 const render = (it: Item = item, extra: Partial<InspectorProps> = {}) =>
   renderToStaticMarkup(
-    createElement(Inspector, {
-      item: it,
-      collections,
-      onRename: async () => {},
-      onNote: async () => {},
-      tags: [],
-      edits: {
-        addTag: async () => {},
-        removeTag: async () => {},
-        addToCollection: async () => {},
-        removeFromCollection: async () => {},
-        newCollection: () => {},
-      },
-      shown: true,
-      ...extra,
-    }),
+    createElement(
+      ToastProvider,
+      null,
+      createElement(Inspector, {
+        item: it,
+        collections,
+        onRename: async () => {},
+        onNote: async () => {},
+        saving: {} as InspectorProps["saving"],
+        search: "",
+        onShow: () => {},
+        tags: [],
+        edits: {
+          addTag: async () => {},
+          removeTag: async () => {},
+          addToCollection: async () => {},
+          removeFromCollection: async () => {},
+          newCollection: () => {},
+        },
+        shown: true,
+        ...extra,
+      }),
+    ),
   );
+
+describe("a description", () => {
+  const told = {
+    origin: "agent",
+    madeBy: { clientName: HOSTILE },
+    writtenAt: "2026-03-04T12:00:00Z",
+  };
+  const said = (words: string, extra: Partial<InspectorProps> = {}) =>
+    render({ ...item, description: { ...told, words } } as unknown as Item, extra);
+
+  it("is text, cleaned, with a search's words marked", () => {
+    const html = said("Two \u202elamps <b>by</b> a carved car", { search: "lamp car" });
+    expect(html).toContain(
+      "Two <mark>lamps</mark> &lt;b&gt;by&lt;/b&gt; a carved <mark>car</mark>",
+    );
+    expect(html).toContain(`By ${agentName(HOSTILE)}, `);
+  });
+
+  it("has no section without one", () => {
+    expect(render()).not.toContain("Description");
+  });
+});
 
 describe("tag names", () => {
   it("are cleaned and cut like any untrusted name", () => {

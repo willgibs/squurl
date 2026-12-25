@@ -306,7 +306,7 @@ A label beside the picture, as a museum sets one: text on the bare ground, with 
 .inspector .glass { opacity: 0; }               /* comes under the text only while a zoomed picture passes there */
 ```
 
-In order: title, source, collections and tags in one row of chips, what can be added, the note, the details, the palette, More Like This as whole pictures in one line, Text in Picture, and the facts at the foot.
+In order: title, source, collections and tags in one row of chips, what can be added, the note, the details, the palette, More Like This as whole pictures in one line, the description, Text in Picture, and the facts at the foot.
 
 - What an item does not have is not named.
 - "+ Collection" and "+ Tag" turn their row into a field in the same place, and "+ Note" opens the note under it, so nothing above moves.
@@ -334,6 +334,16 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - Nobody's words are thrown away. One that has no room for another says so before there is a frame ("This picture has 50 details, the most it can hold"). What is not taken stays in its field or its row with the reason under it, in the caption's type, and is there again when the picture was left meanwhile.
 - Only a removed one has a toast. "…" on a row lies over the end of its words, which fade under it, under the pointer and for the keys.
 - A card found by the words of a detail quotes them, after a sign of four corners.
+
+**Description** (what a picture shows, in a sentence or two, `InspectorDescription.tsx`):
+
+- It has a heading and stands above Text in Picture, in the same quiet type: it is for finding and for hearing, and says what can be seen. Under it, in the caption's type, who wrote it and when, after the agents' mark if it was one: "By Claude Code, 2 days ago", "By you, today". Of an earlier picture: "The picture has changed since".
+- There is no offer for it among the others, since a person's own words have the note. "Write Description" is in the palette.
+- A press on the words makes them a field in their place, and what is saved is the person's own. Return and a press elsewhere keep it, Escape puts it back. "…" has Edit, Copy and Remove Description; a removal has a toast with Undo.
+- Opened from a search, the words that were found are in full ink.
+- In the grid nothing of it shows at rest. A card found by its description alone says so under the pointer and on focus, in the place of its source: the agents' mark, or the sign of a quote for your own, and the words around the found one, without quotation marks.
+- A picture or a video without a title of its own is heard as "Picture: " or "Video: " and its description, to the end of a word within 120 characters, and the rest after the site. On the screen it keeps its name.
+- An agent's words end with whose they are, in the grid, on a board and in the open view: "Picture: A round paper lantern, described by Claude Code". Your own words say nothing of the kind.
 
 **The lens** (a color picked from the picture): 11 by 11 of the picture's own pixels, 9 px each, in a ring of the color in the middle, and the value over it in a glass capsule.
 
@@ -504,7 +514,7 @@ Shown when an agent app or the command line asks to connect. One request at a ti
 
 - **The panel** is 460 px wide, 150 px from the top of the window, on the overlay surface with the scrim behind it. It moves as the palette does (§7).
 - **Header:** the app's tile (44 px, radius 11), its name in the title style ("Claude Desktop wants to connect") and how it reaches Squurl.
-- **Access:** three rows of a radio group, 56 px high, on a raised surface. Read: "See items, collections, tags and boards". Add: "Also save new items to your Inbox". Organize: "Also tag, file, arrange boards and move to Trash". Read is chosen at first. The chosen row's radio is an Ember ring with a white center.
+- **Access:** three rows of a radio group, 56 px high, on a raised surface. Read: "See items, collections, tags and boards". Add: "Also save new items to your Inbox". Organize: "Also tag, file, describe, arrange boards and move to Trash". Read is chosen at first. The chosen row's radio is an Ember ring with a white center.
 - **Actions:** Don’t Allow, neutral, and Allow, ink.
 - **It cannot be answered by accident.** Focus starts on the chosen row, never on Allow. Return and Space allow only from the Allow button itself. For the first half second neither button takes input, so typing meant for something else does nothing. Escape closes the panel without an answer, and the request stays in Settings › Agents.
 

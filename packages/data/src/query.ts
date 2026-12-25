@@ -170,6 +170,13 @@ export function affectsQuery(
     }
     // Words match those of a detail, and a batch may point at a part of an item it did not add.
     if (e === "item_detail" && (filter.text || filter.batchId)) return true;
+    // Words match those of a description, and what has none can be asked for.
+    if (
+      e === "item_description" &&
+      (filter.text || filter.batchId || filter.description !== undefined)
+    ) {
+      return true;
+    }
     // Words match tag names, and a renamed tag changes only its own row.
     if ((e === "item_text" || e === "tag") && filter.text) return true;
     // A picture's reading (`analysis.ready`) comes as its text, its colors with it: until then the
