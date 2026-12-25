@@ -191,7 +191,11 @@ import Testing
     /// Every other store error still reads as Swift prints an enum case.
     @Test func otherErrorsReadAsBefore() {
         #expect("\(StoreError.libraryLocked)" == "libraryLocked")
-        #expect("\(StoreError.notALibrary("X"))" == #"notALibrary("X")"#)
+        // What a person called something is not for the log.
+        #expect("\(StoreError.notALibrary("Interiors 2026"))" == "notALibrary")
+        #expect("\(StoreError.alreadyExists("Interiors 2026"))" == "alreadyExists")
+        #expect(
+            String(reflecting: StoreError.outsideFileRoots("Interiors 2026")) == "outsideFileRoots")
         #expect(
             "\(StoreError.newerFormat(found: 2, supported: 1))"
                 == "newerFormat(found: 2, supported: 1)")
