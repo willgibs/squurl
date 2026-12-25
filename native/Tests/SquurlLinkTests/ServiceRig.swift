@@ -117,6 +117,12 @@ final class ServiceRig: Sendable {
         return try #require(answer["result"] as? [String: Any], "\(command): \(line)")
     }
 
+    /// Waits until everything added has its previews: an agent is given those that are ready.
+    func previewsReady() async throws {
+        host.send("idle app")
+        _ = try await host.line(within: .seconds(300)) { $0.hasPrefix("idle app") }
+    }
+
     func turnAgentsOn() async throws {
         let access = try await app("clients.setAccess", ["agentAccess": true])
         #expect(access["agentAccess"] as? Bool == true)
