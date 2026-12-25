@@ -2,6 +2,7 @@
 // folders"). The mock knows this table and reads no disk; for the real core the adapters make it.
 import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { collectionFile } from "./collection-file.ts";
 
 export interface GivenFile {
   /** Under `${given}`. */
@@ -14,7 +15,77 @@ export interface GivenFile {
   link?: string;
   /** When it was made and last changed. */
   at?: string;
+  /** It is a collection saved as one file. */
+  collection?: GivenCollection;
 }
+
+/** A collection saved as one file (docs/protocols/collection-file.md). */
+export interface GivenCollection {
+  /** `squurl.json` without its first two fields. */
+  record: Record<string, unknown>;
+  /** The oldest reader that opens it; 1. */
+  reads?: number;
+  /** Its entries by name: a picture of one color, or a text, which is no picture. */
+  entries: Readonly<Record<string, { color?: string; text?: string }>>;
+  /** Its end is missing. */
+  cut?: boolean;
+}
+
+/** One with a bit of everything, among it what a reader leaves out. */
+const SMART_RING: GivenCollection = {
+  record: {
+    name: "Smart ring",
+    color: "#e0c02b",
+    cover: 1,
+    inside: [{ name: "Surfaces", color: "#1f8a8b", cover: 0 }, { name: "The app" }],
+    items: [
+      {
+        kind: "file",
+        file: "Smart ring/001 Movement.gif",
+        fileName: "movement.gif",
+        color: "#8a6b3f",
+        title: "Movement, seventeen jewels",
+        author: "Orsund",
+        source: "https://example.com/movement",
+        sourceTitle: "Movement",
+        tags: ["brass"],
+        note: "The bridge.",
+        details: [
+          { x: 0.25, y: 0.25, width: 0.5, height: 0.5, words: "This curve" },
+          { x: 0.9, y: 0.9, width: 0.5, height: 0.5, words: "Outside the picture" },
+        ],
+        in: [0, 1],
+        later: { squurl: "says more here" },
+      },
+      // The same picture as Inspiration/cover.gif.
+      {
+        kind: "file",
+        file: "Smart ring/002 Cover.gif",
+        title: "Their title",
+        tags: ["theirs"],
+        note: "Their note.",
+      },
+      { kind: "link", url: "https://example.com/ring", title: "The ring", in: [2] },
+      { kind: "note", text: "Warm metal, cold light.", title: "Mood" },
+      { kind: "hologram", file: "Smart ring/003 Later.holo" },
+      { kind: "file", file: "Smart ring/004 Program.jpg" },
+      { kind: "file", file: "Smart ring/001 Movement.gif", title: "The same entry again" },
+      { kind: "file", file: "Smart ring/005 Missing.jpg" },
+      { kind: "link", url: "javascript:alert(1)" },
+      "no record",
+    ],
+  },
+  entries: {
+    "Smart ring/001 Movement.gif": { color: "#8b5a2b" },
+    "Smart ring/002 Cover.gif": { color: "#d9542b" },
+    "Smart ring/003 Later.holo": { text: "light" },
+    "Smart ring/004 Program.jpg": { text: "#!/bin/sh\necho no picture\n" },
+  },
+};
+const PLAIN = {
+  record: { name: "Plain", items: [{ kind: "file", file: "Plain/001 A.gif" }] },
+  entries: { "Plain/001 A.gif": { color: "#445566" } },
+};
 
 /** An item of an Eagle library: its record, and its picture beside it. */
 function eagleItem(
@@ -233,6 +304,11 @@ export const GIVEN_FILES: readonly GivenFile[] = [
     at: new Date(Date.UTC(2017, 0, 200 - n)).toISOString(),
   })),
   ...EAGLE,
+  { path: "Smart ring.squurl", collection: SMART_RING },
+  { path: "Mailed.zip", collection: PLAIN },
+  { path: "Newer.squurl", collection: { ...PLAIN, reads: 2 } },
+  { path: "Cut.squurl", collection: { ...PLAIN, cut: true } },
+  { path: "Words.squurl", text: "Not a collection.\n" },
 ];
 
 /** A folder with nothing in it. */
@@ -261,6 +337,7 @@ export function makeGivenFolders(root: string): void {
     const path = join(root, file.path);
     mkdirSync(dirname(path), { recursive: true });
     if (file.link) symlinkSync(join(root, file.link), path);
+    else if (file.collection) writeFileSync(path, collectionFile(file.collection));
     else writeFileSync(path, file.color ? pixel(file.color) : (file.text ?? ""));
     if (file.at) utimesSync(path, new Date(file.at), new Date(file.at));
   }

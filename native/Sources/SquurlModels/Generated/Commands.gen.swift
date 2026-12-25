@@ -30,6 +30,10 @@ extension API {
         public static let moveNamesMax = 1000
         /// A move that touched more items than this is taken back in parts (MOVE_WHOLE_MAX).
         public static let moveWholeMax = 300
+        /// The most items in a collection saved as one file (COLLECTION_FILE_ITEMS_MAX).
+        public static let collectionFileItemsMax = 2000
+        /// The most bytes of such a file (COLLECTION_FILE_BYTES_MAX).
+        public static let collectionFileBytesMax = 4000000000
         /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).
         public static let colorMatchMinShare = 50
         /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).
@@ -318,6 +322,20 @@ extension API {
             public static let info = CommandInfo(name: "collections.reorder", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
+        /// What a collection saved as one file would hold: how many items, about how large, how many have notes, details or a place where they were taken, and what stays out. Only the app and the command line.
+        public enum CollectionsFileFacts: APICommand {
+            public typealias Params = API.CollectionsFileFactsParams
+            public typealias Result = API.CollectionsFileFactsResult
+            public static let info = CommandInfo(name: "collections.fileFacts", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// Save a collection, with the collections inside it, as one file that somebody else's Squurl opens. Notes, details and places stay out unless they are asked for. Refused INVALID nothing_to_save, too_many_items, too_large, inside_library or not_writable, and CONFLICT exists or no_room. Only the app and the command line.
+        public enum CollectionsSaveFile: APICommand {
+            public typealias Params = API.CollectionsSaveFileParams
+            public typealias Result = API.CollectionsSaveFileResult
+            public static let info = CommandInfo(name: "collections.saveFile", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
         /// Take items out of a collection. The items stay in the library.
         public enum CollectionsRemoveItems: APICommand {
             public typealias Params = API.CollectionsRemoveItemsParams
@@ -507,14 +525,14 @@ extension API {
             public static let info = CommandInfo(name: "boards.pdf", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
-        /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. Refused INVALID not_a_folder, disk_root, home_folder, inside_library or one_library. Only the app and the command line.
+        /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. So does a collection saved as one file: what it holds is taken out and looked at, and the answer says at once when it cannot be opened. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, one_library, one_file, not_there, not_a_collection, newer_format, damaged or too_large, and CONFLICT no_room. Only the app and the command line.
         public enum MovesLook: APICommand {
             public typealias Params = API.MovesLookParams
             public typealias Result = API.MoveResult
             public static let info = CommandInfo(name: "moves.look", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
-        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable or folder_gone. Only the app and the command line.
+        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. A collection file asks where it goes when the library has a collection of its name: refused name_taken, with sameName in the details, until into or asNew says so. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable, folder_gone or name_taken. Only the app and the command line.
         public enum MovesStart: APICommand {
             public typealias Params = API.MovesStartParams
             public typealias Result = API.MoveResult
@@ -809,6 +827,8 @@ extension API {
             CollectionsDelete.info,
             CollectionsAddItems.info,
             CollectionsReorder.info,
+            CollectionsFileFacts.info,
+            CollectionsSaveFile.info,
             CollectionsRemoveItems.info,
             TagsList.info,
             TagsAdd.info,

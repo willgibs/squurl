@@ -1,0 +1,166 @@
+name: a collection file is opened and added
+description: >-
+  A collection saved as one file is looked at first, and nothing of it is in the library. Added, it is a
+  collection with those inside it, in its own order; what the library had joins and keeps its own words,
+  one from the Trash comes back, and one undo takes all of it back, that one into the Trash.
+covers:
+  [
+    moves.look,
+    moves.start,
+    moves.stop,
+    moves.list,
+    moves.files,
+    collections.fileFacts,
+    collections.saveFile,
+  ]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+  tool: { kind: cli, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    note: one of the file's pictures is here already, with words of its own, and in the Trash
+    params: { inputs: [{ kind: file, path: "${given}/Inspiration/cover.gif", title: Mine }] }
+    save: { mine: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${mine}"] }
+  - call: items.get
+    params: { ids: ["${mine}"] }
+    save: { trashedBy: result.items.0.trashedBy }
+  - call: moves.look
+    as: agent
+    params: { paths: ["${given}/Smart ring.squurl"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: moves.look
+    params: { paths: ["${given}/Smart ring.squurl"] }
+    expect:
+      result: { move: { state: looking, from: collection, names: [Smart ring], given: 1 } }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    expect:
+      result:
+        moves:
+          - id: "${id}"
+            state: ready
+            found:
+              {
+                images: 2,
+                videos: 0,
+                pdfs: 0,
+                folders: 3,
+                bytes: { $gte: 2 },
+                tagged: 2,
+                noted: 2,
+                detailed: 1,
+                links: 1,
+                notes: 1,
+              }
+            leftOut: { other: 1, unreadable: 5 }
+            blocked: { $absent: true }
+            progress: { total: 4, done: 0 }
+            collection:
+              { items: 4, already: { items: 1, hidden: 0, trashed: 1 }, sameName: { $len: 0 } }
+  - call: items.query
+    note: nothing of it is in the library
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: collections.list
+    expect: { result: { collections: { $len: 0 } } }
+  - call: moves.start
+    params: { id: "${id}", into: col_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: moves.start
+    params: { id: "${id}" }
+    expect: { result: { move: { id: "${id}", state: moving } } }
+  - await: move.changed
+    as: tool
+    expect:
+      event:
+        moveId: "${id}"
+        move:
+          state: ended
+          end: done
+          progress: { total: 4, done: 4, added: 3, there: 1, restored: 1, failed: 0 }
+          collection: { id: { $type: string } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { name: Smart ring, color: "#e0c02b", itemCount: 3, parentId: { $absent: true } }
+          - { name: Surfaces, color: "#1f8a8b", itemCount: 1, parentId: { $type: string } }
+          - { name: The app, itemCount: 1, parentId: { $type: string }, color: { $absent: true } }
+    save: { made: result.collections.0.id, cover: result.collections.0.coverItemId }
+  - call: items.query
+    params: { sort: newest }
+    expect: { result: { total: 4 } }
+    save: { a: result.rows.0.0, b: result.rows.1.0, c: result.rows.2.0, d: result.rows.3.0 }
+  - call: items.get
+    note: its own order, the first the newest; the one that was here is older, and keeps its words
+    params: { ids: ["${a}", "${b}", "${c}", "${d}"] }
+    expect:
+      result:
+        items:
+          - title: Movement, seventeen jewels
+            fileName: movement.gif
+            author: Orsund
+            sourceUrl: https://example.com/movement
+            sourceTitle: Movement
+            note: The bridge.
+            tags: [{ name: brass, origin: user }]
+            collectionIds: { $len: 2 }
+            details:
+              - {
+                  place: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+                  words: This curve,
+                  madeBy: { clientKind: app },
+                }
+          - {
+              kind: url,
+              url: https://example.com/ring,
+              title: The ring,
+              collectionIds: { $len: 1 },
+            }
+          - { kind: note, note: "Warm metal, cold light.", title: Mood }
+          - { id: "${mine}", title: Mine, note: { $absent: true }, tags: { $len: 0 } }
+  - call: collections.list
+    note: its cover is the one it had, here too
+    expect: { result: { collections: { $contains: { id: "${made}", coverItemId: "${mine}" } } } }
+  - call: moves.files
+    params: { id: "${id}", group: there }
+    expect: { result: { files: [{ itemId: "${mine}" }], truncated: false } }
+  - call: history.list
+    params: { batchId: "${batch}" }
+    expect: { result: { activities: [{ command: moves.start, summary: Brought in 4 items }] } }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+    save: { undo: result.activityIds.0 }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: collections.list
+    expect: { result: { collections: { $len: 0 } } }
+  - call: items.get
+    note: back in the Trash, for thirty days from now as after every undo
+    params: { ids: ["${mine}"] }
+    expect:
+      result:
+        items: [{ trashedAt: { $type: string }, trashedBy: "${trashedBy}", title: Mine }]
+  - call: history.undo
+    note: and done again
+    params: { target: { kind: activity, id: "${undo}" } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 4 } }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: moves.look
+    note: one that lost its ending on the way is known by its first bytes
+    params: { paths: ["${given}/Mailed.zip"] }
+    expect: { result: { move: { from: collection, names: [Plain] } } }
+    save: { other: result.move.id }
+  - call: moves.stop
+    note: put away, nothing of it is left
+    params: { id: "${other}" }
+  - call: moves.start
+    params: { id: "${other}" }
+    expect: { error: { code: NOT_FOUND } }

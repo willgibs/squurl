@@ -1,0 +1,55 @@
+name: a collection file that cannot be opened
+description: >-
+  A file that no Squurl of this version opens says why at once, and nothing is kept of it. A collection
+  file comes alone, and what is only for one is refused for a folder.
+covers: [moves.look, moves.start, collections.fileFacts, collections.saveFile]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: moves.look
+    params: { paths: ["${given}/Newer.squurl"] }
+    expect: { error: { code: INVALID, details: { reason: newer_format } } }
+  - call: moves.look
+    params: { paths: ["${given}/Cut.squurl"] }
+    expect: { error: { code: INVALID, details: { reason: damaged } } }
+  - call: moves.look
+    params: { paths: ["${given}/Words.squurl"] }
+    expect: { error: { code: INVALID, details: { reason: not_a_collection } } }
+  - call: moves.look
+    params: { paths: ["${given}/Gone.squurl"] }
+    expect: { error: { code: INVALID, details: { reason: not_there } } }
+  - call: moves.look
+    params: { paths: ["${given}/Smart ring.squurl", "${given}/Inspiration"] }
+    expect: { error: { code: INVALID, details: { reason: one_file } } }
+  - call: collections.create
+    params: { name: Mine }
+    save: { mine: result.collection.id }
+  - call: moves.look
+    params: { paths: ["${given}/Smart ring.squurl"], into: "${mine}" }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.into }] } }
+  - call: moves.list
+    expect: { result: { moves: { $len: 0 } } }
+  - call: moves.look
+    params: { paths: ["${given}/Notes"] }
+    save: { id: result.move.id }
+  - call: moves.start
+    params: { id: "${id}", asNew: true }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.asNew }] } }
+  - call: collections.fileFacts
+    as: agent
+    params: { id: "${mine}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: collections.saveFile
+    as: agent
+    params: { id: "${mine}", path: "${given}/Mine.squurl" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+  - call: collections.saveFile
+    note: nothing in it
+    params: { id: "${mine}", path: "${given}/Mine.squurl" }
+    expect: { error: { code: INVALID, details: { reason: nothing_to_save } } }
+  - call: collections.saveFile
+    params: { id: "${mine}", path: "${given}/Mine.zip" }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.path }] } }
+  - call: collections.fileFacts
+    params: { id: col_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }

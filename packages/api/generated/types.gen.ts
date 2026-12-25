@@ -787,6 +787,14 @@ export interface CollectionCondition {
   gone?: boolean | undefined;
 }
 
+/** Items of a collection that do not go into its file, and why. */
+export interface CollectionFileLeftOut {
+  hidden: number;
+  missing: number;
+  otherKinds: number;
+  places: number;
+}
+
 /** A collection: "col_" and a 26-character ULID. */
 export type CollectionID = string & z.$brand<"CollectionID">;
 
@@ -822,6 +830,19 @@ export interface CollectionsDeleteResult {
   activityId: ActivityID;
 }
 
+export interface CollectionsFileFactsParams {
+  id: CollectionID;
+}
+
+export interface CollectionsFileFactsResult {
+  items: number;
+  byteSize: number;
+  notes: number;
+  details: number;
+  places: number;
+  leftOut: CollectionFileLeftOut;
+}
+
 export type CollectionsListParams = Record<string, never>;
 
 export interface CollectionsListResult {
@@ -847,6 +868,22 @@ export interface CollectionsReorderParams {
 
 export interface CollectionsReorderResult {
   activityId: ActivityID | null;
+}
+
+export interface CollectionsSaveFileParams {
+  id: CollectionID;
+  path: string;
+  notes?: boolean | undefined;
+  details?: boolean | undefined;
+  places?: boolean | undefined;
+  replace?: boolean | undefined;
+}
+
+export interface CollectionsSaveFileResult {
+  path: string;
+  items: number;
+  byteSize: number;
+  leftOut: CollectionFileLeftOut;
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. */
@@ -1507,7 +1544,7 @@ export interface MediaReadyEvent {
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 
-/** Folders on their way into the library, or about to be. */
+/** Folders, or a collection saved as one file, on their way into the library, or about to be. */
 export interface Move {
   id: MoveID;
   state: MoveState;
@@ -1518,6 +1555,7 @@ export interface Move {
   found: MoveFound;
   leftOut: MoveLeftOut;
   noPlace?: MoveNoPlace | undefined;
+  collection?: MoveCollection | undefined;
   room?: MoveRoom | undefined;
   blocked?: MoveBlock | undefined;
   progress: MoveProgress;
@@ -1546,6 +1584,14 @@ export interface MoveChangedEvent {
   move?: Move | undefined;
 }
 
+/** A collection saved as one file, against what the library has. */
+export interface MoveCollection {
+  items: number;
+  already?: MoveHeld | undefined;
+  sameName?: MoveSameName[] | undefined;
+  id?: CollectionID | undefined;
+}
+
 /** done: every file was looked at. stopped: moves.stop ended it. no_room: the disk filled up. folder_gone: the folder or its disk went away. failed: the library could not be written to. In all of these what had come in stays, whole. taken_back: history.undo took back what it had brought. */
 export type MoveEnd = "done" | "stopped" | "no_room" | "folder_gone" | "failed" | "taken_back";
 export const MoveEndValues = ["done", "stopped", "no_room", "folder_gone", "failed", "taken_back"] as const;
@@ -1569,6 +1615,16 @@ export interface MoveFound {
   bytes: number;
   tagged?: number | undefined;
   noted?: number | undefined;
+  detailed?: number | undefined;
+  links?: number | undefined;
+  notes?: number | undefined;
+}
+
+/** Which items of a collection file the library has already. */
+export interface MoveHeld {
+  items: number;
+  hidden: number;
+  trashed: number;
 }
 
 /** Folders being brought in: "mov_" and a 26-character ULID. */
@@ -1603,6 +1659,7 @@ export interface MoveProgress {
   done: number;
   added: number;
   there: number;
+  restored?: number | undefined;
   failed: number;
 }
 
@@ -1615,11 +1672,18 @@ export interface MoveRoom {
   free: number;
 }
 
-/** What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. */
-export type MoveSource = "folders" | "eagle";
-export const MoveSourceValues = ["folders", "eagle"] as const;
+/** A collection of the library that is called as the one in the file. */
+export interface MoveSameName {
+  id: CollectionID;
+  items: number;
+  shared: number;
+}
 
-/** looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
+/** What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there. collection: a collection saved as one file, by a Squurl. */
+export type MoveSource = "folders" | "eagle" | "collection";
+export const MoveSourceValues = ["folders", "eagle", "collection"] as const;
+
+/** looking: the folders are being counted; of a collection file, what it holds is being taken out and looked at. ready: counted, and nothing is in the library. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on. */
 export type MoveState = "looking" | "ready" | "moving" | "taking_back" | "ended" | "cut_short";
 export const MoveStateValues = ["looking", "ready", "moving", "taking_back", "ended", "cut_short"] as const;
 
@@ -1647,6 +1711,8 @@ export interface MovesLookParams {
 export interface MovesStartParams {
   id: MoveID;
   starsAsTags?: boolean | undefined;
+  into?: CollectionID | undefined;
+  asNew?: boolean | undefined;
 }
 
 /** A thing on a board: "nod_" and a 26-character ULID. */

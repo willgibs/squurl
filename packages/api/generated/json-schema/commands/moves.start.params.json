@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
     "MoveID": {
       "description": "Folders being brought in: \"mov_\" and a 26-character ULID.",
       "pattern": "^mov_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -8,10 +14,16 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable or folder_gone. Only the app and the command line.",
+  "description": "Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. A collection file asks where it goes when the library has a collection of its name: refused name_taken, with sameName in the details, until into or asNew says so. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable, folder_gone or name_taken. Only the app and the command line.",
   "properties": {
+    "asNew": {
+      "type": "boolean"
+    },
     "id": {
       "$ref": "#/$defs/MoveID"
+    },
+    "into": {
+      "$ref": "#/$defs/CollectionID"
     },
     "starsAsTags": {
       "type": "boolean"

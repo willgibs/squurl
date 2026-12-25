@@ -1,0 +1,141 @@
+name: a collection is saved as one file and comes back
+description: >-
+  A collection goes into a file with those inside it, in the order of the grid; notes and details only
+  when they are asked for, hidden items never. Opened where it came from, the library has all of it, and
+  the person says whether it joins the collection of its name or stands beside it.
+covers: [collections.fileFacts, collections.saveFile, moves.look, moves.start, moves.list]
+clients:
+  tool: { kind: cli, scopes: [read, add, organize] }
+steps:
+  - call: collections.create
+    params: { name: Chairs, color: "#1f8a8b" }
+    save: { chairs: result.collection.id }
+  - call: collections.create
+    params: { name: Teal, parentId: "${chairs}" }
+    save: { teal: result.collection.id }
+  - call: items.add
+    params:
+      collectionId: "${chairs}"
+      inputs:
+        - { kind: note, text: Four legs, title: Rule }
+        - { kind: url, url: https://example.com/chair, title: A chair }
+        - kind: file
+          path: "${given}/Inspiration/cover.gif"
+          title: Shell
+          note: The client hates this.
+        - { kind: file, path: "${given}/Inspiration/Type/type.gif" }
+        - { kind: file, path: "${given}/loose.gif", title: Hidden one }
+    save:
+      note: result.outcomes.0.id
+      link: result.outcomes.1.id
+      shell: result.outcomes.2.id
+      other: result.outcomes.3.id
+      hidden: result.outcomes.4.id
+  - call: collections.addItems
+    params: { id: "${teal}", itemIds: ["${shell}"] }
+  - call: tags.add
+    params: { itemIds: ["${shell}"], name: seating }
+  - call: details.add
+    params:
+      itemId: "${shell}"
+      place: { x: 0, y: 0, width: 0.5, height: 1 }
+      words: Too thick
+  - call: items.hide
+    params: { ids: ["${hidden}"] }
+  - call: collections.fileFacts
+    params: { id: "${chairs}" }
+    expect:
+      result:
+        items: 4
+        byteSize: { $gte: 2 }
+        notes: 1
+        details: 1
+        places: 0
+        leftOut: { hidden: 1, missing: 0, otherKinds: 0, places: 0 }
+  - call: collections.saveFile
+    as: tool
+    params: { id: "${chairs}", path: "${given}/Chairs.squurl" }
+    expect:
+      result:
+        path: "${given}/Chairs.squurl"
+        items: 4
+        byteSize: { $gte: 2 }
+        leftOut: { hidden: 1, missing: 0, otherKinds: 0, places: 0 }
+  - call: collections.saveFile
+    params: { id: "${chairs}", path: "${given}/Chairs.squurl", notes: true, details: true }
+    expect: { error: { code: CONFLICT, details: { reason: exists } } }
+  - call: history.list
+    note: nothing is recorded of it
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: items.hide }] } }
+  - call: moves.look
+    params: { paths: ["${given}/Chairs.squurl"] }
+    save: { id: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect:
+      result:
+        moves:
+          - state: ready
+            found: { images: 2, links: 1, notes: 1, folders: 2, tagged: 1, noted: 0, detailed: 0 }
+            leftOut: { other: 0, unreadable: 0 }
+            collection:
+              items: 4
+              already: { items: 4, hidden: 0, trashed: 0 }
+              sameName: [{ id: "${chairs}", items: 5, shared: 4 }]
+  - call: collections.removeItems
+    params: { id: "${chairs}", itemIds: ["${other}"] }
+  - call: moves.list
+    note: asked anew each time
+    expect:
+      result: { moves: [{ collection: { sameName: [{ id: "${chairs}", items: 4, shared: 3 }] } }] }
+  - call: moves.start
+    params: { id: "${id}" }
+    expect:
+      error:
+        code: CONFLICT
+        details: { reason: name_taken, sameName: [{ id: "${chairs}", items: 4, shared: 3 }] }
+  - call: moves.start
+    params: { id: "${id}", into: "${chairs}", asNew: true }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.asNew }] } }
+  - call: moves.start
+    params: { id: "${id}", into: "${chairs}" }
+  - await: move.changed
+    expect:
+      event:
+        moveId: "${id}"
+        move:
+          state: ended
+          end: done
+          progress: { total: 4, done: 4, added: 0, there: 4, restored: 0, failed: 0 }
+          collection: { id: "${chairs}" }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { id: "${chairs}", itemCount: 5 }
+          - { id: "${teal}", itemCount: 1 }
+  - call: collections.saveFile
+    note: with everything, over the first
+    params:
+      { id: "${chairs}", path: "${given}/Chairs.squurl", notes: true, details: true, replace: true }
+    expect: { result: { items: 4 } }
+  - call: moves.look
+    params: { paths: ["${given}/Chairs.squurl"] }
+    save: { again: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ state: ready, found: { noted: 1, detailed: 1 } }] } }
+  - call: moves.start
+    params: { id: "${again}", asNew: true }
+  - await: move.changed
+    expect:
+      event: { moveId: "${again}", move: { state: ended, end: done, progress: { there: 4 } } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { name: Chairs, itemCount: 5 }
+          - { name: Teal, itemCount: 1 }
+          - { name: Chairs 2, color: "#1f8a8b", itemCount: 4, parentId: { $absent: true } }
+          - { name: Teal, itemCount: 1, parentId: { $type: string } }
