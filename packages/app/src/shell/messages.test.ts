@@ -11,7 +11,8 @@ import {
   collectionAdded,
   collectionAddedThese,
 } from "./agentDid.ts";
-import { byteWords, fileWords } from "./details.ts";
+import { byteWords } from "./details.ts";
+import { fileWords } from "./factLines.ts";
 import * as m from "./messages.ts";
 import {
   AGENTS_PAUSED,

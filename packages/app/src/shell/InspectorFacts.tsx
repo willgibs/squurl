@@ -2,7 +2,8 @@
 // is called, a line each. In the Trash, also how long it stays and the way back.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { ReactElement } from "react";
-import { addedLine, factWords, fileWords, fromLine } from "./details.ts";
+import { factWords } from "./details.ts";
+import { addedLine, fileWords, fromLine } from "./factLines.ts";
 import { useOnce } from "./InspectorSource.tsx";
 import { cleanName, itemName } from "./labels.ts";
 import { daysLeft, missingFileRow } from "./messages.ts";
