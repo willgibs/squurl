@@ -333,8 +333,10 @@ final class CopyWork: Sendable {
         return try body()
     }
 
+    var isClosed: Bool { state.withLock { $0.closed } }
+
     func checkOpen() throws {
-        if state.withLock({ $0.closed }) { throw CancellationError() }
+        if isClosed { throw CancellationError() }
     }
 
     /// Reads through a connection opened for this alone, and closes it. Throws
@@ -394,7 +396,9 @@ extension LibraryStore {
         try untilDailySnapshot(at: now) == nil
     }
 
-    /// Takes a daily snapshot when one is due (`dailySnapshotDue`), then prunes: daily snapshots
+    /// Takes a daily snapshot when one is due (`dailySnapshotDue`), then prunes, both only once the
+    /// database was looked through (`isLookedThrough`): a copy of a damaged one could push out a
+    /// good one. Prunes daily snapshots
     /// to 7 daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never.
     /// Returns the new snapshot, if one was taken; throws `noRoomForCopy` before anything is
     /// written when the disk cannot take one. `leftInPlace` hears how many old ones could not be
@@ -404,6 +408,7 @@ extension LibraryStore {
         at now: Date? = nil, calendar: Calendar = .current, leftInPlace: (Int) -> Void = { _ in }
     ) throws -> Snapshot? {
         let now = now ?? clock()
+        guard isLookedThrough else { return nil }
         return try copies.inTurn {
             let isDue = try dailySnapshotDue(at: now)
             if isDue { try checkRoomForCopy() }

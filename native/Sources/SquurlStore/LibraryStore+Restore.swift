@@ -143,6 +143,8 @@ extension LibraryStore {
         // On the disk before the rename, so the power cannot take only the first of the two back.
         DatabaseFiles.syncFolder(package.root)
         try DatabaseFiles.rename(package.restoredURL, to: package.databaseURL)
+        // It was the old one that a look found damaged.
+        unlink(package.damagedURL.path)
         DatabaseFiles.syncFolder(package.root)
         try afterStep()
     }

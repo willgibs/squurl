@@ -23,7 +23,7 @@ extension LibraryPackage {
             [url] + DatabaseFiles.sidecars.map { URL(filePath: url.path + $0) }
         }
         return databases + [
-            manifestURL, lockURL, cleanCloseURL,
+            manifestURL, lockURL, cleanCloseURL, damagedURL,
             root.appending(path: "tmp", directoryHint: .notDirectory),
         ]
     }

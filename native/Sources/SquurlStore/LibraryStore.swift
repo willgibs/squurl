@@ -29,6 +29,12 @@ public final class LibraryStore: Sendable {
         /// at before anything is written into it (`checkIsOurs`), and refused with `notOurs` when it
         /// holds what Squurl did not make.
         public var firstLook: FirstLook?
+        /// Whether the day's look through the whole database may wait until the library is open, unless
+        /// it is done in a moment. Who asks for that calls `lookThrough` then, and closes the library
+        /// when it is damaged.
+        public var looksAfter: Bool
+        /// That moment.
+        package var looksFirstFor = Duration.milliseconds(250)
         /// The time source. Tests pass a fixed clock.
         public var clock: @Sendable () -> Date
         /// Test hook: migrations appended after the shipped ones.
@@ -51,9 +57,12 @@ public final class LibraryStore: Sendable {
             case removed
         }
 
-        public init(dailySnapshot: Bool = true, clock: @escaping @Sendable () -> Date = { Date() })
-        {
+        public init(
+            dailySnapshot: Bool = true, looksAfter: Bool = false,
+            clock: @escaping @Sendable () -> Date = { Date() }
+        ) {
             self.dailySnapshot = dailySnapshot
+            self.looksAfter = looksAfter
             self.clock = clock
         }
     }
@@ -100,10 +109,13 @@ public final class LibraryStore: Sendable {
     let boardNews = BoardNews()
     /// How much each agent may still change on boards.
     let boardAllowance = BoardAllowance()
+    /// The look through the whole database this open owes, if it did not look before opening.
+    let look: OwedLook
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
-    /// The search indexes this open found to disagree with the library, and made again from it.
-    public let searchIndexesMadeAgain: [String]
+    /// The search indexes that this open, or the look after it, found to disagree with the library,
+    /// and made again from it.
+    public var searchIndexesMadeAgain: [String] { look.madeAgain }
 
     /// How often `quick_check` runs on open, in milliseconds.
     static let integrityCheckInterval: Int64 = 24 * 3600 * 1000
@@ -111,14 +123,14 @@ public final class LibraryStore: Sendable {
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
         appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool,
-        searchIndexesMadeAgain: [String], unfinishedAdds: [IncomingNote], backup: BackupRecord
+        look: OwedLook, unfinishedAdds: [IncomingNote], backup: BackupRecord
     ) {
+        self.look = look
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock
         tellsItsPlace = lock.isHeld(at: package.lockURL.path)
         self.ranIntegrityCheck = ranIntegrityCheck
-        self.searchIndexesMadeAgain = searchIndexesMadeAgain
         self.package = package
         self.manifest = manifest
         self.warnings = package.warnings()
@@ -205,8 +217,9 @@ public final class LibraryStore: Sendable {
     }
 
     /// Opens an existing library: finishes a restore that was cut short, refuses a newer format,
-    /// runs `quick_check` (at most once a day, or after an unclean close), snapshots before any
-    /// pending migration, and migrates.
+    /// runs `quick_check` (at most once a day, or after an unclean close; `OpenOptions.looksAfter`
+    /// puts the day's off until the library is open), snapshots before any pending migration, and
+    /// migrates.
     public static func open(at url: URL, options: OpenOptions = OpenOptions()) throws
         -> LibraryStore
     {
@@ -289,21 +302,35 @@ public final class LibraryStore: Sendable {
         try? FileManager.default.removeItem(at: package.cleanCloseURL)
         let now = options.clock()
         do {
-            let lastCheck = try pool.read { db -> Int64? in
-                guard try db.tableExists("settings") else { return nil }
-                return try String.fetchOne(
-                    db, sql: "SELECT value FROM settings WHERE key = 'integrity.checked_at'"
-                ).flatMap { Int64($0) }
+            let migrator = Schema.migrator(extra: options.extraMigrations)
+            let (lastCheck, canWait) = try pool.read { db in
+                try checkMigrationsCanBeRead(db)
+                return (try lastLook(db), try migrator.hasCompletedMigrations(db))
             }
-            let checkDue =
-                !closedCleanly
-                || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
-                    ?? true
+            let checkDue = lastCheck.map { now.millis - $0 >= integrityCheckInterval } ?? true
+            // Put off on an ordinary day alone. After a bad end damage is likeliest, and what is typed
+            // before it is found would be lost. An earlier look can have found what only an opening
+            // sees to, and a migration would write to every part of a damaged database.
+            let isMarked = looksFirst(package)
+            let mustCheck =
+                !closedCleanly || isMarked || checkDue && (!options.looksAfter || !canWait)
             // The first look was one as well. On the connection that writes: SQLite leaves out what the
             // columns' rules say on one that only reads.
-            let sound =
-                checkDue && !isLookedAt ? try pool.writeWithoutTransaction(check) : looked
-            let migrator = Schema.migrator(extra: options.extraMigrations)
+            var sound = isLookedAt ? looked : nil
+            if !isLookedAt, mustCheck {
+                sound = try pool.writeWithoutTransaction(check)
+            } else if !isLookedAt, checkDue {
+                sound = try pool.writeWithoutTransaction { db in
+                    try quickly(options.looksFirstFor, db, check)
+                }
+            }
+            // A glance refuses nothing. What it sees may be a part that can be made again, which the
+            // whole look tells from the rest.
+            if sound == nil, try !pool.unsafeRead(isWholeAtAGlance) {
+                sound = try pool.writeWithoutTransaction(check)
+            }
+            let isChecked = sound != nil
+            let found = sound ?? Soundness()
             let needsMending = try pool.unsafeRead { db in
                 let migrates =
                     try !migrator.appliedIdentifiers(db).isEmpty
@@ -311,31 +338,33 @@ public final class LibraryStore: Sendable {
                 // Squurl did not end as it should. It can have ended at a value it could not read, and
                 // would again, each time it is started. A library that comes back from somewhere can
                 // say that it was closed whatever it holds. A migration reads and moves whole tables,
-                // and goes no further where a row names one that is not there.
+                // and goes no further where a row names one that is not there. And where a change failed
+                // at an index, that may have the right id, and is not made again before that is known.
                 let mayBeMixed =
                     isLookedAt
                     ? options.firstLook == .own
-                    : sound.hasOddValues || !closedCleanly && !creating || migrates
+                    : found.hasOddValues || !closedCleanly && !creating || migrates || isMarked
                 return try mayBeMixed
                     && (!tablesOfMixedValues(db).isEmpty || !idsThatDiffer(db).isEmpty)
                     || migrates && hasLostReferences(db)
             }
-            if sound.isUnreadable || needsMending {
+            if found.isUnreadable || needsMending {
                 guard mended == nil else {
                     throw StoreError.integrityCheckFailed(["what was mended is not whole"])
                 }
                 try pool.close()
-                try mendInACopy(package, sound, now: now)
+                try mendInACopy(package, found, now: now)
                 return try open(
                     package, manifest, options: options, creating: creating, lock: lock,
-                    mended: sound)
+                    mended: found)
             }
-            if isLookedAt || !sound.searchIndexes.isEmpty {
+            if isLookedAt || !found.searchIndexes.isEmpty {
                 try pool.write { db in
-                    try makeAgain(db, searchIndexes: sound.searchIndexes)
+                    try makeAgain(db, searchIndexes: found.searchIndexes)
                     if isLookedAt { try makeIndexesAgain(db) }
                 }
             }
+            if isMarked { try? FileManager.default.removeItem(at: package.damagedURL) }
 
             let (superseded, applied, complete) = try pool.read { db in
                 (
@@ -368,22 +397,20 @@ public final class LibraryStore: Sendable {
                 }
             }
 
-            let appClientID = try pool.write { db in
+            let (appClientID, look) = try pool.write { db -> (ClientID, OwedLook) in
                 try forgetDeathsOfSquurl(db)
                 if try String.fetchOne(
                     db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'") == nil
                 {
                     try renewFeedEpoch(db)
                 }
-                if checkDue || isLookedAt {
-                    // Bookkeeping, not a synced change: written directly with rev 0.
-                    try db.execute(
-                        sql: """
-                            INSERT OR REPLACE INTO settings (key, value, rev)
-                            VALUES ('integrity.checked_at', ?, 0)
-                            """, arguments: [String(now.millis)])
+                var look = OwedLook(.passed, madeAgain: (mended ?? found).searchIndexes)
+                if isChecked {
+                    try noteLookPassed(db, now: now)
+                } else if checkDue {
+                    look = OwedLook(.owed, last: lastCheck.map { Date(millis: $0) })
                 }
-                return try bootstrapAppClient(db, now: options.clock())
+                return (try bootstrapAppClient(db, now: options.clock()), look)
             }
             // Before anything can be added: what is noted now is of an earlier run.
             let (unfinished, failing) = try pool.read { db in
@@ -393,30 +420,39 @@ public final class LibraryStore: Sendable {
             removeOpeningNotes(package)
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                options: options, lock: lock, ranIntegrityCheck: checkDue || isLookedAt,
-                searchIndexesMadeAgain: (mended ?? sound).searchIndexes,
+                options: options, lock: lock, ranIntegrityCheck: isChecked, look: look,
                 unfinishedAdds: unfinished,
                 backup: BackupRecord(lastAt: copied, remembered: failing))
-            // The thirty-day rules, and files a deletion could not remove last time.
-            let opening = try? store.expire()
-            store.openingExpiry.withLock { $0 = opening }
+            // The thirty-day rules, and files a deletion could not remove last time. With a look owed
+            // they wait for it.
+            if store.isLookedThrough {
+                let opening = try? store.expire()
+                store.openingExpiry.withLock { $0 = opening }
+            }
             // From here on, every committed write is noted (the open's own are not).
             pool.writeWithoutTransaction { db in store.lastWrite.start(db) }
             return store
         } catch {
-            defer { try? pool.close() }
-            guard let error = error as? DatabaseError else { throw error }
-            if let damaged = damaged(error) { throw damaged }
-            guard error.resultCode == .SQLITE_ERROR else { throw error }
-            // A name in the schema that a fault changed is an unknown one to SQLite, and no more.
-            do {
-                try pool.read { db in
-                    try checkHoldsOnlyOurs(db, extraMigrations: options.extraMigrations)
+            var told = error
+            if let error = error as? DatabaseError {
+                if let damaged = damaged(error) {
+                    told = damaged
+                } else if error.resultCode == .SQLITE_ERROR {
+                    // A name in the schema that a fault changed is an unknown one to SQLite, and no more.
+                    do {
+                        try pool.read { db in
+                            try checkHoldsOnlyOurs(db, extraMigrations: options.extraMigrations)
+                        }
+                    } catch StoreError.notOurs(let what) {
+                        told = StoreError.integrityCheckFailed(["\(what) is not as it was made"])
+                    } catch {}
                 }
-            } catch StoreError.notOurs(let what) {
-                throw StoreError.integrityCheckFailed(["\(what) is not as it was made"])
-            } catch {}
-            throw error
+            }
+            if !creating, case StoreError.integrityCheckFailed = told {
+                noteDamage(package, try? pool.read { db in try sinceCopies(db, package) })
+            }
+            try? pool.close()
+            throw told
         }
     }
 
