@@ -409,6 +409,51 @@ test("a dropped file has its place at once, in its shape, and its picture there 
   expect(await held(page)).toEqual({ ...library, all: library.all + 1 });
 });
 
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+/** What is asked for before its picture is there is answered so: none is made yet, or it is none. */
+const LATE = {
+  "a PDF": { kind: "file", mime: "application/pdf", first: { status: 404 } },
+  "a video": { kind: "video", mime: "video/mp4", first: { status: 404 } },
+  "a file whose first picture failed": {
+    kind: "file",
+    mime: "image/tiff",
+    first: { status: 200, contentType: "image/png", body: "no picture" },
+  },
+} as const;
+for (const [what, { first, ...kind }] of Object.entries(LATE))
+  test(`${what} on a board shows its words until its picture comes, which then stays`, async ({
+    page,
+  }) => {
+    // Once the core has said that its media is ready, its address has a version.
+    await page.route(/\/samples\/none\//, (route) =>
+      route.fulfill(
+        /[?&]v=/.test(route.request().url()) ? { contentType: "image/png", body: PIXEL } : first,
+      ),
+    );
+    await open(page, "open");
+    const placed = (await nodes(page)).find((n) => n.item);
+    const id = placed?.item?.itemId as ItemID;
+    // The window is opened anew, on a thing that has no picture yet.
+    await page.evaluate(
+      ({ id, kind }) => {
+        const row = window.__boards?.library.tables.item.get(id);
+        if (row) Object.assign(row, kind, { sourceUrl: undefined, fileName: "Catalog" });
+        window.__boards?.again();
+      },
+      { id, kind },
+    );
+    const here = board(page).locator(`[data-node-id="${placed?.id}"]`);
+    await expect(here.locator(".sq-grid-words")).toBeVisible();
+    await page.evaluate((id) => window.__boards?.library.mediaReady([id], ["thumbnail"]), id);
+    await expect(here.locator(".sq-grid-words")).toHaveCount(0);
+    // What drew the words goes a moment later, and took the picture with it.
+    await page.waitForTimeout(300);
+    await expect(here.locator("img[data-loaded]").first()).toBeVisible();
+  });
+
 test("a file the library has already is placed and nothing is said; one in the Trash comes out of it", async ({
   page,
 }) => {
