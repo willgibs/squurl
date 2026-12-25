@@ -53,6 +53,10 @@ import Testing
     /// Adds a file and ends Squurl after its second group.
     static func cutShort(_ h: Harness, _ app: Session, _ path: String) async throws -> API.Move {
         let move = try await Moves.open(h, path)
+        try await cutShort(h, app, move)
+        return move
+    }
+    static func cutShort(_ h: Harness, _ app: Session, _ move: API.Move) async throws {
         let gate = Gate()
         gate.hold(h.core.moves, atGroup: 2)
         _ = try await h.core.moves.start(move.id, by: app.caller)
@@ -61,7 +65,6 @@ import Testing
         try await Task.sleep(for: .milliseconds(200))
         gate.open()
         await closing.value
-        return move
     }
 
     /// What somebody threw away or took out of the collection before it goes on stays so.
