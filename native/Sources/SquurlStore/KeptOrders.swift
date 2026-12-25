@@ -267,10 +267,12 @@ extension LibraryStore {
         let past = first(from: level, to: entries.count) {
             order.comes(keys, before: order.sortKeys($0))
         }
-        // What was saved in one go can have one date, and then the ids tell.
-        let name = try db.cachedStatement(sql: "SELECT id FROM items WHERE rid = ?")
+        // What was saved in one go can have one date, and then the ids tell. A row's number can go to
+        // another item once its own was deleted, whose id says nothing of this place.
+        let name = try db.cachedStatement(
+            sql: "SELECT id FROM items WHERE rid = ? AND added_at = ?")
         return try first(from: level, to: past) {
-            try String.fetchOne(name, arguments: [$0.rid]).map {
+            try String.fetchOne(name, arguments: [$0.rid, $0.addedAt]).map {
                 order.comes(cursor.id, before: $0)
             }
         }
