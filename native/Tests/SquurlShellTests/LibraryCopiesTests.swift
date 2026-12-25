@@ -281,6 +281,13 @@ import Testing
         let answer = try JSONSerialization.jsonObject(with: Data(listed.utf8)) as? [String: Any]
         let rows = try #require(answer?["copies"] as? [[String: String]])
         #expect(rows == [["date": date, "reason": "daily"]])
+        // What the look that found the damage knew of the time since that copy goes with it.
+        let taken = daily.date.timeIntervalSinceReferenceDate
+        let note =
+            #"{"since":[{"copy":\#(taken),"added":12,"files":9,"folder":"originals/2026/12"}]}"#
+        try Data(note.utf8).write(to: folder.library.appending(path: "squurl.damaged"))
+        let known = try await commands.list("{}")
+        #expect(known.contains(#""added":12"#) && known.contains(#""files":9"#), "\(known)")
         // Checked again before use: a copy damaged after it was offered is not put in place.
         let good = try Data(contentsOf: daily.url)
         try Data(repeating: 0xA5, count: 8_192).write(to: daily.url)
