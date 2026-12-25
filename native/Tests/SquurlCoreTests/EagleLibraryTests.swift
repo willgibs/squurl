@@ -5,6 +5,7 @@ import SquurlModels
 import Testing
 
 @testable import SquurlCore
+@testable import SquurlIngest
 @testable import SquurlStore
 
 /// Libraries of the app Eagle, on a real disk. They are made here, after its public description: what
@@ -478,6 +479,29 @@ import Testing
         let stopped = await FolderWalk.run(
             [path], into: .top, limits: .init(), isStopped: { true }, told: { _ in })
         #expect(stopped == nil)
+    }
+
+    /// Many tags make its groups small. The first screenful is the same number of pictures all the same,
+    /// and the newest.
+    @Test func theFirstScreenfulIsMadeFirstHoweverSmallItsGroupsAre() async throws {
+        let h = try Harness()
+        let library = try Maker(h.dir)
+        for n in 0..<60 {
+            try library.picture(
+                n,
+                [
+                    "tags": (0..<48).map { "tag \($0)" },
+                    "modificationTime": 1_500_000_000_000 + Double(n) * 1000,
+                ])
+        }
+        let move = try await Self.bring(h, library)
+        #expect(move.progress.added == 60)
+        let watched = try await h.core.store.claimJobs(
+            prefix: "ingest.", limit: 99,
+            priorities: IngestPipeline.Step.firstScreen..<Int.max)
+        let newest = try await h.core.store.queryLayout(ItemFilter(), limit: 48).rows.map(\.id)
+        #expect(watched.count == 48)
+        #expect(Set(watched.compactMap(\.itemID)) == Set(newest))
     }
 
     // MARK: Eagle at work in it

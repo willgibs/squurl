@@ -324,7 +324,7 @@ import UniformTypeIdentifiers
         }
         let (move, later, byHand) = (added[0..<50], added[50], added[51])
         try await h.worker.enqueue(Array(move), behind: 0)
-        try await h.worker.enqueue([later], behind: 1)
+        try await h.worker.enqueue([later], behind: 1, after: move.count)
         try await h.worker.enqueue([byHand])
 
         let first = IngestPipeline.Step.firstScreen
