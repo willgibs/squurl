@@ -155,7 +155,8 @@ function AgentsStory({
   useEffect(() => {
     if (!drive && !open) return;
     void (async () => {
-      await until(() => document.querySelector(".sq-grid-card"));
+      // The window whole: what an app does at a time is told of with that time.
+      await until(() => document.querySelector(".sq-shell:not([data-settling]) .sq-grid-card"));
       const { rows } = await env.client.call("items.query", {});
       const items = rows.map((r) => r[0]);
       await drive?.({ app: env.app, close: env.close, own: env.client, at: env.at, items });
