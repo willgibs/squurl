@@ -21,6 +21,9 @@ public struct ShellConfiguration: Sendable {
     /// Opens a session of its own for Squurl from any app (`AnyAppController`); nil without a library,
     /// and then there is no such feature.
     public var panelSession: (@Sendable () async throws -> Session)?
+    /// Told once the window has been closed for a while (`ShellHost.closedForLong`): what is kept for
+    /// whoever looks at a list can go.
+    public var windowStaysClosed: (@Sendable () async -> Void)?
     /// The page shows the bundled sample library instead of a real one (`--sample-library`).
     /// Reported to the page in `shell.info`.
     public var sampleLibrary = false

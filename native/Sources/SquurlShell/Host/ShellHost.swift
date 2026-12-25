@@ -58,6 +58,10 @@ public final class ShellHost: NSObject {
     private var revealStarted: ContinuousClock.Instant?
     private var revealLimit: Task<Void, Never>?
     private var revealWaiters: [CheckedContinuation<WindowReveal.Shown, Never>] = []
+    /// How long the window is closed until that is told (`ShellConfiguration.windowStaysClosed`);
+    /// shorter in tests.
+    var closedForLong = Duration.seconds(60)
+    private var staysClosed: Task<Void, Never>?
     private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")
 
@@ -239,11 +243,21 @@ public final class ShellHost: NSObject {
     }
 
     @objc private func windowMayBeShown() {
-        display.isWindowShown = window.map(isWindowShown) ?? false
+        let isShown = window.map(isWindowShown) ?? false
+        display.isWindowShown = isShown
+        if isShown { staysClosed?.cancel() }
     }
 
     /// It is still on the screen as this is told.
-    @objc private func windowCloses() { display.isWindowShown = false }
+    @objc private func windowCloses() {
+        display.isWindowShown = false
+        guard let tell = configuration.windowStaysClosed else { return }
+        staysClosed?.cancel()
+        staysClosed = Task { [closedForLong] in
+            try? await Task.sleep(for: closedForLong)
+            if !Task.isCancelled { await tell() }
+        }
+    }
 
     private struct PresentingPayload: Decodable { var on: Bool }
 
@@ -391,6 +405,7 @@ public final class ShellHost: NSObject {
 
     public func tearDown() {
         windowController?.savePlacement()
+        staysClosed?.cancel()
         present(false)
         frameProbe?.stop()
         hostEffects.leaveOriginals()
