@@ -24,6 +24,8 @@ package final class AnyAppController: NSObject {
         var connect: @MainActor () -> PanelSession?
         /// Shows an item in Squurl's own window, which comes forward.
         var showItem: @MainActor (String) -> Void
+        /// How large the interface is drawn, asked each time the panel comes.
+        var textSize: @MainActor () -> TextSize = { .standard }
     }
 
     /// How long the page is kept after the panel was last seen.
@@ -127,6 +129,9 @@ package final class AnyAppController: NSObject {
         lostKeys = false
         panel.takesKeys = true
         panel.holdKeys()
+        // No larger than the screen has room for.
+        let room = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size
+        panel.setPageZoom(surroundings.textSize().fittingZoom(for: AnyAppPanel.size, in: room))
         stage.raise(panel)
         awake = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Squurl from any app")

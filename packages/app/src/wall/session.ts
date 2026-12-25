@@ -2,6 +2,7 @@
 // and the pointer on it. The grid stays under it as it was, so that going back is going back. No
 // React: `Everything.tsx` gives it its elements and hears what it says.
 import type { Item, ItemID } from "@squurl/api/types";
+import { screenPixels } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import { type ItemChange, ItemQuery, type ViewQuery } from "@squurl/data";
 import type { GridController } from "../grid/controller.ts";
@@ -196,7 +197,7 @@ export class WallSession {
         }
       const drawing = WallDrawing.on(this.host.canvas);
       if (!drawing || this.signal.aborted) return false;
-      this.view = new WallView(drawing, this.host.make, () => devicePixelRatio);
+      this.view = new WallView(drawing, this.host.make, screenPixels);
       this.host.canvas.addEventListener("webglcontextlost", () => this.end(), {
         signal: this.signal,
       });

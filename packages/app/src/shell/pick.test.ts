@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { setPageZoom } from "@squurl/canvas/density";
+import { afterEach, describe, expect, it } from "vitest";
 import { coverRect, LENS, middleOf, pickPlace, pixelAt } from "./pick.ts";
 
 describe("where the lens stands", () => {
   const HEIGHT = 24 + 8 + LENS;
+  afterEach(() => setPageZoom(1));
+  it("stands as near the point with a larger text, which the lens does not grow with", () => {
+    setPageZoom(1.5);
+    expect(pickPlace({ x: 600, y: 500 }, 1200).y).toBe(Math.round(500 - 16 - 24 - 8 - LENS / 1.5));
+  });
   it("stands over the point, its value on top, and clear of the pointer", () => {
     expect(pickPlace({ x: 600, y: 500 }, 1200)).toEqual({
       x: 600,

@@ -83,8 +83,12 @@ function registered(): Set<string> {
     posts: no,
   });
   // The rail's toggle (useRail.ts), Sort (useSort.ts), the sign of a PDF's page (PageSign.tsx), an
-  // open board (BoardShow.tsx) and the palette (palette/index.tsx) register their own.
-  const own = ["rail.toggle", "inbox.sort", "focus.page", "board.present", "palette.open"];
+  // open board (BoardShow.tsx), the palette (palette/index.tsx) and the text size (Shell.tsx, where
+  // the host has one) register their own.
+  const own = [
+    ...["rail.toggle", "inbox.sort", "focus.page", "board.present", "palette.open"],
+    ...["text.larger", "text.smaller"],
+  ];
   return new Set([...shell, ...window].map((c) => c.id).concat(own));
 }
 

@@ -663,6 +663,9 @@ enum ShellSmoke {
 
             begin("Squurl from any app")
             try await checkAnyApp(host, effects: effects, check)
+            try await checkLargePanel(host, check)
+            begin("sizes of their own")
+            try await checkOwnSizes(host, check)
 
             begin("a board on the real core")
             try await checkBoards(host, check)

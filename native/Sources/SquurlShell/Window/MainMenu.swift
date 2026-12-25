@@ -289,6 +289,11 @@ public enum MainMenu {
             page("focus.inspector", "Show Inspector", "i", symbol: "sidebar.right"),
             page("rail.toggle", "Hide Sidebar", "s", [.control, .command], symbol: "sidebar.left"),
         ],
+        // No keys: ⌘+ and ⌘− belong to what is looked at, ⌥⌘+ and ⌥⌘− to the Mac's own Zoom.
+        [
+            page("text.larger", "Larger Text", symbol: "textformat.size.larger"),
+            page("text.smaller", "Smaller Text", symbol: "textformat.size.smaller"),
+        ],
         [page("board.present", "Present", "p", [.option, .command], symbol: "play.rectangle")],
         [page("palette.open", "Command Palette…", "k", symbol: "command")],
     ]

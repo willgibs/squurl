@@ -83,6 +83,9 @@ test("every page item is described once the page has loaded, enabled exactly whe
     // Only for an open PDF of several pages.
     "focus.page": "Go to Page…:false",
     "rail.toggle": "Hide Sidebar:true",
+    // Only where the host can draw the interface larger, as the Mac app does.
+    "text.larger": "Larger Text:false",
+    "text.smaller": "Smaller Text:false",
     // Only on an open board with something on it.
     "board.present": "Present:false",
     "palette.open": "Command Palette…:true",

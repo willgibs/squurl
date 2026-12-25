@@ -38,7 +38,8 @@ extension ShellHost {
                     self?.showWindow()
                     self?.bridge.emit(
                         "shell.showItem", payload: ShellPayload.encode(["id": id, "open": true]))
-                }), stage: stage)
+                },
+                textSize: { [weak self] in self?.textSize ?? .standard }), stage: stage)
         let shortcut = AnyAppShortcut(registrar: registrar, file: configuration.anyAppFile) {
             [weak panel] in panel?.toggle()
         }

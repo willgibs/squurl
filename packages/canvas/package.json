@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./colors": "./src/colors.ts",
+    "./density": "./src/density.ts",
     "./ink": "./src/ink.ts",
     "./canvas.css": "./src/canvas.css"
   },

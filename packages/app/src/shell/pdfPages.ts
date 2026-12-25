@@ -8,6 +8,7 @@ import {
   MAX_ZOOM,
   minZoom,
   openingView,
+  ownSize,
   type Rect,
   type Size,
   type Stage,
@@ -56,8 +57,12 @@ function atOrBefore<T>(list: readonly T[], value: number, key: (t: T) => number)
   return list[lo] as T;
 }
 
-export const sizeOf = (doc: PdfDoc, page: number): Size =>
+/** A page's own size, in points: what the core goes by. */
+export const pointsOf = (doc: PdfDoc, page: number): Size =>
   atOrBefore(doc.runs, page, (r) => r.page).size;
+
+/** The same in the page's pixels, at 100%. */
+export const sizeOf = (doc: PdfDoc, page: number): Size => ownSize(pointsOf(doc, page));
 
 interface Run {
   page: number;
@@ -91,7 +96,8 @@ export function stripOf(doc: PdfDoc, s: Stage, zoom: number | null): Strip {
   const runs: Run[] = [];
   let widest = 0;
   let last: Run | undefined;
-  for (const { page, size } of doc.runs) {
+  for (const { page, size: points } of doc.runs) {
+    const size = ownSize(points);
     const k = zoom === null ? openingView(size, s).k : Math.max(minZoom(size, s), zoom);
     // Whole pixels at rest, where the picture that flew in from the card stands.
     const px = zoom === null ? Math.round : (n: number) => n;
@@ -170,9 +176,10 @@ const STEP = 64;
  * size is drawn at that as well: a logo made small from a large picture is not as crisp.
  */
 export function partOf(
+  /** In points, and how many points of the screen one of them is. */
   size: Size,
   k: number,
-  /** Where the page is drawn, and the window. */
+  /** Where the page is drawn, and the window: in the page's pixels, `dpr` of the screen's each. */
   at: Rect,
   win: Size,
   dpr: number,

@@ -35,7 +35,7 @@ import type { FileCheck } from "./useMissingFiles.ts";
 import { paperOf, type Stage } from "./useStage.ts";
 import type { UndoLog } from "./useUndoLog.ts";
 import type { CardSize } from "./views.ts";
-import { openingRect, type Size } from "./zoom.ts";
+import { openingRect, ownSize, type Size } from "./zoom.ts";
 
 const never = () => () => {};
 
@@ -248,7 +248,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     () => ({
       targetRect: (_natural, view, of) => {
         const frame = framed();
-        return openingRect(statedSize(of as ItemID), {
+        return openingRect(ownSize(statedSize(of as ItemID)), {
           ...view,
           left: frame?.left,
           margin: frame?.margin,

@@ -32,6 +32,10 @@ export interface GeneralPageProps {
   backupLine: string;
   /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
+  /** The Text size row: the sizes offered, in percent; absent where the host has none. */
+  textSize?:
+    | { sizes: readonly number[]; value: number; onChange: (percent: number) => void }
+    | undefined;
   /** The shortcut for Squurl from any app; absent where the host has no such thing. */
   anyApp?: AnyAppRowProps | undefined;
   /** The Updates group (round 16, A); absent, the group is left out. */
@@ -178,6 +182,22 @@ function SettingsRow({
   );
 }
 
+function TextSizeRow(p: NonNullable<GeneralPageProps["textSize"]>): ReactElement {
+  return (
+    <SettingsRow
+      title="Text size"
+      end={
+        <SegmentedControl
+          label="Text size"
+          options={p.sizes.map((percent) => ({ value: String(percent), label: `${percent}%` }))}
+          value={String(p.value)}
+          onValueChange={(v) => p.onChange(Number(v))}
+        />
+      }
+    />
+  );
+}
+
 /**
  * A path from outside, on one line: cleaned of invisible and direction-changing characters,
  * isolated from the line's direction, shortened in the middle to the width it has, and whole in
@@ -246,6 +266,9 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
             />
           }
         />
+        {props.textSize && props.textSize.sizes.length > 1 ? (
+          <TextSizeRow {...props.textSize} />
+        ) : null}
         {props.anyApp ? <AnyAppRow {...props.anyApp} /> : null}
       </div>
       <h2 className="sq-agents-h2">Library</h2>

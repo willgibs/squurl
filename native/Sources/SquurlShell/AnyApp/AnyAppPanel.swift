@@ -5,8 +5,8 @@ import WebKit
 /// but without making Squurl the app in front. That app stays active, so the keys go back to it, to
 /// the very field they came from, the moment the panel is gone.
 package final class AnyAppPanel: NSPanel {
-    /// As the page is laid out (`PANEL` in packages/app/src/any-app). The window keeps this size; the
-    /// glass in it is as tall as what it holds.
+    /// As the page is laid out (`PANEL` in packages/app/src/any-app), in its own pixels. The window
+    /// keeps this size, times `pageZoom`; the glass in it is as tall as what it holds.
     nonisolated static let size = NSSize(width: 720, height: 440)
     /// `--sq-radius-float` in tokens.css.
     nonisolated static let radius: CGFloat = 20
@@ -25,6 +25,13 @@ package final class AnyAppPanel: NSPanel {
 
     /// The page; none in the moment before it is made.
     private(set) var webView: ShellWebView?
+    /// How large the page is drawn (`TextSize`): the window and its glass are as much larger.
+    private(set) var pageZoom: CGFloat = 1
+    private var whole: NSSize {
+        NSSize(width: Self.size.width * pageZoom, height: Self.size.height * pageZoom)
+    }
+    /// How tall the page wants the glass, in its own pixels.
+    private var askedHeight = AnyAppPanel.size.height
     /// The Mac's own material, cut to the panel's shape with the page on it. Its top never moves.
     private let glass = NSVisualEffectView()
 
@@ -62,17 +69,29 @@ package final class AnyAppPanel: NSPanel {
 
     func show(page: ShellWebView) {
         webView = page
+        page.pageZoom = pageZoom
         glass.addSubview(page)
         setGlassHeight(Self.size.height)
         makeFirstResponder(page)
     }
 
-    /// The glass is `height` tall from the window's top; the page stays where it is and is cut there.
+    func setPageZoom(_ zoom: CGFloat) {
+        guard zoom != pageZoom else { return }
+        pageZoom = zoom
+        setContentSize(whole)
+        glass.layer?.cornerRadius = Self.radius * zoom
+        webView?.pageZoom = zoom
+        setGlassHeight(askedHeight)
+    }
+
+    /// The glass is `height` of the page's pixels tall from the window's top; the page stays where it
+    /// is and is cut there.
     func setGlassHeight(_ height: CGFloat) {
-        let tall = min(max(height, 60), Self.size.height)
-        glass.frame = NSRect(x: 0, y: Self.size.height - tall, width: Self.size.width, height: tall)
+        askedHeight = min(max(height, 60), Self.size.height)
+        let tall = askedHeight * pageZoom
+        glass.frame = NSRect(x: 0, y: whole.height - tall, width: whole.width, height: tall)
         webView?.frame = NSRect(
-            x: 0, y: tall - Self.size.height, width: Self.size.width, height: Self.size.height)
+            x: 0, y: tall - whole.height, width: whole.width, height: whole.height)
         invalidateShadow()
     }
     var glassHeight: CGFloat { glass.frame.height }
@@ -181,7 +200,7 @@ package final class AnyAppPanel: NSPanel {
 
     /// In the middle, with its top a fifth of the way down, as the Mac's own search: `screen` without
     /// its menu bar and Dock. Whole on a screen smaller than it, as far as there is room.
-    nonisolated static func place(on screen: CGRect) -> CGRect {
+    nonisolated static func place(on screen: CGRect, size: CGSize = AnyAppPanel.size) -> CGRect {
         let top = min(screen.height * 0.2, max(0, screen.height - size.height) / 2)
         return CGRect(
             x: (screen.midX - size.width / 2).rounded(),
@@ -216,7 +235,8 @@ package struct PersonsStage: PanelStage {
     package func raise(_ panel: AnyAppPanel) {
         // The screen with the active app's menu bar, where the person's keys go.
         if let screen = NSScreen.main ?? NSScreen.screens.first {
-            panel.setFrame(AnyAppPanel.place(on: screen.visibleFrame), display: false)
+            panel.setFrame(
+                AnyAppPanel.place(on: screen.visibleFrame, size: panel.frame.size), display: false)
         }
         clear(panel)
         panel.orderFrontRegardless()

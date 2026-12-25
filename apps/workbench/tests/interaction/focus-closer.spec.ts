@@ -456,9 +456,13 @@ test("in the Mac app the counter starts after the window buttons, and they sit o
   await expect(page.locator(".sq-shell")).toHaveAttribute("data-window-controls", "");
   const c = await counterBox(page);
   // Where the hidden rail's toggle starts: the first control after the buttons.
-  const toggle = await page
-    .locator(".sq-shell")
-    .evaluate((el) => getComputedStyle(el).getPropertyValue("--sq-window-controls-end").trim());
+  const toggle = await page.locator(".sq-shell").evaluate((el) => {
+    const there = el.appendChild(document.createElement("i"));
+    there.style.cssText = "position: absolute; left: var(--sq-window-controls-end)";
+    const { left } = getComputedStyle(there);
+    there.remove();
+    return left;
+  });
   expect(toggle).toBe("92px");
   expect(c.left).toBe(92);
   const asked = () => page.evaluate(() => window.__windowButtons ?? []);

@@ -837,6 +837,17 @@ features:
       - packages/app/src/grid/keyboard.test.ts
       - native/Tests/SquurlShellTests/MainMenuTests.swift
       - apps/workbench/tests/interaction/quick-look.spec.ts
+  - id: app.text-size
+    area: app
+    does: "The text, and all of Squurl with it, is drawn at 100, 110, 125 or 150 percent: Text size in Settings, Larger Text and Smaller Text in the View menu and the palette. The panel over other apps, menus, the smallest window and the picture under the pointer in a drag go with it, and the next launch has it from its first frame."
+    by_hand: "A real drag into another app at 150 percent, and a move to a smaller display."
+    tests:
+      - packages/app/src/shell/textSizes.test.ts
+      - packages/app/src/preferences.test.ts
+      - apps/mac-ui/src/hosts.test.ts
+      - apps/workbench/tests/interaction/settings-text-size.spec.ts
+      - native/Tests/SquurlShellTests/TextSizeTests.swift
+      - native/Tests/SquurlShellTests/DragPictureTests.swift
   - id: extension.save
     area: extension
     does: "Right-click a picture, a link or a page in Chrome to save it, with the page it came from."

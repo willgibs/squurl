@@ -14,6 +14,7 @@ import {
   still,
   wordHeights,
 } from "@squurl/canvas";
+import { screenPixels } from "@squurl/canvas/density";
 import {
   Button,
   cleanUntrustedText,
@@ -525,7 +526,7 @@ function SmallPicture(p: {
       size: still.size,
       viewport: still.viewport,
       // Files good for what is seen of them here, not for what the file is drawn from.
-      density: shrink * (window.devicePixelRatio || 1),
+      density: shrink * screenPixels(),
       words: true,
       presented,
       far: { small: drawing.small, whole: drawing.whole, shown: shrink },

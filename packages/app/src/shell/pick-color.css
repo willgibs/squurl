@@ -34,6 +34,8 @@
 .sq-pick-lens {
   position: relative;
   flex: none;
+  /* A pixel of the picture is drawn as large at every text size: pick.ts reckons with it. */
+  zoom: calc(1 / var(--sq-text-zoom, 1));
   width: 109px;
   height: 109px;
   border-radius: 50%;

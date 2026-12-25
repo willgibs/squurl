@@ -7,7 +7,7 @@ import { daysLeft } from "../../../packages/app/src/shell/messages.ts";
 import { ThisThread } from "../../../packages/core-mock/src/sample/thisThread.ts";
 import { conditionsFilter } from "../../../packages/data/src/conditions.ts";
 import {
-  applyStoredAppearance,
+  applyStoredLooks,
   boot,
   browserAppearance,
   loadPreferences,
@@ -380,6 +380,7 @@ test("boot: the stored preferences are there when it resolves, none when the she
       ["shell.info", "{}"],
       ["shell.loadPreferences", "{}"],
       ["shell.setAppearance", '{"appearance":"system"}'],
+      ["shell.setTextSize", '{"percent":100}'],
     ]);
   }
   vi.unstubAllGlobals();
@@ -411,14 +412,34 @@ test("boot: the stored appearance goes to the shell at start; one this build doe
   vi.unstubAllGlobals();
 });
 
+test("boot: the stored text size goes to the shell at start; one this build does not know is 100", async () => {
+  for (const [stored, want] of [
+    ["150", 150],
+    ["175", 100],
+    ['"150"', 100],
+  ] as const) {
+    const { bridge, seen } = fakeBridge(async (command) => {
+      if (command === "shell.info") return '{"sampleLibrary":false}';
+      if (command !== "shell.loadPreferences") return "{}";
+      return JSON.stringify({ values: { "window.textSize": stored } });
+    });
+    vi.stubGlobal("window", { squurlBridge: bridge });
+    await boot();
+    expect(seen.filter(([command]) => command === "shell.setTextSize")).toEqual([
+      ["shell.setTextSize", JSON.stringify({ percent: want })],
+    ]);
+  }
+  vi.unstubAllGlobals();
+});
+
 test("the appearance at start: a host without it, or one that throws, changes nothing", () => {
   const base = macHost(fakeBridge(async () => "{}").bridge);
   const { setAppearance: _, ...without } = base;
-  expect(() => applyStoredAppearance(without)).not.toThrow();
+  expect(() => applyStoredLooks(without)).not.toThrow();
   const throwing = () => {
     throw new Error("gone");
   };
-  expect(() => applyStoredAppearance({ ...base, setAppearance: throwing })).not.toThrow();
+  expect(() => applyStoredLooks({ ...base, setAppearance: throwing })).not.toThrow();
 });
 
 test("in a browser the appearance is the root's data-scheme, none for System", async () => {

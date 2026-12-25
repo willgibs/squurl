@@ -1,6 +1,7 @@
 /** Crop mode: the picture moves under its box, the edges and corners cut it, and one command ends it. */
 
 import { cropUnder, filledPart, wholePicture, withinPicture } from "./crop.ts";
+import { screenPixels } from "./density.ts";
 import type { DrawItem, ItemFace } from "./faces.ts";
 import { clamp, containsPoint, type Handle } from "./geometry.ts";
 import { CropGesture } from "./gestures.ts";
@@ -116,7 +117,7 @@ export class Behind {
     this.clear();
     const inner = div("sq-node__face");
     this.root.append(inner);
-    const pixels = Math.max(w, h) * zoom * devicePixelRatio;
+    const pixels = Math.max(w, h) * zoom * screenPixels();
     const place = { id: n.id, itemId, item: doc.itemOf(n), crop: undefined, w, h, pixels };
     this.#face = { id: n.id, face: this.#draw(inner, place) };
     this.root.hidden = false;

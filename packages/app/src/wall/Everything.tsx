@@ -1,6 +1,7 @@
 // See Everything: every thing of the view in the window at once, by color. The page has it beside the
 // grid from the start, for a pinch begins there; it draws nothing until it is opened.
 import type { Item, ItemID } from "@squurl/api/types";
+import { onPageZoom, screenPixels } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import type { ItemQuery, LibraryStore, ViewQuery } from "@squurl/data";
 import { modalOpen } from "@squurl/ui";
@@ -89,7 +90,7 @@ export function Everything(p: EverythingProps): ReactElement {
   const room = () => {
     const box = latest.current.area.current?.getBoundingClientRect() ?? new DOMRect();
     // On whole pixels, or the last column would end between two of them.
-    const whole = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio;
+    const whole = (v: number) => Math.round(v * screenPixels()) / screenPixels();
     const [x, y] = [whole(box.left + PAD), whole(box.top + PAD_TOP)];
     // On a phone the three places stand at the window's foot, and it ends above them.
     const places = latest.current.area.current
@@ -225,7 +226,10 @@ export function Everything(p: EverythingProps): ReactElement {
   useEffect(() => {
     const el = p.area.current;
     if (!el) return;
-    return onResize([el], () => resized());
+    const ends = [onResize([el], () => resized()), onPageZoom(() => resized())];
+    return () => {
+      for (const end of ends) end();
+    };
   }, [p.area]);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {

@@ -224,9 +224,10 @@ update-test: build-debug
 # Pictures of the real app's window in its main states, Light and Dark, three widths, on a seeded
 # temporary library: docs/private/pictures/<yyyy-mm-dd-hhmm>/ with contact sheets and MISSING.txt.
 # `just pictures 'focus-.*-light-default'` draws only the pictures whose names match.
+# `just pictures '' 150` draws them with the text at 150 percent (110, 125 or 150).
 [no-exit-message]
-pictures only="": build-debug
-    native/App/scripts/pictures.sh "{{ only }}"
+pictures only="" text="": build-debug
+    {{ if text == "" { "" } else { "SQUURL_PICTURES_TEXT=" + text } }} native/App/scripts/pictures.sh "{{ only }}"
 
 # The walks a person takes, on the built page in a headless browser and the real core: `just real`, or
 # those whose names match, `just real details`. WebKit, or Chromium while the displays sleep; nothing

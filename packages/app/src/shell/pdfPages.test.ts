@@ -1,5 +1,6 @@
+import { setPageZoom } from "@squurl/canvas/density";
 import { describe, expect, it } from "vitest";
-import { partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
+import { partOf, pdfDoc, pointsOf, sizeOf, stripOf } from "./pdfPages.ts";
 import { fitArea, openingRect, type Stage } from "./zoom.ts";
 
 const s: Stage = { w: 1200, h: 780, inspector: 304 };
@@ -100,6 +101,23 @@ describe("the part on screen", () => {
     const at = { x: 300, y: 200, w: 200, h: 80 };
     expect(partOf(logo, 1, at, win, 2, 1856)).toEqual({ scale: 2000, x: 0, y: 0, w: 400, h: 160 });
     expect(partOf(logo, 4.64, { ...at, w: 928, h: 371 }, win, 2, 1856)).toBeNull();
+  });
+  it("is the same of the file, and as sharp, however large the page is drawn", () => {
+    // Looked at from as close, in a window of as many points: 200% at the same place.
+    const seen = (zoom: number) => {
+      setPageZoom(zoom);
+      const view = { w: 1200 / zoom, h: 780 / zoom, inspector: 0 };
+      const strip = stripOf(mixed, view, 2);
+      expect(strip.rect(1).w * zoom).toBeCloseTo(612 * 2);
+      const at = { ...strip.rect(1), x: -96 / zoom, y: -300 / zoom };
+      return partOf(pointsOf(mixed, 1), strip.scale(1) / zoom, at, view, 2 * zoom, 1000);
+    };
+    try {
+      expect(seen(1.5)).toEqual(seen(1));
+      expect(seen(1)?.scale).toBe(4000);
+    } finally {
+      setPageZoom(1);
+    }
   });
   it("is not asked for where the whole page is as sharp, or out of sight", () => {
     expect(partOf(size, 1, { x: 0, y: 0, w: 612, h: 792 }, win, 2, 1224)).toBeNull();

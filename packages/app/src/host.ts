@@ -238,6 +238,12 @@ export interface HostServices {
    */
   setAppearance?(appearance: Appearance): Promise<void>;
   /**
+   * How large the whole interface is drawn (Settings → General): the Mac app's `shell.setTextSize`,
+   * which zooms the page, here and in the panel over other apps. Rejects when the host refused, and
+   * then nothing changed. Absent in a browser, which zooms its pages itself.
+   */
+  setTextSize?(percent: TextSize): Promise<void>;
+  /**
    * A menu bar item was chosen (the Mac app's `shell.menuCommand`): calls `listener` with the
    * palette registry's command id; returns the unsubscribe. The window has already come forward.
    * Absent in a browser, which has no menu bar.
@@ -445,6 +451,10 @@ export interface BoardPDFOut {
 /** How the app looks: light, dark, or as the Mac is set ("system"). */
 export const APPEARANCES = ["system", "light", "dark"] as const;
 export type Appearance = (typeof APPEARANCES)[number];
+
+/** How large the whole interface is drawn, in percent. */
+export const TEXT_SIZES = [100, 110, 125, 150] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
 
 /** A host's store of preferences: a flat table of text keys and text values (JSON, here). */
 export interface HostPreferences {

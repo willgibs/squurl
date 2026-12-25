@@ -19,13 +19,7 @@ extension ShellSmoke {
             "\(type(of: shortcut.registrar)), \(type(of: panel.stage))")
         guard let keys else { return }
         // Chosen as Settings chooses it, by the page.
-        let chosen = try await evaluate(
-            in: host,
-            """
-            const answer = await window.squurlBridge.request("shell.setAnyAppShortcut",
-              JSON.stringify({ shortcut: { code: "Space", modifiers: ["control", "shift"] } }));
-            return answer;
-            """, [:])
+        let chosen = try await evaluate(in: host, chooseShortcut, [:])
         check(
             "a shortcut chosen in Settings is taken", keys.held == .suggestion,
             "\((chosen["keys"] as? [String] ?? []).joined(separator: " "))")
@@ -192,7 +186,13 @@ extension ShellSmoke {
         "a": 0, "m": 46, "b": 11, "e": 14, "r": 15, "l": 37, "u": 32, "c": 8, "y": 16, "n": 45,
     ]
 
-    private static func until(_ done: () -> Bool) async throws {
+    static let chooseShortcut = """
+        const answer = await window.squurlBridge.request("shell.setAnyAppShortcut",
+          JSON.stringify({ shortcut: { code: "Space", modifiers: ["control", "shift"] } }));
+        return answer;
+        """
+
+    static func until(_ done: () -> Bool) async throws {
         let end = ContinuousClock.now + .milliseconds(ceilingMilliseconds)
         while !done(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(5)) }
     }

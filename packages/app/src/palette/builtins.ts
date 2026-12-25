@@ -2,6 +2,8 @@
 // keys. Other features register theirs with `usePaletteCommands` where they live.
 import type { ItemKind } from "@squurl/api/types";
 import {
+  AArrowDown,
+  AArrowUp,
   ArrowDownUp,
   ExternalLink,
   Eye,
@@ -17,9 +19,10 @@ import {
   SunMoon,
   Trash2,
 } from "lucide-react";
-import type { Appearance } from "../host.ts";
+import type { Appearance, TextSize } from "../host.ts";
 import { getWords } from "../links/board.ts";
 import { cleanName } from "../shell/labels.ts";
+import { textSizeBeside } from "../shell/textSizes.ts";
 import {
   ALIKE_LABEL,
   ALIKE_ORDERS,
@@ -261,4 +264,36 @@ export function appearanceCommands(
       order: 200 + i,
     }),
   );
+}
+
+/**
+ * Larger Text and Smaller Text, a step of Settings › General's Text size each. No keys: ⌘+ and ⌘−
+ * belong to what is looked at. Pure, for tests.
+ */
+export function textSizeCommands(
+  current: () => TextSize,
+  sizes: () => readonly TextSize[],
+  choose: (next: TextSize) => void,
+): PaletteCommand[] {
+  return ([1, -1] as const).map((by): PaletteCommand => {
+    const next = () => textSizeBeside(sizes(), current(), by);
+    return {
+      id: by === 1 ? "text.larger" : "text.smaller",
+      label: by === 1 ? "Larger Text" : "Smaller Text",
+      keywords: [
+        "text size",
+        "font size",
+        "zoom",
+        by === 1 ? "bigger" : "smaller",
+        "accessibility",
+      ],
+      icon: by === 1 ? AArrowUp : AArrowDown,
+      available: () => next() !== undefined,
+      run: () => {
+        const size = next();
+        if (size !== undefined) choose(size);
+      },
+      order: by === 1 ? 210 : 211,
+    };
+  });
 }

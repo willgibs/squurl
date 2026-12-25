@@ -4,6 +4,7 @@
 // The host draws one page at a time, in the order asked, so the page looked at is asked for first, a
 // neighbor only once that has come, and what has gone by is dropped.
 import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
+import { pageZoom, screenPixels } from "@squurl/canvas/density";
 import { tileOf } from "@squurl/data";
 import { duration, ease, prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
 import {
@@ -26,7 +27,15 @@ import type { Pace, PictureFlight } from "../grid/morph.ts";
 import type { HostServices } from "../host.ts";
 import { isSvg, isUndrawn, isWithoutPreview } from "./details.ts";
 import { pageNumber } from "./matchCaption.ts";
-import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
+import {
+  type PagePart,
+  type PdfDoc,
+  partOf,
+  pdfDoc,
+  pointsOf,
+  sizeOf,
+  stripOf,
+} from "./pdfPages.ts";
 import { fitArea, openingRect, type Rect, type Size, type Stage, type View } from "./zoom.ts";
 
 /**
@@ -520,7 +529,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
 
   // ------------------------------------------------------------ the pictures
 
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = screenPixels();
   const [a, b] = [Math.min(seen[0], doc.count), Math.min(seen[1], doc.count)];
   // The page shown, what else is in the window, then the neighbor on each side.
   const wanted = [page];
@@ -554,11 +563,12 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     const el = box.current;
     const next = new Map<number, Part>();
     for (let n = a; el && zoom !== null && n <= b; n++) {
-      const [r, size] = [strip.rect(n), sizeOf(doc, n)];
+      const r = strip.rect(n);
       const at = { ...r, x: r.x - el.scrollLeft, y: r.y - el.scrollTop };
-      const part = partOf(size, strip.scale(n), at, s, dpr, widthOf(n));
+      const points = pointsOf(doc, n);
+      const part = partOf(points, strip.scale(n) / pageZoom(), at, s, dpr, widthOf(n));
       const src = part && url(item, n, part);
-      if (src) next.set(n, { src, ...within(part, size) });
+      if (src) next.set(n, { src, ...within(part, points) });
     }
     setParts(next);
   };

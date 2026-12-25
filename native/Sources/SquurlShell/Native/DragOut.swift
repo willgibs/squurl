@@ -73,6 +73,8 @@ protocol DragOutSource: AnyObject {
     var buttonHeld: Bool { get }
     /// The view's appearance now: the drag picture follows it.
     var appearance: NSAppearance { get }
+    /// How many points one of the page's pixels is: the drag picture is as large as the page's own.
+    var zoom: CGFloat { get }
     /// The event's point in the view's coordinates, and whether they run downward.
     func viewPoint(_ event: NSEvent) -> CGPoint
     var isFlipped: Bool { get }
@@ -105,6 +107,7 @@ final class WebViewDragSource: DragOutSource {
     var buttonHeld: Bool { webView?.buttonHeld() ?? false }
     var appearance: NSAppearance { webView?.effectiveAppearance ?? NSAppearance.currentDrawing() }
     var isFlipped: Bool { webView?.isFlipped ?? false }
+    var zoom: CGFloat { webView?.pageZoom ?? 1 }
 
     func viewPoint(_ event: NSEvent) -> CGPoint {
         webView?.convert(event.locationInWindow, from: nil) ?? .zero

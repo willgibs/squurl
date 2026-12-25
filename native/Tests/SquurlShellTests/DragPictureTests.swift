@@ -55,16 +55,18 @@ import Testing
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         }
         var widths: [Int: CGFloat] = [:]
-        for count in [1, 2, 3, 12] {
+        for (count, zoom) in [(1, 1), (2, 1), (3, 1), (12, 1), (3, 1.25), (12, 1.5)]
+            as [(Int, CGFloat)]
+        {
             for dark in [false, true] {
                 let shown = Array(pieces.suffix(min(count, 3)))
                 let drawn = DragPicture.draw(
-                    shown, count: count, grab: CGPoint(x: 0.45, y: 0.4), dark: dark)
+                    shown, count: count, grab: CGPoint(x: 0.45, y: 0.4), dark: dark, zoom: zoom)
                 let rep = try #require(drawn.image.representations.first as? NSBitmapImageRep)
                 #expect(rep.pixelsWide == Int(drawn.image.size.width * 2))
-                widths[count] = drawn.image.size.width
+                if zoom == 1 { widths[count] = drawn.image.size.width }
                 if let out {
-                    let name = "drag-\(count)-\(dark ? "dark" : "light").png"
+                    let name = "drag-\(count)-\(dark ? "dark" : "light")-\(Int(zoom * 100)).png"
                     try rep.representation(using: .png, properties: [:])?.write(
                         to: out.appending(path: name))
                 }

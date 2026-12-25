@@ -68,8 +68,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { HostServices, SettingsControls } from "../host.ts";
+import type { HostServices, SettingsControls, TextSize } from "../host.ts";
 import { useBrought } from "../moves/names.ts";
+import { PREFERENCES } from "../preferences.ts";
 import { openAddress } from "./address.ts";
 import { ACTIVITY_KEPT } from "./agentDid.ts";
 import { useActivity, useClients } from "./agentStores.ts";
@@ -77,6 +78,7 @@ import { useAppearance } from "./appearance.ts";
 import { backupLine } from "./backupWords.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
+import { useHostChoice } from "./hostChoice.ts";
 import { tagName } from "./labels.ts";
 import { sizeWords, storageAgainMs } from "./librarySize.ts";
 import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
@@ -103,6 +105,7 @@ import {
   tagsNoMatch,
 } from "./settingsWords.ts";
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
+import { textSizesFor } from "./textSizes.ts";
 import { useUpdateState } from "./updates.ts";
 import { noUpdates, type UpdateAction, updatesWords } from "./updateWords.ts";
 import { useAnyApp } from "./useAnyApp.ts";
@@ -434,6 +437,7 @@ export function Settings({
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
   const update = useUpdateState(host);
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
+  const [textSize, chooseTextSize] = useHostChoice(PREFERENCES.textSize, host.setTextSize);
   const browsers = useBrowsers(client, mounted && page === "browser");
   const folders = useFolders(client, mounted && page === "capture");
   const tagList = useTagList(client, library, mounted && page === "tags");
@@ -712,6 +716,13 @@ export function Settings({
           contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
           size={sizeWords(facts.storage)}
           appearance={{ value: appearance, onChange: chooseAppearance }}
+          textSize={
+            host.setTextSize && {
+              sizes: textSizesFor(window.screen, textSize),
+              value: textSize,
+              onChange: (percent) => chooseTextSize(percent as TextSize),
+            }
+          }
           trashLine={TRASH_KEPT_LINE}
           activityLine={ACTIVITY_KEPT_LINE}
           backupLine={backupLine(facts.library?.backup, now ?? Date.now(), timeZone)}

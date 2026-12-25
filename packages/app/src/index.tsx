@@ -30,11 +30,12 @@ export {
   type PageAsk,
   type SampleSession,
   type SettingsControls,
+  type TextSize,
   type UpdateState,
 } from "./host.ts";
 export { type Leaving, watchChanges } from "./leaving.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./palette/index.tsx";
-export { PreferencesProvider, storedAppearance } from "./preferences.ts";
+export { PreferencesProvider, storedAppearance, storedTextSize } from "./preferences.ts";
 export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
 export type { CardSize, Mode, ViewId } from "./shell/views.ts";
 

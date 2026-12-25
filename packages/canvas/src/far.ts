@@ -15,6 +15,7 @@ import {
   SHADE,
   shadeOf,
 } from "./arrow.ts";
+import { screenPixels } from "./density.ts";
 import { boxToScreen, intersects, type Size, type Viewport } from "./geometry.ts";
 import { hexOf, type Ink, type Stroke } from "./ink.ts";
 import type { BoardDoc, BoardItem, BoardNode, Box, NodeID } from "./model.ts";
@@ -184,7 +185,7 @@ export class FarLayer {
     if (!g) return;
     const { canvas } = this;
     canvas.hidden = false;
-    const dpr = globalThis.devicePixelRatio || 1;
+    const dpr = screenPixels();
     const [w, h] = [Math.round(size.w * dpr), Math.round(size.h * dpr)];
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;

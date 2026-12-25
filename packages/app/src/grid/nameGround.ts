@@ -1,6 +1,7 @@
 // The ground of the line that says what a picture is: what lies at the picture's own foot, out of
 // focus. The still's foot becomes a few cells, each the average of what lies there. Between them the
 // colors flow, and each pixel is made lighter or darker only as far as the words on it need.
+import { screenPixels } from "@squurl/canvas/density";
 
 /** The ink on it is the light or the dark one. */
 export type NameInk = "light" | "dark";
@@ -248,7 +249,7 @@ export function drawGround(
     cells = paint(null);
   }
   const ink = inkOn(cells.slice((rows - Math.ceil((WORDS / LINE) * rows)) * cols));
-  const dpr = window.devicePixelRatio;
+  const dpr = screenPixels();
   const [width, height] = [Math.round(w * dpr), Math.round(LINE * dpr)];
   canvas.width = width;
   canvas.height = height;

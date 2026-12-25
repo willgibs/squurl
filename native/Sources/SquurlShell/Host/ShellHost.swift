@@ -36,6 +36,8 @@ public final class ShellHost: NSObject {
     /// What gives an appearance to the whole app, at launch and for `shell.setAppearance`; a
     /// stand-in in tests.
     var applyAppearance: @MainActor (AppAppearance) -> Void = { $0.applyToApp() }
+    /// How large the interface is drawn, in the window and in the panel over other apps.
+    private(set) var textSize = TextSize.standard
     /// Squurl from any app: its panel and its key; nil without a library.
     package var anyApp: AnyAppController?
     package var anyAppShortcut: AnyAppShortcut?
@@ -212,10 +214,14 @@ public final class ShellHost: NSObject {
             applyAppearance(choice)
             onAppearanceBeforeWindow?(AppAppearance.ofApp.rawValue)
         }
+        if let file = configuration.textSizeFile {
+            textSize = TextSizeMemory.load(from: file) ?? .standard
+        }
         let controller = ShellWindowController(
             configuration: makeWebConfiguration(for: bridge, media: configuration.mediaResolver),
             title: configuration.windowTitle,
-            vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
+            vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile,
+            textSize: textSize)
         controller.onWillEnterFullScreen = { [weak self] in self?.revealWindow(.fullScreen) }
         windowController = controller
         watchWindow(controller.window)
@@ -316,6 +322,9 @@ public final class ShellHost: NSObject {
             self?.windowController?.setWindowButtons(centerY: centerY)
             return "null"
         }
+        bridge.register("shell.setTextSize") { [weak self] payload in
+            try self?.setTextSize(payload) ?? "null"
+        }
         bridge.register("shell.hideWindowButtons") { [weak self] payload in
             let hidden = try ShellPayload.decode(
                 ShellWindowController.HideWindowButtonsPayload.self, payload
@@ -327,6 +336,22 @@ public final class ShellHost: NSObject {
             self?.present(try ShellPayload.decode(PresentingPayload.self, payload).on)
             return "null"
         }
+    }
+
+    private struct TextSizePayload: Decodable { var percent: Int }
+
+    /// `shell.setTextSize`: how large the interface is drawn, in the window at once and in the panel
+    /// over other apps the next time it comes. Any size but the four is refused and changes nothing. It
+    /// is kept for the next launch, which has it before the page is loaded.
+    func setTextSize(_ payload: String) throws -> String {
+        let percent = try ShellPayload.decode(TextSizePayload.self, payload).percent
+        guard let size = TextSize(rawValue: percent) else {
+            throw BridgeError.badRequest("the text size is 100, 110, 125 or 150 percent")
+        }
+        textSize = size
+        windowController?.setTextSize(size)
+        if let file = configuration.textSizeFile { TextSizeMemory.remember(size, in: file) }
+        return "{}"
     }
 
     func info() -> String {

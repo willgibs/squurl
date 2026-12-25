@@ -115,6 +115,11 @@ enum ShellPictures {
     ) async throws {
         begin("starting the page")
         _ = try await walk.page(helpers)
+        if let percent = ProcessInfo.processInfo.environment["SQUURL_PICTURES_TEXT"] {
+            begin("drawing the text at \(percent) percent")
+            let drawn = try await walk.page(largerText, ["percent": percent])
+            if let error = drawn["error"] as? String { throw Unready(message: error) }
+        }
 
         // The first launch, before anything is added.
         let samples =
@@ -151,6 +156,8 @@ enum ShellPictures {
         }
         _ = try await walk.page("await window.__pics.settle(); return '{}';")
         await walk.everywhere(states)
+        await held(&walk)
+        await overOtherApps(&walk, host: host)
         await walk.everywhere(youngStates)
         // Sort files what the other states show, and comes after them; the thousands come last.
         guard walk.wants(sortStates) || walk.wants(thousandsStates) else { return }
@@ -315,8 +322,13 @@ enum ShellPictures {
                 NSApplication.shared.appearance = NSAppearance(named: appearance)
                 window.appearance = NSAppearance(named: appearance)
                 for width in widths {
+                    // Narrow is the window's minimum, which grows with the text.
+                    let least = window.contentMinSize
+                    let size = NSSize(
+                        width: max(width.size.width, least.width),
+                        height: max(width.size.height, least.height))
                     let frame = window.frameRect(
-                        forContentRect: NSRect(origin: .zero, size: width.size))
+                        forContentRect: NSRect(origin: .zero, size: size))
                     UnseenWindow.hide(window, size: frame.size)
                     for (state, body) in list {
                         let name = "\(state)-\(look)-\(width.name)"
@@ -349,6 +361,22 @@ enum ShellPictures {
             _ = try await page(
                 "window.__picsIds = JSON.parse(ids); return '{}';", ["ids": ids], until: end)
             whole = true
+        }
+
+        /// Keeps what `web` shows as it is, if it is asked for.
+        mutating func keep(_ name: String, of web: WKWebView) async {
+            guard wants(name) else { return }
+            let config = WKSnapshotConfiguration()
+            config.afterScreenUpdates = true
+            do {
+                let image = try await inTime(.now + .seconds(stateSeconds)) {
+                    try await web.takeSnapshot(configuration: config)
+                }
+                let file = folder.appending(path: "\(name).png")
+                try ContactSheets.png(of: image, size: web.bounds.size, ground: window)
+                    .write(to: file)
+                taken.append((name, file))
+            } catch { missing.append("\(name): \(error)") }
         }
 
         /// The page has its helpers and the ids: not after a load that was cut short.

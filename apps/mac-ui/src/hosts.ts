@@ -17,6 +17,7 @@ import {
   type SampleSession,
   type SettingsControls,
   storedAppearance,
+  storedTextSize,
   type UpdateState,
   watchChanges,
 } from "@squurl/app";
@@ -327,7 +328,9 @@ export function macMenuBar(
  */
 export function macCommands(
   bridge: SquurlBridge,
-): Required<Pick<HostServices, "openExternal" | "copyText" | "setAppearance" | "firstFrame">> {
+): Required<
+  Pick<HostServices, "openExternal" | "copyText" | "setAppearance" | "setTextSize" | "firstFrame">
+> {
   const send = async (command: string, payload: unknown) => {
     await bridge.request(command, JSON.stringify(payload));
   };
@@ -336,6 +339,7 @@ export function macCommands(
     copyText: (text) => send("shell.copyText", { text }),
     // The page sets no scheme: the web view's prefers-color-scheme follows the app's.
     setAppearance: (appearance) => send("shell.setAppearance", { appearance }),
+    setTextSize: (percent) => send("shell.setTextSize", { percent }),
     // The window appears once the page has drawn (the shell's `WindowReveal`).
     firstFrame: (screen) => void send("shell.firstFrame", { screen }).catch(() => {}),
   };
@@ -351,12 +355,13 @@ export function browserAppearance(
   };
 }
 
-/** Gives the host the stored appearance before the first render; a refusal is not retried. */
-export function applyStoredAppearance(host: HostServices): void {
+/** Gives the host what is stored of the app's looks before the first render; a refusal is not retried. */
+export function applyStoredLooks(host: HostServices): void {
   try {
     host.setAppearance?.(storedAppearance(host.preferences)).catch(() => {});
+    host.setTextSize?.(storedTextSize(host.preferences)).catch(() => {});
   } catch {
-    // The bridge is gone: the app keeps the system's appearance.
+    // The bridge is gone: the app keeps the system's appearance and the size it has.
   }
 }
 
@@ -630,7 +635,7 @@ export async function sampleRequested(bridge: SquurlBridge): Promise<boolean> {
  */
 export async function boot(): Promise<Boot> {
   const booted = await bootHost();
-  applyStoredAppearance(booted.host);
+  applyStoredLooks(booted.host);
   return booted;
 }
 
