@@ -98,6 +98,13 @@ public struct DetailID: PrefixedID {
     public init(unchecked rawValue: String) { self.rawValue = rawValue }
 }
 
+/// A kept search.
+public struct SearchID: PrefixedID {
+    public static let prefix = "sch"
+    public let rawValue: String
+    public init(unchecked rawValue: String) { self.rawValue = rawValue }
+}
+
 /// A client of the core: the app itself, a paired agent, the extension or the CLI.
 public struct ClientID: PrefixedID {
     public static let prefix = "cli"

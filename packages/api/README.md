@@ -8,8 +8,8 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
 picture (see "Contact sheets"), points at parts of one (see "Details"), visits the page of a link
-for its picture when the person asks (see "The picture of a link") and says where the library is
-(see "Where the library is").
+for its picture when the person asks (see "The picture of a link"), says where the library is
+(see "Where the library is") and keeps a search under a name (see "Kept searches").
 
 ## Versions
 
@@ -75,13 +75,13 @@ schemas from `@squurl/api`.
 ## Conventions
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
-`app`, `library`, `items`, `collections`, `tags`, `boards`, `moves`, `history`, `sync`, `clients`,
+`app`, `library`, `items`, `collections`, `tags`, `details`, `searches`, `boards`, `moves`, `history`, `sync`, `clients`,
 `inbox`, `extension`, `place`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
 
-**Ids.** `itm_`, `col_`, `tag_`, `brd_`, `nod_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
+**Ids.** `itm_`, `col_`, `tag_`, `brd_`, `nod_`, `det_`, `sch_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
 branded strings in TypeScript and the hand-written `ItemID`, `CollectionID`... structs in Swift
 (`SquurlModels/Identifiers.swift`); the generator refuses an id type Swift does not have.
 
@@ -127,7 +127,7 @@ the command line as `data` (a picture that is only called one is kept), and the 
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
-not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
+not exactly that level's collections, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
@@ -135,8 +135,8 @@ from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_runni
 `too_late` and the words of `RelocationBlock` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
-command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+`command_not_allowed`, `person_only` (a `moves` command, or a change to a kept search, from a client that is neither the app
+nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -761,6 +761,44 @@ they were made (made in the same millisecond, by id) and is absent when there ar
 - *In the feed* a detail is an `item_detail`, its key the item's id and its own, joined by "/". What a
   change of one touched (`touched`, `filter.batchId`) is its item.
 
+**Kept searches** (since 1.1.0). A search somebody made and wants to come back to: its words and its
+conditions, under a name. It holds no items. What it finds is what fits it when it is asked, so it
+fills itself, and nothing is ever put into one.
+
+- *What it asks for.* `words` are what `filter.text` takes. A `SearchCondition` is one of: `tag`,
+  `collection`, `kinds`, `added` (a range that goes by today), `dates` (chosen days), `color`,
+  `like` (pictures like one item's) and `untagged`; every one must hold. A tag or a collection named twice is
+  kept once, at most twenty of each; of the others there is one, and `added` and `dates` are
+  the same one. INVALID, with an issue at the condition: a second one, dates with neither end, a
+  day that is not in the calendar. INVALID as well: a search that asks for nothing at all (at
+  `$.params.conditions`, or `$.params.words` when clearing them leaves nothing), and a name of white
+  space.
+- *Asking it.* `filter` in an answer is what the search comes to at that moment, for `items.query`,
+  `items.sheet` and `library.colors`; a client works out nothing. With `likeId` it is the filter of
+  `items.similar`, and `likeId` its item. Hidden and trashed items are never in it.
+- *Days* are those of the Mac the library is open on, `to` included, from the calendar, never by
+  adding 24 hours: a day whose midnight does not exist there starts at its first moment, one whose
+  midnight comes twice at the first. A `to` before the `from` is swapped with it. A range is kept by
+  its name, so `this_year` is another year in January; chosen days stay. `src/search-days.ts` and the
+  Swift core work them out alike, held by `conformance/day-pairs.json`.
+- *What is gone.* A tag, a collection or an item is kept by id, so a new name is followed: `name` in an answer is the
+  one it has now. Once it is deleted the condition says `gone: true`, with the last name a tag or a
+  collection had when the search was kept or changed (an item's title goes with the item), and stays
+  in the filter: the search finds nothing, rather than more than was asked for. An undo of the
+  deletion makes it whole. An update may repeat a condition whose tag is gone; a new one, or one in
+  another search, is NOT_FOUND. An item in the Trash is not gone.
+- *Order.* `sort` is the order it was kept with, absent for none in particular. It has to be one `items.query`
+  would take with the filter, and a search with `like` has none: else INVALID at `$.params.sort`.
+  When an update takes away the color or the words that `sort` was the order of, `sort` goes too.
+- *Changing them.* `searches.create` puts it last; `searches.update` is a patch, `conditions` all of
+  them at once; `searches.reorder` takes every id once (CONFLICT `siblings_changed`). Each is one
+  activity with one undo. **Only the app and the command line may** (SCOPE_DENIED `person_only`): a kept search
+  goes on by itself, so a person makes it. An agent reads them with `searches.list`.
+- *From a newer Squurl.* A search with a condition this one does not know says `newer: true`, lists the
+  conditions it does know, and has a filter that nothing fits. It can be renamed, moved and deleted, and
+  is as it was in the newer one.
+- *In the feed* it is a `search`, its key its id. `touched.searchIds` names the ones a change touched.
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -895,8 +933,8 @@ client's activity still says what kind of client it was. `touched` says what the
 as ids (a client resolves the names it shows): `items`, how many items it added, edited, moved,
 tagged, gave a detail or took out of a collection; `collectionIds`, the collections it created, edited, deleted
 or changed the membership of; `tagIds`, the tags it attached, detached, created, edited, renamed or
-deleted; `boardIds`, the boards it made, renamed, trashed, restored or changed anything on, absent
-when there are none. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
+deleted; `boardIds`, the boards it made, renamed, trashed, restored or changed anything on, and `searchIds`, the kept searches it made, changed, moved or
+deleted, each absent when there are none. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
 Trashing or hiding an item does not touch the collections or boards it is in, and putting an item
 on a board does not touch the item. An activity written before
 0.10.0 has no `clientKind` and no `touched`, and its `clientName` is the client's name now, as
@@ -908,7 +946,7 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.pages`,
 `items.pageText`, `items.matches`,
 `items.similar`, `boards.get`, `boards.picture` and `sync.changes` (not `library.info`,
-`collections.list`, `tags.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
+`collections.list`, `tags.list`, `searches.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name; `items.pageText`: the pages whose words it
 returned); it has no `touched`. Counts only: nothing
@@ -953,6 +991,10 @@ detail.
 | `details.add` | Added a detail to 1 item |
 | `details.update` | Edited a detail of 1 item |
 | `details.remove` | Removed a detail from 1 item |
+| `searches.create` | Kept search Teal packaging |
+| `searches.update` | Edited search Teal packaging (its name after the change) |
+| `searches.reorder` | Reordered searches |
+| `searches.delete` | Deleted search Teal packaging |
 | `boards.create` | Created board Vessels; with items on it: Created board Vessels with 7 items |
 | `boards.update` | Renamed board Vessels to Urns |
 | `boards.applyOps` | Edited board Vessels |
@@ -1052,7 +1094,7 @@ older than a removed row gets CURSOR_EXPIRED: resync from scratch.
 | `boardInTrash` | CONFLICT, `reason: "in_trash"` |
 | `boardFull`, `boardFullOfWords` | CONFLICT, `reason: "board_full"` |
 | `noPicture` | CONFLICT, `reason: "no_picture"` |
-| `placeRefused` | INVALID, with its issues |
+| `placeRefused`, `searchRefused` | INVALID, with its issues |
 | `detailsFull`, `detailsFullOfWords` | CONFLICT, `reason: "details_full"` |
 | `boardAllowanceSpent` | RATE_LIMITED, `reason: "board_changes"`, retryable |
 | `cursorExpired` | CURSOR_EXPIRED |

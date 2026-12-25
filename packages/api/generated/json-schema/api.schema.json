@@ -135,6 +135,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "searchIds": {
+          "items": {
+            "$ref": "#/$defs/SearchID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "tagIds": {
           "items": {
             "$ref": "#/$defs/TagID"
@@ -449,6 +456,22 @@
       "required": [
         "kind",
         "url"
+      ],
+      "type": "object"
+    },
+    "AddedCondition": {
+      "properties": {
+        "range": {
+          "$ref": "#/$defs/SearchRange"
+        },
+        "type": {
+          "const": "added",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "range"
       ],
       "type": "object"
     },
@@ -2105,7 +2128,8 @@
         "board_node",
         "external_ref",
         "client",
-        "item_detail"
+        "item_detail",
+        "search"
       ],
       "type": "string"
     },
@@ -2735,6 +2759,28 @@
       ],
       "type": "object"
     },
+    "CollectionCondition": {
+      "properties": {
+        "gone": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "const": "collection",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "type": "object"
+    },
     "CollectionID": {
       "description": "A collection: \"col_\" and a 26-character ULID.",
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -3029,6 +3075,27 @@
       ],
       "type": "object"
     },
+    "ColorCondition": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "type": {
+          "const": "color",
+          "type": "string"
+        },
+        "word": {
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "color"
+      ],
+      "type": "object"
+    },
     "CommandLayer": {
       "description": "core: the per-library core. service: the app-level service (clients, Inbox), app only.",
       "enum": [
@@ -3042,6 +3109,24 @@
       "maxLength": 1024,
       "minLength": 1,
       "type": "string"
+    },
+    "DatesCondition": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/SearchDay"
+        },
+        "to": {
+          "$ref": "#/$defs/SearchDay"
+        },
+        "type": {
+          "const": "dates",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
     },
     "DetailID": {
       "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
@@ -5065,6 +5150,86 @@
         }
       ]
     },
+    "KeptSearch": {
+      "description": "A search somebody kept: words and conditions under a name. It holds no items; what it finds is what fits it when it is asked.",
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/SearchCondition"
+          },
+          "type": "array"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "id": {
+          "$ref": "#/$defs/SearchID"
+        },
+        "likeId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "newer": {
+          "type": "boolean"
+        },
+        "position": {
+          "type": "number"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sort": {
+          "$ref": "#/$defs/ItemSort"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "words": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "conditions",
+        "position",
+        "createdAt",
+        "updatedAt",
+        "rev",
+        "filter"
+      ],
+      "type": "object"
+    },
+    "KindsCondition": {
+      "properties": {
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "type": "array"
+        },
+        "type": {
+          "const": "kinds",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "kinds"
+      ],
+      "type": "object"
+    },
     "LayoutRow": {
       "description": "[id, width, height, color]: color is the item’s color as 0xRRGGBB, or null until known.",
       "items": false,
@@ -5268,6 +5433,28 @@
       },
       "required": [
         "displayPath"
+      ],
+      "type": "object"
+    },
+    "LikeCondition": {
+      "properties": {
+        "gone": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "const": "like",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
       ],
       "type": "object"
     },
@@ -6536,6 +6723,233 @@
       ],
       "type": "string"
     },
+    "SearchCondition": {
+      "description": "One thing a kept search asks for besides its words. Every one must hold.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TagCondition"
+        },
+        {
+          "$ref": "#/$defs/CollectionCondition"
+        },
+        {
+          "$ref": "#/$defs/KindsCondition"
+        },
+        {
+          "$ref": "#/$defs/AddedCondition"
+        },
+        {
+          "$ref": "#/$defs/DatesCondition"
+        },
+        {
+          "$ref": "#/$defs/ColorCondition"
+        },
+        {
+          "$ref": "#/$defs/LikeCondition"
+        },
+        {
+          "$ref": "#/$defs/UntaggedCondition"
+        }
+      ]
+    },
+    "SearchDay": {
+      "description": "A calendar day where the library is open, yyyy-MM-dd.",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "type": "string"
+    },
+    "SearchID": {
+      "description": "A kept search: \"sch_\" and a 26-character ULID.",
+      "pattern": "^sch_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "sch"
+    },
+    "SearchRange": {
+      "description": "Days that go by today and move on with it. last_7_days and last_30_days count today. this_year is next year's in January; before_this_year ends with the last day of the year before.",
+      "enum": [
+        "today",
+        "last_7_days",
+        "last_30_days",
+        "this_year",
+        "before_this_year"
+      ],
+      "type": "string"
+    },
+    "SearchResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "search": {
+          "$ref": "#/$defs/KeptSearch"
+        }
+      },
+      "required": [
+        "search",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "SearchesCreateParams": {
+      "description": "Words, a condition, or both: a search that asks for nothing is INVALID.",
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/SearchCondition"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sort": {
+          "$ref": "#/$defs/ItemSort"
+        },
+        "words": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "conditions"
+      ],
+      "type": "object"
+    },
+    "SearchesDeleteParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SearchID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "SearchesDeleteResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        }
+      },
+      "required": [
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "SearchesListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "SearchesListResult": {
+      "properties": {
+        "searches": {
+          "items": {
+            "$ref": "#/$defs/KeptSearch"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "searches"
+      ],
+      "type": "object"
+    },
+    "SearchesReorderParams": {
+      "description": "Renumbers the positions 1, 2, 3... in the given order, as one activity (one undo). Fails with CONFLICT (details.reason siblings_changed) when ids is not exactly the kept searches; nothing changes then.",
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/SearchID"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "SearchesReorderResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "SearchesUpdateParams": {
+      "description": "A patch: a missing key keeps the value, null clears it, a value sets it.",
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/SearchCondition"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/SearchID"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemSort"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "SheetEntry": {
       "properties": {
         "id": {
@@ -6635,7 +7049,7 @@
           "items": {
             "$ref": "#/$defs/ChangeEntity"
           },
-          "maxItems": 13,
+          "maxItems": 14,
           "type": "array"
         },
         "excludeOwn": {
@@ -6781,6 +7195,28 @@
         "itemCount",
         "createdAt",
         "rev"
+      ],
+      "type": "object"
+    },
+    "TagCondition": {
+      "properties": {
+        "gone": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "const": "tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
       ],
       "type": "object"
     },
@@ -7113,6 +7549,18 @@
           "$ref": "#/$defs/UndoBatch"
         }
       ]
+    },
+    "UntaggedCondition": {
+      "properties": {
+        "type": {
+          "const": "untagged",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
     },
     "UpsertConflict": {
       "properties": {

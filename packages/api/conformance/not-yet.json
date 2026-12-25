@@ -10,6 +10,11 @@
     "place.open",
     "place.openEarlier",
     "place.openNew",
-    "place.stop"
+    "place.stop",
+    "searches.create",
+    "searches.delete",
+    "searches.list",
+    "searches.reorder",
+    "searches.update"
   ]
 }

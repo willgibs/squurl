@@ -165,6 +165,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "ItemsStopPicturesResult": return try body(API.ItemsStopPicturesResult.self)
     case "ItemsUpdateParams": return try body(API.ItemsUpdateParams.self)
     case "ItemsUpdateResult": return try body(API.ItemsUpdateResult.self)
+    case "KeptSearch": return try body(API.KeptSearch.self)
     case "LayoutRow": return try body(API.LayoutRow.self)
     case "LibraryColor": return try body(API.LibraryColor.self)
     case "LibraryColorsParams": return try body(API.LibraryColorsParams.self)
@@ -213,6 +214,16 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "RelocationResult": return try body(API.RelocationResult.self)
     case "RelocationRoom": return try body(API.RelocationRoom.self)
     case "RelocationWait": return try body(API.RelocationWait.self)
+    case "SearchCondition": return try body(API.SearchCondition.self)
+    case "SearchResult": return try body(API.SearchResult.self)
+    case "SearchesCreateParams": return try body(API.SearchesCreateParams.self)
+    case "SearchesDeleteParams": return try body(API.SearchesDeleteParams.self)
+    case "SearchesDeleteResult": return try body(API.SearchesDeleteResult.self)
+    case "SearchesListParams": return try body(API.SearchesListParams.self)
+    case "SearchesListResult": return try body(API.SearchesListResult.self)
+    case "SearchesReorderParams": return try body(API.SearchesReorderParams.self)
+    case "SearchesReorderResult": return try body(API.SearchesReorderResult.self)
+    case "SearchesUpdateParams": return try body(API.SearchesUpdateParams.self)
     case "SheetEntry": return try body(API.SheetEntry.self)
     case "SheetPicture": return try body(API.SheetPicture.self)
     case "SyncChangesParams": return try body(API.SyncChangesParams.self)
@@ -312,6 +323,16 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:details.update": return try body(API.ResponseEnvelope<API.DetailsUpdateResult>.self)
     case "request:details.remove": return try body(API.RequestEnvelope<API.DetailsRemoveParams>.self)
     case "response:details.remove": return try body(API.ResponseEnvelope<API.DetailsRemoveResult>.self)
+    case "request:searches.list": return try body(API.RequestEnvelope<API.SearchesListParams>.self)
+    case "response:searches.list": return try body(API.ResponseEnvelope<API.SearchesListResult>.self)
+    case "request:searches.create": return try body(API.RequestEnvelope<API.SearchesCreateParams>.self)
+    case "response:searches.create": return try body(API.ResponseEnvelope<API.SearchResult>.self)
+    case "request:searches.update": return try body(API.RequestEnvelope<API.SearchesUpdateParams>.self)
+    case "response:searches.update": return try body(API.ResponseEnvelope<API.SearchResult>.self)
+    case "request:searches.reorder": return try body(API.RequestEnvelope<API.SearchesReorderParams>.self)
+    case "response:searches.reorder": return try body(API.ResponseEnvelope<API.SearchesReorderResult>.self)
+    case "request:searches.delete": return try body(API.RequestEnvelope<API.SearchesDeleteParams>.self)
+    case "response:searches.delete": return try body(API.ResponseEnvelope<API.SearchesDeleteResult>.self)
     case "request:boards.list": return try body(API.RequestEnvelope<API.BoardsListParams>.self)
     case "response:boards.list": return try body(API.ResponseEnvelope<API.BoardsListResult>.self)
     case "request:boards.get": return try body(API.RequestEnvelope<API.BoardsGetParams>.self)
@@ -431,6 +452,7 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (API.MoveID.prefix, "mov"),
     (NodeID.prefix, "nod"),
     (API.RelocationID.prefix, "rel"),
+    (SearchID.prefix, "sch"),
     (TagID.prefix, "tag"),
     (API.WatchedFolderID.prefix, "wf"),
 ]
