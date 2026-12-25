@@ -62,7 +62,8 @@ public final class WatchedFolders: Sendable {
 
     let support: String
     let home: String
-    let library: String?
+    /// The library's folder, with its links resolved: the one open now, or last.
+    private let library: Mutex<String?>
     let screenshots: @Sendable () -> String?
     let log: @Sendable (String) -> Void
     let list: Mutex<List>
@@ -78,14 +79,18 @@ public final class WatchedFolders: Sendable {
         self.support = support
         let homePath = home.path(percentEncoded: false)
         self.home = Self.resolved(homePath) ?? Self.trimmed(homePath)
-        self.library = library.map {
-            let path = $0.path(percentEncoded: false)
-            return Self.resolved(path) ?? Self.trimmed(path)
-        }
+        self.library = Mutex(library.map(Self.real))
         self.screenshots = screenshots
         self.log = log
         list = Mutex(Self.load(support: support, log: log))
     }
+
+    private static func real(_ folder: URL) -> String {
+        let path = folder.path(percentEncoded: false)
+        return resolved(path) ?? trimmed(path)
+    }
+
+    func setLibrary(_ folder: URL) { library.withLock { $0 = Self.real(folder) } }
 
     /// The iPhone's folder for a home folder.
     public static func phonePath(home: String) -> String { home + "/" + phoneFolder }
@@ -185,7 +190,9 @@ public final class WatchedFolders: Sendable {
             throw Self.refuse(.invalid, "disk_root")
         }
         if real == home { throw Self.refuse(.invalid, "home_folder") }
-        if let library, real == library || real.hasPrefix(library + "/") {
+        if let library = library.withLock({ $0 }),
+            real == library || real.hasPrefix(library + "/")
+        {
             throw Self.refuse(.invalid, "inside_library")
         }
         let phone = Self.phonePath(home: home)

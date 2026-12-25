@@ -123,6 +123,21 @@ describe("what the panel shows", () => {
     expect(none.actions).toEqual([]);
   });
 
+  test("Squurl open with its library away: saves are kept, and it is not told as closed", () => {
+    const waiting = viewFor({ last: undefined, connection: "away", waiting: 2 });
+    expect(waiting.status).toEqual({ text: "The library is away", on: false });
+    expect(waiting.lines).toEqual([
+      "Squurl’s library is away. They arrive in your Inbox when it is back.",
+    ]);
+    const queued = viewFor({ last: capture("page", { phase: "queued" }), connection: "away" });
+    expect(queued.title).toBe("Saved for later");
+    expect(queued.lines).toEqual([
+      "Squurl’s library is away. It will add this when the library is back.",
+    ]);
+    expect(queued.actions).toEqual(["open"]);
+    expect(queued.rows).toBe("on");
+  });
+
   test("the count's words", () => {
     expect(waitingTitle(1)).toBe("1 item waiting");
     expect(waitingTitle(2)).toBe("2 items waiting");

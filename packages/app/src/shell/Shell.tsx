@@ -69,6 +69,8 @@ import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useRecent } from "../palette/recent.ts";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
+import type { LeftAt } from "../place/leftAt.ts";
+import { isAway, type WhereItIs } from "../place/usePlace.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useKeptSearches } from "../searches/useKeptSearches.ts";
@@ -97,11 +99,13 @@ import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
   afterPart,
+  awayPart,
   boardPart,
   chosenPart,
   everythingPart,
   linksPart,
   movesPart,
+  otherLibrariesPart,
   pairingPromptPart,
   rediscoverPart,
   SHELL_PARTS,
@@ -117,7 +121,7 @@ import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
-import { ErrorState, PageComing } from "./States.tsx";
+import { ErrorState, LoadingState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
 import type { UpdateNoteView } from "./updateNote.ts";
 import { useUpdateState } from "./updates.ts";
@@ -174,6 +178,8 @@ export interface InitialState {
   /** A board open over the window. */
   board?: BoardID;
   search?: string;
+  /** How far the grid is scrolled, once its view has loaded. */
+  scrollTop?: number;
   /** Select the first n items once they are laid out. */
   select?: number;
   /** The kinds the library shows (not remembered between launches); none is every kind. */
@@ -197,6 +203,17 @@ export interface AppProps {
   pageRetryMs?: number;
 }
 
+export interface ShellProps extends AppProps {
+  /** Where the library is; null until that is known. */
+  where: WhereItIs | null;
+  /** Where the person stood in this library before it went, when it did. */
+  left: LeftAt | null;
+  /** The window ends, since its library went: where the person stood in it. */
+  onLeave(left: LeftAt): void;
+  /** One was open in this window before. */
+  wasOpen: boolean;
+}
+
 /** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
 export interface ShellProbe {
   grid: GridHandle<ItemID, Item> | null;
@@ -217,12 +234,18 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
 export function Shell({
   client: real,
   host: realHost = browserHost,
-  initial,
+  initial: asked,
   library,
   agents: agentOptions,
   search: searchClock,
   pageRetryMs,
-}: AppProps): ReactElement {
+  where,
+  left,
+  onLeave,
+  wasOpen,
+}: ShellProps): ReactElement {
+  // Once: what the window began with.
+  const [initial] = useState(left?.start ?? asked);
   const shell = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLElement>(null);
   const grid = useRef<GridHandle<ItemID, Item>>(null);
@@ -250,8 +273,11 @@ export function Shell({
   useEffect(() => connectHost(host, notice), [host, notice]);
   const { store, snap } = useLibrary(client, library);
   const collections = snap?.collections ?? NO_COLLECTIONS;
-  const libraryError = snap?.status === "error" ? snap.error : null;
   const closed = snap?.status === "error";
+  // The library is somewhere else, or on its way: nothing failed.
+  const away =
+    where && where.place.state !== "open" && where.place.state !== "failed" ? where : null;
+  const libraryError = closed && !isAway(snap.error) ? snap.error : null;
   const mediaOf = useMedia(host, store);
   const pageMedia = usePageMedia(host, store);
   const searchPictures = useSearchPictures(client, store, !!snap?.searches.length, searchClock);
@@ -344,13 +370,13 @@ export function Shell({
   const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
   // Deleted while it shows, a collection gives way to the library, with what was searched for in it.
   const { become } = at;
-  const wasOpen = useRef<CollectionID | null>(null);
+  const wasShown = useRef<CollectionID | null>(null);
   const isListed = snap?.status === "ready";
   useEffect(() => {
-    if (openCollection) wasOpen.current = openCollection.id;
-    else if (openId && openId === wasOpen.current && isListed) become("all");
+    if (openCollection) wasShown.current = openCollection.id;
+    else if (openId && openId === wasShown.current && isListed) become("all");
   }, [openCollection, openId, isListed, become]);
-  const error = libraryError ?? rows.error;
+  const error = libraryError ?? (isAway(rows.error) ? null : rows.error);
 
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
   const columns = useColumns(area, size, mode);
@@ -358,6 +384,7 @@ export function Shell({
   const settings = useSettingsControls(realHost);
   const { open: openSettings } = settings;
   const partsHere = usePreload(SHELL_PARTS, drawn);
+  const AwayPart = usePart(awayPart, away !== null);
   // Something can be chosen as soon as there are cards.
   const Chosen = usePart(chosenPart, drawn);
   const chooseFolders = useRef<(() => void) | undefined>(undefined);
@@ -739,14 +766,46 @@ export function Shell({
     [leaveSort, showOwnNow],
   );
   const initialSelect = useRef(initial?.select ?? 0);
+  const initialScroll = useRef(initial?.scrollTop ?? 0);
   const onGridLoaded = () => {
     onLoaded();
     const ctl = grid.current?.controller;
+    const down = initialScroll.current;
+    initialScroll.current = 0;
+    if (down > 0) ctl?.scrollBy(down);
     if (!ctl || ctl.rows.count === 0 || initialSelect.current === 0) return;
     const first = ctl.rows.rows.slice(0, initialSelect.current).map((r) => r[0]);
     initialSelect.current = 0;
     ctl.setSelection(ctl.selection.union(first));
   };
+  // Another library in the same place has nothing of what was looked at in the one before.
+  const libraryId = snap?.info?.id;
+  const isAnother = left !== null && libraryId !== undefined && libraryId !== left.libraryId;
+  const { go: goTo } = at;
+  useEffect(() => {
+    if (!isAnother) return;
+    initialScroll.current = 0;
+    goTo({ mode: "library", view: "all", search: NO_SEARCH });
+  }, [isAnother, goTo]);
+  const leave = useEvent(() => {
+    if (!where || away || !libraryId || samples.session) return;
+    const { words, kinds, chips } = at.search;
+    onLeave({
+      libraryId,
+      displayPath: where.place.displayPath,
+      start: {
+        mode,
+        view,
+        search: words,
+        kinds: [...kinds],
+        conditions: [...chips],
+        scrollTop: grid.current?.controller.scrollTop ?? 0,
+        ...(at.board && { board: at.board }),
+      },
+    });
+  });
+  // Before the page is taken apart, while the grid still knows how far it is scrolled.
+  useLayoutEffect(() => () => leave(), [leave]);
   // Show in Squurl, from the browser extension (the window has already come forward).
   useEffect(
     () =>
@@ -802,7 +861,8 @@ export function Shell({
   const LinksLayer = usePart(linksPart, pictures.presses.length > 0);
   const intake = useIntake({
     real,
-    host: host.intake,
+    // What is given to the app while the library is away is for the window that opens with it.
+    host: away ? undefined : host.intake,
     samplesOpen: samples.isOpen,
     files: files.own,
     collections,
@@ -1181,7 +1241,25 @@ export function Shell({
     if (closed) failure.onRetry();
     rows.retry();
   };
-  const problem = { ...(libraryError ? failure : {}), error, onRetry: retry };
+  const { chooseLibrary } = realHost;
+  const Others = usePart(otherLibrariesPart, libraryError !== null && !!chooseLibrary);
+  const offers = {
+    ...failure.offers,
+    onRetry: retry,
+    // One that was only just chosen never was.
+    wasOpen: wasOpen && !failure.offers.onBack,
+  };
+  if (libraryError && chooseLibrary && !offers.onBack)
+    offers.others = Others ? (
+      <Others
+        earlier={where?.earlier ?? []}
+        client={real}
+        chooseLibrary={chooseLibrary}
+        copies={realHost}
+        onDamaged={failure.onDamaged}
+      />
+    ) : null;
+  const problem = { ...(libraryError ? offers : { onRetry: retry }), error };
   // The Mac app's window appears once this first screen has been drawn, and the parts follow it.
   const { firstFrame } = host;
   const onDrawn = useCallback(
@@ -1193,7 +1271,7 @@ export function Shell({
   );
   useFirstFrame(
     firstScreen({
-      error: !!error,
+      error: !!error || (away !== null && AwayPart !== null),
       mode,
       libraryReady: snap?.status === "ready" && !start.undecided,
       grid: rows.status,
@@ -1206,6 +1284,7 @@ export function Shell({
   const settled =
     partsHere &&
     (!!error ||
+      (away !== null && AwayPart !== null) ||
       (rediscover.row !== undefined &&
         (mode !== "library" ||
           (rows.status.state !== "loading" &&
@@ -1374,7 +1453,7 @@ export function Shell({
     ),
     collections: () =>
       libraryError ? (
-        <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
+        <ErrorState message={errorText(libraryError)} {...offers} />
       ) : !Small ? (
         <PageComing part={smallPart} />
       ) : (
@@ -1400,7 +1479,7 @@ export function Shell({
       ),
     boards: () =>
       libraryError ? (
-        <ErrorState {...failure} message={errorText(libraryError)} onRetry={retry} />
+        <ErrorState message={errorText(libraryError)} {...offers} />
       ) : !BoardPart ? (
         <PageComing part={boardPart} />
       ) : (
@@ -1458,28 +1537,44 @@ export function Shell({
         {...start.attributes}
       >
         <main ref={area} className="sq-shell-grid-area">
-          {mode === "library" && EverythingPart ? (
-            <EverythingPart.Everything
-              handle={wall}
-              client={client}
-              store={store}
-              grid={grid}
-              area={area}
-              whole={everything.whole}
-              items={rows.items}
-              ready={rows.status.state === "ready"}
-              narrowed={narrowed(at)}
-              most={EVERYTHING_MOST}
-              mediaOf={mediaOf}
-              offered={everything.offered}
-              open={everything.open}
-              onOpen={everything.setOpen}
-              onVisit={visitByColor}
-              size={size}
-              onSize={setSize}
-            />
-          ) : null}
-          {pages[mode]()}
+          {away ? (
+            AwayPart && away.place.state !== "opening" ? (
+              <AwayPart
+                place={away.place}
+                earlier={away.earlier}
+                client={real}
+                chooseLibrary={realHost.chooseLibrary}
+                copies={realHost}
+              />
+            ) : (
+              <LoadingState opening={away.place.state === "opening"} />
+            )
+          ) : (
+            <>
+              {mode === "library" && EverythingPart ? (
+                <EverythingPart.Everything
+                  handle={wall}
+                  client={client}
+                  store={store}
+                  grid={grid}
+                  area={area}
+                  whole={everything.whole}
+                  items={rows.items}
+                  ready={rows.status.state === "ready"}
+                  narrowed={narrowed(at)}
+                  most={EVERYTHING_MOST}
+                  mediaOf={mediaOf}
+                  offered={everything.offered}
+                  open={everything.open}
+                  onOpen={everything.setOpen}
+                  onVisit={visitByColor}
+                  size={size}
+                  onSize={setSize}
+                />
+              ) : null}
+              {pages[mode]()}
+            </>
+          )}
           {start.layer}
         </main>
         {/* What acts on the page comes right after it, for Tab: before the sidebar and the toolbar. */}
@@ -1560,41 +1655,47 @@ export function Shell({
             onAllBoards={showBoards}
           />
         ) : null}
-        <div className="sq-shell-toolbar-wrap">
-          <ShellToolbar
-            mode={mode}
-            onMode={showMode}
-            search={words}
-            onSearch={search.setWords}
-            searchRef={searchField}
-            view={viewChoices[mode]()}
-            everything={everything.button}
-            keep={
-              everything.open && EverythingPart && keptPicture ? (
-                <EverythingPart.KeepAsPicture wall={wall} out={keptPicture} toast={toast} />
-              ) : null
-            }
-            kinds={kinds}
-            onKinds={setKinds}
-            onClearKinds={clearKinds}
-            onAdd={inTrash ? undefined : intake.choose}
-            libraryControls={mode === "library"}
-            addOnly={start.whole}
-            create={
-              mode === "collections"
-                ? { label: "New Collection", run: startCreate }
-                : mode === "boards"
-                  ? { label: "New Board", run: newBoard }
-                  : undefined
-            }
-            tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
-            onClearTag={clearTag}
-            agents={boards.open ? { ...agents, open: false } : agents}
-            onOpenAgents={openFromAgents}
-            conditions={searchConditions}
-            closed={!!libraryError}
-          />
-        </div>
+        {/* The toolbar holds nothing that works without a library; the window is dragged by its
+            top all the same. */}
+        {away ? (
+          <div className="sq-shell-away-drag" data-drag-region="" aria-hidden="true" />
+        ) : (
+          <div className="sq-shell-toolbar-wrap">
+            <ShellToolbar
+              mode={mode}
+              onMode={showMode}
+              search={words}
+              onSearch={search.setWords}
+              searchRef={searchField}
+              view={viewChoices[mode]()}
+              everything={everything.button}
+              keep={
+                everything.open && EverythingPart && keptPicture ? (
+                  <EverythingPart.KeepAsPicture wall={wall} out={keptPicture} toast={toast} />
+                ) : null
+              }
+              kinds={kinds}
+              onKinds={setKinds}
+              onClearKinds={clearKinds}
+              onAdd={inTrash ? undefined : intake.choose}
+              libraryControls={mode === "library"}
+              addOnly={start.whole}
+              create={
+                mode === "collections"
+                  ? { label: "New Collection", run: startCreate }
+                  : mode === "boards"
+                    ? { label: "New Board", run: newBoard }
+                    : undefined
+              }
+              tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
+              onClearTag={clearTag}
+              agents={boards.open ? { ...agents, open: false } : agents}
+              onOpenAgents={openFromAgents}
+              conditions={searchConditions}
+              closed={!!libraryError}
+            />
+          </div>
+        )}
         {inTrash && Chosen ? (
           <Chosen.TrashMenu
             grid={grid}
@@ -1835,6 +1936,7 @@ export function Shell({
           client={real}
           host={settings.host}
           pairing={pairing}
+          where={where}
           onChanged={settingsChanged}
           onTookBack={undo.tookBack}
           ownId={ownId}

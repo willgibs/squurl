@@ -213,6 +213,28 @@ import WebKit
         #expect(c.made != nil && c.made !== first && c.state == .opening)
     }
 
+    /// The library's disk went or came. The page is kept for ten minutes after each use, and with it a
+    /// session on the library that was open when it was made, or on none.
+    @Test func theNextPressIsOnTheLibraryThatIsOpenNow() async throws {
+        let c = try controller()
+        _ = try await opened(c)
+        let first = try #require(c.made)
+        // The panel is up, and is not taken from under the person's hands.
+        c.libraryChanged()
+        #expect(c.made === first && c.state == .open)
+        c.close()
+        c.open()
+        let second = try #require(c.made)
+        #expect(second !== first)
+        // It is of the library that is open now, so it is kept.
+        c.close()
+        c.open()
+        #expect(c.made === second)
+        c.close()
+        c.libraryChanged()
+        #expect(c.made == nil && c.state == .away)
+    }
+
     @Test func noneComesUpWhileSquurlQuits() async throws {
         let c = try controller()
         _ = try await opened(c)

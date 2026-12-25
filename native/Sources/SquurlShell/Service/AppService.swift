@@ -5,6 +5,7 @@ import SquurlIPC
 import SquurlModels
 import SquurlService
 import SquurlStore
+import Synchronization
 
 /// Every place the app serves from. `standard` is the real one; the smoke check and tests build
 /// their own over temporary folders, so they never touch the person's socket, credentials, Inbox
@@ -105,14 +106,14 @@ public final class AppService: Sendable {
     public let paths: ServicePaths
     let composition: ServiceComposition
     public var service: ClientService { composition.service }
-    /// Nil when no library opened: nothing is imported until one does (the next launch).
+    /// Nil while no library is open: nothing is imported until one is.
     public var importer: InboxImporter? { composition.importer }
     public let browser: BrowserExtension
-    /// The library's app client; nil when no library opened.
-    let appIdentity: ClientIdentity?
-    /// The open library, or why none is open (the page's service commands are then answered
-    /// with that failure, as the session answers its own).
-    let library: Result<LibraryHost, any Error>
+    /// The page, as the open library knows it. While none is open it is somebody all the same: the
+    /// commands about this Mac are answered then too.
+    private let appIdentity: Mutex<ClientIdentity>
+    /// The extension starts with the first library that opens.
+    private let browserStarts: Mutex<Bool?>
     /// The interface-only events (`client.presence`, and the pairing events) for the page, in
     /// the order the service raised them. One consumer: the bridge's app session.
     public let events: AsyncStream<Data>
@@ -134,15 +135,14 @@ public final class AppService: Sendable {
             lock: held)
     }
 
-    /// Starts serving `opened`. When no library opened, the socket is still served: `hello` is
-    /// refused `library_closed` (docs/protocols/socket.md), and neither the Inbox importer nor the
-    /// browser extension starts.
+    /// Starts serving `opened`. While no library is open, the socket is still served: `hello` is
+    /// refused `library_closed` (docs/protocols/socket.md), and the Inbox importer and the browser
+    /// extension start with the first that opens (`attach`).
     public init(
         opened: Result<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
         lock held: InstanceLock? = nil
     ) async throws {
         self.paths = paths
-        self.library = opened
         let library = try? opened.get()
         // Bounded against a consumer that has stopped. `CoreConnection.forwardEvents` drains it on
         // the main actor into the bridge's queue whether or not the window can be seen; that queue
@@ -165,9 +165,12 @@ public final class AppService: Sendable {
         configuration.browsers = BrowserSwitch.Setup(
             root: paths.browserRoot, nativeHost: paths.nativeHost,
             place: { paths.judgesAppPlace ? AppPlace.transient(paths.helpers) : nil })
-        appIdentity = library.map { ClientIdentity.app(id: $0.store.appClientID) }
+        appIdentity = Mutex(.app(id: library?.store.appClientID ?? .generate()))
+        browserStarts = Mutex(library == nil ? developmentExtension : nil)
+        let missing: LibraryMissing? =
+            if case .failure(let why) = opened { why as? LibraryMissing } else { nil }
         composition = try await ServiceComposition(
-            core: library?.core,
+            core: library?.core, missing: missing,
             host: ServiceComposition.Host(
                 lock: lock, socket: paths.socket, service: configuration,
                 interface: { Self.post($0, to: sink, drops: drops) }))
@@ -189,21 +192,33 @@ public final class AppService: Sendable {
         drops.note(sink.yield(data))
     }
 
-    /// Starts serving once `library` has opened or failed to open (`LibraryHost.open` logs why).
+    /// Starts serving once `library` has opened or not, and serves each that opens after it.
     /// Ends in nil only when the service cannot start (another copy of the app holds the socket):
     /// the app then runs without serving, and the page's `layer: service` commands go to its
     /// session, which refuses them.
     public static func start(
-        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
+        library: AppLibrary, paths: ServicePaths, developmentExtension: Bool,
         lock: InstanceLock? = nil
     ) -> Task<AppService?, Never> {
         Task {
-            let opened: Result<LibraryHost, any Error>
-            do { opened = .success(try await library.value) } catch { opened = .failure(error) }
             do {
-                return try await AppService(
-                    opened: opened, paths: paths, developmentExtension: developmentExtension,
-                    lock: lock)
+                return try await library.serve { stand in
+                    let opened: Result<LibraryHost, any Error> =
+                        switch stand {
+                        case .open(let library): .success(library)
+                        case .missing(let why, _): .failure(why)
+                        case .failed(let error): .failure(error)
+                        case .opening, .closed: .failure(StoreError.closed)
+                        }
+                    let service = try await AppService(
+                        opened: opened, paths: paths,
+                        developmentExtension: developmentExtension, lock: lock)
+                    service.service.setPlace(library)
+                    library.onChange { [sink = service.eventSink, drops = service.eventDrops] in
+                        Self.post($0, to: sink, drops: drops)
+                    }
+                    return service
+                }
             } catch {
                 log.error("not serving the socket: \(LogLine.clean(error), privacy: .public)")
                 return nil
@@ -213,17 +228,7 @@ public final class AppService: Sendable {
 
     /// Runs one of the app's own service requests, as the page does through the bridge.
     public func handleAppRequest(_ envelope: Data) async -> Data {
-        guard let appIdentity else {
-            // No library opened: answered with why, as the page's own session answers it.
-            let failure: any Error =
-                switch library {
-                case .failure(let error): error
-                case .success: StoreError.closed
-                }
-            return CoreConnection.openFailure(
-                failure, request: String(decoding: envelope, as: UTF8.self))
-        }
-        return await service.handle(envelope, caller: appIdentity)
+        await service.handle(envelope, caller: appIdentity.withLock { $0 })
     }
 
     /// Runs `command` as the app and returns the result object, or nil on an error response.
@@ -247,4 +252,24 @@ public final class AppService: Sendable {
     /// Only the socket half of `stop`, at once: for a quit that cannot wait for the importer
     /// (a second termination signal).
     public func stopServing() { composition.stopServing() }
+}
+
+extension AppService: LibraryServing {
+    public func attach(_ core: Core) async {
+        appIdentity.withLock { $0 = .app(id: core.store.appClientID) }
+        await composition.attach(core)
+        let starts = browserStarts.withLock { starts in
+            defer { starts = nil }
+            return starts
+        }
+        if let starts { await browser.launch(developmentExtension: starts, service: self) }
+        Self.log.notice("a library is open")
+    }
+
+    public func detach(_ why: LibraryMissing) async {
+        await composition.detach(why)
+        Self.log.notice("no library is open: \(why.rawValue, privacy: .public)")
+    }
+
+    public func missing(_ why: LibraryMissing?) { composition.missing(why) }
 }

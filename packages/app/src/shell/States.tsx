@@ -7,7 +7,7 @@ import { type ReactElement, type ReactNode, type RefObject, useRef, useState } f
 import { type LazyPart, usePart } from "../lazy.ts";
 import { useGridScroll } from "./headScroll.ts";
 import { onlyFirstReturn } from "./keys.ts";
-import { copyLoss, noResultsTitle, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
+import { noResultsTitle, OPENING_TEXT, TRASH_EMPTY_TEXT, unreadColorText } from "./messages.ts";
 import { smallPart } from "./parts.ts";
 import type { FixedView } from "./views.ts";
 
@@ -182,50 +182,65 @@ export function ViewLine({
 
 /** The copy a damaged library can go back to, as the failure screen offers it. */
 export interface OfferedCopy {
-  /** When it was taken, in the person's own words for a day and time. */
+  /** When it was taken, as a sentence has it. */
   when: string;
-  /** Puts it in place; the app then starts again. A rejection closes the question. */
+  /** What its button says. */
+  label: string;
+  /** What the page says of it: when it was taken, and what came after. */
+  text: string;
+  /** Puts it in place, and the library opens with it. A rejection closes the question. */
   onOpen(): Promise<void>;
 }
 
 export interface ErrorStateProps {
   message: string;
-  onRetry(): void;
+  onRetry?: (() => void) | undefined;
+  /** "Go Back", for a library that was chosen somewhere, in place of trying again. */
+  onBack?: (() => void) | undefined;
   /** "Try Again" is starting the app again: busy, and it asks nothing more. */
   retrying?: boolean | undefined;
   /** "Show in Finder": the library's place (a library that did not open, when something is there). */
   onReveal?: (() => void) | undefined;
   /** Only when the database is damaged and a copy passes the check. */
   copy?: OfferedCopy | undefined;
+  /** It was open in this window before. */
+  wasOpen?: boolean | undefined;
+  /** The ways to another library; null while they are on their way. */
+  others?: ReactNode;
 }
 
 export function ErrorState({
   message,
   onRetry,
+  onBack,
   retrying = false,
   onReveal,
   copy,
+  wasOpen = false,
+  others,
 }: ErrorStateProps): ReactElement {
   const [asking, setAsking] = useState(false);
+  // The copy is the way out: beside it the others stand back.
+  const beside = copy ? "quiet" : "neutral";
   const Small = usePart(smallPart, asking);
   const retry = (
     <Button
-      variant="neutral"
+      variant={beside}
       size="sm"
       aria-disabled={retrying || undefined}
       aria-busy={retrying || undefined}
       onClick={(e) => {
         if (retrying || e.detail > 1) return;
-        onRetry();
+        (onBack ?? onRetry)?.();
       }}
       onKeyDown={onlyFirstReturn}
     >
-      Try Again
+      {onBack ? "Go Back" : "Try Again"}
     </Button>
   );
   const reveal = onReveal ? (
     <Button
-      variant="neutral"
+      variant={beside}
       size="sm"
       onClick={(e) => {
         if (e.detail <= 1) onReveal();
@@ -239,8 +254,8 @@ export function ErrorState({
     copy || reveal ? (
       <div className="sq-shell-state-actions">
         {copy ? (
-          <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
-            {`Open the Copy from ${copy.when}`}
+          <Button variant="ink" size="sm" onClick={() => setAsking(true)}>
+            {copy.label}
           </Button>
         ) : null}
         {retry}
@@ -251,20 +266,22 @@ export function ErrorState({
     );
   return (
     <Message
-      title="The library could not be opened"
+      title={wasOpen ? "The library was closed" : "The library could not be opened"}
       role="alert"
       action={
-        copy ? (
-          <>
-            <p className="sq-shell-state-text">{copyLoss(copy.when)}</p>
-            {actions}
-            {Small ? (
-              <Small.OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
-            ) : null}
-          </>
-        ) : (
-          actions
-        )
+        <>
+          {copy ? <p className="sq-shell-state-text">{copy.text}</p> : null}
+          {actions}
+          {copy && Small ? (
+            <Small.OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
+          ) : null}
+          {/* Here from the start and quiet: what comes into it is not read out with the words above. */}
+          {others === undefined ? null : (
+            <div className="sq-state-others" aria-live="off">
+              {others}
+            </div>
+          )}
+        </>
       }
     >
       {message}
@@ -274,12 +291,24 @@ export function ErrorState({
 
 /**
  * Shown only if loading takes a moment (the caption fades in after a delay, in CSS). It is `silent`
- * between one search and the next: what that finds is what is said.
+ * between one search and the next: what that finds is what is said. `opening`: it is the library that
+ * is on its way, which takes long when it is very large and has to be looked through or brought up to
+ * date.
  */
-export function LoadingState({ silent = false }: { silent?: boolean }): ReactElement {
+export function LoadingState({
+  silent = false,
+  opening = false,
+}: {
+  silent?: boolean;
+  opening?: boolean;
+}): ReactElement {
   return (
-    <div className="sq-shell-state sq-shell-loading" role={silent ? undefined : "status"}>
-      <p className="sq-shell-state-text">Loading</p>
+    <div
+      className="sq-shell-state sq-shell-loading"
+      role={silent ? undefined : "status"}
+      data-opening={opening ? "" : undefined}
+    >
+      <p className="sq-shell-state-text">{opening ? OPENING_TEXT : "Loading"}</p>
     </div>
   );
 }

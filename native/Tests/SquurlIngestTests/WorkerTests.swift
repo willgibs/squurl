@@ -411,6 +411,30 @@ import UniformTypeIdentifiers
         #expect(layout.file(ItemID.generate(), .thumb256, ext: "../x") == nil)
     }
 
+    /// Its disk went, or it was moved in Finder while it is open. No folder is made in its place, and
+    /// nothing is said against the picture.
+    @Test func whereNoLibraryLiesNothingIsMadeAndItIsTriedLater() throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let package = h.store.package
+        let layout = DerivedLayout(package: package)
+        let moved = h.scratch.file("Moved.squurllibrary")
+        try FileManager.default.moveItem(at: package.root, to: moved)
+        for prepare in [
+            { try layout.prepareFolder(for: .generate()) }, { try layout.prepareTemporaryFolder() },
+        ] {
+            do {
+                _ = try prepare()
+                Issue.record("a folder was made")
+            } catch let error as IngestError {
+                #expect(error.hadNoTime && !error.isPermanent)
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: package.root.path))
+        try FileManager.default.moveItem(at: moved, to: package.root)
+        _ = try layout.prepareFolder(for: .generate())
+    }
+
     @Test func aShardLinkedOutsideIsNeverWrittenThrough() throws {
         let h = try Harness()
         defer { Task { await h.finish() } }

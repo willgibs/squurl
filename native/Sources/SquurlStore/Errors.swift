@@ -15,6 +15,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case snapshotNotWhole
     /// The disk has no room left for what opening the library writes.
     case diskFull
+    /// The library is on a disk that can only be read. Nothing was changed.
+    case diskReadOnly
     /// The disk has not enough room for a snapshot (the bytes one needs are attached).
     case noRoomForCopy(Int64)
     /// A record the operation needs does not exist.
@@ -82,6 +84,9 @@ public enum StoreError: Error, Hashable, Sendable {
     /// The library's `snapshots`, `originals` or `derived` entry (its name is attached) is a
     /// symbolic link, so the library is not opened; nothing in it was changed.
     case unsafeFolder(String)
+    /// Something in a library that this Mac has not known is a link that leads out of it (its path
+    /// inside the library is attached), so it is not opened; nothing in it was changed.
+    case leadsOut(String)
     /// The library holds something Squurl did not make (what, for the log), so it is not opened;
     /// nothing in it was changed (`OpenOptions.firstLook`).
     case notOurs(String)
@@ -102,11 +107,14 @@ extension StoreError: CustomStringConvertible {
     public var description: String {
         switch self {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
+        // What it is called is somebody's, and no word for the log.
+        case .leadsOut: return "a link in the library leads out of it"
         case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
         case .notOurs(let what): return "the library holds \(what), which Squurl did not make"
         case .snapshotNotWhole: return "snapshotNotWhole"
         case .diskFull: return "diskFull"
+        case .diskReadOnly: return "diskReadOnly"
         case .stopped: return "stopped"
         case .noRoomForCopy(let bytes): return "noRoomForCopy(\(bytes))"
         case .nestingTooDeep: return "nestingTooDeep"

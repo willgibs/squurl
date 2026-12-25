@@ -40,11 +40,15 @@ interface Setup {
   failure?: Reason;
   /** With `core: "damaged"`: the copy's action is pressed, so the question shows. */
   confirm?: boolean;
+  /** With `core: "damaged"`: what is known of the time since the copy, or a copy of just now. */
+  since?: NonNullable<LibraryCopy["since"]> | "today" | undefined;
   /** Starting values for the preferences, kept in memory: `{ "grid.cardSize": '"large"' }`. */
   preferences?: Record<string, string>;
   /** "held": the grid's first page answers, its later pages wait for `__releasePages()`. */
   pages?: "held";
 }
+
+type LibraryCopy = Awaited<ReturnType<NonNullable<HostServices["libraryCopies"]>>>[number];
 
 type Reason = NonNullable<
   Awaited<ReturnType<NonNullable<HostServices["libraryFailure"]>>>
@@ -57,7 +61,7 @@ const SENTENCES: Record<Reason, string> = {
   newer:
     "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.",
   damaged:
-    "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder.",
+    "Part of your library is damaged, so Squurl keeps it closed. Your files are still in its folder.",
   "linked-folder":
     "The “snapshots” folder in your library is a link to another place. Put a real folder there, then try again.",
   "not-a-library":
@@ -69,6 +73,8 @@ const SENTENCES: Record<Reason, string> = {
   "not-created": "Squurl could not make a library in your Pictures folder.",
   "disk-full":
     "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library’s folder.",
+  "read-only":
+    "This library is on a disk that can only be read, and Squurl has to write to it. Copy the library to this Mac, then choose the copy.",
   other:
     "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
 };
@@ -101,6 +107,7 @@ function ShellStory({
   preferences,
   pages,
   confirm = false,
+  since,
   failure = core === "damaged" ? "damaged" : undefined,
 }: Setup): ReactElement {
   const [env] = useState(() => {
@@ -183,7 +190,13 @@ function ShellStory({
         host: {
           ...host,
           // The host's answer for a damaged library: one copy passes the check.
-          libraryCopies: async () => [{ date: "2026-12-07T14:30:00Z", reason: "daily" }],
+          libraryCopies: async () => [
+            {
+              date: since === "today" ? new Date().toISOString() : "2026-12-07T14:30:00Z",
+              reason: "daily",
+              ...(since && since !== "today" ? { since } : {}),
+            },
+          ],
           openLibraryCopy: async (date: string) => {
             opened.push(date);
           },
@@ -278,12 +291,36 @@ export const NotOpenNotALibrary: Story = { args: { failure: "not-a-library" } };
 export const NotOpenNotOurs: Story = { args: { failure: "not-ours" } };
 export const NotOpenNotAllowed: Story = { args: { failure: "not-allowed" } };
 export const NotOpenDiskFull: Story = { args: { failure: "disk-full" } };
+export const NotOpenReadOnly: Story = { args: { failure: "read-only" } };
 export const NotOpenOther: Story = { args: { failure: "other" } };
 /** A damaged library whose newest good copy is offered (lane SN1). */
-export const DamagedWithCopy: Story = { args: { core: "damaged" } };
+export const DamagedWithCopy: Story = {
+  args: { core: "damaged" },
+  tags: ["snap-day-2026-12-25"],
+};
+/** The same where it is known what came in since that copy. */
+export const DamagedSinceNone: Story = {
+  args: { core: "damaged", since: { added: 0, files: 0 } },
+  tags: ["no-snap"],
+};
+export const DamagedSinceOne: Story = {
+  args: { core: "damaged", since: { added: 1, files: 1, folder: "originals/2026/12" } },
+  tags: ["no-snap"],
+};
+export const DamagedSinceTwelve: Story = {
+  args: { core: "damaged", since: { added: 12, files: 9, folder: "originals/2026/12" } },
+  tags: ["snap-day-2026-12-25"],
+};
+export const DamagedToday: Story = {
+  args: { core: "damaged", since: "today" },
+  tags: ["no-snap"],
+};
 
 /** The question before that copy is opened. */
-export const DamagedCopyQuestion: Story = { args: { core: "damaged", confirm: true } };
+export const DamagedCopyQuestion: Story = {
+  args: { core: "damaged", confirm: true },
+  tags: ["snap-day-2026-12-25"],
+};
 
 export const SampleLibrary: Story = { args: { sample: true } };
 /** For the interaction tests: a live library with sample media for added items. */

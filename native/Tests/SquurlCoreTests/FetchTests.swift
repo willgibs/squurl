@@ -399,6 +399,12 @@ func leftovers(_ dir: TempDir) -> [String] {
         let tmp = dir.url.appending(path: "linked")
         try FileManager.default.createSymbolicLink(at: tmp, withDestinationURL: target.url)
         #expect(throws: (any Error).self) { _ = try MediaFetcher.createPrivateFile(in: tmp) }
+        // Its library was moved: nothing is made where it was.
+        let gone = dir.url.appending(path: "Moved.squurllibrary")
+        #expect(throws: (any Error).self) {
+            _ = try MediaFetcher.createPrivateFile(in: gone.appending(path: "tmp/fetch"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: gone.path))
         let result = await MediaFetcher(transport: serving(FakeFetchTransport.png)).fetch(
             "https://cdn.example/a.png", guarded: true, into: tmp)
         #expect(result == .failure(.storage))

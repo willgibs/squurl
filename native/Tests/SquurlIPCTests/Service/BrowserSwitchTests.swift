@@ -98,6 +98,24 @@ import Testing
         #expect(inbox.calls == ["active"])
     }
 
+    /// The library goes while what is queued is being imported: the rest needs the client to be, as
+    /// it does when the extension is turned off later.
+    @Test func offAsTheLibraryGoesKeepsTheClientUntilOneIsOpen() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        f.service.setInbox(InterruptedInbox(service: f.service))
+        #expect(await Self.set(f, "chrome", false).ok)
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(f.service.activeExtension() != nil, "what is still queued has nobody to run as")
+        // Another opens, and all of it is imported.
+        let inbox = OrderedInbox(service: f.service, app: f.app)
+        f.service.setLibrary(f.root)
+        f.service.setInbox(inbox)
+        await f.service.libraryCame()
+        #expect(inbox.calls == ["active"])
+        #expect(f.service.activeExtension() == nil)
+    }
+
     /// Whom a queued save runs as: the one active client the extension's browsers share.
     @Test func theActiveExtensionIsTheOneClientAndOnlyWhileItStands() async throws {
         let f = try Self.fixture()
@@ -608,6 +626,23 @@ import Testing
             }
             #expect(parsed.browser == nil, "\(value.prefix(20))")
         }
+    }
+}
+
+/// An Inbox whose library is let go while it imports.
+private final class InterruptedInbox: InboxCommands {
+    let service: ClientService
+    init(service: ClientService) { self.service = service }
+    func importWaiting() async {
+        service.setLibrary(nil, missing: .diskAway)
+        service.setInbox(nil)
+    }
+    func failed() async throws -> API.InboxFailedResult { API.InboxFailedResult(entries: []) }
+    func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult {
+        throw CancellationError()
+    }
+    func discard(_ params: API.InboxEntryParams) async throws -> API.InboxDiscardResult {
+        throw CancellationError()
     }
 }
 

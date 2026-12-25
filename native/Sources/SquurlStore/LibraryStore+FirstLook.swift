@@ -39,7 +39,7 @@ extension LibraryPackage {
             var info = stat()
             if lstat(file.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFLNK
             {
-                throw StoreError.notOurs("a link at \(file.lastPathComponent)")
+                throw StoreError.leadsOut(file.lastPathComponent)
             }
         }
         // Each below `base`, and ending in "/" except the first.
@@ -53,7 +53,7 @@ extension LibraryPackage {
                 case S_IFLNK:
                     let target = Self.real(URL(filePath: base + "/" + entry))
                     let staysInside = target.map { $0.hasPrefix(base + "/") } ?? false
-                    guard staysInside else { throw StoreError.notOurs("a link at \(entry)") }
+                    guard staysInside else { throw StoreError.leadsOut(entry) }
                 // A pipe keeps whoever opens it waiting.
                 default: throw StoreError.notOurs("neither a file nor a folder at \(entry)")
                 }

@@ -1,7 +1,8 @@
 import type { LibraryStore } from "@squurl/data";
 import { useEffect, useMemo, useState } from "react";
-import type { HostServices, LibraryFailure } from "../host.ts";
-import { addedWords } from "./details.ts";
+import type { HostServices, LibraryCopy, LibraryFailure } from "../host.ts";
+import type { DamagedChoice } from "../place/useChoice.ts";
+import { offeredCopy } from "./copyWords.ts";
 import type { ErrorStateProps } from "./States.tsx";
 
 /**
@@ -13,7 +14,15 @@ export function useLibraryFailure(
   failed: boolean,
   store: LibraryStore | null,
   host: HostServices,
-): Pick<ErrorStateProps, "onRetry" | "retrying" | "onReveal" | "copy"> {
+): {
+  onRetry(): void;
+  /** What the screen offers, and its words where they are not those of this library. */
+  offers: Pick<ErrorStateProps, "retrying" | "onReveal" | "copy" | "onBack" | "others"> & {
+    message?: string;
+  };
+  /** Another library was chosen there, and is damaged as well: its copy is offered until they go back. */
+  onDamaged(choice: DamagedChoice | null): void;
+} {
   const [retrying, setRetrying] = useState(false);
   const { relaunch, revealLibrary, openLibraryCopy } = host;
   const onRetry = () => {
@@ -25,10 +34,12 @@ export function useLibraryFailure(
   };
 
   const [failure, setFailure] = useState<LibraryFailure | null>(null);
-  const [copyDate, setCopyDate] = useState<string | null>(null);
+  const [newest, setNewest] = useState<LibraryCopy | null>(null);
+  const [chosen, setChosen] = useState<DamagedChoice | null>(null);
   useEffect(() => {
     setFailure(null);
-    setCopyDate(null);
+    setNewest(null);
+    setChosen(null);
     if (!failed) return;
     let live = true;
     host.libraryFailure?.().then(
@@ -39,7 +50,7 @@ export function useLibraryFailure(
     );
     host.libraryCopies?.().then(
       (copies) => {
-        if (live) setCopyDate(copies[0]?.date ?? null);
+        if (live) setNewest(copies[0] ?? null);
       },
       () => {},
     );
@@ -58,10 +69,12 @@ export function useLibraryFailure(
   );
   const copy = useMemo(
     () =>
-      copyDate && openLibraryCopy
-        ? { when: addedWords(copyDate), onOpen: () => openLibraryCopy(copyDate) }
-        : undefined,
-    [copyDate, openLibraryCopy],
+      (newest && openLibraryCopy && offeredCopy(newest, () => openLibraryCopy(newest.date))) ||
+      undefined,
+    [newest, openLibraryCopy],
   );
-  return { onRetry, retrying, onReveal, copy };
+  const offers = chosen
+    ? { ...chosen, onBack: () => setChosen(null) }
+    : { retrying, onReveal, copy };
+  return { onRetry, offers, onDamaged: setChosen };
 }

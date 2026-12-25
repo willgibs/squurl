@@ -105,9 +105,16 @@ public struct LibraryPackage: Hashable, Sendable {
     func readManifest() throws -> LibraryManifest {
         // A package someone else made may be opened, so the manifest is bounded and counted
         // before it is decoded (it is a few hundred bytes when the app writes it).
-        guard let data = try? Self.read(manifestURL, maxBytes: Self.manifestMaxBytes),
-            JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil
-        else {
+        let data: Data
+        do { data = try Self.read(manifestURL, maxBytes: Self.manifestMaxBytes) } catch let error
+            as CocoaError
+            where [.fileReadNoPermission, .fileWriteNoPermission].contains(error.code)
+        {
+            // It may well be one: macOS did not allow its disk, or its folder is somebody else's. A
+            // `FileHandle` says "write" for a file it may not read.
+            throw error
+        } catch { throw StoreError.notALibrary(root.lastPathComponent) }
+        guard JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil else {
             throw StoreError.notALibrary(root.lastPathComponent)
         }
         let decoder = JSONDecoder()
@@ -158,7 +165,8 @@ public struct LibraryPackage: Hashable, Sendable {
             guard errno == ENOENT, there.path.utf8.count > root.path.utf8.count else { break }
             there.deleteLastPathComponent()
         }
-        // Its disk can have gone; no folder is made in the library's place then.
+        // Its disk can have gone, or its folder was moved while it is open. No folder is made in the
+        // library's place then: what is saved would lie there, apart from the library that names it.
         guard let base = Self.real(root) else { throw CocoaError(.fileNoSuchFile) }
         guard let real = Self.real(there), real == base || real.hasPrefix(base + "/") else {
             throw StoreError.unsafeFolder(folder.lastPathComponent)

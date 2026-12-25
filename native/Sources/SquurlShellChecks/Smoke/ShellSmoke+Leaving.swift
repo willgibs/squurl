@@ -28,7 +28,7 @@ extension ShellSmoke {
             "\(before ?? "?"), then \(after ?? "?")" + typed.note)
     }
 
-    private struct Typed {
+    struct Typed {
         var id: String
         var database: String
         var note: String
@@ -38,11 +38,19 @@ extension ShellSmoke {
 
     /// Types a title and leaves it at that: the run quits next.
     static func typeWhileQuitting(_ host: ShellHost, _ library: LibraryHost) async {
-        let typed = await typeTitle(host, lastWords)
-        whileQuitting = Typed(
+        whileQuitting = await typing(lastWords, in: host, library)
+    }
+
+    /// Types a title and leaves it at that.
+    static func typing(_ words: String, in host: ShellHost, _ library: LibraryHost) async -> Typed {
+        let typed = await typeTitle(host, words)
+        return Typed(
             id: typed.id, database: library.store.package.databaseURL.path(percentEncoded: false),
             note: typed.note)
     }
+
+    /// What the library's own file has of it.
+    static func found(_ typed: Typed) -> String? { title(of: typed.id, inFile: typed.database) }
 
     /// After the quit, from the closed library's own file.
     static func typedWhileQuitting() -> (name: String, ok: Bool, detail: String) {

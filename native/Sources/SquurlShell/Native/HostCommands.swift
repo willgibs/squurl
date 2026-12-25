@@ -1,4 +1,5 @@
 import AppKit
+import SquurlIPC
 
 /// The effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
 /// test and the smoke run hand `NativeCommands` a fake instead, so no gate opens a browser,
@@ -253,12 +254,13 @@ extension NativeCommands {
 }
 
 /// `shell.libraryCopies` and `shell.openLibraryCopy`: the failure screen of a damaged library
-/// offers the newest copy that passes the check. The core is not serving then, so these are the
+/// offers the newest copy that passes the check, and so does the page where a person chose one of
+/// theirs that turned out to be damaged. The core does not serve that library, so these are the
 /// shell's. Registered only when the app opens a library (never for the sample library).
 @MainActor
 public final class LibraryCopyCommands {
     let copies: LibraryCopies
-    /// Starts Squurl again once the copy is in place (the library is opened once per launch).
+    /// Starts Squurl again once the copy is in place of the library that did not open.
     let relaunch: @MainActor () -> Void
     private var opening = false
 
@@ -268,40 +270,53 @@ public final class LibraryCopyCommands {
     }
 
     public func register(on bridge: ShellBridge) {
-        bridge.register("shell.libraryCopies") { [self] _ in try await list() }
+        bridge.register("shell.libraryCopies") { [self] in try await list($0) }
         bridge.register("shell.openLibraryCopy") { [self] in try await open($0) }
     }
 
-    struct Open: Decodable { var date: String }
+    /// `chosen`: of the library that a person chose last, and not of the app's own.
+    struct List: Decodable { var chosen: Bool? }
+    struct Open: Decodable {
+        var date: String
+        var chosen: Bool?
+    }
 
     static func iso(_ date: Date) -> String { date.formatted(.iso8601) }
 
-    /// `{}` → `{copies: [{date, reason}]}`, newest first, only copies that pass the check; empty
-    /// unless the open failed with `integrityCheckFailed`.
-    func list() async throws -> String {
-        let offered = await copies.offered()
+    /// `{chosen?}` → `{copies: [{date, reason}]}`, newest first, only copies that pass the check; empty
+    /// unless the open failed with `integrityCheckFailed`: that of the library, or with `chosen` that
+    /// of the one a person chose last.
+    func list(_ payload: String) async throws -> String {
+        let chosen = try ShellPayload.decode(List.self, payload).chosen ?? false
+        let offered = await copies.offered(chosen: chosen)
         return ShellPayload.encode([
             "copies": offered.map { ["date": Self.iso($0.date), "reason": $0.reason.rawValue] }
         ])
     }
 
-    /// `{date}` → `{opened: true}` once the copy is in place and the library opens again; then
-    /// the app starts again. One at a time: a second request while one runs is refused.
+    /// `{date, chosen?}` → `{opened: true}` once the copy is in place and the library opens again; then the app
+    /// starts again, unless the library was a chosen one, which is open by then. One at a time: a
+    /// second request while one runs is refused.
     func open(_ payload: String) async throws -> String {
-        let text = try ShellPayload.decode(Open.self, payload).date
-        guard let date = try? Date(text, strategy: .iso8601) else {
+        let asked = try ShellPayload.decode(Open.self, payload)
+        guard let date = try? Date(asked.date, strategy: .iso8601) else {
             throw BridgeError.badRequest("date is not an ISO 8601 date")
         }
         guard !opening else { throw BridgeError.busy("a copy is already being opened") }
         opening = true
+        let startsAgain: Bool
         do {
-            try await copies.open(date: date)
+            startsAgain = try await copies.open(date: date, chosen: asked.chosen ?? false)
         } catch {
             opening = false
             throw BridgeError.failed("the copy did not open: \(error)")
         }
-        // After the answer has gone back to the page.
-        Task { @MainActor [relaunch] in relaunch() }
+        if startsAgain {
+            // After the answer has gone back to the page.
+            Task { @MainActor [relaunch] in relaunch() }
+        } else {
+            opening = false
+        }
         return ShellPayload.encode(["opened": true])
     }
 }
@@ -311,12 +326,12 @@ public final class LibraryCopyCommands {
 /// Registered only when the app opens a library.
 @MainActor
 public final class LibraryFailureCommands {
-    let library: Task<LibraryHost, any Error>
+    let library: AppLibrary
     /// Quits and starts Squurl again (`AppDelegate.relaunch`); tests count the calls.
     let relaunch: @MainActor () -> Void
     private var relaunching = false
 
-    public init(library: Task<LibraryHost, any Error>, relaunch: @escaping @MainActor () -> Void) {
+    public init(library: AppLibrary, relaunch: @escaping @MainActor () -> Void) {
         self.library = library
         self.relaunch = relaunch
     }
@@ -326,10 +341,13 @@ public final class LibraryFailureCommands {
         bridge.register("shell.relaunch") { [self] _ in again() }
     }
 
-    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open.
+    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open, and when it is
+    /// missing, of which `place.get` tells.
     func failure() async -> String {
         do {
-            _ = try await library.value
+            _ = try await library.library()
+            return "{}"
+        } catch is LibraryMissing {
             return "{}"
         } catch {
             let failure = LibraryOpenFailure(error)
@@ -355,12 +373,10 @@ public final class LibraryFailureCommands {
 /// the library opened, and the window says so once. Registered only when the app opens a library.
 @MainActor
 public final class LibraryMendedCommands {
-    let library: Task<LibraryHost, any Error>
+    let library: AppLibrary
     let effects: any HostEffects
 
-    public init(
-        library: Task<LibraryHost, any Error>, effects: any HostEffects = SystemHostEffects()
-    ) {
+    public init(library: AppLibrary, effects: any HostEffects = SystemHostEffects()) {
         self.library = library
         self.effects = effects
     }
@@ -374,7 +390,7 @@ public final class LibraryMendedCommands {
 
     /// `{}` → `{leftOut}`: whether anything was, and the person was not told of it yet.
     func mended() async -> String {
-        let mended = try? await library.value.store.mended()
+        let mended = try? await library.library().store.mended()
         return ShellPayload.encode(["leftOut": (mended?.lost ?? 0) > 0])
     }
 
@@ -382,7 +398,7 @@ public final class LibraryMendedCommands {
     /// selected in Finder.
     func told(_ payload: String) async throws -> String {
         let show = try ShellPayload.decode(Told.self, payload).show
-        guard let store = try? await library.value.store else {
+        guard let store = try? await library.library().store else {
             throw BridgeError.unavailable("the library is not open")
         }
         if show { effects.reveal(try await store.keptBeforeMending()) }

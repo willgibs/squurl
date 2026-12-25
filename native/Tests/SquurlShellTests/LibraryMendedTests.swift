@@ -9,8 +9,7 @@ import Testing
 /// folders only; Finder is a recording stand-in.
 @MainActor @Suite(.serialized) struct LibraryMendedTests {
     /// A library in which `change` was made by hand, as if Squurl had ended in the middle.
-    static func library(in root: URL, _ change: String) async throws -> Task<LibraryHost, any Error>
-    {
+    static func library(in root: URL, _ change: String) async throws -> AppLibrary {
         let url = try await LibraryFailureTests.made(in: root)
         let package = LibraryPackage(root: url)
         let queue = try DatabaseQueue(
@@ -18,7 +17,7 @@ import Testing
         try await queue.write { db in try db.execute(sql: change) }
         try queue.close()
         try FileManager.default.removeItem(at: package.cleanCloseURL)
-        return Task { try await LibraryHost.open(at: url) }
+        return .test(at: url)
     }
 
     static func scratch() throws -> URL {
@@ -37,7 +36,7 @@ import Testing
             in: root, Self.shelf + " VALUES ('col_1', x'FF', 1, 0, 0, 1)")
         let effects = FakeHostEffects()
         let commands = LibraryMendedCommands(library: library, effects: effects)
-        let host = try await library.value
+        let host = try await library.library()
         #expect(await commands.mended() == #"{"leftOut":true}"#)
         let kept = try await host.store.keptBeforeMending()
         #expect(kept.deletingLastPathComponent().lastPathComponent == "snapshots")
@@ -54,7 +53,7 @@ import Testing
         let library = try await Self.library(
             in: root, Self.shelf + " VALUES ('col_1', CAST('Lamps' AS BLOB), 1, 0, 0, 1)")
         let commands = LibraryMendedCommands(library: library, effects: FakeHostEffects())
-        let host = try await library.value
+        let host = try await library.library()
         #expect(await commands.mended() == #"{"leftOut":false}"#)
         await host.close()
     }
@@ -64,7 +63,7 @@ import Testing
         let root = try Self.scratch()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await Self.library(in: root, "SELECT 1")
-        let host = try await library.value
+        let host = try await library.library()
         for name in ["../../elsewhere", "/etc/hosts", "", "gone.db"] {
             try await host.store.pool.write { db in
                 var mended = LibraryStore.Mended()
@@ -81,7 +80,7 @@ import Testing
     }
 
     @Test func aLibraryThatDidNotOpenHasNothingToTell() async throws {
-        let library = Task<LibraryHost, any Error> { throw CancellationError() }
+        let library = AppLibrary.failing(CancellationError())
         let effects = FakeHostEffects()
         let commands = LibraryMendedCommands(library: library, effects: effects)
         #expect(await commands.mended() == #"{"leftOut":false}"#)

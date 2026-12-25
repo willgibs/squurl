@@ -1,15 +1,17 @@
 import Foundation
 import OSLog
 import SquurlCore
+import SquurlIPC
 import SquurlIngest
 import SquurlModels
+import SquurlService
 import SquurlStore
 import Synchronization
 
 /// The one open library and the one `Core` over it, for the life of the app. Everything that
 /// talks to the library (the page bridge today, the local socket later) gets its `Core` from here,
 /// so there is never a second store on the same files.
-public final class LibraryHost: Sendable {
+public final class LibraryHost: OpenedLibrary {
     public let url: URL
     public let store: LibraryStore
     public let core: Core
@@ -23,29 +25,33 @@ public final class LibraryHost: Sendable {
         self.core = core
     }
 
-    /// Opens the library at `url`, creating it (and its parent folders) when nothing is there,
-    /// and starts the core's background work. Runs the blocking store open off the caller.
+    /// Opens the library at `url`, creating it (and its parent folders) when nothing is there and
+    /// it is `making` one, and starts the core's background work. Runs the blocking store open off the caller.
     /// A failed open is written to the log with its step and reason (public) and the library's
     /// path and the error's own description (private: either can hold the path).
     /// When nothing was at `url` and making a library there failed, the error is wrapped in
     /// `LibraryNotCreated`. `reading` is how pictures are read, where that is not as usual (the
     /// smoke run holds it until it lets go).
-    public static func open(at url: URL, reading: AnalysisConfiguration? = nil) async throws
-        -> LibraryHost
-    {
-        try await open(at: url, reading: reading, with: openStore)
+    public static func open(
+        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil,
+        options: LibraryStore.OpenOptions = .init()
+    ) async throws -> LibraryHost {
+        try await open(at: url, making: making, reading: reading) {
+            try openStore(at: $0, creating: $1, options)
+        }
     }
 
     /// `with` opens the store: a test puts one there that fails.
     static func open(
-        at url: URL, reading: AnalysisConfiguration? = nil,
-        with openStore: @escaping @Sendable (URL) throws -> LibraryStore
+        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil,
+        with openStore: @escaping @Sendable (URL, Bool) throws -> LibraryStore
     ) async throws -> LibraryHost {
-        let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        let creating =
+            making && !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let store: LibraryStore
         do {
             store = try await Task.detached(priority: .userInitiated) {
-                try openStore(url)
+                try openStore(url, creating)
             }.value
         } catch {
             let failure = openFailure(error, creating: creating)
@@ -93,10 +99,12 @@ public final class LibraryHost: Sendable {
         return (step, Mirror(reflecting: storeError).children.first?.label ?? "\(storeError)")
     }
 
-    static func openStore(at url: URL) throws -> LibraryStore {
-        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
-            return try LibraryStore.open(at: url)
-        }
+    /// `creating` is settled before: where a library is only to be opened, and its disk goes in this
+    /// moment, no folder is made in its place.
+    static func openStore(
+        at url: URL, creating: Bool, _ options: LibraryStore.OpenOptions = .init()
+    ) throws -> LibraryStore {
+        guard creating else { return try LibraryStore.open(at: url, options: options) }
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let name = url.deletingPathExtension().lastPathComponent
@@ -146,48 +154,66 @@ public final class LibraryHost: Sendable {
     }
 }
 
-/// Resolves media once the library has opened (the window loads while it is opening); nothing
-/// when it failed to open.
-public struct OpeningLibraryMediaResolver: MediaResolver {
-    let library: Task<LibraryHost, any Error>
+/// The place of the one library in the app (`LibrarySeat`).
+public typealias AppLibrary = LibrarySeat<LibraryHost>
 
-    /// Where the library was to be opened; shown in Finder when the open failed.
-    let url: URL?
-
-    public init(library: Task<LibraryHost, any Error>, url: URL? = nil) {
-        self.library = library
-        self.url = url
+extension LibrarySeat where Library == LibraryHost {
+    /// `usual` is opened when nothing else is noted in `support`; without `support` it is a library
+    /// for this run only.
+    public static func ofApp(
+        usual: URL, support: URL?, volumes: any Volumes = SystemVolumes(),
+        opening: @escaping Opening = {
+            try await LibraryHost.open(at: $0, making: $1.makes, options: $1.options)
+        }
+    ) -> AppLibrary {
+        let logger = Logger(subsystem: "com.squurl.app", category: "library")
+        let log: @Sendable (String) -> Void = { logger.error("\($0, privacy: .private)") }
+        return AppLibrary(
+            Configuration(
+                usual: usual,
+                notes: support.map {
+                    LibraryPlaceFile(support: $0.path(percentEncoded: false), log: log)
+                }, volumes: volumes, sentence: { LibraryOpenFailure($0, of: $1).sentence }, log: log
+            ),
+            opening: opening)
     }
+}
+
+/// Resolves media in the library that is open, once it has opened (the window loads while it is
+/// opening); nothing while none is.
+public struct OpeningLibraryMediaResolver: MediaResolver {
+    let library: AppLibrary
+
+    public init(library: AppLibrary) { self.library = library }
 
     public func resolve(_ ref: MediaRef) async -> URL? {
-        guard let host = try? await library.value else { return nil }
+        guard let host = try? await library.library() else { return nil }
         return await host.mediaResolver.resolve(ref)
     }
 
     public func stored(_ ref: MediaRef) async -> URL? {
-        guard let host = try? await library.value else { return nil }
+        guard let host = try? await library.library() else { return nil }
         return await host.mediaResolver.stored(ref)
     }
 
     public func names(of ids: [String]) async -> [String: OriginalNames] {
-        guard let host = try? await library.value else { return [:] }
+        guard let host = try? await library.library() else { return [:] }
         return await host.mediaResolver.names(of: ids)
     }
 
     public func page(_ ref: MediaRef) async -> PagePicture {
-        guard let host = try? await library.value else { return .missing }
+        guard let host = try? await library.library() else { return .missing }
         return await host.mediaResolver.page(ref)
     }
 
-    /// The open library's package; when the open failed, the place it was tried, if something
-    /// is there.
+    /// The open library's package; when it did not open, the place it was tried, if something is
+    /// there.
     public func libraryFolder() async -> URL? {
-        guard let host = try? await library.value else {
-            guard let url, FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-            else { return nil }
-            return url
-        }
-        return host.store.package.root
+        if let host = try? await library.library() { return host.store.package.root }
+        guard let url = library.lastPlace,
+            FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        else { return nil }
+        return url
     }
 }
 
@@ -227,22 +253,27 @@ public struct LibraryMediaResolver: MediaResolver {
     }
 }
 
-/// The copies a library that could not be opened can go back to. Offered only when the open
-/// failed with `integrityCheckFailed` (the check failed, or the database cannot be read); each
-/// copy passes `PRAGMA quick_check` before it is offered and again before it is used.
+/// The copies a library that could not be opened can go back to: the app's own, or one of the
+/// person's that they chose. Offered only when the open failed with `integrityCheckFailed` (the check
+/// failed, or the database cannot be read); each copy passes `PRAGMA quick_check` before it is offered
+/// and again before it is used.
 public struct LibraryCopies: Sendable {
-    public let url: URL
-    let library: Task<LibraryHost, any Error>
+    let library: AppLibrary
 
-    public init(url: URL, library: Task<LibraryHost, any Error>) {
-        self.url = url
-        self.library = library
+    public init(library: AppLibrary) { self.library = library }
+
+    /// Where the damaged one is: the one that was chosen, or the app's own. Never one for the other: the
+    /// page that asks tells of one of them, and both can be damaged.
+    private func damaged(chosen: Bool) async -> (url: URL, isLookedAt: Bool)? {
+        if chosen { return library.damagedChoice }
+        guard await openFailedDamaged(), let url = library.lastPlace else { return nil }
+        return (url, false)
     }
 
     /// Whether the open failed because the database is damaged.
     func openFailedDamaged() async -> Bool {
         do {
-            _ = try await library.value
+            _ = try await library.library()
             return false
         } catch StoreError.integrityCheckFailed {
             return true
@@ -251,29 +282,45 @@ public struct LibraryCopies: Sendable {
         }
     }
 
-    /// The copies that pass the check, newest first; none unless the database is damaged.
-    public func offered() async -> [Snapshot] {
-        guard await openFailedDamaged() else { return [] }
-        let url = url
-        return await Task.detached(priority: .userInitiated) {
+    /// The copies that pass the check, newest first; none unless the database is damaged. `chosen`: of
+    /// the library that a person chose last, and not of the app's own.
+    public func offered(chosen: Bool = false) async -> [Snapshot] {
+        guard let of = await damaged(chosen: chosen) else { return [] }
+        return await offered(at: of.url, isLookedAt: of.isLookedAt)
+    }
+
+    /// `isLookedAt`: the library was looked through before it was opened, and so is each copy, since what
+    /// takes the database's place is written to.
+    private func offered(at url: URL, isLookedAt: Bool) async -> [Snapshot] {
+        await Task.detached(priority: .userInitiated) {
             let all = (try? LibraryStore.snapshots(libraryAt: url)) ?? []
-            return all.filter { LibraryStore.snapshotPassesCheck($0) }
+            return all.filter {
+                LibraryStore.snapshotPassesCheck($0)
+                    && (!isLookedAt || LibraryStore.holdsOnlyOurs($0))
+            }
         }.value
     }
 
     /// Puts the offered copy taken at `date` (to the second) in place of the damaged database,
-    /// keeping that first as a `prerestore` copy, and opens the library once to prove it opens.
-    public func open(date: Date) async throws {
-        let url = url
-        let copy = await offered().first {
-            abs($0.date.timeIntervalSince(date)) < 1
-        }
-        guard let copy else { throw StoreError.notFound("no copy from that date passes the check") }
+    /// keeping that first as a `prerestore` copy, and opens the library once to prove it opens. One that
+    /// was chosen is the library from then on. True when Squurl has to start again to open it.
+    public func open(date: Date, chosen: Bool = false) async throws -> Bool {
+        // Settled once: a copy goes back into the library it is of, whatever opens meanwhile.
+        guard let (url, isLookedAt) = await damaged(chosen: chosen),
+            let copy = await offered(at: url, isLookedAt: isLookedAt).first(where: {
+                abs($0.date.timeIntervalSince(date)) < 1
+            })
+        else { throw StoreError.notFound("no copy from that date passes the check") }
         try await Task.detached(priority: .userInitiated) {
             try LibraryStore.restore(libraryAt: url, from: copy)
+            // One that was chosen is opened by the seat, as whatever is chosen.
+            guard !chosen else { return }
             let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
             try await store.close()
         }.value
+        guard chosen else { return true }
+        try await library.openMendedChoice()
+        return false
     }
 }
 
@@ -295,17 +342,26 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case notAllowed = "not-allowed"
         case notCreated = "not-created"
         case diskFull = "disk-full"
+        case readOnly = "read-only"
     }
 
     public let reason: Reason
-    /// The package's own folder (`snapshots`, `originals` or `derived`), only for `linkedFolder`.
+    /// Only for `linkedFolder`: the package's own folder (`snapshots`, `originals` or `derived`), or what
+    /// else in it is a link, by its path inside the library, fit to be shown.
     public let folder: String?
     /// With `notCreated`: for want of room on the disk.
     private let hadNoRoom: Bool
+    /// The library is on a disk other than the Mac's own, which macOS asks the person about.
+    private let onOtherDisk: Bool
+    /// What the library is called, when a person opens it themselves: another one can be open, or
+    /// missing, and that is the one they would take "your library" for.
+    private let name: String?
 
     static let packageFolders: Set<String> = ["snapshots", "originals", "derived"]
 
-    public init(_ error: any Error) {
+    public init(_ error: any Error, onOtherDisk: Bool = false, of name: String? = nil) {
+        self.onOtherDisk = onOtherDisk
+        self.name = name
         (reason, folder) = Self.sort(error)
         let underlying = (error as? LibraryNotCreated)?.underlying
         hadNoRoom = underlying as? StoreError == .diskFull
@@ -323,14 +379,37 @@ public struct LibraryOpenFailure: Sendable, Equatable {
         case .notALibrary: return (.notALibrary, nil)
         case .notOurs: return (.notOurs, nil)
         case .diskFull: return (.diskFull, nil)
+        case .diskReadOnly: return (.readOnly, nil)
         case .folderNotUsable: return (.notAllowed, nil)
         // A file where a folder inside the library should be; otherwise where the library is.
         case .folderIsAFile(let name):
             return (packageFolders.contains(name) ? .damaged : .notALibrary, nil)
         case .unsafeFolder(let name) where packageFolders.contains(name):
             return (.linkedFolder, name)
+        case .leadsOut(let path): return (.linkedFolder, shown(path))
         default: return (.other, nil)
         }
+    }
+
+    /// A path that somebody else has written, inside a sentence: nothing in it breaks the line or turns
+    /// it around, and a long one keeps where it begins and how it ends.
+    static func shown(_ path: String) -> String {
+        let clean = inOneLine(path)
+        let short = clean.count > 90 ? clean.prefix(30) + "…" + clean.suffix(59) : clean[...]
+        return "\u{2068}\(short)\u{2069}"
+    }
+
+    /// The same for a name, which is known by how it begins.
+    static func shown(_ name: String, atMost most: Int) -> String {
+        let clean = inOneLine(name)
+        let short = clean.count > most ? clean.prefix(most - 1) + "…" : clean[...]
+        return "\u{2068}\(short)\u{2069}"
+    }
+
+    private static func inOneLine(_ text: String) -> String {
+        // The breaks first: they are among what is invisible, and the words would grow together.
+        text.components(separatedBy: .newlines).map(InvisibleText.removeInvisible)
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The codes macOS and SQLite give for "you may not": POSIX `EACCES` and `EPERM` (on the
@@ -356,27 +435,42 @@ public struct LibraryOpenFailure: Sendable, Equatable {
 
     /// What the failure screen, and every other place that prints the failure, says.
     public var sentence: String {
-        switch reason {
+        let one = name.map { "\u{201C}\(Self.shown($0, atMost: 40))\u{201D}" }
+        let yours = one ?? "your library"
+        return switch reason {
         case .locked:
-            "Your library is open in another copy of Squurl or in another tool. Close it there, then try again."
+            "\(one ?? "Your library") is open in another copy of Squurl or in another tool. Close it there, then try again."
         case .newer:
-            "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
+            "\(one ?? "This library") was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
         case .damaged:
-            "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder."
+            "Part of \(yours) is damaged, so Squurl keeps it closed. Your files are still in its folder."
+        case .linkedFolder where !Self.packageFolders.contains(folder ?? ""):
+            "\u{201C}\(folder ?? "")\u{201D} in \(one ?? "this library") is a link to another place, so \(one == nil ? "the library stays" : "Squurl keeps it") closed. Put the real file or folder there, then try again."
         case .linkedFolder:
-            "The \u{201C}\(folder ?? "")\u{201D} folder in your library is a link to another place. Put a real folder there, then try again."
+            "The \u{201C}\(folder ?? "")\u{201D} folder in \(yours) is a link to another place. Put a real folder there, then try again."
         case .notALibrary:
-            "There is a folder where your library should be, but Squurl cannot read it as a library."
+            "There is a folder where \(yours) should be, but Squurl cannot read it as a library."
         case .notOurs:
-            "This library holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed."
+            "\(one ?? "This library") holds something Squurl did not make, so Squurl did not open it. Nothing in it was changed."
+        case .notAllowed where onOtherDisk:
+            "macOS does not let Squurl use the disk \(yours) is on. Allow it in System Settings › Privacy & Security › Files and Folders, then try again."
         case .notAllowed:
-            "Squurl is not allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
+            "Squurl is not allowed to use the folder that holds \(yours). Check the folder\u{2019}s permissions in Finder, then try again."
+        case .diskFull where one != nil:
+            "The disk \(yours) is on is full. Make some room on it, then try again. Nothing in \(yours) was deleted."
         case .diskFull:
             "The disk your library is on is full. Make some room on it, then try again. Your items are still in the library\u{2019}s folder."
+        // With another one open there is nothing to choose the copy with.
+        case .readOnly where one != nil:
+            "\(yours) is on a disk that can only be read, and Squurl has to write to it. Copy it to this Mac to use it."
+        case .readOnly:
+            "This library is on a disk that can only be read, and Squurl has to write to it. Copy the library to this Mac, then choose the copy."
         case .notCreated where hadNoRoom:
             "Squurl could not make a library, since the disk is full. Make some room on it, then try again."
         case .notCreated:
             "Squurl could not make a library in your Pictures folder."
+        case .other where one != nil:
+            "\(yours) could not be opened. Your items are still in its folder. Try again, or look at the folder in Finder."
         case .other:
             "Your items are still in the library’s folder. Try again, or look at the folder in Finder."
         }

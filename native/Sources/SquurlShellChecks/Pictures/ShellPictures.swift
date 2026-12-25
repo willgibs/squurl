@@ -1,5 +1,6 @@
 import AppKit
 import SquurlIPC
+import SquurlService
 import SquurlShell
 import Synchronization
 import WebKit

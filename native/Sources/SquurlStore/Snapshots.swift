@@ -42,8 +42,7 @@ enum Snapshots {
         _ package: LibraryPackage, reason: Snapshot.Reason, now: Date,
         work: CopyWork = CopyWork()
     ) throws -> Snapshot {
-        try FileManager.default.createDirectory(
-            at: package.snapshotsURL, withIntermediateDirectories: true)
+        try package.makeFolder(package.snapshotsURL)
         let partial = partialURL(in: package)
         defer { DatabaseFiles.remove(partial) }
         var configuration = Configuration()

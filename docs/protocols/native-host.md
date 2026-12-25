@@ -142,7 +142,7 @@ The extension updates by the browser store's clock and the app by its own, so ea
 
 ## When the app is closed
 
-The host treats the app as closed when the socket connect fails (no file, `ECONNREFUSED`) or `hello` is refused with `library_closed`. It never starts the app.
+The host treats the app as closed when the socket connect fails (no file, `ECONNREFUSED`) or `hello` is refused with `library_closed`. It never starts the app. When that refusal says `why` (`disk_away`, `not_there` or `moving`, `socket.md`), the app is open and its library is away: `queued` and `status` then carry the same `why`, so that the extension does not tell a person that Squurl is closed. The same holds for a request that is refused with LIBRARY_LOCKED and one of these reasons on a connection that was there before: nothing of it was done, so a capture is queued. The extension tells `moving` as it tells a busy Squurl, since the library is there again in a moment. A Squurl that is only busy never has a `why`.
 
 | Request | Host does |
 |---|---|

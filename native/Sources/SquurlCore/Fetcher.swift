@@ -550,11 +550,15 @@ public final class MediaFetcher: Sendable {
     }
 
     /// A new file only this user can read, opened without following links, in a folder that
-    /// must be a real directory of this user's with mode 0700 (a link there is refused).
+    /// must be a real directory of this user's with mode 0700 (a link there is refused). The folder
+    /// is made, and the one it lies in, but not what those are in: a library that was moved while it
+    /// is open would get the shell of a second one at its old place.
     static func createPrivateFile(in directory: URL) throws -> (URL, FileHandle) {
-        try FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
+        for folder in [directory.deletingLastPathComponent(), directory] {
+            guard mkdir(folder.path(percentEncoded: false), 0o700) == 0 || errno == EEXIST else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+        }
         var info = stat()
         guard lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
             info.st_uid == getuid()

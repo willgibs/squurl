@@ -486,6 +486,27 @@ import Testing
         }
     }
 
+    /// A library and a copy of it made in Finder have the same id, and snapshots of the same names. The
+    /// one's is never put into the other, and nothing of either is changed by asking for it.
+    @Test func aSnapshotGoesBackOnlyIntoItsOwnLibrary() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let snapshot = try store.snapshot()
+        try await store.close()
+        let copy = dir.url.appending(path: "Copy.squurllibrary", directoryHint: .isDirectory)
+        try Self.files.copyItem(at: dir.libraryURL, to: copy)
+        let database = copy.appending(path: "squurl.db")
+        let before = try Data(contentsOf: database)
+        #expect(throws: StoreError.self) {
+            try LibraryStore.restore(libraryAt: copy, from: snapshot)
+        }
+        #expect(try Data(contentsOf: database) == before)
+        #expect(try LibraryStore.snapshots(libraryAt: copy).map(\.reason) == [snapshot.reason])
+        let its = try #require(try LibraryStore.snapshots(libraryAt: copy).first)
+        try LibraryStore.restore(libraryAt: copy, from: its)
+        try await LibraryStore.open(at: copy, options: .init(dailySnapshot: false)).close()
+    }
+
     /// An older Squurl knows nothing of a restore that was cut short: it opens `squurl.db` as it
     /// stands. It finds one library whole, and what is saved there (and still in the WAL, if it
     /// was then killed) is not undone when this version opens the library again.

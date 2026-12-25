@@ -37,6 +37,14 @@ export interface LibraryCopy {
   /** When it was taken, ISO 8601. */
   date: string;
   reason: "daily" | "premigration" | "prerestore" | "manual";
+  /** What came into the library after it. Absent where nobody could tell. */
+  since?: {
+    added: number;
+    /** How many of those have a file of their own. */
+    files: number;
+    /** Where all those files lie, in the library: `originals/2026/12`. Absent: in several folders. */
+    folder?: string;
+  };
 }
 
 /**
@@ -54,8 +62,12 @@ export interface LibraryFailure {
     | "not-allowed"
     | "not-created"
     | "disk-full"
+    | "read-only"
     | "other";
-  /** The package's own folder (`snapshots`, `originals` or `derived`), for `linked-folder`. */
+  /**
+   * For `linked-folder`: the package's own folder (`snapshots`, `originals` or `derived`), or the path
+   * inside the library of what else is a link.
+   */
   folder?: string;
 }
 
@@ -287,6 +299,12 @@ export interface HostServices {
    */
   chooseFolder?(): Promise<string | null>;
   /**
+   * The Mac's open panel for a Squurl library (`shell.chooseLibrary`): its path, or `null` when the
+   * person canceled. For the app's own interface only, never a Core API command. Absent in a
+   * browser, where the page leaves its button out.
+   */
+  chooseLibrary?(): Promise<string | null>;
+  /**
    * The Mac's own color sampler (the search's "Pick a Color on Screen…"): the color picked, or
    * `null` when the person canceled. Absent in a browser, where the button is left out.
    */
@@ -299,11 +317,15 @@ export interface HostServices {
   revealFolder?(id: string): Promise<void>;
   /**
    * The copies of the library's database that pass the check, newest first (the Mac app). Empty
-   * unless the library could not be opened because its database is damaged.
+   * unless the library could not be opened because its database is damaged: the app's own, or with
+   * `chosen` the one of the person's that they chose just before. Both can be damaged at once.
    */
-  libraryCopies?(): Promise<LibraryCopy[]>;
-  /** Puts the copy taken at `date` in place of the damaged database; the app then starts again. */
-  openLibraryCopy?(date: string): Promise<void>;
+  libraryCopies?(chosen?: boolean): Promise<LibraryCopy[]>;
+  /**
+   * Puts the copy taken at `date` in place of the damaged database. The app then starts again; one that
+   * was chosen opens at once.
+   */
+  openLibraryCopy?(date: string, chosen?: boolean): Promise<void>;
   /** Why the library did not open; `undefined` when it is open (the Mac app). */
   libraryFailure?(): Promise<LibraryFailure | undefined>;
   /**

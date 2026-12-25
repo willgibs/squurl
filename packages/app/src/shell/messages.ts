@@ -183,6 +183,8 @@ export const onlyFirst = (command: string, selected: number): string | null =>
 export const TRASH_LINE = `Items in the Trash are deleted after ${TRASH_DAYS} days.`;
 /** The same where boards wait there too. */
 export const TRASH_BOARDS_LINE = `Items and boards in the Trash are deleted after ${TRASH_DAYS} days.`;
+/** For a library that takes longer to open than one waits without a word. */
+export const OPENING_TEXT = "Opening the library. A very large one takes a moment.";
 /** The empty Trash's line (w7). */
 export const TRASH_EMPTY_TEXT = `Items you move to the Trash wait here for ${TRASH_DAYS} days.`;
 
@@ -377,6 +379,11 @@ export function foundWords(count: number): string {
 export const missingLabel = (name: string): string => `${name}, file missing`;
 export const missingFileRow = (fileName: string): string => `${fileName} · missing`;
 
-/** What opening an earlier copy of a library that does not open costs, said before and as it is asked. */
-export const copyLoss = (when: string): string =>
-  `Items added and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
+/**
+ * What opening an earlier copy of a library that does not open costs. `named`: the library was named just
+ * before, since another one is open, which "the library" would be.
+ */
+export const copyLoss = (when: string, named = false): string => {
+  const [it, its] = named ? ["it", "its"] : ["the library", "the library’s"];
+  return `Items added and changes made after ${when} will not be in ${it}. Their files stay in ${its} folder, and the damaged library is kept.`;
+};

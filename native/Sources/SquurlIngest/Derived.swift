@@ -45,16 +45,26 @@ struct DerivedLayout: Sendable {
         guard let folder = folder(for: id) else {
             throw IngestError.unreadable("malformed item id")
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try make(folder)
         guard Self.isBelow(folder, root: root) else {
             throw IngestError.unreadable("derived folder leads outside the library")
         }
         return folder
     }
 
+    /// What keeps a folder from being made says nothing of the picture it is for, and is told as that:
+    /// one that failed too often is called unreadable for good.
+    private func make(_ folder: URL) throws {
+        do { try package.makeFolder(folder) } catch StoreError.unsafeFolder {
+            throw IngestError.unreadable("derived folder leads outside the library")
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Its disk went, or its folder was moved while it is open.
+            throw IngestError.notNow("the library is not where it was")
+        }
+    }
+
     func prepareTemporaryFolder() throws -> URL {
-        try FileManager.default.createDirectory(
-            at: temporaryFolder, withIntermediateDirectories: true)
+        try make(temporaryFolder)
         guard Self.isBelow(temporaryFolder, root: root) else {
             throw IngestError.unreadable("derived folder leads outside the library")
         }

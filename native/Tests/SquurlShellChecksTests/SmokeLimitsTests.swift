@@ -8,11 +8,12 @@ import Testing
 @Suite struct SmokeLimitsTests {
     @Test func everyLimitIsLargerThanTheOnesInsideIt() throws {
         let ceiling = ShellSmoke.ceilingMilliseconds / 1000
-        // Three page waits, ingest, the media card, the native-to-page event and the service.
+        // Three page waits, ingest, the media card, the native-to-page event, the service and the
+        // library's disk.
         #expect(
             ShellSmoke.worstCaseSeconds
                 == 5 * ceiling + ShellSmoke.ingestSeconds + ShellSmoke.boardPictureSeconds
-                + ServiceSmoke.worstCaseSeconds)
+                + ServiceSmoke.worstCaseSeconds + ShellSmoke.diskSeconds)
         #expect(ShellSmoke.watchdogSeconds > ShellSmoke.worstCaseSeconds)
 
         let script = URL(filePath: #filePath).deletingLastPathComponent()

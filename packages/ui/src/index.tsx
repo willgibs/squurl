@@ -30,6 +30,7 @@ export {
 export type { ConnectApp } from "./components/ConnectAppPanel.tsx";
 export { Dialog, DialogClose, DialogContent } from "./components/Dialog.tsx";
 export {
+  type EarlierLibraryView,
   GeneralPage,
   type UpdateRowView,
   type UpdatesGroupView,

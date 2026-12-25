@@ -115,7 +115,8 @@ let package = Package(
         .testTarget(
             name: "SquurlServiceTests",
             dependencies: [
-                "SquurlService", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlStore",
+                "SquurlService", "SquurlCore", "SquurlIPC", "SquurlModels", "SquurlSpool",
+                "SquurlStore",
             ]),
         .target(
             name: "SquurlShell",
@@ -128,7 +129,7 @@ let package = Package(
             name: "SquurlShellTests",
             dependencies: [
                 "SquurlShell", "SquurlCore", "SquurlIngest", "SquurlIPC", "SquurlModels",
-                "SquurlStore",
+                "SquurlService", "SquurlStore",
                 "SquurlIntelligence", "SquurlSpool",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
@@ -138,7 +139,7 @@ let package = Package(
             name: "SquurlShellChecks",
             dependencies: [
                 "SquurlShell", "SquurlCore", "SquurlIPC", "SquurlIngest", "SquurlModels",
-                "SquurlSpool",
+                "SquurlService", "SquurlSpool",
             ]),
         .testTarget(
             name: "SquurlShellChecksTests", dependencies: ["SquurlShellChecks", "SquurlShell"]),

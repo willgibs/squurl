@@ -286,7 +286,11 @@ import Testing
             let package = LibraryPackage(root: dir.libraryURL)
             try change(package, outside)
             let error = try Self.open(package.root)
-            guard case .notOurs = error else {
+            switch error {
+            case .notOurs where what == "a pipe": break
+            // The person is told which.
+            case .leadsOut(let path) where what != "a pipe" && !path.hasPrefix("/"): break
+            default:
                 Issue.record("\(what): \(String(describing: error))")
                 continue
             }

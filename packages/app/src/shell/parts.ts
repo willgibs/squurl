@@ -32,6 +32,12 @@ export const smallPart = lazyPart(() => import("./small.ts"));
 
 /** What is done to chosen saves: the bar at the window's foot, a card's menus, and the drag. */
 export const chosenPart = lazyPart(() => import("./chosen.ts"));
+/** The page while the library is on a disk that is away, or not where it was. */
+export const awayPart = lazyPart(() => import("../place/AwayPage.tsx").then((m) => m.AwayPage));
+/** The ways to another library, below one that did not open. */
+export const otherLibrariesPart = lazyPart(() =>
+  import("../place/OtherLibraries.tsx").then((m) => m.OtherLibraries),
+);
 /** Bringing in folders: the panel that asks, and the line at the window's foot. */
 export const movesPart = lazyPart(() =>
   import("../moves/MovesLayer.tsx").then((m) => m.MovesLayer),

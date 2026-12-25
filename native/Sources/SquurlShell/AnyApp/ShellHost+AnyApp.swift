@@ -54,6 +54,10 @@ extension ShellHost {
         anyApp?.tearDown()
     }
 
+    /// The library went, or one opened. The window hears of it from the core; the panel's page has a
+    /// session of its own, on the one before.
+    public func libraryChanged() { anyApp?.libraryChanged() }
+
     /// Whether the panel is what the system counts as a visible window (a click on the Dock icon).
     public var onlyPanelIsVisible: Bool {
         anyApp?.made?.panel.isVisible == true && window?.isVisible != true

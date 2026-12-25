@@ -17,6 +17,8 @@ const PLAIN = [
   "Native/OpenedFiles.swift: files.count - max(room, 0)",
   "Native/OpenedFiles.swift: kept.count",
   "Native/OpenedFiles.swift: self.heldCount",
+  // One of three words: why no library is open.
+  "Service/AppService.swift: why.rawValue",
   "Service/BrowserExtension.swift: Self.words(place)",
 ];
 

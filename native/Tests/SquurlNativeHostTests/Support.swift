@@ -90,6 +90,9 @@ final class EchoSession: SocketSession {
     let seen = Mutex<[String]>([])
     /// Set to hold every answer, as an app that hangs or dies mid-request would.
     let stall = Mutex(false)
+    /// Set to refuse every request for want of a library, with this reason; "" gives none, as a
+    /// library that is busy.
+    let locked = Mutex<String?>(nil)
     /// Ids of requests the app was told to cancel (`cancel` cancels the request's task).
     let cancelled = Mutex<[String]>([])
 
@@ -108,6 +111,13 @@ final class EchoSession: SocketSession {
             // Cancelled, the sleep returns at once; wait anyway so the answer comes late.
             usleep(20_000)
             await Task.yield()
+        }
+        if let reason = locked.withLock({ $0 }) {
+            var error: [String: Any] = [
+                "code": "LIBRARY_LOCKED", "message": "No.", "retryable": true,
+            ]
+            if !reason.isEmpty { error["details"] = ["reason": reason] }
+            return bytes(["status": "error", "id": id, "error": error])
         }
         return bytes([
             "status": "ok", "id": id,

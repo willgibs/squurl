@@ -416,6 +416,8 @@ public final class MCPServer: Sendable {
                 reason: "not_paired", message: "This agent is not paired with Squurl.")
         case .refused(let reason, let message):
             throw ToolError.refused(reason: reason, message: message)
+        case .noLibrary(let why, let message):
+            throw ToolError.noLibrary(why, message: message)
         case .connected(let session):
             guard session.scopes.contains(scope) else {
                 throw ToolError.scopeDenied(scope.rawValue)

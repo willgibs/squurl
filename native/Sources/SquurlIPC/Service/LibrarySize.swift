@@ -1,6 +1,11 @@
 import Foundation
 import Synchronization
 
+/// A folder's path as the app shows it: the home folder written as `~`.
+public func displayPath(of folder: URL, home: URL) -> String {
+    LibrarySize.display(folder, home: home)
+}
+
 /// What `library.storage` answers: the library folder's path for a person to read, and its size,
 /// measured in the background so that no request waits on a large library.
 final class LibrarySize: Sendable {

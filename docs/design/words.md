@@ -26,7 +26,8 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | picture | What an item shows, and what a person adds | |
 | Get Picture | The command that has Squurl visit a link's page once, for the picture it offers | fetch, preview, thumbnail |
 | detail | A part of a picture somebody pointed at, with a few words or none | annotation, mark, region, crop |
-| library | Everything kept in one place on this Mac | |
+| library | Everything kept in one place, on this Mac or on a disk | |
+| disk | Where the library can be, by the name Finder gives it | drive, volume |
 | See Everything | All of a view in the window at once, by color | wall, map, overview (the code's word is wall) |
 | Keep as Picture | Everything, as it stands there, as one picture to save, copy, share or drag out | export, screenshot, poster |
 | Inbox | Items in no collection | unsorted (except as a scope's value) |
@@ -54,5 +55,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 ## Choices already made
 
 - A library that does not open, for any reason: "The library could not be opened".
+- A library whose disk is not connected is no failure: "Your library is on T7". One that is gone from a disk that is there: "Your library is not where it was". "Your", since whoever reads this is afraid for it. For the browser both are "The library is away".
+- "Your library" is the one Squurl opens by itself. One that a person opens, from Settings or by Choose Library…, is called by its name, since they would take "your library" for the one that is open or missing: "Part of “Main” is damaged".
 - A failed action: "Could not save the note", then ": " and the reason when there is one.
 - Copy, Share… and Show in Finder take at most 500 items, and say so when more are selected.

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { AnyAppRow, type AnyAppRowProps } from "./AnyAppRow.tsx";
 import { Button } from "./Button.tsx";
+import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { libraryPath, middleTruncatePath } from "./path.ts";
 import { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
 import { Switch } from "./Switch.tsx";
@@ -30,12 +31,75 @@ export interface GeneralPageProps {
   activityLine: string;
   /** The line under "Backups": when the last one was made, or since when and why there is none. */
   backupLine: string;
+  /** Other libraries that were left for another, and the way back to each. */
+  earlier?: readonly EarlierLibraryView[] | undefined;
   /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
   appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
   /** The shortcut for Squurl from any app; absent where the host has no such thing. */
   anyApp?: AnyAppRowProps | undefined;
   /** The Updates group (round 16, A); absent, the group is left out. */
   updates?: UpdatesGroupView | undefined;
+}
+
+/** The row of a library that was left for another: what it is, and what can be done about it. */
+export interface EarlierLibraryView {
+  id: string;
+  title: string;
+  detail: string;
+  /** Opens it again; absent while it cannot be opened. */
+  onOpen?: (() => void) | undefined;
+  /** What "Forget" asks first: nothing else leads back to that library while this one is open. */
+  forget: { title: string; text: string; onForget: () => void };
+}
+
+function EarlierLibraryRow({ view }: { view: EarlierLibraryView }): ReactElement {
+  const [asking, setAsking] = useState(false);
+  const { onOpen, forget } = view;
+  return (
+    <>
+      <SettingsRow
+        title={view.title}
+        detail={view.detail}
+        end={
+          <span className="sq-settings-actions">
+            <OnceButton
+              action={{
+                label: "Forget…",
+                name: `Forget ${view.title}`,
+                onPress: () => setAsking(true),
+                outline: !!onOpen,
+              }}
+            />
+            {onOpen ? (
+              <OnceButton action={{ label: "Open", name: `Open ${view.title}`, onPress: onOpen }} />
+            ) : null}
+          </span>
+        }
+      />
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent
+          nested
+          title={forget.title}
+          description={forget.text}
+          actions={
+            <>
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+              <Button
+                variant="ink"
+                onClick={() => {
+                  if (!asking) return;
+                  setAsking(false);
+                  forget.onForget();
+                }}
+              >
+                Forget
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    </>
+  );
 }
 
 /** How the app looks: as the Mac is set, light or dark. */
@@ -54,6 +118,8 @@ export interface UpdateActionView {
   /** Drawn with an outline ("What’s New" beside "Restart to Update"). */
   outline?: boolean;
   disabled?: boolean;
+  /** Its name to a screen reader, where several rows have a button of the same label. */
+  name?: string;
 }
 
 /** The row that says where updates stand. */
@@ -81,6 +147,7 @@ function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
       size="sm"
       variant={action.outline ? "outline" : "neutral"}
       disabled={action.disabled ?? false}
+      aria-label={action.name}
       onClick={(e) => {
         if (e.detail <= 1) action.onPress();
       }}
@@ -276,6 +343,9 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           detail={props.contents}
           end={<span className="sq-settings-value">{props.size}</span>}
         />
+        {props.earlier?.map((view) => (
+          <EarlierLibraryRow key={view.id} view={view} />
+        ))}
       </div>
       <h2 className="sq-agents-h2">Backups and history</h2>
       <div className="sq-agents-panel">

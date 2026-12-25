@@ -35,6 +35,9 @@ import Testing
 
         init() throws {
             scratch = try Scratch()
+            // Nothing is written where no library lies.
+            try FileManager.default.createDirectory(
+                at: scratch.libraryURL, withIntermediateDirectories: true)
             layout = DerivedLayout(package: LibraryPackage(root: scratch.libraryURL))
         }
 

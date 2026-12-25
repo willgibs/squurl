@@ -176,7 +176,7 @@ export interface LibraryPageProps {
   /** What an agent just did in the collection that shows, or null. */
   agentLine: CollectionLineView | null;
   /** The error that shows in place of the grid's saves, and what can be done about it. */
-  problem: Omit<ErrorStateProps, "message"> & { error: unknown };
+  problem: Omit<ErrorStateProps, "message"> & { error: unknown; message?: string };
   /** How many saves the Trash holds. */
   trashCount: number;
   /** The boards there, which stand over its items in one row; null when there are none. */
@@ -447,9 +447,13 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           }}
         />
       ) : error ? (
-        <ErrorState {...remedies} message={errorText(error)} />
+        <ErrorState message={errorText(error)} {...remedies} />
       ) : waitingForRows(status) ? (
-        <LoadingState silent={loaded.current} />
+        // Nothing answers before the library has opened, not even where it is.
+        <LoadingState
+          silent={loaded.current}
+          opening={!loaded.current && (p.snap?.status ?? "loading") === "loading"}
+        />
       ) : status.state !== "loading" && status.total === 0 && kept && !p.kept.changed ? (
         // Pictures are still being read: the line at the end stands alone, as in any search.
         Heads && likeAnswer?.state !== "pending" && <Heads.NothingYet />

@@ -20,6 +20,11 @@ extension CLI {
                     say(socketProblem)
                     return 0
                 }
+                if error.isOpen {
+                    say("Squurl: open")
+                    say("Library: not open. \(Terminal.clean(error.message))")
+                    return 0
+                }
                 say(error.code == 3 ? "Squurl: not open" : "Squurl: open")
                 if error.message != Self.notOpen {
                     say("Command line: not allowed. \(Terminal.clean(error.message))")
@@ -77,6 +82,8 @@ extension CLI {
                         "ACCESS_DENIED", Self.pairingTimeout, reason: "pairing_timeout"))
             case .refused(let reason, let message):
                 throw Self.refusal(reason, message)
+            case .noLibrary(let why, let message):
+                throw Self.noLibrary(why, message)
             case .busy: throw Self.isBusy
             case .appNotRunning:
                 throw Failure(

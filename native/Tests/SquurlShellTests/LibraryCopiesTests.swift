@@ -1,4 +1,7 @@
 import Foundation
+import SquurlIPC
+import SquurlModels
+import SquurlService
 import SquurlStore
 import Testing
 
@@ -93,7 +96,7 @@ import Testing
         } catch { Issue.record("the open failed with \(error)") }
 
         let copies = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await copies.openFailedDamaged())
         #expect(LibraryStore.snapshotPassesCheck(daily))
         let offered = await copies.offered()
@@ -102,7 +105,7 @@ import Testing
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.snapshots.path)
         #expect(!names.contains { $0.hasSuffix("-shm") })
 
-        try await copies.open(date: daily.date)
+        #expect(try await copies.open(date: daily.date), "Squurl starts again with it")
         let after = try LibraryStore.snapshots(libraryAt: folder.library)
         let kept = try #require(
             after.first {
@@ -121,7 +124,7 @@ import Testing
         try await Self.copied(folder)
         // Locked: the library is open elsewhere.
         let locked = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await locked.offered().isEmpty)
         await host.close()
         // A newer format.
@@ -131,7 +134,7 @@ import Testing
         json["formatVersion"] = 99
         try JSONSerialization.data(withJSONObject: json).write(to: manifest)
         let newer = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await newer.offered().isEmpty)
         #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
     }
@@ -146,7 +149,7 @@ import Testing
             try? FileManager.default.removeItem(at: URL(filePath: folder.database.path + suffix))
         }
         let copies = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         return (daily, copies)
     }
 
@@ -176,6 +179,90 @@ import Testing
         #expect(offered.map(\.url.lastPathComponent) == [daily.url.lastPathComponent])
     }
 
+    /// The person's library was moved by hand and is damaged. They choose it where it is now, while
+    /// Squurl says it is missing: its copy is offered as if it had been found there, and opens at once.
+    @MainActor @Test func oneOfTheirsThatTheyChoseIsOfferedItsCopy() async throws {
+        let folder = try Folder()
+        let (daily, _) = try await Self.damaged(folder)
+        let support = folder.url.appending(path: "support", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let notes = LibraryPlaceFile(support: support.path(percentEncoded: false))
+        let id = try #require(LibraryStore.id(ofLibraryAt: folder.library))
+        let was = LibraryRecord(
+            id: id, path: folder.url.appending(path: "Was.squurllibrary").path, disk: nil)
+        try notes.save(.library(was, earlier: []))
+        let library = AppLibrary.ofApp(
+            usual: URL(filePath: was.path, directoryHint: .isDirectory), support: support,
+            volumes: OneDisk())
+        await library.settled()
+        #expect(await library.get().place.state == .notThere)
+
+        var relaunched = 0
+        let commands = LibraryCopyCommands(copies: LibraryCopies(library: library)) {
+            relaunched += 1
+        }
+        let chosen = #"{"chosen":true}"#
+        #expect(try await commands.list(chosen) == #"{"copies":[]}"#)
+        await #expect(throws: ServiceError.self) {
+            _ = try await library.open(.init(path: folder.library.path(percentEncoded: false)))
+        }
+        // The page stays, and what is noted too: nothing was opened.
+        #expect(await library.get().place.state == .notThere)
+        #expect(notes.load() == .library(was, earlier: []))
+        let date = LibraryCopyCommands.iso(daily.date)
+        #expect(try await commands.list(chosen).contains(date))
+        #expect(try await commands.list("{}") == #"{"copies":[]}"#, "the app's own is missing")
+        let answer = try await commands.open(#"{"date":"\#(date)","chosen":true}"#)
+        #expect(answer == #"{"opened":true}"#)
+        #expect(library.now?.store.manifest.id == id)
+        #expect(relaunched == 0)
+        guard case .library(let now, let earlier) = notes.load() else {
+            Issue.record("not noted: \(notes.load())")
+            return
+        }
+        #expect(now.id == id && now.path.hasSuffix("/T.squurllibrary") && earlier.isEmpty)
+        #expect(try await commands.list(chosen) == #"{"copies":[]}"#)
+        await library.close()
+    }
+
+    /// The library of the app is damaged, and so is a copy of it made in Finder, which the person tries:
+    /// the two have the same id and copies of the same dates. Each page gets the copies of the one it
+    /// tells of, and only that one is changed.
+    @MainActor @Test func ofTwoThatAreDamagedEachHasItsOwn() async throws {
+        let folder = try Folder()
+        let (daily, _) = try await Self.damaged(folder)
+        let other = folder.url.appending(path: "Other.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: folder.library, to: other)
+        let support = folder.url.appending(path: "support", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let id = try #require(LibraryStore.id(ofLibraryAt: folder.library))
+        try LibraryPlaceFile(support: support.path(percentEncoded: false)).save(
+            .library(
+                LibraryRecord(id: id, path: folder.library.path, disk: nil), earlier: []))
+        let library = AppLibrary.ofApp(
+            usual: folder.library, support: support, volumes: OneDisk())
+        let copies = LibraryCopies(library: library)
+        /// Whether the newest copy that is offered lies in this library.
+        func isOf(_ url: URL, chosen: Bool = false) async -> Bool {
+            let copy = await copies.offered(chosen: chosen).first?.url.resolvingSymlinksInPath()
+            return copy?.path.hasPrefix(url.resolvingSymlinksInPath().path + "/") == true
+        }
+        #expect(await isOf(folder.library))
+        #expect(await copies.offered(chosen: true).isEmpty)
+        await #expect(throws: ServiceError.self) {
+            _ = try await library.open(.init(path: other.path(percentEncoded: false)))
+        }
+        #expect(await isOf(other, chosen: true))
+        #expect(await isOf(folder.library))
+
+        let theirs = other.appending(path: "squurl.db")
+        let damaged = try Data(contentsOf: theirs)
+        #expect(try await copies.open(date: daily.date))
+        #expect(try Data(contentsOf: theirs) == damaged)
+        #expect(try Data(contentsOf: folder.database) != damaged)
+        await library.close()
+    }
+
     @MainActor @Test func theCommandOpensOnlyAnOfferedCopyAndOnce() async throws {
         let folder = try Folder()
         let (daily, copies) = try await Self.damaged(folder)
@@ -189,7 +276,7 @@ import Testing
         }
         #expect(try Data(contentsOf: folder.database) == damaged)
         #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
-        let listed = try await commands.list()
+        let listed = try await commands.list("{}")
         let date = LibraryCopyCommands.iso(daily.date)
         let answer = try JSONSerialization.jsonObject(with: Data(listed.utf8)) as? [String: Any]
         let rows = try #require(answer?["copies"] as? [[String: String]])

@@ -34,6 +34,8 @@ export type State =
   | {
       kind: "saved";
       queued: boolean;
+      /** With queued: the app is open, and its library is away. */
+      away?: boolean;
       item?: string | undefined;
       /** The app put the picture that came with the page on its link. */
       picture?: true;
@@ -59,6 +61,7 @@ export const TITLES = {
   idle: "Squurl",
   saved: "Saved to Squurl",
   queued: "Saved. Squurl will add it as soon as it can.",
+  away: "Saved. Squurl will add it when its library is back.",
   saving: "Still saving…",
   reading: "Capturing the whole page",
   notInstalled: "Squurl is not installed, or has not been opened yet",
@@ -95,7 +98,10 @@ export function badgeFor(state: State): Badge {
     case "idle":
       return { text: "", title: TITLES.idle };
     case "saved":
-      return { text: CHECK, title: state.queued ? TITLES.queued : TITLES.saved };
+      return {
+        text: CHECK,
+        title: state.queued ? (state.away ? TITLES.away : TITLES.queued) : TITLES.saved,
+      };
     case "problem":
       return { text: PROBLEM, title: PROBLEM_TITLES[state.reason] };
   }
@@ -120,15 +126,25 @@ const HOST_FAIL: Record<string, FailReason> = {
 
 /**
  * Whether this browser can save to Squurl, as the popup's header says it: Connected, "Squurl is
- * closed" (saves are kept for later), or Not connected. `unknown` when no answer could be read.
+ * closed" and "The library is away" (saves are kept for later), or Not connected. `unknown` when no
+ * answer could be read.
  */
-export type Connection = "connected" | "closed" | "not_connected" | "unknown";
+export type Connection = "connected" | "closed" | "away" | "not_connected" | "unknown";
+
+/**
+ * Whether the host's `why` says that the library is missing. One that is about to open at another
+ * place (`moving`) is there again in a moment.
+ */
+const isAway = (why: unknown): boolean => typeof why === "string" && why !== "moving";
 
 /** The connection after a status question (`{host:"status"}`). */
 export function connectionFromStatus(reply: unknown): Connection {
   const state = stateFromStatus(reply);
   if (state.kind === "problem") return state.reason === "not_paired" ? "not_connected" : "unknown";
-  return isObj(reply) && reply["app"] === "running" ? "connected" : "closed";
+  if (!isObj(reply)) return "closed";
+  // The app is open and its library is not: it is on a disk that is away, or not where it was.
+  if (isAway(reply["why"])) return "away";
+  return reply["app"] === "running" || reply["why"] === "moving" ? "connected" : "closed";
 }
 
 /**
@@ -223,7 +239,7 @@ export function stateFromSave(reply: unknown, id: string): State {
 
   if (reply["host"] === "queued") {
     return reply["id"] === id && typeof reply["entry"] === "string"
-      ? { kind: "saved", queued: true }
+      ? { kind: "saved", queued: true, ...(isAway(reply["why"]) && { away: true }) }
       : problem("bad_reply");
   }
 

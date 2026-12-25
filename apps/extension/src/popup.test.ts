@@ -16,7 +16,14 @@ import {
 } from "./last-save.ts";
 import { REASON_LINES, REASONS, shortenMiddle, viewFor } from "./popup-view.ts";
 import { askStatus, REPLY_TIMEOUT_MS, save } from "./save.ts";
-import { CHECK, type FailReason, PROBLEM, SAVING, type State } from "./state.ts";
+import {
+  CHECK,
+  connectionFromStatus,
+  type FailReason,
+  PROBLEM,
+  SAVING,
+  type State,
+} from "./state.ts";
 
 const IMAGE = {
   srcUrl: "https://cdn.example.org/a/harbor-poster.png",
@@ -36,7 +43,7 @@ function last(over: Partial<LastSave> = {}): LastSave {
 }
 
 /** The popup's state after a save that ends in `state`. */
-function after(state: State, connection: "connected" | "closed" = "connected") {
+function after(state: State, connection: "connected" | "closed" | "away" = "connected") {
   return viewFor({ last: last(outcome(state)), connection });
 }
 
@@ -71,6 +78,26 @@ describe("what the popup shows for each result of a save", () => {
     expect(view.status).toEqual({ text: "Connected", on: true });
     expect(view.title).toBe("Saved for later");
     expect(view.lines).toEqual(["Squurl is open. It adds this to your Inbox by itself."]);
+  });
+
+  test("kept while its library is missing: nobody is told to wait for a Squurl that is open", () => {
+    const view = after({ kind: "saved", queued: true, away: true }, "away");
+    expect(view.status).toEqual({ text: "The library is away", on: false });
+    expect(view.lines).toEqual([
+      "Squurl’s library is away. It will add this when the library is back.",
+    ]);
+  });
+
+  test("a Squurl that is only busy is never told as one whose library is missing", () => {
+    const status = (rest: object) =>
+      connectionFromStatus({ host: "status", paired: true, spooled: 0, ...rest });
+    // It took the connection and had no time to answer, so no library is named.
+    expect(status({ app: "running" })).toBe("connected");
+    // About to open at another place: there again in a moment.
+    expect(status({ app: "closed", why: "moving" })).toBe("connected");
+    expect(status({ app: "closed", why: "disk_away" })).toBe("away");
+    expect(status({ app: "closed", why: "not_there" })).toBe("away");
+    expect(status({ app: "closed" })).toBe("closed");
   });
 
   test.each(Object.keys(REASONS) as FailReason[])("failed: %s", (reason) => {

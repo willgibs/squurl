@@ -15,6 +15,11 @@ declare global {
 }
 
 const TITLE = "The library could not be opened";
+/**
+ * 10:00 in New York, the time zone of these tests: a copy's date goes by today's. Between its day and
+ * its time WebKit writes "at" where Chromium has a comma.
+ */
+const CHRISTMAS = new Date("2026-12-25T15:00:00Z");
 const calls = (page: Page) => page.evaluate(() => [...(window.__failureCalls ?? [])]);
 const actions = (page: Page) => page.getByRole("alert").getByRole("button").allTextContents();
 
@@ -55,6 +60,11 @@ const CASES: [string, string, string[]][] = [
     ["Try Again", "Show in Finder"],
   ],
   [
+    "read-only",
+    "This library is on a disk that can only be read, and Squurl has to write to it. Copy the library to this Mac, then choose the copy.",
+    ["Try Again", "Show in Finder"],
+  ],
+  [
     "other",
     "Your items are still in the library’s folder. Try again, or look at the folder in Finder.",
     ["Try Again", "Show in Finder"],
@@ -72,19 +82,76 @@ for (const [reason, sentence, buttons] of CASES) {
 }
 
 test("damaged: the copy's action first, then Try again and Show in Finder", async ({ page }) => {
+  await page.clock.setFixedTime(CHRISTMAS);
   await openStory(page, "app-shell--damaged-with-copy");
   const alert = page.getByRole("alert");
   await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
   await expect(
     alert.getByText(
-      "Part of your library is damaged, so Squurl did not open it. Your items are still in its folder.",
+      "Part of your library is damaged, so Squurl keeps it closed. Your files are still in its folder.",
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(alert.getByRole("button", { name: /^Open the Copy from / })).toBeVisible();
-  const names = await actions(page);
-  expect(names.slice(1)).toEqual(["Try Again", "Show in Finder"]);
-  expect(names[0]).toMatch(/^Open the Copy from /);
+  // The copy is the way out, and the only filled button.
+  const copy = alert.getByRole("button", { name: /^Open the Copy from Dec 7(?:,| at) 9:30\sAM$/ });
+  await expect(copy).toHaveAttribute("data-variant", "ink");
+  await expect(alert.locator("[data-variant='ink']")).toHaveCount(1);
+  expect((await actions(page)).slice(1)).toEqual(["Try Again", "Show in Finder"]);
+  // Two paragraphs with one date. What is lost by opening it is said in the question.
+  const said = await alert.locator(".sq-shell-state-text").allTextContents();
+  expect(said.length).toBe(2);
+  expect(said[1]).toMatch(/^The copy from Dec 7(?:,| at) 9:30\sAM can be opened\.$/);
+  await copy.click();
+  await expect(page.getByRole("dialog", { name: "Open this copy?" })).toContainText(
+    /Items added and changes made after Dec 7(?:,| at) 9:30\sAM will not be in the library\./,
+  );
+});
+
+for (const [story, since] of [
+  [
+    "since-none",
+    /^The copy from Dec 7(?:,| at) 9:30\sAM can be opened\. Nothing was added since\.$/,
+  ],
+  [
+    "since-one",
+    /opened\. 1 item was added since; its file is in the library’s folder, under originals\/2026\/12\.$/,
+  ],
+  [
+    "since-twelve",
+    /opened\. 12 items were added since; the files of 9 are in the library’s folder, under originals\/2026\/12\.$/,
+  ],
+  ["today", /^The copy from today at 10:00\sAM can be opened\.$/],
+] as const)
+  test(`damaged: what came in since the copy, ${story}`, async ({ page }) => {
+    await page.clock.setFixedTime(CHRISTMAS);
+    await openStory(page, `app-shell--damaged-${story}`);
+    const alert = page.getByRole("alert");
+    await expect(alert.getByRole("button", { name: /^Open the Copy from / })).toBeVisible();
+    expect((await alert.locator(".sq-shell-state-text").allTextContents())[1]).toMatch(since);
+  });
+
+test("damaged: all of it stands in the smallest window, the actions in one row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 500 });
+  await page.clock.setFixedTime(CHRISTMAS);
+  await openStory(page, "app-shell--damaged-since-twelve");
+  const buttons = page.getByRole("alert").getByRole("button");
+  await expect(buttons).toHaveCount(3);
+  const boxes = await buttons.evaluateAll((all) =>
+    all.map((b) => {
+      const { top, bottom, left, right, height } = b.getBoundingClientRect();
+      return { top, bottom, left, right, height };
+    }),
+  );
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
+  for (const b of boxes) {
+    // One line of words each.
+    expect(b.height).toBeLessThan(36);
+    expect(b.left).toBeGreaterThanOrEqual(0);
+    expect(b.right).toBeLessThanOrEqual(720);
+    expect(b.bottom).toBeLessThanOrEqual(500);
+  }
 });
 
 test("Try again asks once on a double click, and stays busy", async ({ page }) => {

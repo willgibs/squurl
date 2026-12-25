@@ -192,7 +192,7 @@ import Testing
             at: package.root.appending(path: name), withDestinationURL: moved)
         // On a disk that tells them apart nothing of ours is there.
         guard Self.files.fileExists(atPath: place.path) else { return }
-        try FirstLookTests.expectRefused(dir, package, name)
+        try FirstLookTests.expectRefused(dir, package, name) { $0 == .leadsOut(own) }
     }
 
     /// What was written last lies in the log beside the database, and nothing of it is moved.

@@ -8,10 +8,13 @@ import type { OfferedCopy } from "./States.tsx";
 /** The confirmation before a copy replaces the damaged database; its action acts once. */
 export function OpenCopyQuestion({
   copy,
+  why,
   open,
   onClose,
 }: {
   copy: OfferedCopy;
+  /** Why there is a question at all, where no page says it: over Settings. It names the library. */
+  why?: string | undefined;
   open: boolean;
   onClose(): void;
 }): ReactElement {
@@ -27,9 +30,12 @@ export function OpenCopyQuestion({
       }}
     >
       <DialogContent
+        nested={why !== undefined}
         className="sq-shell-confirm"
-        title="Open this copy?"
-        description={copyLoss(copy.when)}
+        title={why === undefined ? "Open this copy?" : "Open its copy instead?"}
+        description={
+          why === undefined ? copyLoss(copy.when) : `${why} ${copyLoss(copy.when, true)}`
+        }
         actions={
           <>
             <DialogClose render={<Button variant="neutral">Cancel</Button>} />

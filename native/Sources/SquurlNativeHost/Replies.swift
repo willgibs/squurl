@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 
 /// The host's own messages to the extension (native-host.md, "Messages").
@@ -21,22 +22,44 @@ enum Reply {
         return encode(["status": "error", "id": id ?? NSNull(), "error": error])
     }
 
+    /// Why the app refused a request for want of a library; nil for every other answer, also that of
+    /// a library that is only busy, which has the same code.
+    static func missingLibrary(_ response: Data) -> String? {
+        struct Answer: Decodable {
+            struct Problem: Decodable {
+                struct Details: Decodable { var reason: String? }
+                var code: String
+                var details: Details?
+            }
+            var error: Problem?
+        }
+        guard let error = (try? JSONDecoder().decode(Answer.self, from: response))?.error,
+            error.code == API.ErrorCode.libraryLocked.rawValue
+        else { return nil }
+        return error.details?.reason.flatMap(LibraryMissing.init(rawValue:))?.rawValue
+    }
+
     /// The app is open and too busy to answer; nothing was sent to it.
     static func busy(_ id: String) -> Data {
         error(id, .libraryLocked, busyMessage, retryable: true)
     }
 
-    static func queued(_ id: String, entry: String) -> Data {
-        encode(["host": "queued", "id": id, "entry": entry])
+    /// `why`: the app is open and its library is not (`disk_away`, `not_there`, `moving`).
+    static func queued(_ id: String, entry: String, why: String? = nil) -> Data {
+        var reply = ["host": "queued", "id": id, "entry": entry]
+        if let why { reply["why"] = why }
+        return encode(reply)
     }
 
     static func status(
-        running: Bool, paired: Bool, library: (id: String, name: String)?, spooled: Int
+        running: Bool, paired: Bool, library: (id: String, name: String)?, spooled: Int,
+        why: String? = nil
     ) -> Data {
         var reply: [String: Any] = [
             "host": "status", "app": running ? "running" : "closed", "paired": paired,
             "spooled": spooled, "appVersion": AppVersion.current,
         ]
+        if let why { reply["why"] = why }
         if let library { reply["library"] = ["id": library.id, "name": library.name] }
         return encode(reply)
     }

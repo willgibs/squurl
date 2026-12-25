@@ -24,8 +24,8 @@ import WebKit
         PreferenceFile(url: PreferenceFile.file(in: root)).register(on: bridge)
         AppUpdates(current: "1.0", off: .notSetUp, engine: nil, file: nil).register(on: bridge)
         OpenedFiles(temporaryRoot: root.appending(path: "opened")).register(on: bridge)
-        let library = Task<LibraryHost, any Error> { throw CancellationError() }
-        LibraryCopyCommands(copies: LibraryCopies(url: root, library: library)) {}
+        let library = AppLibrary.failing(CancellationError())
+        LibraryCopyCommands(copies: LibraryCopies(library: library)) {}
             .register(on: bridge)
         LibraryFailureCommands(library: library) {}.register(on: bridge)
         LibraryMendedCommands(library: library, effects: FakeHostEffects()).register(on: bridge)
