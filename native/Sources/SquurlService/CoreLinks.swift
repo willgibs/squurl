@@ -56,20 +56,30 @@ final class CoreOpener: CoreSessionOpener {
 struct WatcherLink: FolderWatching {
     let watcher: FolderWatcher
 
-    func watch(_ places: [WatchedPlace]) async {
-        await watcher.watch(
-            places.map {
-                FolderWatcher.Folder(
-                    id: $0.id.rawValue, path: $0.path, trash: $0.trash,
-                    client: InboxClient(
-                        id: $0.clientId, name: $0.clientName, kind: .phone, scopes: $0.scopes))
-            })
+    func watch(_ places: [WatchedPlace]) async { await watcher.watch(places.map(Self.folder)) }
+
+    static func folder(_ place: WatchedPlace) -> FolderWatcher.Folder {
+        FolderWatcher.Folder(
+            id: place.id.rawValue, path: place.path, trash: place.trash,
+            client: InboxClient(
+                id: place.clientId, name: place.clientName, kind: .phone, scopes: place.scopes))
     }
 
     static func arrived(_ a: FolderWatcher.Arrival, service: ClientService) {
         service.folderArrived(
             API.WatchedFolderID(unchecked: a.folderId), count: a.count, itemIds: a.itemIds,
             at: a.at)
+    }
+}
+
+/// In the watcher's stead while no library is open: what comes into a folder that is added meanwhile
+/// is told from what lay in it before.
+struct WatcherAtRest: FolderWatching {
+    let stateFile: URL
+    let log: @Sendable (String) -> Void
+
+    func watch(_ places: [WatchedPlace]) async {
+        FolderWatcher.note(places.map(WatcherLink.folder), in: stateFile, log: log)
     }
 }
 

@@ -92,9 +92,14 @@ public struct LibraryPackage: Hashable, Sendable {
     func readManifest() throws -> LibraryManifest {
         // A package someone else made may be opened, so the manifest is bounded and counted
         // before it is decoded (it is a few hundred bytes when the app writes it).
-        guard let data = try? Self.read(manifestURL, maxBytes: Self.manifestMaxBytes),
-            JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil
-        else {
+        let data: Data
+        do { data = try Self.read(manifestURL, maxBytes: Self.manifestMaxBytes) } catch let error
+            as CocoaError where error.code == .fileReadNoPermission
+        {
+            // It may well be one: macOS did not allow its disk, or its folder is somebody else's.
+            throw error
+        } catch { throw StoreError.notALibrary(root.lastPathComponent) }
+        guard JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil else {
             throw StoreError.notALibrary(root.lastPathComponent)
         }
         let decoder = JSONDecoder()
@@ -146,6 +151,16 @@ public struct LibraryPackage: Hashable, Sendable {
         else { return }
         try? FileManager.default.removeItem(
             at: tmp.appending(path: name, directoryHint: .notDirectory))
+    }
+
+    /// Makes a folder inside the package, with those it lies in, and never the package's own. One
+    /// that was moved while it is open would get a second folder at its old place, and what is saved
+    /// would lie there, apart from the library that names it.
+    public func makeFolder(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+            throw StoreError.closed
+        }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
     /// Ensures the regenerable folders exist (they may be deleted to save space).

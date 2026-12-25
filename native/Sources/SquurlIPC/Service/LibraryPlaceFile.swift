@@ -64,6 +64,7 @@ public struct LibraryPlaceFile: Sendable {
     }
 
     static let name = "library-place.json"
+    static let asideSuffix = ".unreadable"
     static let maxBytes = 64 * 1024
 
     let support: String
@@ -132,7 +133,7 @@ public struct LibraryPlaceFile: Sendable {
         if case .newer = old { throw WrittenByNewer() }
         let folder = try Folder.open(path: support, fault: fault)
         if old == .unusable {
-            let aside = Self.name + ".unreadable"
+            let aside = Self.name + Self.asideSuffix
             try folder.remove(aside)
             try folder.renameAside(Self.name, to: aside)
         }
@@ -147,6 +148,8 @@ public struct LibraryPlaceFile: Sendable {
         let left = [
             "clients.json", "credentials", "Inbox", "watched-folders.json", "preferences.json",
             "appearance.json", "window.json", "updates.json", "any-app.json",
+            // A note that could not be read, and whose place none has taken yet.
+            Self.name + Self.asideSuffix,
         ]
         return left.contains { name in
             var info = stat()

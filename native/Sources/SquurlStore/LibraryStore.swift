@@ -64,6 +64,9 @@ public final class LibraryStore: Sendable {
     let placedOrders = Mutex<[PlacedOrder]>([])
     let clock: @Sendable () -> Date
     let lock: LibraryLock
+    /// Some file systems give an open file another number than its path has: there nothing is said of
+    /// `isInPlace`.
+    private let tellsItsPlace: Bool
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
     let lastWrite: LastWrite
     /// `OpenOptions.dailySnapshot`, for the core.
@@ -96,6 +99,7 @@ public final class LibraryStore: Sendable {
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock
+        tellsItsPlace = lock.isHeld(at: package.lockURL.path)
         self.ranIntegrityCheck = ranIntegrityCheck
         self.package = package
         self.manifest = manifest
@@ -135,6 +139,22 @@ public final class LibraryStore: Sendable {
     public static func id(ofLibraryAt url: URL) -> LibraryID? {
         try? LibraryPackage(root: url).readManifest().id
     }
+
+    /// Whether what lies at `url` is, or was, a library: its manifest or its database is there.
+    /// Folders alone are what is left of one, or what was written after it was moved. Yes also when
+    /// that cannot be told: to open it says what stands in the way.
+    public static func isLibrary(at url: URL) -> Bool {
+        let package = LibraryPackage(root: url)
+        return [package.manifestURL, package.databaseURL].contains {
+            var info = stat()
+            return stat($0.path, &info) == 0 || (errno != ENOENT && errno != ENOTDIR)
+        }
+    }
+
+    /// Whether the open library still lies where it was opened. Not when its folder was moved, when
+    /// another was put in its place, or when its disk went, even if that has come back since: what
+    /// is open then is of the disk that went, and answers nothing any more.
+    public var isInPlace: Bool { !tellsItsPlace || lock.isHeld(at: package.lockURL.path) }
 
     /// Where the manifest of the library at `url` lies.
     public static func manifest(ofLibraryAt url: URL) -> String {

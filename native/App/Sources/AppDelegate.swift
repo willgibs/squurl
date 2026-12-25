@@ -285,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.terminationReply() ?? .terminateNow
     }
 
-    /// Somebody may have put a missing library back in Finder.
+    /// Somebody may have put a missing library back in Finder, or moved the one that is open.
     func applicationDidBecomeActive(_ notification: Notification) { library?.lookAgain() }
 
     /// Close Window keeps the app and the library running, like any document-less Mac app.

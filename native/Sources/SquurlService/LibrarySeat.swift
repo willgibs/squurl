@@ -240,7 +240,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
             state.withLock { $0.record = LibraryRecord(id: nil, path: path, disk: nil) }
             become(.missing(.notThere, found: isThere ? .anotherLibrary : .nothing))
         case .nothing, .making, .newer(nil):
-            if isThere { return await open(at: usual) }
+            if isThere, LibraryStore.isLibrary(at: usual) { return await open(at: usual) }
             if first, !wasHereBefore, notes.load() == .nothing,
                 !LibraryWhereabouts.isTaken(path)
             {
@@ -277,7 +277,10 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         case .here(let url):
             guard !isGoing(url) else { return become(.missing(.diskAway, found: nil)) }
             await open(at: url, as: record)
-        case .away: become(.missing(.diskAway, found: nil))
+        case .away:
+            // It has gone. When it comes, somebody has connected it again.
+            state.withLock { $0.going = nil }
+            become(.missing(.diskAway, found: nil))
         case .gone(let found): become(.missing(.notThere, found: found))
         }
     }
@@ -322,10 +325,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
     }
 
     private func seat(_ library: Library, as record: LibraryRecord) async {
-        state.withLock {
-            $0.record = record
-            $0.going = nil
-        }
+        state.withLock { $0.record = record }
         become(.open(library))
         await state.withLock { $0.serving }?.attach(library.core)
     }
@@ -333,9 +333,9 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
     /// Lets the open library go. Nothing new reaches it once this begins, and no other opens before
     /// it is closed, however long that takes: the same one could not, and what serves it would hear of
     /// the two in the wrong order.
-    private func leave(_ why: LibraryMissing) async {
+    private func leave(_ why: LibraryMissing, found: API.PlaceFound? = nil) async {
         guard let library = now else { return }
-        become(.missing(why, found: nil))
+        become(.missing(why, found: found))
         await state.withLock { $0.serving }?.detach(why)
         await library.close()
     }
@@ -402,17 +402,22 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         switch stand {
         case .opening, .closed: return
         case .missing: await seek()
-        case .open:
-            guard let record = state.withLock({ $0.record }), record.disk?.own == false else {
-                return
-            }
+        case .open(let library):
+            guard let record = state.withLock({ $0.record }) else { return }
             switch whereabouts.find(record) {
             case .away: await leave(.diskAway)
-            case .here(let url) where trimmed(url.path(percentEncoded: false)) != record.path:
-                // The disk has got another name, and with it every path on it.
+            // The disk has got another name, and with it every path on it; or it went and came
+            // before anybody looked, and what is open is of the disk that went.
+            case .here(let url)
+            where trimmed(url.path(percentEncoded: false)) != record.path
+                || !library.core.store.isInPlace:
                 await leave(.moving)
                 await open(at: url, as: record)
-            case .here, .gone: return
+            case .here: return
+            // Its folder was moved. It knows its pictures by their path, so nothing works any more.
+            case .gone(let found):
+                guard !library.core.store.isInPlace else { return }
+                await leave(.notThere, found: found)
             }
         case .failed:
             guard let record = state.withLock({ $0.record }), record.disk?.own == false,
@@ -424,9 +429,13 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
 }
 
 extension LibrarySeat: VolumeWatcher {
-    /// While the library is missing: whether it is back. No disk tells of a folder that was put back.
+    /// The person comes back to Squurl: whether a library that is missing is back, and one that is
+    /// open still where it was. No disk tells of a folder that was moved.
     public func lookAgain() {
-        if case .missing = stand { volumesChanged() }
+        switch stand {
+        case .missing, .open: volumesChanged()
+        case .opening, .failed, .closed: return
+        }
     }
 
     public func volumesChanged() {
@@ -457,12 +466,13 @@ extension LibrarySeat: VolumeWatcher {
     }
 
     public func letGo(of top: String) {
-        // Also one that is still opening, which `turn` waits for.
+        // Also when none is open: it may be about to open, which `turn` waits for, and is not to
+        // open under the hands of whoever ejects its disk.
         let path: String? = state.withLock { s in
             switch s.stand {
             case .open(let library): library.url.path(percentEncoded: false)
-            case .opening: s.record?.path
-            default: nil
+            case .opening, .missing, .failed: s.record?.path
+            case .closed: nil
             }
         }
         guard let path, let volume = configuration.volumes.volume(of: path), !volume.own,
@@ -503,7 +513,7 @@ extension LibrarySeat: PlaceCommands {
                     .invalid, "There is no Squurl library there.",
                     details: ["reason": .string("not_a_library")])
             }
-            try await replace(with: url, making: false, earlier: state.withLock { $0.record })
+            try await replace(with: url, making: false, remembering: missingOnes)
             return API.PlaceResult(place: place())
         }
     }
@@ -511,8 +521,7 @@ extension LibrarySeat: PlaceCommands {
     public func openNew() async throws -> API.PlaceResult {
         try await inTurn {
             try refuseWhileOpen()
-            let missing = state.withLock { $0.record }
-            try await replace(with: freePlace(), making: true, earlier: missing)
+            try await replace(with: freePlace(), making: true, remembering: missingOnes)
             return API.PlaceResult(place: place())
         }
     }
@@ -523,10 +532,10 @@ extension LibrarySeat: PlaceCommands {
                 throw ServiceError(.notFound, "No library was missing.")
             }
             switch whereabouts.find(earlier) {
-            case .away: throw LibraryMissing.diskAway.refusal
-            case .gone: throw LibraryMissing.notThere.refusal
+            case .away: throw refused(.diskAway)
+            case .gone: throw refused(.notThere)
             case .here(let url):
-                try await replace(with: url, making: false, as: earlier.id, earlier: nil)
+                try await replace(with: url, making: false, as: earlier.id)
             }
             return API.PlaceResult(place: place())
         }
@@ -547,6 +556,16 @@ extension LibrarySeat: PlaceCommands {
         }
     }
 
+    /// The one before cannot be opened. That is no word about the one that is open.
+    private func refused(_ why: LibraryMissing) -> ServiceError {
+        ServiceError(
+            .conflict,
+            why == .diskAway
+                ? "That library is on a disk that is not connected."
+                : "That library is not where it was.",
+            details: ["reason": .string(why.rawValue)])
+    }
+
     private func refuseWhileOpen() throws {
         switch stand {
         case .open:
@@ -560,7 +579,8 @@ extension LibrarySeat: PlaceCommands {
     /// Opens another library, notes it, and only then lets go of the one that is open. Whatever
     /// fails before the note, everything is as it was; what stopped after it goes on with the new one.
     private func replace(
-        with url: URL, making: Bool, as wanted: LibraryID? = nil, earlier: LibraryRecord?
+        with url: URL, making: Bool, as wanted: LibraryID? = nil,
+        remembering: [LibraryRecord?] = []
     ) async throws {
         let library: Library
         do { library = try await opening(url, making) } catch {
@@ -569,13 +589,20 @@ extension LibrarySeat: PlaceCommands {
                 details: ["reason": .string("not_opened")])
         }
         let record = whereabouts.record(library.core.store.manifest.id, at: url)
-        let earlier = earlier.flatMap { isWorthKeeping($0, beside: record) ? $0 : nil }
+        // The missing one may turn out to be this very library. The one that was missing before it is
+        // missing still.
+        let earlier = remembering.lazy.compactMap { $0 }.first {
+            isWorthKeeping($0, beside: record)
+        }
         do {
             if let wanted, wanted != record.id { throw LibraryMissing.notThere }
             try configuration.notes?.save(.library(record, earlier: earlier))
         } catch {
             await library.close()
-            if let missing = error as? LibraryMissing { throw missing.refusal }
+            // Nothing leads to it: it would lie there, empty, and where nothing is noted the next
+            // start would take it for the person's own.
+            if making { removeNew(url, record.id) }
+            if let missing = error as? LibraryMissing { throw refused(missing) }
             throw ServiceError(
                 .conflict,
                 error is LibraryPlaceFile.WrittenByNewer
@@ -586,6 +613,18 @@ extension LibrarySeat: PlaceCommands {
         await leave(.moving)
         state.withLock { $0.earlier = earlier }
         await seat(library, as: record)
+    }
+
+    /// The one that is missing now, and the one that was before it.
+    private var missingOnes: [LibraryRecord?] { state.withLock { [$0.record, $0.earlier] } }
+
+    /// Removes the library that was made at `url` just now, which nobody but this has seen. Only that
+    /// one: it still has the id it was made with.
+    private func removeNew(_ url: URL, _ id: LibraryID?) {
+        guard let id, LibraryStore.id(ofLibraryAt: url) == id else { return }
+        do { try FileManager.default.removeItem(at: url) } catch {
+            configuration.log("a new library that was not noted stays: \(error)")
+        }
     }
 
     /// Not one that turned out to be this very library, and not a place of which nothing is known

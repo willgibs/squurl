@@ -9,6 +9,7 @@ A library can lie on a disk that is not always connected. Until now Squurl opene
 - **A disk is known by its number**, not by its name or mount point, and a library by its id. Another disk of the same name, or another library at the same path, is not taken for the one that is missing.
 - **One seat holds the library** (`LibrarySeat`): it opens it, lets it go with its disk, takes it back, and opens another. Every change happens there, one after the other, and whoever uses the library asks the seat. The socket, the registry and the Inbox stay as they are meanwhile, so what is saved waits and comes in later.
 - **macOS asks before it takes a disk away, and Squurl agrees**, once the library is closed. It never keeps a disk from going.
+- **A library that is moved in Finder while it is open is let go** as the person comes back to Squurl, which knows its files by their path, and then it is asked for as at a start. Until then nothing is written at the old place: a folder made there would hold what is saved, apart from the library that names it.
 - **The window begins anew with each library that opens.** Nothing that was drawn from one is shown with the next, which can be another.
 - **Only the app hears where the library is.** Agents, the command line and the extension hear that it is away, and neither the disk's name nor a path.
 

@@ -19,8 +19,11 @@ struct LibraryWhereabouts: Sendable {
     func find(_ record: LibraryRecord, usual: URL? = nil) -> Answer {
         guard let disk = record.disk, !disk.own, record.id != nil else {
             let found = look(at: record.path, for: record.id)
-            // A Mac that was set up from another: the home folder may have another name.
+            // A Mac that was set up from another: the home folder may have another name. Only for
+            // one that lay at the usual place there: when it lay elsewhere, one with its id at the
+            // usual place is a copy that stayed behind.
             if found == .gone(.nothing), record.id != nil, let usual,
+                Self.isUsual(record.path, as: usual),
                 LibraryStore.id(ofLibraryAt: usual) == record.id
             {
                 return .here(usual)
@@ -37,6 +40,14 @@ struct LibraryWhereabouts: Sendable {
         return look(at: volume.top + "/" + disk.below, for: record.id)
     }
 
+    /// Whether `path` is the usual place in a home folder that is not on this Mac: `Pictures`, a
+    /// folder and the library itself.
+    private static func isUsual(_ path: String, as usual: URL) -> Bool {
+        let there = (path as NSString).pathComponents
+        return there.suffix(3) == usual.pathComponents.suffix(3)
+            && !isThere(NSString.path(withComponents: Array(there.dropLast(3))))
+    }
+
     private static func isSame(_ volume: Volume, _ disk: LibraryRecord.Disk) -> Bool {
         guard !volume.own else { return false }
         guard let uuid = disk.uuid else { return volume.uuid == nil && volume.name == disk.name }
@@ -48,6 +59,7 @@ struct LibraryWhereabouts: Sendable {
             return Self.awayDisk(behind: path) == nil ? .gone(.nothing) : .away
         }
         let url = URL(filePath: path, directoryHint: .isDirectory)
+        guard LibraryStore.isLibrary(at: url) else { return .gone(.nothing) }
         // One whose manifest cannot be read is opened, which says what is wrong with it.
         if let id, let found = LibraryStore.id(ofLibraryAt: url), found != id {
             return .gone(.anotherLibrary)
@@ -71,9 +83,12 @@ struct LibraryWhereabouts: Sendable {
             })
     }
 
+    /// Whether something is at `path`, as far as can be told: where Squurl may not look, or the disk
+    /// does not answer, there may be. To open it then says what stands in the way.
     static func isThere(_ path: String) -> Bool {
         var info = stat()
         return stat(path, &info) == 0
+            || ![ENOENT, ENOTDIR, ELOOP, ENAMETOOLONG].contains(errno)
     }
 
     /// Whether anything has this name, a link that leads nowhere too.

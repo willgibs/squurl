@@ -45,7 +45,7 @@ struct DerivedLayout: Sendable {
         guard let folder = folder(for: id) else {
             throw IngestError.unreadable("malformed item id")
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try package.makeFolder(folder)
         guard Self.isBelow(folder, root: root) else {
             throw IngestError.unreadable("derived folder leads outside the library")
         }
@@ -53,8 +53,7 @@ struct DerivedLayout: Sendable {
     }
 
     func prepareTemporaryFolder() throws -> URL {
-        try FileManager.default.createDirectory(
-            at: temporaryFolder, withIntermediateDirectories: true)
+        try package.makeFolder(temporaryFolder)
         guard Self.isBelow(temporaryFolder, root: root) else {
             throw IngestError.unreadable("derived folder leads outside the library")
         }

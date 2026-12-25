@@ -92,6 +92,8 @@ extension ClientService {
     func extensionOff() async {
         guard !host.withLock({ $0.isClosed }) else { return }
         await importWaitingSaves()
+        // The library may have gone meanwhile, and what is left of the queue with it.
+        guard !host.withLock({ $0.isClosed }) else { return }
         removeExtensionRecords()
     }
 

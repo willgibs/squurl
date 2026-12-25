@@ -20,10 +20,16 @@ export interface PlaceNow {
 
 const UNKNOWN: PlaceNow = { now: null, turn: 0 };
 
-/** What follows from hearing where the library is: a new turn when it opened or went. */
+/**
+ * What follows from hearing where the library is: a new turn when it opened or went. An event can be
+ * missed, and then one that is open at another place is all that tells of it.
+ */
 export function heard(before: PlaceNow, now: WhereItIs): PlaceNow {
-  const was = before.now?.place.state;
-  const changed = was !== undefined && (was === "open") !== (now.place.state === "open");
+  const was = before.now?.place;
+  const [wasOpen, isOpen] = [was?.state === "open", now.place.state === "open"];
+  const changed =
+    was !== undefined &&
+    (wasOpen !== isOpen || (isOpen && was.displayPath !== now.place.displayPath));
   return { now, turn: changed ? before.turn + 1 : before.turn };
 }
 

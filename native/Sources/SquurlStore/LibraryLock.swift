@@ -26,6 +26,18 @@ final class LibraryLock: Sendable {
         return LibraryLock(descriptor: fd)
     }
 
+    /// Whether the file at `path` is the very one that is held. A file that is open on a disk that
+    /// went answers nothing, whatever has come to its path since. Where only the path cannot be
+    /// looked at just now, nothing speaks against it.
+    func isHeld(at path: String) -> Bool {
+        descriptor.withLock { fd in
+            var (held, there) = (stat(), stat())
+            guard fd >= 0, fstat(fd, &held) == 0 else { return false }
+            guard stat(path, &there) == 0 else { return errno != ENOENT && errno != ENOTDIR }
+            return held.st_dev == there.st_dev && held.st_ino == there.st_ino
+        }
+    }
+
     /// Releases the lock. Safe to call more than once.
     func release() {
         descriptor.withLock { fd in

@@ -141,7 +141,7 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 
 The folders Squurl watches are a setting of this Mac, kept by the app-level service (never in the library), and changed only by the person in the window through the `inbox.*` folder commands below; the rules are also in `packages/api/README.md`, "Folders Squurl watches". At most 16 folders, and the iPhone's folder beside them: the `Squurl` folder in iCloud Drive's Shortcuts folder, made only when the person sets the iPhone up. A watch folder has no entries. Each regular file directly in it (never in a folder inside it) is a capture when:
 
-- it appeared after the folder was added, including while Squurl was closed (it is added at the next launch); what was there before is never added, and a folder moved to a new path starts again at the new place;
+- it appeared after the folder was added, including while Squurl was closed, or had no library open (it is added at the next launch, or when a library opens); what was there before is never added, and a folder moved to a new path starts again at the new place;
 - its name ends in one of `WATCHED_EXTENSIONS` (`packages/api/src/inbox.ts`): the eleven kinds a drop on the window takes, or `.webloc`, `.url`, or a `.txt` of at most 4,096 bytes of UTF-8 whose whole content, trimmed of white space, is one http or https address; these three become a link (`items.add` `url`, nothing fetched). Any other file is skipped without a word;
 - its name does not start with `.` and does not end in `.icloud`, `.download`, `.crdownload`, `.part` or `.tmp`;
 - its size and modification time have been unchanged for two seconds; a file iCloud Drive has not downloaded yet (a placeholder) is asked to download and read once it is there;

@@ -106,7 +106,15 @@ public final class ServiceComposition: LibraryServing {
             onChange: { join.connectionChanged($0) })
         join.attach(server)
 
-        if let part { await start(part) }
+        if let part { await start(part) } else { await service.setFolderWatcher(atRest) }
+    }
+
+    private static func watchState(in folder: URL) -> URL {
+        folder.appending(path: "Inbox/watch-state.json")
+    }
+
+    private var atRest: WatcherAtRest {
+        WatcherAtRest(stateFile: Self.watchState(in: folder), log: log)
     }
 
     /// The importer and the watcher of a library, which do nothing yet.
@@ -129,7 +137,7 @@ public final class ServiceComposition: LibraryServing {
         let watcher = FolderWatcher(
             core: core,
             configuration: FolderWatcher.Configuration(
-                stateFile: inbox.appending(path: "watch-state.json")),
+                stateFile: watchState(in: folder)),
             arrived: { WatcherLink.arrived($0, service: service) }, log: log)
         return LibraryPart(core: core, importer: importer, watcher: watcher)
     }
@@ -145,6 +153,8 @@ public final class ServiceComposition: LibraryServing {
 
     /// A library has opened while none was: it is served from here on, in the order of the start.
     public func attach(_ core: Core) async {
+        // The one at rest is through with the state file before the watcher reads it.
+        await service.setFolderWatcher(nil)
         let part = Self.part(over: core, folder: folder, service: service, log: log)
         self.part.withLock { $0 = part }
         service.setLibrary(core.store.package.root)
@@ -163,11 +173,14 @@ public final class ServiceComposition: LibraryServing {
             defer { part = nil }
             return part
         }
+        // This first: with no Inbox to import from, and nothing said of why, turning the extension
+        // off would take the client that what is queued runs as.
+        service.setLibrary(nil, missing: why)
         service.setInbox(nil)
         await service.setFolderWatcher(nil)
-        service.setLibrary(nil, missing: why)
         await part?.importer.stop()
         await part?.watcher.stop()
+        await service.setFolderWatcher(atRest)
     }
 
     /// Why no library is open, when that changes while none is.
