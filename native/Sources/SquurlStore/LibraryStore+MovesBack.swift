@@ -252,6 +252,15 @@ struct MovedThings {
             arguments: [item, tag]) ?? false
     }
 
+    /// Takes the search index's line of an item that is about to go. Every tag that goes from an item
+    /// has its line written anew, by a trigger: ten times for ten tags, a good part of the time of an
+    /// undo. A line that is gone is not.
+    static func dropSearchLine(_ db: Database, of item: String) throws {
+        try db.cachedStatement(
+            sql: "DELETE FROM item_search WHERE rowid = (SELECT rid FROM items WHERE id = ?)"
+        ).execute(arguments: [item])
+    }
+
     static func isEmpty(_ db: Database, collection id: String) throws -> Bool {
         try Bool.fetchOne(
             db.cachedStatement(
@@ -449,6 +458,10 @@ extension LibraryStore {
         }
         tx.checkExpectations = true
         if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
+        for one in journal.inserted where one.table == "items" {
+            guard let id = MovedThings.id(one), !items.contains(id) else { continue }
+            try MovedThings.dropSearchLine(db, of: id)
+        }
         for op in journal.inverse.reversed() {
             guard case .delete(let table, let key) = op else { continue }
             func text(_ column: String) -> String {

@@ -12,6 +12,8 @@
 - Ask a file's `st_mtime`, not its `st_ctime`, whether it was written to: a rename, a tag in Finder, a copy to another disk and iCloud all move the second. FAT keeps the first to two seconds, exFAT to a hundredth, HFS+ to a second, each rounded down (`FileMark.isStill`).
 - Reading one byte of a file iCloud has taken off the Mac brings all of it back. `lstat` does not; `withoutDownloading` makes anything else on that thread fail instead.
 - GRDB's async `read` commits what its block wrote even when the block throws (temp tables included): empty scratch tables in a `defer`.
+- `PRAGMA quick_check` on a connection that read an FTS5 table before says "malformed inverted index" of whatever another connection wrote to it since, and nothing is damaged. Ask a new connection, as opening a library and checking a copy do.
+- FTS5 writes out what it holds as soon as the same row is written twice in a transaction, so ten writes to one item's line cost more than ten times one: an item with ten tags has its line written eleven times by the triggers. Where the item goes as well, drop its line first (`MovedThings.dropSearchLine`).
 - In a subquery that joins `changes` or `activity`, a bare `rev` is theirs and not the outer row's: name the outer table (`c.seq = hung.rev`). The query stays valid and finds nothing.
 - In `activity`, `undone_by`, `touched` and `cannot_undo` lie behind the journals, so a query that reads them for a large batch walks through every journal (hundreds of KB a row). Ask `changes` where it can answer.
 
