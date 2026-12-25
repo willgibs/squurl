@@ -146,6 +146,55 @@ private struct HeldReaders {
         #expect(sites.urls.isEmpty)
     }
 
+    // MARK: Whom it leaves alone
+
+    /// A short link leads to a site that is asked too much. That site is left alone, whichever way
+    /// one comes to it, and the one that sent there is not.
+    @Test(arguments: [429, 503])
+    func theSiteThatIsAskedTooMuchIsTheOneLeftAlone(_ status: Int) async throws {
+        let sites = ScriptedTransport { url, sink in
+            switch (url.host(), url.path()) {
+            case ("busy.example", _): Self.answer(status)
+            case ("short.example", "/busy"): Self.answer(302, to: "https://busy.example/")
+            case ("short.example", "/calm"): Self.answer(302, to: "https://calm.example/")
+            default: Self.page(url, sink)
+            }
+        }
+        let h = try harness(sites)
+        let app = try await h.session()
+        let ids = try await links(
+            app,
+            [
+                "https://short.example/busy", "https://short.example/calm",
+                "https://busy.example/other", "https://short.example/busy?again",
+            ])
+        #expect(try await visit(app, ids[0]) == ("failed", status))
+        #expect(try await visit(app, ids[1]) == ("added", nil))
+        #expect(try await visit(app, ids[2]) == ("failed", status))
+        #expect(try await visit(app, ids[3]) == ("failed", status))
+        #expect(sites.urls.filter { $0.contains("busy.example") } == ["https://busy.example/"])
+    }
+
+    /// The same of a site that holds the pictures of others.
+    @Test func aSiteOfPicturesThatIsAskedTooMuchIsLeftAlone() async throws {
+        let sites = ScriptedTransport { url, sink in
+            if url.host() == "pictures.example" { return Self.answer(429) }
+            sink.append(
+                FakeFetchTransport.page(
+                    "<title>T</title>", FakeFetchTransport.offers("https://pictures.example/c.png"))
+            )
+            return Self.answer(200)
+        }
+        let h = try harness(sites)
+        let app = try await h.session()
+        for id in try await links(app, (0..<3).map { "https://s\($0).example/" }) {
+            #expect(try await visit(app, id) == ("unusable", 429))
+            // Its page is read all the same.
+            #expect(try await item(app, id)["title"] as? String == "T")
+        }
+        #expect(sites.urls.filter { $0.contains("pictures") }.count == 1)
+    }
+
     // MARK: Stopping
 
     /// Stop comes when a visit has its place and has asked nobody yet: nobody is asked, and the place is
