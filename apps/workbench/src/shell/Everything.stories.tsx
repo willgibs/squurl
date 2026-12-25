@@ -12,8 +12,13 @@ import { storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
-    /** Test hook: the story's core, its client, and the commands the app has sent. */
-    __everything?: { library: MockLibrary; client: CoreClient; asked: string[] };
+    /** Test hook: the story's core, its client and an agent's, and the commands the app has sent. */
+    __everything?: {
+      library: MockLibrary;
+      client: CoreClient;
+      agent: CoreClient;
+      asked: string[];
+    };
   }
 }
 
@@ -60,7 +65,16 @@ function EverythingStory({ many, few, order }: Setup): ReactElement {
           asked.push(command);
           return call.call(client, command, ...rest);
         }) as typeof call;
-        window.__everything = { library, client, asked };
+        const agent = createCoreClient(
+          inProcessTransport(
+            library.connect({
+              kind: "agent",
+              name: "Claude Desktop",
+              scopes: ["read", "organize"],
+            }),
+          ),
+        );
+        window.__everything = { library, client, agent, asked };
         setEnv({ client, host });
       });
   }, []);

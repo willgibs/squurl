@@ -107,7 +107,7 @@ export class WallView {
       this.sheets,
       this.corner,
       this.litThings(),
-      given.fresh,
+      given.gone,
     );
     this.draw();
     // What was on its way when the rows changed is asked for again.
@@ -129,15 +129,18 @@ export class WallView {
     if (things.length > 0) this.load([...things, ...this.missing()], this.given, new Set());
   }
 
-  /** A cell for each thing, those of one part of the wall side by side; and which are new. */
-  private give(along: number): { cells: Float32Array<ArrayBuffer>; fresh: number[] } {
+  /**
+   * A cell for each thing, those of one part of the wall side by side; which are new; and the cells of
+   * those that have gone.
+   */
+  private give(along: number): ReturnType<Cells<ItemID>["give"]> {
     const order = wallParts(this.wall as Wall, along);
     const got = this.cells.give(Array.from(order, (i) => (this.rows[i] as LayoutRow<ItemID>)[0]));
     const cells = new Float32Array(order.length);
     order.forEach((i, k) => {
       cells[i] = got.cells[k] as number;
     });
-    return { cells, fresh: got.fresh.map((k) => order[k] as number) };
+    return { cells, fresh: got.fresh.map((k) => order[k] as number), gone: got.gone };
   }
 
   /** Things whose picture was asked for and has not come. */

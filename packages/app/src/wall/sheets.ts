@@ -49,13 +49,22 @@ export class Cells<Id> {
   private free: number[] = [];
   private next = 0;
 
-  /** The cells of `ids`, in their order, and the places in `ids` of those that had none before. */
-  give(ids: readonly Id[]): { cells: Float32Array<ArrayBuffer>; fresh: number[] } {
+  /**
+   * The cells of `ids`, in their order; the places in `ids` of those that had none before; and the
+   * cells whose things have gone, some of which may be given again already.
+   */
+  give(ids: readonly Id[]): {
+    cells: Float32Array<ArrayBuffer>;
+    fresh: number[];
+    gone: number[];
+  } {
     const here = new Set(ids);
+    const gone: number[] = [];
     for (const [id, cell] of this.of) {
       if (here.has(id)) continue;
       this.of.delete(id);
       this.free.push(cell);
+      gone.push(cell);
     }
     // The first ones first, so that new things stand together.
     this.free.sort((a, b) => b - a);
@@ -68,7 +77,7 @@ export class Cells<Id> {
       fresh.push(i);
       return cell;
     });
-    return { cells, fresh };
+    return { cells, fresh, gone };
   }
 
   /** Every cell that was ever given lies below this. */

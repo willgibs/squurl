@@ -31,6 +31,7 @@ test("a thing keeps its cell while others come and go, and a cell is given to on
   const next = cells.give(["x", "d", "a", "y", "c"]);
   expect([...next.cells]).toEqual([1, 3, 0, 4, 2]);
   expect(next.fresh).toEqual([0, 3]);
+  expect([first.gone, next.gone]).toEqual([[], [1]]);
   expect(cells.most).toBe(5);
   expect(new Set(next.cells).size).toBe(5);
 });

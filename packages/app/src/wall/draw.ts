@@ -176,9 +176,9 @@ export class WallDrawing {
 
   /**
    * The things in their places and colors (red, green, blue, 255), each with the cell its picture has
-   * or will have. On the same `sheets` as before, the pictures that are there stay, but not in the
-   * cells of `fresh`: what lies there is of a thing that has gone. `lit` is what a search found, null
-   * without one.
+   * or will have. On the same `sheets` as before, the pictures that are there stay, but not those in
+   * the cells `gone`, whose things have gone: hidden or deleted, they are not kept here either. `lit`
+   * is what a search found, null without one.
    */
   lay(
     wall: Wall,
@@ -187,7 +187,7 @@ export class WallDrawing {
     sheets: Sheets,
     radius: number,
     lit: ReadonlySet<number> | null,
-    fresh: readonly number[],
+    gone: readonly number[],
   ): void {
     const { gl } = this;
     this.count = wall.count;
@@ -198,7 +198,7 @@ export class WallDrawing {
     this.fill(1, colors, gl.STATIC_DRAW);
     this.fill(3, cells, gl.STATIC_DRAW);
     if (this.sheets !== sheets) this.make(sheets);
-    for (const i of fresh) this.empty(cells[i] as number);
+    else for (const cell of gone) this.wipe(cell, sheets);
     this.canvas.dataset.pictures = String(this.came);
     this.states = new Float32Array(wall.count * STATE);
     for (let i = 0; i < wall.count; i++) {
@@ -213,6 +213,18 @@ export class WallDrawing {
   private empty(cell: number): void {
     if ((this.since[cell] as number) >= 0) this.came--;
     this.since[cell] = -1;
+  }
+
+  /** Nor are its pixels there. */
+  private wipe(cell: number, sheets: Sheets): void {
+    const { gl } = this;
+    const { sheet, x, y } = cellOf(sheets, cell);
+    const size = sheets.cell;
+    const none = new Uint8Array(size * size * 4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture);
+    const at = [gl.TEXTURE_2D_ARRAY, 0, x, y, sheet, size, size, 1] as const;
+    gl.texSubImage3D(...at, gl.RGBA, gl.UNSIGNED_BYTE, none);
+    this.empty(cell);
   }
 
   /** Room for the pictures, with none in it. */
