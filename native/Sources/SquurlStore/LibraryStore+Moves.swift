@@ -324,15 +324,17 @@ extension LibraryStore {
                             outcomes.append(.failed)
                             continue
                         }
+                        let own = try Self.isOwn(tx.db, id, of: note, file)
                         // What a person adds comes back from the Trash, and what lies in a folder of
-                        // theirs does not.
-                        let comesBack = isTrashed && !file.isFound
+                        // theirs does not. Nor does what they threw away since this move had it.
+                        let comesBack =
+                            try isTrashed && !file.isFound && own == .no
+                            && !Self.wasFiled(tx.db, id, by: note.batch)
                         if comesBack {
                             try tx.update(
                                 "items", key: ["id": .text(id.rawValue)],
                                 set: Self.stateColumns("trashed_at", false, tx, context))
                         }
-                        let own = try Self.isOwn(tx.db, id, of: note, file)
                         outcome = .there(
                             id, own: own == .brought, restored: comesBack || own == .restored)
                     } else if item.skippedCopy {
@@ -355,6 +357,14 @@ extension LibraryStore {
                     // Without a place of its own it goes where the move goes.
                     for place in file.places.isEmpty ? [nil] : file.places.map(Optional.some) {
                         guard let collection = try collections.id(of: place, &tx, &note) else {
+                            continue
+                        }
+                        // It was there before the move was cut short: it is, or somebody took it out.
+                        if !isNew, !file.isFound,
+                            try Self.wasWritten(
+                                tx.db, by: note.batch.rawValue, "collection_items",
+                                "\(collection.rawValue)/\(id.rawValue)")
+                        {
                             continue
                         }
                         if try LibraryStore.collect(&tx, id, into: collection) { isChanged = true }
@@ -411,6 +421,18 @@ extension LibraryStore {
                     WHERE c.entity = 'items' AND c.entity_id = ? ORDER BY c.seq LIMIT 1
                     """), arguments: [id.rawValue])
         return first == note.batch.rawValue ? .brought : .restored
+    }
+
+    /// Whether the item stands where an activity of `batch` put it.
+    private static func wasFiled(_ db: Database, _ id: ItemID, by batch: BatchID) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT EXISTS (
+                        SELECT 1 FROM collection_items ci JOIN changes c ON c.seq = ci.rev
+                        JOIN activity a ON a.id = c.activity_id
+                        WHERE ci.item_id = ? AND a.batch_id = ?)
+                    """), arguments: [id.rawValue, batch.rawValue]) ?? false
     }
 
     /// Gives a collection that the move made the cover it had. One that was there keeps its own, as does
@@ -564,6 +586,13 @@ private struct MovedCollections {
         _ step: MovePlace.Step, in parent: CollectionID?, _ tx: inout WriteTx,
         _ note: inout MoveNote
     ) throws -> CollectionID {
+        // Somebody put it into another while the move went: what lies there holds none itself.
+        if let parent,
+            let row = try tx.fetchRow("collections", key: ["id": .text(parent.rawValue)]),
+            (row["parent_id"] ?? .null) != .null
+        {
+            return parent
+        }
         let siblings = try inside[parent] ?? Self.read(tx.db, in: parent)
         inside[parent] = siblings
         if let same = siblings.byName[Self.folded(step.name)] { return same }

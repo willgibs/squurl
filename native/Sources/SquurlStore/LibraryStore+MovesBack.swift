@@ -160,20 +160,7 @@ struct MovedThings {
         }
         switch row.table {
         case "items":
-            let hung = try Row.fetchAll(
-                db.cachedStatement(
-                    sql: """
-                        SELECT 'collection_items' AS place, collection_id || '/' || item_id AS id, rev
-                            FROM collection_items WHERE item_id = ?1
-                        UNION ALL SELECT 'item_tags', item_id || '/' || tag_id, rev
-                            FROM item_tags WHERE item_id = ?1
-                        UNION ALL SELECT 'item_details', item_id || '/' || id, rev
-                            FROM item_details WHERE item_id = ?1
-                        UNION ALL SELECT 'board_nodes', id, rev FROM board_nodes WHERE item_id = ?1
-                        UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
-                            FROM external_refs WHERE entity = 'items' AND entity_id = ?1
-                        """), arguments: [id])
-            for one in hung {
+            for one in try Self.hung(db, on: id) {
                 try check(db, one["place"], one["id"], rev: one["rev"], on: "items", id)
             }
             if try Self.isEdited(db, id, since: row.row["sha256"] ?? .null) {
@@ -202,6 +189,23 @@ struct MovedThings {
             }
         default: break
         }
+    }
+
+    /// What hangs on an item: its places in collections and on boards, its tags and its details.
+    private static func hung(_ db: Database, on item: String) throws -> [Row] {
+        try Row.fetchAll(
+            db.cachedStatement(
+                sql: """
+                    SELECT 'collection_items' AS place, collection_id || '/' || item_id AS id, rev
+                        FROM collection_items WHERE item_id = ?1
+                    UNION ALL SELECT 'item_tags', item_id || '/' || tag_id, rev
+                        FROM item_tags WHERE item_id = ?1
+                    UNION ALL SELECT 'item_details', item_id || '/' || id, rev
+                        FROM item_details WHERE item_id = ?1
+                    UNION ALL SELECT 'board_nodes', id, rev FROM board_nodes WHERE item_id = ?1
+                    UNION ALL SELECT 'external_refs', system || '/' || external_id, rev
+                        FROM external_refs WHERE entity = 'items' AND entity_id = ?1
+                    """), arguments: [item])
     }
 
     /// Whether a row that is gone went with another part of the batch, which was undone by itself: that
@@ -284,15 +288,55 @@ struct MovedThings {
         }.map(\.key).sorted()
     }
 
+    /// The same, as the way back has them: each `expect` is what the activity left there.
+    static func changed(undoneBy inverse: [RowOp]) -> [Changed] {
+        inverse.compactMap { op in
+            guard case .update(let table, let key, _, let expect) = op,
+                ["items", "collections"].contains(table)
+            else { return nil }
+            return Changed(table: table, key: key, set: expect)
+        }
+    }
+
     /// Throws when an item that the move took out of the Trash has been put there again since, or is
-    /// gone: the undo would do that person's work over again, or not find it.
-    static func check(_ db: Database, _ changed: Changed) throws {
+    /// gone: the undo would do that person's work over again, or not find it. And when somebody worked
+    /// on it since. `part`: the activity that took it out.
+    func check(_ db: Database, _ changed: Changed, by part: String) throws {
         guard changed.isBack else { return }
-        guard let since = try changedSince(db, changed) else {
+        guard let since = try Self.changedSince(db, changed) else {
             throw StoreError.undoConflict("items row is gone")
         }
         if let column = since.first {
             throw StoreError.undoChanged(table: "items", id: changed.id, column: column)
+        }
+        try checkWork(db, on: changed.id, since: part)
+    }
+
+    /// Throws when somebody wrote in an item since `part` took it out of the Trash, or gave it a place, a
+    /// tag or a detail. It is theirs again: thrown away once more it would be gone in thirty days, with
+    /// their work. What hung on it before is no reason.
+    func checkWork(_ db: Database, on item: String, since part: String) throws {
+        let back = try Int64.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT MAX(seq) FROM changes
+                    WHERE entity = 'items' AND entity_id = ? AND activity_id = ?
+                    """), arguments: [item, part])
+        guard let back else { return }
+        let later = try Row.fetchAll(
+            db.cachedStatement(
+                sql: """
+                    SELECT a.batch_id, a.kind, a.undoes FROM changes c
+                    JOIN activity a ON a.id = c.activity_id
+                    WHERE c.entity = 'items' AND c.entity_id = ? AND c.seq > ?
+                    """), arguments: [item, back])
+        for one in later where one["batch_id"] as String? != batch {
+            // Undone and done again, it is as the move left it.
+            if one["kind"] == "history.undo", try isOfBatch(one["undoes"], db) { continue }
+            throw StoreError.undoChanged(table: "items", id: item, column: "updated_at")
+        }
+        for one in try Self.hung(db, on: item) where (one["rev"] as Int64) > back {
+            try check(db, one["place"], one["id"], rev: one["rev"], on: "items", item)
         }
     }
 
@@ -475,9 +519,10 @@ extension LibraryStore {
                     return row
                 }
                 try Self.checkUnchanged(db, held, of: part)
-                try MovedThings(row, inserted, force: force).check(db)
+                let things = MovedThings(row, inserted, force: force)
+                try things.check(db)
                 let changed = MovedThings.changed(forward)
-                for one in changed { try MovedThings.check(db, one) }
+                for one in changed { try things.check(db, one, by: part.rawValue) }
                 return (
                     inserted.count { $0.table == "items" } + changed.count(where: \.isBack), changed
                 )
@@ -590,6 +635,15 @@ extension LibraryStore {
                 }
             }
         }
+        // What came back from the Trash and was worked on since stays, where the move put it.
+        for one in MovedThings.changed(undoneBy: journal.inverse) where one.isBack && !leaving {
+            guard try MovedThings.changedSince(db, one) == [] else { continue }
+            do {
+                try things.checkWork(db, on: one.id, since: part.rawValue)
+            } catch let error as StoreError where error.isUndoConflict {
+                items.insert(one.id)
+            }
+        }
         tx.checkExpectations = true
         if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
         for one in journal.inserted where one.table == "items" {
@@ -603,7 +657,9 @@ extension LibraryStore {
             {
                 // Into the Trash again, or without the cover, unless somebody changed that since.
                 let changed = MovedThings.Changed(table: table, key: key, set: expect)
-                guard !leaving, try MovedThings.changedSince(db, changed) == [] else { continue }
+                guard !leaving, !(changed.isBack && items.contains(changed.id)),
+                    try MovedThings.changedSince(db, changed) == []
+                else { continue }
                 try tx.apply(op)
                 if changed.isBack { back += 1 }
                 continue
