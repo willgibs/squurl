@@ -94,7 +94,8 @@ export class Overlay {
   readonly root = div("sq-board__overlay");
   readonly #lines = svg("svg", "sq-board__lines");
   readonly #rings = svg("path", "sq-board__ring");
-  readonly #halo = svg("path", "sq-board__focus-halo");
+  readonly #focusGap = svg("path", "sq-board__focus-gap");
+  readonly #focusLine = svg("path", "sq-board__focus-line");
   readonly #group = svg("path", "sq-board__group");
   readonly #into = svg("path", "sq-board__into");
   readonly #held = svg("path", "sq-board__held");
@@ -110,8 +111,8 @@ export class Overlay {
 
   constructor() {
     this.root.setAttribute("aria-hidden", "true");
-    const paths = [this.#into, this.#marquee, this.#guides, this.#gaps, this.#halo, this.#rings];
-    this.#lines.append(...paths, this.#group, this.#held);
+    this.#lines.append(this.#into, this.#marquee, this.#guides, this.#gaps, this.#focusGap);
+    this.#lines.append(this.#focusLine, this.#rings, this.#group, this.#held);
     this.root.append(this.#lines);
     for (const h of HANDLES) {
       const el = div("sq-board__handle");
@@ -159,7 +160,9 @@ export class Overlay {
     const focused = s.focused ? doc.get(s.focused) : undefined;
     if (focused && !selection.has(focused.id)) rings.push(ring(focused, RING_GAP));
     path(this.#rings, rings.join(""));
-    path(this.#halo, focused ? ring(focused, RING_GAP + 1.5) : "");
+    const outside = focused ? ring(focused, RING_GAP + 1.5) : "";
+    path(this.#focusGap, outside);
+    path(this.#focusLine, outside);
     const into = s.into ? doc.get(s.into) : undefined;
     path(this.#into, into ? ring(into, 0) : "");
     const held = s.held ? doc.get(s.held) : undefined;

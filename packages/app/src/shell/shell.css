@@ -299,6 +299,9 @@
   box-shadow: var(--sq-segment-on-shadow);
   color: var(--sq-text-primary);
 }
+.sq-shell-everything[aria-pressed="true"]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
+}
 .sq-shell-everything[aria-pressed="true"] rect {
   stroke: currentColor;
   stroke-width: 0.75;
@@ -307,9 +310,6 @@
   .sq-shell-everything[aria-pressed="true"] {
     outline: 1.5px solid currentColor;
     outline-offset: -1.5px;
-  }
-  .sq-shell-everything[aria-pressed="true"]:focus-visible {
-    outline-offset: 1px;
   }
 }
 /* Board R11-2, w4: the View menu's width. */
@@ -1129,7 +1129,7 @@ button.sq-first-days-way:hover {
   opacity: 1;
 }
 .sq-shell .sq-grid-card[aria-selected="true"]:focus-visible::before {
-  box-shadow: var(--sq-selection-ring), var(--sq-focus-halo);
+  box-shadow: var(--sq-selection-ring), var(--sq-focus-ring);
 }
 .sq-grid-tick {
   position: absolute;
@@ -1949,7 +1949,6 @@ button.sq-focus-pages-sign:focus-visible,
   position: relative;
   width: 4px;
   height: 100%;
-  overflow: hidden;
   border-radius: 2px;
   background: var(--sq-line-in-capsule);
   outline: none;
@@ -1962,7 +1961,6 @@ button.sq-focus-pages-sign:focus-visible,
 .sq-focus-volume-fill {
   position: absolute;
   inset: 0;
-  transform-origin: 50% 100%;
   background: var(--sq-text-on-glass);
 }
 /* At rest only the item, the Inspector and the way out stay. */

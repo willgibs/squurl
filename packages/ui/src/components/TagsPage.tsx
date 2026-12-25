@@ -187,7 +187,7 @@ export function TagsPage(props: TagsPageProps): ReactElement {
               {props.query ? (
                 <button
                   type="button"
-                  className="sq-unbutton sq-tags-clear"
+                  className="sq-unbutton sq-tags-clear sq-reach"
                   aria-label="Clear Search"
                   onClick={() => {
                     props.onQuery("");

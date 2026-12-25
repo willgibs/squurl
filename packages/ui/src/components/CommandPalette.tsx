@@ -350,7 +350,7 @@ export function CommandPalette({
             {value ? (
               <button
                 type="button"
-                className="sq-unbutton sq-search-clear"
+                className="sq-unbutton sq-search-clear sq-reach"
                 aria-label="Clear Search"
                 tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}

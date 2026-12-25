@@ -468,21 +468,26 @@ test("Tab completes a suggestion once, then leaves the field; Shift-Tab always l
   await expect(search).not.toBeFocused();
 });
 
-/** The ring round a card (its ::before) once its fade has ended: "none" when it is not there. */
-const cardRing = (target: Locator) =>
+/** Whether a card wears the focus ring (its ::before), once its fade has ended. */
+const wearsRing = (target: Locator) =>
   target.evaluate(async (el) => {
     const s = getComputedStyle(el, "::before");
     // Read first, so that a fade focus has just begun is running; at its start it looks like none.
     void s.opacity;
     const fades = el.getAnimations({ subtree: true });
     await Promise.all(fades.map((a) => a.finished.catch(() => undefined)));
-    return Number(s.opacity) === 0 ? "none" : s.boxShadow;
+    const like = el.appendChild(document.createElement("i"));
+    like.style.boxShadow = "var(--sq-focus-ring)";
+    const ring = getComputedStyle(like).boxShadow;
+    like.remove();
+    if (ring === "none") throw new Error("no such ring");
+    return Number(s.opacity) !== 0 && s.boxShadow === ring;
   });
 
 test("a card focused by a key wears the focus ring", async ({ page, browserName }) => {
   await shell(page);
   await tabTo(page, browserName, card(page, 1));
-  await expect.poll(() => cardRing(card(page, 1))).toMatch(/inset/);
+  await expect.poll(() => wearsRing(card(page, 1))).toBe(true);
 });
 
 test("with the pointer alone no card wears the focus ring; the next key brings it back", async ({
@@ -497,15 +502,15 @@ test("with the pointer alone no card wears the focus ring; the next key brings i
     await page.mouse.move(x, y);
     await page.mouse.down();
     await expect(card(page, n)).toBeFocused();
-    expect(await cardRing(card(page, n))).not.toMatch(/inset/);
+    expect(await wearsRing(card(page, n))).toBe(false);
     await page.mouse.move(x + 40, y + 40, { steps: 5 });
-    expect(await cardRing(card(page, n))).not.toMatch(/inset/);
+    expect(await wearsRing(card(page, n))).toBe(false);
     await page.mouse.up();
   }
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Escape");
   await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
-  await expect.poll(() => cardRing(page.locator(".sq-grid-card:focus"))).toMatch(/inset/);
+  await expect.poll(() => wearsRing(page.locator(".sq-grid-card:focus"))).toBe(true);
 });
 
 test("a key just before a click does not leave the ring on the card clicked", async ({ page }) => {
@@ -519,7 +524,7 @@ test("a key just before a click does not leave the ring on the card clicked", as
   await page.mouse.down();
   await expect(card(page, 2)).toBeFocused();
   // Polled: the ring the arrow drew fades out.
-  await expect.poll(() => cardRing(card(page, 2))).not.toMatch(/inset/);
+  await expect.poll(() => wearsRing(card(page, 2))).toBe(false);
   await page.mouse.up();
 });
 
@@ -542,6 +547,6 @@ for (const from of ["the start", "the palette"] as const) {
     await expect(page.locator(".sq-shell-start")).toHaveCount(0);
     await page.evaluate(() => window.__firstLaunch?.releaseSamples?.());
     await expect(page.locator(".sq-grid-card:focus")).toHaveCount(1);
-    expect(await cardRing(page.locator(".sq-grid-card:focus"))).not.toMatch(/inset/);
+    expect(await wearsRing(page.locator(".sq-grid-card:focus"))).toBe(false);
   });
 }

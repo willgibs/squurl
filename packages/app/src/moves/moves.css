@@ -307,9 +307,10 @@ body:has(.sq-move-line[data-open][data-over]:not([data-covered]))
 button.sq-move-name:hover {
   background: var(--sq-fill-current);
 }
+/* The ring's own line, inside: each row is cut at its edge, as only those in sight are drawn. */
 button.sq-move-name:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--sq-accent);
+  box-shadow: inset 0 0 0 2px var(--sq-focus-line);
 }
 .sq-move-names-coming {
   height: 90px;

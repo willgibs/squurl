@@ -227,7 +227,7 @@ export function AgentsPanel({
           <span>{ACTIVITY_KEPT}</span>
           <button
             type="button"
-            className="sq-unbutton sq-shell-agents-link"
+            className="sq-unbutton sq-shell-agents-link sq-reach"
             onClick={() => onOpenPage(idle ? "activity" : "agents")}
           >
             {idle ? "Open Activity" : "Open Agents Page"}

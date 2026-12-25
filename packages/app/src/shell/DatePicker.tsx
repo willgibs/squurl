@@ -191,7 +191,7 @@ export function DatePicker(p: {
       <div className="sq-menu-group-label sq-shell-dates-head">
         <button
           type="button"
-          className="sq-unbutton sq-shell-dates-nav"
+          className="sq-unbutton sq-shell-dates-nav sq-reach"
           aria-label="Back"
           tabIndex={-1}
           onClick={p.onBack}
@@ -213,7 +213,7 @@ export function DatePicker(p: {
             <span id={`${id}-month`}>{monthTitle(y, m, clock)}</span>
             <button
               type="button"
-              className="sq-unbutton sq-shell-dates-nav"
+              className="sq-unbutton sq-shell-dates-nav sq-reach"
               aria-label="Previous Month"
               tabIndex={-1}
               onClick={() => setCursor(monthsOn(cursor, -1))}
@@ -222,7 +222,7 @@ export function DatePicker(p: {
             </button>
             <button
               type="button"
-              className="sq-unbutton sq-shell-dates-nav"
+              className="sq-unbutton sq-shell-dates-nav sq-reach"
               aria-label="Next Month"
               tabIndex={-1}
               onClick={() => setCursor(monthsOn(cursor, 1))}

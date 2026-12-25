@@ -114,6 +114,9 @@
   flex: none;
 }
 .sq-rediscover-site > .sq-shell-link {
+  /* Cut at its end, it cuts the reach as well: the room to press it is its own. */
+  padding-block: 4px;
+  margin-block: -4px;
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: auto;

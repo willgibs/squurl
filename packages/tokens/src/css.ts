@@ -51,11 +51,18 @@ function parseDecls(body: string): Map<string, string> {
   return out;
 }
 
-/** All custom properties in effect for a scheme, with `var()` references resolved. */
-export function resolveScheme(rules: Rule[], scheme: "light" | "dark"): Map<string, string> {
+/**
+ * All custom properties in effect for a scheme, with `var()` references resolved; with `more`, as
+ * they are while the Mac increases contrast.
+ */
+export function resolveScheme(
+  rules: Rule[],
+  scheme: "light" | "dark",
+  more = false,
+): Map<string, string> {
   const vars = new Map<string, string>();
   for (const r of rules) {
-    if (r.media) continue;
+    if (r.media && !(more && r.media === "@media (prefers-contrast: more)")) continue;
     const isRoot = r.selector === ":root";
     const isLight = r.selector.includes('[data-scheme="light"]');
     const isDark = r.selector.includes('[data-scheme="dark"]');

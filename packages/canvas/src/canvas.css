@@ -472,10 +472,14 @@
   stroke-width: 1.5;
 }
 
-.sq-board__focus-halo {
-  stroke: var(--sq-accent);
-  stroke-opacity: 0.2;
-  stroke-width: 3;
+/* The recipe of --sq-focus-ring, around the line of what is chosen. */
+.sq-board__focus-gap {
+  stroke: var(--sq-focus-gap);
+  stroke-width: 4;
+}
+.sq-board__focus-line {
+  stroke: var(--sq-focus-line);
+  stroke-width: 2;
 }
 
 /* What an agent has in hand: as wide on screen at every zoom. */

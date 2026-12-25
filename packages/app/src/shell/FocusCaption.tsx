@@ -48,7 +48,7 @@ export function FocusCaption(p: {
           url={link}
           tip={cleanName(link, 512)}
           parts={[source]}
-          className="sq-shell-link sq-focus-caption-source"
+          className="sq-shell-link sq-focus-caption-source sq-reach"
           wide
           above
         />

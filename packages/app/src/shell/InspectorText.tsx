@@ -89,7 +89,7 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
         <button
           ref={copyButton}
           type="button"
-          className="sq-unbutton sq-shell-text-action sq-shell-text-copy"
+          className="sq-unbutton sq-shell-text-action sq-shell-text-copy sq-reach"
           onClick={(e) => {
             // A double click copies once: its second click is not another copy.
             if (e.detail <= 1) copy();
@@ -113,7 +113,7 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
       {stops ? (
         <button
           type="button"
-          className="sq-unbutton sq-shell-text-action"
+          className="sq-unbutton sq-shell-text-action sq-reach"
           aria-expanded={open}
           aria-controls={textId}
           onClick={(e) => {
@@ -133,7 +133,7 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           <Tooltip content="Dismiss">
             <button
               type="button"
-              className="sq-unbutton sq-shell-once-close"
+              className="sq-unbutton sq-shell-once-close sq-reach"
               aria-label="Dismiss"
               onClick={(e) => {
                 // Closed for good. Focus that was on the × goes to Copy, not to the page.

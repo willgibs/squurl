@@ -216,9 +216,7 @@
 .sq-pointed-crop:focus-visible {
   outline: none;
   overflow: visible;
-  box-shadow:
-    0 0 0 1.5px var(--sq-ground),
-    0 0 0 3px var(--sq-accent);
+  box-shadow: var(--sq-focus-ring);
 }
 .sq-pointed-cut {
   position: relative;

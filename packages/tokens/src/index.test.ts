@@ -121,6 +121,43 @@ describe("contrast (WCAG 2.x)", () => {
     }
   });
 
+  test("the focus ring holds on every ground: its two lines are 9:1 apart", () => {
+    for (const t of [light, dark]) {
+      const [gap, line] = ["--sq-focus-gap", "--sq-focus-line"].map((n) =>
+        parseColor(t.get(n) ?? ""),
+      );
+      if (!gap || !line) throw new Error("no ring");
+      expect(contrast(gap, line)).toBeGreaterThanOrEqual(9);
+      for (let i = 0; i < 4096; i++) {
+        const on = parseColor(`rgb(${(i >> 8) * 17}, ${((i >> 4) & 15) * 17}, ${(i & 15) * 17})`);
+        expect(Math.max(contrast(gap, on), contrast(line, on))).toBeGreaterThanOrEqual(3);
+      }
+      expect(t.get("--sq-focus-ring")).toContain(t.get("--sq-focus-line"));
+    }
+  });
+
+  test("with Increase Contrast quiet words are 7:1, and lines, edges and switches 3:1", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const t = resolveScheme(rules, scheme, true);
+      const v = (n: string) => t.get(`--sq-${n}`) ?? "";
+      for (const ground of ["ground", "surface-raised"].map(v)) {
+        const on = parseColor(ground);
+        const over = (n: string) => contrast(composite(ground, v(n)), on);
+        for (const n of ["text-secondary", "text-tertiary"])
+          expect(over(n), `${scheme} ${n}`).toBeGreaterThanOrEqual(7);
+        for (const n of ["line-hairline", "line-divider", "line-outline", "switch-off", "accent"])
+          expect(over(n), `${scheme} ${n}`).toBeGreaterThanOrEqual(3);
+        expect(
+          contrast(parseColor(v("switch-thumb")), composite(ground, v("switch-off"))),
+          `${scheme} the thumb of a switch that is off`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+    const more = rules.filter((r) => r.media?.startsWith("@media (prefers-contrast: more)"));
+    const [, byAttr, bySystem] = more.map((r) => r.decls);
+    expect(bySystem).toEqual(byAttr);
+  });
+
   test("with Reduce Transparency no glass lets anything through, said by the app or a browser", () => {
     const byApp = find((r) => !r.media && r.selector.startsWith(":root[data-solid-glass]"));
     const byBrowser = find((r) => r.media?.includes("prefers-reduced-transparency") ?? false);
