@@ -146,18 +146,19 @@ import Testing
         let queue = try DatabaseQueue(
             path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v9_analysis")
+        let made: Int64 = 1_780_000_000_000
         try queue.write { db in
             try db.execute(
                 sql: """
                     INSERT INTO activity (id, batch_id, client_id, kind, summary, at, forward,
                         inverse, rev)
                     VALUES ('act_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E',
-                            'cli_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'items.trash', 'Old', 0, '[]', '[]',
+                            'cli_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'items.trash', 'Old', ?, '[]', '[]',
                             1),
                            ('act_01JD3R5V8Q2W6Y9Z0A1B2C3D4F', 'bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E',
                             'cli_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'items.trash', 'New', ?, '[]', '[]',
                             2)
-                    """, arguments: [40 * Int64(day) * 1000])
+                    """, arguments: [made, made + 40 * Int64(day) * 1000])
         }
         try Schema.migrator().migrate(queue)
         try queue.write { db in
@@ -165,7 +166,8 @@ import Testing
             #expect(rows.count == 2)
             #expect(rows.allSatisfy { $0["cannot_undo"] == nil && $0["deleted"] == nil })
             #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") == 0)
-            let cutoff = 40 * Int64(day) * 1000 - Int64(LibraryStore.activityKeepDays) * 86_400_000
+            let cutoff =
+                made + 40 * Int64(day) * 1000 - Int64(LibraryStore.activityKeepDays) * 86_400_000
             #expect(try LibraryStore.pruneActivity(db, before: cutoff) == 1)
             #expect(try String.fetchAll(db, sql: "SELECT summary FROM activity") == ["New"])
         }
