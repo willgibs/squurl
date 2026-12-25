@@ -386,12 +386,17 @@ import Testing
         // No preview of a picture that went is left.
         let derived = store.package.root.appending(path: "derived").path
         let end = ContinuousClock.now + .seconds(60)
-        func left() -> Int {
-            let paths = (try? FileManager.default.subpathsOfDirectory(atPath: derived)) ?? []
-            return paths.count { $0.contains("itm_") }
+        // A listing fails while folders go from under it: that is no answer, and it is asked again.
+        func previews() -> [String]? {
+            try? FileManager.default.subpathsOfDirectory(atPath: derived)
+                .filter { $0.contains("itm_") }
         }
-        while left() > 0, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(left() == 0)
+        var left = previews()
+        while left != [], ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(50))
+            left = previews()
+        }
+        #expect(left == [])
         await h.core.stop()
     }
 
