@@ -321,8 +321,11 @@ extension LibraryStore {
             try Int.fetchOne(
                 db,
                 sql: """
-                    SELECT count(*) FROM items WHERE \(Self.analysable)
-                      AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
+                    SELECT count(*)
+                    FROM (SELECT rid AS unread FROM items WHERE NOT EXISTS (
+                              SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)) AS one
+                    CROSS JOIN items ON items.rid = one.unread
+                    WHERE \(Self.analysable)
                     """) ?? 0
         }
     }
