@@ -321,7 +321,7 @@ async function items(): Promise<Item[]> {
   return ids.length === 0 ? [] : (await live.app("items.get", { ids })).items;
 }
 const saved = { text: "✓", title: "Saved to Squurl" };
-const queued = { text: "✓", title: "Saved. Squurl will add it when it next opens." };
+const queued = { text: "✓", title: "Saved. Squurl will add it as soon as it can." };
 
 test.describe.configure({ mode: "serial" });
 test.skip(
