@@ -94,7 +94,7 @@ extension LibraryStore {
 
     // MARK: Stepping with SQLite's own calls, which read a text where SQLite holds it
 
-    private static func eachRow(
+    static func eachRow(
         _ db: Database, _ sql: String, _ arguments: StatementArguments,
         _ body: (OpaquePointer) throws -> Void
     ) throws {
