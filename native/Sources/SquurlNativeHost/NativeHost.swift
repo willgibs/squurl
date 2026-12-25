@@ -141,13 +141,19 @@ final class NativeHost: Sendable {
                 return Reply.error(id, .appNotRunning, Reply.closedMessage, retryable: true)
             }
             return spool(envelope, id: id, command: command)
+        case .silent:
+            // Kept as for an app that is closed: the app takes it from there once it has time.
+            guard SpoolCommand(rawValue: command) != nil else { return Reply.busy(id) }
+            return spool(envelope, id: id, command: command, isOpen: true)
         case .failed(let error):
             return Self.reply(id, error)
         }
     }
 
-    /// Writes the capture to the spool; `queued` means it is on disk.
-    private func spool(_ envelope: Data, id: String, command: String) -> Data {
+    /// Writes the capture to the spool; `queued` means it is on disk. `isOpen`: the app is there, only
+    /// too busy to answer.
+    private func spool(_ envelope: Data, id: String, command: String, isOpen: Bool = false) -> Data
+    {
         struct Envelope: Decodable { var params: API.JSONValue? }
         // Nesting is already bounded at the contract's 64, so this decode cannot run deep.
         guard let decoded = try? JSONDecoder().decode(Envelope.self, from: envelope) else {
@@ -159,6 +165,7 @@ final class NativeHost: Sendable {
             return Reply.queued(id, entry: try config.spool.write(draft))
         } catch {
             switch error {
+            case .full where isOpen, .unwritable where isOpen: return Reply.busy(id)
             case .full, .unwritable:
                 return Reply.error(
                     id, .appNotRunning, Reply.spoolMessage, reason: error.reason, retryable: true)
@@ -209,12 +216,12 @@ final class NativeHost: Sendable {
                 running: true, paired: true, library: (library.id, library.name), spooled: spooled)
         case .closed:
             return Reply.status(running: false, paired: true, library: nil, spooled: spooled)
+        case .silent:
+            return Reply.status(running: true, paired: true, library: nil, spooled: spooled)
         case .failed(let error):
             // The app answered but refused this client: running, and not usable as paired.
             let paired = !(error.code == .accessDenied)
-            return Reply.status(
-                running: error != .appNotRunning && error != .handshakeTimeout, paired: paired,
-                library: nil, spooled: spooled)
+            return Reply.status(running: true, paired: paired, library: nil, spooled: spooled)
         }
     }
 

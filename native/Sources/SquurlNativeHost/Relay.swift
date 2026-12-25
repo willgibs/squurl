@@ -9,6 +9,9 @@ actor Relay {
         case connected(SocketClient)
         /// No socket answered, or the app has no library open (`library_closed`).
         case closed
+        /// The app is there and did not come to answer `hello`, as on a Mac with too much to do. A
+        /// request is only sent after that answer, so none was.
+        case silent
         case failed(SocketClientError)
     }
 
@@ -97,6 +100,8 @@ actor Relay {
         case .failure(.appNotRunning): return .closed
         case .failure(.refused(let refusal)) where refusal.reason == "library_closed":
             return .closed
+        // What is left of this code: no answer in time, or a connection that ended before one.
+        case .failure(let error) where error.code == .appNotRunning: return .silent
         case .failure(let error): return .failed(error)
         }
     }
