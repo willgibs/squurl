@@ -37,8 +37,10 @@ const outCalls = (page: Page) => page.evaluate(() => window.__dragOut?.calls.len
 const writes = (page: Page) =>
   page.evaluate(
     () =>
-      window.__dragMock?.calls.filter((c) =>
-        /add|trash|hide|update|remove|delete|undo|restore|move/i.test(c),
+      window.__dragMock?.calls.filter(
+        // A list is read, also that of the moves.
+        (c) =>
+          /add|trash|hide|update|remove|delete|undo|restore|move/i.test(c) && !c.endsWith(".list"),
       ) ?? ["no mock"],
   );
 
