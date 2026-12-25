@@ -1,5 +1,9 @@
 // What the picture-text caption draws: the quote cut to the card it stands on, which is measured,
-// the found words marked.
+// the found words marked, and before it where they stand: in the picture, on a page, or in what was
+// said of a part of it.
+import type { FoundWords } from "@squurl/data";
+import { Icon } from "@squurl/ui";
+import { Scan, Type } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { onResize } from "../resize.ts";
 import {
@@ -31,8 +35,9 @@ function measure(span: HTMLElement, room: number) {
   };
 }
 
-export function PictureCaption(p: { snippet: string; search: string; page?: number | undefined }) {
-  const { snippet, search, page } = p;
+export function PictureCaption(p: { found: FoundWords; search: string }) {
+  const { search } = p;
+  const { snippet, page, detail } = p.found;
   const ref = useRef<HTMLSpanElement>(null);
   const [parts, setParts] = useState<CaptionPart[]>([]);
   useLayoutEffect(() => {
@@ -72,6 +77,9 @@ export function PictureCaption(p: { snippet: string; search: string; page?: numb
       {quote}
     </>
   ) : (
-    quote
+    <>
+      <Icon icon={detail ? Scan : Type} size={14} />
+      {quote}
+    </>
   );
 }

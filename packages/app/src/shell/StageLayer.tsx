@@ -1,7 +1,7 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { tileOf } from "@squurl/data";
+import { type FoundWords, tileOf } from "@squurl/data";
 import {
   type ReactElement,
   type ReactNode,
@@ -39,8 +39,8 @@ export interface StageLayerProps {
   mediaOf: MediaOf;
   /** The host's pictures of a PDF's pages. */
   pageMedia: PageMedia | undefined;
-  /** The page of a PDF a search found it by. */
-  foundOn: ((id: ItemID) => number | undefined) | undefined;
+  /** The words a search found it by: on a page of a PDF, or of a detail. */
+  foundOn: ((id: ItemID) => FoundWords | undefined) | undefined;
   size: CardSize;
   files: FileCheck;
   /** The room at the right that the picture leaves for what stands beside it. */

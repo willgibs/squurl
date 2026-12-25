@@ -1,3 +1,4 @@
+import type { DetailID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import {
   type CaptionPart,
@@ -9,7 +10,11 @@ import {
 
 describe("the picture-text caption", () => {
   it("quotes the snippet in the board's words", () => {
-    expect(pictureCaption("HARBOR 26")).toBe("Text in the picture: “HARBOR 26”");
+    expect(pictureCaption({ snippet: "HARBOR 26" })).toBe("Text in the picture: “HARBOR 26”");
+  });
+  it("says that what it quotes was said of a detail", () => {
+    const detail = "det_1" as DetailID;
+    expect(pictureCaption({ snippet: "One warm line", detail })).toBe("Detail: “One warm line”");
   });
   it("removes direction overrides, controls and invisible characters", () => {
     expect(snippetText("\u202Eevil\u202C har\u200Bbor\u0007 \u2066x\u2069")).toBe("evil harbor x");
@@ -32,10 +37,10 @@ describe("the picture-text caption", () => {
     expect(snippetText("НАRBOR <b>26</b>")).toBe("НАRBOR <b>26</b>");
   });
   it("draws nothing for an empty snippet", () => {
-    expect(pictureCaption("")).toBeNull();
+    expect(pictureCaption({ snippet: "" })).toBeNull();
   });
   it("draws nothing for a snippet with nothing to show", () => {
-    expect(pictureCaption("\u200B\u202E ")).toBeNull();
+    expect(pictureCaption({ snippet: "\u200B\u202E " })).toBeNull();
   });
 });
 

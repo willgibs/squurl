@@ -2,6 +2,7 @@ import type { Collection, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   batchOf,
+  type FoundWords,
   type LibrarySnapshot,
   type LibraryStore,
   likeEnd,
@@ -172,8 +173,8 @@ export interface LibraryPageProps {
   onEmptyTrash(from: HTMLElement): void;
   onLoaded(): void;
   onOpen(id: ItemID): void;
-  /** Hands over what says the page a PDF was found by. */
-  onFoundOn(foundOn: (id: ItemID) => number | undefined): void;
+  /** Hands over what says the words a save was found by. */
+  onFoundOn(foundOn: (id: ItemID) => FoundWords | undefined): void;
   onDragStart: DragOut["onStart"];
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;

@@ -796,3 +796,41 @@ test("a step to the next picture leaves nothing of a frame, and keeps what was w
   await expect(frame(page)).toHaveCount(0);
   await expect.poll(async () => (await kept(page)).at(-1)?.words).toBe("Seen in passing");
 });
+
+test("a search that finds a picture by what was said of a part quotes it, and opens where it is", async ({
+  page,
+}) => {
+  await openStory(page, STORY);
+  const search = page.locator(".sq-search input");
+  const caption = page.locator(".sq-card-quote");
+  await search.fill("figure four");
+  const card = page.locator(".sq-grid [role='option']");
+  await expect(card).toHaveCount(1);
+  await expect(caption).toHaveText("“The same figure four pages on”");
+  await expect(caption.locator("mark")).toHaveText(["figure", "four"]);
+  await expect(card).toHaveAccessibleDescription(/Detail: “The same figure four pages on”/);
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(view(page)).toBeVisible();
+  await expect(page.locator(".sq-pdf-page[data-shown]")).toHaveAttribute("data-page", "4");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(view(page)).toHaveCount(0);
+
+  // Other words for it, by an agent: the card is what comes closest now, for the words of another.
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    const r = await p?.client.call("items.get", {
+      ids: [p.ids["Orchard Press brand book"] as never],
+    });
+    const last = r?.items[0]?.details?.at(-1);
+    if (last) await p?.agent.call("details.update", { id: last.id, words: "Another numeral" });
+  });
+  await expect(caption).toHaveText("“The figure alone carries the page”");
+
+  // One the folded list would hide is shown.
+  await search.fill("flat rule");
+  await expect(caption).toHaveText("“As flat as a rule”");
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect(rows(page)).toHaveCount(7);
+});
