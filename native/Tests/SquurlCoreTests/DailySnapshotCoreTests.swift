@@ -172,7 +172,14 @@ import Testing
         try await LibraryStore.create(at: url, name: "Test").close()
         var database: OpaquePointer?
         #expect(sqlite3_open(url.appending(path: "squurl.db").path, &database) == SQLITE_OK)
-        #expect(sqlite3_exec(database, "DROP TABLE jobs", nil, nil, nil) == SQLITE_OK)
+        // It begins with what the last run left, and that fails. (Without its table the library would be
+        // damaged, and of a damaged one no copy is made.)
+        let stuck = """
+            INSERT INTO jobs (kind, state, created_at, updated_at, rev)
+            VALUES ('ingest.probe', 'running', 1, 1, 0);
+            CREATE TRIGGER stuck BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'stuck'); END;
+            """
+        #expect(sqlite3_exec(database, stuck, nil, nil, nil) == SQLITE_OK)
         #expect(sqlite3_close(database) == SQLITE_OK)
         let store = try LibraryStore.open(at: url)
         let core = Core(store: store)
