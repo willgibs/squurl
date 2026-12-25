@@ -1,11 +1,12 @@
 // The last step of this package's build: the first frame's JavaScript stays under its budget, and
 // the sample library's list rides only in the worker's chunk. It belongs to the build, not to the unit tests:
 // those run before the build and would read whatever an older commit left in dist.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import samples from "@squurl/core-mock/sample-library" with { type: "json" };
+import { FIRST_SCREEN, type FirstScreen } from "./first-screen.ts";
 
-// What the first frame needs is 216 KB, nearly a third of it react-dom. Code for a page, a popover or
+// What the first frame needs is 217 KB, nearly a third of it react-dom. Code for a page, a popover or
 // a question goes in a part (`@squurl/app`'s `shell/parts.ts`), and what only parts call in a file no
 // first module imports: a module comes whole, with everything any later part uses of it. Of Base UI
 // only the triggers are here; what they open is a part (`@squurl/ui`'s `popupPart.tsx`).
@@ -46,6 +47,8 @@ if (index !== null) {
   console.log(
     `mac-ui bundle: the first frame's chunk is ${Math.round(size / 1000)} KB gzipped, budget ${BUDGET / 1000} KB`,
   );
+  const { modules } = JSON.parse(readFileSync(FIRST_SCREEN, "utf8")) as FirstScreen;
+  writeFileSync(FIRST_SCREEN, JSON.stringify({ size, modules }));
   if (size >= BUDGET)
     problems.push(`the first frame's chunk is ${size} bytes gzipped, budget ${BUDGET}`);
   for (const title of titles)

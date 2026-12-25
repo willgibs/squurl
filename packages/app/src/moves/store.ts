@@ -126,8 +126,11 @@ export class MovesStore {
         this.slow.add(move.id);
         this.draw();
       });
-      // What was heard of it before this answer is newer.
-      this.changed(move.id, this.moves.get(move.id) ?? move);
+      // What was heard of it before this answer is newer. A small folder can be counted by then, and
+      // nobody knew yet that it was asked for here.
+      const heard = this.moves.get(move.id);
+      if (heard?.state === "ready" && !this.next) this.asking = move.id;
+      this.changed(move.id, heard ?? move);
     } catch (e) {
       this.refused = refusedWords(reasonOf(e), paths);
       if (!this.refused) this.hooks.onFailed(`Could not look through the folder: ${errorText(e)}`);

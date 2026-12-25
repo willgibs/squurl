@@ -1,16 +1,7 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it, test } from "vitest";
-import {
-  addedLine,
-  addedWords,
-  byteWords,
-  factWords,
-  fileWords,
-  fromLine,
-  hasLength,
-  kindWords,
-  lengthWords,
-} from "./details.ts";
+import { addedWords, byteWords, factWords, hasLength, kindWords, lengthWords } from "./details.ts";
+import { addedLine, fileWords, fromLine } from "./factLines.ts";
 
 const of = (fields: Partial<Item>) => ({ kind: "image", width: 0, height: 0, ...fields }) as Item;
 

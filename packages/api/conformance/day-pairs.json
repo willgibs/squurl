@@ -1,0 +1,266 @@
+{
+  "about": "The days a kept search asks for as the two bounds of ItemFilter (packages/api/README.md, \"Kept searches\"). ranges: a range at a moment in a time zone. days: chosen days in a time zone. A bound that is absent is open. Worked out apart from both cores with the IANA time zones; the years are past ones, since the rules of years to come still change from one version of that database to the next. Both cores' unit tests read this list.",
+  "ranges": [
+    {
+      "note": "an ordinary noon",
+      "range": "today",
+      "now": "2019-06-15T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-06-15T03:59:59.999Z"
+    },
+    {
+      "note": "an ordinary noon",
+      "range": "last_7_days",
+      "now": "2019-06-15T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-06-09T03:59:59.999Z"
+    },
+    {
+      "note": "an ordinary noon",
+      "range": "last_30_days",
+      "now": "2019-06-15T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-05-17T03:59:59.999Z"
+    },
+    {
+      "note": "an ordinary noon",
+      "range": "this_year",
+      "now": "2019-06-15T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-01-01T04:59:59.999Z"
+    },
+    {
+      "note": "an ordinary noon",
+      "range": "before_this_year",
+      "now": "2019-06-15T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedBefore": "2019-01-01T05:00:00.000Z"
+    },
+    {
+      "note": "still the old year here, though not at Greenwich",
+      "range": "today",
+      "now": "2020-01-01T04:59:59.999Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-12-31T04:59:59.999Z"
+    },
+    {
+      "note": "still the old year here, though not at Greenwich",
+      "range": "this_year",
+      "now": "2020-01-01T04:59:59.999Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-01-01T04:59:59.999Z"
+    },
+    {
+      "note": "still the old year here, though not at Greenwich",
+      "range": "before_this_year",
+      "now": "2020-01-01T04:59:59.999Z",
+      "timeZone": "America/New_York",
+      "addedBefore": "2019-01-01T05:00:00.000Z"
+    },
+    {
+      "note": "the new year begins",
+      "range": "today",
+      "now": "2020-01-01T05:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2020-01-01T04:59:59.999Z"
+    },
+    {
+      "note": "the new year begins",
+      "range": "this_year",
+      "now": "2020-01-01T05:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2020-01-01T04:59:59.999Z"
+    },
+    {
+      "note": "the new year begins",
+      "range": "before_this_year",
+      "now": "2020-01-01T05:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedBefore": "2020-01-01T05:00:00.000Z"
+    },
+    {
+      "note": "the clocks went forward within the week",
+      "range": "last_7_days",
+      "now": "2019-03-12T12:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-03-06T04:59:59.999Z"
+    },
+    {
+      "note": "the clocks went back within the week",
+      "range": "last_7_days",
+      "now": "2019-11-05T12:00:00.000Z",
+      "timeZone": "America/New_York",
+      "addedAfter": "2019-10-30T03:59:59.999Z"
+    },
+    {
+      "note": "the first zone of the day",
+      "range": "today",
+      "now": "2019-12-31T10:00:00.000Z",
+      "timeZone": "Pacific/Kiritimati",
+      "addedAfter": "2019-12-31T09:59:59.999Z"
+    },
+    {
+      "note": "the first zone of the day",
+      "range": "this_year",
+      "now": "2019-12-31T10:00:00.000Z",
+      "timeZone": "Pacific/Kiritimati",
+      "addedAfter": "2019-12-31T09:59:59.999Z"
+    },
+    {
+      "note": "a quarter of an hour",
+      "range": "today",
+      "now": "2019-02-01T18:20:00.000Z",
+      "timeZone": "Asia/Kathmandu",
+      "addedAfter": "2019-02-01T18:14:59.999Z"
+    },
+    {
+      "note": "a quarter of an hour",
+      "range": "last_30_days",
+      "now": "2019-02-01T18:20:00.000Z",
+      "timeZone": "Asia/Kathmandu",
+      "addedAfter": "2019-01-03T18:14:59.999Z"
+    },
+    {
+      "note": "thirty days back over a February with 29",
+      "range": "last_30_days",
+      "now": "2020-03-10T12:00:00.000Z",
+      "timeZone": "Europe/Berlin",
+      "addedAfter": "2020-02-09T22:59:59.999Z"
+    },
+    {
+      "note": "at Greenwich",
+      "range": "today",
+      "now": "2019-12-25T00:00:00.000Z",
+      "timeZone": "UTC",
+      "addedAfter": "2019-12-24T23:59:59.999Z"
+    },
+    {
+      "note": "at Greenwich",
+      "range": "last_7_days",
+      "now": "2019-12-25T00:00:00.000Z",
+      "timeZone": "UTC",
+      "addedAfter": "2019-12-18T23:59:59.999Z"
+    },
+    {
+      "note": "at Greenwich",
+      "range": "last_30_days",
+      "now": "2019-12-25T00:00:00.000Z",
+      "timeZone": "UTC",
+      "addedAfter": "2019-11-25T23:59:59.999Z"
+    },
+    {
+      "note": "at Greenwich",
+      "range": "this_year",
+      "now": "2019-12-25T00:00:00.000Z",
+      "timeZone": "UTC",
+      "addedAfter": "2018-12-31T23:59:59.999Z"
+    },
+    {
+      "note": "at Greenwich",
+      "range": "before_this_year",
+      "now": "2019-12-25T00:00:00.000Z",
+      "timeZone": "UTC",
+      "addedBefore": "2019-01-01T00:00:00.000Z"
+    }
+  ],
+  "days": [
+    {
+      "note": "one day",
+      "from": "2019-03-09",
+      "to": "2019-03-09",
+      "timeZone": "Europe/Berlin",
+      "addedAfter": "2019-03-08T22:59:59.999Z",
+      "addedBefore": "2019-03-09T23:00:00.000Z"
+    },
+    {
+      "note": "some weeks, over the hour that is lost",
+      "from": "2019-03-09",
+      "to": "2019-04-17",
+      "timeZone": "Europe/Berlin",
+      "addedAfter": "2019-03-08T22:59:59.999Z",
+      "addedBefore": "2019-04-17T22:00:00.000Z"
+    },
+    {
+      "note": "since",
+      "from": "2019-03-09",
+      "timeZone": "Europe/Berlin",
+      "addedAfter": "2019-03-08T22:59:59.999Z"
+    },
+    {
+      "note": "until",
+      "to": "2019-04-17",
+      "timeZone": "Europe/Berlin",
+      "addedBefore": "2019-04-17T22:00:00.000Z"
+    },
+    {
+      "note": "the last day before the first",
+      "from": "2019-04-17",
+      "to": "2019-03-09",
+      "timeZone": "Europe/Berlin",
+      "addedAfter": "2019-03-08T22:59:59.999Z",
+      "addedBefore": "2019-04-17T22:00:00.000Z"
+    },
+    {
+      "note": "a day whose midnight does not exist",
+      "from": "2019-03-10",
+      "to": "2019-03-10",
+      "timeZone": "America/Havana",
+      "addedAfter": "2019-03-10T04:59:59.999Z",
+      "addedBefore": "2019-03-11T04:00:00.000Z"
+    },
+    {
+      "note": "a day whose midnight comes twice",
+      "from": "2019-11-03",
+      "to": "2019-11-03",
+      "timeZone": "America/Havana",
+      "addedAfter": "2019-11-03T03:59:59.999Z",
+      "addedBefore": "2019-11-04T05:00:00.000Z"
+    },
+    {
+      "note": "a day whose midnight does not exist",
+      "from": "2018-11-04",
+      "to": "2018-11-04",
+      "timeZone": "America/Sao_Paulo",
+      "addedAfter": "2018-11-04T02:59:59.999Z",
+      "addedBefore": "2018-11-05T02:00:00.000Z"
+    },
+    {
+      "note": "the hour before midnight comes twice",
+      "from": "2019-10-27",
+      "to": "2019-10-27",
+      "timeZone": "Asia/Beirut",
+      "addedAfter": "2019-10-26T21:59:59.999Z",
+      "addedBefore": "2019-10-27T22:00:00.000Z"
+    },
+    {
+      "note": "a day the island went without",
+      "from": "2011-12-30",
+      "to": "2011-12-30",
+      "timeZone": "Pacific/Apia",
+      "addedAfter": "2011-12-30T09:59:59.999Z",
+      "addedBefore": "2011-12-30T10:00:00.000Z"
+    },
+    {
+      "note": "the last day of a February",
+      "from": "2020-02-29",
+      "to": "2020-02-29",
+      "timeZone": "UTC",
+      "addedAfter": "2020-02-28T23:59:59.999Z",
+      "addedBefore": "2020-03-01T00:00:00.000Z"
+    },
+    {
+      "note": "the end of a year",
+      "from": "2019-12-31",
+      "to": "2019-12-31",
+      "timeZone": "Asia/Tokyo",
+      "addedAfter": "2019-12-30T14:59:59.999Z",
+      "addedBefore": "2019-12-31T15:00:00.000Z"
+    },
+    {
+      "note": "from the first day there is to the last",
+      "from": "0001-01-01",
+      "to": "9999-12-31",
+      "timeZone": "Asia/Tokyo"
+    }
+  ]
+}

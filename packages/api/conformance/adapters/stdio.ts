@@ -67,6 +67,8 @@ export class Host {
   private stderr = "";
   /** Events received per session, in order. */
   readonly events = new Map<string, Event[]>();
+  /** Hears each of them as it comes, for a host that passes them on (apps/mac-ui/real). */
+  onEvent?: (session: string, event: Event) => void;
 
   constructor(command: string, args: string[], env?: NodeJS.ProcessEnv) {
     this.child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], ...(env ? { env } : {}) });
@@ -78,6 +80,11 @@ export class Host {
       this.stderr = (this.stderr + d.toString()).slice(-4000);
     });
     createInterface({ input: this.child.stdout }).on("line", (line) => this.receive(line));
+  }
+
+  /** The process, for whoever checks that it has ended. */
+  get pid(): number | undefined {
+    return this.child.pid;
   }
 
   private receive(line: string): void {
@@ -105,7 +112,9 @@ export class Host {
           list = [];
           this.events.set(session, list);
         }
-        list.push(JSON.parse(payload) as Event);
+        const event = JSON.parse(payload) as Event;
+        list.push(event);
+        this.onEvent?.(session, event);
         break;
       }
       // "closed" needs nothing.

@@ -107,6 +107,30 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const run = (file: string, args: string[]) =>
   execFileSync(file, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 27 });
 const lines = (text: string) => text.split("\n").filter(Boolean);
+const pause = (seconds: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
+};
+
+/**
+ * What `ask` answers, asked again after each of `pauses` (seconds) while it fails. GitHub now and then
+ * says "not found" of a run it has just listed. When it still fails after the last one, that is the
+ * answer: a run left out could be the one that failed, and main would be called green without it.
+ */
+export function asked<T>(
+  ask: () => T,
+  pauses = [2, 5, 15],
+  wait: (seconds: number) => void = pause,
+): T {
+  for (const seconds of pauses) {
+    try {
+      return ask();
+    } catch {
+      wait(seconds);
+    }
+  }
+  return ask();
+}
+const gh = (path: string) => asked(() => run("gh", ["api", path]));
 
 /**
  * The answers of GitHub's newest runs that tested files main has had. A landing merged straight onto
@@ -114,14 +138,14 @@ const lines = (text: string) => text.split("\n").filter(Boolean);
  */
 function onGitHub(commits: readonly Commit[]): Answer[] {
   const api = "repos/{owner}/{repo}/actions";
-  const list = run("gh", ["api", `${api}/workflows/checks.yml/runs?per_page=100`]);
+  const list = gh(`${api}/workflows/checks.yml/runs?per_page=100`);
   const { workflow_runs } = JSON.parse(list) as { workflow_runs: Run[] };
   return workflow_runs.flatMap((it) => {
     const sha = testedCommit(it);
     const tree = sha === it.head_sha ? it.head_commit?.tree_id : undefined;
     const commit = commits.find((c) => c.sha === sha || c.tree === tree);
     if (!commit) return [];
-    const jobs = run("gh", ["api", `${api}/runs/${it.id}/jobs?filter=all&per_page=100`]);
+    const jobs = gh(`${api}/runs/${it.id}/jobs?filter=all&per_page=100`);
     return results((JSON.parse(jobs) as { jobs: Job[] }).jobs).flatMap(
       ({ check, state, detail }) =>
         state === "passed" || state === "failed"

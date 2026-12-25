@@ -61,6 +61,35 @@ test("folders are counted, asked about, brought in and taken back from the log",
   w.stop();
 });
 
+test.each([
+  ["a folder", ["Years"]],
+  ["several folders", ["Years", "Lamps"]],
+  ["an Eagle library", ["Work.library"]],
+])("%s counted before the answer is here is asked about all the same", async (_, names) => {
+  const w = window([
+    ...many("Years", 1),
+    ...many("Lamps", 1),
+    ...many("Work.library/images/K1.info", 1),
+  ]);
+  const counted = new Promise<void>((resolve) => {
+    w.client.subscribe((e) => {
+      if (e.event === "move.changed" && e.move?.state === "ready") resolve();
+    });
+  });
+  const { call } = w.client;
+  vi.spyOn(w.client, "call").mockImplementation(async (command, ...params) => {
+    const answer = await call(command, ...params);
+    if (command === "moves.look") await counted;
+    return answer;
+  });
+  await w.store.look({ paths: names.map((name) => `${MOCK_GIVEN}/${name}`) });
+  expect((await w.asked()).move.names).toHaveLength(names.length);
+  // Put away, it is not asked about again.
+  w.store.dismiss();
+  expect(w.store.get().panel).toBeNull();
+  w.stop();
+});
+
 test("a large one is not offered again", async () => {
   const w = window(many("Years", 320));
   await w.give("Years");

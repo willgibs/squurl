@@ -348,19 +348,26 @@ public final class ShellHost: NSObject {
     // MARK: Quitting
 
     /// Hook for `applicationShouldTerminate`. Defers quitting while the colour sampler is open
-    /// (its system loupe outlives the app; gives up after `samplerQuitTimeout`), then runs
-    /// `onQuit` (closing the library) before letting the app go.
+    /// (its system loupe outlives the app; gives up after `samplerQuitTimeout`), then has the page
+    /// save what is being typed and runs `onQuit` (closing the library) before letting the app go.
+    /// Every way out comes by here: Quit, the Dock, a logout, a termination signal, and the
+    /// restarts for an update or another copy of the library.
     public func terminationReply() -> NSApplication.TerminateReply {
         endAnyApp()
         guard native?.isSampling == true || onQuit != nil else { return .terminateNow }
         guard !quitting else { return .terminateLater }
         quitting = true
         Task { [weak self] in
-            await self?.waitForSampler()
-            await self?.onQuit?()
+            await self?.beforeQuitting()
             NSApplication.shared.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    func beforeQuitting() async {
+        await waitForSampler()
+        await bridge.leaveFields()
+        await onQuit?()
     }
 
     private func waitForSampler() async {

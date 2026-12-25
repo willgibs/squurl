@@ -648,6 +648,9 @@ enum ShellSmoke {
             await checkBoardPicture(host, library, check)
             await checkBoardPDF(library, check)
 
+            begin("a title typed as the library closes")
+            await checkLeaving(host, library, check)
+
             // MF1: a file removed from the library while the page runs. The core notices it and
             // says so; the card shows the mark without being opened or the page reloaded, and
             // loses it once the file is put back.
@@ -957,6 +960,18 @@ enum ShellSmoke {
           queue.port1.onmessage = r;
           queue.port2.postMessage(null);
         });
+        // What stands in the window where something was asked for and did not come.
+        const instead = () => {
+          const all = (selector) => [...document.querySelectorAll(selector)];
+          const words = (el) => (el?.innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+          const area = document.querySelector(".sq-shell-grid-area");
+          const page = all(".sq-shell-toolbar [aria-current]").map(words).join(", ") || "none";
+          const over = all("[role='menu'], [data-sq-modal], [aria-modal='true']")
+            .filter((el) => !el.closest("[inert], [hidden]"))
+            .map((el) => el.getAttribute("role") + " " + (el.getAttribute("aria-label") ?? ""));
+          return `page ${page}, ${area?.querySelector(".sq-shell-loading") ? "Loading" : "not Loading"}, `
+            + `over it ${over.join(", ") || "nothing"}, reading "${words(area)}"`;
+        };
         const atOnce = async (name, ask, shown) => {
           if (shown()) return "already on show before the ask";
           const from = performance.now();
@@ -965,8 +980,15 @@ enum ShellSmoke {
           await twoFrames();
           const ms = Math.round(performance.now() - from);
           if (shown()) return "at once";
-          await until(shown, name);
-          return `not within two frames (${ms} ms; ${shown() ? "drawn later" : "never drawn"})`;
+          if (await until(shown, name)) return `not within two frames (${ms} ms; drawn later)`;
+          const stood = instead();
+          // Whether the ask was lost, or what it opens cannot be drawn: it stays a failure.
+          ask();
+          for (const end = Date.now() + 5000; !shown() && Date.now() < end;) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          const again = shown() ? "drawn when asked again" : `asked again, not either: ${instead()}`;
+          return `not within two frames (${ms} ms; never drawn). Instead: ${stood}; ${again}`;
         };
         await until(() => !document.querySelector("[data-settling]"), "the shell settled");
 

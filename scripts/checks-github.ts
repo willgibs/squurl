@@ -18,10 +18,13 @@ interface Machine {
   /** The macOS the baselines are drawn on, or Linux, which GitHub has at once and in plenty. */
   on: "macos-26" | "ubuntu-latest";
   holds: readonly Held[];
+  /** What checks.yml knows the machine by, whichever of its checks it runs: its build cache too. */
+  name?: string;
 }
 
 /**
- * Which checks share a machine. A landing waits for the first two, side by side. The rest run at night,
+ * Which checks share a machine. A landing waits for the first two machines, side by side; the walks on
+ * the real core need the debug `squurl` that smoke has built. The rest run at night,
  * where few and long is better than many and short: each job on a Mac has to win one (at most five at
  * once, and at times none for a quarter of an hour) and spends its first minutes setting up.
  *
@@ -31,7 +34,7 @@ interface Machine {
  */
 const MACHINES: readonly Machine[] = [
   { on: "macos-26", holds: ["swift"] },
-  { on: "macos-26", holds: ["smoke"] },
+  { on: "macos-26", holds: ["smoke", "real"], name: "smoke" },
   { on: "macos-26", holds: ["ui-test webkit 1/2"] },
   { on: "macos-26", holds: ["ui-test webkit 2/2", "ui-test chromium mac"] },
   { on: "ubuntu-latest", holds: ["ui-test chromium"] },
@@ -44,6 +47,7 @@ const partsOf = (check: Check): Held[] =>
   MACHINES.flatMap((m) => m.holds).filter((held) => held !== check && checkOf(held) === check);
 
 export interface MatrixJob {
+  /** The machine's, or made of its checks. The job itself is always called by its checks (`called`). */
   name: string;
   on: Machine["on"];
   /** What each step runs: `just <this>`. */
@@ -51,13 +55,17 @@ export interface MatrixJob {
 }
 
 export function jobsFor(needed: readonly string[]): MatrixJob[] {
-  return MACHINES.map(({ on, holds }) => ({
+  return MACHINES.map(({ on, holds, name }) => ({
     on,
+    name,
     checks: holds.filter((held) => needed.includes(checkOf(held))),
   }))
     .filter(({ checks }) => checks.length > 0)
-    .map(({ on, checks }) => ({ name: checks.join(" + "), on, checks }));
+    .map(({ on, name, checks }) => ({ name: name ?? called(checks), on, checks }));
 }
+
+/** The name a job has on GitHub, by which its run is read back: what it was asked for. */
+export const called = (checks: readonly Held[]): string => checks.join(" + ");
 
 /** What GitHub's API says of a run of checks.yml; only what is read here. */
 export interface Run {

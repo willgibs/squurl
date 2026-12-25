@@ -45,6 +45,7 @@ export const ChangeEntity = named(
     "external_ref",
     "client",
     "item_detail",
+    "search",
   ]),
 );
 
@@ -74,7 +75,7 @@ export const SyncChangesParams = named(
     /** Leave out the calling client's own changes, so it does not see its own echoes. */
     excludeOwn: z.boolean().optional(),
     /** Only changes to these entities. Leave out for every entity. */
-    entities: z.array(ChangeEntity).max(13).optional(),
+    entities: z.array(ChangeEntity).max(14).optional(),
   }),
 );
 
