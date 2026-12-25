@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 import SquurlModels
 import Synchronization
 
@@ -359,7 +360,8 @@ public final class LibraryStore: Sendable {
     }
 
     /// Closes the database and releases the library. The store cannot be used afterwards. A
-    /// snapshot being taken is cut short, leaving nothing.
+    /// snapshot being taken is cut short, leaving nothing. `squurl.db` alone is the whole library
+    /// then (`foldLog`).
     ///
     /// It holds its thread until every read has ended, and an async read ends on a thread of
     /// Swift's cooperative pool, which has one per core. From a task, use the async `close()`: this
@@ -368,10 +370,34 @@ public final class LibraryStore: Sendable {
     @available(*, noasync, message: "From a task, use `try await close()`.")
     public func close() throws {
         copies.close()
+        foldLog()
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.
         FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
         lock.release()
+    }
+
+    /// How long a close writes the log back at most: a log of 500 MB takes about that long.
+    static let foldsLogAtMost = 1.0
+
+    /// Moves what SQLite's log holds into the database, for whoever copies `squurl.db` by hand and
+    /// knows nothing of a log. SQLite does that by itself when the last connection that closes can
+    /// write, and the last ones of a pool only read. What cannot be done, or not in time, stays in
+    /// the log, where the next open finds it as after a crash.
+    func foldLog(atMost limit: TimeInterval = foldsLogAtMost) {
+        // Once no read is in flight: one that is keeps the log in use.
+        try? pool.barrierWriteWithoutTransaction { db in
+            guard let connection = db.sqliteConnection else { return }
+            // Another program can be reading the database, and is not waited for.
+            sqlite3_busy_timeout(connection, 200)
+            let isOver = Mutex(false)
+            nonisolated(unsafe) let writing = connection
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + limit) {
+                isOver.withLock { over in if !over { sqlite3_interrupt(writing) } }
+            }
+            defer { isOver.withLock { $0 = true } }
+            try db.checkpoint(.truncate)
+        }
     }
 
     /// Closes the database and releases the library, waiting for reads in flight on a thread of

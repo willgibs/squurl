@@ -3,7 +3,7 @@
 ## Store and undo
 - Writes go only through `WriteTx`: it records the change feed, stamps `rev` and captures the inverse. A raw SQL write silently breaks undo and sync. Ingest's derived writes are the one exception (`LibraryStore+Ingest.swift`: no activity, no rev).
 - Undo replays row snapshots taken when journaled: a column added by a later migration is missing from rows put back from an older journal, so derive it at read time.
-- Apple's SQLite keeps `-wal` and `-shm` after a clean close. A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
+- Apple's SQLite keeps `-wal` and `-shm` after a clean close. The last connection to close of a GRDB pool only reads, so the log keeps its pages too: `LibraryStore.close` writes them back first, and other code has to do that itself (`DatabaseFiles.foldWAL`). A damage test must delete them too, and a read-only check of a library uses `file:…?immutable=1`.
 - An FTS5 table cannot add a column: drop and rebuild it in a migration, recreating its triggers.
 - Apple's SQLite does not rewrite a table's reference to itself when the table is renamed: a table built again under a temporary name must name itself by its final name in `REFERENCES`.
 - A query plan that says `SEARCH … (rowid<?)`, or walks an index in order under a condition few rows meet, reads the whole table all the same. `QueryWorkTests` counts the steps instead; a statement that grows with the library names its reason there, and none may while it holds the writer.
