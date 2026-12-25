@@ -54,7 +54,9 @@ enum DetailTools {
                     Schema.ids, "Details that were already as asked for."),
                 "removed": Schema.ids,
                 "detailCount": Schema.described(
-                    Schema.count, "How many details the item has now."),
+                    Schema.count,
+                    "How many details the item has by this call’s count: those it had when the call began, and what the call changed. What others did meanwhile is not in it; get_items tells."
+                ),
                 "activityIds": Schema.described(
                     Schema.ids, "One for each change; undo takes them back one at a time."),
                 "batchId": Schema.nullableID,
@@ -356,7 +358,7 @@ extension DetailTools {
             if !unchanged.isEmpty { parts.append("left \(unchanged.count) as asked for already") }
             let said = parts.joined(separator: ", ")
             return
-                "\(said.prefix(1).uppercased())\(said.dropFirst()); the item has \(counted(left, "detail")) now. undo takes back one change by its activityId, or with last_batch everything of this session."
+                "\(said.prefix(1).uppercased())\(said.dropFirst()); by this call’s count the item has \(counted(left, "detail")). undo takes back one change by its activityId, or with last_batch everything of this session."
         }
 
         /// Somebody else was quicker between the look at the record and this step, or Squurl was gone.
