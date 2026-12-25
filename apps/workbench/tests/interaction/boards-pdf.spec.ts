@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { atRest, openStory } from "../helpers/story.ts";
 
 // A board on its way out as a PDF: the panel shows its pages, and what it asks of the host, which here
 // makes nothing (Boards.stories.tsx). The file itself is held by the smoke check and the shell's tests.
@@ -43,6 +43,8 @@ test("its pages are the frames as Present shows them, and it is asked for once",
   await expect(facts(page)).toContainText("3 things outside the frames are not in the PDF.");
   const titles: string[] = [];
   const next = panel(page).getByRole("button", { name: "Next Page" });
+  // The panel grows into its place: measured on the way there, the button is a little smaller.
+  await atRest(panel(page));
   const place = await next.boundingBox();
   for (let at = 1; at <= 6; at++) {
     await expect(panel(page).getByRole("status")).toHaveText(`${at} of 6`);
