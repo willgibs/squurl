@@ -71,8 +71,10 @@ public enum InvisibleText {
                 if before == 0x1F3F4, end < left.count, left[end] == 0xE007F {
                     kept += left[index...end]
                     index = end
-                } else if before == 0x1F3F4 {
-                    index = end - 1
+                } else {
+                    // Passed over at once: looked at again from each of its characters, a long run
+                    // would take minutes.
+                    index = max(index, end - 1)
                 }
                 continue
             }
