@@ -3,6 +3,8 @@
 // one away and brings it back, and takes a move that is held on step by step.
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
 import type {
+  EarlierID,
+  EarlierLibrary,
   LibraryPlace,
   PlaceDisk,
   Relocation,
@@ -53,8 +55,8 @@ export class MockPlace {
   private readonly away = new Set<string>();
   /** Where the library is, when it is not where `library.storage` has it from the start. */
   private at: string | undefined;
-  /** The one that was missing when another was opened, and whether it is still not where it was. */
-  private earlier: { path: string; lost: boolean } | undefined;
+  /** Those that were left for another, the last first, and whether each is not where it was. */
+  private earlier: { id: EarlierID; path: string; lost: boolean }[] = [];
   /** The library itself went, though its disk is there. */
   private lost: LibraryPlace["found"];
   private relocation: Relocation | undefined;
@@ -247,17 +249,19 @@ export class MockPlace {
       return this.openAt(this.path === usual ? usual.replace(PACKAGE, ` 2${PACKAGE}`) : usual);
     },
 
-    "place.openEarlier": (): ResultOf<"place.openEarlier"> => {
-      const { earlier } = this;
-      if (!earlier) throw new MockError("NOT_FOUND", "There is no earlier library.");
+    "place.openEarlier": ({ id }: ParamsOf<"place.openEarlier">): ResultOf<"place.openEarlier"> => {
+      const earlier = this.earlier.find((one) => one.id === id);
+      if (!earlier) throw new MockError("NOT_FOUND", `no earlier library ${id}`);
       if (this.away.has(this.diskAt(earlier.path).name))
         throw refuse("disk_away", "Its disk is not connected.");
       if (earlier.lost) throw refuse("not_there", "It is not where it was.");
       return this.openAt(earlier.path);
     },
 
-    "place.forgetEarlier": (): ResultOf<"place.forgetEarlier"> => {
-      this.earlier = undefined;
+    "place.forgetEarlier": ({
+      id,
+    }: ParamsOf<"place.forgetEarlier">): ResultOf<"place.forgetEarlier"> => {
+      this.earlier = this.earlier.filter((one) => one.id !== id);
       this.tell();
       return {};
     },
@@ -265,14 +269,26 @@ export class MockPlace {
 
   /** The mock keeps one library's content: only the place is another. */
   private openAt(path: string): { place: LibraryPlace } {
-    // Only one that was missing is remembered.
-    this.earlier =
-      this.place().state === "open" ? undefined : { path: this.path, lost: !!this.lost };
+    // The one that is left comes first, unless it is open and nothing is in it. The mock tells
+    // libraries apart by their path.
+    const left = this.path;
+    this.earlier = this.earlier.filter((one) => one.path !== path && one.path !== left);
+    if (left !== path && (this.place().state !== "open" || !this.isEmpty()))
+      this.earlier.unshift({
+        id: this.lib.makeId<EarlierID>("ear"),
+        path: left,
+        lost: !!this.lost,
+      });
     this.at = path;
     this.lost = undefined;
     this.lib.service.storage.displayPath = this.display(path);
     this.tell();
     return { place: this.place() };
+  }
+
+  private isEmpty(): boolean {
+    const { item, collection, board } = this.lib.tables;
+    return item.size + collection.size + board.size === 0;
   }
 
   private mustBeClosed(): void {
@@ -295,20 +311,20 @@ export class MockPlace {
   }
 
   private now(): ResultOf<"place.get"> {
-    const { relocation, earlier } = this;
-    const disk = earlier && this.diskAt(earlier.path);
+    const { relocation } = this;
+    const earlier = this.earlier.map(({ id, path, lost }): EarlierLibrary => {
+      const disk = this.diskAt(path);
+      return {
+        id,
+        displayPath: this.display(path),
+        disk: this.view(disk),
+        there: !lost && !this.away.has(disk.name),
+      };
+    });
     return {
       place: this.place(),
       ...(relocation ? { relocation: structuredClone(relocation) } : {}),
-      ...(earlier && disk
-        ? {
-            earlier: {
-              displayPath: this.display(earlier.path),
-              disk: this.view(disk),
-              there: !earlier.lost && !this.away.has(disk.name),
-            },
-          }
-        : {}),
+      ...(earlier.length > 0 ? { earlier } : {}),
     };
   }
 

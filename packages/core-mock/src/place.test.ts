@@ -106,23 +106,53 @@ test("the library that was missing is not forgotten when a new one is opened in 
   await moved(app, "/Volumes/T7/Squurl");
   place.disconnect("T7");
   await app.call("place.openNew");
-  const earlier = { displayPath: onT7, disk: { name: "T7", own: false } };
-  expect((await app.call("place.get")).earlier).toEqual({ ...earlier, there: false });
-  expect(await refused(app.call("place.openEarlier"))).toMatchObject({
+  const [first] = (await app.call("place.get")).earlier ?? [];
+  if (!first) throw new Error("it is forgotten");
+  const { id } = first;
+  expect(first).toEqual({
+    id,
+    displayPath: onT7,
+    disk: { name: "T7", own: false },
+    there: false,
+  });
+  expect(await refused(app.call("place.openEarlier", { id }))).toMatchObject({
     code: "CONFLICT",
     details: { reason: "disk_away" },
   });
   place.connect("T7");
-  expect((await app.call("place.get")).earlier).toEqual({ ...earlier, there: true });
-  await app.call("place.openEarlier");
-  // It is opened, so it is no longer remembered; and the other one never was missing.
+  expect((await app.call("place.get")).earlier).toEqual([{ ...first, there: true }]);
+  await app.call("place.openEarlier", { id });
+  // It is open, and in the other one there was nothing to remember it for.
   const now = await app.call("place.get");
   expect(now.place).toMatchObject({ state: "open", displayPath: onT7 });
   expect(now.earlier).toBeUndefined();
+  expect(await refused(app.call("place.openEarlier", { id }))).toMatchObject({ code: "NOT_FOUND" });
+  await app.call("place.forgetEarlier", { id });
+});
+
+test("no library that holds something is forgotten, however many are left for another", async () => {
+  const { app, place } = setUp();
+  const at = async () => ((await app.call("place.get")).earlier ?? []).map((e) => e.displayPath);
+  const keep = (text: string) => app.call("items.add", { inputs: [{ kind: "note", text }] });
+  await moved(app, "/Volumes/T7/Squurl");
   place.disconnect("T7");
-  await app.call("place.openNew");
-  await app.call("place.forgetEarlier");
-  expect((await app.call("place.get")).earlier).toBeUndefined();
+  const second = (await app.call("place.openNew")).place.displayPath;
+  await keep("weeks of work");
+  // The second is missing too, and a third is made.
+  place.lose();
+  const third = (await app.call("place.openNew")).place.displayPath;
+  expect(await at()).toEqual([second, onT7]);
+  // Back to the first: the third is remembered in its stead.
+  await keep("and more");
+  place.connect("T7");
+  const back = (await app.call("place.get")).earlier?.find((e) => e.displayPath === onT7);
+  if (!back) throw new Error("it is forgotten");
+  await app.call("place.openEarlier", { id: back.id });
+  expect(await at()).toEqual([third, second]);
+  // One goes when a person says so, and no other with it.
+  const [last] = (await app.call("place.get")).earlier ?? [];
+  if (last) await app.call("place.forgetEarlier", { id: last.id });
+  expect(await at()).toEqual([second]);
 });
 
 test("a move to another disk is cut short when that disk goes, and goes on when it is back", async () => {

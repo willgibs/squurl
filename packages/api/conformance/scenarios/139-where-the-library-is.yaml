@@ -16,6 +16,7 @@ steps:
           disk: { name: { $type: string }, own: true }
           found: { $absent: true }
         relocation: { $absent: true }
+        earlier: { $absent: true }
   - call: place.openNew
     expect: { error: { code: CONFLICT, details: { reason: library_open } } }
   - call: place.open
@@ -23,12 +24,18 @@ steps:
     note: refused before the path is looked at
     expect: { error: { code: CONFLICT, details: { reason: library_open } } }
   - call: place.openEarlier
-    note: none was missing when this one was opened
+    params: { id: ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    note: none was left for this one
     expect: { error: { code: NOT_FOUND } }
+  - call: place.openEarlier
+    note: which one has to be said
+    expect: { error: { code: INVALID } }
   - call: place.forgetEarlier
+    params: { id: ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
     note: nothing to forget is no failure
   - call: place.forgetEarlier
     as: agent
+    params: { id: ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
     expect: { error: { code: SCOPE_DENIED } }
   - call: place.open
     params: { path: "" }
@@ -46,6 +53,7 @@ steps:
     expect: { error: { code: SCOPE_DENIED } }
   - call: place.openEarlier
     as: agent
+    params: { id: ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
     expect: { error: { code: SCOPE_DENIED } }
   - call: place.get
     as: cli

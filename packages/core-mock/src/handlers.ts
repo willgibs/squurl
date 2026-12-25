@@ -2221,6 +2221,6 @@ export const handlers: Handlers = {
   "place.stop": (ctx, p) => ctx.lib.service.place.handlers["place.stop"](p),
   "place.open": (ctx, p) => ctx.lib.service.place.handlers["place.open"](p),
   "place.openNew": (ctx) => ctx.lib.service.place.handlers["place.openNew"](),
-  "place.forgetEarlier": (ctx) => ctx.lib.service.place.handlers["place.forgetEarlier"](),
-  "place.openEarlier": (ctx) => ctx.lib.service.place.handlers["place.openEarlier"](),
+  "place.forgetEarlier": (ctx, p) => ctx.lib.service.place.handlers["place.forgetEarlier"](p),
+  "place.openEarlier": (ctx, p) => ctx.lib.service.place.handlers["place.openEarlier"](p),
 };

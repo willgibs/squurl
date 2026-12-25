@@ -731,14 +731,14 @@ extension API {
             public static let info = CommandInfo(name: "place.openNew", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
-        /// Goes back to the library that was missing when another was opened in its stead. That other one stays where it is, and nothing is remembered of it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when there is none, CONFLICT disk_away, not_there, not_opened or relocation_running.
+        /// Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there, not_opened or relocation_running.
         public enum PlaceOpenEarlier: APICommand {
             public typealias Params = API.PlaceOpenEarlierParams
             public typealias Result = API.PlaceResult
             public static let info = CommandInfo(name: "place.openEarlier", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
-        /// Squurl no longer remembers the library that was missing. The library itself is not touched..
+        /// Squurl no longer remembers an earlier library. The library itself is not touched. One that is not remembered is no failure.
         public enum PlaceForgetEarlier: APICommand {
             public typealias Params = API.PlaceForgetEarlierParams
             public typealias Result = API.PlaceForgetEarlierResult

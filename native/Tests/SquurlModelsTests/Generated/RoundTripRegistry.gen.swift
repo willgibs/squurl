@@ -426,6 +426,7 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (ClientID.prefix, "cli"),
     (CollectionID.prefix, "col"),
     (DetailID.prefix, "det"),
+    (API.EarlierID.prefix, "ear"),
     (ItemID.prefix, "itm"),
     (LibraryID.prefix, "lib"),
     (API.MoveID.prefix, "mov"),

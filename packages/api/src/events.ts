@@ -189,7 +189,7 @@ export const Event = named(
         place: LibraryPlace,
         /** As place.get has it now; absent once it was put away. */
         relocation: Relocation.optional(),
-        earlier: EarlierLibrary.optional(),
+        earlier: z.array(EarlierLibrary).optional(),
       }),
     ),
     named(

@@ -2,7 +2,7 @@
 // thing of this Mac and of the app alone, answered by the app-level service, also while no library
 // is open. Nobody else hears a disk's name or a path from here.
 import { z } from "zod";
-import { RelocationID } from "./primitives.ts";
+import { EarlierID, RelocationID } from "./primitives.ts";
 import { named } from "./registry.ts";
 
 const Count = z.int().nonnegative();
@@ -177,6 +177,8 @@ export const Relocation = named(
 export const EarlierLibrary = named(
   "EarlierLibrary",
   z.object({
+    id: EarlierID,
+    /** Where it was last. */
     displayPath: Name,
     disk: PlaceDisk.optional(),
     /** It is there now, so place.openEarlier can open it. */
@@ -184,7 +186,7 @@ export const EarlierLibrary = named(
   }),
   {
     description:
-      "The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier.",
+      "A library that Squurl left for another: it was missing when a person opened one in its stead, or open when they went back to an earlier one. It is as it was, and place.openEarlier goes back to it. It is remembered until it is opened or place.forgetEarlier names it. Only an open one with nothing in it is not remembered when it is left. A library is one by its id, wherever it lies, so none is here twice, nor the one that is open.",
   },
 );
 
@@ -196,8 +198,8 @@ export const PlaceGetResult = named(
     place: LibraryPlace,
     /** The one under way, about to be, cut short, or ended and not put away yet. */
     relocation: Relocation.optional(),
-    /** Set while there is one. */
-    earlier: EarlierLibrary.optional(),
+    /** The one left last comes first. Absent while there is none. */
+    earlier: z.array(EarlierLibrary).optional(),
   }),
 );
 
@@ -225,9 +227,21 @@ export const PlaceOpenParams = named(
 
 export const PlaceOpenNewParams = named("PlaceOpenNewParams", z.object({}));
 
-export const PlaceOpenEarlierParams = named("PlaceOpenEarlierParams", z.object({}));
+export const PlaceOpenEarlierParams = named(
+  "PlaceOpenEarlierParams",
+  z.object({
+    /** One of `earlier` in place.get. */
+    id: EarlierID,
+  }),
+);
 
-export const PlaceForgetEarlierParams = named("PlaceForgetEarlierParams", z.object({}));
+export const PlaceForgetEarlierParams = named(
+  "PlaceForgetEarlierParams",
+  z.object({
+    /** One of `earlier` in place.get. */
+    id: EarlierID,
+  }),
+);
 
 export const PlaceForgetEarlierResult = named("PlaceForgetEarlierResult", z.object({}));
 
