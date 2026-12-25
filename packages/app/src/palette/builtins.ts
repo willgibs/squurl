@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Appearance } from "../host.ts";
+import { getWords } from "../links/board.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
@@ -116,7 +117,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     },
     {
       id: "selection.getPicture",
-      label: pictures > 1 ? `Get ${pictures.toLocaleString()} Pictures` : "Get Picture",
+      label: getWords(pictures || 1),
       keywords: ["link", "page", "preview", "thumbnail", "fetch"],
       icon: ImageIcon,
       available: () => (a.pictures?.count() ?? 0) > 0,

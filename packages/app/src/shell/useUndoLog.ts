@@ -7,7 +7,7 @@
 import type { ActivityID, BoardID, UndoTarget } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { undo } from "@squurl/data";
-import type { createToastManager } from "@squurl/ui";
+import type { createToastManager, ToastAlso } from "@squurl/ui";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { refusalText } from "./messages.ts";
 
@@ -18,6 +18,8 @@ export interface ToastMore {
   /** The library the change was made in: the one that shows, unless it says otherwise. */
   on?: CoreClient;
   description?: readonly string[] | undefined;
+  /** A second thing to do with what was changed, before Undo. */
+  also?: ToastAlso | undefined;
   /** Runs once the change has been undone, from the toast or by Cmd+Z alike. */
   onUndone?: (() => void) | undefined;
   /** The board it changed or made, when that is not the one that is open. */
@@ -110,10 +112,10 @@ export function useUndoLog(o: {
     (
       title,
       undoable = [],
-      { on = shown, description, onUndone, board = openBoard() ?? undefined } = {},
+      { on = shown, description, also, onUndone, board = openBoard() ?? undefined } = {},
     ) => {
       const change = session.record(on, undoable, { onUndone, board });
-      if (change) session.offer(change, title, "Undo", description);
+      if (change) session.offer(change, title, "Undo", description, also);
       else toasts.add({ title, ...(description ? { description } : {}) });
     },
     [toasts, session, shown, openBoard],
@@ -353,11 +355,18 @@ export class UndoSession {
   }
 
   /** A toast whose button undoes `change`. */
-  offer(change: Change, title: string, button: string, description?: readonly string[]): void {
+  offer(
+    change: Change,
+    title: string,
+    button: string,
+    description?: readonly string[],
+    also?: ToastAlso,
+  ): void {
     this.offered++;
     change.toastId = this.toasts.add({
       title,
       ...(description ? { description } : {}),
+      ...(also ? { data: { also } } : {}),
       actionProps: { children: button, onClick: () => this.run(change) },
       onClose: () => {
         this.offered = Math.max(0, this.offered - 1);

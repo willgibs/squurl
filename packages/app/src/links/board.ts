@@ -9,6 +9,10 @@ import { httpAddress, linkAddress } from "../shell/address.ts";
 export const wantsPicture = (item: Item | null | undefined): item is Item =>
   !!item && !isPage(item) && !item.trashedAt && httpAddress(linkAddress(item)) !== undefined;
 
+/** The command, which says how many visits it is. */
+export const getWords = (links: number): string =>
+  links === 1 ? "Get Picture" : `Get ${links.toLocaleString()} Pictures`;
+
 /** What a person asked for by one press: on the cards, or on the page of the link that is open. */
 export interface Press {
   links: readonly Item[];

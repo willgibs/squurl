@@ -236,3 +236,23 @@ test("nothing offers it where no page can be visited", async ({ page }) => {
   await expect(row(page, "Open Link")).toBeVisible();
   await expect(row(page, /^Get /)).toHaveCount(0);
 });
+
+test("the toast that says a link was added offers its picture before Undo", async ({ page }) => {
+  await openStory(page, HELD);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "https://ondel.example/new");
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  const toast = page.locator(FRONT_TOAST);
+  await expect(toast).toContainText("Added a link.");
+  await expect(toast.getByRole("button")).toHaveText(["Get Picture", "Undo"]);
+  // Saving it visited nothing.
+  expect(await asked(page)).toEqual([]);
+  await toast.getByRole("button", { name: "Get Picture" }).click();
+  await expect(toast).toHaveCount(0);
+  await expect.poll(() => asked(page)).toEqual(["https://ondel.example/new"]);
+  await expect(line(page)).toContainText("Getting its picture");
+});

@@ -595,6 +595,7 @@ export function Shell({
   const { showOnce: showInspectorOnce } = inspector;
   const pictures = usePictures({
     host,
+    real,
     selection,
     recordOf: (id) => grid.current?.controller.records?.get(id),
     stage,
@@ -772,6 +773,7 @@ export function Shell({
     toasts,
     showOwn,
     bringIn,
+    pictures: pictures.offer,
   });
   chooseFolders.current = intake.chooseFolders;
   const receiving = intake.dragging !== null && !samples.session;
