@@ -122,6 +122,20 @@ features:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlCoreTests/EagleLibraryTests.swift
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
+  - id: capture.collection-file
+    area: capture
+    does: "A collection is saved as one file, with those inside it, and comes into another library in its own order, with its titles, sources, tags, colors and covers: `squurl save-collection` and `squurl bring-in`. Notes, details and where a picture was taken go along only when asked for, hidden items never. A file is a stranger's: its whole container is checked before anything is read, only pictures, videos, PDFs, SVGs, links and notes come out of it, and one undo takes all of them back."
+    by_hand: "A file that went through Mail and Messages: it opens, and macOS still knows that it came from the internet. A video from an iPhone, saved without its place, says none in Photos."
+    tests:
+      - packages/api/conformance/scenarios/150-collection-file-opened.yaml
+      - packages/api/conformance/scenarios/151-collection-file-refused.yaml
+      - packages/api/conformance/scenarios/152-collection-file-sent.yaml
+      - native/Tests/SquurlCoreTests/CollectionFiles/CollectionFileWriterTests.swift
+      - native/Tests/SquurlCoreTests/CollectionFiles/CollectionFileReaderTests.swift
+      - native/Tests/SquurlCoreTests/CollectionFiles/CollectionFileMoveTests.swift
+      - native/Tests/SquurlCoreTests/CollectionFiles/SentAddressTests.swift
+      - native/Tests/SquurlIngestTests/TakenPlaceTests.swift
+      - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.folders
     area: capture
     does: "Squurl adds what appears in the folders it is told to watch, and what an iPhone's shortcut leaves in iCloud Drive."

@@ -72,14 +72,25 @@ import Testing
 
         func bringIn(
             _ paths: [String], collection: String? = nil, yes: Bool = false, json: Bool = false,
-            starsAsTags: Bool = false
+            starsAsTags: Bool = false, asNew: Bool = false
         ) async -> (code: Int32, printed: Printed) {
             let printed = Printed()
             var request = CLI.BringInRequest(paths: paths, collection: collection, starts: yes)
             request.folder = base
             request.starsAsTags = starsAsTags
+            request.asNew = asNew
             let cli = CLI(link: cliLink(location), output: printed.output(json: json))
             return (await cli.bringIn(request), printed)
+        }
+
+        func save(_ collection: String, _ file: String, replace: Bool = false) async -> (
+            code: Int32, printed: Printed
+        ) {
+            let printed = Printed()
+            var request = CLI.SaveRequest(collection: collection, path: file, replace: replace)
+            request.folder = base
+            let cli = CLI(link: cliLink(location), output: printed.output())
+            return (await cli.save(request), printed)
         }
 
         func stop() async {
@@ -161,6 +172,49 @@ import Testing
         let damaged = await rig.bringIn(["Work.library"], yes: true)
         #expect(damaged.code == 7)
         #expect(damaged.printed.out.count == 1)
+        await rig.stop()
+    }
+
+    @Test func aCollectionIsSavedAsAFileAndComesBack() async throws {
+        let rig = try await Rig()
+        try rig.fill("Chairs", 1)
+        let folder = rig.base + "/Chairs"
+        #expect(await rig.bringIn(["Chairs/0"], yes: true).code == 0)
+        let id = try #require(try await rig.core.store.collections().first?.id)
+
+        let saved = await rig.save("0", "Chairs.squurl")
+        #expect(saved.code == 0)
+        #expect(saved.printed.out.count == 1)
+        #expect(saved.printed.out[0].hasPrefix("saved 1 item, "))
+        #expect(await rig.save("0", "Chairs.squurl").code == 7)
+        #expect(await rig.save("0", "Chairs.squurl", replace: true).code == 0)
+        #expect(await rig.save("0", "Chairs.zip").code == 8)
+        #expect(await rig.save("None", "None.squurl").code == 6)
+
+        let looked = await rig.bringIn(["Chairs.squurl"])
+        #expect(looked.code == 0)
+        #expect(looked.printed.out[0].hasPrefix("0: 1 picture in 1 collection, "))
+        #expect(
+            Array(looked.printed.out.dropFirst()) == [
+                "1 in the library already.",
+                "There is a collection of this name, \(id), with 1 item, 1 of these among them. --collection \(id) joins it, --as-new makes another.",
+            ])
+        #expect(await rig.bringIn(["Chairs.squurl"], yes: true).code == 7)
+        #expect(try await rig.core.moves.list().isEmpty, "nobody is to start it later")
+        let joined = await rig.bringIn(["Chairs.squurl"], collection: "0", yes: true)
+        #expect(joined.printed.out.last == "added 0, already there 1, failed 0")
+        #expect(try await rig.core.store.collections().count == 1)
+
+        let page = try await rig.core.store.queryLayout()
+        _ = try await rig.core.store.setItemState(.trashed, true, ids: page.rows.map(\.id))
+        let own = await rig.bringIn(["Chairs.squurl"], yes: true, asNew: true)
+        #expect(
+            own.printed.out.last == "added 0, already there 1, 1 of them from the Trash, failed 0")
+        #expect(try await rig.core.store.collections().map(\.name) == ["0", "0 2"])
+
+        #expect(await rig.bringIn(["Chairs.squurl", folder]).code == 8)
+        try Data("words".utf8).write(to: URL(fileURLWithPath: rig.base + "/Words.squurl"))
+        #expect(await rig.bringIn(["Words.squurl"]).code == 8)
         await rig.stop()
     }
 
