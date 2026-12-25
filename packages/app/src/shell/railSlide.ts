@@ -4,17 +4,35 @@
 import { prefersReducedMotion, SPRING_RELAYOUT, springEasing } from "@squurl/tokens";
 import { flushSync } from "react-dom";
 
-/** What stands by the sidebar's edge and moves with it. The cards follow by their own layout. */
+/** The page that runs off the window's right edge, and what stands at that edge on it. */
+const RUNS_OFF = ".sq-collections";
+const AT_EDGE = ".sq-shelf-edge[data-dir='1']";
+
+/**
+ * What moves with the sidebar, each by its own left edge. The cards follow by their own layout. A
+ * page moves as a whole, and what stands in its middle or at its right end comes from where it
+ * stood as well: it is looked at once its page is on its way, and goes only what is left for it.
+ */
 const MOVES = [
   ".sq-toolbar > *",
   ".sq-shell-grid-area > :not(.sq-shell-grid, .sq-color-strip)",
+  ".sq-shell-state > *",
+  ".sq-shell-start-words > *",
+  ".sq-shell-start-try",
+  ".sq-shell-view-line > *",
+  AT_EDGE,
   ".sq-shell-selection > *",
+  ".sq-sort-top > *",
+  ".sq-sort-bar > *",
 ].join();
 
 /** The page's cards, which glide by their own layout once told that a new width is on its way. */
 export interface Glides {
   glideNext(): void;
 }
+
+/** The animations that hold a page's right edge. */
+const HELD = "rail-held";
 
 const railOf = (shell: HTMLElement) =>
   shell.querySelector<HTMLElement>(":scope > .sq-shell-rail:not(.sq-shell-rail-over)");
@@ -30,6 +48,8 @@ export function slideRail(shell: HTMLElement, grid: Glides | undefined, turn: ()
   }
   // Turned again before it was away.
   shell.querySelector(":scope > .sq-shell-rail-likeness")?.remove();
+  for (const a of shell.querySelector(RUNS_OFF)?.getAnimations({ subtree: true }) ?? [])
+    if (a.id === HELD) a.cancel();
   const { duration, easing } = springEasing(SPRING_RELAYOUT);
   const timing = { duration, easing };
   const left = (el: Element) => el.getBoundingClientRect().left;
@@ -40,8 +60,15 @@ export function slideRail(shell: HTMLElement, grid: Glides | undefined, turn: ()
   grid?.glideNext();
   flushSync(turn);
   for (const [el, from] of was) {
-    const by = el.isConnected ? from - left(el) : 0;
-    if (by !== 0) el.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], timing);
+    // Read after what it stands in was set on its way: rounded, or a hair of that would be a move.
+    const by = el.isConnected ? Math.round((from - left(el)) * 100) / 100 : 0;
+    // Added to where it is, so one that is still on its way from the last turn goes on from there.
+    if (by !== 0)
+      el.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], {
+        ...timing,
+        composite: "add",
+      });
+    if (by < 0 && el.matches(RUNS_OFF)) holdRight(el, by, timing);
   }
   const away = { translate: "calc(-100% - 2 * var(--sq-window-inset)) 0" };
   const comes = railOf(shell);
@@ -62,4 +89,15 @@ export function slideRail(shell: HTMLElement, grid: Glides | undefined, turn: ()
   shell
     .querySelector(".sq-shell-rail-show")
     ?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], timing);
+}
+
+/**
+ * A page that comes from the left is narrower by then, and what runs off the window's edge on it
+ * would end `by` px short of that. It keeps the width it had until it stands.
+ */
+function holdRight(page: Element, by: number, timing: KeyframeAnimationOptions): void {
+  const held = { ...timing, id: HELD };
+  page.animate({ right: [`${by}px`, `${by}px`] }, held);
+  for (const el of page.querySelectorAll(AT_EDGE))
+    el.animate([{ translate: "0 0" }, { translate: `${by}px 0` }], held);
 }

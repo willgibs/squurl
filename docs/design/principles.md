@@ -21,6 +21,8 @@ Squurl began as three directions on a board. Two were built on one-bit dithering
 - **One accent, for state only.** Ember marks a selected item, keyboard focus, a switch that is on and an agent at work. Buttons are ink or neutral.
 - **Content runs edge to edge**, under floating glass controls.
 - **A picture has no caption at rest.** Its source and its actions appear on hover, selection or focus.
+- **A movement begins where things stand.** Nothing jumps first, and a second press halfway goes on from there.
+  It is judged by its first frame after the press, one in the middle, and that second press.
 - **The system font**, with figures that line up.
 - **The brand is a light touch.** The S appears on the app icon, in About and where an empty library starts. It is never a control's icon.
 - **Plain names.** Library, Collections, Boards, Inbox, Trash.
