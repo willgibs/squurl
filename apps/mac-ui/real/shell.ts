@@ -34,7 +34,8 @@ const WORDS = {
   bringInFolder: "Bring In a Folder…",
   close: "Close",
   mayAdd: "Add",
-  more: "More",
+  /** Of the one detail in the walk: each row says whose its button is. */
+  moreForTheRail: "More for “The rail”",
   oldestFirst: "Oldest First",
   removeDetail: "Remove Detail",
   restore: "Restore",
