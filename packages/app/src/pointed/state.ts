@@ -74,7 +74,7 @@ export function usePointedOn(
     const now = stage?.current?.pointed ?? null;
     if (now !== on) setOn(now);
   });
-  const state = useSyncExternalStore(on?.subscribe ?? never, on?.get ?? rest);
+  const state = useSyncExternalStore(on?.subscribe ?? never, on?.get ?? rest, rest);
   return on ? { ...state, on } : null;
 }
 
