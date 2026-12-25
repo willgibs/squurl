@@ -59,24 +59,36 @@ export function lazyPart<T>(fetch: () => Promise<T>): LazyPart<T> {
  */
 export function usePart<T>(part: LazyPart<T>, when = true): T | null {
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    if (!when || part.ready() !== null) return;
-    let live = true;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    const fetch = () =>
-      part.load().then(
-        () => live && draw(),
-        () => {
-          if (!live) return;
-          draw();
-          again = setTimeout(fetch, AGAIN_MS);
-        },
-      );
-    void fetch();
-    return () => {
-      live = false;
-      clearTimeout(again);
-    };
-  }, [part, when]);
-  return part.ready();
+  const drawn = part.ready();
+  useEffect(() => (when ? bring(part, drawn !== null, draw) : undefined), [part, when, drawn]);
+  return drawn;
+}
+
+/** Calls `draw` once the part is here, unless it was `drawn` already. Returns how to stop. */
+export function bring(
+  part: Pick<LazyPart<unknown>, "load" | "ready">,
+  drawn: boolean,
+  draw: () => void,
+): (() => void) | undefined {
+  if (part.ready() !== null) {
+    // Somebody else's fetch came in after the component was drawn and before its effects ran.
+    if (!drawn) draw();
+    return;
+  }
+  let live = true;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const fetch = () =>
+    part.load().then(
+      () => live && draw(),
+      () => {
+        if (!live) return;
+        draw();
+        again = setTimeout(fetch, AGAIN_MS);
+      },
+    );
+  void fetch();
+  return () => {
+    live = false;
+    clearTimeout(again);
+  };
 }
