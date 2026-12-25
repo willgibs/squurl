@@ -23,8 +23,9 @@ struct KeptOrder: Sendable {
         var addedAt: Int64
     }
 
-    /// Whose pages these are (`queryLayout`).
+    /// Whose pages these are (`queryLayout`), and the client that asks for them.
     var run: Int
+    var client: ClientID?
     var filter: ItemFilter
     /// The change feed's position when the order, or the total, was worked out. While it stands no
     /// item was added, filed or taken away.
@@ -33,7 +34,20 @@ struct KeptOrder: Sendable {
     var entries: [Entry]
     /// The items of `entries` that a page found to belong there no more.
     var gone = Set<Int64>()
+    /// Where in `entries` the page after a cursor begins, for the last two: an answer that was lost on
+    /// its way is asked for again. Any other's place is looked for.
+    private(set) var starts: [Start] = []
     var total: Int
+
+    struct Start: Sendable {
+        var cursor: PageCursor
+        var at: Int
+    }
+
+    mutating func note(_ start: Start) {
+        starts.removeAll { $0.cursor == start.cursor }
+        starts = starts.suffix(1) + [start]
+    }
 
     /// The room it takes, in entries: a set takes no more for each of its numbers.
     var size: Int { entries.count + gone.count }
@@ -50,8 +64,7 @@ final class KeptOrders: Sendable {
     /// How many runs are kept, however short: as many as a core remembers the questions of
     /// (`QueryCursors`).
     static let runsMost = 1000
-    /// How many runs of one filter are kept of which only the first page was asked for. Somebody who
-    /// asks one question again and again takes no room from whoever goes through its list.
+    /// How many runs of one filter are kept for a client that asked for their first page only.
     static let begunOfOneFilter = 4
     /// How many rows a first page has that is taken for the beginning of the whole list.
     static let longPage = 1000
@@ -71,13 +84,20 @@ final class KeptOrders: Sendable {
         /// Whether a look at what was kept too long is due.
         var isTimed = false
 
-        /// Takes out the run to go first, of `filter`'s or of all, and never the one asked for last:
-        /// the oldest of those that were only begun, which a shelf or a list of suggestions never
-        /// goes on with, and then the oldest.
-        mutating func dropOne(of filter: ItemFilter? = nil) {
-            let others = kept.indices.dropLast().filter {
-                filter == nil || kept[$0].order.filter == filter
-            }
+        /// Takes out a run to make room for the one asked for last: one of the client that has the
+        /// most, so that whoever asks again and again does not take the place of a list that somebody
+        /// else goes through.
+        mutating func dropOneOfMost(by weight: (KeptOrder) -> Int) {
+            var sums: [ClientID?: Int] = [:]
+            for one in kept { sums[one.order.client, default: 0] += weight(one.order) }
+            let most = kept.dropLast().compactMap { sums[$0.order.client] }.max()
+            dropOne { sums[$0.client] == most }
+        }
+
+        /// Of those that `goes` admits the oldest that was only begun, which a shelf or a list of
+        /// suggestions never goes on with, and then the oldest.
+        mutating func dropOne(where goes: (KeptOrder) -> Bool) {
+            let others = kept.indices.dropLast().filter { goes(kept[$0].order) }
             guard let oldest = others.first else { return }
             kept.remove(at: others.first { !kept[$0].goesOn } ?? oldest)
         }
@@ -113,11 +133,15 @@ final class KeptOrders: Sendable {
             state.kept.removeAll { $0.order.run == order.run }
             guard order.size <= Self.entriesMost else { return false }
             state.kept.append(Kept(order: order, goesOn: goesOn, askedAt: .now))
-            let begun = state.kept.count { !$0.goesOn && $0.order.filter == order.filter }
-            if begun > Self.begunOfOneFilter { state.dropOne(of: order.filter) }
-            if state.kept.count > Self.runsMost { state.dropOne() }
+            let isLike = { (other: KeptOrder) in
+                other.client == order.client && other.filter == order.filter
+            }
+            if state.kept.count(where: { !$0.goesOn && isLike($0.order) }) > Self.begunOfOneFilter {
+                state.dropOne(where: isLike)
+            }
+            if state.kept.count > Self.runsMost { state.dropOneOfMost(by: { _ in 1 }) }
             while state.kept.reduce(0, { $0 + $1.order.size }) > Self.entriesMost {
-                state.dropOne()
+                state.dropOneOfMost(by: \.size)
             }
             let begins = !state.isTimed
             state.isTimed = true
@@ -223,7 +247,7 @@ extension LibraryStore {
     /// them (its color aside), and those it does not are left out. So each row belongs to the list as
     /// it is now, as far as the feed can tell. `total` leaves out those that were found gone.
     func orderedPage(
-        _ db: Database, _ filter: ItemFilter, _ order: ListOrder, run: Int?,
+        _ db: Database, _ filter: ItemFilter, _ order: ListOrder, run: Int?, client: ClientID?,
         after cursor: PageCursor?, limit: Int, _ work: () throws -> [KeptOrder.Entry]
     ) throws -> ItemPage {
         let seq = try Self.latestSeq(db)
@@ -233,19 +257,26 @@ extension LibraryStore {
         } else {
             let entries = try work()
             kept = KeptOrder(
-                run: run ?? 0, filter: filter, seq: seq, entries: entries, total: entries.count)
+                run: run ?? 0, client: client, filter: filter, seq: seq, entries: entries,
+                total: entries.count)
         }
 
         // One more than the page holds, to know whether another follows.
-        var rows: [(row: LayoutRow, entry: KeptOrder.Entry)] = []
-        var at = try cursor.map { try Self.start(db, after: $0, in: kept.entries, order) } ?? 0
+        var rows: [(row: LayoutRow, at: Int)] = []
+        var at = 0
+        if let cursor {
+            at =
+                try kept.starts.first { $0.cursor == cursor }?.at
+                ?? Self.start(db, after: cursor, in: kept.entries, order)
+            kept.note(KeptOrder.Start(cursor: cursor, at: at))
+        }
         var count = limit + 1
         while rows.count <= limit, at < kept.entries.count {
             let some = kept.entries[at..<min(kept.entries.count, at + count)]
             let found = try Self.pageRows(db, some, of: kept.seq == seq ? nil : filter)
-            for entry in some {
+            for (at, entry) in zip(some.indices, some) {
                 if let row = found[entry.rid] {
-                    rows.append((row, entry))
+                    rows.append((row, at))
                     kept.gone.remove(entry.rid)
                 } else {
                     kept.gone.insert(entry.rid)
@@ -259,7 +290,10 @@ extension LibraryStore {
         let page = rows.prefix(limit)
         var next: PageCursor?
         if rows.count > limit, let last = page.last {
-            next = PageCursor(sortKeys: order.sortKeys(last.entry), id: last.row.id.rawValue)
+            let cursor = PageCursor(
+                sortKeys: order.sortKeys(kept.entries[last.at]), id: last.row.id.rawValue)
+            kept.note(KeptOrder.Start(cursor: cursor, at: last.at + 1))
+            next = cursor
         }
         if let run {
             if next == nil {
@@ -339,8 +373,8 @@ extension LibraryStore {
     /// How many items a list holds whose order an index gives: counted once for all the pages of
     /// `run`, and again when the feed has moved.
     func total(
-        _ db: Database, _ filter: ItemFilter, run: Int?, after cursor: PageCursor?, limit: Int,
-        isLast: Bool, _ count: () throws -> Int
+        _ db: Database, _ filter: ItemFilter, run: Int?, client: ClientID?,
+        after cursor: PageCursor?, limit: Int, isLast: Bool, _ count: () throws -> Int
     ) throws -> Int {
         guard let run, cursor != nil || limit >= KeptOrders.longPage else { return try count() }
         let seq = try Self.latestSeq(db)
@@ -350,7 +384,8 @@ extension LibraryStore {
             keptOrders.end(run)
         } else {
             keptOrders.keep(
-                KeptOrder(run: run, filter: filter, seq: seq, entries: [], total: total),
+                KeptOrder(
+                    run: run, client: client, filter: filter, seq: seq, entries: [], total: total),
                 goesOn: cursor != nil)
         }
         return total

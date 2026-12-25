@@ -48,7 +48,8 @@ import Testing
         center.post(name: NSWindow.didBecomeKeyNotification, object: controller.window)
         try await Task.sleep(for: .milliseconds(800))
         #expect(told.count == 0)
-        controller.window.close()
+        host.isWindowShown = { _ in false }
+        center.post(name: NSWindow.willCloseNotification, object: controller.window)
         for _ in 0..<400 where told.count == 0 { try await Task.sleep(for: .milliseconds(25)) }
         #expect(told.count == 1)
     }

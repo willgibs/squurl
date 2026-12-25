@@ -239,6 +239,39 @@ import Testing
         #expect(rest.total == old.count && rest.next == nil)
     }
 
+    /// What was given out counts, also when it is deleted before the next page: the last page's total is
+    /// how many there were on all of them. Asked for once more, a page says the same.
+    @Test func theLastItemOfAPageIsDeleted() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        var dice = Dice(state: 6)
+        _ = try await Self.fill(store, 30, &dice)
+        for (name, filter, sort) in Self.lists {
+            var seen: [ItemID] = []
+            var cursor: PageCursor?
+            var total = 0
+            repeat {
+                func page() async throws -> ItemPage {
+                    try await store.queryLayout(
+                        filter, sort: sort, place: Self.place, run: 1, after: cursor, limit: 9)
+                }
+                let one = try await page()
+                if one.next != nil {
+                    let again = try await page()
+                    #expect(again == one, "\(name)")
+                }
+                seen += one.rows.map(\.id)
+                total = one.total
+                cursor = one.next
+                if cursor != nil, seen.count == 9 {
+                    _ = try await store.setItemState(.trashed, true, ids: [seen[8]])
+                    _ = try await store.deleteForever([seen[8]])
+                }
+            } while cursor != nil
+            #expect(total == seen.count && Set(seen).count == total, "\(name)")
+        }
+    }
+
     /// Without words nothing fits better than anything else, also where a color narrows the list.
     @Test func theBestMatchWithoutWordsIsTheNewest() async throws {
         let dir = try TempDir()
@@ -312,9 +345,11 @@ import Testing
         }
     }
 
-    private static func order(_ run: Int, _ count: Int, _ text: String? = nil) -> KeptOrder {
+    private static func order(
+        _ run: Int, _ count: Int, _ text: String? = nil, for client: ClientID? = nil
+    ) -> KeptOrder {
         KeptOrder(
-            run: run, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
+            run: run, client: client, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
             entries: Array(repeating: KeptOrder.Entry(rid: 1, place: 0, addedAt: 0), count: count),
             total: count)
     }
@@ -350,13 +385,38 @@ import Testing
         #expect(orders.runs == [8])
     }
 
+    private static let person = ClientID(unchecked: "cli_01K70000000000000000000001")
+    private static let agent = ClientID(unchecked: "cli_01K70000000000000000000002")
+
     /// Of one question a few first pages stay, though they hold next to nothing. They take the place
-    /// of each other, and never of a list that somebody goes through.
+    /// of each other, and never of a list that somebody goes through or has just begun.
     @Test func whoAsksTheSameAgainAndAgain() {
         let orders = KeptOrders()
         for run in 1...6 { orders.keep(Self.order(run, 1, "ink"), goesOn: true) }
+        orders.keep(Self.order(7, 1, "ink", for: Self.person), goesOn: false)
         for run in 10..<200 { orders.keep(Self.order(run, 1, "ink"), goesOn: false) }
-        #expect(orders.runs == Array(1...6) + Array(196..<200))
+        #expect(orders.runs == Array(1...7) + Array(196..<200))
+    }
+
+    /// Room is made by the client that has the most of it, from what it began and then from what it
+    /// went on with.
+    @Test func whoHasTheMostMakesRoom() {
+        let orders = KeptOrders()
+        let third = KeptOrders.entriesMost / 3
+        orders.keep(Self.order(1, third, for: Self.person), goesOn: false)
+        for run in 10..<20 {
+            orders.keep(Self.order(run, third, for: Self.agent), goesOn: run % 2 == 0)
+        }
+        #expect(orders.runs.first == 1 && orders.runs.count == 3 && orders.runs.last == 19)
+        orders.keep(Self.order(20, 2 * third, for: Self.agent), goesOn: false)
+        #expect(orders.runs == [1, 20])
+        // Not the one who asks for a little beside a long list, where another has more.
+        orders.keep(Self.order(1, third, for: Self.person), goesOn: true)
+        orders.keep(Self.order(2, 10, for: Self.person), goesOn: false)
+        #expect(orders.runs == [1, 2])
+        // Nor where another has the more lists, though each is short.
+        for run in 100..<1200 { orders.keep(Self.order(run, 0, for: Self.agent), goesOn: true) }
+        #expect(orders.runs == [1, 2] + Array(202..<1200))
     }
 
     /// A list of one item, or a total alone, takes next to nothing. A great many of them do.
@@ -428,17 +488,19 @@ import Testing
             ("by color", ItemFilter(), .byColor),
         ] {
             var asked = 1000
-            func page(_ run: Int, after cursor: PageCursor? = nil, limit: Int) async throws
-                -> ItemPage
-            {
+            func page(
+                _ run: Int, for client: ClientID = Self.agent, after cursor: PageCursor? = nil,
+                limit: Int
+            ) async throws -> ItemPage {
                 try await store.queryLayout(
-                    filter, sort: sort, place: Self.place, run: run, after: cursor, limit: limit)
+                    filter, sort: sort, place: Self.place, run: run, client: client, after: cursor,
+                    limit: limit)
             }
             let start = try await page(0, limit: 5000).rows.map(\.id)
             var seen: [ItemID] = []
             var cursor: PageCursor?
             repeat {
-                let next = try await page(1, after: cursor, limit: 12)
+                let next = try await page(1, for: Self.person, after: cursor, limit: 12)
                 seen += next.rows.map(\.id)
                 cursor = next.next
                 for number in 0..<7 {
