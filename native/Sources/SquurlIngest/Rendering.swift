@@ -50,14 +50,15 @@ enum Rendering {
         generator.requestedTimeToleranceAfter = .positiveInfinity
         // A moment in, so a fade from black is not the poster.
         let moment = min(1.0, (duration ?? 0) * 0.1)
+        var passing: IngestError?
         for seconds in [moment, 0] {
-            if let result = try? await generator.image(
-                at: CMTime(seconds: seconds, preferredTimescale: 600))
-            {
-                return result.image
-            }
+            do {
+                return try await generator.image(
+                    at: CMTime(seconds: seconds, preferredTimescale: 600)
+                ).image
+            } catch { passing = MediaProbe.failure(error) ?? passing }
         }
-        throw IngestError.unreadable("no video frame can be decoded")
+        throw passing ?? .unreadable("no video frame can be decoded")
     }
 
     /// Scales down so the long edge is `longEdge`. Returns the image itself if it is already
