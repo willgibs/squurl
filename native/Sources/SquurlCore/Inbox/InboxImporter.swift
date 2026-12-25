@@ -307,7 +307,8 @@ public final class InboxImporter: Sendable {
 
     enum Outcome {
         case imported
-        case retry(API.ApiError)
+        /// Tried again for a while, and then this.
+        case retry(SpoolFailure)
         case failed(SpoolFailure)
     }
 
@@ -361,7 +362,8 @@ public final class InboxImporter: Sendable {
         } catch {
             // A locked library, or a host setup problem: kept in processing/ and retried, and
             // failed with the code once the retry window has passed.
-            return .retry(core.apiError(error, command: command.rawValue))
+            let error = core.apiError(error, command: command.rawValue)
+            return .retry(SpoolFailure(error.code.rawValue, error.message))
         }
         defer { session.close() }
         guard let body = try? JSONEncoder().encode(API.JSONValue.object(params)) else {
@@ -378,7 +380,9 @@ public final class InboxImporter: Sendable {
     }
 
     /// Reads the response: an error is retried when retryable (LIBRARY_LOCKED), else the
-    /// entry fails with the code; inputs that failed fail the entry with `inputs_failed`.
+    /// entry fails with the code; inputs that failed fail the entry with `inputs_failed`, at once
+    /// unless all of them may work later, as a download that took too long. Those that were added are
+    /// duplicates the next time.
     /// `duplicate`, `unchanged` and `conflict` outcomes count as imported.
     static func outcome(of response: Data, _ command: SpoolCommand) -> Outcome {
         let decoder = APICoders.decoder()
@@ -419,18 +423,18 @@ public final class InboxImporter: Sendable {
             }
         }
         guard !failed.isEmpty else { return .imported }
-        return .failed(
-            SpoolFailure(
-                SpoolFailure.inputsFailed, "\(failed.count) of \(total) inputs failed",
-                inputs: failed))
+        let failure = SpoolFailure(
+            SpoolFailure.inputsFailed, "\(failed.count) of \(total) inputs failed", inputs: failed)
+        return failed.allSatisfy { $0.error.retryable == true } ? .retry(failure) : .failed(failure)
     }
 
     private static let unreadable = Outcome.failed(
         SpoolFailure(API.ErrorCode.internal.rawValue, "The core’s answer could not be read."))
 
     private static func outcome(of error: API.ApiError) -> Outcome {
-        if error.code == .libraryLocked || error.retryable == true { return .retry(error) }
-        return .failed(SpoolFailure(error.code.rawValue, error.message))
+        let failure = SpoolFailure(error.code.rawValue, error.message)
+        return error.code == .libraryLocked || error.retryable == true
+            ? .retry(failure) : .failed(failure)
     }
 
     private func finish(_ id: String, _ outcome: Outcome, entry: SpoolEntry?) {
@@ -443,7 +447,7 @@ public final class InboxImporter: Sendable {
                 try spool.fail(id, failure, entry: entry)
                 _ = state.withLock { $0.retries.removeValue(forKey: id) }
                 log("inbox: \(id) failed: \(failure.reason)")
-            case .retry(let error):
+            case .retry(let failure):
                 let now = configuration.now()
                 let delays = configuration.retryDelays.isEmpty ? [60] : configuration.retryDelays
                 let giveUp = state.withLock { state -> Bool in
@@ -457,10 +461,7 @@ public final class InboxImporter: Sendable {
                     state.retries[id] = retry
                     return false
                 }
-                if giveUp {
-                    try spool.fail(
-                        id, SpoolFailure(error.code.rawValue, error.message), entry: entry)
-                }
+                if giveUp { try spool.fail(id, failure, entry: entry) }
             }
         } catch {
             // Left where it is; the next scan (or start) runs it again.

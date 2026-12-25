@@ -195,6 +195,54 @@ private final class Signal: Sendable {
         await h.core.stop()
     }
 
+    /// A picture saved while Squurl was closed, whose server was too slow at the first look: that will
+    /// pass, so it is tried again as for a library that is busy, and only then given up on.
+    @Test func inputsThatMayWorkLaterAreTriedAgain() async throws {
+        let isSlow = Flag(true)
+        let web = ScriptedTransport { _, sink in
+            if isSlow.value { throw FetchFailure.timedOut }
+            _ = sink.append(FakeFetchTransport.png)
+            return FetchExchange(status: 200, connectedAddresses: [publicAddress])
+        }
+        let h = try Harness(fetcher: MediaFetcher(transport: web))
+        let app = try await h.session()
+        let time = Mutex(Date())
+        let inbox = importer(h, now: { time.withLock { $0 } })
+        let draft = SpoolDraft(
+            command: .itemsAdd,
+            params: [
+                "inputs": .array([
+                    .object([
+                        "kind": .string("url"), "expect": .string("media"),
+                        "url": .string("https://media.squurl.test/a.png"),
+                    ]), .object(["kind": .string("note"), "text": .string("beside it")]),
+                ])
+            ])
+        let id = try inbox.spool.write(draft)
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing") == [id])
+        #expect(names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 1)
+        isSlow.value = false
+        time.withLock { $0 += 61 }
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing").isEmpty)
+        #expect(names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 2)
+
+        // Slow for more than an hour: it says so, with the input it was.
+        isSlow.value = true
+        let other = try inbox.spool.write(draft)
+        for _ in 0..<2 {
+            await inbox.scan()
+            time.withLock { $0 += 3601 }
+        }
+        #expect(names(inbox.spool, "failed") == [other])
+        let failed = try #require(try inbox.failed(API.InboxFailedParams()).entries.first)
+        #expect(failed.reason == "inputs_failed" && failed.inputs.map(\.index) == [0])
+        await inbox.stop()
+    }
+
     @Test func failedInputsKeepTheEntryAndTheRestImports() async throws {
         let h = try Harness()
         let root = h.dir.url.appending(path: "Inbox")

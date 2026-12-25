@@ -869,9 +869,8 @@ public actor IngestWorker {
             return (true, false, String(describing: end))
         }
         let waits =
-            switch error {
-            case IngestError.timedOut, IngestError.notNow, PDFTrouble.notNow: true
-            default: false
+            if case .notNow? = error as? PDFTrouble { true } else {
+                (error as? IngestError)?.hadNoTime == true
             }
         return (false, waits, (waits ? LibraryStore.waiting : LibraryStore.passing) + why)
     }
