@@ -565,6 +565,32 @@ import Testing
         #expect(heard.withLock { $0 } == [.diskAway, .open])
     }
 
+    /// Some disk does not answer, as one in a network can. The library before this one is looked for on
+    /// all of them, and this one opens all the same.
+    @Test func aDiskThatDoesNotAnswerKeepsNobodyFromTheirLibrary() async throws {
+        let mac = try Mac()
+        let (id, url) = try await onDisk(mac)
+        let other = try await mac.library(mac.usual)
+        let whereabouts = LibraryWhereabouts(volumes: mac.disks)
+        try mac.notes.save(
+            .library(
+                whereabouts.record(other, at: mac.usual), earlier: whereabouts.record(id, at: url)))
+        let answers = DispatchSemaphore(value: 0)
+        mac.disks.holdsAll.withLock { $0 = answers }
+        let seat = mac.start()
+        let isOpen = await endsWithin(.seconds(20)) { _ = try? await seat.library() }
+        #expect(isOpen)
+        #expect(await seat.get().earlier?.there == false)
+        // Once it answers, that is told.
+        mac.disks.holdsAll.withLock { $0 = nil }
+        answers.signal()
+        for _ in 0..<2000 where await seat.get().earlier?.there != true {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await seat.get().earlier?.there == true)
+        await seat.close()
+    }
+
     /// Whoever has the library has also been told where it is, so no older news can follow.
     @Test func theNewsComesBeforeTheLibrary() async throws {
         let mac = try Mac()

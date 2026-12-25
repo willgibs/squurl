@@ -85,6 +85,11 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         var record: LibraryRecord?
         /// The one that was missing when a person opened another.
         var earlier: LibraryRecord?
+        /// It was found the last time it was looked for.
+        var earlierIsThere = false
+        /// It is being looked for, and once more after that.
+        var seeking = false
+        var seekAgain = false
         var serving: (any LibraryServing)?
         var changed: (@Sendable (API.Event) -> Void)?
         var save: (@Sendable (Duration) async -> Void)?
@@ -378,6 +383,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         tell()
         for one in waiting { one.resume() }
         for follower in followers { follower.yield(stand) }
+        lookForEarlier()
         if case .closed = stand { for follower in followers { follower.finish() } }
     }
 
@@ -476,9 +482,10 @@ extension LibrarySeat: VolumeWatcher {
             while more {
                 await inTurn {
                     await look()
-                    // The one that was missing earlier may have come or gone.
                     tell()
                 }
+                // The one that was missing earlier may have come or gone.
+                lookForEarlier()
                 more = state.withLock { s in
                     if !s.again { s.looking = false }
                     defer { s.again = false }
@@ -637,7 +644,10 @@ extension LibrarySeat: PlaceCommands {
                 details: ["reason": .string("not_opened")])
         }
         await leave(.moving)
-        state.withLock { $0.earlier = earlier }
+        state.withLock {
+            $0.earlier = earlier
+            $0.earlierIsThere = false
+        }
         await seat(library, as: record)
     }
 
@@ -696,10 +706,44 @@ extension LibrarySeat: PlaceCommands {
 
     private func earlier() -> API.EarlierLibrary? {
         guard let earlier = state.withLock({ $0.earlier }) else { return nil }
-        let there = if case .here = whereabouts.find(earlier) { true } else { false }
         return API.EarlierLibrary(
             displayPath: display(earlier.path),
-            disk: earlier.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) }, there: there)
+            disk: earlier.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) },
+            there: state.withLock { $0.earlierIsThere })
+    }
+
+    /// Whether the one before is there is looked for beside everything else, and told when it is
+    /// known: that asks every disk there is, and one that does not answer would keep the person from
+    /// the library that is open.
+    private func lookForEarlier() {
+        let begins = state.withLock { s in
+            guard s.earlier != nil else {
+                s.earlierIsThere = false
+                return false
+            }
+            s.seekAgain = s.seeking
+            defer { s.seeking = true }
+            return !s.seeking
+        }
+        guard begins else { return }
+        // Not on the shared threads, which it could hold.
+        DispatchQueue.global(qos: .utility).async { [self] in
+            var more = true
+            while more {
+                let earlier = state.withLock { $0.earlier }
+                let isThere =
+                    if let earlier, case .here = whereabouts.find(earlier) { true } else { false }
+                let isNews = state.withLock { s in
+                    s.seeking = s.seekAgain
+                    more = s.seekAgain
+                    s.seekAgain = false
+                    guard s.earlier == earlier, s.earlierIsThere != isThere else { return false }
+                    s.earlierIsThere = isThere
+                    return true
+                }
+                if isNews { Task { await inTurn { tell() } } }
+            }
+        }
     }
 
     private func display(_ path: String) -> String {

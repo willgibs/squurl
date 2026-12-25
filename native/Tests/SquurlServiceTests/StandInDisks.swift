@@ -94,7 +94,14 @@ final class StandInDisks: Volumes {
     }
     private let own = Volume(uuid: "UUID-own", name: "Macintosh HD", top: "/", own: true)
 
+    /// Set to keep whoever asks for all disks waiting, as one that does not answer does.
+    let holdsAll = Mutex<DispatchSemaphore?>(nil)
+
     func all() -> [Volume] {
+        if let held = holdsAll.withLock({ $0 }) {
+            held.wait()
+            held.signal()
+        }
         [own] + disks.withLock { $0.values.filter(\.isThere) }.map(volume)
     }
 
