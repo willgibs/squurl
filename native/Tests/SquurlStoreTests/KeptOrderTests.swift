@@ -283,6 +283,13 @@ import Testing
             let newest = try await store.queryLayout(filter, sort: .newest)
             let best = try await store.queryLayout(filter, sort: .bestMatch, place: Self.place)
             #expect(best.rows == newest.rows && newest.rows.count == 40)
+            // Its cursors have the keys of a best match, as a core expects them (`QueryCursors`).
+            let first = try await store.queryLayout(
+                filter, sort: .bestMatch, place: Self.place, run: 1, limit: 15)
+            #expect(first.next?.sortKeys.count == 2)
+            let rest = try await store.queryLayout(
+                filter, sort: .bestMatch, place: Self.place, run: 1, after: first.next)
+            #expect(first.rows + rest.rows == best.rows)
         }
     }
 

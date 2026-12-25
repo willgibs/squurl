@@ -243,7 +243,8 @@ enum ChanceLibrary {
             switch sort {
             case .nearestColor where match != nil:
                 keys = [match!.key, -Int64(match!.share), -added]
-            case .bestMatch where !phrases.isEmpty: keys = [fits[id]!, -added]
+            // Without words nothing fits better than anything else.
+            case .bestMatch where !phrases.isEmpty || match != nil: keys = [fits[id] ?? 0, -added]
             case .byColor where place != nil: keys = [Int64(place!(colors)), -added]
             case .mostViewed: keys = [row["view_count"]]
             case .newest, .oldest, .nearestColor, .bestMatch, .byColor: keys = [added]
