@@ -77,6 +77,7 @@ const ADJUST = "Drag the frame or its corners";
 const QUIET = 0.72;
 /** One smaller than this on the screen is gone to before its frame is changed. */
 const EASY = 40;
+const OPEN_MENU = "[role='menu']:not([hidden])";
 /** The most of a way is behind the picture after this. */
 const WAY_MS = 250;
 /** A press that moves less than this draws nothing. */
@@ -362,10 +363,13 @@ export function usePointed(p: PointedOnStage): Pointed {
       hand: { frame, page, of: null, byKeys: false, field: true, saving: false },
     });
   };
+  /** The menu a frame was asked for from: on its way out it is still in the page, with the focus. */
+  const leaving = useRef<Element | null>(null);
   const adjust = (id: DetailID): void => {
     const d = find(id);
     const P = props.current;
     if (!d || !live.current.can) return;
+    leaving.current = document.querySelector(OPEN_MENU);
     if (now.current.hand) keep();
     const page = d.place.page ?? 1;
     const r = rectOn(d.place, P.at);
@@ -682,8 +686,9 @@ export function usePointed(p: PointedOnStage): Pointed {
   const key = (e: KeyboardEvent): boolean => {
     if (!making() || isTextField(e.target)) return false;
     const t = e.target as Element | null;
-    if (t?.closest?.("[role='menu']") || document.querySelector("[role='menu']:not([hidden])"))
-      return false;
+    // An open menu has its keys. The one the frame was asked for from has none left.
+    for (const menu of document.querySelectorAll(OPEN_MENU))
+      if (menu !== leaving.current) return false;
     const { hand: h } = now.current;
     if (h?.saving) return true;
     if (e.key === "Escape") {

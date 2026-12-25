@@ -600,6 +600,48 @@ test("its words are changed where they stand, and its frame by its corners", asy
   near((await kept(page))[1]?.place, 0.665, 0.62, 0.235, 0.18);
 });
 
+test("a key pressed as the frame shows is the frame's, not the menu's that is still leaving", async ({
+  page,
+}) => {
+  await open(page, RISERS);
+  await rows(page).nth(1).getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Adjust Frame" })).toBeFocused();
+  // The moment the frame is in the page, wherever the focus is by then.
+  await page.evaluate(() => {
+    const w = window as unknown as { __menus?: number; __top?: string[] };
+    const top = () =>
+      document.querySelector<HTMLElement>(".sq-pointed-mark[data-hand] i")?.style.top ?? "";
+    const press = (key: string) =>
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    new MutationObserver((_, all) => {
+      if (!document.querySelector(".sq-pointed-mark[data-hand]")) return;
+      all.disconnect();
+      w.__menus = document.querySelectorAll("[role='menu']").length;
+      w.__top = [top()];
+      press("ArrowUp");
+      requestAnimationFrame(() => {
+        w.__top?.push(top());
+        press("Escape");
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __top?: string[] }).__top?.length))
+    .toBe(2);
+  await expect(frame(page)).toHaveCount(0);
+  const seen = await page.evaluate(() => {
+    const w = window as unknown as { __menus: number; __top: string[] };
+    return { menus: w.__menus, top: w.__top };
+  });
+  expect(seen.menus).toBe(1);
+  expect(seen.top[1]).not.toBe(seen.top[0]);
+  await expect(view(page)).toBeVisible();
+});
+
 test("removed, it says so with Undo, and the focus goes to the one in its place", async ({
   page,
 }) => {
