@@ -12,6 +12,18 @@ const TIMES: FrameTimes = {
   end: COUNT * EACH,
 };
 
+class Track {
+  private is = true;
+  constructor(private readonly back: () => void) {}
+  get selected(): boolean {
+    return this.is;
+  }
+  set selected(to: boolean) {
+    if (to && !this.is) this.back();
+    this.is = to;
+  }
+}
+
 class Film extends EventTarget {
   paused = false;
   ended = false;
@@ -24,6 +36,12 @@ class Film extends EventTarget {
   seekMs = 5;
   /** Where in a frame a seek lands on the next one, as WebKit's does in a WebM. */
   lateFrom = 1;
+  seeking = false;
+  /** The player reads no further: a seek waits until the picture was taken away and given back. */
+  resting = false;
+  /** How often that was. */
+  anew = 0;
+  readonly videoTracks = [new Track(() => this.readAnew())];
   private at = 0;
   private asks: ((now: number, meta: object) => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,8 +51,18 @@ class Film extends EventTarget {
   }
   set currentTime(to: number) {
     this.at = to;
+    this.seeking = true;
+    if (!this.resting || !this.paused) this.go(to);
+  }
+  private readAnew(): void {
+    this.anew++;
+    this.resting = false;
+    if (this.seeking) this.go(this.at);
+  }
+  private go(to: number): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      this.seeking = this.at !== to;
       this.dispatchEvent(new Event("seeked"));
       const part = to / EACH;
       const i = Math.floor(part + 1e-6);
@@ -248,11 +276,62 @@ describe("a step just after the video was taken elsewhere", () => {
     film.pause();
     await vi.advanceTimersByTimeAsync(50);
     // By a key, with the bar never opened: no times have been read.
-    film.currentTime = 0.8;
-    reel.moved(0.8);
+    reel.take(0.8);
     reel.step(1, false);
     await vi.advanceTimersByTimeAsync(200);
     expect(reel.frame).toBe(21);
     expect(film.seen).toBe(21);
+  });
+});
+
+describe("a seek the player reads no further for", () => {
+  const rests = async () => {
+    film.pause();
+    await pass(50);
+    film.resting = true;
+  };
+
+  it("ends all the same, by the bar, a step and a moment that is gone to, and it stays paused", async () => {
+    await reel.know();
+    const play = vi.spyOn(film, "play");
+    const ways: [() => void, number][] = [
+      [() => reel.take(0.8), 20],
+      [() => reel.step(1, false), 21],
+      [() => void reel.standAt(0.2), 5],
+    ];
+    for (const [go, seen] of ways) {
+      await rests();
+      go();
+      await pass(400);
+      expect([film.seen, film.seeking, film.paused]).toEqual([seen, false, true]);
+    }
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("is looked after again when another was asked for before the first had ended", async () => {
+    await rests();
+    film.resting = false;
+    reel.take(0.4);
+    await pass(3);
+    film.resting = true;
+    reel.take(0.8);
+    await pass(400);
+    expect([film.seen, film.seeking]).toEqual([20, false]);
+  });
+
+  it("leaves a slow one more time with each look, and one that plays alone", async () => {
+    await rests();
+    film.resting = false;
+    film.seekMs = 900;
+    reel.take(0.8);
+    await pass(5000);
+    // Begun anew at 200 and at 600 ms, it has 800 more before the next look, which may come too late.
+    expect(film.seen).toBe(20);
+    expect(film.anew).toBeLessThanOrEqual(3);
+    film.anew = 0;
+    await film.play();
+    reel.take(0.2);
+    await pass(5000);
+    expect([film.seen, film.anew]).toEqual([5, 0]);
   });
 });
