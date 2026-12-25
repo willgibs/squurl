@@ -299,8 +299,10 @@ public final class LibraryStore: Sendable {
                 !closedCleanly
                 || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
                     ?? true
-            // The first look was one as well.
-            let sound = checkDue && !isLookedAt ? try pool.unsafeRead(check) : looked
+            // The first look was one as well. On the connection that writes: SQLite leaves out what the
+            // columns' rules say on one that only reads.
+            let sound =
+                checkDue && !isLookedAt ? try pool.writeWithoutTransaction(check) : looked
             let migrator = Schema.migrator(extra: options.extraMigrations)
             let needsMending = try pool.unsafeRead { db in
                 let migrates =
