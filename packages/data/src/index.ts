@@ -96,6 +96,7 @@ export {
   ImageTextStore,
   type ImageTextValue,
   imageTextState,
+  imageTextsOf,
 } from "./imageText.ts";
 export {
   type AddFilesOptions,

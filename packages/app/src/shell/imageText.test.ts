@@ -2,7 +2,7 @@
 // the text as shown, and the section's states as the Inspector renders them.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { ImageTextStore } from "@squurl/data";
+import { imageTextsOf, LibraryStore } from "@squurl/data";
 import { ToastProvider } from "@squurl/ui";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -144,10 +144,10 @@ async function render(it: Item, text?: string): Promise<string> {
       missing: [],
     }),
   } as unknown as CoreClient;
-  const texts = new ImageTextStore(client);
-  await texts.load([it.id]);
+  const library = new LibraryStore(client);
+  await imageTextsOf(library).load([it.id]);
   return renderToStaticMarkup(
-    createElement(ToastProvider, null, createElement(InspectorText, { item: it, texts })),
+    createElement(ToastProvider, null, createElement(InspectorText, { item: it, library })),
   );
 }
 

@@ -1,6 +1,6 @@
 import type { Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import type { ImageTextStore } from "@squurl/data";
+import type { LibraryStore } from "@squurl/data";
 import { type ReactElement, useMemo } from "react";
 import { usePart } from "../lazy.ts";
 import type { FocusPage } from "./focusPage.ts";
@@ -20,7 +20,8 @@ export interface FocusInspectorProps extends SaveEdits {
   page: FocusPage["kind"] | undefined;
   collections: readonly Collection[];
   tags: readonly Tag[];
-  imageTexts: ImageTextStore | null | undefined;
+  /** For the text read in its pictures. */
+  library: LibraryStore | null;
   mediaOf: MediaOf;
   fileMissing: boolean;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;

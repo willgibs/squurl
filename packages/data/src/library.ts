@@ -17,7 +17,6 @@ import type {
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
 import { CollectionPictures } from "./collectionPictures.ts";
-import { ImageTextStore } from "./imageText.ts";
 import {
   type Clock,
   nextReading,
@@ -162,8 +161,6 @@ export class LibraryStore {
   private readonly overlays = new Map<number, { apply: CollectionsChange; committedAt: number }>();
   private nextOverlay = 1;
 
-  /** The text read in pictures, for the Inspector: read again on `analysis.ready` and reconnect. */
-  readonly imageTexts: ImageTextStore;
   /** One picture for each collection in sight, read again whenever the collections are. */
   readonly pictures: CollectionPictures;
 
@@ -176,7 +173,6 @@ export class LibraryStore {
     this.clock = options.clock ?? systemClock;
     this.calm = new Calm(this.clock, () => this.flush());
     this.tries = new Retry(this.clock, () => this.flush());
-    this.imageTexts = new ImageTextStore(client);
     this.pictures = new CollectionPictures(client, (id) => this.mediaVersion(id), this.clock);
   }
 
@@ -259,7 +255,6 @@ export class LibraryStore {
       media: true,
     };
     for (const l of this.itemListeners) l(change);
-    this.imageTexts.reread("all");
     for (const d of ["info", "tags", "searches"] as const) this.dirty.add(d);
     this.markCollections();
     if (this.countInbox) this.dirty.add("inbox");
@@ -304,7 +299,6 @@ export class LibraryStore {
       atOnce: false,
     };
     for (const l of this.itemListeners) l(change);
-    this.imageTexts.reread(event.truncated ? "all" : event.itemIds);
     this.readInfoSoon();
   }
 
@@ -525,7 +519,6 @@ export class LibraryStore {
     this.offReconnect?.();
     this.listeners.clear();
     this.itemListeners.clear();
-    this.imageTexts.dispose();
     this.pictures.dispose();
   }
 }

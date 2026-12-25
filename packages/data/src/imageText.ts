@@ -6,6 +6,7 @@
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import type { LibraryStore } from "./library.ts";
 
 export interface ImageTextValue {
   /** Lines joined by "\n", at most IMAGE_TEXT_MAX code points. Untrusted: shown as text only. */
@@ -133,4 +134,23 @@ export class ImageTextStore {
     }
     return !unchanged;
   }
+}
+
+const made = new WeakMap<LibraryStore, ImageTextStore>();
+
+/**
+ * The texts of a library's pictures: made for whoever asks first, which is the Inspector, whose code comes
+ * after the first screen, and kept for as long as the library's store is.
+ */
+export function imageTextsOf(library: LibraryStore): ImageTextStore {
+  const known = made.get(library);
+  if (known) return known;
+  const texts = new ImageTextStore(library.client);
+  made.set(library, texts);
+  // `analysis.ready` and a reconnect both come as a change to the text of items.
+  library.onItemsChanged((change) => {
+    if (change.entities.includes("item_text"))
+      texts.reread(change.truncated ? "all" : change.itemIds);
+  });
+  return texts;
 }
