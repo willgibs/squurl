@@ -58,7 +58,7 @@ export const BADGE_TEXT_COLOR = "#FFFFFF";
 export const TITLES = {
   idle: "Squurl",
   saved: "Saved to Squurl",
-  queued: "Saved. Squurl will add it when it next opens.",
+  queued: "Saved. Squurl will add it as soon as it can.",
   saving: "Still saving…",
   reading: "Capturing the whole page",
   notInstalled: "Squurl is not installed, or has not been opened yet",
