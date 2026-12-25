@@ -394,6 +394,18 @@ extension LibraryStore {
         }
     }
 
+    /// Every item the library shows, so none that is hidden or in the Trash, the oldest first.
+    public func shownItemIDs() async throws -> [ItemID] {
+        try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM items WHERE trashed_at IS NULL AND hidden_at IS NULL ORDER BY id
+                    """
+            ).map(ItemID.init(unchecked:))
+        }
+    }
+
     /// Item ids that have a file, for regenerating derived data library-wide.
     public func itemIDsWithFiles(after: ItemID? = nil, limit: Int = 1000) async throws -> [ItemID] {
         try await pool.read { db in

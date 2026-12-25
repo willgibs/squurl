@@ -471,15 +471,16 @@ extension LibraryStore {
     }
 
     /// Whether any job of this prefix is queued or running. Stops at the first one, where
-    /// `jobCounts` reads them all.
-    public func hasJobsLeft(prefix: String) async throws -> Bool {
+    /// `jobCounts` reads them all. `besidesCalm`: other than those that wait for quiet themselves.
+    public func hasJobsLeft(prefix: String, besidesCalm: Bool = false) async throws -> Bool {
         try await pool.read { db in
             try Bool.fetchOne(
                 db,
                 sql: """
                     SELECT EXISTS (SELECT 1 FROM jobs WHERE state IN ('queued', 'running')
-                                   AND kind LIKE ? ESCAPE '\\')
-                    """, arguments: [Self.likePrefix(prefix)]) ?? false
+                                   AND kind LIKE ?1 ESCAPE '\\'
+                                   AND (?2 = 0 OR json_extract(payload, '$.calm') IS NOT 1))
+                    """, arguments: [Self.likePrefix(prefix), besidesCalm]) ?? false
         }
     }
 
