@@ -267,6 +267,7 @@ import Testing
         #expect(seat.now?.core.store.manifest.id == id)
         #expect(await seat.get().earlier?.count == 1, "nothing leads back to the weeks")
         #expect(await seat.get().earlier?.first?.disk?.own == true)
+        try await save("on the disk", in: seat)
         await seat.close()
 
         let again = mac.start()
