@@ -313,6 +313,7 @@
 .sq-inspector-offers {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   gap: 0 16px;
   min-height: 28px;
   margin-top: 8px;
