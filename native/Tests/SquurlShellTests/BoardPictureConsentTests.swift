@@ -67,7 +67,7 @@ import Testing
             ])
 
         _ = try #require(await service.appCall("clients.setAccess", ["agentAccess": true]))
-        var events = service.events.makeAsyncIterator()
+        var events = service.events.listen().stream.makeAsyncIterator()
         let location = paths.socket
         let connecting = Task {
             try await SocketClient.connect(

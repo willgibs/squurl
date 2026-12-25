@@ -134,8 +134,9 @@ public final class CoreConnection: Sendable {
         return Task { @MainActor in
             let fromService = Task { @MainActor in
                 guard let running = await service?.value else { return }
-                let drops = running.eventDrops
-                await Self.forward(running.events, dropped: { drops.take() }, emit, missed)
+                let heard = running.events.listen()
+                await Self.forward(
+                    heard.stream, dropped: { heard.drops.take() }, emit, missed)
             }
             await withTaskCancellationHandler {
                 var forwarding: Task<Void, Never>?

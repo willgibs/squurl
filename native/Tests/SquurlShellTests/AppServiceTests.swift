@@ -78,7 +78,7 @@ import Testing
             library: library, paths: paths, developmentExtension: false)
         let connection = CoreConnection(
             session: Task { try await library.openAppSession() }, service: Task { service })
-        var events = service.events.makeAsyncIterator()
+        var events = service.events.listen().stream.makeAsyncIterator()
 
         let connecting = Task { () -> Bool in
             let pair = Data(
@@ -245,14 +245,53 @@ import Testing
             session: Task { try await library.openAppSession() }, service: Task { service })
         var received: [String] = []
         let forwarder = connection.forwardEvents { _, payload in received.append(payload) }
-        service.eventSink.yield(Data("{}".utf8))
+        service.events.send(Data("{}".utf8))
         while received.isEmpty { await Task.yield() }
         forwarder.cancel()
         await forwarder.value
-        service.eventSink.yield(Data("{}".utf8))
+        service.events.send(Data("{}".utf8))
         for _ in 0..<50 { await Task.yield() }
         #expect(received.count == 1)
         await service.stop()
+        await library.close()
+    }
+
+    /// A second page that listened and is gone takes nothing from the one that stays.
+    @MainActor @Test func aPageThatIsGoneLeavesTheOthersListening() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: false)
+        func page() -> CoreConnection {
+            CoreConnection(
+                session: Task { try await library.openAppSession() }, service: Task { service })
+        }
+        let (gone, stays) = (page(), page())
+        var heard: [String] = []
+        let leaving = gone.forwardEvents { _, _ in }
+        let staying = stays.forwardEvents { _, payload in heard.append(payload) }
+        leaving.cancel()
+        await leaving.value
+
+        let asking = Task {
+            let pair = Data(
+                #"{"control":"pair","kind":"cli","label":"t-cli","name":"T","scopes":["read"]}"#
+                    .utf8)
+            return try? await SocketClient.connect(
+                location: paths.socket, hello: SocketHello(kind: .cli, label: "t-cli", name: "T"),
+                timeout: .seconds(10), pair: pair, pairingTimeout: .seconds(20))
+        }
+        func isAsked() -> Bool { heard.contains { $0.contains("client.pairingRequested") } }
+        let end = ContinuousClock.now + .seconds(10)
+        while !isAsked(), ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(isAsked(), "\(heard)")
+        staying.cancel()
+        await service.stop()
+        _ = await asking.value
         await library.close()
     }
 

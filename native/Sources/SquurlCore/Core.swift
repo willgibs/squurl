@@ -665,6 +665,9 @@ public final class EventDrops: Sendable {
 
     public init() {}
 
+    /// Notes a loss that somebody else has seen.
+    func note() { dropped.withLock { $0 = true } }
+
     /// Notes `yield`'s answer.
     public func note<Element>(_ result: AsyncStream<Element>.Continuation.YieldResult) {
         if case .dropped = result { dropped.withLock { $0 = true } }
