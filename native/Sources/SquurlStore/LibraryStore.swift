@@ -175,7 +175,7 @@ public final class LibraryStore: Sendable {
 
     private static func open(
         _ package: LibraryPackage, _ manifest: LibraryManifest, options: OpenOptions,
-        creating: Bool, lock: LibraryLock, cutOut: [String] = []
+        creating: Bool, lock: LibraryLock, mended: Soundness? = nil
     ) throws -> LibraryStore {
         // A library whose database went missing must not open as a new, empty one.
         guard
@@ -225,15 +225,19 @@ public final class LibraryStore: Sendable {
                 || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
                     ?? true
             let sound = checkDue ? try pool.unsafeRead(check) : Soundness()
-            if sound.isUnreadable {
-                guard cutOut.isEmpty else {
-                    throw StoreError.integrityCheckFailed(["a search index cannot be made again"])
+            // Squurl did not end as it should. It can have ended at a value it could not read, and
+            // would again, each time it is started.
+            let mayBeMixed = sound.hasOddValues || !closedCleanly && !creating
+            let mixed = mayBeMixed ? try pool.unsafeRead(tablesOfMixedValues) : []
+            if sound.isUnreadable || !mixed.isEmpty {
+                guard mended == nil else {
+                    throw StoreError.integrityCheckFailed(["what was mended is not whole"])
                 }
                 try pool.close()
-                try cutOutSearchIndexes(package, now: now)
+                try mendInACopy(package, sound, now: now)
                 return try open(
                     package, manifest, options: options, creating: creating, lock: lock,
-                    cutOut: sound.searchIndexes)
+                    mended: sound)
             }
             if !sound.searchIndexes.isEmpty {
                 try pool.write { db in try makeAgain(db, searchIndexes: sound.searchIndexes) }
@@ -290,7 +294,7 @@ public final class LibraryStore: Sendable {
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 options: options, lock: lock, ranIntegrityCheck: checkDue,
-                searchIndexesMadeAgain: cutOut.isEmpty ? sound.searchIndexes : cutOut,
+                searchIndexesMadeAgain: (mended ?? sound).searchIndexes,
                 unfinishedAdds: unfinished,
                 backup: BackupRecord(lastAt: copied, remembered: failing))
             // The thirty-day rules, and files a deletion could not remove last time.
@@ -329,7 +333,10 @@ public final class LibraryStore: Sendable {
             let queue = try DatabaseQueue(path: path, configuration: configuration)
             defer { try? queue.close() }
             let migrator = Schema.migrator(extra: options.extraMigrations)
-            superseded = try queue.read { db in try migrator.hasBeenSuperseded(db) }
+            superseded = try queue.read { db in
+                try checkMigrationsCanBeRead(db)
+                return try migrator.hasBeenSuperseded(db)
+            }
         } catch let error as DatabaseError where hasWAL && error.resultCode == .SQLITE_CANTOPEN {
             // A `-shm` that cannot be opened or made: left to the check after the open.
             return
