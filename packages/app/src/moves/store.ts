@@ -1,14 +1,17 @@
 // Folders on their way in, as this window follows them: what the core says of each move, the one the
-// panel asks about, the one that waits its turn, and what the line at the window's foot shows. The
+// panel asks about, the one that waits its turn, and what the line at the window's foot shows. And a
+// collection saved as a file, which is looked around in before it is added (../opened). The
 // core does the work and keeps the moves; closing the window, or asking it again, changes nothing.
-import type { Move, MoveID } from "@squurl/api/types";
+import type { CollectionID, Move, MoveID, MoveSameName } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
+import { fileBlockedWords, fileRefusedWords } from "../opened/words.ts";
 import { errorText, refusalText } from "../shell/messages.ts";
 import type { Given } from "../shell/useIntake.tsx";
 import type { Apart } from "../shell/useUndoLog.ts";
 import {
   COLORS_FROM,
   type Colors,
+  folderWords,
   goesInParts,
   type InTheWay,
   lineWords,
@@ -31,7 +34,23 @@ export interface MovesSnap {
   line: Showing | null;
   /** How the pictures' colors stand, for the end of a move. */
   colors: Colors;
+  /** The collection file one looks around in. */
+  opened: OpenedFile | null;
 }
+
+export interface OpenedFile {
+  readonly move: Move;
+  /** Add was pressed, and the library has collections of its name: it joins one, or is a new one. */
+  readonly asks: readonly MoveSameName[] | null;
+  /** It is being added: nothing can be answered any more. */
+  readonly adding: boolean;
+}
+
+/** Where a file's collection goes when the library has one of its name. */
+export type AddTo = { into: CollectionID } | { asNew: true };
+
+/** So long the page of a file stays while its items come in; then its collection shows, filling. */
+export const ADDING_MS = 1500;
 
 export interface MovesHooks {
   /** A move is heard of for the first time, or is in another state. */
@@ -40,6 +59,8 @@ export interface MovesHooks {
   onEnded(move: Move): void;
   /** The name of what stands in the way of taking a move back; empty when it cannot be read. */
   nameOf(what: Omit<InTheWay, "name">): Promise<string>;
+  /** The file that was looked around in is in the library: its collection takes the page's place. */
+  onAdded?(collection: CollectionID): void;
   /** Something could not be done, in one sentence. */
   onFailed(title: string): void;
   after(ms: number, run: () => void): () => void;
@@ -66,9 +87,19 @@ export class MovesStore {
   private told: Showing | null = null;
   /** Its end was read, and its colors were not ready yet: they are said once. */
   private owed: Move | null = null;
+  /** The file one looks around in, and what is asked and done about it (`OpenedFile`). */
+  private opened: MoveID | null = null;
+  private asks: readonly MoveSameName[] | null = null;
+  private adding: "no" | "yes" | "long" = "no";
   private pending: number | null = null;
   private readonly listeners = new Set<() => void>();
-  private snap: MovesSnap = { panel: null, running: null, line: null, colors: "none" };
+  private snap: MovesSnap = {
+    panel: null,
+    running: null,
+    line: null,
+    colors: "none",
+    opened: null,
+  };
   private stops: (() => void)[] = [];
 
   constructor(
@@ -110,9 +141,10 @@ export class MovesStore {
   // ---------------------------------------------------------------- the panel
 
   /** Has the folders counted, and then asks about them. */
-  async look({ paths, into }: Given): Promise<void> {
+  async look({ paths, into, taken }: Given): Promise<void> {
     if (this.next) {
       // Counting another would put the one that waits away.
+      taken?.();
       this.hooks.onFailed("Another folder comes in next. Try again once it has begun");
       return;
     }
@@ -129,13 +161,102 @@ export class MovesStore {
       // What was heard of it before this answer is newer. A small folder can be counted by then, and
       // nobody knew yet that it was asked for here.
       const heard = this.moves.get(move.id);
-      if (heard?.state === "ready" && !this.next) this.asking = move.id;
+      if (heard?.state === "ready" && !this.next) this.ask(heard);
       this.changed(move.id, heard ?? move);
     } catch (e) {
-      this.refused = refusedWords(reasonOf(e), paths);
+      this.refused = refusedWords(reasonOf(e), paths) ?? fileRefusedWords(reasonOf(e), paths);
       if (!this.refused) this.hooks.onFailed(`Could not look through the folder: ${errorText(e)}`);
       this.draw();
+    } finally {
+      taken?.();
     }
+  }
+
+  /** What was counted is asked about, and a file is looked around in. */
+  private ask(move: Move): void {
+    if (move.from !== "collection") {
+      this.asking = move.id;
+      return;
+    }
+    this.refused = fileBlockedWords(move);
+    if (this.refused) this.putAway(move.id);
+    else {
+      this.opened = move.id;
+      this.asks = null;
+      this.adding = "no";
+    }
+  }
+
+  /** Add to Library: asks first where it goes, when there is a collection of its name. */
+  async add(to: AddTo | null = null): Promise<void> {
+    const id = this.opened;
+    const move = id && this.moves.get(id);
+    if (!move || this.adding !== "no") return;
+    const same = move.collection?.sameName ?? [];
+    if (!to && same.length > 0) {
+      this.asks = same;
+      this.draw();
+      return;
+    }
+    const busy = this.busy();
+    if (busy || this.next) {
+      this.hooks.onFailed(
+        `${busy ? folderWords(busy) : "Another folder"} is still coming in. Add this one after it`,
+      );
+      return;
+    }
+    this.asks = null;
+    this.adding = "yes";
+    this.told = null;
+    this.owed = null;
+    this.draw();
+    try {
+      const { move: begun } = await this.client.call("moves.start", { id, ...to });
+      this.hooks.after(ADDING_MS, () => {
+        if (this.opened !== id) return;
+        this.adding = "long";
+        this.arrive();
+        this.draw();
+      });
+      const known = this.moves.get(id);
+      if (known?.state !== "moving" && known?.state !== "ended") this.changed(id, begun);
+    } catch (e) {
+      if (this.opened !== id) return;
+      this.adding = "no";
+      const taken = e instanceof CoreError ? e.error.details?.sameName : undefined;
+      if (reasonOf(e) === "name_taken" && Array.isArray(taken))
+        // Somebody made one of its name since.
+        this.asks = taken as unknown as MoveSameName[];
+      else this.hooks.onFailed(`Could not add it: ${errorText(e)}`);
+      this.draw();
+    }
+  }
+
+  /** The question where it goes is put away. */
+  dontAsk(): void {
+    this.asks = null;
+    this.draw();
+  }
+
+  /** Back to the library: what is being added goes on there, and anything else is let go. */
+  leaveFile(): void {
+    const id = this.opened;
+    this.opened = null;
+    if (id && this.adding === "no") this.putAway(id);
+    this.draw();
+  }
+
+  /** Its collection shows in place of the page once all is in it, or once that takes long. */
+  private arrive(): void {
+    const move = this.opened && this.moves.get(this.opened);
+    if (!move || this.adding === "no") return;
+    const ended = move.state === "ended";
+    if (!ended && this.adding !== "long") return;
+    const { id } = move.collection ?? {};
+    // Nothing is in yet, and it goes on: there is nowhere to go.
+    if (!id && !ended) return;
+    this.opened = null;
+    if (id) this.hooks.onAdded?.(id);
   }
 
   /** Bring In: at once, or after the one that is coming in. */
@@ -315,6 +436,7 @@ export class MovesStore {
       this.moves.delete(id);
       this.stars.delete(id);
       if (this.asking === id) this.asking = null;
+      if (this.opened === id) this.opened = null;
       if (this.next === id) this.next = null;
       // Its undo was undone: what the line says of it is no longer so.
       if (this.told?.is === "taken_back" && this.told.move.id === id) this.told = null;
@@ -324,7 +446,8 @@ export class MovesStore {
     this.moves.set(id, move);
     if (before?.state !== move.state) this.hooks.onHeard?.(move);
     if (move.state === "ready" && this.mine.has(id) && before?.state !== "ready" && !this.next)
-      this.asking = id;
+      this.ask(move);
+    this.arrive();
     if (move.state === "moving" || move.state === "taking_back") {
       this.told = null;
       this.owed = null;
@@ -354,6 +477,7 @@ export class MovesStore {
     const running = this.running();
     const busy = this.busy();
     const asked = this.asking && this.moves.get(this.asking);
+    const opened = this.opened && this.moves.get(this.opened);
     const looking = [...this.moves.values()].find(
       (m) => m.state === "looking" && this.mine.has(m.id) && this.slow.has(m.id),
     );
@@ -367,6 +491,7 @@ export class MovesStore {
       running: busy,
       line,
       colors: line?.is === "ended" ? this.colors(line.move) : "none",
+      opened: opened ? { move: opened, asks: this.asks, adding: this.adding !== "no" } : null,
     };
     for (const l of this.listeners) l();
   }

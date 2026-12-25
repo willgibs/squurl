@@ -1,6 +1,6 @@
 import type { Item } from "@squurl/api/types";
 import { expect, test } from "vitest";
-import { macMediaUrl } from "./media.ts";
+import { macMediaUrl, macPageUrl, openedMediaUrl, openedPageUrl } from "./media.ts";
 
 const item = (mime: string | undefined) => ({ id: "itm_01", mime }) as unknown as Item;
 
@@ -9,6 +9,16 @@ test("the host maps a use to the shell's media address", () => {
   expect(macMediaUrl(item("image/png"), "focus")).toBe("squurl-media://media/itm_01/original");
   expect(macMediaUrl(item("video/mp4"), "card")).toBe("squurl-media://media/itm_01/poster");
   expect(macMediaUrl(item(undefined), "card")).toBeUndefined();
+});
+
+test("what is in a collection file has addresses of its own", () => {
+  expect(openedMediaUrl(item("image/png"), "card")).toBe("squurl-media://opened/itm_01/thumb768");
+  expect(openedPageUrl(item("application/pdf"), 2, { width: 800 })).toBe(
+    "squurl-media://opened/itm_01/page.2.w800",
+  );
+  expect(macPageUrl(item("application/pdf"), 2, { width: 800 })).toBe(
+    "squurl-media://media/itm_01/page.2.w800",
+  );
 });
 
 test("the focused view shows the large thumbnail when the original cannot be shown", () => {

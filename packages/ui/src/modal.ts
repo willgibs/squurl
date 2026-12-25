@@ -32,6 +32,15 @@ export function modalOpen(
   return upAt(level, root).length > 0;
 }
 
+/**
+ * Whether a consent prompt or a modal panel is over `el`: `modalOpen()` for what can itself stand in a
+ * modal panel, as the grid does in the page of a collection file, or be one. What stands in `el` is a
+ * part of it.
+ */
+export function modalOver(el: Element): boolean {
+  return upAt("panel", document).some((up) => !up.contains(el) && !el.contains(up));
+}
+
 /** The modal surface that is up, the one in front where there are several. */
 export function topModal(): HTMLElement | null {
   const up = upAt("surface", document).at(-1);

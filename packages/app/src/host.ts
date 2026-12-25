@@ -6,6 +6,7 @@ import type {
   BoardPageBackground,
   Item,
   ItemID,
+  MoveID,
   NodeID,
   RGB24,
 } from "@squurl/api/types";
@@ -148,6 +149,11 @@ export interface HostServices {
    * undefined for one, the focused view shows the first page's picture alone.
    */
   pageUrl?(item: Item, page: number, ask: PageAsk): string | undefined;
+  /**
+   * What is in a collection file that is looked at (a move of `from: "collection"` that is `ready`), to
+   * look around in before any of it is added. It can be read and not changed, and is gone with the move.
+   */
+  opened?(id: MoveID): OpenedCollection;
   /** Opens Quick Look on items (Space in the grid). Absent: Space opens the focused view. */
   quickLook?(ids: readonly ItemID[], index: number): void;
   /** Closes Quick Look if it is open. */
@@ -384,6 +390,13 @@ export interface SampleSession {
   mediaUrl: HostServices["mediaUrl"];
   /** Ends the samples' core; nothing of it is kept. */
   close(): void;
+}
+
+/** A collection file that is looked around in: its own core, which only reads, and its own pictures. */
+export interface OpenedCollection {
+  client: CoreClient;
+  mediaUrl: HostServices["mediaUrl"];
+  pageUrl?: NonNullable<HostServices["pageUrl"]>;
 }
 
 /** The update state as the shell gives it (BRIDGE.md, "Updates"); every key always present. */

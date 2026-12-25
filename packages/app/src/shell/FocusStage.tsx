@@ -180,7 +180,7 @@ export interface FocusStageProps {
   /** The width the Inspector takes at the window's right, its insets included; 0 while hidden. */
   inspector: number;
   /** The Inspector's button, beside Close in the corner. */
-  inspectorSwitch: InspectorSwitch;
+  inspectorSwitch: InspectorSwitch | undefined;
   /** The item's record, for the line under it while the Inspector is hidden. */
   item: Item | null;
   picture: () => StagePicture | null;

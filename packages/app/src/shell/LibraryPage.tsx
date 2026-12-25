@@ -86,7 +86,7 @@ const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 /** The missing glyph in a missing file's mark. */
 const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
 /** A trashed card's hover caption: its days left, after a clock. */
-const pagesOf = (item: Item): string | null =>
+export const pagesOf = (item: Item): string | null =>
   item.pageCount && item.pageCount > 1 ? plural(item.pageCount, "page") : null;
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Over the days, the agent that moved it there, after the agents' icon. */

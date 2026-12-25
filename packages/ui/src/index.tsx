@@ -88,6 +88,7 @@ export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
 
 export { useFades } from "./fades.ts";
 export { type LazyPart, lazyPart, usePart } from "./lazy.ts";
-export { closeMenus, modalOpen, topModal } from "./modal.ts";
+export { closeMenus, modalOpen, modalOver, topModal } from "./modal.ts";
 export { popupPart } from "./popupPart.tsx";
+export { PopupLayer } from "./popupRoot.ts";
 export { onResize } from "./resize.ts";

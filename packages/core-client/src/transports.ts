@@ -1,5 +1,5 @@
 import { requestTooLarge } from "@squurl/api/limits";
-import type { ApiError, Event, ResponseEnvelope } from "@squurl/api/types";
+import type { ApiError, Event, MoveID, ResponseEnvelope } from "@squurl/api/types";
 import type { Transport } from "./client.ts";
 
 /**
@@ -139,6 +139,12 @@ export const CORE_REQUEST = "core.request";
 /** The bridge event that carries each event envelope from the app's core session, in order. */
 export const CORE_EVENT = "core.event";
 /**
+ * The same two for a collection file that is looked around in (BRIDGE.md, "A collection file"): the
+ * envelope goes and comes beside the id of its move.
+ */
+export const OPENED_REQUEST = "opened.request";
+export const OPENED_EVENT = "opened.event";
+/**
  * The bridge event the shell sends, with any payload, when the app's core session is back after
  * it was lost (a library reopened, the core restarted). The transport also counts a reply after
  * APP_NOT_RUNNING as coming back, so a shell that never sends this still reconnects stores.
@@ -151,9 +157,12 @@ export const CORE_RECONNECTED = "core.reconnected";
  * error details and the size limit behave exactly as over `squurl rpc --stdio`. Events arrive as
  * `core.event`, each payload one event envelope, in the order the core sent them. A shell-level
  * refusal (no library, a bad reply) becomes an error envelope; `send` never throws.
+ *
+ * `opened`: talks to the collection file of this move in place of the library.
  */
 export function bridgeTransport(
   bridge: SquurlBridge | undefined = (globalThis as { squurlBridge?: SquurlBridge }).squurlBridge,
+  opened?: MoveID,
 ): Transport {
   const handlers = new Set<(event: Event) => void>();
   let stop: (() => void) | null = null;
@@ -185,7 +194,12 @@ export function bridgeTransport(
   const deliver = (payload: string) => {
     let event: Event;
     try {
-      const parsed = JSON.parse(payload) as unknown;
+      let parsed = JSON.parse(payload) as unknown;
+      if (opened) {
+        const of = parsed as { move?: unknown; event?: unknown } | null;
+        if (of?.move !== opened) return;
+        parsed = of.event;
+      }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
       if (typeof (parsed as { event?: unknown }).event !== "string") return;
       event = parsed as Event;
@@ -214,7 +228,9 @@ export function bridgeTransport(
       if (tooLarge) return fail(tooLarge);
       await acquire();
       try {
-        const reply = await bridge.request(CORE_REQUEST, body);
+        const reply = await (opened
+          ? bridge.request(OPENED_REQUEST, JSON.stringify({ move: opened, request: body }))
+          : bridge.request(CORE_REQUEST, body));
         const response = JSON.parse(reply) as ResponseEnvelope;
         if (!response || typeof response !== "object" || !("status" in response)) {
           throw new Error("the core's reply is not a response envelope");
@@ -232,7 +248,7 @@ export function bridgeTransport(
     },
     subscribe(handler) {
       handlers.add(handler);
-      if (bridge) stop ??= bridge.subscribe(CORE_EVENT, deliver);
+      if (bridge) stop ??= bridge.subscribe(opened ? OPENED_EVENT : CORE_EVENT, deliver);
       return () => {
         handlers.delete(handler);
         if (handlers.size === 0 && stop) {

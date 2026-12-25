@@ -506,14 +506,16 @@ export function Shell({
   });
   if (sorting !== (sort.session !== null)) setSorting(sort.session !== null);
   const { leave: leaveSort } = sort;
-  useFocusBack(at.board !== null, () => {
+  // The page of a collection file takes the whole window as well (moves/MovesLayer.tsx).
+  const [fileOpen, setFileOpen] = useState(false);
+  useFocusBack(at.board !== null || fileOpen, () => {
     // Rediscover and the stage take the focus themselves.
     if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
   });
   useEffect(() => onlyWordsAreChosen(window), []);
   useWholeWindow({
     shell,
-    open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null,
+    open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null || fileOpen,
     besideRail: sorting || (rediscover.on && !rediscover.whole),
     railHidden: !rail.shown,
     setWindowButtons: host.setWindowButtons,
@@ -778,6 +780,8 @@ export function Shell({
     },
     [leaveSort, showOwnNow],
   );
+  // What was in a collection file is in the library: its collection stands where its page stood.
+  const showAdded = (id: CollectionID) => showOwn(collectionView(id), {});
   const initialSelect = useRef(initial?.select ?? 0);
   const initialScroll = useRef(initial?.scrollTop ?? 0);
   const onGridLoaded = () => {
@@ -891,6 +895,7 @@ export function Shell({
     showOwn,
     bringIn,
     pictures: pictures.offer,
+    opensFiles: realHost.opened !== undefined,
   });
   chooseFolders.current = intake.chooseFolders;
   const receiving = intake.dragging !== null && !samples.session;
@@ -1655,6 +1660,11 @@ export function Shell({
             announce={announce}
             notice={notice}
             covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            opened={realHost.opened}
+            size={size}
+            onFile={setFileOpen}
+            onAdded={showAdded}
+            onUpdate={lookForUpdate}
             onChoose={intake.chooseFolders}
             onTelling={setMoveTells}
             onByColor={showByColor}
@@ -1914,7 +1924,7 @@ export function Shell({
             onStop={pictures.onStop}
           />
         ) : null}
-        <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />
+        <IntakeLayer intake={intake} starting={start.showing} />
         <ShellPalette
           client={client}
           store={store}

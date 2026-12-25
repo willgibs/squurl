@@ -33,9 +33,7 @@ interface Setup {
   seen?: Record<string, number>;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
-  /** The Mac app's way in and its updates: what was opened with the app before the window came. */
-  opened?: HostFiles;
-  /** The same way in: what each drop, paste and choice carries, by path. */
+  /** The Mac app's way in and its updates: what each drop, paste and choice carries, by path. */
   given?: HostFiles;
 }
 
@@ -89,7 +87,7 @@ const card = (name: string) =>
     ),
   );
 
-function CaptureStory({ initial, folders, seen, drive, opened, given }: Setup): ReactElement {
+function CaptureStory({ initial, folders, seen, drive, given }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
     if (folders) library.service.folders.set([...MOCK_WATCHED_FOLDERS, MOCK_PHONE_FOLDER]);
@@ -101,10 +99,10 @@ function CaptureStory({ initial, folders, seen, drive, opened, given }: Setup): 
         seen ? { [`inbox.arrivalsSeen:${library.id}`]: JSON.stringify(seen) } : {},
       ),
     };
-    if (!opened && !given) return { client, host };
-    // The Mac app's: files by path, those opened with it, and updates of its own.
-    const files = async () => given ?? { paths: [] };
-    const early = async () => opened ?? { paths: [] };
+    if (!given) return { client, host };
+    // The Mac app's: files by path, and updates of its own.
+    const files = async () => given;
+    const early = async () => ({ paths: [] });
     const intake = { drop: files, paste: files, choose: files, opened: early };
     return { client, host: { ...withFakeHost(host, UP_TO_DATE), intake } };
   });
@@ -245,14 +243,6 @@ export const ArrivedWhileClosed: Story = {
 
 /** For the interaction tests: the library at rest, with its watched folders. */
 export const Playground: Story = { args: { folders: true }, tags: ["no-snap"] };
-
-/** A collection saved as a file, opened with the app; its ending was lost, and the host tells it. */
-export const OpenedCollection: Story = {
-  args: {
-    opened: { paths: ["/tmp/scratch/Smart ring"], collections: ["/tmp/scratch/Smart ring"] },
-  },
-  tags: ["no-snap"],
-};
 
 /**
  * The Mac app's way in, for whatever is dropped: a picture, a PDF, a TIFF and a ZIP, which

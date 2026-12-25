@@ -2,7 +2,7 @@
 // mounted window, wires native input to the controller, and calls
 // `afterCommit()` after every commit so writes land in the same frame.
 import { tileOf } from "@squurl/data";
-import { modalOpen } from "@squurl/ui";
+import { modalOver } from "@squurl/ui";
 import {
   type CSSProperties,
   memo,
@@ -726,7 +726,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || modalOpen()) return;
+      if (e.defaultPrevented || modalOver(el)) return;
       if (ctl.key(e)) e.preventDefault();
     };
 

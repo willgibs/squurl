@@ -18,7 +18,8 @@ export function stageKey(
   e: KeyboardEvent,
   o: {
     stage: Stage;
-    inspector: InspectorPlacing;
+    /** Absent where there is no Inspector. */
+    inspector?: InspectorPlacing | undefined;
     /** Whether the focused control was reached by keyboard (useInputKind.ts). */
     focusByKey: RefObject<boolean>;
   },
@@ -27,7 +28,7 @@ export function stageKey(
   const t = e.target as HTMLElement;
   // Cmd+I hides and shows the Inspector from anywhere in the view (a field left in it saves as
   // leaving does).
-  if (isMeta(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
+  if (inspector && isMeta(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
     take(e);
     inspector.toggle();
     return;
@@ -35,7 +36,9 @@ export function stageKey(
   if (isTextField(t)) return;
   // A menu, list or dialog opened inside the stage keeps its keys: the arrows move in it, Return
   // chooses, and Escape closes it before the stage.
-  if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
+  // The page the stage itself stands in, as a collection file's, is a dialog around it and not in it.
+  const inner = t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)");
+  if (inner && !inner.contains(t.closest(".sq-morph"))) return;
   // An open menu has the keys even before focus has moved into it (it moves a frame late).
   if (document.querySelector("[role='menu']:not([hidden])")) return;
   // Space presses the button or link reached by keyboard, and closes the stage from anywhere else:

@@ -1,5 +1,5 @@
 import { MAX_REQUEST_BYTES } from "@squurl/api";
-import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
+import type { Event, MoveID, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
 import { expect, test, vi } from "vitest";
 import {
   bridgeTransport,
@@ -12,6 +12,8 @@ import {
   createCoreClient,
   inProcessTransport,
   isCoreClient,
+  OPENED_EVENT,
+  OPENED_REQUEST,
   type SquurlBridge,
 } from "./index.ts";
 
@@ -214,6 +216,31 @@ test("bridge events arrive in order from core.event; malformed ones are dropped"
   expect(got.map((e) => (e as { cursor: { seq: number } }).cursor.seq)).toEqual([1, 2]);
   stop();
   expect(listeners.get(CORE_EVENT)?.size).toBe(0);
+});
+
+test("a collection file that is looked around in is asked by its move, and hears of itself alone", async () => {
+  const seen: [string, string][] = [];
+  const { bridge, emit } = fakeBridge(async (command, payload) => {
+    seen.push([command, payload]);
+    return envelopeCore(CORE_REQUEST, (JSON.parse(payload) as { request: string }).request);
+  });
+  const mine = "mov_01J00000000000000000000001" as MoveID;
+  const client = createCoreClient(bridgeTransport(bridge, mine));
+  const got: Event[] = [];
+  client.subscribe((e) => got.push(e));
+  await client.call("collections.list");
+  expect(seen.map(([command]) => command)).toEqual([OPENED_REQUEST]);
+  const sent = JSON.parse(seen[0]?.[1] ?? "") as { move: string; request: string };
+  expect(sent.move).toBe(mine);
+  expect(JSON.parse(sent.request)).toMatchObject({ command: "collections.list" });
+  const event = { event: "changes", cursor: { epoch: "e", seq: 1 }, itemIds: [] };
+  emit(OPENED_EVENT, JSON.stringify({ move: "mov_01J00000000000000000000002", event }));
+  emit(CORE_EVENT, JSON.stringify(event));
+  for (const bad of ["null", "5", JSON.stringify({ move: mine }), JSON.stringify(event)])
+    expect(() => emit(OPENED_EVENT, bad)).not.toThrow();
+  expect(got).toEqual([]);
+  emit(OPENED_EVENT, JSON.stringify({ move: mine, event }));
+  expect(got).toEqual([event]);
 });
 
 test("the bridge keeps at most 256 requests in flight", async () => {

@@ -14,7 +14,6 @@ import type { HostFiles } from "../host.ts";
 import { addedToasts, withMissing } from "./addedWords.ts";
 import type { DropInto } from "./dropIn.ts";
 import { errorText } from "./messages.ts";
-import type { NewerFiles } from "./newerWords.ts";
 import type { Given, IntakeOptions, Saved } from "./useIntake.tsx";
 import type { Toasts } from "./useUndoLog.ts";
 
@@ -33,12 +32,12 @@ export interface SaveOptions {
   files: MissingFiles | null;
   toast: IntakeOptions["toast"];
   bringIn(given: Given): void;
-  onNewer(files: NewerFiles): void;
+  opensFiles: boolean;
 }
 
 /** Saves what came in. Null when nothing was: it was refused by `fits`, or failed and was said. */
 export async function save(
-  { real, files, toast, bringIn, onNewer }: SaveOptions,
+  { real, files, toast, bringIn, opensFiles }: SaveOptions,
   { files: dropped = [], links: pageLinks = [], named: answer, before }: Came,
   collectionId?: CollectionID,
   fits: (count: number) => boolean = () => true,
@@ -46,7 +45,28 @@ export async function save(
   let fromFiles: AddReport | null = null;
   let fromLinks: AddReport | null = null;
   try {
-    const named = answer && (await answer);
+    let named = answer && (await answer);
+    const sent = opensFiles ? (named?.collections ?? []) : [];
+    if (named && sent.length > 0) {
+      // One at a time, and it opens by itself: what came beside it goes its own way.
+      const { done, folders, ...rest } = named;
+      const paths = rest.paths.filter((path) => !sent.includes(path));
+      const isOne = sent.length === 1 && !folders?.length;
+      const goesOn = paths.length > 0 || rest.missing !== undefined;
+      // The copies made of all of them go together, once nobody reads one any more.
+      let readers = Number(isOne) + Number(goesOn);
+      const read = () => {
+        readers--;
+        if (readers <= 0) done?.();
+      };
+      if (isOne) bringIn({ paths: sent, taken: read });
+      else toast("Open a collection file by itself, one at a time");
+      if (!goesOn) {
+        if (!isOne) read();
+        return null;
+      }
+      named = { ...rest, paths, collections: [], ...(folders ? { folders } : {}), done: read };
+    }
     if (named?.folders?.length) {
       // On a board as well: a folder goes into the library, with what came beside it.
       bringIn({ paths: named.paths, ...(collectionId ? { into: collectionId } : {}) });
@@ -73,15 +93,6 @@ export async function save(
     }
     if (links.length > 0 && !fromFiles)
       fromLinks = await addLinks(real, links, { collectionId, batchId });
-    // A collection saved as a file has a question of its own; the toast speaks of the rest.
-    const names = fromFiles?.failed.flatMap((f) => (f.reason === "collection" ? f.name : []));
-    if (fromFiles && names?.length) {
-      fromFiles = {
-        ...fromFiles,
-        failed: fromFiles.failed.filter((f) => f.reason !== "collection"),
-      };
-      onNewer({ names, others: fromFiles.added.length + (fromLinks?.added.length ?? 0) > 0 });
-    }
     fromFiles = withMissing(fromFiles, named?.missing);
   } catch (e) {
     toast(`Could not add: ${errorText(e)}`);

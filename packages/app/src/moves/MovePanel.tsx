@@ -10,6 +10,7 @@ export function MovePanel({
   open,
   onBringIn,
   onAnother,
+  onUpdate,
   onClose,
   onClosed,
 }: {
@@ -18,6 +19,8 @@ export function MovePanel({
   onBringIn(answer: { starsAsTags: boolean }): void;
   /** Asks for another folder; absent where there is no picker. */
   onAnother?: (() => void) | undefined;
+  /** Looks for a newer Squurl; absent where this copy does not check for updates. */
+  onUpdate?: (() => void) | undefined;
   onClose(): void;
   onClosed(): void;
 }): ReactElement {
@@ -60,6 +63,9 @@ export function MovePanel({
             <>
               {words.another && onAnother ? (
                 <Button onClick={onAnother}>Choose Another Folder…</Button>
+              ) : null}
+              {words.newer && onUpdate ? (
+                <Button onClick={onUpdate}>Check for Updates</Button>
               ) : null}
               <DialogClose
                 render={

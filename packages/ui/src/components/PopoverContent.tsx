@@ -18,6 +18,8 @@ export interface PopoverContentProps {
   className?: string;
   /** What to place the popover against instead of its trigger. */
   anchor?: ComponentProps<typeof BasePopover.Positioner>["anchor"];
+  /** What has the focus as it opens; by default the first control in it. */
+  initialFocus?: ComponentProps<typeof BasePopover.Popup>["initialFocus"];
   /** Where focus goes when the popover closes; by default its trigger. As a menu's. */
   finalFocus?: FinalFocus<HowClosed> | undefined;
   /** Marks for whoever looks for the popover in the page, on its popup. */
@@ -37,6 +39,7 @@ export function PopoverContent({
   sideOffset = 8,
   className,
   anchor,
+  initialFocus,
   finalFocus,
   ...marks
 }: PopoverContentProps): ReactElement {
@@ -65,6 +68,7 @@ export function PopoverContent({
             className={cx("sq-glass sq-popover", className)}
             data-material="overlay"
             finalFocus={focusAfter}
+            {...(initialFocus === undefined ? {} : { initialFocus })}
           >
             {title ? (
               <BasePopover.Title className="sq-popover-title">{title}</BasePopover.Title>

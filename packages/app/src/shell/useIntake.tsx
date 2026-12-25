@@ -9,7 +9,7 @@ import {
   MEDIA_TYPES,
   type MissingFiles,
 } from "@squurl/data";
-import { modalOpen, type ToastAlso, usePart } from "@squurl/ui";
+import { modalOpen, type ToastAlso } from "@squurl/ui";
 import {
   type ReactElement,
   type RefObject,
@@ -35,9 +35,8 @@ import {
 } from "./dropIn.ts";
 import { START_DROP } from "./firstLaunch.ts";
 import { isTextField } from "./keys.ts";
-import type { NewerFiles } from "./newerWords.ts";
 import { takeOpenedFiles } from "./opened.ts";
-import { type Doing, doingPart, smallPart } from "./parts.ts";
+import { type Doing, doingPart } from "./parts.ts";
 import type { Revealer } from "./useReveal.ts";
 import type { Toast, Toasts } from "./useUndoLog.ts";
 
@@ -56,6 +55,8 @@ export interface Incoming {
 export interface Given {
   readonly paths: readonly string[];
   readonly into?: CollectionID | undefined;
+  /** They have been opened, or cannot be: a copy that was made for this may go. */
+  taken?(): void;
 }
 
 /** What was saved of it: files, else addresses. */
@@ -112,9 +113,6 @@ export interface Intake {
   point: RefObject<{ x: number; y: number }>;
   input: RefObject<HTMLInputElement | null>;
   addChosen(files: readonly IngestFile[]): void;
-  /** Collections saved as a file that came in and that this Squurl does not open, until said. */
-  newer: NewerFiles | null;
-  newerSaid(): void;
 }
 
 export interface IntakeOptions {
@@ -139,22 +137,26 @@ export interface IntakeOptions {
   toasts: Toasts;
   /** For Show, on the toast of an add made while the samples show. */
   showOwn: Revealer["showOwn"];
-  /** Takes what came with a folder in it: it is counted, and then asked about. */
+  /**
+   * Takes what came with a folder in it, which is counted and then asked about, or a collection saved as
+   * a file, which is looked around in first.
+   */
   bringIn(given: Given): void;
+  /** Whether the host has a place to look around in a collection file (`HostServices.opened`). */
+  opensFiles: boolean;
   /** Get Picture for links that came in alone; undefined where nothing visits a page. */
   pictures(links: readonly ItemID[]): ToastAlso | undefined;
 }
 
 export function useIntake(o: IntakeOptions): Intake {
   const { real, host, samplesOpen, files, toast, toasts, showOwn, bringIn, pictures } = o;
+  const { opensFiles } = o;
   const [dragging, setDragging] = useState<Dragging | null>(null);
   // Where the pointer is, and the words that follow it: moved straight on the element, never by a
   // render.
   const point = useRef({ x: 0, y: 0 });
   const label = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [newer, setNewer] = useState<NewerFiles | null>(null);
-  const newerSaid = useCallback(() => setNewer(null), []);
 
   // Everything it needs is taken as it comes in: the files, the host's answer, which may be another's a
   // moment later, and where it goes. What saves it (adding.ts) may not be here yet.
@@ -178,8 +180,8 @@ export function useIntake(o: IntakeOptions): Intake {
     [files],
   );
   const saving = useMemo<SaveOptions>(
-    () => ({ real, files, toast, bringIn, onNewer: setNewer }),
-    [real, files, toast, bringIn],
+    () => ({ real, files, toast, bringIn, opensFiles }),
+    [real, files, toast, bringIn, opensFiles],
   );
   const save = (incoming: Incoming, fits: (count: number) => boolean) =>
     bring(incoming, (doing, came) => doing.save(saving, came, undefined, fits));
@@ -342,7 +344,7 @@ export function useIntake(o: IntakeOptions): Intake {
     [add],
   );
 
-  return { choose, chooseFolders, dragging, label, point, input, addChosen, newer, newerSaid };
+  return { choose, chooseFolders, dragging, label, point, input, addChosen };
 }
 
 const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
@@ -355,21 +357,14 @@ const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
 export function IntakeLayer({
   intake,
   starting,
-  onUpdate,
 }: {
   intake: Intake;
-  /** Looks for a newer Squurl; absent where this copy does not check for updates. */
-  onUpdate?: (() => void) | undefined;
   /** The start shows (All is empty): the drop draws its edge instead of a label in the middle. */
   starting: boolean;
 }): ReactElement {
-  const { dragging, label, point, input, addChosen, newer, newerSaid } = intake;
-  const NewerCollection = usePart(smallPart, newer !== null)?.NewerCollection;
+  const { dragging, label, point, input, addChosen } = intake;
   return (
     <>
-      {newer && NewerCollection ? (
-        <NewerCollection files={newer} onUpdate={onUpdate} onClose={newerSaid} />
-      ) : null}
       {dragging && starting && !dragging.over ? (
         <div className="sq-shell-drop-edge" aria-hidden="true" />
       ) : dragging ? (

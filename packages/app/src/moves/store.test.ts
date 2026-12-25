@@ -17,13 +17,19 @@ function window(files: readonly MockFile[]) {
   const client = createCoreClient(inProcessTransport(library.connect()));
   const undo = new UndoSession(createToastManager(), () => {});
   const failed: string[] = [];
+  const added: string[] = [];
+  /** What waits for its time, when a test wants to say when that is. */
+  const waits: (() => void)[] = [];
+  const clock = { held: false };
   const store: MovesStore = new MovesStore(client, {
     onEnded: (move) =>
       void undo.record(client, { kind: "batch", id: move.batchId }, { apart: store.undoing(move) }),
     nameOf: async ({ id }) => `named ${id}`,
     onFailed: (title) => failed.push(title),
+    onAdded: (id) => added.push(id),
     after: (_ms, run) => {
-      run();
+      if (clock.held) waits.push(run);
+      else run();
       return () => {};
     },
   });
@@ -34,7 +40,7 @@ function window(files: readonly MockFile[]) {
     return store.get().panel as { move: Move };
   };
   const line = (is: string) => expect.poll(() => store.get().line?.is).toBe(is);
-  return { library, client, store, undo, failed, stop, give, asked, line };
+  return { library, client, store, undo, failed, added, waits, clock, stop, give, asked, line };
 }
 
 test("folders are counted, asked about, brought in and taken back from the log", async () => {
@@ -322,5 +328,171 @@ test("a small one is taken back to its end also when the line had gone", async (
   await w.asked();
   w.store.bringIn();
   await w.line("moving");
+  w.stop();
+});
+
+/** "Ring.squurl" of `count` pictures. */
+const ring = (count: number, record: Record<string, unknown> = {}): MockFile => {
+  const names = Array.from({ length: count }, (_, i) => `${i}.gif`);
+  return {
+    path: "Ring.squurl",
+    collection: {
+      record: {
+        name: "Ring",
+        items: names.map((file) => ({ kind: "file", file })),
+        ...record,
+      },
+      entries: Object.fromEntries(names.map((name, i) => [name, { color: `#0000${10 + i}` }])),
+    },
+  };
+};
+const opened = async (w: ReturnType<typeof window>) => {
+  await w.give("Ring.squurl");
+  await expect.poll(() => w.store.get().opened?.move.state).toBe("ready");
+};
+
+test("a collection file is looked around in, and added when that is asked", async () => {
+  const w = window([ring(40)]);
+  await opened(w);
+  expect(w.store.get().panel).toBeNull();
+  expect(w.library.tables.item.size).toBe(0);
+  w.clock.held = true;
+  await w.store.add();
+  expect(w.store.get().opened).toMatchObject({ adding: true, asks: null });
+  await w.line("moving");
+  w.library.moves.step();
+  // All of it is in: its collection takes the page's place.
+  await expect.poll(() => w.store.get().opened).toBeNull();
+  const [collection] = [...w.library.tables.collection.values()];
+  expect(w.added).toEqual([collection?.id]);
+  expect(w.library.tables.item.size).toBe(40);
+  await w.line("ended");
+  w.undo.undoLatest(w.client, null);
+  await w.line("taken_back");
+  expect(w.library.tables.item.size).toBe(0);
+  w.stop();
+});
+
+test("a large one is left for its collection once that takes long, and goes on there", async () => {
+  const w = window([ring(250)]);
+  await opened(w);
+  w.clock.held = true;
+  await w.store.add();
+  await w.line("moving");
+  // Too long, and nothing is in yet: there is no collection to go to.
+  for (const run of w.waits.splice(0)) run();
+  expect(w.store.get().opened).not.toBeNull();
+  w.library.moves.step();
+  await expect.poll(() => w.store.get().opened).toBeNull();
+  expect(w.added).toHaveLength(1);
+  expect(w.library.tables.item.size).toBeLessThan(250);
+  expect(w.store.get().line?.is).toBe("moving");
+  w.stop();
+});
+
+test("with a collection of its name it asks where it goes, and joins it or is a new one", async () => {
+  for (const [to, names] of [
+    ["join", ["Ring"]],
+    ["new", ["Ring", "Ring 2"]],
+  ] as const) {
+    const w = window([ring(3)]);
+    const { collection } = await w.client.call("collections.create", { name: "Ring" });
+    await opened(w);
+    await w.store.add();
+    expect(w.store.get().opened?.asks?.map((c) => c.id)).toEqual([collection.id]);
+    w.store.dontAsk();
+    expect(w.store.get().opened).toMatchObject({ asks: null, adding: false });
+    await w.store.add(to === "join" ? { into: collection.id } : { asNew: true });
+    await w.line("moving");
+    w.library.moves.step();
+    await expect.poll(() => w.added.length).toBe(1);
+    expect(w.added[0] === collection.id).toBe(to === "join");
+    const all = [...w.library.tables.collection.values()].map((c) => c.name).sort();
+    expect(all).toEqual(names);
+    w.stop();
+  }
+});
+
+test("a collection of its name that was made since is asked about too", async () => {
+  const w = window([ring(3)]);
+  await opened(w);
+  await w.client.call("collections.create", { name: "Ring" });
+  await w.store.add();
+  await expect.poll(() => w.store.get().opened?.asks?.length).toBe(1);
+  expect(w.failed).toEqual([]);
+  w.stop();
+});
+
+test("let go, nothing of it is left, and one that comes in goes on without its page", async () => {
+  const w = window([ring(250)]);
+  await opened(w);
+  w.store.leaveFile();
+  expect(w.store.get().opened).toBeNull();
+  await expect.poll(async () => (await w.client.call("moves.list", {})).moves).toEqual([]);
+  await opened(w);
+  w.clock.held = true;
+  await w.store.add();
+  await w.line("moving");
+  w.store.leaveFile();
+  expect(w.store.get()).toMatchObject({ opened: null, line: { is: "moving" } });
+  for (let i = 0; i < 9; i++) w.library.moves.step();
+  await w.line("ended");
+  expect(w.added).toEqual([]);
+  expect(w.library.tables.item.size).toBe(250);
+  w.stop();
+});
+
+test("a second file takes the first one's place, which is let go unless it comes in", async () => {
+  const second = { ...ring(3, { name: "Clasp" }), path: "Clasp.squurl" };
+  const w = window([ring(250), second]);
+  const there = async () =>
+    (await w.client.call("moves.list", {})).moves.map((m) => m.names[0]).sort();
+  await opened(w);
+  await w.give("Clasp.squurl");
+  await expect.poll(() => w.store.get().opened?.move.names[0]).toBe("Clasp");
+  await expect.poll(there).toEqual(["Clasp"]);
+  await opened(w);
+  w.clock.held = true;
+  await w.store.add();
+  await w.line("moving");
+  await w.give("Clasp.squurl");
+  await expect.poll(() => w.store.get().opened?.move.names[0]).toBe("Clasp");
+  expect(w.store.get().opened).toMatchObject({ adding: false, asks: null });
+  expect(await there()).toEqual(["Clasp", "Ring"]);
+  for (let i = 0; i < 9; i++) w.library.moves.step();
+  await w.line("ended");
+  expect(w.library.tables.item.size).toBe(250);
+  expect(w.store.get().opened?.move.names[0]).toBe("Clasp");
+  w.stop();
+});
+
+test("while a folder comes in it can be looked at and not added", async () => {
+  const w = window([...many("Years", 300), ring(3)]);
+  await w.give("Years");
+  await w.asked();
+  w.store.bringIn();
+  await w.line("moving");
+  await opened(w);
+  await w.store.add();
+  expect(w.failed).toEqual(["“Years” is still coming in. Add this one after it"]);
+  expect(w.store.get().opened?.adding).toBe(false);
+  w.stop();
+});
+
+test("what cannot be opened says why, and what is empty is not shown", async () => {
+  const w = window([
+    ring(0),
+    { path: "Late.squurl", collection: { reads: 2, record: {}, entries: {} } },
+  ]);
+  await w.give("Late.squurl");
+  expect(w.store.get().panel).toMatchObject({
+    refused: { title: "“Late” was made by a newer Squurl" },
+  });
+  w.store.dismiss();
+  await w.give("Ring.squurl");
+  await expect
+    .poll(() => w.store.get().panel)
+    .toMatchObject({ refused: { title: "Nothing to see in “Ring”" } });
+  expect(w.store.get().opened).toBeNull();
   w.stop();
 });
