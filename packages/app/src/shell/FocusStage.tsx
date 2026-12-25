@@ -48,6 +48,7 @@ import {
   NotePage,
   type PageFile,
   type PageNote,
+  type PagePicture,
   PdfPanel,
 } from "./FocusPage.tsx";
 import { FocusPlayer, type PlayerHandle } from "./FocusPlayer.tsx";
@@ -208,6 +209,8 @@ export interface StagePage {
   /** The host's verbs for a file with no preview. */
   file: PageFile;
   onOpenLink(url: string): void;
+  /** Get Picture; absent where nothing visits a page. */
+  picture?: PagePicture | undefined;
   /** A note's words, edited on its page (lane IN1); absent, the page only shows them. */
   note?: PageNote | undefined;
 }
@@ -1250,7 +1253,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           {props.page.page.kind === "note" ? (
             <NotePage page={props.page.page} alone={!inspector} edit={props.page.note} />
           ) : props.page.page.kind === "link" ? (
-            <LinkPage page={props.page.page} alone={!inspector} onOpen={props.page.onOpenLink} />
+            <LinkPage
+              page={props.page.page}
+              alone={!inspector}
+              onOpen={props.page.onOpenLink}
+              picture={props.page.picture}
+            />
           ) : (
             <FilePage page={props.page.page} alone={!inspector} file={props.page.file} why={shut} />
           )}

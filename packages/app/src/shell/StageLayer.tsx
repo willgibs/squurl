@@ -11,15 +11,18 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useRef,
+  useSyncExternalStore,
 } from "react";
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
 import type { OpensIn } from "../host.ts";
 import { usePart } from "../lazy.ts";
+import { type VisitsBoard, wantsPicture } from "../links/board.ts";
 import { openAddress } from "./address.ts";
 import { isSvg } from "./details.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
-import type { PageFile, PageNote } from "./FocusPage.tsx";
+import type { PageFile, PageNote, PagePicture } from "./FocusPage.tsx";
 import type { StagePage } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
 import { type FocusPage, pageOf } from "./focusPage.ts";
@@ -33,6 +36,8 @@ import { paperOf, type Stage } from "./useStage.ts";
 import type { UndoLog } from "./useUndoLog.ts";
 import type { CardSize } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
+
+const never = () => () => {};
 
 export interface StageLayerProps {
   stage: Stage;
@@ -59,6 +64,8 @@ export interface StageLayerProps {
   onTrash(): void;
   /** The save shown is dragged into another app; absent where the host cannot carry it. */
   onDragOut: StageDrag | undefined;
+  /** Get Picture for a link that is open; absent where nothing visits a page. */
+  pictures: { board: VisitsBoard; get(link: Item): void; stop(id: ItemID): void } | undefined;
   /** For what is changed on the picture itself, its details. */
   client: CoreClient;
   undo: UndoLog;
@@ -124,6 +131,8 @@ export function StageLayer(p: StageLayerProps): ReactElement {
   useEffect(() => {
     const img = id ? morph.current?.image : null;
     const failed = () => {
+      // A save with no picture has no address here, which an image tells as a failure too.
+      if (!img?.getAttribute("src")) return;
       const now = shown();
       if (now) refused([now]);
       setTimeout(() => {
@@ -154,7 +163,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           item,
           !mediaOf(item, "card", p.size) ||
             stage.pictureFailed === item.id ||
-            !!grid.current?.showsWords(item.id),
+            !!grid.current?.showsWords(item.id, item),
         )
       : null;
   const { openFile, defaultApp, onReveal } = p;
@@ -169,11 +178,29 @@ export function StageLayer(p: StageLayerProps): ReactElement {
         : {},
     [id, openFile, defaultApp, onReveal],
   );
+  const visits = useSyncExternalStore(p.pictures?.board.subscribe ?? never, () =>
+    p.pictures?.board.get(),
+  );
+  const { pictures } = p;
+  const picture: PagePicture | undefined =
+    pictures && visits && wantsPicture(item)
+      ? {
+          visiting: visits.waiting.has(item.id)
+            ? visits.alone.has(item.id)
+              ? "alone"
+              : "among"
+            : null,
+          why: visits.why.get(item.id),
+          get: () => pictures.get(item),
+          stop: () => pictures.stop(item.id),
+        }
+      : undefined;
   const stagePage: StagePage | undefined = page
     ? {
         page,
         file,
         onOpenLink: openAddress,
+        picture,
         ...(item?.kind === "note"
           ? { note: { text: item.note ?? "", key: item.id, onSave: p.onNote } }
           : {}),
@@ -186,6 +213,21 @@ export function StageLayer(p: StageLayerProps): ReactElement {
     if (id && paged) morph.current?.standStill();
   }, [id, paged, morph]);
 
+  // The other way about: a link that is open gets its page's picture. It is shown anew, for the stage
+  // was laid out for a save without one; and the button that asked for it goes, with the focus on it.
+  const { show } = stage;
+  const wasPaged = useRef<ItemID | null>(null);
+  const shownAnew = useEffectEvent(() => {
+    if (item) show(item.id, item);
+    if (focusIsFree(".sq-morph")) morph.current?.focus();
+  });
+  useLayoutEffect(() => {
+    const came = id !== null && !paged && wasPaged.current === id;
+    wasPaged.current = paged ? id : null;
+    // Before the frame is drawn, and after this render: the grid draws at once what is asked of it.
+    if (came) queueMicrotask(() => shownAnew());
+  }, [id, paged]);
+
   // The item's size as stated: 0 by 0 when unknown, which the zoom model sizes itself (the grid's
   // natural size would make it a 1 px file).
   const { frame: framed, stated } = stage;
@@ -194,7 +236,9 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       const rows = grid.current?.controller.rows;
       const row = rows?.rows[rows.indexOf(of)];
       const own = stated(of);
-      return row ? { w: row[1], h: row[2], paper: own?.paper } : (own ?? { w: 0, h: 0 });
+      // The row of a link that has just got its picture does not know of it yet.
+      if (row && (row[1] > 0 || !own?.w)) return { w: row[1], h: row[2], paper: own?.paper };
+      return own ?? { w: 0, h: 0 };
     },
     [grid, stated],
   );

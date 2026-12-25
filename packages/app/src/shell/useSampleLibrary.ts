@@ -8,7 +8,8 @@ import { SAMPLE_FAILED } from "./firstLaunch.ts";
 
 /**
  * The samples' host: their pictures, and nothing that reaches a file (their saves have none): no
- * Quick Look, no drag out, no picture of a board, no Finder and no file rows in the card's menu.
+ * Quick Look, no drag out, no picture of a board, no Finder and no file rows in the card's menu. Nor
+ * is a page visited: their core has no way out.
  */
 export function samplesHost(host: HostServices, session: SampleSession): HostServices {
   const {
@@ -24,6 +25,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     openFile: _openFile,
     defaultApp: _defaultApp,
     share: _share,
+    visitsPages: _visitsPages,
     ...rest
   } = host;
   return { ...rest, mediaUrl: session.mediaUrl };

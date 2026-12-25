@@ -19,10 +19,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
+import type { VisitsBoard } from "../links/board.ts";
 import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
 import { SORT_LABEL } from "../sort/words.ts";
@@ -159,6 +161,8 @@ export interface LibraryPageProps {
   mediaOf: MediaOf;
   files: FileCheck;
   selection: GridSelection;
+  /** The links whose pages are visited for a picture. */
+  visits: VisitsBoard;
   /** The collection that shows, or null; and all of them, for those inside it. */
   collection: Collection | null;
   collections: readonly Collection[];
@@ -211,10 +215,11 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     (r: Item, id: ItemID) => (missing.has(id) ? missingLabel(itemLabel(r)) : itemLabel(r)),
     [missing],
   );
+  const { waiting } = useSyncExternalStore(p.visits.subscribe, p.visits.get);
   // A save without a picture shows its own words, laid out for the card size.
   const wordsOf = useCallback(
-    (r: Item) => cardWordsOf(r, size, missing.has(r.id)),
-    [size, missing],
+    (r: Item) => cardWordsOf(r, size, missing.has(r.id), waiting.has(r.id)),
+    [size, missing, waiting],
   );
   // A card's picture failed: its file may have gone since it was asked about. The card shows its
   // mark as soon as the core says so, with no check of every file at launch.

@@ -69,13 +69,30 @@ export function NotePage(p: {
   );
 }
 
-/** A link with no picture: its address, the site in ink and the path quiet, and Open Link. */
+/** Get Picture for the link that is open. */
+export interface PagePicture {
+  /** Its page is visited: "alone" was asked for here and is stopped here; "among" others is not. */
+  visiting: "alone" | "among" | null;
+  /** Why it has none although it was asked for, in a sentence. */
+  why: string | undefined;
+  get(): void;
+  stop(): void;
+}
+
+/**
+ * A link with no picture: its address, the site in ink and the path quiet, Open Link and Get Picture.
+ * What becomes of the visit is said in a line under them that has its place from the start, so
+ * nothing moves as it comes; the picture itself takes the page's place.
+ */
 export function LinkPage(p: {
   page: Extract<FocusPage, { kind: "link" }>;
   alone: boolean;
   onOpen(url: string): void;
+  picture?: PagePicture | undefined;
 }): ReactElement {
   const { url, parts, title } = p.page;
+  const { picture } = p;
+  const visiting = picture?.visiting ?? null;
   const length = parts.join("/").length;
   return (
     <article className="sq-focus-page" data-kind="link">
@@ -99,7 +116,33 @@ export function LinkPage(p: {
             <Button variant="neutral" onClick={once(() => p.onOpen(url))}>
               Open Link
             </Button>
+            {picture ? (
+              <Button
+                variant="neutral"
+                className="sq-focus-page-get"
+                disabled={visiting === "among"}
+                onClick={once(visiting === "alone" ? picture.stop : picture.get)}
+                onKeyDown={(e) => {
+                  // A key held down is one press, not a start and a stop in turn.
+                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+                }}
+              >
+                <span data-off={visiting === "alone" ? "" : undefined}>Get Picture</span>
+                <span data-off={visiting === "alone" ? undefined : ""}>Stop</span>
+              </Button>
+            ) : null}
           </div>
+          {picture ? (
+            <p className="sq-focus-page-said">
+              {visiting ? (
+                <>
+                  Visiting <bdi>{parts[0]}</bdi>…
+                </>
+              ) : (
+                picture.why
+              )}
+            </p>
+          ) : null}
         </>
       ) : null}
     </article>

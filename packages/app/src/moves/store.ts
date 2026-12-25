@@ -20,8 +20,6 @@ import {
 
 /** Counting that is quicker than this says nothing of itself. */
 export const LOOK_QUIET_MS = 300;
-/** How long the line stays with news that asks for nothing. */
-export const PASS_MS = 10_000;
 /** How soon a start that the core refused, as it was at another move, is asked for again. */
 const AGAIN_MS = 1000;
 

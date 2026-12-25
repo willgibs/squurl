@@ -36,3 +36,4 @@
 - A shelf out of view on the Collections page has no element: a test that looks for one by name uses a tall window, or scrolls to it first.
 - The grid's scroller has its height only after a commit: a scroll position written before it is cut to the top by the browser while the controller believes it moved.
 - Base UI gives the focus back when a menu or popover has left the page, about 100 ms after it closed, and with a `finalFocus` that names a target it does not look where the focus has gone since: the next menu opened in that time lost the keys or closed. `useFinalFocus` (`packages/ui/src/modal.ts`) looks. A `finalFocus` function that moves the focus itself has to heed its second argument.
+- An `<img>` whose `src` is empty tells `error`, as one that could not be loaded does: look at the attribute before you take it for a picture that failed.

@@ -2138,6 +2138,24 @@ button.sq-focus-pages-sign:focus-visible,
   max-width: 100%;
   margin-top: 26px;
 }
+/* Its two words share one place, so the button keeps its width. */
+.sq-focus-page-get {
+  display: inline-grid;
+}
+.sq-focus-page-get > span {
+  grid-area: 1 / 1;
+}
+.sq-focus-page-get > [data-off] {
+  visibility: hidden;
+}
+.sq-focus-page-said {
+  min-height: 20px;
+  margin: 14px 0 0;
+  font: var(--sq-type-ui);
+  line-height: 20px;
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
 @container (max-width: 640px) {
   .sq-focus-page[data-kind="note"] {
     --sq-focus-note: 400 19px / 30px var(--sq-font-ui);

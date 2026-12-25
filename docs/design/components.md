@@ -457,6 +457,8 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **It stands over** the selection's bar and under a toast. Under an open board, a picture shown large, Sort and Rediscover it waits, and its time does not run.
 - **It goes by itself** after ten seconds, but not under the pointer or the focus, and not when something went wrong. It comes back once, when nine in ten of the pictures have their colors.
 - **VoiceOver** hears each state once, never a figure on the way.
+- **Get Picture has the same line** (`packages/app/src/links`) for what is asked for on the cards. It stands over a line of folders. Its two groups are the pages that offer no picture and those that could not be read, with the reason beside each name.
+- **A link that is open** says for itself how its visit goes: Get Picture beside Open Link turns into Stop, and the line under them has its place from the start, so nothing moves.
 
 ## 15. Pairing panel
 

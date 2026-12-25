@@ -123,6 +123,21 @@ describe("FocusMorph with a still opening (lane KC2)", () => {
     r.morph.go("c", "c.webp");
     expect(r.hidden.at(-1)).toBe("c");
   });
+
+  it("goes from a page to the picture that save got since, and flies back to its card", () => {
+    const r = rig();
+    r.morph.open("a", "", undefined, true);
+    r.morph.go("a", "a.webp");
+    expect(r.hidden.at(-1)).toBe("a");
+    r.anims.length = 0;
+    r.morph.close();
+    expect(r.flew()).toBe(true);
+    // Asked for once more it is there already.
+    const seen = r.hidden.length;
+    r.morph.open("b", "b.webp");
+    r.morph.go("b", "b.webp");
+    expect(r.hidden.slice(seen).filter((h) => h === "b")).toHaveLength(1);
+  });
 });
 
 describe("FocusMorph while the full picture loads", () => {
