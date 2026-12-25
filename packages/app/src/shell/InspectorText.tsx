@@ -5,7 +5,7 @@
 // section, so no line shows and then goes. The text comes from outside: it is shown as text only
 // (never markup, never a link), with its own direction, apart from the interface's.
 import type { Item } from "@squurl/api/types";
-import type { ImageTextStore, ImageTextValue } from "@squurl/data";
+import { type ImageTextValue, imageTextsOf, type LibraryStore } from "@squurl/data";
 import { Icon, Tooltip, useToast } from "@squurl/ui";
 import { Copy, X } from "lucide-react";
 import {
@@ -32,12 +32,13 @@ function heldReturn(e: KeyboardEvent): void {
 
 export function InspectorText({
   item,
-  texts,
+  library,
 }: {
   item: Item;
-  /** The data layer's texts (the shell's library); without it the section never shows text. */
-  texts?: ImageTextStore | null | undefined;
+  /** Whose texts they are; without it the section never shows text. */
+  library?: LibraryStore | null | undefined;
 }): ReactElement | null {
+  const texts = library ? imageTextsOf(library) : null;
   const read = item.analysis === "done" && (item.imageTextLength ?? 0) > 0;
   // Read once per focus: when the item shows, and when its reading finishes while it shows.
   useEffect(() => {

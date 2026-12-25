@@ -1822,7 +1822,7 @@ export function Shell({
                 page={page}
                 collections={collections}
                 tags={snap?.tags ?? []}
-                imageTexts={store?.imageTexts}
+                library={store}
                 mediaOf={mediaOf}
                 fileMissing={stage.id !== null && files.missing.has(stage.id)}
                 onReveal={fileCommands.reveal}

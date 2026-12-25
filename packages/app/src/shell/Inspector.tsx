@@ -4,7 +4,7 @@
 // that work, and what an item does not have is not named. Glass comes only while a zoomed picture
 // passes under it (the stage marks the view `data-under`). It scrolls as one, facts included.
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
-import type { ImageTextStore } from "@squurl/data";
+import type { LibraryStore } from "@squurl/data";
 import {
   type ReactElement,
   type RefObject,
@@ -49,8 +49,8 @@ export interface InspectorProps {
   onRestore?: (() => Promise<unknown>) | undefined;
   /** The item's file is missing (lane MF1): its line says so. */
   fileMissing?: boolean | undefined;
-  /** The text read in pictures, kept by the data layer (the shell's library). */
-  imageTexts?: ImageTextStore | null | undefined;
+  /** The shell's library, for the text read in its pictures. */
+  library?: LibraryStore | null | undefined;
   /** "More Like This" (round 14); absent: no section. */
   similar?: SimilarSource | undefined;
   /** For the Inspector button's aria-controls. */
@@ -75,7 +75,7 @@ export function Inspector({
   onReveal,
   onRestore,
   fileMissing,
-  imageTexts,
+  library,
   similar,
   id,
   shown,
@@ -158,7 +158,7 @@ export function Inspector({
               <PaletteWaiting />
             ) : null}
             {similar ? <InspectorSimilar item={item} source={similar} /> : null}
-            <InspectorText item={item} texts={imageTexts} />
+            <InspectorText item={item} library={library} />
             <InspectorFacts
               item={item}
               fileOnStage={page === "file"}

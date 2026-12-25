@@ -9,6 +9,7 @@ import {
   IMAGE_TEXTS_KEPT,
   ImageTextStore,
   imageTextState,
+  imageTextsOf,
   LibraryStore,
   toBase64,
 } from "./index.ts";
@@ -159,12 +160,13 @@ it("reads a kept text again when analysis.ready names the item", async () => {
   });
   const first = added.outcomes[0];
   const item = (first && "id" in first ? first.id : "") as ItemID;
-  await store.imageTexts.load([item]);
-  expect(store.imageTexts.get(item)).toEqual({ status: "pending" });
-  const told = new Promise<void>((done) => store.imageTexts.subscribe(done));
+  const texts = imageTextsOf(store);
+  await texts.load([item]);
+  expect(texts.get(item)).toEqual({ status: "pending" });
+  const told = new Promise<void>((done) => texts.subscribe(done));
   library.finishAnalysis();
   await told;
-  expect(store.imageTexts.get(item)).toEqual({
+  expect(texts.get(item)).toEqual({
     status: "text",
     value: { text: "LANTERN FERRY\nLast crossing", truncated: false, languages: ["en"] },
   });
