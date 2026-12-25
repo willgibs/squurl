@@ -1249,6 +1249,7 @@ export function Shell({
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
+        data-no-window-controls={host.windowControls === false ? "" : undefined}
         data-board-open={boards.open && !boards.open.leaving ? "" : undefined}
         data-rail-hidden={rail.hidden ? "" : undefined}
         // The save that the keys act on is on the stage; or it is not yet, or no more.
