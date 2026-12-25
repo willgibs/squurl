@@ -438,10 +438,10 @@ extension LibraryStore {
     /// changing count can shift an item between pages (see `ItemSort`). `byColor` goes by
     /// `place`: a stored palette's place among all, the smallest first. `run` is one number for all
     /// the pages that continue one first page. What the first has found out is kept for them: the
-    /// total, and the order where it has to be worked out (`KeptOrder`).
+    /// total, and the order where it has to be worked out (`KeptOrder`). `client` asks for them.
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
-        place: (@Sendable ([StoredColor]) -> Int)? = nil, run: Int? = nil,
+        place: (@Sendable ([StoredColor]) -> Int)? = nil, run: Int? = nil, client: ClientID? = nil,
         after cursor: PageCursor? = nil,
         limit: Int = 200
     ) async throws -> ItemPage {
@@ -459,7 +459,9 @@ extension LibraryStore {
         // Where no index gives the order, it is worked out from every match.
         if filter.color != nil || sort == .byColor && place != nil || !phrases.isEmpty {
             return try await pool.read { db in
-                try self.orderedPage(db, filter, order, run: run, after: cursor, limit: limit) {
+                try self.orderedPage(
+                    db, filter, order, run: run, client: client, after: cursor, limit: limit
+                ) {
                     if let color = filter.color {
                         return try Self.ofColor(
                             db, filter, color, order, phrases: sort == .bestMatch ? phrases : [],
@@ -509,7 +511,8 @@ extension LibraryStore {
                     ORDER BY page.sort_key \(direction), page.sort_id \(direction)
                     """, arguments: matching.arguments)
             let total = try self.total(
-                db, filter, run: run, after: cursor, limit: limit, isLast: rows.count <= limit
+                db, filter, run: run, client: client, after: cursor, limit: limit,
+                isLast: rows.count <= limit
             ) {
                 try Int.fetchOne(
                     db, sql: "SELECT COUNT(*) FROM \(every.source) WHERE \(every.clause)",
