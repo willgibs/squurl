@@ -24,6 +24,7 @@ type Command =
   | "sampleColor"
   | "revealFolder"
   | "setAppearance"
+  | "setTextSize"
   | "licenses"
   | "quickLook"
   | "copyPicture"
@@ -112,6 +113,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     macOS: "26.7",
     // Recorded only: the story's scheme stays the workbench's.
     setAppearance: (appearance) => run("setAppearance", appearance),
+    setTextSize: (percent) => run("setTextSize", String(percent)),
     // Quick Look never opens: the call is recorded as "<ids joined by a comma>@<index>".
     quickLook: (ids, index) => void run("quickLook", `${ids.join(",")}@${index}`),
     closeQuickLook: () => void run("closeQuickLook", ""),

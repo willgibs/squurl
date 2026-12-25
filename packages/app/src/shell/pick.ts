@@ -1,5 +1,6 @@
 // The lens a color is picked with from the open picture (PickColor.tsx), without its drawing: which
 // pixel of the picture is under a point of the window, and where the lens stands beside that point.
+import { pageZoom } from "@squurl/canvas/density";
 import type { Point, Rect } from "./zoom.ts";
 
 /** The lens shows so many pixels each way, the middle one the color it says, each drawn so large. */
@@ -7,6 +8,7 @@ export const CELLS = 11;
 export const CELL = 9;
 /** The ring of the color around them. */
 export const RING = 5;
+/** In points of the screen: a larger text leaves it as it is (pick-color.css). */
 export const LENS = CELLS * CELL + 2 * RING;
 /** The value's height, and the gap between it and the lens. */
 export const VALUE = 24;
@@ -28,7 +30,7 @@ export interface PickPlace {
 
 /** Where the lens and its value stand for a point of a window so wide. */
 export function pickPlace(p: Point, width: number): PickPlace {
-  const height = VALUE + GAP + LENS;
+  const height = VALUE + GAP + LENS / pageZoom();
   const over = p.y - AWAY - height;
   const below = over < EDGE;
   return {

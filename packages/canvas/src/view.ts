@@ -16,6 +16,7 @@ import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
 import { type Carried, CarryGesture, type Landing, newBoxes } from "./carry.ts";
 import { Behind, Cropping, pictureUnder } from "./cropping.ts";
+import { onPageZoom } from "./density.ts";
 import {
   type AlignEdge,
   alignOps,
@@ -230,6 +231,7 @@ export class BoardView {
   readonly #stage: Stage;
   readonly #isWhole: (item: BoardItem) => boolean;
   readonly #resize: ResizeObserver;
+  readonly #zoomed: () => void;
   readonly #scheme: MutationObserver;
   readonly #dark = window.matchMedia("(prefers-color-scheme: dark)");
   readonly #off: () => void;
@@ -412,6 +414,10 @@ export class BoardView {
       this.#frame(performance.now());
     });
     this.#resize.observe(root);
+    this.#zoomed = onPageZoom(() => {
+      this.#redraw("all");
+      this.#redraw("rest");
+    });
     const box = root.getBoundingClientRect();
     this.#camera.resize({ w: box.width, h: box.height });
     if (opts.viewport === "fit") this.#camera.fit(false);
@@ -428,6 +434,7 @@ export class BoardView {
     clearTimeout(this.#nudged?.timer);
     this.#off();
     this.#resize.disconnect();
+    this.#zoomed();
     this.#scheme.disconnect();
     this.#dark.removeEventListener("change", this.#onScheme);
     this.#far.hide();

@@ -30,7 +30,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { LOOKED_AT_MOST, type LookedAt } from "./boards/lookedAt.ts";
-import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
+import {
+  APPEARANCES,
+  type Appearance,
+  type HostPreferences,
+  TEXT_SIZES,
+  type TextSize,
+} from "./host.ts";
 import type { Brought } from "./moves/names.ts";
 import type { InspectorChoice } from "./shell/inspectorPlace.ts";
 import {
@@ -274,6 +280,8 @@ export const PREFERENCES = {
    * newer build wrote shows "System" and is kept until the person chooses again.
    */
   appearance: entry<Appearance>("window.appearance", oneOf(APPEARANCES), "system"),
+  /** Settings → General's Text size, in percent: the whole app's (`HostServices.setTextSize`). */
+  textSize: entry<TextSize>("window.textSize", (v) => TEXT_SIZES.find((size) => size === v), 100),
   /**
    * What was passed over the last time the Inbox was sorted, to come last the next time. Per
    * library: `perLibrary`.
@@ -298,16 +306,20 @@ export const PREFERENCES = {
   brought: entry<readonly Brought[]>("moves.brought", brought, []),
 } as const;
 
-/** The stored appearance as the host keeps it at the start (boot's call, before the first render). */
-export function storedAppearance(host: HostPreferences | undefined): Appearance {
+/** A preference as the host keeps it at the start (boot's call, before the first render). */
+function storedAtStart<T>(preference: Preference<T>, host: HostPreferences | undefined): T {
   let stored: unknown;
   try {
-    stored = host?.initial[PREFERENCES.appearance.key];
+    stored = host?.initial[preference.key];
   } catch {
     stored = undefined;
   }
-  return readPreference(PREFERENCES.appearance, typeof stored === "string" ? stored : undefined);
+  return readPreference(preference, typeof stored === "string" ? stored : undefined);
 }
+export const storedAppearance = (host: HostPreferences | undefined): Appearance =>
+  storedAtStart(PREFERENCES.appearance, host);
+export const storedTextSize = (host: HostPreferences | undefined): TextSize =>
+  storedAtStart(PREFERENCES.textSize, host);
 
 /** An entry kept once for each library: its key, a colon and the library's id, unchanged. */
 export function perLibrary<T>(preference: Preference<T>, libraryId: string): Preference<T> {

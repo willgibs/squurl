@@ -2,6 +2,7 @@
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import type { Item, ItemID } from "@squurl/api/types";
+import { onPageZoom, pageZoom, pointPixels } from "@squurl/canvas/density";
 import { type FoundWords, tileOf } from "@squurl/data";
 import { prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
 import {
@@ -30,6 +31,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { pastViewport } from "../grid/drop.ts";
@@ -88,6 +90,7 @@ import {
   minZoom,
   openingRect,
   openingView,
+  ownSize,
   type Point,
   type Rect,
   type Size,
@@ -268,9 +271,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const [where, setWhere] = useState<(PagesAt & { key: string }) | null>(null);
   const seen = doc && where?.key === props.itemKey ? where : null;
   const page = seen?.page ?? 1;
+  // Asked for here too: a window that grows with its text is as large to the page as before.
+  useSyncExternalStore(onPageZoom, pageZoom);
   const own = props.natural;
   // Asked of the screen the window is on now.
-  const n = doc ? sizeOf(doc, page) : { ...own, closest: closestOf(own, window.devicePixelRatio) };
+  const n = doc ? sizeOf(doc, page) : { ...ownSize(own), closest: closestOf(own, pointPixels()) };
   const [win, setWin] = useState(windowSize);
   const s: Stage = {
     w: win.w,

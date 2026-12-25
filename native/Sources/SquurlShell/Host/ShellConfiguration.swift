@@ -50,6 +50,11 @@ public struct ShellConfiguration: Sendable {
     var appearanceFile: URL? {
         windowPlacementFile.map { AppearanceMemory.file(in: $0.deletingLastPathComponent()) }
     }
+    /// Where the text size `shell.setTextSize` last accepted is kept for the next launch:
+    /// `text-size.json` beside the window's file (`TextSizeMemory`). Nil without a window file.
+    var textSizeFile: URL? {
+        windowPlacementFile.map { TextSizeMemory.file(in: $0.deletingLastPathComponent()) }
+    }
     /// Where the shortcut for Squurl from any app is kept (`AnyAppShortcut`). Nil without a window
     /// file: the choice lasts for the run.
     var anyAppFile: URL? {
