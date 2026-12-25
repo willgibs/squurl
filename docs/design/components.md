@@ -261,6 +261,19 @@ In By Color the grid's own scroll bar stands in for the system's (`packages/app/
 - **Its colors** are those the pictures are ordered by, read from at most 200 palettes spread over the order. What has no palette has no color: the ribbon ends there and the handle is gray.
 - **A page that does not scroll** has none.
 
+### Everything at once
+
+See Everything (`packages/app/src/wall`) is the grid from so far away that all of it is in the window. It lies in the grid's own room, 16 px from the sides and 64 under the window's top, and is exactly full to each edge.
+
+- **By color.** Color goes from left to right, pinks to violets, then browns to creams, then grays; in each step of color the light stands above the dark. Plain grays share one field at the end, since a white and a black side by side would stand there as slabs.
+- **Nothing is cut that matters.** Every item keeps its shape; the columns are made to end at the foot by at most a tenth. An item more than three times as tall as it is wide, or as wide as it is tall, shows its top or its middle.
+- **Gaps go with size:** 16 px between large ones, 1 px at about 20, none under that, where a gap would only gray the whole. Corners go the same way.
+- **Colors first.** Each stands there in its own color at once, and its picture comes over that in 240 ms. They come from where the pointer is outward, and from the middle where it is elsewhere; none while something flies.
+- **In and out is one movement, not two pages.** The cards in the window fly to their places while the rest comes nearer behind them; their places keep their color until they are there. A pinch holds the movement at any point, and let go it goes on to the nearer end. With less motion one shows in place of the other in 120 ms.
+- **Where the pointer or the keys are** an item under 96 px stands large over its own place, about 196 px, with its name in a line under it. Never on it: a picture full of words would shine through any glass.
+- **A search** leaves what it found and takes the rest back to a tenth. The arrows then go among the finds alone.
+- **Its button**, columns of tiles as they stand there, is before View where a view holds more than the window shows. It belongs to the view: a search that finds three does not take it away. While everything is seen it has the ground of a chosen segment, and an edge with more contrast: who came by a pinch sees there that it is open, and how to leave.
+
 ## 6. Inspector (Focus)
 
 A label beside the picture, as a museum sets one: text on the bare ground, with no card and no rules.

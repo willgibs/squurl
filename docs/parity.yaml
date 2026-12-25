@@ -497,6 +497,21 @@ features:
     tests:
       - packages/app/src/shell/colorStrip.test.ts
       - apps/workbench/tests/interaction/color-strip.spec.ts
+  - id: library.everything
+    area: library
+    does: "See Everything (the button before View, the View menu, the menu bar, the palette, ⌘0, ⌘− at the smallest cards or a pinch) puts every item of the view in the window at once, by color: across from pinks to violets and then creams and grays, down from light to dark. A press, a pinch or Return on one goes in to it in the grid; Escape goes back to where the grid was. A search lights what it finds. The order a person chose stays theirs."
+    by_hand: "A pinch on the trackpad, out through the card sizes and in again: it follows the fingers."
+    tests:
+      - packages/app/src/wall/layout.test.ts
+      - packages/app/src/wall/families.test.ts
+      - packages/app/src/wall/zoom.test.ts
+      - packages/app/src/wall/ride.test.ts
+      - packages/app/src/wall/sheets.test.ts
+      - packages/app/src/wall/pictures.test.ts
+      - packages/data/src/byColor.test.ts
+      - packages/app/src/menuBar.test.ts
+      - native/Tests/SquurlShellTests/MainMenuTests.swift
+      - apps/workbench/tests/interaction/everything.spec.ts
   - id: library.vivid-color
     area: library
     does: "A picture's palette keeps the one vivid color in it, however small: the orange handle of a black radio. Stray pixels, noise and skin in a gray portrait are left out. Pictures saved by an earlier version get theirs in the background, while nobody is at work."
