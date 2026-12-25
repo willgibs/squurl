@@ -279,6 +279,7 @@ See Everything (`packages/app/src/wall`) is the grid from so far away that all o
 - **Where the pointer or the keys are** an item under 96 px stands large over its own place, about 196 px, with its name in a line under it. Never on it: a picture full of words would shine through any glass.
 - **A search** leaves what it found and takes the rest back to a tenth. The arrows then go among the finds alone.
 - **Its button**, columns of tiles as they stand there, is before View where a view holds more than the window shows. It belongs to the view: a search that finds three does not take it away. While everything is seen it has the ground of a chosen segment, and an edge with more contrast: who came by a pinch sees there that it is open, and how to leave.
+- **Keep as Picture** is before that button only while everything is seen. Its panel is the one a board has for its picture, with one size and nothing to choose: the picture itself, then Share, Copy and Save, and it can be dragged out. It is what the window shows and nothing around it, 4,096 pixels wide, with what a search has not found fallen back as it is there. It is drawn as the panel opens and given up as it closes. When something else stands there meanwhile, such as after one was hidden, it is drawn anew.
 
 ## 6. Inspector (Focus)
 
