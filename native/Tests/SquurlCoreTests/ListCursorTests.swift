@@ -97,6 +97,47 @@ import Testing
         #expect(again == [2, 3, 4, 6, 8, 9, 10, 11].map { whole[$0] })
     }
 
+    /// A search that somebody kept is asked with its own filter and order. Its order is worked out once
+    /// for all its pages, as of any other, and goes on however it is renamed or changed meanwhile.
+    @Test(arguments: [API.ItemSort.bestMatch, .newest, .nearestColor, .byColor])
+    func theLaterPagesOfAKeptSearch(_ sort: API.ItemSort) async throws {
+        let h = try Harness()
+        let ids = try await Self.seed(h)
+        let (app, agent) = (try await h.session(), try await h.session(.agent, name: "One"))
+        let color: [String: Any] = ["type": "color", "color": 0xB3202A]
+        let made = try await app.send(
+            "searches.create",
+            [
+                "name": "Red ink", "words": "ink",
+                "conditions": [color, ["type": "kinds", "kinds": ["image"]]],
+                "sort": sort.rawValue,
+            ])
+        #expect(made.ok, "\(made.json)")
+        let listed = try await agent.send("searches.list")
+        let kept = try #require((listed.result["searches"] as? [[String: Any]])?.first)
+        let query: [String: Any] = [
+            "filter": try #require(kept["filter"]), "sort": try #require(kept["sort"]),
+        ]
+        let whole = ColorTests.ids(try await app.send("items.query", query))
+        #expect(Set(whole) == Set(ids) && whole.count == ids.count)
+
+        let first = try await agent.send(
+            "items.query", query.merging(["limit": 2]) { _, new in new })
+        var cursor = first.result["cursor"] as? String
+        var seen = ColorTests.ids(first)
+        #expect(h.core.store.keptOrders.runs.count == 1)
+        try await app.send(
+            "searches.update",
+            ["id": try #require(kept["id"]), "name": "Blue ink", "words": "nothing has this"])
+        while let next = cursor {
+            let page = try await agent.send("items.query", ["cursor": next, "limit": 3])
+            #expect(page.ok, "\(page.json)")
+            seen += ColorTests.ids(page)
+            cursor = page.result["cursor"] as? String
+        }
+        #expect(seen == whole)
+    }
+
     /// A cursor says itself which core and which history it is from; any other is refused, and one
     /// whose numbers a client changed is answered from where they stand.
     @Test(arguments: List.allCases)
