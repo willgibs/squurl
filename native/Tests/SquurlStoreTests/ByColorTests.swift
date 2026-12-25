@@ -210,7 +210,7 @@ import Testing
         }
         #expect(rest == wanted)
         // Nothing is kept of a run once its last page was given out.
-        #expect(store.placedOrders.withLock { $0.allSatisfy { $0.run != 1 } })
+        #expect(!store.keptOrders.runs.contains(1))
         let moved = try #require(facts.first { $0.id == last })
         let before = facts.filter {
             $0.place == 0 && $0.id != last
@@ -231,7 +231,7 @@ import Testing
     @Test func theRunsThatWaitedLongestGo() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
-        let count = LibraryStore.placesKept / 100
+        let count = KeptOrders.entriesMost / 100
         try await store.pool.write { db in
             try db.execute(
                 sql: """
@@ -251,14 +251,14 @@ import Testing
             _ = try await page(run)
             if run == 50 { _ = try await page(0, first.next) }
         }
-        let kept = store.placedOrders.withLock { $0.map(\.run) }
+        let kept = store.keptOrders.runs
         #expect(kept == Array(11...50) + [0] + Array(51..<110))
 
         // One that asks for the same over and over leaves the others where they are.
         for run in 200..<300 {
             _ = try await store.queryLayout(sort: .byColor, place: Self.place, run: run, limit: 1)
         }
-        let after = store.placedOrders.withLock { $0.map(\.run) }
+        let after = store.keptOrders.runs
         #expect(after.suffix(4) == [296, 297, 298, 299])
         #expect(after.contains(0) && after.count == 100)
     }

@@ -262,6 +262,61 @@ import Testing
         }
     }
 
+    /// A window lays a list out from many pages. Those after the first cost what they show, however
+    /// many the list has: nothing is ordered or counted a second time while nothing changes.
+    @Test func laterPagesCostWhatTheyShow() async throws {
+        let small = try await Library(pictures: 4_000)
+        let large = try await Library(pictures: 12_000)
+        for library in [small, large] {
+            try await library.store.pool.write { db in
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                        SELECT id, 0, printf('#%06X', rid % 50), 0, 0, 0, 1, 0 FROM items
+                        """)
+            }
+        }
+        let color = ColorCondition(color: 0) { ColorMatch(tenths: $0.count, share: 1) }
+        let lists: [(name: String, filter: ItemFilter, sort: ItemSort)] = [
+            ("the library", ItemFilter(), .newest),
+            ("a kind", ItemFilter(kinds: [.image]), .oldest),
+            ("a large collection", ItemFilter(collections: [Library.large]), .newest),
+            ("by color", ItemFilter(), .byColor),
+            ("a word", ItemFilter(text: "poster"), .bestMatch),
+            ("a word, newest first", ItemFilter(text: "poster"), .newest),
+            ("a word, oldest first", ItemFilter(text: "poster"), .oldest),
+            ("a color", ItemFilter(color: color), .nearestColor),
+            ("a word in a color", ItemFilter(text: "poster", color: color), .bestMatch),
+        ]
+        for (number, (name, filter, sort)) in lists.enumerated() {
+            /// The steps of the first page, and those of the two after it.
+            func pages(_ library: Library) async throws -> (first: Int, later: Int, sql: [String]) {
+                var (cursor, taken): (PageCursor?, [[StepMeter.Statement: Int]]) = (nil, [])
+                _ = library.meter.take()
+                for _ in 1...3 {
+                    let page = try await library.store.queryLayout(
+                        filter, sort: sort, place: { $0.first?.color ?? 99 }, run: number,
+                        after: cursor, limit: 1000)
+                    taken.append(library.meter.take())
+                    #expect(page.rows.count == 1000 && page.next != nil, "\(name)")
+                    cursor = page.next
+                }
+                let later = taken.dropFirst()
+                return (
+                    taken[0].values.reduce(0, +), later.flatMap(\.values).reduce(0, +),
+                    later.flatMap { $0.keys.map(\.sql) }
+                )
+            }
+            let few = try await pages(small)
+            let many = try await pages(large)
+            #expect(
+                many.later < few.later + few.later / 4,
+                "\(name): \(few.later) steps with 4,000 pictures, \(many.later) with 12,000")
+            #expect(!many.sql.contains { $0.contains("SELECT COUNT(*) FROM items") }, "\(name)")
+            print("[steps] \(name): the first page \(many.first), the two after it \(many.later)")
+        }
+    }
+
     /// Its places are read to find the last, so once for all that one command files: read again for
     /// each, many into a large collection would hold the writer for seconds.
     @Test func filingManyReadsTheCollectionOnce() async throws {

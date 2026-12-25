@@ -61,9 +61,8 @@ public final class LibraryStore: Sendable {
     func addStep(_ step: AddStep) { atAddStep.withLock { $0 }?(step) }
     /// The files adds were bringing in when Squurl last ended, until they are looked at.
     let unfinishedAdds: Mutex<[IncomingNote]>
-    /// The orders by color whose pages are being asked for, the one asked for last at the end
-    /// (`byColorPage`).
-    let placedOrders = Mutex<[PlacedOrder]>([])
+    /// The orders whose pages are being asked for (`orderedPage`).
+    let keptOrders = KeptOrders()
     let clock: @Sendable () -> Date
     let lock: LibraryLock
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.

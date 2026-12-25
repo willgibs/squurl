@@ -34,50 +34,30 @@ extension LibraryStore {
         return (sums.joined(separator: " + "), arguments)
     }
 
-    /// `queryLayout`'s page for a search in the order of how well its items fit `phrases`: keyed by
-    /// the fit and the added time negated, ascending, then the id descending. The fit of an item is
-    /// known only once it is asked for, so every match is read for each page, and the total is
-    /// counted from the same reading.
-    static func bestMatchPage(
-        _ db: Database, _ filter: ItemFilter, phrases: [String], after cursor: PageCursor?,
-        limit: Int
-    ) throws -> ItemPage {
+    /// Every item that a search finds, in `order`: `placed` puts those first that fit `phrases` best.
+    /// The index gives the finds in no order of ours, so all are read before the first is known.
+    static func found(
+        _ db: Database, _ filter: ItemFilter, _ phrases: [String], _ order: ListOrder
+    ) throws -> [KeptOrder.Entry] {
         let matching = try matching(db, filter)
-        let fit = fit(phrases)
-        var arguments = fit.arguments + matching.arguments
-        var rest = ""
-        if let cursor {
-            rest = """
-                WHERE (fit, -added_at) > (?, ?) OR ((fit, -added_at) = (?, ?) AND id < ?)
-                """
-            let keys = StatementArguments(cursor.sortKeys)
-            arguments += keys + keys + [cursor.id]
-        }
-        let rows = try Row.fetchAll(
+        let fit = order == .placed ? fit(phrases) : (sql: "0", arguments: [])
+        let (place, sorted) =
+            switch order {
+            case .placed, .near, .newest: (fit.sql, "place, added_at DESC, id DESC")
+            case .oldest: ("0", "added_at, id")
+            case .mostViewed: ("-view_count", "place, id DESC")
+            }
+        let rows = try Row.fetchCursor(
             db,
             sql: """
-                WITH hit AS MATERIALIZED (
-                    SELECT rid, id, added_at, \(fit.sql) AS fit
-                    FROM \(matching.source) WHERE \(matching.clause))
-                SELECT every.total, items.id AS id, \(layoutSize), \(textAmount), \(isPage),
-                       placeholder, page.fit AS fit, page.added_at AS page_added_at
-                FROM (SELECT COUNT(*) AS total FROM hit) AS every
-                LEFT JOIN (SELECT rid AS page_rid, id AS sort_id, fit, added_at FROM hit \(rest)
-                           ORDER BY fit, added_at DESC, id DESC
-                           LIMIT \(limit + 1)) AS page
-                LEFT JOIN items ON items.rid = page.page_rid
-                ORDER BY page.fit, page.added_at DESC, page.sort_id DESC
-                """, arguments: arguments)
-        // With nothing left to list, one row says the total alone.
-        let found = rows.filter { $0["id"] != nil }
-        let page = found.prefix(limit)
-        let next =
-            found.count > limit
-            ? page.last.map { last -> PageCursor in
-                let added: Int64 = last["page_added_at"]
-                return PageCursor(sortKeys: [last["fit"], -added], id: last["id"])
-            } : nil
-        return ItemPage(rows: page.map(layoutRow), total: rows.first?["total"] ?? 0, next: next)
+                SELECT rid, \(place) AS place, added_at
+                FROM \(matching.source) WHERE \(matching.clause) ORDER BY \(sorted)
+                """, arguments: fit.arguments + matching.arguments)
+        var entries: [KeptOrder.Entry] = []
+        while let row = try rows.next() {
+            entries.append(KeptOrder.Entry(rid: row[0], place: row[1], addedAt: row[2]))
+        }
+        return entries
     }
 
     /// The fit of every item `filter` admits (its color aside), by its id.
