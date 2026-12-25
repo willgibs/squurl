@@ -1,5 +1,6 @@
 import { isPage } from "@squurl/api/page-card";
 import type { Item, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
 import { tileOf } from "@squurl/data";
 import {
   type ReactElement,
@@ -28,6 +29,7 @@ import { focusStagePart } from "./parts.ts";
 import type { StageDrag } from "./useDragOut.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
 import { paperOf, type Stage } from "./useStage.ts";
+import type { UndoLog } from "./useUndoLog.ts";
 import type { CardSize } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
 
@@ -56,6 +58,9 @@ export interface StageLayerProps {
   onTrash(): void;
   /** The save shown is dragged into another app; absent where the host cannot carry it. */
   onDragOut: StageDrag | undefined;
+  /** For what is changed on the picture itself, its details. */
+  client: CoreClient;
+  undo: UndoLog;
   announce(text: string): void;
   /** What stands around the save: the Inspector, in the focused view, told what stands on the
    * stage in place of a picture, so that neither says what the other does. */
@@ -251,6 +256,12 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           missing={missing ? { title: FILE_MISSING_PANEL, onTrash: p.onTrash } : undefined}
           page={stagePage}
           onDragOut={p.onDragOut}
+          details={{
+            client: p.client,
+            undo: p.undo,
+            take: stage.take,
+            full: item ? mediaOf(item, "focus") : undefined,
+          }}
           announce={p.announce}
         />
       ) : null}

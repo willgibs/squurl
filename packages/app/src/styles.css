@@ -6,6 +6,7 @@
 @import "./shell/inspector.css";
 @import "./shell/color-strip.css";
 @import "./shell/pick-color.css";
+@import "./pointed/pointed.css";
 @import "./shell/start.css";
 @import "./moves/moves.css";
 @import "./collections/collections.css";

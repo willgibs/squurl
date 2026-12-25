@@ -1736,6 +1736,7 @@ button.sq-focus-pages-sign:focus-visible,
   bottom: 24px;
   padding: 6px;
   border-radius: var(--sq-radius-cover);
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
 }
 .sq-focus-overview-picture {
   position: relative;

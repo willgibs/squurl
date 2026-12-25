@@ -3,6 +3,7 @@
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import type { Item, ItemID } from "@squurl/api/types";
 import { tileOf } from "@squurl/data";
+import { prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
 import {
   Button,
   Glass,
@@ -29,9 +30,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { pastViewport } from "../grid/drop.ts";
 import type { ItemDragSession } from "../grid/index.ts";
 import { cssColor } from "../grid/rows.ts";
+import type { Travel } from "../pointed/ride.ts";
+import type { PointedHandle } from "../pointed/state.ts";
+import { type Pointed, type PointedWith, usePointed } from "../pointed/usePointed.tsx";
 import { onResize } from "../resize.ts";
 import { isSvg } from "./details.ts";
 import { FocusCaption } from "./FocusCaption.tsx";
@@ -82,6 +87,7 @@ import {
   type Size,
   type Stage,
   stageRect,
+  usable,
   type View,
   viewRect,
 } from "./zoom.ts";
@@ -111,6 +117,8 @@ const PDF_SHUT = {
   // Broken, too much for the helper that draws it, or nothing to see in it.
   undrawn: "This SVG cannot be drawn here",
 };
+/** A picture that glides back to Fit has left the Inspector's place after this. */
+const LEAVES_MS = 110;
 /** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
 const EDGE = 120;
 /** A press that moves so far drags the picture (the grid's own measure). */
@@ -121,6 +129,8 @@ const KEY_STEP = 80;
  * wide view with the Inspector shown has it at the picture's right edge instead; a narrow one has
  * no room there beside the counter. */
 const ZOOM_RIGHT = 24 + 74 + 12;
+/** A PDF's page is asked for this wide, once, for all the crops of its details. */
+const CROPS_FROM = 1536;
 
 export interface FocusStageHandle {
   /** A key pressed in the focused view (outside a text field): true when the stage took it. */
@@ -129,8 +139,10 @@ export interface FocusStageHandle {
   canPick(): boolean;
   /** Starts the lens that picks one. */
   pick(): void;
-  /** A key while that lens is there: true when the lens took it. */
+  /** A key while that lens is there, or while a detail is being made: true when it was taken. */
   pickKey(e: KeyboardEvent): boolean;
+  /** The details of the picture, for the list beside it. */
+  pointed: PointedHandle;
 }
 
 /** What the stage needs of the morph layer. */
@@ -180,6 +192,8 @@ export interface FocusStageProps {
   page?: StagePage | undefined;
   /** The picture is dragged into another app; absent, it cannot be. */
   onDragOut?: StageDrag | undefined;
+  /** What a change to the picture's details needs; absent, none are made here. */
+  details?: PointedWith | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
 }
@@ -262,13 +276,17 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // While it moves the picture is its own layer; at rest it is drawn again at its scale, sharp.
   const moving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const show = useCallback((next: View | null, of?: number) => {
+  /** When a glide will have come to its end, by the clock: a covered window draws no frame of it. */
+  const until = useRef(0);
+  const gliding = () => performance.now() < until.current;
+  const show = useCallback((next: View | null, of?: number, glide = false) => {
     const L = latest.current;
     if (next && (L.props.missing || L.props.page)) return;
+    if (!glide) until.current = 0;
     if (L.doc) {
       // The pages move themselves, and say where they came to.
       const to = next && !near(next.k, openingView(L.n, L.s).k) ? next : null;
-      pages.current?.show(to, of ?? L.page);
+      pages.current?.show(to, of ?? L.page, glide);
       L.v = next ?? L.v;
       L.held = to;
       setHeld(to);
@@ -279,14 +297,64 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     L.held = next;
     const pic = L.props.picture();
     if (pic) {
-      pic.setView(placed(next, L.n, L.s));
+      pic.setView(placed(next, L.n, L.s), glide);
       const img = pic.image;
       img?.setAttribute("data-moving", "");
       clearTimeout(moving.current);
-      moving.current = setTimeout(() => img?.removeAttribute("data-moving"), 200);
+      const long = glide ? springEasing(SPRING_MORPH).duration : 200;
+      moving.current = setTimeout(() => img?.removeAttribute("data-moving"), long);
     }
     setHeld(next);
   }, []);
+
+  /** Where the picture shown is drawn now: on its way while it glides, else where it stands. */
+  const drawn = (): Rect => {
+    const L = latest.current;
+    if (L.doc) return (gliding() && pages.current?.drawn(L.page)) || viewRect(L.v, L.n);
+    const img = L.props.picture()?.image;
+    const rest = placed(L.held, L.n, L.s);
+    if (!img || !gliding()) return rest;
+    // The tile behind it is part of its box.
+    const box = rectOf(img);
+    const by = box.w / img.offsetWidth;
+    const edge = parseFloat(getComputedStyle(img).paddingLeft) || 0;
+    const [w, h] = [img.offsetWidth - 2 * edge, img.offsetHeight - 2 * edge];
+    return { x: box.x + edge * by, y: box.y + edge * by, w: w * by, h: h * by };
+  };
+  /** The view to go on from: where the picture is seen, also on its way. */
+  const seenView = (): View => {
+    const L = latest.current;
+    if (!gliding()) return L.v;
+    const r = drawn();
+    return { k: r.w / usable(L.n).w, x: r.x, y: r.y };
+  };
+  /**
+   * Takes the picture to a view and draws the way there, with what stands on it. All of it is there
+   * at once: the way is only drawn, can be turned round at any point of it, and never waited for.
+   */
+  const travel = (next: View | null, of?: number): void => {
+    const L = latest.current;
+    if (prefersReducedMotion()) {
+      show(next, of);
+      return;
+    }
+    const from = drawn();
+    const places = placesOn(surface.current?.closest<HTMLElement>(".sq-morph"), true);
+    const { easing, duration } = springEasing(SPRING_MORPH);
+    until.current = performance.now() + duration;
+    // Drawn where it comes to in the same task, so that all of it sets out together.
+    flushSync(() => show(next, of, true));
+    if (L.doc) return;
+    glideFrom(places);
+    pointed.current?.rides({ from, to: placed(next, L.n, L.s), easing, duration });
+  };
+
+  const pointed = useRef<Pointed>(null);
+  /** Where the picture stood at the drawing before this one. */
+  const wasDrawn = useRef<Rect | null>(null);
+  useLayoutEffect(() => {
+    wasDrawn.current = placed(latest.current.held, n, s);
+  });
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
@@ -298,9 +366,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const placedFor = useRef({ key: props.itemKey, sides, size, sw: s.w });
   // Read while rendering, before the new layout: where things were when what stands there came or
   // went.
-  const before = useRef<Places | null>(null);
+  const before = useRef<{ places: Places; picture: Rect } | null>(null);
   if (placedFor.current.sides !== sides && placedFor.current.sw === s.w)
-    before.current ??= placesOn(surface.current?.closest<HTMLElement>(".sq-morph"));
+    before.current ??= {
+      places: placesOn(surface.current?.closest<HTMLElement>(".sq-morph")),
+      picture: wasDrawn.current ?? placed(held, n, s),
+    };
   useLayoutEffect(() => {
     const was = placedFor.current;
     placedFor.current = { key: props.itemKey, sides, size, sw: s.w };
@@ -309,8 +380,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (was.key !== props.itemKey || isUp.current) return;
     if (was.sides === sides && was.size === size) return;
     // Its room alone changed: it glides, and what stands with it. A window being resized does not.
-    props.picture()?.setView(placed(held, n, s), from !== null);
-    if (from) glideFrom(from);
+    const to = placed(held, n, s);
+    props.picture()?.setView(to, from !== null);
+    if (!from) return;
+    glideFrom(from.places);
+    if (prefersReducedMotion()) return;
+    const { easing, duration } = springEasing(SPRING_MORPH);
+    until.current = performance.now() + duration;
+    pointed.current?.rides({ from: from.picture, to, easing, duration });
   });
 
   // A new item opens where it opens (the morph has already placed it there).
@@ -360,6 +437,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     isUp.current = up;
     latest.current.props.picture()?.image?.toggleAttribute("data-away", up);
   }, []);
+  const onPagesGlide = useCallback((way: Travel) => {
+    until.current = performance.now() + way.duration;
+    pointed.current?.rides(way);
+  }, []);
   const itemId = props.itemKey;
   const onAt = useCallback((at: PagesAt) => setWhere({ ...at, key: itemId }), [itemId]);
   useLayoutEffect(() => {
@@ -389,6 +470,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const p = pointer.current;
     return p && inside(p, r) ? p : { x: r.x + r.w / 2, y: r.y + r.h / 2 };
   };
+  /** Moved by hand from here on: there is no way back to a view before a detail. */
+  const byHand = () => pointed.current?.left();
   /** `from` zoomed to `k` about `p`. The strip of pages runs on past a page's edges, so its view is
    * not held to them. */
   const zoomed = (from: View, k: number, p: Point): View => {
@@ -398,12 +481,32 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const f = k2 / from.k;
     return { k: k2, x: p.x - (p.x - from.x) * f, y: p.y - (p.y - from.y) * f };
   };
-  const zoomTo = (k: number, p: Point = focal()): void => show(zoomed(latest.current.v, k, p));
+  /** At once, as ever; a picture that glides goes on gliding, to there. */
+  const turnTo = (next: View | null): void => {
+    byHand();
+    if (gliding()) travel(next);
+    else show(next);
+  };
+  const zoomTo = (k: number, p: Point = focal(), from = seenView()): void =>
+    turnTo(zoomed(from, k, p));
   const toFit = (): void => {
     const L = latest.current;
     const f = fitView(L.n, L.s);
     const o = openingView(L.n, L.s);
-    show(near(o.k, f.k) ? null : f);
+    turnTo(near(o.k, f.k) ? null : f);
+  };
+  /** Moves the picture by a hand's px. One caught on its way is drawn in where it may not be. */
+  const shift = (from: View, dx: number, dy: number, page?: number): void => {
+    byHand();
+    const L = latest.current;
+    const free = { k: from.k, x: from.x + dx, y: from.y + dy };
+    if (L.doc) {
+      show(free, page);
+      return;
+    }
+    const to = moveBy(from, dx, dy, L.n, L.s);
+    if (gliding() && Math.hypot(to.x - free.x, to.y - free.y) > 2) travel(to);
+    else show(to);
   };
   const atFit = (): boolean => {
     const L = latest.current;
@@ -444,7 +547,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       const c = controls.current;
       const focusIn = !!c && c.contains(document.activeElement);
       // Never while the pointer is over a control, focus is in one or the menu is open.
-      if (hovering.current || focusIn || menuRef.current || paused.current)
+      const making = pointed.current?.making() ?? false;
+      if (hovering.current || focusIn || menuRef.current || paused.current || making)
         timer.current = setTimeout(fade, IDLE_MS);
       else setIdle(true);
     };
@@ -507,7 +611,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       wake();
       const L = latest.current;
       // The pages scroll by themselves, with the trackpad's own momentum.
-      if (L.doc && !zoom && t?.closest?.(".sq-pdf")) return;
+      if (L.doc && !zoom && t?.closest?.(".sq-pdf")) {
+        byHand();
+        return;
+      }
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? L.s.h : 1;
       if (zoom) {
@@ -515,11 +622,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         if (gesture) return;
         const d = Math.max(-50, Math.min(50, e.deltaY * unit));
         pointer.current = { x: e.clientX, y: e.clientY };
-        show(zoomed(L.v, L.v.k * Math.exp(-d / 100), pointer.current));
+        const v = seenView();
+        byHand();
+        show(zoomed(v, v.k * Math.exp(-d / 100), pointer.current));
       } else if (L.doc) {
+        byHand();
         pages.current?.wheel(e.deltaX * unit, e.deltaY * unit);
       } else if (movable(L.v, L.n, L.s)) {
-        show(moveBy(L.v, -e.deltaX * unit, -e.deltaY * unit, L.n, L.s));
+        shift(seenView(), -e.deltaX * unit, -e.deltaY * unit);
       }
     };
     type Gesture = Event & { scale?: number; clientX?: number; clientY?: number };
@@ -530,11 +640,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         typeof e.clientX === "number" && typeof e.clientY === "number"
           ? { x: e.clientX, y: e.clientY }
           : focal();
-      gesture = { v: latest.current.v, p, page: latest.current.page };
+      gesture = { v: seenView(), p, page: latest.current.page };
     };
     const onGestureChange = (e: Gesture) => {
       e.preventDefault();
       if (!gesture || typeof e.scale !== "number") return;
+      byHand();
       show(zoomed(gesture.v, gesture.v.k * e.scale, gesture.p), gesture.page);
     };
     const onGestureEnd = (e: Event) => {
@@ -613,7 +724,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     drag.current = null;
-    if (lens.current?.over()) return;
+    if (lens.current?.over() || pointed.current?.down(e)) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
     const held = inside(p, viewRect(L.v, L.n));
@@ -631,12 +742,18 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     }
   };
   const onPointerMove = (e: ReactPointerEvent) => {
+    if (pointed.current?.move(e)) return;
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.from.x;
     const dy = e.clientY - d.from.y;
     if (!d.moved && Math.hypot(dx, dy) < (d.out ? DRAG_SLOP : 3)) return;
     if (d.out && !d.moved) carry(e, d.from);
+    // Caught on its way, it is held where it was caught.
+    if (d.on && !d.moved && gliding()) {
+      d.v = seenView();
+      d.from = { x: e.clientX, y: e.clientY };
+    }
     d.moved = true;
     if (d.out) {
       carryOn(e);
@@ -644,11 +761,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     }
     if (!d.on) return;
     setDragging(true);
-    const L = latest.current;
-    if (L.doc) show({ k: d.v.k, x: d.v.x + dx, y: d.v.y + dy }, d.page);
-    else show(moveBy(d.v, dx, dy, L.n, L.s));
+    shift(d.v, e.clientX - d.from.x, e.clientY - d.from.y, d.page);
   };
   const endDrag = (e: ReactPointerEvent) => {
+    if (pointed.current?.up(e)) return;
     if (drag.current?.id !== e.pointerId) return;
     letGo(e.type !== "pointerup");
     if (!drag.current.moved) drag.current = null;
@@ -657,7 +773,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const onClick = (e: ReactMouseEvent) => {
     const moved = drag.current?.moved ?? false;
     drag.current = null;
-    if (moved || lens.current?.click(e)) return;
+    if (moved || lens.current?.click(e) || pointed.current?.click(e)) return;
     const L = latest.current;
     // Beside a page it is all ground: the picture's place holds nothing.
     if (L.props.page || !inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n)))
@@ -665,14 +781,17 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   // Double-click toggles Fit and 100% at that point.
   const onDoubleClick = (e: ReactMouseEvent) => {
-    if (lens.current?.over()) return;
+    if (lens.current?.over() || pointed.current?.making()) return;
     const L = latest.current;
     const p = { x: e.clientX, y: e.clientY };
-    if (!inside(p, viewRect(L.v, L.n))) return;
-    if (!atFit()) return toFit();
+    // The first of the two presses may have taken the picture to a detail: it counts from before.
+    const first = pointed.current?.before();
+    const v = first ? (first.view ?? openingView(L.n, L.s)) : L.v;
+    if (!inside(p, viewRect(v, L.n))) return;
+    if (!near(v.k, fitScale(L.n, L.s))) return toFit();
     const fit = fitScale(L.n, L.s);
     const o = openingView(L.n, L.s);
-    zoomTo(fit < 1 || minZoom(L.n, L.s) < fit ? 1 : Math.max(o.k, fit), p);
+    zoomTo(fit < 1 || minZoom(L.n, L.s) < fit ? 1 : Math.max(o.k, fit), p, v);
   };
 
   // ------------------------------------------------------------------ the page
@@ -712,7 +831,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const shown = (p?: Point): Shown | null | false => {
     const L = latest.current;
     const pic = L.props.picture();
-    if (L.props.missing || L.props.page) return false;
+    // While a detail is made the pointer draws its frame.
+    if (L.props.missing || L.props.page || pointed.current?.making()) return false;
     if (isUp.current) return pageShown(surface.current?.closest(".sq-morph"), p);
     if (L.doc || !pic || pic.busy) return null;
     let el: Drawn | null = pic.image;
@@ -723,18 +843,50 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       if (frame !== "still") el = frame;
     }
     if (!el || (el instanceof HTMLImageElement && !(el.complete && el.naturalWidth))) return null;
-    const drawn = { el, rect: placed(L.held, L.n, L.s) };
-    return { rect: drawn.rect, at: () => drawn };
+    const all = { el, rect: drawn() };
+    return { rect: all.rect, at: () => all };
   };
   const seenIn = (): Rect => {
     const r = stageRect(latest.current.s);
     return { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 };
   };
   const pan = (dx: number, dy: number): void => {
+    byHand();
     const L = latest.current;
     if (L.doc) pages.current?.wheel(-dx, -dy);
-    else show(moveBy(L.v, dx, dy, L.n, L.s));
+    else shift(seenView(), dx, dy);
   };
+
+  // ------------------------------------------------------------------ details
+
+  const shows = item !== null && !props.missing && !props.page && !shut && known !== "locked";
+  const captioned = inspector === 0 && !frame && shows && !held && !seen?.between;
+  const svg = item !== null && isSvg(item);
+  pointed.current = usePointed({
+    ...props.details,
+    itemKey: props.itemKey,
+    item,
+    page: doc && !svg ? page : null,
+    shows: shows && (n.w > 0 || doc !== null),
+    stage: s,
+    listed: inspector > 0,
+    lined: captioned && !overflows(v, n, s),
+    idle,
+    at: seen ? viewRect(v, n) : placed(held, n, s),
+    sizeOf: (of) => (doc ? sizeOf(doc, of) : n),
+    drawn,
+    kept: () => ({ view: latest.current.held, page: latest.current.page }),
+    travel,
+    pan,
+    busy: () => props.picture()?.busy ?? false,
+    seek: (to) => player.current?.seek(to),
+    small: props.overviewSrc,
+    tile,
+    pageUrl: (of) => (item && doc ? props.pages?.url(item, of, { width: CROPS_FROM }) : undefined),
+    wake,
+    announce: props.announce,
+    root: () => surface.current?.closest<HTMLElement>(".sq-morph") ?? null,
+  });
 
   // --------------------------------------------------------------------- keys
 
@@ -743,7 +895,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     (): FocusStageHandle => ({
       canPick: () => lens.current?.can() ?? false,
       pick: () => lens.current?.start(),
-      pickKey: (e) => lens.current?.key(e) ?? false,
+      pickKey: (e) => (lens.current?.key(e) || pointed.current?.key(e)) ?? false,
+      get pointed() {
+        return (pointed.current as Pointed).handle;
+      },
       key(e) {
         // Escape puts a picture back that is being dragged; no other key acts on it.
         if (carried.current) {
@@ -766,7 +921,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           return true;
         }
         if (e.altKey || e.shiftKey) return false;
+        if (e.key === "d" || e.key === "D") {
+          if (!e.repeat) pointed.current?.handle.ask(true);
+          return pointed.current?.making() ?? false;
+        }
         if (e.key === "Escape") {
+          if (pointed.current?.back()) return true;
           if (atFit() || L.props.missing || L.props.page) return false;
           toFit();
           say();
@@ -785,7 +945,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           el.scrollTop += by;
           return true;
         }
-        if (pages.current?.key(e)) return true;
+        if (pages.current?.key(e)) {
+          byHand();
+          return true;
+        }
         if (!movable(L.v, L.n, L.s)) return false;
         // One view's height: the stage below the controls, less the margin at its foot.
         const page = fitArea(L.s).h;
@@ -801,7 +964,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         // A tall picture opens at the width that fits: beside it there is nothing to move to, and
         // ← and → go to the save before and the next one, as on any other.
         if (!m || (m[0] !== 0 && !movableAcross(L.v, L.n, L.s))) return false;
-        show(moveBy(L.v, m[0], m[1], L.n, L.s));
+        shift(seenView(), m[0], m[1]);
         return true;
       },
     }),
@@ -830,9 +993,17 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const under = inspector > 0 && over && at.x + at.w > stage.x + stage.w + 0.5;
   useLayoutEffect(() => {
     const layer = surface.current?.closest<HTMLElement>(".sq-morph");
-    layer?.toggleAttribute("data-under", under);
+    // On its way back a picture is still under it for a moment, and so its glass stays that long.
+    if (under || !gliding()) layer?.toggleAttribute("data-under", under);
+    else {
+      const gone = setTimeout(() => layer?.removeAttribute("data-under"), LEAVES_MS);
+      return () => clearTimeout(gone);
+    }
+  });
+  useLayoutEffect(() => {
+    const layer = surface.current?.closest<HTMLElement>(".sq-morph");
     return () => layer?.removeAttribute("data-under");
-  }, [under]);
+  }, []);
   // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
   // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
   // the counter and the corner keep their places.
@@ -922,6 +1093,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const fr = overviewFrame(L.v, L.n, L.s);
     // A press outside the frame brings the frame there first.
     let start = L.v;
+    byHand();
     if (!inside(p, fr)) {
       start = moveByOverview(L.v, p.x - (fr.x + fr.w / 2), p.y - (fr.y + fr.h / 2), L.n, L.s);
       show(start);
@@ -947,6 +1119,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   const foot = footMargin(s);
   const ground = {
+    // The words of a frame keep the focus while the frame is held.
+    onMouseDown: (e: ReactMouseEvent) => pointed.current?.making() && e.preventDefault(),
     onPointerDown,
     onPointerMove,
     onPointerUp: endDrag,
@@ -1014,6 +1188,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           surface={ground}
           movable={held !== null && movable(v, n, s)}
           dragging={dragging}
+          over={(of, at) => pointed.current?.marks(svg ? null : of, at)}
+          onGlide={onPagesGlide}
         />
       ) : null}
       {props.page ? (
@@ -1043,6 +1219,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           )}
         </div>
       ) : null}
+      {doc && isUp.current
+        ? null
+        : pointed.current.marks(doc && !svg ? page : null, doc ? viewRect(v, n) : at)}
+      {pointed.current.beside}
       <div
         ref={(el) => {
           controls.current = el;
@@ -1132,6 +1312,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         {inspector === 0 && zooms && !held && !over && !seen?.between && props.item ? (
           <FocusCaption
             item={props.item}
+            hint={pointed.current.hint}
             at={{ ...at, h: at.h + room }}
             stageWidth={stage.w}
             margin={MARGIN_SIDE}
