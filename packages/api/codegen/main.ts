@@ -108,6 +108,8 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
         closestEnough: src.CLOSEST_ENOUGH,
         colorWords: src.COLOR_WORDS,
         fillerWords: src.FILLER_WORDS,
+        unevenPlurals: src.UNEVEN_PLURALS,
+        notPlurals: src.NOT_PLURALS,
         sheetItemsMax: src.SHEET_ITEMS_MAX,
         sheetSideDefault: src.SHEET_SIDE_DEFAULT,
         sheetNameMax: src.SHEET_NAME_MAX,

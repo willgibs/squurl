@@ -373,7 +373,7 @@ extension LibraryStore {
         let paged =
             "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
         let any = phrases.joined(separator: " OR ")
-        var arguments: StatementArguments = [phrases.joined(separator: " "), any, any]
+        var arguments: StatementArguments = [every(phrases), any, any]
         var each = ""
         if phrases.count > 1 {
             for phrase in phrases {
@@ -410,7 +410,7 @@ extension LibraryStore {
         guard !left.isEmpty else { return [:] }
         var first: [Int64: String] = [:]
         let any = phrases.joined(separator: " OR ")
-        for query in phrases.count > 1 ? [phrases.joined(separator: " "), any] : [any] {
+        for query in phrases.count > 1 ? [every(phrases), any] : [any] {
             for row in try Row.fetchAll(
                 db,
                 sql: """

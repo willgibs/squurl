@@ -126,13 +126,97 @@
       ]
     },
     {
+      "item": { "title": "Glass, a berry and two boxes", "note": "Drawn" },
+      "queries": [
+        ["glasses", true],
+        ["berries", true],
+        ["box", true],
+        ["boxe", true],
+        ["glas", true],
+        ["glassess", false]
+      ]
+    },
+    {
+      "item": {
+        "title": "Photos of women, leaves and menus",
+        "note": "Tomatoes. T-shirts, cities, houses."
+      },
+      "queries": [
+        ["photo", true],
+        ["woman", true],
+        ["leaf", true],
+        ["menu", true],
+        ["tomato", true],
+        ["t-shirt", true],
+        ["city", true],
+        ["house", true],
+        ["man", false]
+      ]
+    },
+    {
+      "item": {
+        "title": "Photo of a woman, a leaf and a menu",
+        "note": "Tomato. T-shirt, city, house, movie, café, horse, dish."
+      },
+      "tags": ["shelf", "logo"],
+      "queries": [
+        ["photos", true],
+        ["women", true],
+        ["leaves", true],
+        ["menus", true],
+        ["tomatoes", true],
+        ["t-shirts", true],
+        ["ts-shirt", false],
+        ["cities", true],
+        ["houses", true],
+        ["movies", true],
+        ["cafés", true],
+        ["HORSES", true],
+        ["dishes", true],
+        ["shelves logos", true],
+        ["photoss", false]
+      ]
+    },
+    {
+      "item": {
+        "title": "New San Francisco",
+        "note": "Len, Jean, Mar, Pari, Serie, specie, canva, glas, ga, bu, http"
+      },
+      "queries": [
+        ["news", false],
+        ["sans", false],
+        ["lens", false],
+        ["jeans", false],
+        ["mars", false],
+        ["paris", false],
+        ["series", false],
+        ["species", false],
+        ["canvas", false],
+        ["glass", false],
+        ["gas", false],
+        ["bus", false],
+        ["https", false],
+        ["new", true]
+      ]
+    },
+    {
+      "item": { "title": "Lens, gas, bus, canvas and glass", "note": "Seen" },
+      "queries": [
+        ["lenses", true],
+        ["gases", true],
+        ["buses", true],
+        ["canvases", true],
+        ["glasses", true]
+      ]
+    },
+    {
       "item": { "note": "Grid study one" },
       "tags": ["poster", "mid century"],
       "queries": [
         ["poster", true],
         ["post", true],
         ["POSTER", true],
-        ["posters", false],
+        ["posters", true],
         ["oster", false],
         ["century", true],
         ["mid century", true],

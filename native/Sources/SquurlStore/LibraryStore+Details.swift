@@ -239,7 +239,7 @@ extension LibraryStore {
         let every = try Set(
             Int.fetchAll(
                 db, sql: "SELECT rowid FROM temp.item_match WHERE item_match MATCH ?",
-                arguments: [phrases.joined(separator: " ")]))
+                arguments: [Self.every(phrases)]))
         var found: [String: (match: DetailMatch, isWhole: Bool)] = [:]
         for hit in try Row.fetchAll(
             db,
