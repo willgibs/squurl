@@ -450,26 +450,25 @@ extension LibraryStore {
         let order: ListOrder =
             switch sort {
             case .nearestColor: filter.color == nil ? .newest : .near
-            case .bestMatch: phrases.isEmpty ? .newest : .placed
+            case .bestMatch: .placed
             case .byColor: place == nil ? .newest : .placed
             case .newest: .newest
             case .oldest: .oldest
             case .mostViewed: .mostViewed
             }
+        let words = sort == .bestMatch ? phrases : []
+        let place = sort == .byColor ? place : nil
         // Where no index gives the order, it is worked out from every match.
-        if filter.color != nil || sort == .byColor && place != nil || !phrases.isEmpty {
+        if filter.color != nil || place != nil || !phrases.isEmpty {
             return try await pool.read { db in
                 try self.orderedPage(
                     db, filter, order, run: run, client: client, after: cursor, limit: limit
                 ) {
                     if let color = filter.color {
                         return try Self.ofColor(
-                            db, filter, color, order, phrases: sort == .bestMatch ? phrases : [],
-                            place: place)
+                            db, filter, color, order, phrases: words, place: place)
                     }
-                    if sort == .byColor, let place {
-                        return try Self.byColor(db, filter, place: place)
-                    }
+                    if let place { return try Self.byColor(db, filter, place: place) }
                     return try Self.found(db, filter, phrases, order)
                 }
             }
