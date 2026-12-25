@@ -11,6 +11,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import museum from "../../museum/library.json";
 import { storyHost } from "./fakeHost.ts";
+import { leavable } from "./leavable.ts";
 import almanac from "./media/pages/almanac.jpg";
 import cyan from "./media/pages/cyan.jpg";
 import ember from "./media/pages/ember.jpg";
@@ -159,7 +160,7 @@ function GetPicture({ wait, titled, more }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ library: museum });
     const core = createCoreClient(inProcessTransport(library.connect()));
-    const client = visiting(core, library, wait);
+    const client = leavable(visiting(core, library, wait));
     const host = storyHost({ mediaUrl, visitsPages: true }, true, { "grid.cardSize": '"medium"' });
     return { library, client, host };
   });
