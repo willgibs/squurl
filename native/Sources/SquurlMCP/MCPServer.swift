@@ -418,9 +418,14 @@ public final class MCPServer: Sendable {
             throw ToolError.refused(reason: reason, message: message)
         case .noLibrary(let why, let message):
             throw ToolError.noLibrary(why, message: message)
-        case .connected(let session):
-            guard session.scopes.contains(scope) else {
-                throw ToolError.scopeDenied(scope.rawValue)
+        case .connected(var session):
+            if !session.scopes.contains(scope) {
+                // The person may have allowed it this moment: an agent that hears "not allowed" right
+                // after that gives up, and they think that Squurl is broken.
+                session.scopes = await link.scopesNow()
+                guard session.scopes.contains(scope) else {
+                    throw ToolError.scopeDenied(scope.rawValue)
+                }
             }
             return Context(
                 link: link, session: session, configuration: configuration, ids: ids, turns: turns)

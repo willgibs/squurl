@@ -137,6 +137,22 @@ public final class SocketCoreLink: CoreLink {
         }
     }
 
+    /// From the `welcome` of a second connection, which closes again: the lines that tell the first one of
+    /// a change may be on their way, and other calls of this shim go on over it.
+    public func scopesNow() async -> [API.Scope] {
+        guard case .connected(let session) = await connect() else { return [] }
+        do throws(SocketClientError) {
+            let client = try await SocketClient.connect(
+                location: options.location, hello: hello(events: []),
+                timeout: options.handshakeTimeout, pair: nil, pairingTimeout: .zero,
+                onControl: { _ in })
+            defer { client.close() }
+            return client.welcome.client.scopes
+        } catch {
+            return session.scopes
+        }
+    }
+
     public func requestPairing(scopes: [API.Scope], timeout: Duration) async -> LinkState {
         let line: [String: Any] = [
             "control": "pair", "kind": options.kind.rawValue, "label": identity.label,
@@ -233,16 +249,11 @@ public final class SocketCoreLink: CoreLink {
     private func open(pair: (line: Data, timeout: Duration)?) async -> LinkState {
         defer { if pair == nil { state.withLock { $0.connecting = nil } } }
         if pair != nil { await close() }
-        let hello = SocketHello(
-            kind: options.kind, label: identity.label, name: identity.name,
-            token: Self.readToken(
-                label: identity.label, folder: options.credentialsFolder, log: options.log),
-            events: options.events)
         let early = Early()
         let client: SocketClient
         do throws(SocketClientError) {
             client = try await SocketClient.connect(
-                location: options.location, hello: hello,
+                location: options.location, hello: hello(events: options.events),
                 timeout: min(options.handshakeTimeout, pair?.timeout ?? options.handshakeTimeout),
                 pair: pair?.line, pairingTimeout: pair?.timeout ?? .zero,
                 onControl: { early.receive($0) })
@@ -262,6 +273,14 @@ public final class SocketCoreLink: CoreLink {
         state.withLock { ($0.connection, $0.ending) = (connection, nil) }
         forwardEvents(of: client)
         return .connected(connection.session.withLock { $0 })
+    }
+
+    private func hello(events: Set<String>) -> SocketHello {
+        SocketHello(
+            kind: options.kind, label: identity.label, name: identity.name,
+            token: Self.readToken(
+                label: identity.label, folder: options.credentialsFolder, log: options.log),
+            events: events)
     }
 
     private func failure(_ error: SocketClientError, pairing: Bool) -> LinkState {

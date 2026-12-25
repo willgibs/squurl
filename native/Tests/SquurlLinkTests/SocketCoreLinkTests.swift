@@ -104,6 +104,32 @@ import Testing
         await link.close()
     }
 
+    /// What the first connection was told is old; the service says it anew to a second one, which closes.
+    @Test func theLevelOfThisMomentIsAskedOverAConnectionOfItsOwn() async throws {
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            peer.write(#"{"control":"scopes","scopes":["read"]}"#)
+            while let asked = peer.read(within: 5), let id = asked["id"] as? String {
+                peer.write(#"{"v":1,"status":"ok","id":"\#(id)","result":{}}"#)
+            }
+        }
+        defer { app.stop() }
+        let link = link(app)
+        _ = await link.connect()
+        _ = await link.send(request("r1"))
+        guard case .connected(let session) = await link.connect() else {
+            Issue.record("not connected")
+            return
+        }
+        #expect(session.scopes == [.read])
+        #expect(await link.scopesNow() == [.read, .add])
+        #expect(app.connectionCount == 2)
+        // The first goes on.
+        #expect(object(await link.send(request("r2")))["status"] as? String == "ok")
+        #expect(app.connectionCount == 2)
+        await link.close()
+    }
+
     @Test(arguments: [true, false]) func unpairedSaysWhetherItMayAsk(_ canRequest: Bool)
         async throws
     {

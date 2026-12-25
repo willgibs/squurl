@@ -127,6 +127,17 @@ import Testing
             arguments: ["inputs": [["kind": "note", "text": "hi"]]])
     }
 
+    /// The person has just allowed more, and the line that says so is on its way.
+    @Test func aLevelJustGivenIsNotRefusedByAnOldCopy() async {
+        let link = FakeLink(
+            state: .connected(FakeLink.session(scopes: [.read])), answer: { _, _ in ["trashed": 1] }
+        )
+        link.scopesAtService.withLock { $0 = [.read, .add, .organize] }
+        let h = Harness(link: { _ in link })
+        _ = await h.call("trash_items", ["ids": ["itm_01JD0000000000000000000001"]])
+        #expect(link.commands.contains("items.trash"))
+    }
+
     @Test func noLabelAndNoClientInfo() async {
         await expectError(
             FakeLink(), code: "ACCESS_DENIED", sentence: ToolError.Sentence.noIdentity, label: nil)
