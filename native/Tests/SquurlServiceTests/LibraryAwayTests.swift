@@ -212,7 +212,14 @@ import Testing
             try Data("https://example.com/after-\(n)".utf8).write(
                 to: drop.appending(path: "after \(n).txt"))
         }
+        // And one that is added just as the library comes back.
+        let other = rig.mac.root.appending(path: "other", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         try rig.mac.disks.bring("Secret")
+        let late = try await rig.app(
+            "inbox.addFolder", #"{"path":"\#(other.path(percentEncoded: false))"}"#)
+        #expect(late["status"] as? String == "ok", "\(late)")
+        try Data("https://example.com/late".utf8).write(to: other.appending(path: "late.txt"))
         try await rig.until(.open)
         let session = try await rig.seat.library().core.openSession(
             id: .generate(), name: "T", kind: .app, scopes: API.Scope.allCases)
@@ -223,11 +230,11 @@ import Testing
                 as: UTF8.self)
         }
         // A file is read once it has been still for two seconds.
-        for _ in 0..<400 where await !found().contains(#""total":2"#) {
+        for _ in 0..<1000 where await !found().contains(#""total":3"#) {
             try await Task.sleep(for: .milliseconds(20))
         }
         let last = await found()
-        #expect(last.contains(#""total":2"#), "\(last.prefix(300))")
+        #expect(last.contains(#""total":3"#), "\(last.prefix(300))")
         await rig.stop()
     }
 }

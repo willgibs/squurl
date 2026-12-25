@@ -144,11 +144,13 @@ public final class ServiceComposition: LibraryServing {
 
     /// Steps 6 and 7.
     private func start(_ part: LibraryPart) async {
+        // Before the Inbox, which can take a while: a folder that is added meanwhile is looked at when
+        // it is added.
+        await service.setFolderWatcher(WatcherLink(watcher: part.watcher))
         do { try await part.importer.start() } catch {
             log("the Inbox importer did not start: \(error)")
         }
         part.watcher.start()
-        await service.setFolderWatcher(WatcherLink(watcher: part.watcher))
     }
 
     /// A library has opened while none was: it is served from here on, in the order of the start.
@@ -177,9 +179,10 @@ public final class ServiceComposition: LibraryServing {
         // off would take the client that what is queued runs as.
         service.setLibrary(nil, missing: why)
         service.setInbox(nil)
-        await service.setFolderWatcher(nil)
         await part?.importer.stop()
         await part?.watcher.stop()
+        // The old one is told of a folder that is added until this one is, stopped or not: what comes
+        // into it from then on is new.
         await service.setFolderWatcher(atRest)
     }
 
