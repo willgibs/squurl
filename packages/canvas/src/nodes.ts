@@ -529,7 +529,7 @@ export class NodeLayer {
       return;
     }
     const { doc } = this.#grounds;
-    const more = moreContrast();
+    const more = this.#more();
     const under = things.flatMap((g) => this.#groundsOf(g, more));
     const items = things.map((g) => doc.itemOf(g));
     const samples = items.map((i) => i && this.#samples.of(i));
@@ -563,13 +563,19 @@ export class NodeLayer {
     if (!n.arrow) return WHOLE;
     const had = this.#strokes.get(n);
     if (had?.turn === this.inkTurn) return had.strokes;
-    const more = moreContrast();
+    const more = this.#more();
     const under = this.#under(n.id, drawnBox(n)).flatMap((g) => this.#groundsOf(g, more));
     this.#own ??= ownInk(this.world);
     const strokes = inkAlong(arrowOf(n, n.arrow), under, this.#own);
     this.#strokes.set(n, { turn: this.inkTurn, strokes });
     return strokes;
   };
+
+  /** Whether the Mac's Increase Contrast is on, and has a say: not on what is handed out. */
+  #more(): boolean {
+    const isOn = window.matchMedia("(prefers-contrast: more)").matches;
+    return isOn && this.world.closest("[data-handed-out]") === null;
+  }
 
   #groundsOf(g: BoardNode, more: boolean): Ground[] {
     return groundsOf(g, this.#grounds.doc, this.#samples.of, this.#opts.whole, more);
@@ -589,7 +595,7 @@ export class NodeLayer {
   inkOver(box: Box, font: number, now?: Ink | null): Inking {
     const things = this.#under(null, box);
     if (things.length === 0) return PLAIN;
-    const more = moreContrast();
+    const more = this.#more();
     this.#own ??= ownInk(this.world);
     const under = things.flatMap((g) => this.#groundsOf(g, more));
     return inkOn(box, font, under, now ?? this.#own);
@@ -726,9 +732,6 @@ function stepped(need: number, now: number): number {
   const step = PIXEL_STEPS.find((p) => p >= need) ?? (PIXEL_STEPS.at(-1) as number);
   return step * 2 === now ? now : step;
 }
-
-/** Whether the Mac's Increase Contrast is on. */
-const moreContrast = () => window.matchMedia("(prefers-contrast: more)").matches;
 
 /** Which of the two inks the page writes in. */
 function ownInk(el: HTMLElement): Ink {
