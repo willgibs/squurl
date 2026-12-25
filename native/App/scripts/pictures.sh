@@ -44,7 +44,7 @@ trap cleanup EXIT
 # pictures (invented ones, brand/PROVENANCE.md), a one-page PDF, a file of an unknown type, a
 # duplicate, and a picture whose file is removed from the library once added.
 python3 -I - "$manifest" "$(pwd)/$samples" "$sandbox/fixtures" "$out/seed.json" <<'EOF'
-import base64, collections, glob, json, os, re, sys
+import base64, collections, glob, json, os, re, subprocess, sys
 manifest, samples, fixtures, seed_file = sys.argv[1:]
 os.makedirs(fixtures)
 items = [i for i in json.load(open(manifest))["items"]
@@ -154,6 +154,28 @@ if not os.path.exists(folder):
         for year in range(5):
             put(i, f"Archive/{2014 - year}", 1.41e9 - (n + year * len(items)) * 86400, b"%d" % year)
     open(os.path.join(folder, "Read me first.txt"), "w").write("Old jobs are under Archive.")
+# A library of the app Eagle, made after its public description of its data: with everything its panel
+# has a sentence for, and marked as macOS marks a folder that it shows as a file.
+eagle = os.path.join(fixtures, "Work.library")
+if not os.path.exists(eagle):
+    within = [{"id": f"F{n}", "name": name, "children": []} for n, name in enumerate(["Posters", "Objects", "Rooms"])]
+    def record(folder, held):
+        os.makedirs(folder, exist_ok=True)
+        json.dump(held, open(os.path.join(folder, "metadata.json"), "w"))
+    record(eagle, {"folders": within + [{"id": "L", "name": "Clients", "password": "x", "children": []}],
+                   "smartFolders": [{"id": "S", "name": "Red", "conditions": []}]})
+    for n, i in enumerate(items):
+        held = {"id": f"K{n}", "name": i["title"].replace("/", "_"), "ext": "webp", "tags": i.get("tags", []),
+                "folders": [f"F{n % 3}"], "modificationTime": (1.6e9 - n * 86400) * 1000}
+        if n % 5 == 0: held["star"] = 1 + n % 4
+        if n % 7 == 1: held["annotation"] = "Seen in a window in Basel."
+        if n % 9 == 2: held["comments"] = [{"id": "c", "x": 1, "y": 1, "width": 9, "height": 9, "annotation": "This"}]
+        if n % 11 == 3: held["isDeleted"] = True
+        if n % 13 == 4: held["folders"] = ["L"]
+        where = os.path.join(eagle, "images", f"K{n}.info")
+        record(where, held)
+        open(os.path.join(where, held["name"] + ".webp"), "wb").write(open(path(i), "rb").read())
+    subprocess.run(["xattr", "-wx", "com.apple.FinderInfo", "0000000000000000200000" + "00" * 21, eagle], check=True)
 unknown = os.path.join(fixtures, "Palette export.sqx")
 open(unknown, "wb").write(bytes((i * 37 + 11) % 256 for i in range(4096)))
 json.dump({
@@ -190,6 +212,7 @@ json.dump({
     "svgs": sorted(glob.glob(os.path.abspath("apps/workbench/src/shell/media/svg/*.svg"))),
     "undrawn": undrawn,
     "pdf": pdf, "unknown": unknown, "duplicate": path(chosen[0]), "removed": path(spare), "folder": folder,
+    "eagle": eagle,
     "search": words.most_common(1)[0][0] if words else "poster",
 }, open(seed_file, "w"))
 EOF
