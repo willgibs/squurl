@@ -28,6 +28,7 @@ import {
 import { autoscrollVelocity, scrollSpeed } from "../grid/window.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { onResize } from "../resize.ts";
+import { isMenuKey } from "../shell/keys.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { LoadingState } from "../shell/States.tsx";
 import type { CardSize } from "../shell/views.ts";
@@ -328,8 +329,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       if (next) focusShelf(next.id);
     } else if (e.key === "F2") setRenaming(c.id);
     else if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey) remove(c);
-    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))
-      setMenu({ collection: c, anchor: linkOf(c.id) ?? row });
+    else if (isMenuKey(e)) setMenu({ collection: c, anchor: linkOf(c.id) ?? row });
     else return;
     e.preventDefault();
     e.stopPropagation();

@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 import { type FrameTimes, frameAt, frameEnd, frameStart } from "./frameTimes.ts";
+import { sliderKey } from "./keys.ts";
 import {
   clock,
   clockOf,
@@ -410,7 +411,7 @@ function End(p: EndProps): ReactElement {
           Home: 0,
           End: last,
         };
-        const next = to[e.key];
+        const next = to[sliderKey(e.nativeEvent)];
         if (next === undefined) return;
         e.preventDefault();
         goTo(next);
@@ -476,7 +477,7 @@ function Track(p: TrackProps): ReactElement {
       Home: 0,
       End: p.length,
     };
-    const t = to[e.key];
+    const t = to[sliderKey(e.nativeEvent)];
     if (t === undefined) return;
     e.preventDefault();
     p.onSeek(t);

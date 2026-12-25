@@ -1,7 +1,7 @@
 // The keys while the stage is open. The window hands them over before anything behind the stage
 // sees them (useShellKeys.ts); one that is not taken here goes on to the window's own keys.
 import type { RefObject } from "react";
-import { isMeta, isTextField, take } from "./keys.ts";
+import { isMeta, isSliderStep, isTextField, take } from "./keys.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
 import type { Stage, StageStep } from "./useStage.ts";
 
@@ -52,6 +52,7 @@ export function stageKey(
   // A slider (the video's time and volume) moves with ↑ and ↓, Home, End and the pages; ← and →
   // still step items there, and Shift-← and Shift-→ move the video 5 seconds.
   if (t.closest?.("[role='slider']") && /^(ArrowUp|ArrowDown|Page|Home$|End$)/.test(e.key)) return;
+  if (isSliderStep(e)) return;
   // Delete and Select All would act on the grid's selection, which is out of sight here.
   if (e.key === "Backspace" || e.key === "Delete" || (isMeta(e) && e.key === "a")) {
     take(e);

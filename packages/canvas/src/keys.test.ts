@@ -36,6 +36,13 @@ describe("the board's keys", () => {
     });
   });
 
+  it("open a menu as the Mac does, and by a keyboard's own key for it", () => {
+    expect(press("Enter", { ctrlKey: true })).toEqual({ do: "menu" });
+    expect(press("F10", { shiftKey: true })).toEqual({ do: "menu" });
+    expect(press("ContextMenu")).toEqual({ do: "menu" });
+    expect(press("Enter", { metaKey: true })).toBeNull();
+  });
+
   it("find Shift 1 by its place, whatever the keyboard types there", () => {
     expect(press("!", { shiftKey: true, code: "Digit1" })).toEqual({ do: "fit" });
     expect(press("+", { shiftKey: true, code: "Digit1" })).toEqual({ do: "fit" });

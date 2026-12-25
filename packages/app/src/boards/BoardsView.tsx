@@ -24,6 +24,7 @@ import {
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { focusIsFree } from "../shell/focus.ts";
+import { isMenuKey } from "../shell/keys.ts";
 import { errorText } from "../shell/messages.ts";
 import { ErrorState, LoadingState } from "../shell/States.tsx";
 import type { BoardSort } from "../shell/views.ts";
@@ -142,8 +143,7 @@ function Covers(p: BoardsViewProps): ReactElement {
       if (next) focusCard(next.id);
     } else if (e.key === "F2") setRenaming(b.id);
     else if (e.key === "Backspace" || e.key === "Delete") trash(b);
-    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))
-      setMenu({ board: b, anchor: linkOf(b.id) ?? card });
+    else if (isMenuKey(e)) setMenu({ board: b, anchor: linkOf(b.id) ?? card });
     else return;
     e.preventDefault();
     e.stopPropagation();

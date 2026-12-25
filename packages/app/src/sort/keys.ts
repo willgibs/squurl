@@ -1,7 +1,7 @@
 // The keys while Sort is open. The window hands them over before anything behind Sort sees them
 // (useShellKeys.ts). One that is not taken here goes on to the window's own keys.
 import type { RefObject } from "react";
-import { isMeta, isTextField, take } from "../shell/keys.ts";
+import { isMeta, isSliderStep, isTextField, take } from "../shell/keys.ts";
 import { RAIL_KEYS, railOrder } from "../shell/Rail.tsx";
 import type { InspectorPlacing } from "../shell/useInspectorPlace.ts";
 import type { Stage } from "../shell/useStage.ts";
@@ -50,6 +50,7 @@ export function sortKey(
   }
   // The video's sliders move with ↑ and ↓, Home, End and the pages.
   if (t.closest?.("[role='slider']") && /^(ArrowUp|ArrowDown|Page|Home$|End$)/.test(e.key)) return;
+  if (isSliderStep(e)) return;
   // Zoom, moving a zoomed picture, a long note's scroll, the video's keys and Escape back to Fit.
   if (stage.id !== null && stage.controls.current?.key(e)) {
     take(e);
