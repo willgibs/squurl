@@ -1,4 +1,4 @@
-import type { ItemID, Move } from "@squurl/api/types";
+import type { CollectionID, ItemID, Move } from "@squurl/api/types";
 import { CoreError, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MOCK_GIVEN, type MockFile, MockLibrary } from "@squurl/core-mock";
 import { createToastManager } from "@squurl/ui";
@@ -411,6 +411,32 @@ test("with a collection of its name it asks where it goes, and joins it or is a 
     expect(all).toEqual(names);
     w.stop();
   }
+});
+
+test("each file keeps the collection it was dropped on, and goes there without a question", async () => {
+  const second = { ...ring(3, { name: "Clasp" }), path: "Clasp.squurl" };
+  const w = window([ring(3), second]);
+  const make = async (name: string) =>
+    (await w.client.call("collections.create", { name })).collection.id;
+  const [mine, others] = [await make("Mine"), await make("Others")];
+  await make("Ring");
+  const drop = async (name: string, joins?: CollectionID) => {
+    await w.store.look({ paths: [`${MOCK_GIVEN}/${name}.squurl`], joins });
+    await expect.poll(() => w.store.get().opened?.move.names[0]).toBe(name);
+    return w.store.get().opened;
+  };
+  expect(await drop("Ring", mine)).toMatchObject({ joins: mine, asks: null });
+  expect(await drop("Clasp", others)).toMatchObject({ joins: others });
+  // Opened from Finder it has none, whatever the one before it had.
+  expect(await drop("Clasp")).toMatchObject({ joins: null });
+  expect(await drop("Ring", mine)).toMatchObject({ joins: mine });
+  await w.store.add({ into: mine });
+  expect(w.store.get().opened?.asks).toBeNull();
+  await w.line("moving");
+  w.library.moves.step();
+  await expect.poll(() => w.added).toEqual([mine]);
+  expect(w.failed).toEqual([]);
+  w.stop();
 });
 
 test("a collection of its name that was made since is asked about too", async () => {

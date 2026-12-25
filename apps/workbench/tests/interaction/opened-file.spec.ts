@@ -312,15 +312,23 @@ test("over an empty library its pictures show, and it is the first thing in ther
   await expect.poll(async () => (await library(page)).total).toBe(0);
 });
 
-const dropIt = (page: Page) =>
-  page.evaluate(() => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(new File([new Uint8Array([1])], "Blue kitchen.squurl"));
-    const el = document.querySelector(".sq-shell-grid");
-    const at = { clientX: 500, clientY: 400, bubbles: true, cancelable: true };
-    for (const type of ["dragenter", "dragover", "drop"])
-      el?.dispatchEvent(new DragEvent(type, { dataTransfer, ...at }));
-  });
+/** Over the grid, or over the row of `row` in the sidebar. */
+const dropIt = (page: Page, row?: string, steps = ["dragenter", "dragover", "drop"]) =>
+  page.evaluate(
+    ([row, ...steps]) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array([1])], "Blue kitchen.squurl"));
+      const rows = [...document.querySelectorAll(".sq-shell-rail .sq-rail-row")];
+      const el = row
+        ? rows.find((r) => r.textContent?.includes(row))
+        : document.querySelector(".sq-shell-grid");
+      if (!el) throw new Error("nothing to drop it on");
+      const at = { clientX: 500, clientY: 400, bubbles: true, cancelable: true };
+      for (const type of steps)
+        el.dispatchEvent(new DragEvent(type as string, { dataTransfer, ...at }));
+    },
+    [row, ...steps],
+  );
 
 test("dropped on the window it opens as well", async ({ page }) => {
   await openStory(page, "shell-collection-file--opened");
@@ -332,7 +340,8 @@ test("dropped on the window it opens as well", async ({ page }) => {
 });
 
 test("in a narrow window its controls and its name keep clear of each other", async ({ page }) => {
-  await page.setViewportSize({ width: 720, height: 500 });
+  // The smallest window there is: the largest text on a small display.
+  await page.setViewportSize({ width: 683, height: 371 });
   await openStory(page, "shell-collection-file--opened");
   const [bar, name] = await Promise.all([
     page$(page).locator(".sq-opened-bar").boundingBox(),
@@ -341,4 +350,111 @@ test("in a narrow window its controls and its name keep clear of each other", as
   if (!bar || !name) throw new Error("not drawn");
   expect(name.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   await expect(add(page)).toBeInViewport({ ratio: 1 });
+});
+
+const other = (page: Page) => page$(page).getByRole("button", { name: "Make a New One" });
+/** Renames or deletes a collection of the library, as somebody else might meanwhile. */
+const change = (page: Page, name: string, to: string | null) =>
+  page.evaluate(
+    async ([name, to]) => {
+      const client = window.__fileMock?.client;
+      const { collections = [] } = (await client?.call("collections.list")) ?? {};
+      const id = collections.find((c) => c.name === name)?.id;
+      if (!client || !id) throw new Error(`no collection ${name}`);
+      if (to) await client.call("collections.update", { id, name: to });
+      else await client.call("collections.delete", { id });
+    },
+    [name, to],
+  );
+
+test("dropped on a collection in the sidebar it goes there, and one undo takes it back", async ({
+  page,
+}) => {
+  await openStory(page, "shell-collection-file--on-row");
+  await expect(page$(page)).toHaveAccessibleName("Blue kitchen, a collection saved as a file");
+  const before = await library(page);
+  await expect(add(page)).toHaveText(["Make a New One", "Add to Objects"]);
+  await add(page).last().click();
+  await expect(page$(page)).toHaveCount(0);
+  await expect(page.locator(".sq-opened-question")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-head-name")).toHaveText(/^Objects/);
+  const after = await library(page);
+  expect(after.total).toBe(before.total + 30);
+  expect(after.names).not.toContain("Blue kitchen");
+  // What is inside the file is inside that one now.
+  expect(after.names).toEqual(expect.arrayContaining(["Tiles", "Glass and clay"]));
+  await line(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await library(page)).total).toBe(before.total);
+  expect((await library(page)).names.sort()).toEqual(before.names.sort());
+});
+
+test("dropped on one, it can still be a collection of its own", async ({ page }) => {
+  await openStory(page, "shell-collection-file--on-row");
+  await other(page).click();
+  await expect(page$(page)).toHaveCount(0);
+  await expect(page.locator(".sq-shell-head-name")).toHaveText(/^Blue kitchen/);
+});
+
+test("the pointer says where it goes, with no number for a file of a kind the page does not know", async ({
+  page,
+}) => {
+  await openStory(page, "shell-collection-file--opened");
+  await page.keyboard.press("Escape");
+  await expect(page$(page)).toHaveCount(0);
+  await dropIt(page, "Objects", ["dragenter", "dragover"]);
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add to Objects");
+});
+
+test("the collection is renamed or deleted while the page is open", async ({ page }) => {
+  await openStory(page, "shell-collection-file--on-row");
+  await expect(add(page).last()).toHaveText("Add to Objects");
+  await change(page, "Objects", "Things");
+  await expect(add(page).last()).toHaveText("Add to Things");
+  await change(page, "Things", null);
+  await expect(add(page)).toHaveText(["Add to Library"]);
+  await add(page).click();
+  // Until it has gone, both pages have a name at their head.
+  await expect(page$(page)).toHaveCount(0);
+  await expect(page.locator(".sq-shell-head-name")).toHaveText(/^Blue kitchen/);
+});
+
+test("the row it was dropped on goes before a collection of its own name", async ({ page }) => {
+  await openStory(page, "shell-collection-file--all-here");
+  await expect(add(page)).toHaveText("Show Collection");
+  await page.keyboard.press("Escape");
+  await expect(page$(page)).toHaveCount(0);
+  await dropIt(page, "Objects");
+  await expect(add(page).last()).toHaveText("Add to Objects");
+  await expect(add(page).last()).not.toHaveAttribute("aria-haspopup");
+  await add(page).last().click();
+  await expect(page$(page)).toHaveCount(0);
+  await expect(page.locator(".sq-opened-question")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-head-name")).toHaveText(/^Objects/);
+  // On the row of that very collection there is nothing to add.
+  await dropIt(page, "Blue kitchen");
+  await expect(add(page)).toHaveText(["Show Collection"]);
+});
+
+test("a long name is cut in its button, and the smallest window has room for all of it", async ({
+  page,
+}) => {
+  await openStory(page, "shell-collection-file--on-row");
+  // Only now: a window this narrow has put the sidebar away, and no row is there to drop on. This is
+  // what a small display leaves of one with the largest text.
+  await page.setViewportSize({ width: 683, height: 371 });
+  const long = "Everything we ever collected for the hotel in Trieste";
+  await change(page, "Objects", long);
+  await expect(add(page).last()).toHaveAccessibleName(`Add to ${long}`);
+  const [back, first, last] = await Promise.all(
+    [
+      page$(page).getByRole("button", { name: "Library", exact: true }),
+      other(page),
+      add(page).last(),
+    ].map((el) => el.boundingBox()),
+  );
+  if (!back || !first || !last) throw new Error("not drawn");
+  expect(first.x).toBeGreaterThanOrEqual(back.x + back.width);
+  expect(last.x).toBeGreaterThanOrEqual(first.x + first.width);
+  expect(last.x + last.width).toBeLessThanOrEqual(683);
+  expect(last.height).toBeLessThanOrEqual(first.height);
 });

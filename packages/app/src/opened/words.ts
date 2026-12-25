@@ -42,10 +42,14 @@ export function outOf({ leftOut }: Move, more = true): string {
     .join(" ");
 }
 
-/** The collection of its name that has all of it already: there is nothing to add. */
-export function allIn({ collection }: Move): CollectionID | undefined {
-  const [first] = collection?.sameName ?? [];
-  return first && collection && first.shared >= collection.items ? first.id : undefined;
+/**
+ * The collection of its name that has all of it already: there is nothing to add. When it is to join
+ * one, `joins`, no other counts.
+ */
+export function allIn({ collection }: Move, joins?: CollectionID): CollectionID | undefined {
+  return collection?.sameName?.find(
+    ({ id, shared }) => shared >= collection.items && (!joins || id === joins),
+  )?.id;
 }
 
 /** The question where it goes, with what Add would bring; the first of the collections has most in common. */
