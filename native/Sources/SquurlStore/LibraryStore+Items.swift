@@ -435,11 +435,10 @@ extension LibraryStore {
     /// One page of compact layout rows for a filter and sort, with the total match count.
     /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
     /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
-    /// changing count can shift an item between pages (see `ItemSort`). A filter with a color
-    /// is measured in memory (`colorPage`), and `bestMatch` has a statement of its own
-    /// (`bestMatchPage`). So has `byColor` (`byColorPage`), which goes by `place`: a stored
-    /// palette's place among all, the smallest first. `run` is one number for all the pages that
-    /// continue one first page, whose items keep their places in that order until the last.
+    /// changing count can shift an item between pages (see `ItemSort`). `byColor` goes by
+    /// `place`: a stored palette's place among all, the smallest first. `run` is one number for all
+    /// the pages that continue one first page. What the first has found out is kept for them: the
+    /// total, and the order where it has to be worked out (`KeptOrder`).
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
         place: (@Sendable ([StoredColor]) -> Int)? = nil, run: Int? = nil,
@@ -447,25 +446,29 @@ extension LibraryStore {
         limit: Int = 200
     ) async throws -> ItemPage {
         let limit = max(1, min(limit, 5000))
-        if let color = filter.color {
-            return try await pool.read { db in
-                try Self.colorPage(
-                    db, filter, color: color, sort: sort, place: place, after: cursor,
-                    limit: limit)
+        let phrases = SearchWords.phrases(filter.text ?? "")
+        let order: ListOrder =
+            switch sort {
+            case .nearestColor: filter.color == nil ? .newest : .near
+            case .bestMatch: .placed
+            case .byColor: place == nil ? .newest : .placed
+            case .newest: .newest
+            case .oldest: .oldest
+            case .mostViewed: .mostViewed
             }
-        }
-        if sort == .byColor, let place {
+        // Where no index gives the order, it is worked out from every match.
+        if filter.color != nil || sort == .byColor && place != nil || !phrases.isEmpty {
             return try await pool.read { db in
-                try self.byColorPage(
-                    db, filter, place: place, run: run, after: cursor, limit: limit)
-            }
-        }
-        if sort == .bestMatch, let text = filter.text {
-            let phrases = SearchWords.phrases(text)
-            if !phrases.isEmpty {
-                return try await pool.read { db in
-                    try Self.bestMatchPage(
-                        db, filter, phrases: phrases, after: cursor, limit: limit)
+                try self.orderedPage(db, filter, order, run: run, after: cursor, limit: limit) {
+                    if let color = filter.color {
+                        return try Self.ofColor(
+                            db, filter, color, order, phrases: sort == .bestMatch ? phrases : [],
+                            place: place)
+                    }
+                    if sort == .byColor, let place {
+                        return try Self.byColor(db, filter, place: place)
+                    }
+                    return try Self.found(db, filter, phrases, order)
                 }
             }
         }
@@ -505,11 +508,13 @@ extension LibraryStore {
                     CROSS JOIN items ON items.rid = page.page_rid
                     ORDER BY page.sort_key \(direction), page.sort_id \(direction)
                     """, arguments: matching.arguments)
-            let total =
+            let total = try self.total(
+                db, filter, run: run, after: cursor, limit: limit, isLast: rows.count <= limit
+            ) {
                 try Int.fetchOne(
                     db, sql: "SELECT COUNT(*) FROM \(every.source) WHERE \(every.clause)",
-                    arguments: every.arguments)
-                ?? 0
+                    arguments: every.arguments) ?? 0
+            }
             let page = rows.prefix(limit)
             let next =
                 rows.count > limit
@@ -599,6 +604,13 @@ extension LibraryStore {
                 probe: "+kind IN (\(marks))")
         }
 
+        /// The items with these row numbers, a list in JSON.
+        static func rows(_ list: String) -> Self {
+            Self(
+                members: "SELECT value AS member FROM json_each(?)",
+                column: "items.rid", values: [list])
+        }
+
         /// The items with a date in `column` (`trashed_at`, `hidden_at`).
         static func dated(_ column: String) -> Self {
             Self(
@@ -643,6 +655,14 @@ extension LibraryStore {
     /// The items `filter` admits, for a read of all of them.
     static func matching(_ db: Database, _ filter: ItemFilter) throws -> Matching {
         matching(filter, from: wholeRead(filter, try smallestPart(db, filter)))
+    }
+
+    /// Of the items with the row numbers in `rows` (a list in JSON) those `filter` admits, or all.
+    static func matching(_ filter: ItemFilter?, among rows: String) -> Matching {
+        if let filter { return matching(filter, from: .rows(rows)) }
+        let all = NamedPart.rows(rows)
+        return Matching(
+            source: "items", clause: "rid IN (\(all.members))", arguments: all.arguments)
     }
 
     /// The part a read of everything `filter` admits starts from. Words name their items

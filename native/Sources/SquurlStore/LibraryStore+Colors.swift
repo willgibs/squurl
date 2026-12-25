@@ -191,59 +191,26 @@ extension LibraryStore {
                 .map(\.row.id.rawValue))
     }
 
-    /// `queryLayout`'s page when the filter has a color: every match measured in memory, ordered
-    /// by `sort` and cut after the cursor. `nearestColor`'s keys are the rounded distance in
-    /// tenths (`ColorMatch.key`), the share negated and the added time negated, ascending, then the id descending;
-    /// `bestMatch`'s and `byColor`'s are those of `bestMatchPage` and `byColorPage`, and the color
-    /// only filters; the other orders key and break ties as their SQL does. The cursor holds every key, so equal
-    /// keys at a page edge neither skip nor repeat a row while the library stays as it is.
-    static func colorPage(
-        _ db: Database, _ filter: ItemFilter, color: ColorCondition, sort: ItemSort,
-        place: (([StoredColor]) -> Int)?, after cursor: PageCursor?, limit: Int
-    ) throws -> ItemPage {
-        typealias Keyed = (keys: [Int64], row: LayoutRow)
-        let phrases = sort == .bestMatch ? SearchWords.phrases(filter.text ?? "") : []
+    /// Every match of a filter with a color, measured in memory, in the order `order`: the color's
+    /// own is `near`, and in any other it only filters.
+    static func ofColor(
+        _ db: Database, _ filter: ItemFilter, _ color: ColorCondition, _ order: ListOrder,
+        phrases: [String], place: (([StoredColor]) -> Int)?
+    ) throws -> [KeptOrder.Entry] {
         let fits = phrases.isEmpty ? [:] : try fits(db, filter, phrases: phrases)
-        let hits: [Keyed] = try paletteItems(db, filter).compactMap { item in
+        let hits = try paletteItems(db, filter).compactMap {
+            item -> (entry: KeptOrder.Entry, id: String)? in
             guard let match = color.measure(item.colors) else { return nil }
-            let keys: [Int64] =
-                switch sort {
-                case .nearestColor:
-                    [match.key, -Int64(match.share), -item.addedAt]
-                case .bestMatch: [fits[item.row.id.rawValue] ?? 0, -item.addedAt]
-                case .byColor: [Int64(place?(item.colors) ?? 0), -item.addedAt]
-                case .newest, .oldest: [item.addedAt]
-                case .mostViewed: [item.viewCount]
+            let id = item.row.id.rawValue
+            let place: Int64 =
+                switch order {
+                case .near: ListOrder.near(match)
+                case .placed: phrases.isEmpty ? Int64(place?(item.colors) ?? 0) : fits[id] ?? 0
+                case .newest, .oldest: 0
+                case .mostViewed: -item.viewCount
                 }
-            return (keys, item.row)
+            return (KeptOrder.Entry(rid: item.rid, place: place, addedAt: item.addedAt), id)
         }
-        let ascending = sort == .oldest
-        // Their keys are negated where the larger comes first, and the larger id still does.
-        let negated = sort == .nearestColor || sort == .bestMatch || sort == .byColor
-        func first(_ keys: [Int64], _ id: String, before other: [Int64], _ otherID: String)
-            -> Bool
-        {
-            if keys != other {
-                return negated || ascending
-                    ? keys.lexicographicallyPrecedes(other)
-                    : other.lexicographicallyPrecedes(keys)
-            }
-            return ascending ? id < otherID : id > otherID
-        }
-        let sorted = hits.sorted {
-            first($0.keys, $0.row.id.rawValue, before: $1.keys, $1.row.id.rawValue)
-        }
-        let start =
-            cursor.map { cursor in
-                sorted.firstIndex {
-                    first(cursor.sortKeys, cursor.id, before: $0.keys, $0.row.id.rawValue)
-                } ?? sorted.count
-            } ?? 0
-        let end = min(sorted.count, start + limit)
-        let page = sorted[start..<end]
-        let next =
-            end < sorted.count
-            ? page.last.map { PageCursor(sortKeys: $0.keys, id: $0.row.id.rawValue) } : nil
-        return ItemPage(rows: page.map(\.row), total: hits.count, next: next)
+        return hits.sorted { order.comes($0, before: $1) }.map(\.entry)
     }
 }
