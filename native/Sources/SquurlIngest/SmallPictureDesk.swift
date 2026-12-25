@@ -183,10 +183,7 @@ public actor SmallPictureDesk {
                 group.addTask {
                     try? await IngestExecutor.run(limit: .seconds(5)) { () throws -> Made? in
                         let image = try SheetArtist.preview(one.file, in: root, edge: 256)
-                        switch image.alphaInfo {
-                        case .none, .noneSkipFirst, .noneSkipLast: break
-                        default: return .clear(one.id, one.mark)
-                        }
+                        guard Rendering.isSolid(image) else { return .clear(one.id, one.mark) }
                         return SmallPicture(one.id, one.mark, of: image).map(Made.picture)
                     }
                 }

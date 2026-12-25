@@ -1,3 +1,4 @@
+import CoreGraphics
 import Darwin
 import Foundation
 import SquurlModels
@@ -49,6 +50,32 @@ import Testing
             return (id: id, mark: FileMark(info))
         }
         return await SmallPictures(folder: own).rows(wanted, side: 8).there
+    }
+
+    /// A Mac's own screenshots are files that could be clear and are not. One that is clear anywhere,
+    /// if only in a corner, is left to whoever draws the ground behind it.
+    @Test func whatCouldBeClearAndIsNotIsKept() async throws {
+        func file(_ name: String, cut: Int) throws -> URL {
+            let context = try #require(
+                CGContext(
+                    data: nil, width: 640, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: Rendering.srgb,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(CGColor(srgbRed: 0.1, green: 0.4, blue: 0.8, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 640, height: 400))
+            context.clear(CGRect(x: 0, y: 0, width: cut, height: cut))
+            let image = try #require(context.makeImage())
+            #expect(Rendering.hasAlpha(image))
+            return try Fixtures.write(image, to: h.scratch.file("\(name).png"), type: .png)
+        }
+        let screenshot = try await h.worker.add(file: file("screenshot", cut: 0)).itemID
+        let window = try await h.worker.add(file: file("window", cut: 24)).itemID
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        let desk = SmallPictureDesk(store: h.store, root: caches, configuration: .init())
+        let answer = await desk.answer([screenshot, window], side: 16)
+        #expect(Array(answer.prefix(2)) == [1, 0])
+        await h.finish()
     }
 
     /// What was just saved gets its previews first, also when the person has gone.
