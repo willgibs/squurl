@@ -348,6 +348,21 @@ private struct HeldReaders {
 
     // MARK: What a page offers
 
+    /// A title of nothing but characters that cannot be seen is none, and the next one counts.
+    @Test(arguments: [
+        "&zwj;", "&zwnj;&zwj; &zwj;", "&#x3164;", "&#xFE0F;&#x34F;", "\u{115F}\u{1160}",
+    ])
+    func aTitleNobodyCanSeeIsNone(_ text: String) {
+        func title(_ head: String) -> String? {
+            var reader = PageReader(limit: 1 << 20)
+            _ = reader.take(Data("<html><head>\(head)</head>".utf8))
+            return reader.offer(contentType: nil).title
+        }
+        #expect(title("<title>\(text)</title>") == nil)
+        #expect(
+            title("<meta property=og:title content=\"\(text)\"><title>Faces</title>") == "Faces")
+    }
+
     /// What is no picture is none, whatever the page calls it.
     @Test func aProgramIsNoPicture() async throws {
         let h = try Harness()

@@ -350,7 +350,11 @@ struct PageReader: Sendable {
             guard length <= titleMax else { break }
             out.append(character)
         }
-        return out.isEmpty ? nil : out
+        // Joiners, fillers and the like alone show nothing.
+        let shows = out.unicodeScalars.contains {
+            !$0.properties.isDefaultIgnorableCodePoint && !$0.properties.isWhitespace
+        }
+        return shows ? out : nil
     }
 
     /// An address as a browser takes it out of a page: without the space around it, and without the
