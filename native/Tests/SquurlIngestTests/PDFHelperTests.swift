@@ -678,9 +678,16 @@ extension PagePicture {
         await h.finish()
     }
 
+    /// What the helper answers to. The second is there for tests alone, and not in a release build.
+    #if DEBUG
+        static let words = [PDFWire.word, PDFWire.unwatchedWord]
+    #else
+        static let words = [PDFWire.word]
+    #endif
+
     /// 24 million pixels are 96 MB before anything is drawn on them; a quarter of that fits. Also when
     /// the helper is at it between two looks at its memory, or no look comes in time.
-    @Test(arguments: [PDFWire.word, PDFWire.unwatchedWord])
+    @Test(arguments: words)
     func aPageThatTakesTooMuchMemoryIsDrawnHalfAsLarge(word: String) async throws {
         let h = try Harness()
         try await h.worker.start()
