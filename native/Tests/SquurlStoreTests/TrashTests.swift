@@ -189,6 +189,21 @@ import Testing
         #expect(try await store.emptyTrash().activity == nil)
     }
 
+    /// One flipped bit says of a picture that nobody deleted that it has been in the Trash since 1970. It
+    /// can be seen there, and only a person takes it away.
+    @Test func aDateFromBeforeSquurlDeletesNothing() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        try await store.addItem(fromFile: dir.png("a.png"))
+        try await store.pool.write { db in
+            try db.execute(sql: "UPDATE items SET trashed_at = 0")
+        }
+        #expect(try store.expire().deleted == 0)
+        #expect(try await store.emptyTrash().deleted == 1)
+        try await store.close()
+    }
+
     @Test func thirtyDaysInTheTrashAreDeletedForeverBySquurl() async throws {
         let dir = try TempDir()
         let clock = TestClock()

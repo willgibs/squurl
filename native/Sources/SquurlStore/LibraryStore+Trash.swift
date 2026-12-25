@@ -78,12 +78,19 @@ extension LibraryStore {
         }
     }
 
-    /// The items trashed at or before `date`, oldest id first.
-    static func trashed(_ db: Database, before date: Int64) throws -> [Deletion.Trashed] {
+    /// No date in a library is older than 2020. One flipped bit in what is not in the Trash says that it
+    /// has been there since 1970, and SQLite calls it whole: the thirty days are not counted from there.
+    static let firstDate: Int64 = 1_577_836_800_000
+
+    /// The items trashed since `first` and at or before `date`, oldest id first.
+    static func trashed(_ db: Database, since first: Int64 = .min, before date: Int64) throws
+        -> [Deletion.Trashed]
+    {
         // `+id`: found among the trashed ones and sorted, not by walking every item in order.
         try Row.fetchAll(
-            db, sql: "SELECT id, trashed_at FROM items WHERE trashed_at <= ? ORDER BY +id",
-            arguments: [date]
+            db,
+            sql: "SELECT id, trashed_at FROM items WHERE trashed_at BETWEEN ? AND ? ORDER BY +id",
+            arguments: [first, date]
         ).map { Deletion.Trashed(id: $0["id"], since: $0["trashed_at"]) }
     }
 
@@ -139,15 +146,19 @@ extension LibraryStore {
         let trashCutoff = now - Int64(Self.trashDays) * Self.dayMillis
         var deletion = try Deletion(
             self, kind: "trash.expire", context: MutationContext(client: appClientID)
-        ) { db in (try Self.trashed(db, before: trashCutoff), [], []) }
+        ) { db in
+            (
+                try Self.trashed(db, since: Self.firstDate, before: trashCutoff), [], []
+            )
+        }
         while !deletion.isDone { try deletion.deletePart() }
         let deleted = deletion.outcome.deleted
         // In an activity of their own: each says what it deleted.
         let boards = boardDeletion(kind: "trash.expire", MutationContext(client: appClientID)) {
             db in
             let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM boards WHERE trashed_at <= ? ORDER BY id",
-                arguments: [trashCutoff])
+                db, sql: "SELECT id FROM boards WHERE trashed_at BETWEEN ? AND ? ORDER BY id",
+                arguments: [Self.firstDate, trashCutoff])
             return (ids, [], [])
         }
         let deletedBoards = try pool.write(boards).deleted
