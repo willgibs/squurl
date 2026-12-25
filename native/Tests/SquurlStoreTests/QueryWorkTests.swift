@@ -317,6 +317,33 @@ import Testing
         }
     }
 
+    /// Every palette has to be measured for a color, as for the order by color, and one pass over all
+    /// of them does for both. Looking each item's colors up takes several times as many steps.
+    @Test func aColorCostsNoMoreThanTheOrderByColor() async throws {
+        let library = try await Library(pictures: 4_000)
+        try await library.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                    SELECT i.id, n.value, printf('#%06X', i.rid % 50 + n.value), 0, 0, 0, 0.2, 0
+                    FROM items i CROSS JOIN json_each('[0, 1, 2, 3, 4]') n
+                    """)
+        }
+        func steps(_ filter: ItemFilter, _ sort: ItemSort) async throws -> Int {
+            _ = library.meter.take()
+            let page = try await library.store.queryLayout(
+                filter, sort: sort, place: { $0.first?.color ?? 99 }, limit: 100)
+            #expect(page.rows.count == 100)
+            return library.meter.take().values.reduce(0, +)
+        }
+        let color = ColorCondition(color: 0) { ColorMatch(tenths: $0.count, share: 1) }
+        let byColor = try await steps(ItemFilter(), .byColor)
+        let ofColor = try await steps(ItemFilter(color: color), .nearestColor)
+        #expect(
+            ofColor < byColor + byColor / 4, "\(ofColor) steps, and by color \(byColor)")
+        print("[steps] a color: \(ofColor), by color: \(byColor)")
+    }
+
     /// A window asks for these after every change, of others' too. Counting in an index takes a few
     /// steps an item, and looking each item up several times as many.
     @Test func theSidebarsCountsLookUpNoItem() async throws {

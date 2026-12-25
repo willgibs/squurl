@@ -40,46 +40,9 @@ extension LibraryStore {
                     id: String(decoding: bytes(row, 1), as: UTF8.self)))
         }
 
-        var colors: [StoredColor] = []
-        func add(_ row: OpaquePointer, hex: Int32, weight: Int32) {
-            if let color = StoredColor(
-                bytes: bytes(row, hex), weight: sqlite3_column_double(row, weight))
-            {
-                colors.append(color)
-            }
+        try eachPalette(db, of: read.map { items[$0].id }) { index, colors in
+            items[read[index]].entry.place = Int64(place(colors))
         }
-        func finish(_ index: Int) {
-            guard !colors.isEmpty else { return }
-            items[index].entry.place = Int64(place(colors))
-            colors.removeAll(keepingCapacity: true)
-        }
-        // The colors of most of the library are read sooner in one pass over all of them than by
-        // looking for each item's.
-        let library = try Int.fetchOne(db, sql: "SELECT MAX(rid) FROM items") ?? 0
-        guard read.count > library / 2 else {
-            let statement = try db.makeStatement(
-                sql: "SELECT hex, weight FROM item_colors WHERE item_id = ? ORDER BY idx")
-            for index in read {
-                try eachRow(db, statement, [items[index].id]) { add($0, hex: 0, weight: 1) }
-                finish(index)
-            }
-            return items
-        }
-        var at = 0
-        try eachRow(
-            db, "SELECT item_id, hex, weight FROM item_colors ORDER BY item_id, idx", []
-        ) { row in
-            let id = bytes(row, 0)
-            while at < read.count {
-                let order = items[read[at]].id.compare(id)
-                if order == 0 { return add(row, hex: 1, weight: 2) }
-                // Colors of an item the filter leaves out, or that is being read again.
-                if order > 0 { return }
-                finish(read[at])
-                at += 1
-            }
-        }
-        if at < read.count { finish(read[at]) }
         return items
     }
 
@@ -90,6 +53,53 @@ extension LibraryStore {
         try placed(db, filter, place: place).sorted {
             ListOrder.placed.comes(($0.entry, $0.id), before: ($1.entry, $1.id))
         }.map(\.entry)
+    }
+
+    /// Calls `body` with the palette of each item of `ids`, which come in the order of the ids, and
+    /// where it stands there. One without a color that can be read is left out.
+    static func eachPalette(
+        _ db: Database, of ids: [String], _ body: (Int, [StoredColor]) throws -> Void
+    ) throws {
+        var colors: [StoredColor] = []
+        func add(_ row: OpaquePointer, hex: Int32, weight: Int32) {
+            if let color = StoredColor(
+                bytes: bytes(row, hex), weight: sqlite3_column_double(row, weight))
+            {
+                colors.append(color)
+            }
+        }
+        func finish(_ index: Int) throws {
+            guard !colors.isEmpty else { return }
+            try body(index, colors)
+            colors.removeAll(keepingCapacity: true)
+        }
+        // The colors of most of the library are read sooner in one pass over all of them than by
+        // looking for each item's.
+        let library = try Int.fetchOne(db, sql: "SELECT MAX(rid) FROM items") ?? 0
+        guard ids.count > library / 2 else {
+            let statement = try db.makeStatement(
+                sql: "SELECT hex, weight FROM item_colors WHERE item_id = ? ORDER BY idx")
+            for (index, id) in ids.enumerated() {
+                try eachRow(db, statement, [id]) { add($0, hex: 0, weight: 1) }
+                try finish(index)
+            }
+            return
+        }
+        var at = 0
+        try eachRow(
+            db, "SELECT item_id, hex, weight FROM item_colors ORDER BY item_id, idx", []
+        ) { row in
+            let id = bytes(row, 0)
+            while at < ids.count {
+                let order = ids[at].compare(id)
+                if order == 0 { return add(row, hex: 1, weight: 2) }
+                // Colors of an item the filter leaves out, or that is being read again.
+                if order > 0 { return }
+                try finish(at)
+                at += 1
+            }
+        }
+        if at < ids.count { try finish(at) }
     }
 
     // MARK: Stepping with SQLite's own calls, which read a text where SQLite holds it
@@ -121,7 +131,7 @@ extension LibraryStore {
         }
     }
 
-    private static func bytes(_ row: OpaquePointer, _ column: Int32) -> UnsafeRawBufferPointer {
+    static func bytes(_ row: OpaquePointer, _ column: Int32) -> UnsafeRawBufferPointer {
         UnsafeRawBufferPointer(
             start: sqlite3_column_text(row, column), count: Int(sqlite3_column_bytes(row, column)))
     }

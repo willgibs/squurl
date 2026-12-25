@@ -122,73 +122,60 @@ extension LibraryStore {
         try await pool.read { db in try Self.paletteItems(db, filter).map(\.colors) }
     }
 
-    /// Every item `filter` admits (its color aside) with a done analysis and its palette: one
-    /// statement, the other conditions in SQL, `item_colors` read in item and index order.
+    /// Every item `filter` admits (its color aside) with a done analysis and its palette, in id
+    /// order.
     static func paletteItems(_ db: Database, _ filter: ItemFilter) throws -> [PaletteItem] {
-        let matching = try matching(db, filter)
-        let sql = """
-            SELECT i.id, i.width, i.height, i.placeholder, i.added_at, i.view_count, c.hex, c.weight,
-                   i.is_page, i.rid
-            FROM (SELECT rid, id, \(Self.layoutSize), \(Self.isPage), placeholder, added_at,
-                         view_count
-                  FROM \(matching.source)
-                  WHERE \(matching.clause) AND EXISTS (
-                      SELECT 1 FROM item_analysis a
-                      WHERE a.item_id = items.id AND a.state = 'done')) i
-            JOIN item_colors c ON c.item_id = i.id
-            ORDER BY i.id, c.idx
-            """
-        // Stepped with SQLite's own calls: the hex is read where SQLite holds it, no String
-        // per color.
-        let statement = try db.makeStatement(sql: sql)
-        try statement.setArguments(matching.arguments)
-        let handle = statement.sqliteStatement
-        defer { sqlite3_reset(handle) }
         var items: [PaletteItem] = []
-        var lastID: [UInt8] = []
-        while true {
-            let code = sqlite3_step(handle)
-            if code == SQLITE_DONE { break }
-            guard code == SQLITE_ROW else {
-                throw DatabaseError(
-                    resultCode: ResultCode(rawValue: code),
-                    message: String(cString: sqlite3_errmsg(db.sqliteConnection)), sql: sql)
-            }
-            let id = UnsafeRawBufferPointer(
-                start: sqlite3_column_text(handle, 0), count: Int(sqlite3_column_bytes(handle, 0)))
-            let hex = UnsafeRawBufferPointer(
-                start: sqlite3_column_text(handle, 6), count: Int(sqlite3_column_bytes(handle, 6)))
-            let color = StoredColor(bytes: hex, weight: sqlite3_column_double(handle, 7))
-            if !items.isEmpty, id.count == lastID.count,
-                lastID.withUnsafeBytes({ memcmp($0.baseAddress, id.baseAddress, id.count) }) == 0
-            {
-                if let color { items[items.count - 1].colors.append(color) }
-                continue
-            }
-            lastID = Array(id)
+        try eachAnalyzed(
+            db, filter,
+            columns: "\(layoutSize), \(isPage), placeholder, added_at, view_count"
+        ) { row, id in
             let placeholder =
-                sqlite3_column_type(handle, 3) == SQLITE_NULL
-                ? nil : UInt32(truncatingIfNeeded: sqlite3_column_int64(handle, 3))
-            let row = LayoutRow(
-                id: ItemID(unchecked: String(decoding: id, as: UTF8.self)),
-                width: Int(sqlite3_column_int64(handle, 1)),
-                height: Int(sqlite3_column_int64(handle, 2)), placeholder: placeholder,
-                isPage: sqlite3_column_int64(handle, 8) != 0)
+                sqlite3_column_type(row, 5) == SQLITE_NULL
+                ? nil : UInt32(truncatingIfNeeded: sqlite3_column_int64(row, 5))
             items.append(
                 PaletteItem(
-                    rid: sqlite3_column_int64(handle, 9), row: row,
-                    addedAt: sqlite3_column_int64(handle, 4),
-                    viewCount: sqlite3_column_int64(handle, 5), colors: color.map { [$0] } ?? []))
+                    rid: sqlite3_column_int64(row, 0),
+                    row: LayoutRow(
+                        id: ItemID(unchecked: id), width: Int(sqlite3_column_int64(row, 2)),
+                        height: Int(sqlite3_column_int64(row, 3)), placeholder: placeholder,
+                        isPage: sqlite3_column_int64(row, 4) != 0),
+                    addedAt: sqlite3_column_int64(row, 6), viewCount: sqlite3_column_int64(row, 7),
+                    colors: []))
         }
-        return items
+        try eachPalette(db, of: items.map(\.row.id.rawValue)) { items[$0].colors = $1 }
+        return items.filter { !$0.colors.isEmpty }
+    }
+
+    /// Calls `body` with each item `filter` admits (its color aside) with a done analysis, in id
+    /// order: a row of its `rid`, its id and `columns`, and the id.
+    private static func eachAnalyzed(
+        _ db: Database, _ filter: ItemFilter, columns: String,
+        _ body: (OpaquePointer, String) throws -> Void
+    ) throws {
+        let matching = try matching(db, filter)
+        try eachRow(
+            db,
+            """
+            SELECT items.rid, items.id, \(columns)
+            FROM \(matching.source)
+            WHERE \(matching.clause) AND EXISTS (
+                SELECT 1 FROM item_analysis a WHERE a.item_id = items.id AND a.state = 'done')
+            ORDER BY items.id
+            """, matching.arguments
+        ) { row in try body(row, String(decoding: bytes(row, 1), as: UTF8.self)) }
     }
 
     /// The ids of the items `filter` admits whose palette matches its color (nil without one).
     static func colorMatchingIDs(_ db: Database, _ filter: ItemFilter) throws -> Set<String>? {
         guard let color = filter.color else { return nil }
-        return Set(
-            try paletteItems(db, filter).filter { color.measure($0.colors) != nil }
-                .map(\.row.id.rawValue))
+        var ids: [String] = []
+        try eachAnalyzed(db, filter, columns: "0") { _, id in ids.append(id) }
+        var found: Set<String> = []
+        try eachPalette(db, of: ids) { index, colors in
+            if color.measure(colors) != nil { found.insert(ids[index]) }
+        }
+        return found
     }
 
     /// Every match of a filter with a color, measured in memory, in the order `order`: the color's
@@ -198,18 +185,29 @@ extension LibraryStore {
         phrases: [String], place: (([StoredColor]) -> Int)?
     ) throws -> [KeptOrder.Entry] {
         let fits = phrases.isEmpty ? [:] : try fits(db, filter, phrases: phrases)
-        let hits = try paletteItems(db, filter).compactMap {
-            item -> (entry: KeptOrder.Entry, id: String)? in
-            guard let match = color.measure(item.colors) else { return nil }
-            let id = item.row.id.rawValue
-            let place: Int64 =
+        var ids: [String] = []
+        // Its place is its views until its palette is read.
+        var entries: [KeptOrder.Entry] = []
+        try eachAnalyzed(db, filter, columns: "added_at, view_count") { row, id in
+            ids.append(id)
+            entries.append(
+                KeptOrder.Entry(
+                    rid: sqlite3_column_int64(row, 0), place: sqlite3_column_int64(row, 3),
+                    addedAt: sqlite3_column_int64(row, 2)))
+        }
+        var hits: [(entry: KeptOrder.Entry, id: String)] = []
+        try eachPalette(db, of: ids) { index, colors in
+            guard let match = color.measure(colors) else { return }
+            var entry = entries[index]
+            let id = ids[index]
+            entry.place =
                 switch order {
                 case .near: ListOrder.near(match)
-                case .placed: phrases.isEmpty ? Int64(place?(item.colors) ?? 0) : fits[id] ?? 0
+                case .placed: phrases.isEmpty ? Int64(place?(colors) ?? 0) : fits[id] ?? 0
                 case .newest, .oldest: 0
-                case .mostViewed: -item.viewCount
+                case .mostViewed: -entry.place
                 }
-            return (KeptOrder.Entry(rid: item.rid, place: place, addedAt: item.addedAt), id)
+            hits.append((entry, id))
         }
         return hits.sorted { order.comes($0, before: $1) }.map(\.entry)
     }
