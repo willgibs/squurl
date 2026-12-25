@@ -332,7 +332,7 @@ import UniformTypeIdentifiers
             to: folder, isStopped: { false }, told: { _ in })
         #expect(out.originals.values.map(\.url.pathExtension).sorted() == ["jpg", "png"])
         for original in out.originals.values {
-            #expect(await !TakenPlace.isSaid(in: original.url))
+            #expect(await TakenPlace.look(in: original.url) == .notSaid)
         }
         let copy = try #require(out.originals.values.first { $0.url.pathExtension == "jpg" })
         let source = try #require(CGImageSourceCreateWithURL(copy.url as CFURL, nil))
@@ -343,5 +343,23 @@ import UniformTypeIdentifiers
         let whole = try await save(ring, ["places": true], as: "Whole")
         #expect(whole.result["items"] as? Int == 3)
         #expect(Self.leftOut(whole)["places"] == 0)
+    }
+
+    /// A camcorder writes the place where nobody here reads it: its video goes along, and that is said.
+    @Test func aVideoThatCannotBeCheckedIsCounted() async throws {
+        let ring = try await collection("Ring")
+        let packet = [0x47] + [UInt8](repeating: 0, count: 187)
+        try await add(
+            [
+                ["kind": "file", "path": try file("a.mts", Data(packet + packet + packet))],
+                ["kind": "file", "path": try file("c.png", Pictures.png(width: 20, height: 20))],
+            ], to: ring)
+        let reply = try await save(ring)
+        #expect(reply.result["items"] as? Int == 2)
+        #expect(reply.result["unchecked"] as? Int == 1)
+        #expect(Self.leftOut(reply)["places"] == 0)
+        // Whoever sends the places along anyway has nothing to be told.
+        let whole = try await save(ring, ["places": true], as: "Whole")
+        #expect(whole.result["unchecked"] as? Int == 0)
     }
 }

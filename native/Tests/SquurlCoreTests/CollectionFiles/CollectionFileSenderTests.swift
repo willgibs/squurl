@@ -78,7 +78,7 @@ import UniformTypeIdentifiers
         ] {
             let url = dir.url.appending(path: "\(name).jpg")
             try bytes.write(to: url)
-            #expect(await TakenPlace.isSaid(in: url) == isSaid, "\(name)")
+            #expect(await (TakenPlace.look(in: url) == .said) == isSaid, "\(name)")
             let copy = dir.url.appending(path: "\(name) copy.jpg")
             let removed = await TakenPlace.remove(from: url, to: copy)
             let sent = removed ? try Data(contentsOf: copy) : Data()

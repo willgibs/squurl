@@ -39,12 +39,12 @@ import UniformTypeIdentifiers
 
     @Test func itIsFoundHoweverItIsSaid() async throws {
         let plain = try picture("plain.jpg", .jpeg)
-        #expect(await !TakenPlace.isSaid(in: plain))
+        #expect(await TakenPlace.look(in: plain) == .notSaid)
         // A camera that writes only which version its table has, and a date.
         let version = try picture(
             "version.jpg", .jpeg,
             [kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSDateStamp: "2024:01:01"]])
-        #expect(await !TakenPlace.isSaid(in: version))
+        #expect(await TakenPlace.look(in: version) == .notSaid)
         // The middle of what is in the picture, in its pixels.
         let subject = try picture(
             "subject.jpg", .jpeg,
@@ -53,16 +53,16 @@ import UniformTypeIdentifiers
                     kCGImagePropertyExifSubjectLocation: [10, 10]
                 ]
             ])
-        #expect(await !TakenPlace.isSaid(in: subject))
+        #expect(await TakenPlace.look(in: subject) == .notSaid)
         for type in [UTType.jpeg, .png, .tiff, .heic] {
             let url = try picture(
                 "gps.\(type.preferredFilenameExtension ?? "x")", type,
                 [kCGImagePropertyGPSDictionary: Self.gps])
-            #expect(await TakenPlace.isSaid(in: url), "\(type)")
+            #expect(await TakenPlace.look(in: url) == .said, "\(type)")
         }
         let press = try picture(
             "press.jpg", .jpeg, [kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCity: "Ulm"]])
-        #expect(await TakenPlace.isSaid(in: press))
+        #expect(await TakenPlace.look(in: press) == .said)
 
         let metadata = CGImageMetadataCreateMutable()
         let space = "http://ns.example.com/drone/1.0/" as CFString
@@ -73,10 +73,10 @@ import UniformTypeIdentifiers
                 space, "drone" as CFString, "GpsLatitude" as CFString, .string, "52.5" as CFString))
         #expect(CGImageMetadataSetTagWithPath(metadata, nil, "drone:GpsLatitude" as CFString, tag))
         let drone = try picture("drone.jpg", .jpeg, [:], metadata)
-        #expect(await TakenPlace.isSaid(in: drone))
+        #expect(await TakenPlace.look(in: drone) == .said)
         let copy = dir.file("drone-copy.jpg")
         #expect(await TakenPlace.remove(from: drone, to: copy))
-        #expect(await !TakenPlace.isSaid(in: copy))
+        #expect(await TakenPlace.look(in: copy) == .notSaid)
     }
 
     @Test(arguments: [UTType.jpeg, .tiff, .heic]) func itIsTakenOutAndNothingElse(_ type: UTType)
@@ -98,7 +98,7 @@ import UniformTypeIdentifiers
             ])
         let copy = dir.file("copy.\(ext)")
         #expect(await TakenPlace.remove(from: url, to: copy))
-        #expect(await !TakenPlace.isSaid(in: copy))
+        #expect(await TakenPlace.look(in: copy) == .notSaid)
         let (before, after) = (try Self.pixels(url), try Self.pixels(copy))
         #expect(before == after, "not a pixel is another")
         let source = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
@@ -128,7 +128,7 @@ import UniformTypeIdentifiers
     {
         let ext = type == .mov ? "mov" : "mp4"
         let plain = try await Fixtures.video(to: dir.file("plain.\(ext)"), fileType: type)
-        #expect(await !TakenPlace.isSaid(in: plain))
+        #expect(await TakenPlace.look(in: plain) == .notSaid)
         let url = dir.file("a.\(ext)")
         let session = try #require(
             AVAssetExportSession(
@@ -142,18 +142,24 @@ import UniformTypeIdentifiers
         title.value = "Chair" as NSString
         session.metadata = [place, title]
         try await session.export(to: url, as: type)
-        try #require(await TakenPlace.isSaid(in: url), "the sample says none")
+        try #require(await TakenPlace.look(in: url) == .said, "the sample says none")
 
         let copy = dir.file("copy.\(ext)")
         #expect(await TakenPlace.remove(from: url, to: copy))
-        #expect(await !TakenPlace.isSaid(in: copy))
+        #expect(await TakenPlace.look(in: copy) == .notSaid)
         #expect(try Data(contentsOf: copy).range(of: Data("+52.5".utf8)) == nil)
     }
 
-    @Test func whatIsNoPictureSaysNothingAndLosesNothing() async throws {
+    /// What cannot be read is never said to be clean: a kind that is known to write it elsewhere, and a
+    /// file that nothing here opens.
+    @Test func whatCannotBeReadIsSaidToBeSo() async throws {
+        let video = try await Fixtures.video(to: dir.file("a.mov"), fileType: .mov)
+        let other = dir.file("a.mts")
+        try FileManager.default.copyItem(at: video, to: other)
+        #expect(await TakenPlace.look(in: other) == .unread)
         let url = dir.file("a.jpg")
         try Data("words".utf8).write(to: url)
-        #expect(await !TakenPlace.isSaid(in: url))
+        #expect(await TakenPlace.look(in: url) == .unread)
         #expect(await !TakenPlace.remove(from: url, to: dir.file("b.jpg")))
     }
 }
