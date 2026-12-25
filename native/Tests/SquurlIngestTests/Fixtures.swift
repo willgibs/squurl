@@ -328,6 +328,16 @@ enum Fixtures {
 
 enum FixtureError: Error { case encode(String) }
 
+extension Duration {
+    /// For a wait for what is sure to come: past it something hangs. Never a measure of how fast it
+    /// comes, which on a busy Mac can take ten times as long.
+    static let untilStuck = Duration.seconds(300)
+}
+
+extension IngestWorker {
+    func waitUntilIdle() async -> Bool { await waitUntilIdle(timeout: .untilStuck) }
+}
+
 extension HEICEncoder {
     /// The Mac's own, for the few tests that are about HEIC: one after another, and however long it has
     /// others to serve. Nil where there is none.
@@ -440,7 +450,7 @@ final class EventLog: Sendable {
     /// Waits (up to a generous limit, as delivery is asynchronous) until the events seen so
     /// far satisfy `condition`. Never a fixed sleep: it returns as soon as they do.
     func waitFor(
-        timeout: Duration = .seconds(30), _ condition: @Sendable ([IngestEvent]) -> Bool
+        timeout: Duration = .untilStuck, _ condition: @Sendable ([IngestEvent]) -> Bool
     ) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {

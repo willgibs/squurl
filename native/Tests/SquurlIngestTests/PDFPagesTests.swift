@@ -367,7 +367,7 @@ import Testing
         #expect(try await store.pdfPages(ids[1])?.pages == nil)
         let order = EventLog(worker.events())
         quiet.withLock { $0 = true }
-        let end = ContinuousClock.now + .seconds(20)
+        let end = ContinuousClock.now + .untilStuck
         while try await store.nextUnreadPDF() != nil, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(20))
         }
