@@ -1,3 +1,4 @@
+import { MockLibrary } from "@squurl/core-mock";
 import { TooltipProvider } from "@squurl/ui";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
@@ -10,6 +11,11 @@ import "./preview.css";
 // notifications" as a page error. The app does not do this; the story harness does. Storybook's
 // own guard against starting it twice keeps it off.
 Object.assign(globalThis, { __STORYBOOK_HIGHLIGHT_INITIALIZED: true });
+
+// Every story's library makes the pictures of new saves this late, where a run of the specs asks for
+// it. Not of what a story puts in before its window stands: that library is there already.
+MockLibrary.latePictures = () =>
+  document.querySelector(".sq-shell:not([data-settling])") ? window.__latePictures : undefined;
 
 /**
  * Sets the same root attributes a design-token system would:
