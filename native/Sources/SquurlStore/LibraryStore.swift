@@ -386,8 +386,11 @@ public final class LibraryStore: Sendable {
     public func close() throws {
         copies.close()
         try pool.close()
-        // Lets the next open skip `quick_check` if one ran in the last day.
-        FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+        // Lets the next open skip `quick_check` if one ran in the last day. Not in a library that has
+        // come to this place since, which was not the one closed: its disk may have been pulled.
+        if isInPlace {
+            FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+        }
         lock.release()
     }
 

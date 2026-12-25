@@ -236,12 +236,13 @@ import Testing
         try mac.usedBefore()
         let seat = mac.start()
         await seat.settled()
+        // Nothing can be written there. Its rights alone would be set right again.
         let support = mac.support.path(percentEncoded: false)
-        chmod(support, 0o500)
+        #expect(chflags(support, UInt32(UF_IMMUTABLE)) == 0)
         for _ in 0..<2 {
             await #expect(throws: ServiceError.self) { _ = try await seat.openNew() }
         }
-        chmod(support, 0o700)
+        #expect(chflags(support, 0) == 0)
         #expect(await seat.get().place.state == .notThere)
         #expect(!mac.there(mac.usual))
         let beside = mac.usual.deletingLastPathComponent().appending(path: "Main 2.squurllibrary")

@@ -1,0 +1,77 @@
+import Foundation
+import SquurlModels
+import Testing
+
+@testable import SquurlStore
+
+/// A library that is open, and what lies at its path meanwhile.
+@Suite struct LibraryPlaceTests {
+    /// Moves the library away and puts a copy in its place, as another mounting of its disk does:
+    /// the same names, other files.
+    private func replaced(_ dir: TempDir) throws -> URL {
+        let aside = dir.url.appending(path: "Aside.squurllibrary")
+        try FileManager.default.moveItem(at: dir.libraryURL, to: aside)
+        try FileManager.default.copyItem(at: aside, to: dir.libraryURL)
+        return aside
+    }
+
+    /// Its disk was pulled and is back. The copy was never closed, and is checked as it opens.
+    @Test func closingSaysNothingOfWhatLiesThereNow() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        _ = try replaced(dir)
+        try await store.close()
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: dir.libraryURL.appending(path: "squurl.closed").path))
+        let again = try LibraryStore.open(at: dir.libraryURL)
+        #expect(again.ranIntegrityCheck)
+        try await again.close()
+        #expect(
+            FileManager.default.fileExists(
+                atPath: dir.libraryURL.appending(path: "squurl.closed").path))
+    }
+
+    @Test func itKnowsWhetherItIsInItsPlace() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        #expect(store.isInPlace)
+        let aside = dir.url.appending(path: "Aside.squurllibrary")
+        try FileManager.default.moveItem(at: dir.libraryURL, to: aside)
+        #expect(!store.isInPlace)
+        try FileManager.default.moveItem(at: aside, to: dir.libraryURL)
+        #expect(store.isInPlace)
+        _ = try replaced(dir)
+        #expect(!store.isInPlace)
+        try await store.close()
+    }
+
+    /// The folders in a library are made as they are needed, and the library's own never.
+    @Test func noFolderIsMadeWhereItWas() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let folder = store.package.originalsURL.appending(path: "2026/12")
+        try store.package.makeFolder(folder)
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+        try FileManager.default.moveItem(
+            at: dir.libraryURL, to: dir.url.appending(path: "Aside.squurllibrary"))
+        #expect(throws: StoreError.closed) { try store.package.makeFolder(folder) }
+        #expect(throws: (any Error).self) { try store.snapshot() }
+        #expect(!FileManager.default.fileExists(atPath: dir.libraryURL.path))
+        try await store.close()
+    }
+
+    @Test func whatIsALibrary() async throws {
+        let dir = try TempDir()
+        #expect(!LibraryStore.isLibrary(at: dir.libraryURL))
+        try FileManager.default.createDirectory(
+            at: dir.libraryURL.appending(path: "originals"), withIntermediateDirectories: true)
+        #expect(!LibraryStore.isLibrary(at: dir.libraryURL))
+        try FileManager.default.removeItem(at: dir.libraryURL)
+        let store = try makeStore(dir)
+        #expect(LibraryStore.isLibrary(at: dir.libraryURL))
+        try await store.close()
+        try FileManager.default.removeItem(at: store.package.manifestURL)
+        #expect(LibraryStore.isLibrary(at: dir.libraryURL), "its database is there")
+    }
+}
