@@ -82,6 +82,10 @@ public enum MediaProbe {
     static let streamingTypes: Set<String> = [
         "public.jpeg", "public.png", "public.heic", "public.heif", "public.avif", "public.tiff",
     ]
+    /// Images that can be made of tiles.
+    private static let tiledTypes: Set<String> = [
+        "public.heic", "public.heif", "public.avif", "public.tiff",
+    ]
     /// Pixel ceilings (width x height). Above them the file is kept, marked failed, never
     /// decoded. The streaming ceiling bounds time, the other one memory (64 MP is 256 MB and more).
     static let streamingPixelLimit = 1_000_000_000
@@ -98,7 +102,7 @@ public enum MediaProbe {
         }
         let limit =
             streamingTypes.contains(type) ? streamingPixelLimit : wholeDecodePixelLimit
-        let held = heldAtOnce(width, height, properties)
+        let held = heldAtOnce(type, width, height, properties)
         guard isWithin(limit, width, height),
             held.map({ isWithin(wholeDecodePixelLimit, $0.width, $0.height) }) ?? true
         else {
@@ -111,12 +115,15 @@ public enum MediaProbe {
     /// a pixel), and one tile of an image made of tiles. A HEIC or an AVIF in one piece is a single
     /// tile (measured: 6 bytes a pixel).
     private static func heldAtOnce(
-        _ width: Int, _ height: Int, _ properties: [CFString: Any]
+        _ type: String, _ width: Int, _ height: Int, _ properties: [CFString: Any]
     ) -> (width: Int, height: Int)? {
-        let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
-        if let kind = png?[kCGImagePropertyPNGInterlaceType] as? Int, kind != 0 {
-            return (width, height)
+        if type == UTType.png.identifier {
+            let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+            let kind = png?[kCGImagePropertyPNGInterlaceType] as? Int ?? 0
+            return kind == 0 ? nil : (width, height)
         }
+        // In a JPEG these are notes, copied from the file it was made from, as in a PNG.
+        guard tiledTypes.contains(type) else { return nil }
         let tiles = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
         guard let tile = tiles?[kCGImagePropertyTIFFTileWidth] as? Int,
             let length = tiles?[kCGImagePropertyTIFFTileLength] as? Int
