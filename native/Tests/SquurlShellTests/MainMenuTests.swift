@@ -80,6 +80,7 @@ import Testing
                 "Files · pageCommand: · kinds.file", "-",
                 "# Card Size", "Small · pageCommand: · cards.small",
                 "Medium · pageCommand: · cards.medium", "Large · pageCommand: · cards.large", "-",
+                "See Everything · pageCommand: · everything.see", "-",
                 "Show Inspector · pageCommand: · ⌘I · focus.inspector",
                 "Hide Sidebar · pageCommand: · ⌃⌘S · rail.toggle", "-",
                 "Present · pageCommand: · ⌥⌘P · board.present", "-",

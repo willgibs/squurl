@@ -280,6 +280,7 @@ public enum MainMenu {
         ),
     ]
     static let viewItems: [[PageItem]] = [
+        [page("everything.see", "See Everything")],
         [
             page("focus.inspector", "Show Inspector", "i", symbol: "sidebar.right"),
             page("rail.toggle", "Hide Sidebar", "s", [.control, .command], symbol: "sidebar.left"),
