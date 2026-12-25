@@ -33,6 +33,7 @@ import {
   type Speed,
   seekTo,
   speedOf,
+  toMillisecond,
 } from "./playback.ts";
 import type { PlayerFile, PlayerKind } from "./player.ts";
 import { CANNOT_PLAY, openFileWords } from "./playWords.ts";
@@ -48,8 +49,11 @@ export interface PlayerHandle {
   /** What shows the frame that is seen; "still" for a picture that does not move, null while none
    * is, and false where it cannot be played. */
   frame(): HTMLVideoElement | HTMLCanvasElement | "still" | null | false;
-  /** To a moment of a video, in seconds, where it stands still. */
+  /** To a moment of a video, in seconds, where it stands on its frame. */
   seek(at: number): void;
+  /** Stops a video on the frame that is seen, and says its moment as it is stored. Null where there
+   * is none to stand on: it is not there yet, cannot be played, or is no video. */
+  still(): Promise<number> | null;
 }
 
 export interface FocusPlayerProps {
@@ -78,6 +82,12 @@ export interface FocusPlayerProps {
   wake(): void;
   announce(text: string): void;
   /** Keeps what `el` shows, a frame `at` seconds in, as a picture; absent where it cannot be. */
+  /** Some of what was said of it is of a moment of its own. */
+  moments: boolean;
+  /** Where it stands on a frame, whether a moment is that frame's; null while it moves. */
+  onStand(is: ((at: number) => boolean) | null): void;
+  /** It cannot be played. */
+  onFail(): void;
   onKeep?: ((el: HTMLVideoElement | HTMLCanvasElement, at: number) => Promise<void>) | undefined;
   /** A video that cannot be played offers to open its file here. */
   file?: PlayerFile | undefined;
@@ -96,6 +106,8 @@ const MIN_CAPSULE = 280;
 const TAP_MS = 250;
 /** The small sign goes as long after the last key as the controls do after the pointer. */
 const SIGN_MS = 2000;
+/** Without the frames' times, a moment so close to where it stands is where it stands. */
+const SAME_MOMENT_S = 0.005;
 /** The frame is said once the stepping rests. */
 const TOLD_MS = 300;
 
@@ -218,7 +230,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         // A video opens playing with sound off, unless motion is reduced.
         const to = asked.current;
         asked.current = null;
-        if (to !== null) seek(to);
+        if (to !== null) void film.standAt(to);
         if (to !== null || reducedMotion()) atRest();
         else v.play().catch(atRest);
       });
@@ -313,7 +325,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     speed: r.speed,
     stretch: r.stretch,
     standing: r.standing,
-    frame: r.standing ? r.frame : -1,
+    frame: r.playing ? -1 : r.frame,
   });
 
   // ------------------------------------------------------- animated picture
@@ -386,10 +398,29 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   };
   useEffect(() => () => clearTimeout(signs.current), []);
 
+  // Whether a moment is of the frame that is seen is asked of what stands: the frames' times are read
+  // for it, which a video that is only paused has not needed yet.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: told again as another frame is seen.
+  useEffect(() => {
+    const r = reel.current;
+    if (!r || !active || s.playing) return;
+    const { onStand, moments } = latest.current;
+    if (moments) void r.know();
+    onStand((at) =>
+      r.times ? frameAt(r.times, at) === r.frame : Math.abs(at - r.moment) < SAME_MOMENT_S,
+    );
+    return () => latest.current.onStand(null);
+  }, [active, s.playing, s.standing, s.frame, s.second]);
+  useEffect(() => {
+    if (failed) latest.current.onFail();
+  }, [failed]);
+
   const say = (text: string) => latest.current.announce(text);
+  /** Taken to a frame for the sake of something else, which says more than its number. */
+  const led = useRef(false);
   // Which frame it is, said once: a held key goes through many.
   useEffect(() => {
-    if (!s.standing || s.frame < 0) return;
+    if (!s.standing || s.frame < 0 || led.current) return;
     const t = setTimeout(() => {
       const count = reel.current?.count ?? 0;
       if (count > 0) latest.current.announce(frameOf(s.frame, count));
@@ -405,6 +436,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     say(r.playing ? "Playing" : "Paused");
   };
   const step = (by: 1 | -1, held = false) => {
+    led.current = false;
     reel.current?.step(by, held);
     showSign("frame");
   };
@@ -508,14 +540,16 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     props.ref,
     (): PlayerHandle => ({
       seek(to) {
-        const v = video.current;
-        if (!active) {
-          asked.current = failed ? null : to;
-          return;
-        }
-        reel.current?.pause();
-        const at = seek(to);
-        if (v && at !== null) say(clockOf(at, v.duration));
+        led.current = true;
+        const r = reel.current;
+        if (!active) asked.current = failed ? null : to;
+        else if (r instanceof FilmReel) void r.standAt(to);
+      },
+      still() {
+        const r = reel.current;
+        if (!active || !(r instanceof FilmReel)) return null;
+        led.current = true;
+        return r.settle().then(() => toMillisecond(r.moment));
       },
       frame() {
         if (failed) return still.current ? "still" : false;
