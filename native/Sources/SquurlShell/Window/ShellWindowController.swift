@@ -67,7 +67,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// Told as the window starts into full screen, before AppKit's transition (`WindowReveal`).
     var onWillEnterFullScreen: (@MainActor () -> Void)?
     /// Where the page asked the window buttons' centers to sit, from the window's top
-    /// (`shell.setWindowButtons`); nil leaves them where AppKit puts them.
+    /// (`shell.setWindowButtons`), in its own pixels; nil leaves them where AppKit puts them.
     private(set) var buttonsCenterY: CGFloat?
     /// The page asked for the window buttons to be out of sight (`shell.hideWindowButtons`).
     private(set) var buttonsHidden = false
@@ -80,7 +80,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
     init(
         configuration: WKWebViewConfiguration, title: String, vibrancy: Bool,
-        placement: TrafficLightPlacement = ShellChrome.trafficLights, placementFile: URL? = nil
+        placement: TrafficLightPlacement = ShellChrome.trafficLights, placementFile: URL? = nil,
+        textSize: TextSize = .standard
     ) {
         self.vibrancy = vibrancy
         self.placement = placement
@@ -95,7 +96,6 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = false
         window.tabbingMode = .disallowed
-        window.contentMinSize = ShellChrome.minimumContentSize
         window.isReleasedWhenClosed = false
         // The app keeps its window's place itself (window.json); the system's saved state would
         // write under the person's Library, even in a check, and could bring back full screen.
@@ -106,6 +106,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         webView.followReducedTransparency()
         webView.allowsBackForwardNavigationGestures = false
         webView.autoresizingMask = [.width, .height]
+        webView.pageZoom = textSize.zoom
 
         super.init()
         window.delegate = self
@@ -140,7 +141,58 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
             window.contentView = webView
         }
         restorePlacement()
+        window.contentMinSize = minimumContentSize(in: window.screen?.visibleFrame.size)
         positionTrafficLights()
+    }
+
+    // MARK: Text size
+
+    private func minimumContentSize(in room: CGSize?) -> CGSize {
+        Self.minimumContentSize(zoom: webView.pageZoom, in: room)
+    }
+
+    /// The smallest the window's content may be: the page needs as many of its own pixels at every
+    /// text size, so the window grows with it, as far as a screen of `room` has them. On a small
+    /// display, itself set to larger text, the page then has fewer, and folds for them.
+    static func minimumContentSize(zoom: CGFloat, in room: CGSize?) -> CGSize {
+        let least = ShellChrome.minimumContentSize
+        let wanted = CGSize(width: least.width * zoom, height: least.height * zoom)
+        guard let room else { return wanted }
+        return CGSize(
+            width: max(least.width, min(wanted.width, room.width)),
+            height: max(least.height, min(wanted.height, room.height)))
+    }
+
+    /// Draws the interface at `size`. A window that is now too small grows from its top left, and
+    /// stays on its screen if it was.
+    func setTextSize(_ size: TextSize) {
+        webView.pageZoom = size.zoom
+        window.contentMinSize = minimumContentSize(in: window.screen?.visibleFrame.size)
+        positionTrafficLights()
+        growToMinimum()
+    }
+
+    private func growToMinimum() {
+        guard !inFullScreen, !window.styleMask.contains(.fullScreen) else { return }
+        let screen = window.screen?.visibleFrame
+        let was = window.frame
+        let least = window.frameRect(
+            forContentRect: NSRect(origin: .zero, size: window.contentMinSize)
+        ).size
+        guard was.width < least.width || was.height < least.height else { return }
+        let width = max(was.width, least.width)
+        let height = max(was.height, least.height)
+        var frame = NSRect(x: was.minX, y: was.maxY - height, width: width, height: height)
+        if let screen, screen.contains(was) {
+            frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - width))
+            frame.origin.y = max(screen.minY, min(frame.minY, screen.maxY - height))
+        }
+        window.setFrame(frame, display: true)
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        guard isPlaced else { return }
+        window.contentMinSize = minimumContentSize(in: window.screen?.visibleFrame.size)
     }
 
     /// The saved frame, brought onto a screen when it is off every screen or too large, and the
@@ -150,7 +202,10 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         defer { isPlaced = true }
         let screens = NSScreen.screens.map(\.visibleFrame)
         let minimum = window.frameRect(
-            forContentRect: NSRect(origin: .zero, size: ShellChrome.minimumContentSize)
+            forContentRect: NSRect(
+                origin: .zero,
+                size: minimumContentSize(
+                    in: (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size))
         ).size
         guard let file = placementFile, let saved = WindowPlacement.load(from: file),
             let primary = screens.first
@@ -228,6 +283,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
 
     func windowDidExitFullScreen(_ notification: Notification) {
         inFullScreen = false
+        // The text may have been made larger meanwhile.
+        growToMinimum()
         positionTrafficLights()
         fadeButtons(animated: false)
         savePlacement()
@@ -372,9 +429,9 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     }
 
     /// The page's center for the buttons (private layout, as the custom inset is): each button's
-    /// origin moves so its center is `buttonsCenterY` from the window's top, the title bar
-    /// growing first only if it is too short to hold them there. The system's place is kept as
-    /// distances from the window's top, so it is put back right after a resize too.
+    /// origin moves so its center is `buttonsCenterY` of the page's pixels from the window's top, the
+    /// title bar growing first only if it is too short to hold them there. The system's place is kept
+    /// as distances from the window's top, so it is put back right after a resize too.
     private func positionButtonsVertically() {
         let buttons = windowButtons
         guard buttons.count == 3, let container = buttons[0].superview,
@@ -390,7 +447,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
             button.setFrameOrigin(
                 NSPoint(x: button.frame.minX, y: container.isFlipped ? y : y - button.frame.height))
         }
-        guard let centerY = buttonsCenterY else {
+        guard let centerY = buttonsCenterY.map({ $0 * webView.pageZoom }) else {
             guard let saved = systemButtonPlace else { return }
             if let titlebar, let tall = saved.titlebarHeight, titlebar.frame.height != tall {
                 titlebar.frame = NSRect(

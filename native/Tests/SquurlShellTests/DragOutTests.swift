@@ -40,6 +40,7 @@ final class FakeDragSource: DragOutSource {
     var held: [Bool] = []
     var appearance = NSAppearance(named: .aqua)!
     var isFlipped = true
+    var zoom: CGFloat = 1
     var begun: [[NSDraggingItem]] = []
     var holdNext = false
     var hold: CheckedContinuation<NSDragOperation, Never>?

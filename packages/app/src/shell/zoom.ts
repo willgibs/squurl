@@ -1,5 +1,7 @@
 // The focused view's zoom model (round 10, boards R10-1 and R10-4). Pure functions, no DOM.
-// Sizes are CSS px. A scale of 1 shows one file pixel per CSS pixel: "100%".
+// Sizes are CSS px. A scale of 1 shows one file pixel per point of the screen: "100%". That is one
+// CSS px, unless the page is drawn larger for larger text: `ownSize` turns a file's size into CSS px.
+import { pageZoom } from "@squurl/canvas/density";
 
 export interface Size {
   readonly w: number;
@@ -82,6 +84,12 @@ export function closestOf({ w, h }: Size, ratio: number): number | undefined {
   let part = 1 / 2;
   while (pixels * part * part > READ_PIXELS) part /= 2;
   return part / Math.max(1, ratio);
+}
+
+/** How large a file of so many pixels is in the page at 100%, whatever the text size. */
+export function ownSize(n: Size): Size {
+  const zoom = pageZoom();
+  return zoom === 1 ? n : { ...n, w: n.w / zoom, h: n.h / zoom };
 }
 
 export function usable(n: Size): Size {

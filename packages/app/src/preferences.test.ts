@@ -46,6 +46,7 @@ describe("the table", () => {
       "search.recentColors",
       "palette.recent",
       "window.appearance",
+      "window.textSize",
       "inbox.sortLater",
       "inbox.arrivalsSeen",
       "rediscover.day",

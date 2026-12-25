@@ -7,6 +7,7 @@
 # the app never takes the focus. Leaves nothing running and removes the temporary folder.
 # SQUURL_PICTURES_FOLDER=<folder> brings in that folder in place of the one made here; it is only read.
 # Usage: native/App/scripts/pictures.sh [pattern] [path/to/Debug/Squurl.app]
+# SQUURL_PICTURES_TEXT=<110, 125 or 150> draws the interface at that text size, chosen from the menu.
 # A pattern (a regular expression) draws only the pictures whose names match, e.g. 'focus-.*-light-default'.
 # Output: docs/private/pictures/<yyyy-mm-dd-hhmm>/ in the main checkout (not in git).
 set -euo pipefail

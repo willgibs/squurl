@@ -253,6 +253,7 @@ export class Shell {
         return "null";
       }
       // Sent and forgotten: the window's buttons and the look are the Mac's.
+      case "shell.setTextSize":
       case "shell.setAppearance":
       case "shell.setWindowButtons":
       case "shell.hideWindowButtons":

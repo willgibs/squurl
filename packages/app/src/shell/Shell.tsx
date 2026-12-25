@@ -30,6 +30,7 @@ import type {
   RGB24,
 } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
+import { setPageZoom } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type Condition,
@@ -40,6 +41,7 @@ import {
 } from "@squurl/data";
 import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
 import {
+  type CSSProperties,
   type ReactElement,
   useCallback,
   useEffect,
@@ -90,6 +92,7 @@ import { focusIsFree } from "./focus.ts";
 import type { FocusKeeper } from "./focusKept.ts";
 import { focusGridAfter } from "./gridFocus.ts";
 import { useEvent, useLibrary } from "./hooks.ts";
+import { useHostChoice } from "./hostChoice.ts";
 import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
 import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
@@ -124,6 +127,7 @@ import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, LoadingState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
+import { textSizesFor } from "./textSizes.ts";
 import type { UpdateNoteView } from "./updateNote.ts";
 import { useUpdateState } from "./updates.ts";
 import { useAnyAppOffer } from "./useAnyAppOffer.ts";
@@ -1171,6 +1175,22 @@ export function Shell({
   // the menu bar their items can be chosen from then on.
   const Doing = usePart(doingPart, drawn);
   usePaletteCommands(Doing?.appearanceCommands(() => appearance, chooseAppearance) ?? NO_COMMANDS);
+  const { setTextSize } = host;
+  const [textSize, chooseTextSize] = useHostChoice(PREFERENCES.textSize, setTextSize);
+  usePaletteCommands(
+    (setTextSize &&
+      Doing?.textSizeCommands(
+        () => textSize,
+        () => textSizesFor(window.screen, textSize),
+        chooseTextSize,
+      )) ??
+      NO_COMMANDS,
+  );
+  // What is drawn on a canvas, and a picture at 100%, go by the screen's pixels. Told before the first
+  // of them is drawn.
+  const textZoom = setTextSize ? textSize / 100 : 1;
+  useState(() => setPageZoom(textZoom));
+  useLayoutEffect(() => setPageZoom(textZoom), [textZoom]);
   // Sort has the Inspector away until it is asked for, and forgets that as it closes. While a day of
   // Rediscover goes on, it is there only as the label it brings.
   const day = rediscover.on && rediscover.steps;
@@ -1549,6 +1569,8 @@ export function Shell({
       <div
         ref={shell}
         className="sq-shell"
+        // The window's own buttons do not grow with the page.
+        style={setTextSize && ({ "--sq-text-zoom": textZoom } as CSSProperties)}
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
         data-no-window-controls={host.windowControls === false ? "" : undefined}

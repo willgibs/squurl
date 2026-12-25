@@ -271,7 +271,8 @@ final class NativeCommands {
 
         let dark = source.appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let grab = CGPoint(x: held.grab?.x ?? 0.5, y: held.grab?.y ?? 0.5)
-        let drawn = DragPicture.draw(held.pieces, count: held.count, grab: grab, dark: dark)
+        let drawn = DragPicture.draw(
+            held.pieces, count: held.count, grab: grab, dark: dark, zoom: source.zoom)
         let at = source.viewPoint(event)
         let size = drawn.image.size
         let frame = NSRect(

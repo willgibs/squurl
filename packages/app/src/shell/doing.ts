@@ -2,6 +2,6 @@
 // screen shows nothing of it. Asked for sooner, it waits in line for this (acts.ts). With it come the commands for
 // it that the palette lists and the menu bar runs.
 export { collectionActs } from "../collections/collectionActs.ts";
-export { appearanceCommands, windowCommands } from "../palette/builtins.ts";
+export { appearanceCommands, textSizeCommands, windowCommands } from "../palette/builtins.ts";
 export { add, save } from "./adding.ts";
 export { actOn, restoreItems, untag } from "./itemActs.ts";

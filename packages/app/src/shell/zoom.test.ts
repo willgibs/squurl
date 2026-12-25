@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setPageZoom } from "@squurl/canvas/density";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   clampView,
   clampZoom,
@@ -9,9 +10,13 @@ import {
   maxZoom,
   openingRect,
   openingView,
+  ownSize,
   type Size,
   type Stage,
   stopsShort,
+  UNSIZED,
+  usable,
+  viewRect,
 } from "./zoom.ts";
 import {
   fitView,
@@ -310,5 +315,43 @@ describe("a picture of more pixels than a window may hold", () => {
       expect(maxZoom(at(w, h, 2), s)).toBe(MAX_ZOOM);
       expect(stopsShort(at(w, h, 2), s)).toBe(false);
     }
+  });
+});
+
+describe("a page that is drawn larger", () => {
+  afterEach(() => setPageZoom(1));
+
+  it("shows a file as large as at any other text size, and at 100% a pixel of it as one point", () => {
+    // A window of the same points has fewer of the page's pixels.
+    const seen = (zoom: number) => {
+      setPageZoom(zoom);
+      const s: Stage = { w: 1800 / zoom, h: 1200 / zoom, inspector: 0 };
+      const opens = viewRect(openingView(ownSize(SMALL), s), ownSize(SMALL));
+      const n = ownSize(POSTER);
+      const full = zoomAbout(openingView(n, s), 1, { x: 300, y: 300 }, n, s);
+      expect(readout(full.k, n, s)).toEqual({ on: "100" });
+      const at = viewRect(full, n);
+      return [opens.w, opens.h, at.w, at.h].map((v) => Math.round(v * zoom));
+    };
+    expect(seen(1)).toEqual([1000, 800, 1600, 2000]);
+    for (const zoom of [1.1, 1.25, 1.5]) expect(seen(zoom)).toEqual(seen(1));
+  });
+
+  it("reads no more of a picture of very many pixels than at any other text size", () => {
+    const map = { w: 14_000, h: 10_000 };
+    // How many of the screen's pixels it is wide at its closest.
+    const read = (zoom: number) => {
+      setPageZoom(zoom);
+      const s: Stage = { w: 1440 / zoom, h: 900 / zoom, inspector: 0 };
+      const n = { ...ownSize(map), closest: closestOf(map, 2) };
+      return maxZoom(n, s) * n.w * zoom * 2;
+    };
+    expect(read(1)).toBe(7000);
+    for (const zoom of [1.1, 1.25, 1.5]) expect(read(zoom)).toBeCloseTo(7000);
+  });
+
+  it("leaves one without a stated size to fill the stage", () => {
+    setPageZoom(1.5);
+    expect(usable(ownSize({ w: 0, h: 0 }))).toEqual(UNSIZED);
   });
 });

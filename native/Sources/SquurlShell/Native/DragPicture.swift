@@ -3,7 +3,8 @@ import SquurlModels
 
 /// The system's drag picture for saves dragged out of the window, drawn as the page's stack
 /// (packages/app/src/grid/DragStack.tsx and its rules in shell.css), so nothing the person holds
-/// changes at the hand-off. Coordinates are CSS px from the pointer, running down.
+/// changes at the hand-off. Coordinates are CSS px from the pointer, running down; `zoom` is how many
+/// points one of them is (`TextSize`).
 @MainActor
 enum DragPicture {
     /// DragStack `WIDE`: the top picture's width.
@@ -54,7 +55,9 @@ enum DragPicture {
     /// Draws up to the last three pieces (bottom first, the top last), with the count badge when
     /// more than one save is held. `grab` is where the pointer holds the top picture, as
     /// fractions of its width and height.
-    static func draw(_ all: [Piece], count: Int, grab: CGPoint, dark: Bool) -> Drawn {
+    static func draw(
+        _ all: [Piece], count: Int, grab: CGPoint, dark: Bool, zoom: CGFloat = 1
+    ) -> Drawn {
         let pieces = Array(all.suffix(3))
         let top = size(of: pieces.last ?? Piece())
         let left = -min(max(grab.x, 0), 1) * top.width
@@ -95,8 +98,10 @@ enum DragPicture {
             height: ceil(bounds.maxY + 34) - minY)
 
         // Drawn now, at twice the size for Retina screens, in a context that runs down as CSS does.
-        let scale: CGFloat = 2
-        let image = NSImage(size: bounds.size)
+        let scale = 2 * zoom
+        let image = NSImage(
+            size: CGSize(width: bounds.width * zoom, height: bounds.height * zoom))
+        let origin = CGPoint(x: bounds.minX * zoom, y: bounds.minY * zoom)
         guard
             let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale),
@@ -104,8 +109,8 @@ enum DragPicture {
                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
                 bitsPerPixel: 0),
             let base = NSGraphicsContext(bitmapImageRep: rep)
-        else { return Drawn(image: image, origin: bounds.origin) }
-        rep.size = bounds.size
+        else { return Drawn(image: image, origin: origin) }
+        rep.size = image.size
         let cg = base.cgContext
         cg.scaleBy(x: scale, y: -scale)
         cg.translateBy(x: -bounds.minX, y: -bounds.minY - bounds.height)
@@ -119,7 +124,7 @@ enum DragPicture {
                 let r = CGRect(
                     x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height)
                 if let thumbnail = piece.thumbnail {
-                    drawPicture(thumbnail, in: r, cg)
+                    drawPicture(thumbnail, in: r, zoom: zoom, cg)
                 } else {
                     piece.icon?.draw(
                         in: r, from: .zero, operation: .sourceOver, fraction: 1,
@@ -139,17 +144,19 @@ enum DragPicture {
         }
         NSGraphicsContext.restoreGraphicsState()
         image.addRepresentation(rep)
-        return Drawn(image: image, origin: bounds.origin)
+        return Drawn(image: image, origin: origin)
     }
 
     /// A thumbnail filling its rounded place (`object-fit: cover`), with the drag shadow
     /// (`--sq-drag-shadow`: a 0.5 px ring and a soft shadow below).
-    private static func drawPicture(_ image: NSImage, in r: CGRect, _ cg: CGContext) {
+    private static func drawPicture(
+        _ image: NSImage, in r: CGRect, zoom: CGFloat, _ cg: CGContext
+    ) {
         let path = CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
         cg.saveGState()
         // The shadow's offset is in the bitmap's own space, where y runs up.
         cg.setShadow(
-            offset: CGSize(width: 0, height: -12), blur: 22,
+            offset: CGSize(width: 0, height: -12 * zoom), blur: 22 * zoom,
             color: NSColor.black.withAlphaComponent(0.45).cgColor)
         cg.addPath(path)
         cg.setFillColor(NSColor.black.cgColor)

@@ -5,8 +5,9 @@
 
 .sq-shell {
   /* Where the first control after the window's own buttons starts (the Mac app): the hidden
-     rail's toggle, and the focused view's counter under `data-window-controls`. */
-  --sq-window-controls-end: 92px;
+     rail's toggle, and the focused view's counter under `data-window-controls`. The buttons end 80
+     points from the edge, however large the page is drawn. */
+  --sq-window-controls-end: calc(80px / var(--sq-text-zoom, 1) + 12px);
   /* Where what stands after the hidden rail's toggle starts: the toolbar, the Sort page's line. */
   --sq-rail-toggle-end: calc(var(--sq-window-controls-end) + var(--sq-control-lg) + 12px);
 

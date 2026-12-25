@@ -4,6 +4,7 @@
  */
 
 import { arrowBounds, arrowOf, arrowPath, pieceLines, piecePath, SHADE, shadeOf } from "./arrow.ts";
+import { screenPixels } from "./density.ts";
 import type { DrawItem, ItemFace, ItemPlace } from "./faces.ts";
 import {
   containsBox,
@@ -629,7 +630,7 @@ export class NodeLayer {
   #pixels(n: BoardNode, item: BoardItem | undefined, zoom: number, now: number): number {
     const { density } = this.#opts;
     if (density !== undefined) return Math.ceil(pixelsFor(n, item, zoom * density));
-    return stepped(pixelsFor(n, item, zoom * (globalThis.devicePixelRatio || 1)), now);
+    return stepped(pixelsFor(n, item, zoom * screenPixels()), now);
   }
 
   /** The zoom has settled: pictures as sharp as it needs. */

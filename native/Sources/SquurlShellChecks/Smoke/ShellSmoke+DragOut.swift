@@ -6,8 +6,12 @@ import WebKit
 /// gives them: WebKit does more with those than the page hears of. No drag of the system's begins, a
 /// stand-in has its place, and the Mac's own pointer is never touched.
 extension ShellSmoke {
-    /// Has the place of the system's drag, and keeps the names of what it was given.
-    @MainActor private final class StandIn { var took: [String]? }
+    /// Has the place of the system's drag, and keeps the names of what it was given and where its
+    /// picture is.
+    @MainActor private final class StandIn {
+        var took: [String]?
+        var picture = NSRect.zero
+    }
 
     /// For one of them, from the search for it to its closing.
     private static let dragMilliseconds = 30_000
@@ -15,18 +19,38 @@ extension ShellSmoke {
     static func checkDragOut(_ host: ShellHost, _ check: (String, Bool, String) -> Void)
         async throws
     {
+        let plain = try await dragOut(
+            [
+                ("Smoke red", "a picture", ".sq-morph-image"),
+                ("Smoke loop", "a video", "video.sq-focus-media[data-shown]"),
+                ("Book", "a PDF's page", ".sq-pdf[data-up]"),
+            ], from: host, check)
+        // The interface drawn larger: the page tells its places in its own pixels, and the pointer's
+        // come in the window's.
+        try await atTextSize(150, host, check) {
+            let larger = try await dragOut(
+                [("Smoke red", "a picture at 150 percent", ".sq-morph-image")], from: host, check)
+            check(
+                "what is dragged is as much larger as the page", abs(larger - plain * 1.5) < 2,
+                "\(Int(plain)) points wide, then \(Int(larger))")
+        }
+    }
+
+    /// Drags each of them out in turn, and says how wide the picture under the pointer was for the
+    /// first.
+    private static func dragOut(
+        _ things: [(title: String, what: String, there: String)], from host: ShellHost,
+        _ check: (String, Bool, String) -> Void
+    ) async throws -> CGFloat {
         guard let web = host.webView as? ShellWebView, web.window != nil else {
             check("what is open is dragged into another app", false, "no window")
-            return
+            return 0
         }
+        var wide: CGFloat = 0
         let (held, begins) = (web.buttonHeld, web.beginDrag)
         defer { (web.buttonHeld, web.beginDrag) = (held, begins) }
         web.buttonHeld = { true }
-        for (title, what, there) in [
-            ("Smoke red", "a picture", ".sq-morph-image"),
-            ("Smoke loop", "a video", "video.sq-focus-media[data-shown]"),
-            ("Book", "a PDF's page", ".sq-pdf[data-up]"),
-        ] {
+        for (title, what, there) in things {
             let open = try await evaluate(
                 in: host, dragOpens,
                 ["ceiling": dragMilliseconds, "title": title, "there": there])
@@ -38,6 +62,7 @@ extension ShellSmoke {
             }
             let system = StandIn()
             web.beginDrag = { items, _ in
+                system.picture = items.first?.draggingFrame ?? .zero
                 system.took = items.map { ($0.item as? URL)?.lastPathComponent ?? "no file" }
             }
             web.mouseDown(with: try mouse(.leftMouseDown, x, y, in: web))
@@ -52,6 +77,7 @@ extension ShellSmoke {
             // It came up in the other app: all the window hears is that the drag has ended.
             let taken = system.took
             if taken != nil { web.endedDrag(.copy) }
+            if wide == 0 { wide = system.picture.width }
             let after = try await evaluate(in: host, dragIsOver, ["there": there])
             check(
                 "\(what) dragged into another app is as it was, and nothing is chosen as text",
@@ -64,13 +90,14 @@ extension ShellSmoke {
                 "the first click beside \(what) then closes it", closed["closed"] as? Bool == true,
                 "\(closed["how"] ?? "?")")
         }
+        return wide
     }
 
     /// A mouse event at a place of the page.
-    private static func mouse(
+    static func mouse(
         _ type: NSEvent.EventType, _ x: Double, _ y: Double, in web: ShellWebView
     ) throws -> NSEvent {
-        let place = web.isFlipped ? CGPoint(x: x, y: y) : CGPoint(x: x, y: web.bounds.height - y)
+        let place = web.viewPoint(fromPage: CGPoint(x: x, y: y))
         guard
             let event = NSEvent.mouseEvent(
                 with: type, location: web.convert(place, to: nil), modifierFlags: [],

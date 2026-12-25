@@ -56,15 +56,10 @@ public final class ShellWebView: WKWebView {
         evaluateJavaScript(tell, completionHandler: nil)
     }
 
-    /// Top-left-origin point in view coordinates (CSS px at zoom 1).
-    func pagePoint(_ event: NSEvent) -> CGPoint {
-        let p = convert(event.locationInWindow, from: nil)
-        return isFlipped ? p : CGPoint(x: p.x, y: bounds.height - p.y)
-    }
-
-    /// View coordinates for a page point.
-    func viewPoint(fromPage point: CGPoint) -> CGPoint {
-        isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)
+    /// View coordinates for a page point, which is in the page's own pixels (`TextSize`).
+    package func viewPoint(fromPage point: CGPoint) -> CGPoint {
+        let at = CGPoint(x: point.x * pageZoom, y: point.y * pageZoom)
+        return isFlipped ? at : CGPoint(x: at.x, y: bounds.height - at.y)
     }
 
     public override func mouseDown(with event: NSEvent) {
