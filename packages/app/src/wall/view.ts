@@ -4,7 +4,15 @@ import type { ItemID } from "@squurl/api/types";
 import type { GridController } from "../grid/controller.ts";
 import type { GridColor, LayoutRow, Rect } from "../grid/layout.ts";
 import type { Flying, WallDrawing } from "./draw.ts";
-import { type Box, layWall, type Wall, type WallThings, wallParts, wallRect } from "./layout.ts";
+import {
+  type Box,
+  cornerFor,
+  layWall,
+  type Wall,
+  type WallThings,
+  wallParts,
+  wallRect,
+} from "./layout.ts";
 import { bringPictures, type CellMaker, takeNearest } from "./pictures.ts";
 import { Cells, runsOf, type Sheets, sheetsFor } from "./sheets.ts";
 import type { WholeAsk } from "./whole.ts";
@@ -96,8 +104,7 @@ export class WallView {
       given = this.give(wanted.along);
     }
     const side = Math.sqrt(area);
-    // The cards' own corner, less as things are smaller, and none where it would eat them.
-    this.corner = side < 32 ? 0 : Math.min(o.radius, side * 0.05);
+    this.corner = cornerFor(side, o.radius);
     this.cardCorner = o.radius;
     this.colors = colorsOf(rows, o.grounds);
     this.drawing.lay(
@@ -348,14 +355,11 @@ export class WallView {
     return this.drawing.draw(look, room, this.density(), flying);
   }
 
-  /** All of it as it stands, at another size. */
-  drawnAt(scale: number, faint: number): Pick<WholeAsk, "rects" | "colors" | "radius" | "shows"> {
-    const { wall, lit, rows } = this;
-    if (!wall) throw new Error("nothing stands here");
+  /** The color of each thing as it stands here, and how much of it shows. */
+  looks(faint: number): Pick<WholeAsk, "colors" | "shows"> {
+    const { lit, rows } = this;
     return {
-      rects: Float32Array.from(wall.rects, (v) => v * scale),
       colors: this.colors,
-      radius: this.corner * scale,
       shows: Float32Array.from(rows, (row) => (!lit || lit.has(row[0]) ? 1 : faint)),
     };
   }

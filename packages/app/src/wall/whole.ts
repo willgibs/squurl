@@ -1,8 +1,8 @@
-// Everything as one large picture ("Keep as Picture"), as it stands in the window and nothing around
-// it. Drawn from the items' own previews at the size it has there, not from the wall's small ones. It
-// runs in a worker (whole.worker.ts), or in the page where there is none.
-import { readPicture } from "./cells.ts";
-import { shownPart } from "./sheets.ts";
+// Everything as one large picture ("Keep as Picture"), for whoever looks at it and not for whoever goes
+// in to things: what has no picture is not in it (`layPicture`). Drawn from the items' own previews at
+// the size they have there, not from the wall's small ones. It runs in a worker (whole.worker.ts), or
+// in the page where there is none.
+import { drawThing, readPicture } from "./cells.ts";
 
 export interface WholeAsk {
   /** In pixels. */
@@ -15,8 +15,7 @@ export interface WholeAsk {
   radius: number;
   /** Red, green, blue and 255 of each. */
   colors: Uint8Array;
-  /** Undefined for a thing without a picture. */
-  urls: readonly (string | undefined)[];
+  urls: readonly string[];
   /** How much of each shows, 0 to 1: less for what a search has not found. */
   shows: Float32Array;
 }
@@ -76,14 +75,9 @@ export async function drawWhole(
         at.roundRect(x, y, w, h, radius);
         at.clip();
       }
-      at.fillStyle = `rgb(${colors[i * 4]} ${colors[i * 4 + 1]} ${colors[i * 4 + 2]})`;
-      at.fillRect(x, y, w, h);
-      if (picture) {
-        const page = picture.height > picture.width * 2;
-        const p = shownPart({ w: picture.width, h: picture.height }, w / h, page);
-        at.drawImage(picture, p.x, p.y, p.w, p.h, x, y, w, h);
-        picture.close();
-      }
+      const [r = 0, g = 0, b = 0] = colors.subarray(i * 4);
+      drawThing(at, picture, (r << 16) | (g << 8) | b, { x, y, w, h }, w / h);
+      picture?.close();
       at.restore();
     });
     tell(Math.min(urls.length, from + AT_ONCE));

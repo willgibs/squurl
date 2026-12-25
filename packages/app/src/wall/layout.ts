@@ -225,6 +225,40 @@ export function layWall(t: WallThings, box: Box): Wall {
   };
 }
 
+/** The corner of things of about `side` points: `most`, less as they are smaller, none on small ones. */
+export function cornerFor(side: number, most: number): number {
+  return side < 32 ? 0 : Math.min(most, side * 0.05);
+}
+
+/**
+ * Those of the things that are in the picture of a wall, laid out by themselves in about its room, with
+ * a margin on all four sides that is as wide as the gap between them.
+ */
+export function layPicture(
+  t: WallThings,
+  rows: readonly number[],
+  room: Box,
+): { box: Box; rects: Float32Array; side: number } {
+  const of = (all: Float32Array) => Float32Array.from(rows, (row) => all[row] as number);
+  const things = { aspect: of(t.aspect), across: of(t.across), light: of(t.light) };
+  const { rects, gap } = layWall({ count: rows.length, ...things }, room);
+  // A few do not fill the room, and the picture is as large as they are.
+  let [left, top, right, foot] = [room.w, room.h, 0, 0];
+  for (let at = 0; at < rects.length; at += 4) {
+    const [x = 0, y = 0, w = 0, h = 0] = rects.subarray(at, at + 4);
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + w);
+    foot = Math.max(foot, y + h);
+  }
+  for (let at = 0; at < rects.length; at += 4) {
+    rects[at] = (rects[at] as number) - left + gap;
+    rects[at + 1] = (rects[at + 1] as number) - top + gap;
+  }
+  const box = { w: right - left + 2 * gap, h: foot - top + 2 * gap };
+  return { box, rects, side: Math.sqrt((box.w * box.h) / Math.max(1, rows.length)) };
+}
+
 export function wallRect(w: Wall, row: number): Rect {
   const at = row * 4;
   return {

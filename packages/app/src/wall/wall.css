@@ -67,6 +67,7 @@
 }
 .sq-wall-near > img {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   object-fit: cover;
 }

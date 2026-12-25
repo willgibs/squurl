@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   gapFor,
+  layPicture,
   layWall,
   litMove,
   litNear,
@@ -234,6 +235,32 @@ test("nothing at all is a wall too", () => {
   expect(wallAt(w, 10, 10)).toBe(-1);
   expect(wallMove(w, -1, "down")).toBe(-1);
 });
+
+test.each([1, 2, 5, 24, 118, 8000])(
+  "in a picture of %i things the margin is the gap, on all four sides, and nothing else is in it",
+  (n) => {
+    // Every fourth has no picture, and is not among them.
+    const all = things(Math.ceil((n * 4) / 3) + 1, 5);
+    const rows = Array.from({ length: all.count }, (_, i) => i)
+      .filter((i) => i % 4 !== 3)
+      .slice(0, n);
+    const { box, rects } = layPicture(all, rows, BOX);
+    expect(rects.length).toBe(n * 4);
+    const at = Array.from({ length: n }, (_, i) => [...rects.subarray(i * 4, i * 4 + 4)]);
+    const of = (side: (r: number[]) => number) => at.map(side);
+    const least = (v: number[]) => v.reduce((a, b) => Math.min(a, b));
+    const margins = [
+      least(of(([x = 0]) => x)),
+      least(of(([, y = 0]) => y)),
+      least(of(([x = 0, , w = 0]) => box.w - x - w)),
+      least(of(([, y = 0, , h = 0]) => box.h - y - h)),
+    ];
+    const gap = gapFor(Math.sqrt((BOX.w * BOX.h) / n));
+    for (const margin of margins) expect(margin).toBeCloseTo(gap, 1);
+    // Many fill about the room the window has; a few are as large as they are.
+    if (n >= 24) expect(Math.abs(box.w / box.h / (BOX.w / BOX.h) - 1)).toBeLessThan(0.1);
+  },
+);
 
 test("gaps go down with the things and are gone at a few points", () => {
   const sides = [400, 200, 140, 60, 24, 12, 9, 5, 2];

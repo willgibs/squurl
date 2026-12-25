@@ -1,5 +1,7 @@
 // A row of the wall's small pictures, read and laid side by side. It runs in a worker (cells.worker.ts),
 // for reading thousands of pictures would hold the page, or in the page where there is no worker.
+import { tileOf } from "@squurl/data";
+import { wholeOn } from "../grid/tile.ts";
 import { shownPart } from "./sheets.ts";
 
 export interface RowAsk {
@@ -31,6 +33,31 @@ export async function readPicture(url: string | undefined): Promise<ImageBitmap 
   } catch {
     // One that cannot be read keeps its color.
     return null;
+  }
+}
+
+/**
+ * Draws a thing in its place, `aspect` being the shape it is seen in: its color, and its picture over
+ * that. A logo stands whole on its tile, as on its card; every other picture fills the place, and a
+ * page shows its top.
+ */
+export function drawThing(
+  at: OffscreenCanvasRenderingContext2D,
+  picture: ImageBitmap | null,
+  color: number,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+  aspect: number,
+): void {
+  at.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+  at.fillRect(x, y, w, h);
+  if (!picture) return;
+  const own = { w: picture.width, h: picture.height };
+  if (tileOf(color)) {
+    const p = wholeOn(own, aspect);
+    at.drawImage(picture, x + p.x * w, y + p.y * h, p.w * w, p.h * h);
+  } else {
+    const p = shownPart(own, aspect, own.h > own.w * 2);
+    at.drawImage(picture, p.x, p.y, p.w, p.h, x, y, w, h);
   }
 }
 
@@ -91,12 +118,8 @@ export async function layRow(ask: RowAsk): Promise<CellRow> {
   at.imageSmoothingQuality = "high";
   pictures.forEach((picture, i) => {
     if (!picture) return;
-    at.fillStyle = `#${(grounds[i] as number).toString(16).padStart(6, "0")}`;
-    at.fillRect(i * cell, 0, cell, cell);
-    // A page's card shows its top, and so does its tile.
-    const page = picture.height > picture.width * 2;
-    const p = shownPart({ w: picture.width, h: picture.height }, aspects[i] as number, page);
-    at.drawImage(picture, p.x, p.y, p.w, p.h, i * cell, 0, cell, cell);
+    const place = { x: i * cell, y: 0, w: cell, h: cell };
+    drawThing(at, picture, grounds[i] as number, place, aspects[i] as number);
     picture.close();
   });
   return { picture: canvas.transferToImageBitmap(), there: pictures.map((p) => p !== null) };
