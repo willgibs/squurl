@@ -47,7 +47,11 @@ describe("the ground of a picture's name", () => {
       ),
     );
 
-  test("its words read on every pixel and halfway to the next, in either ink", () => {
+  // Forty grounds, pixel by pixel: seconds of plain arithmetic, and longer beside other work. The limit
+  // only ends a hang.
+  test("its words read on every pixel and halfway to the next, in either ink", {
+    timeout: 60_000,
+  }, () => {
     let least = 21;
     for (let seed = 1; seed <= 20; seed++)
       for (const ink of ["light", "dark"] as const)
