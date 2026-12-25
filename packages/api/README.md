@@ -1346,6 +1346,10 @@ collection put into a collection it made (`depends_on_later` when another client
 edited the file of one of them outside Squurl. What did a small move again is undone by the same rule.
 The error's `details` name the item or the collection.
 
+One of its activities can be undone by itself. A collection that part had made goes with it, also when
+pictures of other parts are in it. What went that way is no reason to refuse the rest: `history.undo` of
+the batch passes over it, and takes back what is left.
+
 A move that touched more than `MOVE_WHOLE_MAX` (300) items goes back in parts, so that other changes
 need not wait for it. All of it is looked through first, and a refusal changes nothing. Then it is
 `taking_back`, `back` says how far, and `history.undo` answers when it has come to its end. What

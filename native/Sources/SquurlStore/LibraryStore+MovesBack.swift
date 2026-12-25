@@ -121,7 +121,9 @@ struct MovedThings {
         _ covers: [String: (collection: String, rev: Int64)]
     ) throws {
         if let (collection, item) = Self.filing(row) {
-            guard try !Self.isThere(db, filing: item, in: collection) else { return }
+            guard try !Self.isThere(db, filing: item, in: collection),
+                try !wentBefore(db, "collection_items", "\(collection)/\(item)")
+            else { return }
             // Somebody took it out of the collection.
             if try Self.isThere(db, "items", item) {
                 throw StoreError.undoChanged(table: "items", id: item, column: "collection")
@@ -132,7 +134,9 @@ struct MovedThings {
             case .text(let tag)? = row.key["tag_id"]
         {
             // Somebody took the tag off, or deleted it.
-            guard try !Self.isThere(db, tagging: item, with: tag) else { return }
+            guard try !Self.isThere(db, tagging: item, with: tag),
+                try !wentBefore(db, "item_tags", "\(item)/\(tag)")
+            else { return }
             if try Self.isThere(db, "items", item) {
                 throw StoreError.undoChanged(table: "items", id: item, column: "tags")
             }
@@ -140,6 +144,7 @@ struct MovedThings {
         }
         guard row.table != "tags", let id = Self.id(row) else { return }
         guard try Self.isThere(db, row.table, id) else {
+            if try wentBefore(db, row.table, id) { return }
             throw StoreError.undoConflict("\(row.table) row is gone")
         }
         switch row.table {
@@ -185,6 +190,46 @@ struct MovedThings {
                 try check(db, one["place"], one["id"], rev: one["rev"], on: "collections", id)
             }
         default: break
+        }
+    }
+
+    /// Whether a row that is gone went with another part of the batch, which was undone by itself: that
+    /// part had made the collection the row was in, say. What the move brought and an undo took away is
+    /// nobody's work, and no reason to keep the rest of the move.
+    private func wentBefore(_ db: Database, _ table: String, _ id: String) throws -> Bool {
+        let last = try Row.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT c.op, a.kind, a.undoes FROM changes c
+                    LEFT JOIN activity a ON a.id = c.activity_id
+                    WHERE c.entity = ? AND c.entity_id = ? ORDER BY c.seq DESC LIMIT 1
+                    """), arguments: [table, id])
+        guard let last, last["op"] == "delete", last["kind"] == "history.undo" else { return false }
+        // An undo, or the undo of what did it again.
+        var undoes = last["undoes"] as String?
+        while let id = undoes,
+            let undone = try Row.fetchOne(
+                db.cachedStatement(sql: "SELECT batch_id, undoes FROM activity WHERE id = ?"),
+                arguments: [id])
+        {
+            if undone["batch_id"] == batch { return true }
+            undoes = undone["undoes"]
+        }
+        return false
+    }
+
+    /// Whether what `op` would take away is gone already. `check` has said then that it may be.
+    static func isGone(_ db: Database, _ op: RowOp) throws -> Bool {
+        guard case .delete(let table, let key) = op else { return false }
+        func text(_ column: String) -> String {
+            if case .text(let text)? = key[column] { text } else { "" }
+        }
+        switch table {
+        case "collection_items":
+            return try !isThere(db, filing: text("item_id"), in: text("collection_id"))
+        case "item_tags": return try !isThere(db, tagging: text("item_id"), with: text("tag_id"))
+        case "items", "collections": return try !isThere(db, table, text("id"))
+        default: return false
         }
     }
 

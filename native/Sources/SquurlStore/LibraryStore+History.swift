@@ -378,10 +378,16 @@ extension LibraryStore {
                 }
             }
             for op in inverse.reversed() {
-                if isMove, try MovedThings.isTagInUse(db, op, journal.inserted) { continue }
+                if isMove,
+                    try MovedThings.isGone(db, op)
+                        || MovedThings.isTagInUse(db, op, journal.inserted)
+                {
+                    continue
+                }
                 try tx.apply(Self.withDigestOfItsFile(op, db, package))
             }
-            guard !tx.isEmpty else { continue }
+            // A part of a move of which nothing was left is undone all the same.
+            guard isMove || !tx.isEmpty else { continue }
             left = left || inverse.contains(where: \.takesPicture)
             for track in tx.boards.all { grown[track.id, default: BoardGrowth()] += track.grown }
             detailed += DetailGrowth(tx)

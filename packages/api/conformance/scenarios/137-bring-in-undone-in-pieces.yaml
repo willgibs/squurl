@@ -1,0 +1,51 @@
+name: a move undone in pieces
+description: >-
+  A part of a move can be undone by itself, from the Activity page or the command line. The collections
+  it made go with it, and with them the places of the pictures of the other parts. That is no reason to
+  keep these: the rest goes when it is asked for, unless somebody changed it.
+covers: [history.undo, moves.start]
+steps:
+  - call: moves.look
+    params: { paths: ["${given}/Many"] }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${id}", state: ready, found: { images: 120 } }] } }
+  - call: moves.start
+    params: { id: "${id}" }
+  - await: move.changed
+    expect: { event: { moveId: "${id}", move: { state: ended, progress: { added: 120 } } } }
+  - call: history.list
+    params: { batchId: "${batch}" }
+    expect:
+      result:
+        activities: [{ summary: Brought in 20 items }, { summary: Brought in 100 items }]
+    save: { first: result.activities.1.id }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${first}" } }
+    expect: { result: { undone: ["${first}"] } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 20 } }
+    save: { one: result.rows.0.0 }
+  - call: tags.add
+    params: { itemIds: ["${one}"], name: teal }
+    save: { tagging: result.activityId }
+  - call: history.undo
+    note: what somebody did to the rest since stands in the way as ever
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${one}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${tagging}" } }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { result: { undone: { $len: 1 } } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 0 } }
+  - call: collections.list
+    expect: { result: { collections: { $len: 0 } } }
+  - call: history.undo
+    note: nothing of it is left
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: NOT_FOUND } }

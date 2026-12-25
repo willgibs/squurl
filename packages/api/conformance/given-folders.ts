@@ -226,6 +226,12 @@ export const GIVEN_FILES: readonly GivenFile[] = [
   { path: "Inspiration/Sketch.app/icon.gif", color: "#202020" },
   { path: "Notes/readme.txt", text: "No pictures here.\n" },
   { path: "loose.gif", color: "#8fd0c8", at: "2019-04-04T10:00:00.000Z" },
+  // More than one part of a move, the first of which makes both collections.
+  ...Array.from({ length: 120 }, (_, n) => ({
+    path: `Many/${n % 2 ? "Odd" : "Even"}/${n}.gif`,
+    color: `#0000${n.toString(16).padStart(2, "0")}`,
+    at: new Date(Date.UTC(2017, 0, 200 - n)).toISOString(),
+  })),
   ...EAGLE,
 ];
 
