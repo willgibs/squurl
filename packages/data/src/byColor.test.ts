@@ -59,6 +59,55 @@ function listen(q: ItemQuery, names: (rows: readonly (readonly unknown[])[]) => 
 }
 
 describe("another order", () => {
+  it("takes the order another list of the same saves has, at once and without a question", async () => {
+    const { client, q, names } = setup("newest");
+    await load(q);
+    const other = new ItemQuery(client, { filter: {}, sort: "by_color" });
+    // Not before the other list has every row.
+    expect(q.takeOrder(other)).toBe(false);
+    await load(other);
+    const heard = listen(q, names);
+    const call = vi.spyOn(client, "call");
+    expect(q.takeOrder(other)).toBe(true);
+    expect(heard).toEqual([[names(other.rows()), true]]);
+    expect(q.total).toBe(4);
+    // It is in that order now: asking for it reads nothing.
+    await q.orderBy("by_color");
+    expect(call).not.toHaveBeenCalled();
+    // Nor from a list of other saves.
+    const inbox = new ItemQuery(client, { filter: { scope: "unsorted" }, sort: "newest" });
+    await load(inbox);
+    expect(q.takeOrder(inbox)).toBe(false);
+  });
+
+  it("a copy has the rows at once, and goes on by itself", async () => {
+    const { client, q, names } = setup("by_color");
+    expect(q.copy()).toBeNull();
+    await load(q);
+    const call = vi.spyOn(client, "call");
+    const copy = q.copy();
+    if (!copy) throw new Error("no copy");
+    expect(names(copy.rows())).toEqual(names(q.rows()));
+    expect([copy.total, copy.complete]).toEqual([4, true]);
+    expect(call).not.toHaveBeenCalled();
+    q.dispose();
+    const heard = listen(copy, names);
+    await copy.orderBy("oldest");
+    expect(heard).toEqual([[["green", "red", "black", "blue"], true]]);
+  });
+
+  it("a removal that waits for the core stays out of an order taken from another list", async () => {
+    const { client, q, names } = setup("newest");
+    await load(q);
+    const other = new ItemQuery(client, { filter: {}, sort: "by_color" });
+    await load(other);
+    const [first] = q.rows();
+    q.removeOptimistic(first ? [first[0]] : []);
+    expect(q.takeOrder(other)).toBe(true);
+    expect(names(q.rows())).not.toContain("blue");
+    expect(q.total).toBe(3);
+  });
+
   it("comes in place, in one piece, and says that it is one", async () => {
     const { q, names } = setup("newest");
     await load(q);
