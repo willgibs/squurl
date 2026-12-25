@@ -221,7 +221,7 @@ public actor PageArtist {
             try await store.recordPDF(
                 id, facts, of: path, unlessKnown: true, turn: target.turn)
         } catch let trouble as PDFTrouble {
-            if case .noHelper = trouble { return }
+            if trouble.passing != nil { return }
             try await store.setPDFAside(id, of: path, turn: target.turn)
         }
     }

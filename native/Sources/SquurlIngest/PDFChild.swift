@@ -59,7 +59,7 @@ final class PDFChild: Sendable {
         let start = try tool.start(walled: walled, as: role, limit: megabytes)
         var pair: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
-            throw .noHelper("no socket (errno \(errno))")
+            throw Self.without("no socket", errno)
         }
         // Of macOS's own accord it holds 8 KB, and a page of 7 MB takes a thousand turns.
         var room: Int32 = 1 << 20
@@ -82,8 +82,7 @@ final class PDFChild: Sendable {
         close(file)
         guard error == 0 else {
             close(line)
-            throw .noHelper(
-                ready ? "it did not start (errno \(error))" : "no file for it (errno \(error))")
+            throw Self.without(ready ? "it did not start" : "no file for it", error)
         }
         var one: Int32 = 1
         setsockopt(line, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -131,7 +130,7 @@ final class PDFChild: Sendable {
             case .gone: throw trouble(status)
             // One that had little of the processor was kept by this Mac or its disk, not by the PDF.
             case .tooSlow where worked < limit * tool.ownShare:
-                throw .noHelper("this Mac was too busy to read it in time")
+                throw .notNow("this Mac was too busy to read it in time")
             case .tooSlow: throw .tooSlow
             // Only a PDF that has taken it over makes it say what no helper says.
             case .nonsense: throw .ended(memory: false)
@@ -158,12 +157,12 @@ final class PDFChild: Sendable {
     private func trouble(_ status: Int32) -> PDFTrouble {
         let (signal, code) = (status & 0x7F, status >> 8 & 0xFF)
         guard signal == 0 || PDFWire.ownSignals.contains(signal) else {
-            return .noHelper("it was stopped (signal \(signal))")
+            return .notNow("it was stopped (signal \(signal))")
         }
-        if signal == 0, code == PDFWire.noFile { return .noHelper("it could not read the file") }
+        if signal == 0, code == PDFWire.noFile { return .notNow("it could not read the file") }
         if signal == 0, code == SVGWire.tooSlow { return .tooSlow }
         if signal == 0, code == SVGWire.starved {
-            return .noHelper("this Mac was too busy to draw it in time")
+            return .notNow("this Mac was too busy to draw it in time")
         }
         return .ended(memory: signal == 0 && code == PDFWire.outOfMemory)
     }
@@ -202,6 +201,12 @@ final class PDFChild: Sendable {
     }
 
     // MARK: Starting
+
+    /// Too many processes or open files, or no memory, will pass.
+    private static func without(_ what: String, _ error: Int32) -> PDFTrouble {
+        let why = "\(what) (errno \(error))"
+        return [EAGAIN, ENOMEM, EMFILE, ENFILE].contains(error) ? .notNow(why) : .noHelper(why)
+    }
 
     private static func raised(_ file: Int32) -> Int32 {
         guard file >= 0 else { return file }

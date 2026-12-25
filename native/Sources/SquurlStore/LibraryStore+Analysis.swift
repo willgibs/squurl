@@ -173,8 +173,9 @@ extension LibraryStore {
     /// What an item waits for (`AnalysisBacklog.Need`), nil for nothing, with its `item_analysis`
     /// row as `a`.
     private static let analysisNeed = """
-        CASE WHEN a.item_id IS NULL THEN iif(ingest_state IN ('ready', 'failed'), 'reading', NULL)
-             WHEN a.state = 'failed' THEN iif(ingest_state IN ('ready', 'failed')
+        CASE WHEN a.item_id IS NULL
+                 THEN iif(\(ingestState) IN ('ready', 'failed'), 'reading', NULL)
+             WHEN a.state = 'failed' THEN iif(\(ingestState) IN ('ready', 'failed')
                                               AND substr(a.error, 1, 9) = 'timedOut:',
                                               'readingAgain', NULL)
              WHEN mime = 'application/pdf' AND a.text_method <> '\(wordsOnPages)' THEN 'readingAgain'
@@ -214,7 +215,7 @@ extension LibraryStore {
                 sql: """
                     SELECT rid, \(Self.turn) > 0 AS replaced FROM items
                     WHERE id = ? AND \(Self.analysable) AND \(Self.readable)
-                      AND ingest_state IN ('ready', 'failed')
+                      AND \(Self.ingestState) IN ('ready', 'failed')
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
                     """)
             return try ids.compactMap {
