@@ -65,7 +65,7 @@ import Testing
     }
 
     private func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         while ContinuousClock.now < end {
             if try await holds() { return true }
             try await Task.sleep(for: .milliseconds(10))

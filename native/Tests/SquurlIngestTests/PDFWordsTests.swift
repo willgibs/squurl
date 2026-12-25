@@ -82,7 +82,7 @@ import Testing
         let h = try Harness(pdfs: tool)
         let id = try await PDFPagesTests.added(h, url)
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(120)))
+        #expect(await h.worker.waitUntilIdle())
         return (h, id)
     }
 

@@ -118,7 +118,7 @@ import UniformTypeIdentifiers
             let worker = IngestWorker(store: h.store, configuration: configuration)
             let log = EventLog(worker.events())
             try await worker.start()
-            let end = ContinuousClock.now + .seconds(30)
+            let end = ContinuousClock.now + .untilStuck
             while try await h.store.tilesRule() == 0, ContinuousClock.now < end {
                 try await Task.sleep(for: .milliseconds(10))
             }
@@ -174,7 +174,7 @@ import UniformTypeIdentifiers
         configuration.tilesStart = .zero
         let worker = IngestWorker(store: h.store, configuration: configuration)
         try await worker.start()
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while try await h.store.tilesRule() == 0, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(10))
         }

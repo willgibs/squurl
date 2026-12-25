@@ -93,7 +93,7 @@ import Testing
         ).itemID
         try await h.worker.enqueue([ids[0]], by: .program)
         try await h.worker.enqueue([ids[1], page], by: .person)
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         for id in [ids[1], page] {
             while try await h.store.ingestTarget(id)?.state != .ready, ContinuousClock.now < end {
                 try await Task.sleep(for: .milliseconds(10))

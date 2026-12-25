@@ -48,7 +48,7 @@ import Testing
     }
 
     private func eventually(_ holds: () throws -> Bool) async throws -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         while ContinuousClock.now < end {
             if try holds() { return true }
             try await Task.sleep(for: .milliseconds(5))
@@ -121,7 +121,7 @@ import Testing
         var made: [URL: Date] = [:]
         for _ in 0..<2 {
             try await h.worker.start()
-            #expect(await h.worker.waitUntilIdle(timeout: .seconds(300)))
+            #expect(await h.worker.waitUntilIdle())
             #expect(try await h.store.ingestTarget(id)?.state == .ready)
             for variant in MediaVariant.thumbnails {
                 let file = try #require(layout.existing(id, variant))

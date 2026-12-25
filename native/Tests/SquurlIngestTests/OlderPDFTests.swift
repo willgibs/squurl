@@ -41,7 +41,7 @@ import Testing
         let worker = IngestWorker(store: store, configuration: configuration)
         let events = EventLog(worker.events())
         try await worker.start()
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + .untilStuck
         while try await store.nextUnreadPDF() != nil, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -118,7 +118,7 @@ import Testing
         configuration.backlogPoll = .milliseconds(20)
         let worker = IngestWorker(store: store, configuration: configuration)
         try await worker.start()
-        let end = ContinuousClock.now + .seconds(60)
+        let end = ContinuousClock.now + .untilStuck
         while try await store.nextUnreadPDF() != nil, ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(20))
         }
