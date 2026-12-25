@@ -5,6 +5,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -50,6 +51,9 @@ export function SearchField({
   const [inner, setInner] = useState(defaultValue);
   const text = value ?? inner;
   const own = useRef<HTMLInputElement | null>(null);
+  // The capsule is the label of its field, and says so: else it would be that of the first button in
+  // it, a chip's, which a click beside the chips would press.
+  const id = useId();
 
   const set = (next: string) => {
     if (value === undefined) setInner(next);
@@ -62,7 +66,7 @@ export function SearchField({
   };
 
   return (
-    <Glass as="label" className={cx("sq-search", className)} data-preview={preview}>
+    <Glass as="label" htmlFor={id} className={cx("sq-search", className)} data-preview={preview}>
       <span className="sq-search-icon">
         <Icon icon={Search} />
       </span>
@@ -73,6 +77,7 @@ export function SearchField({
           if (typeof inputRef === "function") inputRef(el);
           else if (inputRef) inputRef.current = el;
         }}
+        id={id}
         type="search"
         className="sq-search-input"
         aria-label={label}
