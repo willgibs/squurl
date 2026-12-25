@@ -33,6 +33,23 @@ import Testing
         var pdfs: [PDF]?
         /// Pictures whose originals were edited after they were saved, with their size since.
         var replaced: [Page]?
+        /// Parts of its pictures somebody pointed at, from the first build that keeps them.
+        var details: Details?
+        struct Details: Decodable {
+            var kept: [Kept]
+            var search: Search
+            var removed: Removed
+            struct Kept: Decodable {
+                var item: ItemID
+                var detail: API.ItemDetail
+            }
+            struct Removed: Decodable {
+                var activity: ActivityID
+                var item: ItemID
+                var detail: DetailID
+                var words: String
+            }
+        }
         struct Page: Decodable {
             var id: ItemID
             /// The width and height of its picture.
@@ -71,11 +88,11 @@ import Testing
 
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
-        "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12",
+        "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12", "details-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
-        let expected = try JSONDecoder().decode(
+        let expected = try APICoders.decoder().decode(
             Expected.self, from: Data(contentsOf: folder.appending(path: "expected.json")))
         let dir = try TempDir()
         let url = dir.url.appending(path: "Fixture.squurllibrary", directoryHint: .isDirectory)
@@ -266,6 +283,25 @@ import Testing
             let item = try #require(try await store.items([picture.id]).first)
             #expect(item.width == picture.side && item.analysis?.state == .done)
             #expect(try await store.ingestTarget(picture.id)?.turn == 1)
+        }
+        // Every detail reads as it was, is found by its words, and one that was removed comes back.
+        let detailed = Dictionary(grouping: expected.details?.kept ?? [], by: \.item)
+        for (id, kept) in detailed {
+            let details = try #require(try await store.items([id]).first).details
+            #expect(details.map(\.id) == kept.map(\.detail.id))
+            #expect(details.map { API.DetailPlace($0.place) } == kept.map(\.detail.place))
+            #expect(details.map(\.words) == kept.map(\.detail.words))
+            #expect(details.map(\.madeBy) == kept.map(\.detail.madeBy))
+            #expect(details.map(\.createdAt) == kept.map(\.detail.createdAt))
+        }
+        if let details = expected.details {
+            #expect(details.kept.count == 4)
+            let rows = try await store.queryLayout(ItemFilter(text: details.search.text)).rows
+            #expect(rows.map(\.id.rawValue) == details.search.finds)
+            try await store.undo(details.removed.activity)
+            let back = try #require(try await store.items([details.removed.item]).first).details
+            #expect(
+                back.first { $0.id == details.removed.detail }?.words == details.removed.words)
         }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {

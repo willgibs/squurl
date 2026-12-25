@@ -1,0 +1,254 @@
+{
+  "items": [
+    "itm_01MAN8HR8A2DKX5GRXYDK682P4",
+    "itm_01MAN8HR8CCFHMWS737ABM36DN",
+    "itm_01MAN8HR8CCFHMWS737ABM36DP",
+    "itm_01MAN8HR8D195XZF62DMCX3D28",
+    "itm_01MAN8HR8D195XZF62DMCX3D29",
+    "itm_01MAN8HR8D195XZF62DMCX3D2A",
+    "itm_01MAN8HR8D195XZF62DMCX3D2B",
+    "itm_01MAN8HR8D195XZF62DMCX3D2C",
+    "itm_01MAN8HR8E0GQ4B3232A8S3N2T"
+  ],
+  "collections": [
+    "col_01MAN8HR8J0NEVQQ5ZBJ3WFRS3",
+    "col_01MAN8HR8M9NYFDEVD8T1ST8WT"
+  ],
+  "tags": [
+    "tag_01MAN8HR8S8XGQSNZABX928KKH"
+  ],
+  "activity": [
+    "act_01MAN8HR8F3EGKX5X17QCPDYVD",
+    "act_01MAN8HR8J0NEVQQ5ZBJ3WFRS4",
+    "act_01MAN8HR8M9NYFDEVD8T1ST8WV",
+    "act_01MAN8HR8NE6QWNN608PFHGRWX",
+    "act_01MAN8HR8QF43MNRSH28R8T40S",
+    "act_01MAN8HR8RDV5A9P6X3CBND1KQ",
+    "act_01MAN8HR8T4T151ZA6W09NA1WV",
+    "act_01MAN8HRMGDXS911PWN3ZEFD8N",
+    "act_01MAN8HRMK2GT3M8ES73WVZ9F8",
+    "act_01MAN8HRMMDXPE58PYTV5HDYJT",
+    "act_01MAN8HRMN7TSQYCWPBGBHHQPA",
+    "act_01MAN8HRMPC6C1S0ER3TC9MX2A",
+    "act_01MAN8HRMPC6C1S0ER3TC9MX2D",
+    "act_01MAN8HRMQBM53HFRHG3SAETMK",
+    "act_01MAN8HRMRD9N86XS04A4BMBNS",
+    "act_01MAN8HRMRD9N86XS04A4BMBNW",
+    "act_01MAN8HRMT0CM86D0JCBDZ58S7",
+    "act_01MAN8HRMV6S53BDSJR8KJQ1MN",
+    "act_01MAN8HRMWDMJG1WVSFG0WPS74"
+  ],
+  "nested": {
+    "col_01MAN8HR8M9NYFDEVD8T1ST8WT": "col_01MAN8HR8J0NEVQQ5ZBJ3WFRS3"
+  },
+  "trashed": [
+    "itm_01MAN8HR8CCFHMWS737ABM36DP"
+  ],
+  "hidden": [
+    "itm_01MAN8HR8D195XZF62DMCX3D2A"
+  ],
+  "search": {
+    "text": "kiln",
+    "finds": [
+      "itm_01MAN8HR8CCFHMWS737ABM36DN"
+    ]
+  },
+  "boards": [
+    {
+      "id": "brd_01MAN8HR8T4T151ZA6W09NA1WT",
+      "name": "Studio pages",
+      "trashed": false,
+      "nodes": [
+        {
+          "h": 363.11,
+          "id": "nod_01MAN8HR8T4T151ZA6W09NA1WW",
+          "item": {
+            "itemId": "itm_01MAN8HR8CCFHMWS737ABM36DN"
+          },
+          "w": 314.45,
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAN8HR8T4T151ZA6W09NA1WX",
+          "item": {
+            "itemId": "itm_01MAN8HR8A2DKX5GRXYDK682P4"
+          },
+          "w": 363.1,
+          "x": 330.45,
+          "y": 0,
+          "z": 2
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAN8HR8T4T151ZA6W09NA1WY",
+          "item": {
+            "itemId": "itm_01MAN8HR8D195XZF62DMCX3D28"
+          },
+          "w": 314.45,
+          "x": 709.55,
+          "y": 0,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "itm_01MAN8HR8CCFHMWS737ABM36DN",
+      "side": 64
+    },
+    {
+      "id": "itm_01MAN8HR8CCFHMWS737ABM36DP",
+      "side": 40
+    }
+  ],
+  "pdfs": [
+    {
+      "id": "itm_01MAN8HR8D195XZF62DMCX3D2B",
+      "count": 4,
+      "word": "straw",
+      "page": 2
+    },
+    {
+      "id": "itm_01MAN8HR8D195XZF62DMCX3D2C",
+      "count": 1,
+      "word": "loom",
+      "page": 1
+    },
+    {
+      "id": "itm_01MAN8HR8E0GQ4B3232A8S3N2T",
+      "count": 0
+    }
+  ],
+  "takenAway": {
+    "activity": "act_01MAN8HRMGDXS911PWN3ZEFD8N",
+    "id": "itm_01MAN8HR8D195XZF62DMCX3D28",
+    "side": 56
+  },
+  "details": {
+    "kept": [
+      {
+        "item": "itm_01MAN8HR8A2DKX5GRXYDK682P4",
+        "detail": {
+          "createdAt": "2026-12-25T00:10:27.350Z",
+          "id": "det_01MAN8HRMPC6C1S0ER3TC9MX29",
+          "madeBy": {
+            "clientId": "cli_01MAN8HR7PB9X430KSP3YWSZYE",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "place": {
+            "height": 0.5,
+            "width": 0.5,
+            "x": 0.333333,
+            "y": 0.5
+          },
+          "rev": 27,
+          "updatedAt": "2026-12-25T00:10:27.350Z"
+        }
+      },
+      {
+        "item": "itm_01MAN8HR8A2DKX5GRXYDK682P4",
+        "detail": {
+          "createdAt": "2026-12-25T00:10:27.351Z",
+          "id": "det_01MAN8HRMPC6C1S0ER3TC9MX2C",
+          "madeBy": {
+            "clientId": "cli_01MAN8HRMMDXPE58PYTV5HDYJV",
+            "clientKind": "agent",
+            "clientName": "Curator"
+          },
+          "place": {
+            "height": 0.4,
+            "width": 0.4,
+            "x": 0.6,
+            "y": 0.6
+          },
+          "rev": 28,
+          "updatedAt": "2026-12-25T00:10:27.351Z",
+          "words": "The deepest indigo of the sheet"
+        }
+      },
+      {
+        "item": "itm_01MAN8HR8D195XZF62DMCX3D2B",
+        "detail": {
+          "createdAt": "2026-12-25T00:10:27.352Z",
+          "id": "det_01MAN8HRMQBM53HFRHG3SAETMJ",
+          "madeBy": {
+            "clientId": "cli_01MAN8HR7PB9X430KSP3YWSZYE",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "place": {
+            "height": 0.1,
+            "page": 2,
+            "width": 0.6,
+            "x": 0.1,
+            "y": 0.08
+          },
+          "rev": 29,
+          "updatedAt": "2026-12-25T00:10:27.352Z",
+          "words": "How the colors are named"
+        }
+      },
+      {
+        "item": "itm_01MAN8HR8CCFHMWS737ABM36DP",
+        "detail": {
+          "createdAt": "2026-12-25T00:10:27.352Z",
+          "id": "det_01MAN8HRMRD9N86XS04A4BMBNR",
+          "madeBy": {
+            "clientId": "cli_01MAN8HR7PB9X430KSP3YWSZYE",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "place": {
+            "height": 0.5,
+            "width": 1,
+            "x": 0,
+            "y": 0
+          },
+          "rev": 30,
+          "updatedAt": "2026-12-25T00:10:27.352Z",
+          "words": "Kept in the Trash with its item"
+        }
+      }
+    ],
+    "search": {
+      "text": "indigo",
+      "finds": [
+        "itm_01MAN8HR8A2DKX5GRXYDK682P4"
+      ]
+    },
+    "removed": {
+      "activity": "act_01MAN8HRMWDMJG1WVSFG0WPS74",
+      "item": "itm_01MAN8HR8A2DKX5GRXYDK682P4",
+      "detail": "det_01MAN8HRMN7TSQYCWPBGBHHQP9",
+      "words": "Where the brick begins to fade"
+    }
+  },
+  "migrations": [
+    "v1",
+    "v2",
+    "v3",
+    "v4_ingest",
+    "v5_bus",
+    "v6_link_url",
+    "v7_source_search",
+    "v8_tag_search",
+    "v9_analysis",
+    "v10_trash",
+    "v11_activity_record",
+    "v12_activity_reads",
+    "v13_who_and_twins",
+    "v14_search_scripts",
+    "v15_search_composed",
+    "v16_boards",
+    "v17_link_pictures",
+    "v18_incoming",
+    "v19_pdf_pages",
+    "v20_original_reads",
+    "v21_details"
+  ]
+}
