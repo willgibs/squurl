@@ -159,6 +159,7 @@ extension Harness {
         await h.core.stop()
     }
 
+    /// One that stalled is told as still to be read, since it is, at the next start or some minutes on.
     @Test func aStalledOrFailedReadingFailsOnceAndIsNotTriedAgain() async throws {
         let stall = Mutex<String?>(nil)
         let analyzer = RecordingAnalyzer { id in
@@ -181,10 +182,11 @@ extension Harness {
         #expect(analyzer.order == ids.reversed())
         let got = try await app.send("items.get", ["ids": ids])
         let items = try #require(got.result["items"] as? [[String: Any]])
-        #expect(items.map { $0["analysis"] as? String } == ["failed", "failed"])
+        #expect(items.map { $0["analysis"] as? String } == ["failed", "pending"])
         #expect(items.allSatisfy { $0["imageTextLength"] == nil && $0["palette"] == nil })
         let text = try await app.send("items.imageText", ["ids": ids])
-        #expect(text.result["none"] as? [String] == ids)
+        #expect(text.result["none"] as? [String] == [ids[0]])
+        #expect(text.result["pending"] as? [String] == [ids[1]])
         await h.core.stop()
     }
 

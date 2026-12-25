@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import SquurlIntelligence
 import SquurlModels
 import Synchronization
 import Testing
@@ -12,7 +14,8 @@ import Testing
     private final class Hold: Sendable {
         private let isUp = Mutex(true)
         func letGo() { isUp.withLock { $0 = false } }
-        func wait() { while isUp.withLock({ $0 }) { usleep(1000) } }
+        var isHeld: Bool { isUp.withLock { $0 } }
+        func wait() { while isHeld { usleep(1000) } }
     }
 
     static func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
@@ -123,6 +126,62 @@ import Testing
             try await Self.eventually {
                 try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .ready
             })
+        await h.core.stop()
+    }
+
+    /// Reads nothing in particular, and what a picture looks like only once it is let go.
+    private struct Reader: TextRecognizing, ImageVectorizing, ImageClassifying {
+        let hold: Hold
+        var isTextSlow = false
+        let method = "reads/v1"
+
+        private func wait() async throws {
+            while hold.isHeld { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        func recognize(_ image: CGImage) async throws -> ImageText {
+            if isTextSlow { try await wait() }
+            return ImageText(method: method, lines: [], languages: ["en"], truncated: false)
+        }
+        func vector(for image: CGImage) async throws -> ImageVector {
+            if !isTextSlow { try await wait() }
+            return ImageVector(method: method, scale: 1, components: [1, 2, 3])
+        }
+        func classify(_ image: CGImage) async throws -> [ClassifierLabel] { [] }
+    }
+
+    /// Kept without its likeness, a picture was like no other for good; without its text it was told as
+    /// one that cannot be read. Both come by themselves.
+    @Test(arguments: [false, true])
+    func aReadingThatRanOutOfTimeIsDoneLater(_ isTextSlow: Bool) async throws {
+        let hold = Hold()
+        defer { hold.letGo() }
+        let reader = Reader(hold: hold, isTextSlow: isTextSlow)
+        var analysis = AnalysisConfiguration(
+            analyzer: VisionPictureAnalyzer(
+                analyzer: ItemAnalyzer(
+                    textRecognizer: reader, vectorizer: reader, classifier: reader,
+                    limits: .init(text: 0.3, vector: 0.3))),
+            errorWait: .milliseconds(50), pauseReason: { nil })
+        analysis.latePauses = [Duration](repeating: .milliseconds(50), count: 1000)
+        let h = try Harness(analysis: analysis)
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(2, app)
+        func similar() async throws -> String? {
+            try await app.send("items.similar", ["id": ids[0]]).result["state"] as? String
+        }
+        func told() async throws -> [String?] {
+            let reply = try await app.send("items.get", ["ids": ids])
+            return (reply.result["items"] as? [[String: Any]] ?? []).map {
+                $0["analysis"] as? String
+            }
+        }
+        #expect(try await h.waitUntilAnalysed())
+        #expect(try await similar() == "pending")
+        #expect(try await told() == (isTextSlow ? ["pending", "pending"] : ["done", "done"]))
+        hold.letGo()
+        #expect(try await Self.eventually { try await similar() == "ready" })
+        #expect(try await Self.eventually { try await told() == ["done", "done"] })
         await h.core.stop()
     }
 }
