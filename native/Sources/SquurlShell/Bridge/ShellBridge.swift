@@ -201,7 +201,7 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
                 done()
                 if case .failure(let error) = result {
                     log.error(
-                        "event delivery failed: \(error.localizedDescription, privacy: .public)")
+                        "event delivery failed: \(LogLine.clean(error), privacy: .public)")
                 }
             }
         }
@@ -240,8 +240,9 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
             return false
         }
         guard !unsaved.isEmpty else { return true }
+        let commands = unsaved.joined(separator: ", ")
         log.error(
-            "not saved as the library closed: \(unsaved.joined(separator: ", "), privacy: .public)")
+            "not saved as the library closed: \(LogLine.clean(commands), privacy: .public)")
         return false
     }
 

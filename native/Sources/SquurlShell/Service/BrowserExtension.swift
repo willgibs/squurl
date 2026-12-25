@@ -45,7 +45,8 @@ public final class BrowserExtension: Sendable {
         if developmentExtension { listed.insert(dev) } else { listed.remove(dev) }
         if listed != before {
             do { try writeList(listed) } catch {
-                AppService.log.error("extension origins not written: \(error, privacy: .public)")
+                AppService.log.error(
+                    "extension origins not written: \(LogLine.clean(error), privacy: .public)")
             }
         }
         allowed.withLock { $0 = Self.releaseOrigins.union(Self.readList(paths.originsFile)) }
