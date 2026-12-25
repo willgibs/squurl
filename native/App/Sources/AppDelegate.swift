@@ -152,8 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             connection = CoreConnection(library: library, service: service)
             resolver = OpeningLibraryMediaResolver(library: library)
-            Task { [opened] in
+            Task { [weak self, opened] in
                 for await stand in library.stands() {
+                    self?.host?.libraryChanged()
                     switch stand {
                     case .open: opened.libraryOpened()
                     case .missing: opened.libraryWent()

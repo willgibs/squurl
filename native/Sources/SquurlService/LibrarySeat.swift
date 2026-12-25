@@ -238,7 +238,8 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         case .unusable:
             // What lies at the usual place may be the one that was left when the library was moved.
             state.withLock { $0.record = LibraryRecord(id: nil, path: path, disk: nil) }
-            become(.missing(.notThere, found: isThere ? .anotherLibrary : .nothing))
+            let another = isThere && LibraryStore.isLibrary(at: usual)
+            become(.missing(.notThere, found: another ? .anotherLibrary : .nothing))
         case .nothing, .making, .newer(nil):
             if isThere, LibraryStore.isLibrary(at: usual) { return await open(at: usual) }
             if first, !wasHereBefore, notes.load() == .nothing,

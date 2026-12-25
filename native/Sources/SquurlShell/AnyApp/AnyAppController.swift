@@ -48,6 +48,8 @@ package final class AnyAppController: NSObject {
     package private(set) var lastOpening: (took: Duration, cold: Bool)?
     /// The page tells it can hear before it is sent anything.
     private var pageListens = false
+    /// The page's session is on a library that is not open any more, or found none.
+    private var isOutdated = false
     private var pressedAt = ContinuousClock.now
     private var wasCold = false
     private var due: Task<Void, Never>?
@@ -116,6 +118,7 @@ package final class AnyAppController: NSObject {
     func open() {
         if state == .copied { close() }
         guard state == .away, !over else { return }
+        if isOutdated { letGo() }
         pressedAt = .now
         due?.cancel()
         wasCold = made == nil || !pageListens
@@ -182,7 +185,15 @@ package final class AnyAppController: NSObject {
         made.panel.orderOut(nil)
         if let awake { ProcessInfo.processInfo.endActivity(awake) }
         awake = nil
-        after(keep) { $0.letGo() }
+        after(isOutdated ? .zero : keep) { $0.letGo() }
+    }
+
+    /// The library went, or one opened: the page and its session are of what was before. They go at
+    /// once, or as the panel does when it is up, and the next press makes new ones.
+    package func libraryChanged() {
+        guard made != nil else { return }
+        isOutdated = true
+        letGo()
     }
 
     /// No panel stays where nobody can see it or do anything with it: the display it was on is gone,
@@ -253,7 +264,7 @@ package final class AnyAppController: NSObject {
     // MARK: Making it, and letting go
 
     private func make(in panel: AnyAppPanel) -> Made {
-        pageListens = false
+        (pageListens, isOutdated) = (false, false)
         let session = surroundings.connect()
         let media = PanelMedia(surroundings.resolver)
         let bridge = ShellBridge(
