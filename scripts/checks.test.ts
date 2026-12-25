@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CHECKS, checksFor, inputsOf, LANDING, NIGHTLY, rule } from "./checks.ts";
 import { checkOf, type Job, jobsFor, results, testedCommit } from "./checks-github.ts";
-import { type Answer, type Commit, line, standing } from "./main-checks.ts";
+import { type Answer, asked, type Commit, line, standing } from "./main-checks.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // A hook's git variables would point at another repository.
@@ -330,5 +330,36 @@ describe("how a check stands on main", () => {
     const excused = [answer(c, "fail"), answer(c, "excused")];
     expect(at(...excused).state).toBe("due");
     expect(at(...excused, answer(c, "pass")).state).toBe("passed");
+  });
+});
+
+describe("a question to GitHub", () => {
+  /** Fails as often as told, then answers; `waited` holds the pauses taken. */
+  const failing = (times: number) => {
+    const waited: number[] = [];
+    let left = times;
+    const ask = () => {
+      if (left-- > 0) throw new Error("gh: Not Found (HTTP 404)");
+      return "the jobs";
+    };
+    return { waited, ask: () => asked(ask, [2, 5], (seconds) => waited.push(seconds)) };
+  };
+
+  it("is asked again when a run just listed is not found", () => {
+    const github = failing(2);
+    expect(github.ask()).toBe("the jobs");
+    expect(github.waited).toEqual([2, 5]);
+  });
+
+  it("is not answered by leaving the run out", () => {
+    const github = failing(3);
+    expect(github.ask).toThrow("Not Found");
+    expect(github.waited).toEqual([2, 5]);
+  });
+
+  it("waits for nothing when it is answered at once", () => {
+    const github = failing(0);
+    expect(github.ask()).toBe("the jobs");
+    expect(github.waited).toEqual([]);
   });
 });
