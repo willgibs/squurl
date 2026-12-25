@@ -61,7 +61,8 @@ extension LibraryStore {
                     rid: sqlite3_column_int64(row, 0), place: sqlite3_column_int64(row, 1),
                     addedAt: sqlite3_column_int64(row, 2)))
         }
-        return entries
+        // It has room for up to as many again, and is kept.
+        return entries.map(\.self)
     }
 
     /// The fit of every item `filter` admits (its color aside), by its id.
