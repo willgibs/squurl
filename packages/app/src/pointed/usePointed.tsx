@@ -25,6 +25,7 @@ import {
 import type { PictureFlight } from "../grid/morph.ts";
 import { usePaletteCommands } from "../palette/registry.ts";
 import { isTextField } from "../shell/keys.ts";
+import { playbackKey } from "../shell/playback.ts";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import {
   footMargin,
@@ -123,8 +124,14 @@ export interface PointedOnStage extends Partial<PointedWith> {
   pan(dx: number, dy: number): void;
   /** The picture still flies in from its card. */
   busy(): boolean;
-  /** The moment of a video. */
+  /** To a moment of a video, where it stands. */
   seek(at: number): void;
+  /** Stops a video on the frame that is seen, and says its moment; null where it cannot. */
+  still(): Promise<number> | null;
+  /** A video stands on the frame of this moment. */
+  stands(at: number): boolean;
+  /** It is a video that can be played, and so stand on a frame. */
+  playable: boolean;
   /** A small copy of the whole picture. */
   small: string | undefined;
   tile: string | undefined;
@@ -143,6 +150,8 @@ export interface Kept {
 interface Hand {
   readonly frame: Frame;
   readonly page: number | null;
+  /** The moment of a video that a new one is of, known once the video stands. */
+  readonly moment?: Promise<number> | null;
   /** The detail whose frame it is; null for a new one. */
   readonly of: ItemDetail | null;
   /** The arrows put it there: the pointer takes over once it moves. */
@@ -238,11 +247,18 @@ export function usePointed(p: PointedOnStage): Pointed {
   const N = now.current;
 
   const details = p.item?.details ?? NONE;
-  const here = p.page === null ? details : details.filter((d) => d.place.page === p.page);
-  // A video is gone into, but no frame is drawn on it: what it shows changes under one.
-  const can = p.shows && p.item !== null && p.item.kind !== "video" && p.client !== undefined;
-  // On a video each is of a moment of its own, or of its still: none is there to be pressed.
-  const pressable = p.item?.kind === "video" ? NONE : here;
+  const video = p.item?.kind === "video";
+  // On a video each is of a moment, and there while the video stands on that frame. One of its still,
+  // which it need not show at any time, is there only once it was gone to.
+  const here = details.filter(({ id, place }) =>
+    video
+      ? place.at === undefined
+        ? id === N.gone
+        : p.stands(place.at)
+      : p.page === null || place.page === p.page,
+  );
+  const can = p.shows && p.item !== null && (!video || p.playable) && p.client !== undefined;
+  const pressable = video ? here.filter((d) => d.place.at !== undefined) : here;
   const live = useRef({ details, here: pressable, can });
   live.current = { details, here: pressable, can };
   const find = (id: DetailID | null) => live.current.details.find((d) => d.id === id);
@@ -331,6 +347,7 @@ export function usePointed(p: PointedOnStage): Pointed {
     return { x: r.x + 8, y: MARGIN_TOP - 4, w: r.w - 16, h: r.h - MARGIN_TOP + 4 - foot };
   };
 
+  const isVideo = () => props.current.item?.kind === "video";
   const ask = (byKeys: boolean): void => {
     const P = props.current;
     if (!live.current.can) return;
@@ -341,6 +358,8 @@ export function usePointed(p: PointedOnStage): Pointed {
       P.undo?.toast(full);
       return;
     }
+    // A frame is drawn on what stands still. One that is not there yet cannot.
+    if (isVideo() && P.still() === null) return;
     if (hand) keep();
     left();
     P.wake();
@@ -370,7 +389,16 @@ export function usePointed(p: PointedOnStage): Pointed {
     set({
       asked: false,
       cursor: null,
-      hand: { frame, page, of: null, byKeys: false, field: true, saving: false },
+      hand: {
+        frame,
+        page,
+        // Asked for now: the words can take long, and the video may be left with them.
+        moment: isVideo() ? props.current.still() : null,
+        of: null,
+        byKeys: false,
+        field: true,
+        saving: false,
+      },
     });
   };
   /** The menu a frame was asked for from: on its way out it is still in the page, with the focus. */
@@ -387,7 +415,9 @@ export function usePointed(p: PointedOnStage): Pointed {
     const small = Math.min(r.w, r.h) < EASY;
     const outside =
       r.x < seen.x || r.y < seen.y || r.x + r.w > seen.x + seen.w || r.y + r.h > seen.y + seen.h;
+    const { at: when } = d.place;
     if (now.current.gone !== id && (small || outside || page !== (P.page ?? 1))) go(id);
+    else if (when !== undefined && !P.stands(when)) P.seek(when);
     left();
     P.wake();
     toStage();
@@ -434,11 +464,23 @@ export function usePointed(p: PointedOnStage): Pointed {
   const send = (itemKey: ItemID, h: Hand, said: string): void => {
     const { client, undo } = props.current;
     if (!client || !undo) return;
-    const made = client.call("details.add", {
-      itemId: itemKey,
-      place: { ...h.frame, ...(h.page === null ? {} : { page: h.page }) },
-      ...(said ? { words: said } : {}),
-    });
+    let when: number | undefined;
+    const add = () =>
+      client.call("details.add", {
+        itemId: itemKey,
+        place: {
+          ...h.frame,
+          ...(h.page === null ? {} : { page: h.page }),
+          ...(when === undefined ? {} : { at: when }),
+        },
+        ...(said ? { words: said } : {}),
+      });
+    const made = h.moment
+      ? h.moment.then((at) => {
+          when = at;
+          return add();
+        })
+      : add();
     undo.begin(made.then((r) => [r.activityId]));
     const here = () => alive.current && props.current.itemKey === itemKey;
     made.then(
@@ -467,7 +509,7 @@ export function usePointed(p: PointedOnStage): Pointed {
           set({ asked: false, hand: { ...h, field: true, saving: false, refusal } });
           return;
         }
-        unsent.set(itemKey, { frame: h.frame, page: h.page, words: said, refusal });
+        unsent.set(itemKey, { frame: h.frame, page: h.page, at: when, words: said, refusal });
         undo.toast(refusal, undefined, { description: [STILL_THERE] });
       },
     );
@@ -478,9 +520,14 @@ export function usePointed(p: PointedOnStage): Pointed {
     const { hand: h } = now.current;
     if (!h || h.saving || !client || !undo) return;
     held.current = null;
-    const place = { ...h.frame, ...(h.page === null ? {} : { page: h.page }) };
     if (h.of) {
       const { of } = h;
+      const { at } = of.place;
+      const place = {
+        ...h.frame,
+        ...(h.page === null ? {} : { page: h.page }),
+        ...(at === undefined ? {} : { at }),
+      };
       if (sameFrame(of.place, h.frame)) {
         set({ hand: null, cursor: null });
         return;
@@ -524,9 +571,10 @@ export function usePointed(p: PointedOnStage): Pointed {
       // Its row says why, beside what was written. A row that is gone cannot.
       if (!alive.current || props.current.itemKey !== itemKey) {
         // Of one that is gone as well, they wait as a new one's.
-        const { page = null, ...frame } = d?.place ?? { x: 0, y: 0, width: 1, height: 1 };
+        const whole: ItemDetail["place"] = { x: 0, y: 0, width: 1, height: 1 };
+        const { page = null, at, ...frame } = d?.place ?? whole;
         if (d && (e as { code?: unknown }).code === "NOT_FOUND")
-          unsent.set(itemKey, { frame, page, words: text, refusal });
+          unsent.set(itemKey, { frame, page, at, words: text, refusal });
         else unsentWords.set(id, { words: text, refusal });
         undo.toast(refusal, undefined, { description: [STILL_THERE] });
       }
@@ -577,6 +625,8 @@ export function usePointed(p: PointedOnStage): Pointed {
       if (field) toStage();
       return true;
     }
+    // Asked for, it may have been played on: it stops under the press.
+    if (!grip && isVideo()) void P.still();
     held.current = {
       id: e.pointerId,
       from,
@@ -750,6 +800,12 @@ export function usePointed(p: PointedOnStage): Pointed {
     }
     if (e.metaKey || e.ctrlKey) return false;
     const P = props.current;
+    // A frame is of what stands under it. A new one may still look for its frame of the video.
+    if (h && isVideo()) {
+      const act = playbackKey(e, "video")?.act;
+      if (act === "step" && !h.of) return false;
+      if (act && act !== "seek") return true;
+    }
     const arrow = e.key.startsWith("Arrow");
     if (arrow && !h) {
       ask(true);
@@ -823,9 +879,12 @@ export function usePointed(p: PointedOnStage): Pointed {
     const kept = unsent.get(p.itemKey);
     if (kept) {
       unsent.delete(p.itemKey);
-      const { frame, page, refusal } = kept;
+      const { frame, page, at, refusal } = kept;
       words.current = kept.words;
-      set({ hand: { frame, page, of: null, byKeys: false, field: true, saving: false, refusal } });
+      const moment = at === undefined ? null : Promise.resolve(at);
+      const as = { of: null, byKeys: false, field: true, saving: false };
+      set({ hand: { frame, page, moment, ...as, refusal } });
+      if (at !== undefined) p.seek(at);
     }
     const i = details.findIndex((d) => d.id === p.found);
     if (p.found && i >= rowsShown(details.length, false)) set({ open: true, fresh: p.found });
@@ -856,14 +915,15 @@ export function usePointed(p: PointedOnStage): Pointed {
 
   const quiet = asked || hand !== null;
   const read = details.length > 0 || quiet;
-  const copySrc = !read ? undefined : p.page === null ? p.small : p.pageUrl(p.page);
+  // Its still says nothing of the frame a video stands on: the corners have the ink for anything.
+  const copySrc = !read || video ? undefined : p.page === null ? p.small : p.pageUrl(p.page);
   const copy = useCopy(copySrc, p.tile, p.root);
   const many = here.length > ALL_SHOWN;
   const clear = clearness(many ? N.pointer : null, here, p.at);
   const strengthOf = (d: ItemDetail, i: number): number => {
     if (quiet || p.idle || !p.shows) return 0;
     if (d.id === hot || d.id === gone) return 1;
-    if (gone || N.byList || !N.over || p.item?.kind === "video") return 0;
+    if (gone || N.byList || !N.over) return 0;
     return QUIET * (clear[i] ?? 0);
   };
 

@@ -11,6 +11,7 @@ import {
   repeats,
   type Speed,
   seekTo,
+  toMillisecond,
 } from "./playback.ts";
 
 const key = (
@@ -81,6 +82,15 @@ describe("repeats", () => {
     for (const s of [0.4, 3, 15, 15.4]) expect(repeats(s)).toBe(true);
     for (const s of [16, 3900, 0, Number.NaN, Number.POSITIVE_INFINITY])
       expect(repeats(s)).toBe(false);
+  });
+});
+
+describe("a moment as it is stored", () => {
+  it("is never before the frame it names, and what is written already stays", () => {
+    // The 33rd of 24 a second, the 32nd of 30, and one that a binary fraction puts just over.
+    expect(toMillisecond(32 / 24)).toBe(1.334);
+    expect(toMillisecond(37 / 30)).toBe(1.234);
+    for (const s of [0, 1.1, 1.25, 2.4, 4.35, 3599.999]) expect(toMillisecond(s)).toBe(s);
   });
 });
 

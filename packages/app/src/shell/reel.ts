@@ -498,6 +498,16 @@ export class FilmReel extends Reel {
     return true;
   }
 
+  /** Stands on the frame of a moment, or as near to it as the engine goes where no times are known. */
+  async standAt(at: number): Promise<void> {
+    this.pause();
+    const { turn } = this;
+    const t = await this.know();
+    if (turn !== this.turn || this.gone) return;
+    if (t) this.stand(frameAt(t, at));
+    else this.v.currentTime = at;
+  }
+
   /** It was taken to another time by the bar or a key. */
   moved(to: number): void {
     this.settled = false;

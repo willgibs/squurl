@@ -3,8 +3,9 @@ import WebKit
 
 /// A saved video on its card, with the real core and the real web view: its still has a sign in the
 /// ink its corner gives, it plays from its original under a pointer that rests on it, opens as it
-/// plays, is gone through frame by frame and slowly, a frame of it is kept, and nothing is left
-/// playing. The page is given the pointer's events and the keys'; the Mac's own are never touched.
+/// plays, is gone through frame by frame and slowly, a part of a frame is pointed at, a frame is
+/// kept, and nothing is left playing. The page is given the pointer's events and the keys'; the Mac's
+/// own are never touched.
 extension ShellSmoke {
     /// One limit for all of the check's waits together, as `checkLiveData` has it.
     private static let movingMilliseconds = 30_000
@@ -29,6 +30,9 @@ extension ShellSmoke {
             (moving["steps"] as? Int ?? 0) >= 20 && moving["astray"] as? String == "",
             "\(text("steps")) steps, key to frame \(text("on")) on, \(text("back")) back; "
                 + "astray: \(text("astray"))" + note)
+        check(
+            "a part of a video is kept with the moment of its frame, and gone to on that frame",
+            moving["pointedThere"] as? Bool == true, text("pointed") + note)
         check(
             "played slowly it shows every frame",
             (moving["slowly"] as? Int ?? 0) >= 4 && moving["passed"] as? Int == 0,
@@ -158,6 +162,31 @@ extension ShellSmoke {
         out.on = `${middle(took["."])} ms, at most ${Math.max(...took["."])}`;
         out.back = `${middle(took[","])} ms, at most ${Math.max(...took[","])}`;
 
+        // A part of it is pointed at by the keys, on the frame it stands on; three frames on, a press
+        // on its moment in the list goes back to that one.
+        const core = window.__squurlBoot.client;
+        const pointedAt = number();
+        press("d");
+        await until(() => document.querySelector(".sq-pointed-mark[data-hand]"), "a frame in the hand");
+        press("Enter");
+        await until(() => document.activeElement?.localName === "textarea", "a field for its words");
+        press("Enter");
+        const moment = () => document.querySelector(".sq-pointed-crop");
+        await until(moment, "its row");
+        const made = (await core.call("items.get", { ids: [id] })).items[0]?.details?.[0]?.place.at;
+        for (let i = 0; i < 3; i++) {
+          const next = (number() + 1) % 72;
+          press(".");
+          await until(() => number() === next, "a frame past it");
+        }
+        named.length = 0;
+        moment()?.click();
+        await until(() => number() === pointedAt && named.length > 0, "back at the detail");
+        out.pointed = `${made} s of frame ${pointedAt}`;
+        out.pointedThere = Math.floor(made / each + 0.001) === pointedAt
+          && made >= pointedAt * each && named.at(-1)?.frame === pointedAt;
+        moment()?.click();
+
         // Slowly, for as long as S is held.
         named.length = 0;
         press("s");
@@ -171,7 +200,6 @@ extension ShellSmoke {
           f.frame !== slow[i].frame + 1 && f.frame !== 0).length;
 
         // Kept: a picture of its own in the library, until Command-Z.
-        const core = window.__squurlBoot.client;
         const kept = async () => {
           const { rows } = await core.call("items.query", { filter: { text: "Smoke loop", kinds: ["image"] } });
           if (rows.length === 0) return null;

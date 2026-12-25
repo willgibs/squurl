@@ -22,6 +22,10 @@ export const clockOf = (at: number, length: number): string => `${clock(at)} of 
 
 /** A moment to the hundredth, as one frame is told from the next: "0:01.25". Cut, not rounded, so
  * that it never reads a second that has not come. */
+/** Up to the next millisecond, as a moment is stored: rounded down it would be of the frame before. */
+export const toMillisecond = (seconds: number): number =>
+  Math.max(0, Math.ceil(seconds * 1000 - 1e-6)) / 1000;
+
 export function moment(seconds: number): string {
   const t = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   // A time in thousandths can stand a hair before the hundredth it means.

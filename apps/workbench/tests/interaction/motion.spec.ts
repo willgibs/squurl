@@ -87,12 +87,29 @@ const seen = (p: Page) => p.evaluate(() => window.__frames.seen());
 /** Stands on a frame of the video, by its place among them. */
 async function standOn(page: Page, i: number): Promise<void> {
   await page.keyboard.press(".");
-  // Said once it stands: until then the number is of the frames that went by as it played.
-  await expect(announced(page)).toHaveText(/^Frame \d+ of/);
+  // Until it rests there, picture and number are of the frames that went by as it played.
+  await page.waitForFunction(() => {
+    const v = document.querySelector<HTMLVideoElement>("video.sq-focus-media");
+    return !v || (v.paused && !v.seeking);
+  });
+  const at = await settled(page);
+  // An animated picture has them all, in turn.
+  const drawn = (await page.locator("video.sq-focus-media").count()) === 0;
+  const shown = drawn ? at : NUMBERS.indexOf(at);
+  await expect(bar(page).locator(".sq-focus-number > span")).toHaveText(String(shown + 1));
   for (;;) {
     const now = Number(await bar(page).locator(".sq-focus-number > span").textContent()) - 1;
     if (now === i) return;
     await step(page, now < i ? "." : ",", now < i ? now + 1 : now - 1);
+  }
+}
+/** The number in the picture once it has stayed the same for a while. */
+async function settled(page: Page): Promise<number> {
+  for (let was = await seen(page); ; ) {
+    await page.waitForTimeout(150);
+    const now = await seen(page);
+    if (now === was) return now;
+    was = now;
   }
 }
 async function step(page: Page, key: "." | ",", to: number): Promise<void> {
@@ -351,6 +368,103 @@ for (const [story, size] of [
     await page.keyboard.press("Meta+z");
     await expect.poll(items).toHaveLength(before);
   });
+
+test("a part is pointed at on the frame that is seen, and gone to on exactly that frame", async ({
+  page,
+}) => {
+  const rows = page.locator(".sq-pointed-list li");
+  const corners = page.locator(".sq-pointed-mark");
+  const number = bar(page).locator(".sq-focus-number > span");
+  const stored = () =>
+    page.evaluate(() =>
+      [...(window.__videoLibrary?.tables.item_detail.values() ?? [])].map((d) => d.place),
+    );
+  await open(page, "numbered");
+  // The 32nd begins at 1.1666… s, which no written time is.
+  await standOn(page, 31);
+  await page.keyboard.press("d");
+  await expect(page.locator(".sq-pointed-mark[data-hand]")).toHaveCount(1);
+  // Nothing stands before the picture while a frame is on it, and the frame can still be looked for.
+  await expect(bar(page)).toBeHidden();
+  await page.keyboard.press(".");
+  await expect(sign(page)).toHaveText("Frame 33");
+  await page.keyboard.press("ArrowRight");
+  // Playing on would take the picture from under it.
+  await page.keyboard.press("p");
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Words for the detail" }).fill("It lands here");
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator(".sq-pointed-crop")).toHaveText("0:01.23");
+  // Up to the next millisecond: any player that goes there is on this frame, not the one before.
+  expect((await stored())[0]?.at).toBe(1.234);
+  expect(await seen(page)).toBe(NUMBERS[32]);
+
+  // Its corners are there while that frame is, and go with it also when nothing else came between.
+  await page.mouse.move(400, 300);
+  await expect(corners).toHaveCount(1);
+  await page.keyboard.press("p");
+  // At once: the controls that recede after two seconds would draw all of it again.
+  await expect(corners).toHaveCount(0, { timeout: 1000 });
+  await standOn(page, 32);
+  await expect(corners).toHaveCount(1);
+  await expect(number).toHaveText("33");
+  await step(page, ".", 33);
+  await expect(corners).toHaveCount(0);
+  await step(page, ",", 32);
+  await expect(corners).toHaveCount(1);
+  await page.keyboard.press("p");
+  await expect(corners).toHaveCount(0);
+
+  // Gone to while it plays, it stands on that frame.
+  await rows.locator(".sq-pointed-crop").click();
+  await expect(corners).toHaveCount(1);
+  await expect.poll(() => seen(page)).toBe(NUMBERS[32]);
+  await expect(number).toHaveText("33");
+  await expect(announced(page)).toHaveText("It lands here");
+
+  // Its frame is moved, and stays of its moment.
+  const [before] = await stored();
+  await rows.first().hover();
+  await rows.first().getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Adjust Frame" }).click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press(".");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await stored())[0]?.x).not.toBe(before?.x);
+  expect((await stored())[0]?.at).toBe(1.234);
+  expect(await seen(page)).toBe(NUMBERS[32]);
+});
+
+test("a frame asked for while a video plays stops it, and one dropped leaves it standing", async ({
+  page,
+}) => {
+  await open(page, "numbered");
+  await expect
+    .poll(() => page.locator(".sq-focus-media").evaluate((v: HTMLVideoElement) => v.paused))
+    .toBe(false);
+  await page.getByRole("button", { name: "Add a Detail" }).click();
+  await expect(page.locator(".sq-focus-media")).toHaveJSProperty("paused", true);
+  await expect(announced(page)).toHaveText("Drag over a part of the picture");
+  // Played on to look for another, it stops under the press that begins the frame.
+  await page.keyboard.press("p");
+  await expect(page.locator(".sq-focus-media")).toHaveJSProperty("paused", false);
+  const r = await page.locator(".sq-focus-media").boundingBox();
+  if (!r) throw new Error("no video");
+  await page.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.4);
+  await page.mouse.down();
+  await expect(page.locator(".sq-focus-media")).toHaveJSProperty("paused", true);
+  const at = await settled(page);
+  // Down to the foot, where the bar was.
+  await page.mouse.move(r.x + r.width * 0.6, r.y + r.height * 0.97, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("textbox", { name: "Words for the detail" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-pointed-mark")).toHaveCount(0);
+  await expect(bar(page)).toBeVisible();
+  expect(await seen(page)).toBe(at);
+  await expect(page.locator(".sq-pointed-list li")).toHaveCount(0);
+});
 
 test("a pause at full speed says the frame that is then seen", async ({ page }) => {
   await open(page, "numbered");

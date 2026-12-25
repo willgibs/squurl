@@ -27,6 +27,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -358,6 +359,26 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
 
   const pointed = useRef<Pointed>(null);
+  /** Whether a moment is of the frame a video stands on; null while it plays. */
+  const stands = useRef<((at: number) => boolean) | null>(null);
+  /** The details of that frame, as one word. */
+  const there = () =>
+    (latest.current.props.item?.details ?? [])
+      .filter(({ place: { at } }) => at !== undefined && stands.current?.(at))
+      .map((d) => d.id)
+      .join(" ");
+  // Drawn again only where others are there than were drawn, not for each frame that is stepped to.
+  // One that was just made is drawn as it comes, with no word from the video.
+  const drawnThere = useRef("");
+  useLayoutEffect(() => {
+    drawnThere.current = there();
+  });
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  const onStand = (is: ((at: number) => boolean) | null) => {
+    stands.current = is;
+    if (there() !== drawnThere.current) drawAgain();
+  };
+  const [unplayed, setUnplayed] = useState<ItemID | null>(null);
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
@@ -859,6 +880,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // ------------------------------------------------------------------ details
 
+  const plays = item ? playerOf(item, props.plays, props.file) : undefined;
   const given = props.details;
   const shows = item !== null && !props.missing && !props.page && !shut && known !== "locked";
   const captioned = inspector === 0 && !frame && shows && !held && !seen?.between;
@@ -884,6 +906,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     pan,
     busy: () => props.picture()?.busy ?? false,
     seek: (to) => player.current?.seek(to),
+    still: () => player.current?.still() ?? null,
+    stands: (to) => stands.current?.(to) ?? false,
+    playable: plays?.kind === "video" && unplayed !== props.itemKey,
     small: props.overviewSrc,
     tile,
     pageUrl: (of) => (item && doc ? props.pages?.url(item, of, { width: CROPS_FROM }) : undefined),
@@ -1119,8 +1144,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     frameDrag.current = null;
   };
 
-  const plays = item ? playerOf(item, props.plays, props.file) : undefined;
-
   const foot = footMargin(s);
   const ground = {
     // The words of a frame keep the focus while the frame is held.
@@ -1168,6 +1191,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               ? (el, at) => keepShown(given.client, item, el, at, given.undo.toast)
               : undefined
           }
+          moments={item?.details?.some((d) => d.place.at !== undefined) ?? false}
+          onStand={onStand}
+          onFail={() => setUnplayed(props.itemKey)}
           file={plays.file}
         />
       ) : null}
