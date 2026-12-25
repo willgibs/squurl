@@ -1098,6 +1098,13 @@ export function Shell({
     if (!out || !drag) return out;
     return { ...out, dragOut: (at: { x: number; y: number }) => carry(() => drag(at)) };
   }, [host.keptPicture, EverythingPart, carry]);
+  // Its panel, which goes with what it is of.
+  const [keeping, setKeeping] = useState(false);
+  useEffect(() => {
+    if (!everything.open) setKeeping(false);
+  }, [everything.open]);
+  const keepAsPicture =
+    everything.open && EverythingPart && keptPicture ? () => setKeeping(true) : undefined;
   // What is selected in the grid is out of sight under it.
   const chosen = rediscover.on || everything.open ? 0 : selection.count;
 
@@ -1516,6 +1523,7 @@ export function Shell({
       onKinds: setKinds,
       posts,
       everything: everything.choice,
+      keepAsPicture,
       ...sizes,
     }),
     collections: () =>
@@ -1683,9 +1691,18 @@ export function Shell({
               view={viewChoices[mode]()}
               everything={everything.button}
               keep={
-                everything.open && EverythingPart && keptPicture ? (
-                  <EverythingPart.KeepAsPicture wall={wall} out={keptPicture} toast={toast} />
-                ) : null
+                keepAsPicture && EverythingPart && keptPicture
+                  ? (aside) => (
+                      <EverythingPart.KeepAsPicture
+                        wall={wall}
+                        out={keptPicture}
+                        toast={toast}
+                        open={keeping}
+                        onOpen={setKeeping}
+                        aside={aside}
+                      />
+                    )
+                  : undefined
               }
               kinds={kinds}
               onKinds={setKinds}
@@ -1896,6 +1913,7 @@ export function Shell({
             inRediscover: () => rediscover.on,
             setSize,
             everything: everything.choice,
+            keepAsPicture,
             add: intake.choose,
             bringIn: intake.chooseFolders,
             undo: undoNow,

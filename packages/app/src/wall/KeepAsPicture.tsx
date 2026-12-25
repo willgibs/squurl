@@ -21,6 +21,7 @@ import {
 import type { KeptPictureOut } from "../host.ts";
 import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { KEEP_AS_PICTURE } from "../shell/views.ts";
 
 /** What stands in the window can be drawn as a picture. */
 export interface WallHandle {
@@ -55,7 +56,10 @@ export const downloads: KeptPictureOut = (() => {
   };
 })();
 
-const KEEP = "Keep as Picture";
+const KEEP = KEEP_AS_PICTURE;
+/** The panel stands under its button, or under all of them where that one has stepped aside. */
+const anchor = () =>
+  document.querySelector(".sq-wall-keep-button") ?? document.querySelector(".sq-toolbar-actions");
 const COPIED_MS = 2000;
 const AGAIN_MS = 200;
 const DRAG_PX = 4;
@@ -65,27 +69,33 @@ export function KeepAsPicture(p: {
   wall: RefObject<WallHandle | null>;
   out: KeptPictureOut;
   toast: Toast;
+  open: boolean;
+  onOpen(open: boolean): void;
+  /** The toolbar has no room for its button; the menus and the palette open it as well. */
+  aside: boolean;
 }): ReactElement {
-  const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={KEEP}>
-        <PopoverTrigger
-          render={
-            <IconButton className="sq-shell-wall-button" label={KEEP}>
-              <Icon icon={Share} />
-            </IconButton>
-          }
-        />
-      </Tooltip>
+    <Popover open={p.open} onOpenChange={p.onOpen}>
+      {p.aside ? null : (
+        <Tooltip content={KEEP}>
+          <PopoverTrigger
+            render={
+              <IconButton className="sq-shell-wall-button sq-wall-keep-button" label={KEEP}>
+                <Icon icon={Share} />
+              </IconButton>
+            }
+          />
+        </Tooltip>
+      )}
       <PopoverContent
         align="end"
+        anchor={anchor}
         className="sq-wall-keep"
         aria-label={KEEP}
         // Not back to the button, whose hint would take the next Escape: what stands there goes on.
         finalFocus={() => p.wall.current?.keysAt() ?? true}
       >
-        <Panel {...p} onClose={() => setOpen(false)} />
+        <Panel wall={p.wall} out={p.out} toast={p.toast} onClose={() => p.onOpen(false)} />
       </PopoverContent>
     </Popover>
   );

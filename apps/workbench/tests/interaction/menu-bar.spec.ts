@@ -79,6 +79,8 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "cards.medium": "Medium:true:checked",
     "cards.large": "Large:true",
     "everything.see": "See Everything:true",
+    // Only while everything stands there.
+    "everything.keep": "Keep as Picture:false",
     "focus.inspector": "Show Inspector:false",
     // Only for an open PDF of several pages.
     "focus.page": "Go to Page…:false",

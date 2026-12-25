@@ -52,6 +52,8 @@ export const CARD_SIZE_LABELS: Record<CardSize, string> = {
 
 /** Everything in a view at once, by color: the name of its button and its command. */
 export const SEE_EVERYTHING = "See Everything";
+/** Of what stands in the window then: one picture to save, copy, share or drag out. */
+export const KEEP_AS_PICTURE = "Keep as Picture";
 
 /** The orders of the Collections page's shelves. */
 export const COLLECTION_SORT_IDS = ["custom", "updated", "name"] as const;

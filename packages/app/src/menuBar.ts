@@ -54,6 +54,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "cards.medium": one("Medium"),
   "cards.large": one("Large"),
   "everything.see": one("See Everything"),
+  "everything.keep": one("Keep as Picture"),
   "focus.inspector": { titles: ["Show Inspector", "Hide Inspector"] },
   "rail.toggle": { titles: ["Hide Sidebar", "Show Sidebar"] },
   "board.present": one("Present"),

@@ -18,6 +18,7 @@ import {
   COLLECTION_SORT_IDS,
   COLLECTION_SORT_LABELS,
   type CollectionSort,
+  KEEP_AS_PICTURE,
   kindsOffered,
   ORDER_LABELS,
   ORDERS,
@@ -45,6 +46,8 @@ export type ViewChoices =
       onSize(size: CardSize): void;
       /** Absent where this view cannot be seen so. */
       everything?: { on: boolean; toggle(): void } | undefined;
+      /** Opens the panel of its picture; absent unless everything stands there. */
+      keepAsPicture?: (() => void) | undefined;
     }
   | {
       of: "collections";
@@ -183,6 +186,11 @@ export function ViewMenuContent({ view: v }: { view: ViewChoices }): ReactElemen
               onClick={v.everything.toggle}
             >
               {SEE_EVERYTHING}
+            </MenuItem>
+          ) : null}
+          {v.of === "library" && v.keepAsPicture ? (
+            <MenuItem icon={tick(false)} onClick={v.keepAsPicture}>
+              {KEEP_AS_PICTURE}
             </MenuItem>
           ) : null}
         </>
