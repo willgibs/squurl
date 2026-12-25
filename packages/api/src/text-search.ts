@@ -2,6 +2,7 @@
 // gets it from its own FTS5 tokenizer, `squurl` (native/Sources/SquurlICU/SquurlWords.c), built
 // on the system's ICU; this is the same rule written out, and conformance/text-pairs.json holds
 // the two equal.
+import { NOT_PLURALS, UNEVEN_PLURALS } from "./search-words.ts";
 
 /** Letters, numbers and private-use characters make words; marks join them. */
 const WORD = /[\p{L}\p{N}\p{Co}]/u;
@@ -170,20 +171,57 @@ export function askedPhrases(text: string): { phrase: string; typed: string }[] 
   return [...out].map(([phrase, typed]) => ({ phrase, typed }));
 }
 
+const A_TO_Z = /^[a-z]{3,}$/;
+const NOT_PLURAL = new Set(NOT_PLURALS);
+const UNEVEN = new Map(
+  UNEVEN_PLURALS.flatMap(([one, many]): [string, string][] => [
+    [one, many],
+    [many, one],
+  ]),
+);
+/** What takes "es" and not only "s", and what never ends a plural ("glass", "focus", "tennis"). */
+const TAKES_ES = /(?:s|x|z|ch|sh|o)$/;
+const NEVER_PLURAL = /(?:ss|us|is)$/;
+
+/**
+ * The words that a folded word is the plural or the singular of, itself left out: English, for
+ * words of a to z of three letters or more. It is a rule and not a dictionary, so some of them are
+ * no words ("horse" for "horses", and "hors"); those stand nowhere.
+ */
+export function otherNumber(word: string): string[] {
+  if (!A_TO_Z.test(word)) return [];
+  const out = new Set<string>();
+  const uneven = UNEVEN.get(word);
+  if (uneven) out.add(uneven);
+  const many = [`${word}s`];
+  if (TAKES_ES.test(word)) many.push(`${word}es`);
+  if (/[^aeiou]y$/.test(word)) many.push(`${word.slice(0, -1)}ies`);
+  for (const w of many) if (!NOT_PLURAL.has(w)) out.add(w);
+  if (word.endsWith("s") && !NEVER_PLURAL.test(word) && !NOT_PLURAL.has(word)) {
+    const one = [word.slice(0, -1)];
+    if (word.endsWith("es") && TAKES_ES.test(word.slice(0, -2))) one.push(word.slice(0, -2));
+    if (/[^aeiou]ies$/.test(word)) one.push(`${word.slice(0, -3)}y`);
+    for (const w of one) if (w.length >= 3) out.add(w);
+  }
+  return [...out];
+}
+
 /**
  * Where a phrase stands in a text's words: its words in order, side by side, the last one
- * started by the phrase's last word (`whole`: the same as it). Returns the index of each place's
- * first word.
+ * started by the phrase's last word, or that word's plural or singular (`whole`: the same as it).
+ * Returns the index of each place's first word.
  */
 function places(phrase: string, own: WordSpan[], whole = false): number[] {
   const parts = phrase.split(" ");
   const last = parts.length - 1;
+  const others = whole ? [] : otherNumber(parts[last] ?? "");
   const found: number[] = [];
   for (let i = 0; i + last < own.length; i++) {
     if (
-      parts.every((p, j) =>
-        j === last && !whole ? own[i + j]?.word.startsWith(p) : own[i + j]?.word === p,
-      )
+      parts.every((p, j) => {
+        const word = own[i + j]?.word ?? "";
+        return j === last && !whole ? word.startsWith(p) || others.includes(word) : word === p;
+      })
     ) {
       found.push(i);
     }
@@ -200,8 +238,8 @@ export function textMatches(query: string[], texts: (string | undefined)[]): boo
 /**
  * What `best_match` orders an item by, the smallest first (API README, "Best match"). `groups`
  * holds the item's texts by how near they are to the person, the nearest first. Each query phrase
- * counts by the first group where it stands: twice that group's number, and one more when it only
- * begins a word there. The item is one that `textMatches` finds.
+ * counts by the first group where it stands: twice that group's number, and one more when no word
+ * there is the same, but one begins with it or is its plural or singular. The item is one that `textMatches` finds.
  */
 export function matchRank(query: string[], groups: (string | undefined)[][]): number {
   const words = groupWords(groups);
@@ -215,7 +253,7 @@ export function groupWords(groups: (string | undefined)[][]): WordSpan[][][] {
 
 /**
  * Where a query phrase first stands: twice the number of the first group that has it, and one more
- * when it only begins a word there (`whole`: that does not count). Null when it stands nowhere.
+ * when no word there is the same (`whole`: only the same counts). Null when it stands nowhere.
  */
 export function placeIn(phrase: string, words: WordSpan[][][], whole = false): number | null {
   const at = words.findIndex((texts) => texts.some((w) => places(phrase, w, whole).length > 0));

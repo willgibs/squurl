@@ -526,6 +526,8 @@ export class SwiftEmitter {
       closestEnough: number;
       colorWords: readonly (readonly [word: string, color: number])[];
       fillerWords: readonly string[];
+      unevenPlurals: readonly (readonly [string, string])[];
+      notPlurals: readonly string[];
       sheetItemsMax: number;
       sheetSideDefault: number;
       sheetNameMax: number;
@@ -603,6 +605,10 @@ export class SwiftEmitter {
       "    ]",
       "    /// Words that say nothing of what is looked for (FILLER_WORDS).",
       `    public static let fillerWords: Set<String> = [${limits.fillerWords.map(str).join(", ")}]`,
+      "    /// Words and their plurals that the rule for plurals would not pair (UNEVEN_PLURALS).",
+      `    public static let unevenPlurals: [(one: String, many: String)] = [${limits.unevenPlurals.map(([one, many]) => `(${str(one)}, ${str(many)})`).join(", ")}]`,
+      "    /// Words that end like a plural and are none (NOT_PLURALS).",
+      `    public static let notPlurals: Set<String> = [${limits.notPlurals.map(str).join(", ")}]`,
       "    /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).",
       `    public static let sheetItemsMax = ${limits.sheetItemsMax}`,
       "    /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).",

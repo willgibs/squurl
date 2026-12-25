@@ -273,7 +273,8 @@ empty, it is not an error. An activity that changed an item since deleted foreve
 `text` is described under "Text search".
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
-word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
+word of its searchable text, or is the plural or the singular of one (see "One or many"), in any
+order (`posters brutalist` finds "Brutalist posters"; `alist`
 does not: a fragment from inside a word never matches), and words typed together stand together
 (see the scripts written without spaces, below). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
@@ -320,6 +321,22 @@ cores' unit tests) is the reference; what a word is:
   assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
   mark, the two cores agree on all of them.
 
+**One or many.** A word of the search also finds its plural and its singular, as whole words
+(since 1.1.0): `posters` finds "Poster", `berry` finds "Berries". Of words typed together this holds
+for the last (`t-shirts` finds "T-shirt"). It is a rule for English, for words of three letters or
+more from `a` to `z` once they are folded, and not a dictionary:
+
+- The plural of a word is the word and "s"; also the word and "es" after `s`, `x`, `z`, `ch`, `sh` and
+  `o`; also with "ies" for a "y" that follows no vowel.
+- A word that ends in "s" is the plural of the words those steps lead back to, if at least three
+  letters are left. One that ends in `ss`, `us` or `is` is no plural (`glass`, `focus`, `tennis`), and
+  neither is one of `NOT_PLURALS` (`news`, `lens`, `series`, `canvas`).
+- `UNEVEN_PLURALS` holds the common pairs these steps miss (`woman` and `women`, `leaf` and `leaves`,
+  `menu` and `menus`).
+
+Exact words stay first: in "Best match" the other number counts like the beginning of a word. The two
+lists can grow in any version. There is no way to ask for one number alone.
+
 Known limits: the Swift core's index follows the Unicode version of the macOS that wrote it, so
 a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differently by the two
 cores, and by the index and a query after a macOS update, until the index is built again. A
@@ -330,7 +347,7 @@ to `서울`) does not match until the next keystroke.
 `filter.text` best first. For each word (words typed together are one) an item counts by the first
 place where the word stands:
 
-| Where it stands | A whole word there | The beginning of one |
+| Where it stands | A whole word there | The beginning of one, or its plural or singular |
 |---|---|---|
 | its title, its note, the names of its tags | 0 | 1 |
 | its author, file name, source title, source address, a link's own `url`, the words of its details | 2 | 3 |
@@ -341,7 +358,7 @@ The numbers are added up over the words and the smallest sum comes first; equal 
 `cards`, then a picture in which `car` was read. Addresses and file names stand apart from the
 title because they are full of words nobody chose (`gallery`, `shop`, `design`). What a whole word
 is follows from the rule above: `cafe` is all of `Café`, and `card` is only the beginning of
-`cards`. In the scripts whose every character is a word a find is always whole, so there only the
+`cards`, as `cards` is only the plural of `card`. In the scripts whose every character is a word a find is always whole, so there only the
 place and the date order. Paging through it skips and repeats nothing while the library stays the same.
 It changes no result: the same items are found in every order. It is never the order when `sort`
 is left out. Without `filter.text`, or with one that is no filter (empty or only white space),
@@ -373,8 +390,6 @@ before. The rule today:
 - An item has a word where the search would find it. A color word (`COLOR_WORDS`) is different: only
   the whole word counts (`red` is not `redwood`), and the item also has it when its picture has
   that color, by the rule of `filter.color`.
-- A word that no item has and that ends in one "s" after at least three letters from a to z is looked
-  for once more without it, as a whole word: `posters` finds `poster`.
 - Items with more of the words come first; then those with more words that are not color words; then by
   where the words stand, the smallest sum first: the places of "Best match", 6 for a color the picture
   has and 7 for one that only its vivid color is; then the item one of whose words the fewest items

@@ -77,6 +77,10 @@ extension API {
         ]
         /// Words that say nothing of what is looked for (FILLER_WORDS).
         public static let fillerWords: Set<String> = ["a", "an", "and", "are", "as", "at", "by", "for", "from", "in", "into", "is", "it", "its", "my", "of", "on", "or", "some", "that", "the", "their", "these", "this", "those", "to", "with"]
+        /// Words and their plurals that the rule for plurals would not pair (UNEVEN_PLURALS).
+        public static let unevenPlurals: [(one: String, many: String)] = [("bikini", "bikinis"), ("calf", "calves"), ("child", "children"), ("emoji", "emojis"), ("foot", "feet"), ("goose", "geese"), ("half", "halves"), ("kiwi", "kiwis"), ("knife", "knives"), ("leaf", "leaves"), ("life", "lives"), ("loaf", "loaves"), ("man", "men"), ("menu", "menus"), ("mouse", "mice"), ("person", "people"), ("scarf", "scarves"), ("shelf", "shelves"), ("ski", "skis"), ("taxi", "taxis"), ("tooth", "teeth"), ("wife", "wives"), ("wolf", "wolves"), ("woman", "women")]
+        /// Words that end like a plural and are none (NOT_PLURALS).
+        public static let notPlurals: Set<String> = ["atlas", "canvas", "chaos", "cosmos", "does", "https", "jeans", "lens", "mars", "news", "sans", "series", "species"]
         /// The items on one contact sheet when no limit is given, and the most on one (SHEET_ITEMS_MAX).
         public static let sheetItemsMax = 50
         /// The longest side of a contact sheet, in pixels, when none is given (SHEET_SIDE_DEFAULT).

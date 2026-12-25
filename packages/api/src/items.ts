@@ -203,7 +203,7 @@ export const ItemSort = named(
   z.enum(["newest", "oldest", "most_viewed", "nearest_color", "best_match", "by_color"]),
   {
     description:
-      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
+      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out.",
   },
 );
 
@@ -229,7 +229,8 @@ export const ItemFilter = named(
     /** Any of these kinds. */
     kinds: z.array(ItemKind).max(7).optional(),
     /**
-     * Words to find: an item matches when every word starts some word of its title, note, author,
+     * Words to find: an item matches when every word starts some word, or is the plural or the
+     * singular of one, in its title, note, author,
      * file name, source title and address, a link's own url, the names of its tags, the words of
      * its details, text read from its picture, or what its picture shows, in any order, with case folded and accents
      * ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao,

@@ -134,14 +134,14 @@ steps:
           - ["${poster}", { $type: number }, { $type: number }, { $any: true }]
         closest: { words: 2, most: 1, missing: ["Görvelt"], colors: [] }
   - call: items.query
-    note: a word that ends in one s is looked for once more without it
+    note: a plural finds the singular, so this is a match and not what comes closest
     params: { filter: { text: posters }, closest: true }
     expect:
       result:
         total: 1
         rows:
           - ["${poster}", { $type: number }, { $type: number }, { $any: true }]
-        closest: { words: 1, most: 1, missing: [], colors: [] }
+        closest: { $absent: true }
   - call: items.query
     note: the collection holds, and what is said is said of what is in it
     params: { filter: { text: chair lamp, collectionIds: ["${filed}"] }, closest: true }

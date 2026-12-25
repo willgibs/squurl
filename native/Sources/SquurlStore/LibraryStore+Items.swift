@@ -712,19 +712,34 @@ extension LibraryStore {
     /// Turns user text into a safe FTS5 query: every phrase must be found in the item, in any
     /// order. Words are split by the index's own tokenizer (`SearchWords`, packages/api/README.md,
     /// "Text search"); words typed together form one phrase, whose words must stand together in
-    /// the item, in order, and whose last word is a prefix. Quoting each phrase keeps query
-    /// syntax out.
+    /// the item, in order, and whose last word is a prefix, or the plural or singular of a word.
+    /// Quoting each phrase keeps query syntax out.
     static func ftsQuery(_ text: String) -> String? {
-        ftsPhrases(text)?.joined(separator: " ")
+        ftsPhrases(text).map(every)
     }
 
-    /// The phrases `ftsQuery` joins, each quoted with its last word a prefix, or nil when the
-    /// text has no words. `items.matches` asks for any of them where the search asks for all.
+    /// The phrases `ftsQuery` joins, each as `begun` writes it, or nil when the text has no words.
+    /// `items.matches` asks for any of them where the search asks for all.
     static func ftsPhrases(_ text: String) -> [String]? {
         let phrases = SearchWords.phrases(text)
         guard !phrases.isEmpty else { return nil }
-        return phrases.map { "\"\($0)\"*" }
+        return phrases.map(begun)
     }
+
+    /// The FTS5 query for a phrase of `SearchWords`: its last word a prefix, or the plural or the
+    /// singular of a word (`OneOrMany`). Those that begin with that word are found by the prefix.
+    static func begun(_ phrase: String) -> String {
+        let last = phrase.split(separator: " ").last ?? ""
+        let others = OneOrMany.others(of: last).filter { !$0.hasPrefix(last) }
+        guard !others.isEmpty else { return "\"\(phrase)\"*" }
+        let before = phrase.dropLast(last.count)
+        return
+            "(\"\(phrase)\"* OR \(others.map { "\"\(before)\($0)\"" }.joined(separator: " OR ")))"
+    }
+
+    /// The query that asks for every one of `phrases`. FTS5 takes a space for "and" only between
+    /// phrases without brackets.
+    static func every(_ phrases: [String]) -> String { phrases.joined(separator: " AND ") }
 
     // MARK: Records
 
