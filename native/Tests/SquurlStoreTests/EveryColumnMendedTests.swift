@@ -300,9 +300,12 @@ import Testing
 
     /// No migration ends where a row names one that is not there, so the next version would not open the
     /// library any more.
-    @Test func whatNamesNothingKeepsNoVersionOut() async throws {
+    @Test(arguments: [nil, .own, .stranger] as [LibraryStore.FirstLook?])
+    func whatNamesNothingKeepsNoVersionOut(_ look: LibraryStore.FirstLook?) async throws {
         let dir = try TempDir()
         let clock = TestClock(Date())
+        var options = clock.options
+        options.firstLook = look
         let package = try Made.copy(ofFixture: "pages-2026-12", in: dir)
         let lost = """
             PRAGMA foreign_keys = OFF;
@@ -312,7 +315,7 @@ import Testing
             WHERE id = (SELECT min(id) FROM board_nodes WHERE item_id IS NOT NULL);
             """
         try Made.change(package, lost)
-        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        let store = try LibraryStore.open(at: package.root, options: options)
         let mended = try #require(try await store.mended())
         #expect((mended.read, mended.reset, mended.removed) == (0, 1, 1))
         let (tags, things) = try await store.pool.read { db in
@@ -327,7 +330,7 @@ import Testing
         // Nothing reads it wrongly, so it waits until it is in the way.
         try Made.change(
             package, "PRAGMA foreign_keys = OFF; UPDATE item_tags SET tag_id = 'tag_gone'")
-        let again = try LibraryStore.open(at: package.root, options: clock.options)
+        let again = try LibraryStore.open(at: package.root, options: options)
         #expect(try await again.mended() == nil)
         try await again.close()
     }

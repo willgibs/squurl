@@ -335,6 +335,8 @@ import Testing
         "UPDATE items SET width = 'wide'", "UPDATE items SET height = 1.5",
         "UPDATE items SET title = x'FF'", "UPDATE activity SET inverse = x'FF'",
         "UPDATE settings SET value = x'FF' WHERE key = 'feed.epoch'",
+        // One that breaks its column's rule, by a letter.
+        "PRAGMA ignore_check_constraints = ON; UPDATE item_tags SET origin = 'usgr'",
     ])
     func aValueOfAnotherTypeKeepsItClosed(_ sql: String) throws {
         let dir = try TempDir()
