@@ -292,13 +292,16 @@ export function pushed(r: Rect, room: Rect): Point {
 const GAP = 10 + OUT;
 
 /**
- * Where a box of `size` stands: under the part, from its left edge; from its right one where it
- * would reach past the room, and over it at the foot of `within`. Where neither has room, inside.
+ * Where a box of `size` stands: under the part, from its left edge, or from its right one where it
+ * would reach past the picture (`within`) and has room there, or past the room. It stands over the
+ * part at the picture's foot, and inside it where neither has room.
  */
 export function beside(part: Rect, size: Size, room: Rect, within: Rect): Point {
   const right = room.x + room.w;
-  const x =
-    part.x - OUT + size.w <= right ? part.x - OUT : Math.min(part.x + part.w + OUT, right) - size.w;
+  const left = part.x - OUT;
+  const back = Math.min(part.x + part.w + OUT, right) - size.w;
+  const past = left + size.w > within.x + within.w + OUT && back >= Math.max(room.x, within.x);
+  const x = past || left + size.w > right ? back : left;
   const foot = Math.min(room.y + room.h, within.y + within.h);
   const under = part.y + part.h + GAP;
   const over = part.y - GAP - size.h;

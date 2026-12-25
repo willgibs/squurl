@@ -210,6 +210,13 @@ describe("what stands beside a part", () => {
     expect(beside({ x: 300, y: 780, w: 100, h: 50 }, field, room, on)).toEqual({ x: 296, y: 728 });
     expect(beside({ x: 900, y: 200, w: 100, h: 50 }, field, room, on)).toEqual({ x: 724, y: 264 });
   });
+  it("keeps to the picture where that has room for it", () => {
+    // From the part's left edge it would hang over the picture's right one.
+    expect(beside({ x: 700, y: 200, w: 100, h: 50 }, field, room, on)).toEqual({ x: 524, y: 264 });
+    // A picture narrower than the words: from the left as ever.
+    const icon = { x: 500, y: 300, w: 128, h: 128 };
+    expect(beside({ x: 520, y: 320, w: 40, h: 40 }, field, room, icon).x).toBe(516);
+  });
   it("stands inside a part that leaves no room around it", () => {
     const p = beside(on, field, room, on);
     expect(p.y + field.h).toBeLessThan(on.y + on.h);
