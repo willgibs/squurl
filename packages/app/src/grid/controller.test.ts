@@ -200,6 +200,27 @@ describe("GridController", () => {
     ctl.dispose();
   });
 
+  it("cards from further to the left are not cut on their way, and no measure counts that room", async () => {
+    const { ctl, scroller, moves } = await drawnGrid();
+    const at = (left: number, clientWidth: number) => {
+      Object.assign(scroller, { getBoundingClientRect: () => ({ left, top: 50 }), clientWidth });
+      ctl.measure();
+    };
+    ctl.glideNext();
+    at(304, 190);
+    expect(moves[0]?.frames[0]?.transform).toMatch(/^translate\(-204px, 0px\)/);
+    expect(scroller.style).toMatchObject({ left: "-204px", paddingLeft: "204px" });
+    // Its own box now begins where the cards did, and is that much wider; the grid's does not.
+    const layout = ctl.layout;
+    at(100, 394);
+    expect(ctl.layout).toBe(layout);
+    expect(ctl.box.left).toBe(304);
+    expect(moves).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(scroller.style).toMatchObject({ left: "", paddingLeft: "" });
+    ctl.dispose();
+  });
+
   it("with reduced motion every card fades in where it is", async () => {
     const { ctl, moves } = await drawnGrid(true);
     ctl.enter(new Map([[0, { x: 300, y: 250, w: 200, h: 200 }]]), {
