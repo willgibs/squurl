@@ -19,6 +19,7 @@ What each suite proves, and when to run it. While you work, run the narrow test 
 | `just ui-test` | The interface answers real keys, clicks and drags: focus order, menus, dialogs, selection, undo, accessible names. WebKit, which the Mac app uses, and Chromium; `just ui-test webkit` or `just ui-test chromium` runs them in that one | You touched the interface |
 | `just ui-snap` | No story changed its look, light or dark. Every story is compared with its picture in `apps/workbench/baselines`. Mac only, since fonts differ elsewhere | You touched the interface or a token |
 | `just smoke` | The two built apps work as apps: the page loads, a picture goes in and its thumbnail comes back, another program pairs and adds, one copy runs, the window returns to its place | The app must show your change, or you touched `native/` |
+| `just real` | A few walks a person takes, on the app's own page in a headless browser and the real core: a first start, folders and an Eagle library in and out again, a detail, finding and filing, an agent let in. Each asks the window and the core ([how to add one](../apps/mac-ui/real/README.md)). Under a minute once built | You touched what the interface asks of the core, or what the core answers |
 | `just site-test` | squurl.com as built: its pages with JavaScript off, the live demo, no cookie and no request to another site, its pictures, its speed | You touched the site, or the interface it shows |
 | `just extension-real` | The Chrome extension through the real native host and service into a real library | You touched the extension or the native host |
 
@@ -32,7 +33,7 @@ What each suite proves, and when to run it. While you work, run the narrow test 
 
 The stories and most interface tests run on the mock core, which is quick and needs no Mac. That is only safe because the mock and the real core play the same scenarios: `packages/api/conformance/scenarios`, one YAML file per rule, sent as requests and compared answer by answer. A new command needs a scenario; a test fails without one. `not-yet.json` beside them names the commands a core does not answer yet, whose scenarios wait. [Its README](../packages/api/conformance/README.md) explains the format.
 
-The mock can still hide a fault in what the real core sends, so a change that depends on that is proven with `just smoke`.
+The mock can still hide a fault in what the real core sends, so a change that depends on that is proven with `just real` or `just smoke`.
 
 ## What the tests keep to
 
@@ -43,9 +44,9 @@ The mock can still hide a fault in what the real core sends, so a change that de
 
 ## On GitHub
 
-Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. If it changes the Swift side or the contract, one of GitHub's Macs runs the Swift tests too, and if it changes native code, the bridge or what the interface asks of the core, `just smoke`. The recipes are the same on a developer's own Mac, and a pass in either place counts.
+Every pull request runs what needs no Mac: lint, types, unit tests, the interface's build, `just parity` and the secret scan. If it changes the Swift side or the contract, one of GitHub's Macs runs the Swift tests too, and if it changes native code, the bridge or what the interface asks of the core, `just smoke` and `just real`, one after the other. The recipes are the same on a developer's own Mac, and a pass in either place counts.
 
-On `main` the Swift tests and smoke run again after landings, and the interaction tests, the pictures, the site and the extension each night, over whatever landed since each last passed. The interaction tests are shared among three machines and count as passed only when all of them have: WebKit, which the app is, in two halves on two Macs, and Chromium, which stands for the site's visitors, on Linux. A few tests are tagged `@mac`, because only the Mac's own font or keys can show what they are about; those run in Chromium on a Mac, beside the second half. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
+On `main` the Swift tests, smoke and the walks run again after landings, and the interaction tests, the pictures, the site and the extension each night, over whatever landed since each last passed. The interaction tests are shared among three machines and count as passed only when all of them have: WebKit, which the app is, in two halves on two Macs, and Chromium, which stands for the site's visitors, on Linux. A few tests are tagged `@mac`, because only the Mac's own font or keys can show what they are about; those run in Chromium on a Mac, beside the second half. Before a release, `just release-check` runs everything on one commit, and all of it must pass.
 
 `scripts/checks.ts` maps files to checks, and `just checks` prints the ones a branch needs. A check that never got a machine has not run, which is not a pass.
 
