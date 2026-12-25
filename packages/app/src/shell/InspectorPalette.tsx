@@ -17,6 +17,7 @@ import {
 } from "react";
 import { copyText } from "./clipboard.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
+import { isMenuKey } from "./keys.ts";
 import { paletteValue, stripShares } from "./paletteValue.ts";
 
 /** How long "Copied #…" shows (board 3). */
@@ -144,7 +145,7 @@ export function InspectorPalette({
                 // A held Return copies once: the keys it repeats are not more clicks.
                 if (e.key === "Enter" && e.repeat) e.preventDefault();
                 // The grid's keys for a card's menu open the color's, at the color.
-                else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                else if (isMenuKey(e)) {
                   e.preventDefault();
                   openMenu(i, e.currentTarget);
                 }
