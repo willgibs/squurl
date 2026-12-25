@@ -145,8 +145,6 @@ function Row(p: {
   const { detail: d, on, there } = p;
   const said = cleanUntrustedText(d.words ?? "", WORDS_MOST);
   const { at } = d.place;
-  /** "Adjust Frame" was chosen: its keys come from the picture's view, which has the focus then. */
-  const adjusting = useRef(false);
   const name = said || frameWords(d.place);
   const goes = {
     type: "button" as const,
@@ -189,21 +187,10 @@ function Row(p: {
             </IconButton>
           }
         />
-        <MenuContent
-          align="end"
-          finalFocus={() => {
-            if (!adjusting.current) return true;
-            adjusting.current = false;
-            return false;
-          }}
-        >
+        <MenuContent align="end">
           {p.can && (p.source || at !== undefined) ? (
-            <MenuItem
-              onClick={() => {
-                adjusting.current = true;
-                on.adjust(d.id);
-              }}
-            >
+            // Its keys come from the picture's view, which has the focus then.
+            <MenuItem takesFocus onClick={() => on.adjust(d.id)}>
               Adjust Frame
             </MenuItem>
           ) : null}
