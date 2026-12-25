@@ -75,7 +75,7 @@ The agent button in the actions capsule shows a 16 px line icon in `--icon-defau
 
 Each place in the switcher keeps the room of its heavier form, so only the raised segment moves. What opens from a capsule stands 8 px clear of its glass: a menu, a popover, the search's list; over a bar at the window's foot too.
 
-The search has one name everywhere, by where it looks: "Search the library", "Search the Inbox", "Search Products", in its empty field, to a screen reader, in the panel over other apps, and in title case in the palette. Beside the chip that says "In Products" the field says "Search".
+The search has one name everywhere, by where it looks: "Search the library", "Search the Inbox", "Search Products", in its empty field, to a screen reader, in the panel over other apps, and in title case in the palette. Beside the chip that says "In Products" the field says "Search". Opened, the field grows to the actions capsule and nowhere else: what was pressed stays under the pointer.
 
 The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
 
@@ -108,6 +108,12 @@ A collection's mark is one picture from it: its cover, or else the first with cl
 **Hidden** stands above Trash while something is hidden, and as items are dragged, since they can be dropped on it. In the same way Posts stands under Show only in a library with a post.
 
 **In a window narrower than 900 px** the sidebar folds, as beside it two columns would be left. The button in its place, ⌃⌘S, or items that are dragged bring it over the page, from the left edge in `--dur-bar-in`; the page under it does not move. It goes on a press beside it, on Escape, with a row that was chosen by key, and 400 ms after the pointer and the focus have left it, never from under either. Opened by key it takes the focus on the current row. In a wider window it stands as the person left it: folding by itself is not remembered. While the samples show it does not fold, since the way back is in it. Over the page it has the notes at its foot that it has in a wide window; folded away only one is said, that backups fail, at the foot of the page.
+
+**The headings Collections and Boards** lead to those pages. They look like the headings they are; a pointer brings a small chevron, and on its page a heading is in the primary color.
+
+**The list fades out** over its last 20 px where it goes on under the foot, and over its first 20 once it is scrolled (`fades.ts`, the Inspector's own way). There is no line above Trash.
+
+**When the sidebar goes or comes** it slides over the window's edge, and the cards, the toolbar and what heads the page go with it, on the grid's own spring (`railSlide.ts`). A card goes straight from where it stood to where it will stand: a new width and its count of columns are one layout. With reduced motion it is there or not.
 
 Only Inbox shows a count at rest. 11 px is allowed only for section labels and key caps; reading text is 12 px or larger. The current row is neutral, never Ember.
 
