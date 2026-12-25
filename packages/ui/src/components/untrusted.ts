@@ -22,9 +22,11 @@ export const UNTRUSTED_NAME_MAX = 40;
 
 export {
   INVISIBLE_REMOVED,
+  JOINER_ENDS,
   JOINER_SCRIPTS,
   removeInvisible,
   SELECTORS_AFTER,
+  TAG_FLAGS,
 } from "@squurl/api/invisible";
 
 /** The text split into what the person sees as single characters. */

@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   cleanUntrustedText,
   INVISIBLE_REMOVED,
+  JOINER_ENDS,
   JOINER_SCRIPTS,
   removeInvisible,
   SELECTORS_AFTER,
+  TAG_FLAGS,
   tileLetter,
   UNTRUSTED_NAME_MAX,
 } from "./untrusted.ts";
@@ -18,6 +20,8 @@ const table = JSON.parse(
   removed: HexRange[];
   joinerScripts: [string, HexRange[]][];
   selectorsAfter: [HexRange[], HexRange[]][];
+  joinerEnds: HexRange[];
+  tagFlags: string[];
   pairs: [string, string][];
 };
 const ranges = (list: HexRange[]) => list.map(([lo, hi]) => [parseInt(lo, 16), parseInt(hi, 16)]);
@@ -28,6 +32,8 @@ describe("removeInvisible", () => {
     expect(INVISIBLE_REMOVED).toEqual(ranges(table.removed));
     expect(JOINER_SCRIPTS).toEqual(table.joinerScripts.map(([name, r]) => [name, ranges(r)]));
     expect(SELECTORS_AFTER).toEqual(table.selectorsAfter.map(([s, b]) => [ranges(s), ranges(b)]));
+    expect(JOINER_ENDS).toEqual(ranges(table.joinerEnds));
+    expect(TAG_FLAGS).toEqual(table.tagFlags);
   });
 
   it("leaves what the shared pairs say", () => {
@@ -43,6 +49,34 @@ describe("removeInvisible", () => {
     expect(removeInvisible(`a${run}b`)).toBe("ab");
     expect(removeInvisible(`\u{1F3F4}${run}b`)).toBe("\u{1F3F4}b");
     expect(removeInvisible(`a\u{E007F}\u{E0041}\u{E007F}b`)).toBe("ab");
+  });
+
+  // Each character is harmless alone; a long run of them holds a text that nobody sees.
+  it("leaves one invisible character in a place, and none among Latin letters", () => {
+    const unseen = /\p{Default_Ignorable_Code_Point}/u;
+    const all = Array.from({ length: 0xe1000 }, (_, cp) => cp)
+      .filter((cp) => cp < 0xd800 || cp > 0xdfff)
+      .map((cp) => String.fromCodePoint(cp))
+      .filter((c) => unseen.test(c));
+    expect(all.length).toBeGreaterThan(4000);
+    const wrong: string[] = [];
+    for (const c of all) {
+      if (removeInvisible(`a${c.repeat(60)}b`) !== "ab") wrong.push(`a ${codes(c)}`);
+      for (const at of [
+        "\u{1F600}",
+        "\u{1F3F4}",
+        "\u4E00",
+        "\u1820",
+        "\u0628",
+        "\u0915\u094D",
+        "1",
+      ]) {
+        const left = Array.from(removeInvisible(at + c.repeat(60) + at));
+        if (left.filter((one) => unseen.test(one)).length > 1)
+          wrong.push(`${codes(at)} ${codes(c)}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -81,8 +115,8 @@ describe("cleanUntrustedText", () => {
     expect(cleanUntrustedText(`${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`)).toBe(
       `${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`,
     );
-    // A joiner between two letters is dropped; a selector after any character stays.
-    expect(cleanUntrustedText("a\u200Db\uFE0Fc")).toBe("ab\uFE0Fc");
+    // A joiner between two letters is dropped, and a selector after one, which it cannot change.
+    expect(cleanUntrustedText("a\u200Db\uFE0Fc")).toBe("abc");
     // The cap counts what the person sees, so a sequence is never cut in half.
     expect(cleanUntrustedText(`${family.repeat(5)}`, 3)).toBe(`${family}${family}…`);
   });
