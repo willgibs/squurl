@@ -30,7 +30,7 @@ import type {
 } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
-import type { Condition, LibraryStoreOptions } from "@squurl/data";
+import type { Condition, FoundWords, LibraryStoreOptions } from "@squurl/data";
 import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
@@ -568,8 +568,9 @@ export function Shell({
     },
     [go, moreLike],
   );
-  // The page a search found a PDF by: the grid's cards know, and the stage asks as it opens.
-  const foundBy = useRef<(id: ItemID) => number | undefined>(() => undefined);
+  // The words a search found a save by, on a page of a PDF or of a detail: the grid's cards know, and
+  // the stage asks as it opens.
+  const foundBy = useRef<(id: ItemID) => FoundWords | undefined>(() => undefined);
   const foundOn = useCallback((id: ItemID) => foundBy.current(id), []);
   const onFoundOn = useCallback((is: typeof foundOn) => {
     foundBy.current = is;

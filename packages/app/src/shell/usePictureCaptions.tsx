@@ -4,8 +4,6 @@
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { FoundWords, LibraryStore, PictureTextMatches } from "@squurl/data";
-import { Icon } from "@squurl/ui";
-import { Type } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GridNote } from "../grid/MasonryGrid.tsx";
 import { usePart } from "../lazy.ts";
@@ -22,8 +20,8 @@ export function usePictureCaptions(
 ): {
   noteOf(id: ItemID): GridNote | null;
   onVisibleIds(ids: readonly ItemID[]): void;
-  /** The page of a PDF that its card quotes. */
-  foundOn(id: ItemID): number | undefined;
+  /** What its card quotes. */
+  foundOn(id: ItemID): FoundWords | undefined;
 } {
   const [store, setStore] = useState<PictureTextMatches | null>(null);
   // Nothing of it is needed until something is searched for.
@@ -60,18 +58,10 @@ export function usePictureCaptions(
   const notes = useMemo(() => {
     const out = new Map<ItemID, GridNote>();
     if (!Small) return out;
-    for (const [id, { snippet, page }] of snippets) {
-      const label = Small.pictureCaption(snippet, page);
-      if (!label) continue;
-      out.set(id, {
-        label,
-        content: (
-          <>
-            {page ? null : <Icon icon={Type} size={14} />}
-            <Small.PictureCaption snippet={snippet} search={text} page={page} />
-          </>
-        ),
-      });
+    for (const [id, found] of snippets) {
+      const label = Small.pictureCaption(found);
+      if (label)
+        out.set(id, { label, content: <Small.PictureCaption found={found} search={text} /> });
     }
     return out;
   }, [Small, snippets, text]);
@@ -79,6 +69,6 @@ export function usePictureCaptions(
     (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
     [notes, text],
   );
-  const foundOn = useCallback((id: ItemID) => snippets.get(id)?.page, [snippets]);
+  const foundOn = useCallback((id: ItemID) => snippets.get(id), [snippets]);
   return { noteOf, onVisibleIds, foundOn };
 }

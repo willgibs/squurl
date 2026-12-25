@@ -1,8 +1,9 @@
-// The caption of a card whose match came only from the text read in its picture: the found word,
-// marked, with what stands around it, cut to one line of the card. A screen reader hears
-// "Text in the picture: “…”" with the whole snippet. The snippet is text from outside.
+// The caption of a card whose match came only from the text read in its picture, or from the words of
+// a detail: the found word, marked, with what stands around it, cut to one line of the card. A screen
+// reader hears "Text in the picture: “…”" with the whole snippet. The snippet is text from outside.
 
 import { matchRanges, queryWords } from "@squurl/api/text-search";
+import type { FoundWords } from "@squurl/data";
 import { cleanUntrustedText } from "@squurl/ui";
 
 /** A run of the caption; `found` for what the search matched. */
@@ -18,9 +19,9 @@ export function snippetText(snippet: string): string {
 }
 
 /** The caption's whole sentence (also the card's accessible description), or null. */
-export function pictureCaption(snippet: string, page?: number): string | null {
+export function pictureCaption({ snippet, page, detail }: FoundWords): string | null {
   const text = snippetText(snippet);
-  const where = page ? `Page ${pageNumber(page)}` : "Text in the picture";
+  const where = detail ? "Detail" : page ? `Page ${pageNumber(page)}` : "Text in the picture";
   return text ? `${where}: “${text}”` : null;
 }
 

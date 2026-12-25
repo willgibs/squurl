@@ -2,7 +2,7 @@
 // the corner overview, next and previous, and controls that recede. The picture is the morph's own
 // image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
 import type { Item, ItemID } from "@squurl/api/types";
-import { tileOf } from "@squurl/data";
+import { type FoundWords, tileOf } from "@squurl/data";
 import { prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
 import {
   Button,
@@ -185,8 +185,8 @@ export interface FocusStageProps {
   file: PageFile;
   /** Where the pages of a PDF come from; absent, it shows its first page's picture. */
   pages?: PagesSource | undefined;
-  /** The page a search found it by, asked as it opens. */
-  foundOn?: ((id: ItemID) => number | undefined) | undefined;
+  /** The words a search found it by, asked as it opens: it opens on their page. */
+  foundOn?: ((id: ItemID) => FoundWords | undefined) | undefined;
   /** The save has no picture (lane KC2): a note's words, a link's address or a file's name stand
    * in its place, and there is no zoom, as for a missing file. */
   page?: StagePage | undefined;
@@ -862,10 +862,13 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const shows = item !== null && !props.missing && !props.page && !shut && known !== "locked";
   const captioned = inspector === 0 && !frame && shows && !held && !seen?.between;
   const svg = item !== null && isSvg(item);
+  const found = props.foundOn?.(props.itemKey);
+  const foundIn = found?.detail && item?.details?.find((d) => d.id === found.detail);
   pointed.current = usePointed({
     ...props.details,
     itemKey: props.itemKey,
     item,
+    found: found?.detail,
     page: doc && !svg ? page : null,
     shows: shows && (n.w > 0 || doc !== null),
     stage: s,
@@ -1179,7 +1182,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           version={props.pages.version}
           stage={s}
           zoom={held?.k ?? null}
-          start={Math.min(doc.count, props.foundOn?.(props.itemKey) ?? 1)}
+          start={Math.min(doc.count, found?.page ?? foundIn?.place.page ?? 1)}
           cover={props.overviewSrc}
           room={isSvg(item) ? room : null}
           busy={() => props.picture()?.busy ?? false}

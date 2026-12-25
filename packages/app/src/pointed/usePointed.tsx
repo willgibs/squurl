@@ -94,6 +94,8 @@ export interface PointedOnStage extends Partial<PointedWith> {
   itemKey: ItemID;
   /** Its record; null until it is here, and once it is gone. */
   item: Item | null;
+  /** The detail whose words a search found it by. */
+  found: DetailID | undefined;
   /** The page of a PDF that shows; null for anything else. */
   page: number | null;
   /** A picture shows that can be gone into. */
@@ -728,6 +730,14 @@ export function usePointed(p: PointedOnStage): Pointed {
     set({ ...NOTHING, pointer: now.current.pointer });
   });
   useEffect(() => () => last.current(), []);
+  // Found by the words of one that a folded list would hide, it is shown.
+  const opened = useRef<ItemID | null>(null);
+  useLayoutEffect(() => {
+    if (opened.current === p.itemKey || !p.item) return;
+    opened.current = p.itemKey;
+    const i = details.findIndex((d) => d.id === p.found);
+    if (p.found && i >= rowsShown(details.length, false)) set({ open: true, fresh: p.found });
+  });
   // One that another client took away is not lit, gone to or changed any more.
   useLayoutEffect(() => {
     const { hot: lit, gone: at, hand: h } = now.current;
