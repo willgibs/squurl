@@ -12,10 +12,13 @@ import { FAINT, WallDrawing } from "./draw.ts";
 import { askFamilies, familyStarts, wallThings } from "./families.ts";
 import { keepWhole } from "./keep.ts";
 import {
+  cornerFor,
+  layPicture,
   litMove,
   litNear,
   type Wall,
   type WallMove,
+  type WallThings,
   wallAt,
   wallMove,
   wallOrder,
@@ -73,6 +76,8 @@ export interface SessionHost {
   stands(): void;
   /** So many things can be gone to. */
   counts(things: number): void;
+  /** Whether any of what stands here has a picture. */
+  pictured(any: boolean): void;
   pointed(at: Pointed | null): void;
   /** It has gone for good. */
   gone(): void;
@@ -80,6 +85,8 @@ export interface SessionHost {
 
 /** A note, or a link without a picture: about the shape of its card. */
 const WORDS_SHAPE = 1.25;
+/** The shape of a thing's picture; 0 for one that has none. */
+const shapeOf = ([, w, h]: LayoutRow<ItemID>) => (w > 0 && h > 0 ? w / h : 0);
 /** Under Reduce Motion one shows in place of the other in this time (--sq-dur-reduced). */
 const FADE_MS = 120;
 /** From this many on, the things are laid out anew only when the window has been still for so long. */
@@ -112,6 +119,7 @@ export class WallSession {
   private readonly over = new AbortController();
   private view: WallView | null = null;
   private rows: readonly LayoutRow<ItemID>[] = [];
+  private things: WallThings | null = null;
   private ride: Ride | null = null;
   /** Where the zoom stood when the hand took it. */
   private taken: { p: number; from: End } | null = null;
@@ -224,7 +232,9 @@ export class WallSession {
     if (this.signal.aborted || !this.view) return;
     this.starts = starts;
     this.rows = rows;
-    const things = wallThings(rows, starts, ([, w, h]) => (w > 0 && h > 0 ? w / h : WORDS_SHAPE));
+    const things = wallThings(rows, starts, (row) => shapeOf(row) || WORDS_SHAPE);
+    this.things = things;
+    this.host.pictured(rows.some((row) => shapeOf(row) > 0));
     const { words, radius } = this.host.look();
     this.laidFor = this.wantedFor();
     this.view.lay(rows, things, this.host.room(), {
@@ -636,29 +646,52 @@ export class WallSession {
 
   // ---- all of it as a picture
 
-  /** Draws all of it as it stands. `tell` hears how many of the things are in it. */
+  /**
+   * Draws all that has a picture as one, about in the shape of the room it stands in. `tell` hears how
+   * many are in it.
+   */
   async keep(
     tell: (done: number, of: number) => void,
     signal: AbortSignal,
   ): Promise<{ picture: Blob; width: number; height: number }> {
-    if (!(await this.ready) || !this.view) throw new Error("nothing stands here");
-    const { rows, view, host } = this;
-    const { width, height, scale } = wholeSize(this.wall.box);
-    const drawn = view.drawnAt(scale, FAINT);
+    if (!(await this.ready) || !this.view || !this.things) throw new Error("nothing stands here");
+    const { rows, things, host } = this;
+    const { box: room } = this.wall;
+    const looks = this.view.looks(FAINT);
+    const { ground, radius } = host.look();
+    const pictured = rows.flatMap((row, i) => (shapeOf(row) > 0 ? [i] : []));
     // The previews are chosen by the size things have in the picture, not by that in the window.
-    const side = Math.sqrt((width * height) / Math.max(1, rows.length));
-    const urls: (string | undefined)[] = [];
-    for (let from = 0; from < rows.length; from += ASK) {
+    const about = wholeSize(room);
+    const side = Math.sqrt((about.width * about.height) / Math.max(1, pictured.length));
+    const shown: number[] = [];
+    const urls: string[] = [];
+    for (let from = 0; from < pictured.length; from += ASK) {
       signal.throwIfAborted();
-      const ids = rows.slice(from, from + ASK).map((row) => row[0]);
+      const some = pictured.slice(from, from + ASK);
+      const ids = some.map((i) => (rows[i] as LayoutRow<ItemID>)[0]);
       const items = new Map((await host.get(ids)).map((item) => [item.id, item]));
-      for (const id of ids) {
-        const item = items.get(id);
-        urls.push(item && host.urlOf(item, side));
-      }
+      some.forEach((i, k) => {
+        const item = items.get(ids[k] as ItemID);
+        const url = item && host.urlOf(item, side);
+        if (!url) return;
+        shown.push(i);
+        urls.push(url);
+      });
     }
-    const ask = { width, height, ground: host.look().ground, urls, ...drawn };
-    const picture = await keepWhole(ask, (done) => tell(done, rows.length), signal);
+    if (shown.length === 0) throw new Error("nothing here has a picture");
+    const laid = layPicture(things, shown, room);
+    const { width, height, scale } = wholeSize(laid.box);
+    const ask = {
+      width,
+      height,
+      ground,
+      urls,
+      rects: laid.rects.map((v) => v * scale),
+      radius: cornerFor(laid.side, radius) * scale,
+      colors: Uint8Array.from(shown.flatMap((i) => [...looks.colors.subarray(i * 4, i * 4 + 4)])),
+      shows: Float32Array.from(shown, (i) => looks.shows[i] as number),
+    };
+    const picture = await keepWhole(ask, (done) => tell(done, shown.length), signal);
     return { picture, width, height };
   }
 

@@ -1103,8 +1103,12 @@ export function Shell({
   useEffect(() => {
     if (!everything.open) setKeeping(false);
   }, [everything.open]);
+  // Of nothing but words there is none.
+  const [pictured, setPictured] = useState(false);
   const keepAsPicture =
-    everything.open && EverythingPart && keptPicture ? () => setKeeping(true) : undefined;
+    everything.open && pictured && EverythingPart && keptPicture
+      ? () => setKeeping(true)
+      : undefined;
   // What is selected in the grid is out of sight under it.
   const chosen = rediscover.on || everything.open ? 0 : selection.count;
 
@@ -1589,6 +1593,7 @@ export function Shell({
                   open={everything.open}
                   onOpen={everything.setOpen}
                   onVisit={visitByColor}
+                  onPictured={setPictured}
                   size={size}
                   onSize={setSize}
                 />

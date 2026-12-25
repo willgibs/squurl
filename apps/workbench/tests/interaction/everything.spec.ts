@@ -404,20 +404,55 @@ test("Keep as Picture draws all of it and saves it under its name and the day", 
   });
   expect(room.lines).toBe(1);
   expect(room.left).toBeGreaterThan(16);
-  // It has the colors of what stands there, from edge to edge: no corner is the page's own ground.
-  const corners = await picture.evaluate(async (img: HTMLImageElement) => {
+  // A margin on all four sides, as wide as the gaps, and nothing in it that has no picture: the note
+  // and the link stand in the window in a color of their own.
+  const seen = await picture.evaluate(async (img: HTMLImageElement) => {
     const at = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d");
     if (!at) throw new Error("no canvas");
     at.drawImage(img, 0, 0);
     const [w, h] = [img.naturalWidth, img.naturalHeight];
-    return [
-      [60, 60],
-      [w - 60, 60],
-      [60, h - 60],
-      [w - 60, h - 60],
-    ].map(([x = 0, y = 0]) => [...at.getImageData(x, y, 1, 1).data].slice(0, 3).join());
+    const { data } = at.getImageData(0, 0, w, h);
+    const probe = document.createElement("i");
+    probe.style.cssText = "color: var(--sq-fill-control); background: var(--sq-ground)";
+    document.querySelector(".sq-shell-grid-area")?.append(probe);
+    const { color, backgroundColor } = getComputedStyle(probe);
+    probe.remove();
+    const over = new OffscreenCanvas(2, 1).getContext("2d");
+    if (!over) throw new Error("no canvas");
+    over.fillStyle = backgroundColor;
+    over.fillRect(0, 0, 2, 1);
+    over.fillStyle = color;
+    over.fillRect(1, 0, 1, 1);
+    const [ground, words] = [
+      over.getImageData(0, 0, 1, 1).data,
+      over.getImageData(1, 0, 1, 1).data,
+    ];
+    const is = (x: number, y: number, c: Uint8ClampedArray, by: number) =>
+      [0, 1, 2].every(
+        (k) => Math.abs((data[(y * w + x) * 4 + k] as number) - (c[k] as number)) <= by,
+      );
+    const along = (n: number, of: (i: number) => boolean) =>
+      Array.from({ length: Math.floor(n / 4) }, (_, i) => i * 4).every(of);
+    const margin = (n: number, line: (d: number) => boolean) => {
+      let d = 0;
+      while (d < n && line(d)) d++;
+      return d;
+    };
+    let inWords = 0;
+    for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) if (is(x, y, words, 1)) inWords++;
+    return {
+      margins: [
+        margin(w, (d) => along(h, (y) => is(d, y, ground, 6))),
+        margin(h, (d) => along(w, (x) => is(x, d, ground, 6))),
+        margin(w, (d) => along(h, (y) => is(w - 1 - d, y, ground, 6))),
+        margin(h, (d) => along(w, (x) => is(x, h - 1 - d, ground, 6))),
+      ],
+      words: inWords / ((w * h) / 64),
+    };
   });
-  expect(new Set(corners).size).toBe(4);
+  expect(Math.min(...seen.margins)).toBeGreaterThan(8);
+  expect(Math.max(...seen.margins) - Math.min(...seen.margins)).toBeLessThanOrEqual(4);
+  expect(seen.words).toBeLessThan(0.002);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save…" }).click();
   expect((await download).suggestedFilename()).toMatch(/^Everything, \d+ \w+ \d{4}\.jpg$/);
@@ -432,6 +467,59 @@ test("Keep as Picture draws all of it and saves it under its name and the day", 
   await expect(wall(page)).toBeFocused();
   await page.keyboard.press("Escape");
   await reads(page, "grid");
+});
+
+test("a word far wider than high stands whole on its tile, in the window and in the picture", async ({
+  page,
+}) => {
+  await openStory(page, "app-everything--marks");
+  await open(page);
+  // Both its ends are there, one red and one blue, of each of the three.
+  const ends = (src: string) =>
+    page.evaluate(async (from) => {
+      const picture = await createImageBitmap(await (await fetch(from)).blob());
+      const [w, h] = [picture.width, picture.height];
+      const at = new OffscreenCanvas(w, h).getContext("2d");
+      if (!at) throw new Error("no canvas");
+      at.drawImage(picture, 0, 0);
+      const { data } = at.getImageData(0, 0, w, h);
+      const near = (i: number, [r, g, b]: [number, number, number]) =>
+        Math.hypot(
+          (data[i] as number) - r,
+          (data[i + 1] as number) - g,
+          (data[i + 2] as number) - b,
+        ) < 40;
+      let [red, blue] = [0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        if (near(i, [0xe0, 0x18, 0x1e])) red++;
+        if (near(i, [0x12, 0x46, 0xe0])) blue++;
+      }
+      return { red: (red / (w * h)) * 1e4, blue: (blue / (w * h)) * 1e4 };
+    }, src);
+  await expect
+    .poll(() => page.locator(".sq-wall canvas").getAttribute("data-pictures").then(Number))
+    .toBeGreaterThanOrEqual(17);
+  const shot = await page.locator(".sq-wall canvas").screenshot();
+  const window = await ends(`data:image/png;base64,${shot.toString("base64")}`);
+  await page.getByRole("button", { name: "Keep as Picture" }).click();
+  const picture = page.getByRole("img", { name: "Everything, by color" });
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  const kept = await ends((await picture.getAttribute("src")) ?? "");
+  for (const { red, blue } of [window, kept]) {
+    expect(red).toBeGreaterThan(5);
+    expect(blue).toBeGreaterThan(5);
+  }
+});
+
+test("of nothing but notes there is no picture to keep", async ({ page }) => {
+  await openStory(page, "app-everything--notes");
+  await page.keyboard.press("ControlOrMeta+0");
+  await expect.poll(() => at(page)).toBe("everything");
+  await expect(page.getByRole("button", { name: "See Everything" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep as Picture" })).toHaveCount(0);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "See Everything" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Keep as Picture" })).toHaveCount(0);
 });
 
 test("the picture has what is seen: a search's own lit, nothing hidden, and none without its panel", async ({

@@ -2,7 +2,7 @@
 // grid from the start, for a pinch begins there; it draws nothing until it is opened.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import type { ItemQuery, LibraryStore, ViewQuery } from "@squurl/data";
+import { type ItemQuery, type LibraryStore, tileOf, type ViewQuery } from "@squurl/data";
 import { modalOpen } from "@squurl/ui";
 import {
   type ReactElement,
@@ -16,6 +16,7 @@ import {
 } from "react";
 import { stillMotion } from "../collections/stillMotion.ts";
 import type { GridHandle } from "../grid/index.ts";
+import { pictureOnTile } from "../grid/tile.ts";
 import type { HostServices } from "../host.ts";
 import { onResize } from "../resize.ts";
 import { PAD, PAD_TOP } from "../shell/gridRoom.ts";
@@ -46,6 +47,8 @@ export interface EverythingProps {
   offered: boolean;
   /** Lets the page have all of it drawn as a picture. */
   handle: RefObject<WallHandle | null>;
+  /** Whether there is a picture in what stands here, or nothing but words. */
+  onPictured(any: boolean): void;
   open: boolean;
   /** More things than this are not drawn. */
   most: number;
@@ -167,10 +170,12 @@ export function Everything(p: EverythingProps): ReactElement {
         if (!isTextField(document.activeElement)) list.current?.focus({ preventScroll: true });
       },
       counts: setCount,
+      pictured: (any) => latest.current.onPictured(any),
       pointed: setOn,
       gone: () => {
         session.current = null;
         setCount(0);
+        latest.current.onPictured(false);
         setTurn((n) => n + 1);
       },
     });
@@ -415,6 +420,9 @@ function Near({
   const within = (from: number, size: number, most: number) =>
     Math.min(Math.max(0, most - size), Math.max(0, from));
   const color = item.palette?.[0]?.color;
+  // A logo stands whole on its tile, with the room round it that it has on its card.
+  const logo = tileOf(item.color);
+  const inside = pictureOnTile({ x: 0, y: 0, w, h });
   return (
     <div
       ref={box}
@@ -435,7 +443,8 @@ function Near({
           style={{
             height: h,
             backgroundColor:
-              color === undefined ? undefined : `#${color.toString(16).padStart(6, "0")}`,
+              logo ?? (color === undefined ? undefined : `#${color.toString(16).padStart(6, "0")}`),
+            ...(logo ? { objectFit: "contain", padding: `${inside.y}px ${inside.x}px` } : {}),
           }}
         />
       ) : null}

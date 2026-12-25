@@ -32,19 +32,64 @@ interface Setup {
   order?: string;
   /** The host answers for many small pictures at once; a test stands in for it at `/small/`. */
   small?: boolean;
+  /** Beside them words far wider than high, on no ground of their own. */
+  marks?: boolean;
+  /** Notes, and nothing with a picture. */
+  notes?: boolean;
 }
 
-function EverythingStory({ many, few, order, small }: Setup): ReactElement {
+/** The core's tile for what is dark on nothing. */
+const LIGHT_TILE = 0xf0f0ee;
+const MARKS = ["Harbor Coffee Company", "Small Hours Radio", "Night Post Office"];
+/** A word nine times as wide as high, cut to its last pixel, between a red end and a blue one. */
+function mark(words: string): string {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [1080, 120];
+  const at = canvas.getContext("2d");
+  if (!at) return "";
+  at.fillStyle = "#e0181e";
+  at.fillRect(0, 0, 60, 120);
+  at.fillStyle = "#1246e0";
+  at.fillRect(1020, 0, 60, 120);
+  at.fillStyle = "#111111";
+  at.font = "600 84px Helvetica";
+  at.textAlign = "center";
+  at.fillText(words, 540, 88, 900);
+  return canvas.toDataURL();
+}
+
+function EverythingStory({ many, few, order, small, marks, notes }: Setup): ReactElement {
   const [env, setEnv] = useState<{ client: CoreClient; host: HostServices }>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once per story.
   useEffect(() => {
-    const given = few ? { ...museum, items: museum.items.slice(0, few) } : museum;
+    const words = marks ? MARKS : [];
+    const given = {
+      ...museum,
+      items: [
+        ...museum.items.slice(0, notes ? 0 : (few ?? museum.items.length)),
+        ...words.map((title, i) => ({
+          file: title,
+          title,
+          age: 1000 + i,
+          width: 1080,
+          height: 120,
+          collections: [],
+          tags: [],
+          palette: [{ color: 0x111111, share: 1000 }],
+        })),
+      ],
+    };
+    const drawn = new Map(words.map((title) => [title, mark(title)]));
     const library = new MockLibrary(
       many ? { items: many, seed: 7 } : { library: given, analysis: "manual" },
     );
+    for (const row of library.tables.item.values())
+      if (row.title && drawn.has(row.title)) row.color = LIGHT_TILE;
     const client = createCoreClient(inProcessTransport(library.connect()));
     const host: HostServices = {
       mediaUrl: (item, use, size) => {
+        const own = item.title && drawn.get(item.title);
+        if (own) return own;
         const file = item.sourceUrl && FILES.get(item.sourceUrl);
         return file ? samplePicture(file, use, size) : undefined;
       },
@@ -98,6 +143,10 @@ export const Museum: Story = {};
 export const ByColor: Story = { args: { order: "by_color" } };
 /** All of them are in the window as it is. */
 export const Few: Story = { args: { few: 4 } };
+/** Wide words on no ground of their own, among pictures. */
+export const Marks: Story = { args: { few: 14, marks: true } };
+/** Nothing here has a picture. */
+export const Notes: Story = { args: { notes: true } };
 /** So many that the small pictures of all come from one address. */
 export const Small: Story = { args: { many: 2000, small: true } };
 export const EightThousand: Story = { args: { many: 8000 } };
