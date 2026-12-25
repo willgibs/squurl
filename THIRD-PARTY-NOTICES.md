@@ -704,7 +704,7 @@ Apache License
 
 ## use-sync-external-store 1.7.0
 
-License: MIT. Used by: app, site.
+License: MIT. Used by: site.
 
 ~~~~text
 MIT License
