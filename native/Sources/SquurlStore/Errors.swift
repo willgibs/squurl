@@ -102,8 +102,9 @@ public enum StoreError: Error, Hashable, Sendable {
 
 extension StoreError: CustomStringConvertible {
     /// `unsafeFolder`, `folderIsAFile` and `folderNotUsable` read as a sentence, since the open
-    /// failure reaches the window and the log; every other case reads as Swift prints an enum
-    /// case (its name and payload).
+    /// failure reaches the window and the log. A case that holds what a person called something says
+    /// only which it is: every program of theirs can read the log. The others read as Swift prints an
+    /// enum case (its name and payload).
     public var description: String {
         switch self {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
@@ -112,6 +113,9 @@ extension StoreError: CustomStringConvertible {
         case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
         case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
         case .notOurs(let what): return "the library holds \(what), which Squurl did not make"
+        case .notALibrary: return "notALibrary"
+        case .alreadyExists: return "alreadyExists"
+        case .outsideFileRoots: return "outsideFileRoots"
         case .snapshotNotWhole: return "snapshotNotWhole"
         case .diskFull: return "diskFull"
         case .diskReadOnly: return "diskReadOnly"

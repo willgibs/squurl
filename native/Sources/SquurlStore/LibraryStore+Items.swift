@@ -239,13 +239,13 @@ extension LibraryStore {
                 return switch errno {
                 case ENOENT: .failure(.notFound("no file at \(url.path)"))
                 case EACCES, EPERM: .failure(.invalid("the file cannot be read"))
-                default: .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+                default: .failure(.invalid("the input is not a regular file"))
                 }
             }
             var info = stat()
             guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
                 Darwin.close(fd)
-                return .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+                return .failure(.invalid("the input is not a regular file"))
             }
             var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
             guard fcntl(fd, F_GETPATH, &buffer) == 0 else {
