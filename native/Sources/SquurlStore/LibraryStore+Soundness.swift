@@ -111,9 +111,12 @@ extension LibraryStore {
         }
     }
 
-    /// A number written as text, a text written as a number, and none where there always is one.
+    /// A number written as text, a text written as a number, none where there always is one, and one that
+    /// breaks its column's rule.
     private static func isAboutAValue(_ found: String) -> Bool {
-        ["TEXT", "NUMERIC", "NULL"].contains { found.hasPrefix("\($0) value in ") }
+        ["TEXT value", "NUMERIC value", "NULL value", "CHECK constraint failed"].contains {
+            found.hasPrefix("\($0) in ")
+        }
     }
 
     /// A page that cannot be read, or an index in a format SQLite does not know, with which it does not

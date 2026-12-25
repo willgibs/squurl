@@ -4,8 +4,9 @@ import SquurlModels
 
 // SQLite lets a column hold a value of another type than it says, and calls such a database whole.
 // Squurl never writes one, and reading one ends the app, each time it is started. A fault of a disk can
-// leave one. In a person's own library it is mended when the library opens after Squurl did not end as
-// it should: in a copy, which then takes the database's place, and what was there is kept.
+// leave one, and one that breaks the rule its column has (CHECK): a letter of it is enough. In a
+// person's own library both are mended when it opens after Squurl did not end as it should, or when
+// SQLite's check finds one: in a copy, which then takes the database's place, and what was there is kept.
 
 /// A column by what it says it holds.
 struct TypedColumn {
@@ -23,8 +24,11 @@ struct TypedColumn {
     let isKey: Bool
     /// What it holds when nothing is said, in SQL.
     let fallback: String?
+    /// What has to be so of its value, in SQL.
+    var rule: String?
 
-    init(_ column: ColumnInfo) {
+    init(_ column: ColumnInfo, rule: String? = nil) {
+        self.rule = rule
         name = column.name
         kind = Kind(rawValue: column.type.uppercased())
         isNeeded = column.isNotNull
@@ -46,6 +50,12 @@ struct TypedColumn {
         let allowed = (isNeeded ? types : types + ["null"]).map { "'\($0)'" }
         return
             "typeof(\(name.quotedDatabaseIdentifier)) NOT IN (\(allowed.joined(separator: ", ")))"
+    }
+
+    /// In SQL: that it holds something else, or breaks its rule. Nil when nothing could be so.
+    var isBroken: String? {
+        let broken = [isOdd, rule.map { "NOT (\($0))" }].compactMap { $0 }
+        return broken.isEmpty ? nil : broken.joined(separator: " OR ")
     }
 
     func holds(_ value: DatabaseValue) -> Bool {
@@ -113,55 +123,108 @@ extension LibraryStore {
         public var reset = 0
         /// Rows that could not do without such a value.
         public var removed = 0
+        /// Rows of what Squurl reads in the originals, or keeps for itself, that it makes again.
+        public var again = 0
         /// The name of the database as it was, among the copies.
         public var kept: String?
 
         public init() {}
         /// How much could not be kept.
         public var lost: Int { reset + removed }
-        var isNothing: Bool { read == 0 && lost == 0 }
+        var isNothing: Bool { read == 0 && lost == 0 && again == 0 }
 
         static func + (a: Mended, b: Mended) -> Mended {
             var sum = a
             sum.read += b.read
             sum.reset += b.reset
             sum.removed += b.removed
+            sum.again += b.again
             sum.kept = b.kept ?? a.kept
             return sum
         }
     }
 
+    /// Tables whose rows Squurl makes again by itself, from the originals or as it goes on: one that is
+    /// broken goes, and nobody has lost anything.
+    static let madeAgain: Set<String> = [
+        "item_colors", "item_text", "item_analysis", "embeddings", "item_pages", "page_text",
+        "models", "original_reads", "jobs", "changes", "incoming", "pending_removals",
+    ]
+
     /// The tables of ours in which a column holds a value of another type than it says, or none where
-    /// it says that there is always one. Squurl reads no table that it did not make.
+    /// it says that there is always one, or one that breaks its rule. Squurl reads no table that it did
+    /// not make.
     static func tablesOfMixedValues(_ db: Database) throws -> [String] {
-        let mixed = try String.fetchAll(
-            db,
-            sql: """
-                SELECT name FROM sqlite_master
-                WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE %'
-                """
-        ).filter { table in
-            // SQLite alone reads the parts of a search index, and it can be made again.
-            guard !searchTables.contains(table) else { return false }
-            let odd = try db.columns(in: table).compactMap { TypedColumn($0).isOdd }
-            guard !odd.isEmpty else { return false }
-            return try Bool.fetchOne(
+        try ourTables(db).compactMap { table, columns in
+            let broken = columns.compactMap(\.isBroken)
+            guard !broken.isEmpty else { return nil }
+            let isMixed = try Bool.fetchOne(
                 db,
                 sql: """
                     SELECT EXISTS (
                         SELECT 1 FROM \(table.quotedDatabaseIdentifier) NOT INDEXED
-                        WHERE \(odd.joined(separator: " OR ")))
-                    """) ?? false
+                        WHERE \(broken.joined(separator: " OR ")))
+                    """)
+            return isMixed == true ? table : nil
         }
-        guard !mixed.isEmpty else { return [] }
+    }
+
+    /// The tables that our migrations make, as far as they ran here, without the parts of the search
+    /// indexes: SQLite alone reads those, and they can be made again.
+    static func ourTables(_ db: Database) throws -> [(
+        table: String, columns: [TypedColumn]
+    )] {
         let migrator = Schema.migrator()
         // As it stands now: a migration that is still to come reads what a later one takes away.
-        let ours = try migrator.appliedMigrations(db).last.map { last in
-            try made(by: migrator, upTo: last) { db in
-                try String.fetchSet(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table'")
-            }
+        guard let last = try migrator.appliedMigrations(db).last else { return [] }
+        let ours = try made(by: migrator, upTo: last) { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT name, sql FROM sqlite_master
+                    WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE %' ORDER BY name
+                    """
+            ).map { (name: $0["name"] as String, sql: $0["sql"] as String) }
         }
-        return mixed.filter { ours?.contains($0) == true }
+        return try ours.filter { !searchTables.contains($0.name) }.compactMap { name, sql in
+            guard try db.tableExists(name) else { return nil }
+            let rules = rules(in: sql)
+            return (name, try db.columns(in: name).map { TypedColumn($0, rule: rules[$0.name]) })
+        }
+    }
+
+    /// The rule of each column that has one, out of the statement that makes a table of ours. It stands
+    /// behind the column's name and type, as `CHECK (…)`.
+    static func rules(in sql: String) -> [String: String] {
+        var rules: [String: String] = [:]
+        /// `text` up to where the parenthesis that is open at its start is closed, or at each comma that
+        /// stands in none.
+        func parts(_ text: Substring, atCommas: Bool) -> [Substring] {
+            var (parts, start, depth, isQuoted) = ([Substring](), text.startIndex, 0, false)
+            for at in text.indices {
+                switch text[at] {
+                case "'": isQuoted.toggle()
+                case "(" where !isQuoted: depth += 1
+                case ")" where !isQuoted:
+                    guard depth > 0 else { return parts + [text[start..<at]] }
+                    depth -= 1
+                case "," where atCommas && !isQuoted && depth == 0:
+                    parts.append(text[start..<at])
+                    start = text.index(after: at)
+                default: break
+                }
+            }
+            return parts + [text[start...]]
+        }
+        guard let body = sql.firstIndex(of: "(") else { return [:] }
+        for column in parts(sql[sql.index(after: body)...], atCommas: true) {
+            guard let name = column.split(whereSeparator: \.isWhitespace).first,
+                let check = column.firstRange(of: "CHECK ("),
+                let rule = parts(column[check.upperBound...], atCommas: false).first
+            else { continue }
+            rules[String(name).trimmingCharacters(in: ["\""])] = String(rule)
+        }
+        return rules
     }
 
     /// To be asked before anything asks which migrations ran. Such a value there is damage: to guess
@@ -174,48 +237,61 @@ extension LibraryStore {
         }
     }
 
-    /// Mends every such value in the tables of ours: read as what it should be, else what the column
-    /// has without one, else the row goes. In a transaction.
+    /// Mends every such value in the tables of ours: read as what it should be, else what stands for it or
+    /// what the column has without one, else the row goes. In a transaction.
     static func mendValues(_ db: Database, now: Date) throws -> Mended {
-        var mended = Mended()
         try checkMigrationsCanBeRead(db)
-        let tables = try tablesOfMixedValues(db)
-        for table in tables {
-            let columns = try db.columns(in: table).map(TypedColumn.init)
-            let from = table.quotedDatabaseIdentifier
-            let hasRowID =
-                try Bool.fetchOne(
-                    db, sql: "SELECT NOT wr FROM pragma_table_list(?) WHERE schema = 'main'",
-                    arguments: [table]) ?? true
-            let key =
-                hasRowID
-                ? ["rowid"] : columns.filter(\.isKey).map(\.name.quotedDatabaseIdentifier)
-            let odd = columns.compactMap(\.isOdd).joined(separator: " OR ")
-            let places = try Row.fetchAll(
-                db,
-                sql: "SELECT \(key.joined(separator: ", ")) FROM \(from) NOT INDEXED WHERE \(odd)")
-            let there = key.map { "\($0) IS ?" }.joined(separator: " AND ")
-            for place in places {
-                let place = StatementArguments(
-                    place.databaseValues.map { $0 as (any DatabaseValueConvertible)? })
-                // One that is gone went with another row.
-                guard
-                    let row = try Row.fetchOne(
-                        db, sql: "SELECT * FROM \(from) WHERE \(there)", arguments: place)
-                else { continue }
-                if let (values, its) = try mending(row, of: table, columns, db, now),
-                    try set(values, in: from, at: there, place, db)
-                {
-                    mended = mended + its
-                } else {
-                    try db.execute(sql: "DELETE FROM \(from) WHERE \(there)", arguments: place)
-                    mended.removed += 1
+        let broken = Set(try tablesOfMixedValues(db))
+        guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
+        var (mended, toMakeAgain) = (Mended(), Set<String>())
+        // A value is first read as its type, and only then asked about its rule.
+        try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
+        defer { try? db.execute(sql: "PRAGMA ignore_check_constraints = OFF") }
+        for (table, columns) in try ourTables(db) where broken.contains(table) {
+            let place = try Place(table, columns, db)
+            if madeAgain.contains(table) {
+                for row in try place.rows(where: columns.compactMap(\.isBroken), db) {
+                    if case .string(let id)? = (row["item_id"] as DatabaseValue?)?.storage {
+                        toMakeAgain.insert(id)
+                    }
+                    // Its vectors go with it.
+                    if table == "models" {
+                        toMakeAgain.formUnion(
+                            try String.fetchAll(
+                                db, sql: "SELECT CAST(item_id AS TEXT) FROM embeddings"))
+                    }
+                    try place.remove(row, db)
+                    mended.again += 1
+                }
+                continue
+            }
+            for isAboutRules in [false, true] {
+                let asked = columns.compactMap { column in
+                    isAboutRules ? column.rule.map { "NOT (\($0))" } : column.isOdd
+                }
+                guard !asked.isEmpty else { continue }
+                if isAboutRules {
+                    try db.execute(sql: "PRAGMA ignore_check_constraints = OFF")
+                }
+                for row in try place.rows(where: asked, db) {
+                    let mending =
+                        isAboutRules
+                        ? try ruled(row, of: place, db, now) : try typed(row, of: place, db, now)
+                    if let (values, its) = mending, try place.set(values, row, db) {
+                        mended = mended + its
+                    } else {
+                        try place.remove(row, db)
+                        mended.removed += 1
+                    }
                 }
             }
+            try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
         }
-        guard !mended.isNothing else { return mended }
+        mended = mended + (try mendReferences(db))
+        try makeAgain(db, whatWasReadOf: toMakeAgain)
         guard try tablesOfMixedValues(db).isEmpty else {
-            throw StoreError.integrityCheckFailed(tables.map { "values of another type in \($0)" })
+            throw StoreError.integrityCheckFailed(
+                broken.sorted().map { "values that cannot be mended in \($0)" })
         }
         // The triggers that keep these saw the odd values.
         try makeAgain(db, searchIndexes: searchIndexNames)
@@ -224,32 +300,242 @@ extension LibraryStore {
         return mended
     }
 
-    /// What the odd values of a row become; nil when it cannot stand without one of them.
-    private static func mending(
-        _ row: Row, of table: String, _ columns: [TypedColumn], _ db: Database, _ now: Date
-    ) throws -> (values: [(String, DatabaseValue)], its: Mended)? {
+    /// How a row of a table is found again and changed.
+    private struct Place {
+        let table: String
+        let columns: [TypedColumn]
+        private let from: String
+        private let key: [String]
+
+        init(_ table: String, _ columns: [TypedColumn], _ db: Database) throws {
+            (self.table, self.columns) = (table, columns)
+            from = table.quotedDatabaseIdentifier
+            let hasRowID = try Bool.fetchOne(
+                db, sql: "SELECT NOT wr FROM pragma_table_list(?) WHERE schema = 'main'",
+                arguments: [table])
+            key =
+                hasRowID != false
+                ? ["rowid"] : columns.filter(\.isKey).map(\.name.quotedDatabaseIdentifier)
+        }
+
+        /// The rows of which one of these is so, each with where it lies in front.
+        func rows(where conditions: [String], _ db: Database) throws -> [Row] {
+            let places = key.enumerated().map { "\($1) AS \"place.\($0)\"" }
+            return try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT \(places.joined(separator: ", ")), * FROM \(from) NOT INDEXED
+                    WHERE \(conditions.joined(separator: " OR "))
+                    """)
+        }
+
+        private func of(_ row: Row) -> StatementArguments {
+            StatementArguments(
+                key.indices.map { row["place.\($0)"] as DatabaseValue }
+                    .map { $0 as (any DatabaseValueConvertible)? })
+        }
+        private var there: String { key.map { "\($0) IS ?" }.joined(separator: " AND ") }
+
+        /// Removes it, and what belongs to it.
+        func remove(_ row: Row, _ db: Database) throws {
+            try db.execute(sql: "DELETE FROM \(from) WHERE \(there)", arguments: of(row))
+        }
+
+        /// False, and nothing is changed, when the row does not go with the others so.
+        func set(_ values: [(String, DatabaseValue)], _ row: Row, _ db: Database) throws -> Bool {
+            let set = values.map { "\($0.0.quotedDatabaseIdentifier) = ?" }
+            do {
+                try db.inSavepoint {
+                    try db.execute(
+                        sql: """
+                            UPDATE \(from) SET \(set.joined(separator: ", ")) WHERE \(there)
+                            """, arguments: StatementArguments(values.map(\.1)) + of(row))
+                    return .commit
+                }
+                return true
+            } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
+                return false
+            }
+        }
+    }
+
+    /// What the values of another type in a row become; nil when it cannot stand without one of them.
+    private static func typed(_ row: Row, of place: Place, _ db: Database, _ now: Date) throws
+        -> (values: [(String, DatabaseValue)], its: Mended)?
+    {
         var (values, its) = ([(String, DatabaseValue)](), Mended())
-        for column in columns {
+        for column in place.columns {
             let value: DatabaseValue = row[column.name]
             guard !column.holds(value) else { continue }
+            if isPlace(column.name, in: place.table), column.reading(value) == nil {
+                guard let whole = whole(row) else { return nil }
+                values = values.filter { value in !whole.contains { $0.0 == value.0 } } + whole
+                its.reset += 1
+                continue
+            }
             if let read = column.reading(value) {
                 values.append((column.name, read))
                 its.read += 1
                 continue
             }
-            let other: DatabaseValue? =
-                if let known = standIn(for: column.name, in: table, row, values, now) {
-                    known
-                } else if !column.isNeeded {
-                    .null
-                } else if let fallback = column.fallback {
-                    try DatabaseValue.fetchOne(db, sql: "SELECT \(fallback)")
-                } else { nil }
-            guard let other, column.holds(other), !column.isKey else { return nil }
+            guard let other = try other(for: column, in: place.table, row, values, db, now) else {
+                return nil
+            }
             values.append((column.name, other))
-            its.reset += 1
+            if isOurs(column.name, in: place.table) { its.again += 1 } else { its.reset += 1 }
         }
         return (values, its)
+    }
+
+    /// The same for the values that break a rule, once each has its type.
+    private static func ruled(_ row: Row, of place: Place, _ db: Database, _ now: Date) throws
+        -> (values: [(String, DatabaseValue)], its: Mended)?
+    {
+        var (values, its) = ([(String, DatabaseValue)](), Mended())
+        for column in place.columns {
+            // The rule may name other columns of the row as well.
+            guard let rule = column.rule, try isBroken(rule, by: row, place.columns, db) else {
+                continue
+            }
+            if isPlace(column.name, in: place.table) {
+                guard let whole = whole(row) else { return nil }
+                values = values.filter { value in !whole.contains { $0.0 == value.0 } } + whole
+            } else if let other = try other(for: column, in: place.table, row, values, db, now) {
+                values.append((column.name, other))
+            } else {
+                return nil
+            }
+            if isOurs(column.name, in: place.table) { its.again += 1 } else { its.reset += 1 }
+        }
+        return (values, its)
+    }
+
+    private static func isBroken(
+        _ rule: String, by row: Row, _ columns: [TypedColumn], _ db: Database
+    ) throws -> Bool {
+        let values = columns.map { row[$0.name] as DatabaseValue }
+        let named = columns.map { "? AS \($0.name.quotedDatabaseIdentifier)" }
+        return try Bool.fetchOne(
+            db, sql: "SELECT NOT (\(rule)) FROM (SELECT \(named.joined(separator: ", ")))",
+            arguments: StatementArguments(values)) == true
+    }
+
+    private static func isPlace(_ column: String, in table: String) -> Bool {
+        table == "item_details" && ["x", "y", "w", "h"].contains(column)
+    }
+
+    /// The whole picture, in the place of a detail's own that is lost: what was written there is not.
+    /// Nil when nothing was.
+    private static func whole(_ detail: Row) -> [(String, DatabaseValue)]? {
+        let words: DatabaseValue = detail["words"]
+        guard case .string(let text) = words.storage, !text.isEmpty else { return nil }
+        let whole = [("x", 0), ("y", 0), ("w", Schema.wholePicture), ("h", Schema.wholePicture)]
+        return whole.map { ($0.0, $0.1.databaseValue) }
+    }
+
+    // MARK: Rows that name one that is not there
+
+    /// Where a row of ours names another one.
+    private struct Reference {
+        let table: String
+        let column: String
+        /// The row stands without it.
+        let isLoose: Bool
+        /// In SQL: that nothing is there.
+        let isLost: String
+    }
+
+    private static func references(_ db: Database) throws -> [Reference] {
+        try ourTables(db).flatMap { table, _ in
+            try Row.fetchAll(
+                db, sql: "SELECT * FROM pragma_foreign_key_list(?)", arguments: [table]
+            ).compactMap { row in
+                guard let to = row["to"] as String? else { return nil }
+                let (column, other): (String, String) = (row["from"], row["table"])
+                return Reference(
+                    table: table, column: column,
+                    isLoose: (row["on_delete"] as String) == "SET NULL",
+                    isLost: """
+                        \(column.quotedDatabaseIdentifier) IS NOT NULL
+                        AND \(column.quotedDatabaseIdentifier) NOT IN
+                            (SELECT \(to.quotedDatabaseIdentifier) FROM \(other.quotedDatabaseIdentifier))
+                        """)
+            }
+        }
+    }
+
+    /// Whether a row of ours names one that is not there. Nothing reads it wrongly, but no migration ends
+    /// while there is one.
+    static func hasLostReferences(_ db: Database) throws -> Bool {
+        try references(db).contains { reference in
+            try Bool.fetchOne(
+                db,
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM \(reference.table.quotedDatabaseIdentifier)
+                                   WHERE \(reference.isLost))
+                    """) == true
+        }
+    }
+
+    /// Does with such rows what happens to them when the other one is deleted.
+    private static func mendReferences(_ db: Database) throws -> Mended {
+        let references = try references(db)
+        var mended = Mended()
+        // One that goes can have been what another names.
+        while true {
+            var changed = 0
+            for reference in references {
+                let table = reference.table.quotedDatabaseIdentifier
+                let change =
+                    reference.isLoose
+                    ? "UPDATE \(table) SET \(reference.column.quotedDatabaseIdentifier) = NULL"
+                    : "DELETE FROM \(table)"
+                try db.execute(sql: "\(change) WHERE \(reference.isLost)")
+                changed += db.changesCount
+                if madeAgain.contains(reference.table) {
+                    mended.again += db.changesCount
+                } else if reference.isLoose {
+                    mended.reset += db.changesCount
+                } else {
+                    mended.removed += db.changesCount
+                }
+            }
+            if changed == 0 { return mended }
+        }
+    }
+
+    // MARK: What takes its place
+
+    /// What nobody but Squurl knows of.
+    private static func isOurs(_ column: String, in table: String) -> Bool {
+        column == "rev" || table == "clients" && column == "kind"
+    }
+
+    /// What comes in the place of a value that cannot be read: what stands for it, or none, or what the
+    /// column has by itself. Nil when the row is nothing without it.
+    private static func other(
+        for column: TypedColumn, in table: String, _ row: Row, _ values: [(String, DatabaseValue)],
+        _ db: Database, _ now: Date
+    ) throws -> DatabaseValue? {
+        guard !column.isKey else { return nil }
+        // What the app did would be told as an agent's otherwise.
+        if table == "clients", column.name == "kind",
+            try Bool.fetchOne(
+                db,
+                sql: "SELECT value = ? FROM settings WHERE key = 'app.client_id'",
+                arguments: [row["id"] as DatabaseValue]) == true
+        {
+            return "app".databaseValue
+        }
+        let other: DatabaseValue? =
+            if let known = standIn(for: column.name, in: table, row, values, now) {
+                known
+            } else if !column.isNeeded {
+                .null
+            } else if let fallback = column.fallback {
+                try DatabaseValue.fetchOne(db, sql: "SELECT \(fallback)")
+            } else { nil }
+        return other.flatMap { column.holds($0) ? $0 : nil }
     }
 
     /// What stands for a value whose loss alone is no reason to lose the row.
@@ -275,26 +561,33 @@ extension LibraryStore {
         case "name" where ["collections", "boards", "searches"].contains(table):
             return "Untitled".databaseValue
         case "name_key": return text("name").map { tagKey($0).databaseValue }
+        // Whoever gave the tag, it is theirs now, and nobody takes it away as a suggestion.
+        case "origin" where table == "item_tags": return "user".databaseValue
+        // The least that is trusted. Whoever it is says so again as they connect.
+        case "kind" where table == "clients": return "agent".databaseValue
         default: return nil
         }
     }
 
-    /// False, and nothing is changed, when the row does not go with the others so.
-    private static func set(
-        _ values: [(String, DatabaseValue)], in table: String, at there: String,
-        _ place: StatementArguments, _ db: Database
-    ) throws -> Bool {
-        let set = values.map { "\($0.0.quotedDatabaseIdentifier) = ?" }.joined(separator: ", ")
-        do {
-            try db.inSavepoint {
-                try db.execute(
-                    sql: "UPDATE \(table) SET \(set) WHERE \(there)",
-                    arguments: StatementArguments(values.map(\.1)) + place)
-                return .commit
-            }
-            return true
-        } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
-            return false
+    /// Has Squurl read again what it had read of some items.
+    private static func makeAgain(_ db: Database, whatWasReadOf items: Set<String>) throws {
+        let queues = [
+            // The colors come with the small pictures, which are looked at again and mostly there.
+            (
+                "ingest_state",
+                """
+                UPDATE items SET ingest_state = 'pending'
+                WHERE id = ? AND ingest_state = 'ready' AND original_path IS NOT NULL
+                """
+            ),
+            ("item_analysis", "DELETE FROM item_analysis WHERE item_id = ?"),
+            ("page_text", "DELETE FROM page_text WHERE item_id = ?"),
+            ("item_pages", "DELETE FROM item_pages WHERE item_id = ?"),
+        ]
+        let hasState = try db.columns(in: "items").contains { $0.name == "ingest_state" }
+        for (needed, sql) in queues {
+            guard try needed == "ingest_state" ? hasState : db.tableExists(needed) else { continue }
+            for item in items { try db.execute(sql: sql, arguments: [item]) }
         }
     }
 
