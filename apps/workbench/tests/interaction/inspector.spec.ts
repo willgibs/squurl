@@ -699,8 +699,10 @@ for (const story of ["hostile", "hostile-file"]) {
       ].map((el) => el.textContent ?? "");
       const box = aside.getBoundingClientRect();
       return {
-        injected: aside.querySelectorAll("b, img:not(.sq-inspector-near img), script, iframe")
-          .length,
+        // The app's own pictures aside: of what is similar, and in the marks of the collections.
+        injected: aside.querySelectorAll(
+          "b, img:not(.sq-inspector-near img, .sq-picture-mark img), script, iframe",
+        ).length,
         scriptLinks: [...aside.querySelectorAll("a")].filter((a) => !/^https?:/.test(a.href))
           .length,
         dirty: shown.filter((t) => bad.test(t)),
