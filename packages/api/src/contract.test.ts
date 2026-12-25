@@ -177,10 +177,10 @@ test("pictures of a color: library.colors is a core read agents may call; the co
   expect(swift).toContain("public static let libraryColorsMax = 12\n");
 });
 
-test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app, extension and library.storage", () => {
+test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app, extension, place and library.storage", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
   const ofService = (n: string) =>
-    ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
+    ["clients.", "inbox.", "app.", "extension.", "place."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
   expect(commands.filter((c) => c.layer === "core")).toHaveLength(58);
 });

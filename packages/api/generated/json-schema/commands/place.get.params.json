@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where the library is, whether it is open and which disk it waits for, and its move to another place if there is one. Answered also while no library is open.",
+  "properties": {},
+  "title": "place.get",
+  "type": "object"
+}

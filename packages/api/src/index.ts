@@ -13,6 +13,7 @@ export * from "./inbox.ts";
 export * from "./items.ts";
 export * from "./library.ts";
 export * from "./moves.ts";
+export * from "./place.ts";
 export * from "./primitives.ts";
 export * from "./registry.ts";
 export * from "./search-words.ts";

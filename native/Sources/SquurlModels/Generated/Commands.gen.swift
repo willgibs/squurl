@@ -685,6 +685,62 @@ extension API {
             public static let info = CommandInfo(name: "extension.setBrowser", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
+        /// Where the library is, whether it is open and which disk it waits for, and its move to another place if there is one. Answered also while no library is open.
+        public enum PlaceGet: APICommand {
+            public typealias Params = API.PlaceGetParams
+            public typealias Result = API.PlaceGetResult
+            public static let info = CommandInfo(name: "place.get", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Counts what would move to a folder, on this disk or another; nothing is changed. The answer comes at once, still looking: place.changed says when it is ready, and blocked why it cannot go there. Refused INVALID not_a_folder, CONFLICT library_closed or relocation_running.
+        public enum PlaceLook: APICommand {
+            public typealias Params = API.PlaceLookParams
+            public typealias Result = API.RelocationResult
+            public static let info = CommandInfo(name: "place.look", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Moves the library there, or goes on with a move that was cut short. The library stays in use, and is whole at one of the two places at every moment. Refused CONFLICT not_ready, relocation_running or the word in blocked.
+        public enum PlaceMove: APICommand {
+            public typealias Params = API.RelocationParams
+            public typealias Result = API.RelocationResult
+            public static let info = CommandInfo(name: "place.move", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Ends a move of the library: it stays where it is, and what was copied is removed. Puts away one that is ready or has ended. Refused CONFLICT too_late once the library is at its new place and the old one is on its way out.
+        public enum PlaceStop: APICommand {
+            public typealias Params = API.RelocationParams
+            public typealias Result = API.RelocationResult
+            public static let info = CommandInfo(name: "place.stop", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.
+        public enum PlaceOpen: APICommand {
+            public typealias Params = API.PlaceOpenParams
+            public typealias Result = API.PlaceResult
+            public static let info = CommandInfo(name: "place.open", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Makes a new, empty library in the usual place and opens it; the one that is missing is not touched, wherever it is. Only while none is open. Refused CONFLICT library_open or not_opened.
+        public enum PlaceOpenNew: APICommand {
+            public typealias Params = API.PlaceOpenNewParams
+            public typealias Result = API.PlaceResult
+            public static let info = CommandInfo(name: "place.openNew", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Goes back to the library that was missing when another was opened in its stead. That other one stays where it is, and nothing is remembered of it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when there is none, CONFLICT disk_away, not_there, not_opened or relocation_running.
+        public enum PlaceOpenEarlier: APICommand {
+            public typealias Params = API.PlaceOpenEarlierParams
+            public typealias Result = API.PlaceResult
+            public static let info = CommandInfo(name: "place.openEarlier", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Squurl no longer remembers the library that was missing. The library itself is not touched..
+        public enum PlaceForgetEarlier: APICommand {
+            public typealias Params = API.PlaceForgetEarlierParams
+            public typealias Result = API.PlaceForgetEarlierResult
+            public static let info = CommandInfo(name: "place.forgetEarlier", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
         /// Every command, in table order.
         public static let all: [CommandInfo] = [
             LibraryInfo.info,
@@ -767,6 +823,14 @@ extension API {
             LibraryStorage.info,
             ExtensionBrowsers.info,
             ExtensionSetBrowser.info,
+            PlaceGet.info,
+            PlaceLook.info,
+            PlaceMove.info,
+            PlaceStop.info,
+            PlaceOpen.info,
+            PlaceOpenNew.info,
+            PlaceOpenEarlier.info,
+            PlaceForgetEarlier.info,
         ]
 
         /// The commands one layer answers; each layer routes exactly these.

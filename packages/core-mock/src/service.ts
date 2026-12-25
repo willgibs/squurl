@@ -18,6 +18,7 @@ import type {
 } from "@squurl/api/types";
 import { MockFolders } from "./folders.ts";
 import type { Context, MockClient, MockLibrary } from "./library.ts";
+import { MockPlace } from "./place.ts";
 import { MockError } from "./store.ts";
 
 /** A save the extension made while Squurl did not answer, as its native host queues it. */
@@ -259,6 +260,8 @@ export class MockService {
   browsersBlocked: ExtensionBlocked | undefined = undefined;
   /** Folders Squurl watches and the iPhone's folder. Stories call `folders.set` with fixtures. */
   readonly folders: MockFolders;
+  /** Where the library is. Stories take its disk away (`place.disconnect`) and bring it back. */
+  readonly place: MockPlace;
   private requests = 0;
   /**
    * The rate limit's clock, in ms, apart from the library's (which moves 1 ms a call). Tests set
@@ -274,6 +277,7 @@ export class MockService {
   ) {
     this.agentAccess = options.agentAccess;
     this.folders = new MockFolders(lib, this);
+    this.place = new MockPlace(lib);
   }
 
   /** The active record with this label, if any. */

@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "LibraryPlace": {
+      "description": "Where the library is, and whether it is open.",
+      "properties": {
+        "disk": {
+          "$ref": "#/$defs/PlaceDisk"
+        },
+        "displayPath": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "found": {
+          "$ref": "#/$defs/PlaceFound"
+        },
+        "state": {
+          "$ref": "#/$defs/PlaceState"
+        }
+      },
+      "required": [
+        "state",
+        "displayPath"
+      ],
+      "type": "object"
+    },
+    "PlaceDisk": {
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "own": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "own"
+      ],
+      "type": "object"
+    },
+    "PlaceFound": {
+      "description": "What is where the library was. another_library: one with another id, which place.open opens when a person chooses it.",
+      "enum": [
+        "nothing",
+        "another_library"
+      ],
+      "type": "string"
+    },
+    "PlaceState": {
+      "description": "opening: it is on its way. open: there it is. disk_away: it is on a disk that is not connected; it opens by itself when the disk comes. not_there: the disk is there and the library is not (found says what is). failed: it is at its place and did not open; the error of any library command says why. Squurl never makes a new library where one is missing: place.openNew does, when a person asks.",
+      "enum": [
+        "opening",
+        "open",
+        "disk_away",
+        "not_there",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "place": {
+      "$ref": "#/$defs/LibraryPlace"
+    }
+  },
+  "required": [
+    "place"
+  ],
+  "type": "object"
+}
