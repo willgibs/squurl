@@ -68,7 +68,7 @@ test("in a part of the library the line speaks of that part", async ({ page }) =
     document.querySelector(".sq-shell-grid")?.setAttribute("data-same", "");
   });
   const word = await wordOf(page.locator(".sq-grid-card").first());
-  await page.getByRole("searchbox", { name: "Search the library" }).fill(`${word} zzqx`);
+  await page.getByRole("searchbox", { name: "Search the Inbox" }).fill(`${word} zzqx`);
   await expect(line).toHaveText("Nothing here mentions “zzqx”. These come closest.");
   // The same grid: the line changed its words and no more.
   await expect(page.locator(".sq-shell-grid[data-same]")).toHaveCount(1);
