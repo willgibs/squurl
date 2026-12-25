@@ -190,6 +190,7 @@ async function board(f: Facts): Promise<HTMLElement> {
     refused: nothing,
     left: nothing,
     parted: nothing,
+    shaped: nothing,
     agentName: () => undefined,
   });
   await records.want(session.engine.doc.items.keys());

@@ -63,6 +63,8 @@ export interface UndoLog {
   recordOnBoard(board: BoardID, activityIds: readonly ActivityID[]): void;
   /** Counts more activities to the latest change of `board` that has a toast: its first name, say. */
   join(board: BoardID, activityIds: readonly ActivityID[]): boolean;
+  /** Counts more activities to the change of the library that shows that has `first` among its own. */
+  joinTo(first: ActivityID, activityIds: readonly ActivityID[]): boolean;
   /**
    * Undoes a change of the person's own library now, whatever was done after it: the one on the log
    * when it is there, so Cmd+Z does not send it again.
@@ -131,6 +133,7 @@ export function useUndoLog(o: {
       recordOnBoard: (board, activityIds) =>
         void session.record(shown, activityIds, { board, gesture: true }),
       join: (board, activityIds) => session.join(shown, board, activityIds),
+      joinTo: (first, activityIds) => session.joinTo(shown, first, activityIds),
       takeBack: (change, apart) => session.takeBack(real, change, apart),
       tookBack: (change) => session.tookBack(real, change),
       undoLatest: () => session.undoLatest(shown, openBoard()),
@@ -298,6 +301,13 @@ export class UndoSession {
 
   join(on: CoreClient, board: BoardID, activityIds: readonly ActivityID[]): boolean {
     const change = this.logs.get(on)?.findLast((c) => c.board === board && !c.gesture);
+    if (!change || change.undone) return false;
+    change.targets.push(...targetsOf(activityIds));
+    return true;
+  }
+
+  joinTo(on: CoreClient, first: ActivityID, activityIds: readonly ActivityID[]): boolean {
+    const change = this.known(on, { kind: "activity", id: first });
     if (!change || change.undone) return false;
     change.targets.push(...targetsOf(activityIds));
     return true;

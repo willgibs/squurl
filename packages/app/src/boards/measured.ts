@@ -1,5 +1,5 @@
 // The shape of a file that the core measures only after it has saved it: a PDF, a video. Its place on
-// a board is kept until then, or it would be put down in the usual shape and stay so.
+// a board is kept until then, or it would be put down in the usual shape (lateShapes.ts).
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 
@@ -27,7 +27,7 @@ export async function measured(
   const waiting = () =>
     ids.filter((id) => {
       const item = records.get(id);
-      return item !== undefined && item.width === 0 && FILES.has(item.kind) && !none.has(id);
+      return item !== undefined && item.width === 0 && MEASURED.has(item.kind) && !none.has(id);
     });
   let wake = () => {};
   const off = records.subscribe(() => wake());
@@ -53,4 +53,4 @@ export async function measured(
 }
 
 /** The kinds with a file of their own. */
-const FILES: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video", "file"]);
+export const MEASURED: ReadonlySet<Item["kind"]> = new Set(["image", "gif", "video", "file"]);

@@ -46,7 +46,7 @@ extension ShellSmoke {
         let catalog = try put("Catalog.pdf", onePage(width: 300, height: 420))
         let made = try await evaluate(in: host, boardForDrop, ["ceiling": boardMilliseconds])
         let id = made["board"] as? String ?? ""
-        let onBoard = try await give([catalog], dropOnBoard, ["board": id])
+        let onBoard = try await give([catalog], dropOnBoard, ["board": id, "own": "0.71"])
         check(
             "a PDF dropped on an open board by its path stands there in its page's shape, drawn",
             onBoard["shape"] as? String == "0.71" && onBoard["drawn"] as? Bool == true
@@ -127,8 +127,13 @@ extension ShellSmoke {
         const open = () => document.querySelector(".sq-board-page:not([data-leaving]) .sq-board");
         drop(open(), { clientX: 400, clientY: 400 });
         await until(async () => (await nodes()).length > 0, "the PDF on the board");
-        const [node] = await nodes();
-        out.shape = node ? (node.w / node.h).toFixed(2) : "none";
+        // On a busy Mac it is put down before its size is known, and gets its own shape when that comes.
+        const shape = async () => {
+          const [node] = await nodes();
+          out.shape = node ? (node.w / node.h).toFixed(2) : "none";
+          return out.shape === own;
+        };
+        await until(shape, "the shape of its page");
         const shown = () => [...(open()?.querySelectorAll("img") ?? [])].some(drawn);
         out.drawn = await until(shown, "its page on the board");
         menu("board.present");

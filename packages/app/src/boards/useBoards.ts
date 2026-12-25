@@ -223,6 +223,9 @@ export function useBoards(o: {
       client,
       records,
       done: (board: BoardID, ids: readonly ActivityID[]) => undo.recordOnBoard(board, ids),
+      shaped: (board: BoardID, gesture: ActivityID | undefined, id: ActivityID) => {
+        if (!gesture || !undo.joinTo(gesture, [id])) undo.recordOnBoard(board, [id]);
+      },
       refused: (error) => toast(`Could not change the board: ${refusalText(error)}`),
       parted: () => toast(TEXT_PARTED),
       agentName: (id) => agents.current.get(id),
