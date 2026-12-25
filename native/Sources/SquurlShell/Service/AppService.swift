@@ -18,12 +18,19 @@ public struct ServicePaths: Sendable {
     public var browserRoot: URL
     /// The bundled helpers: `squurl` and `SquurlNativeHost`.
     public var helpers: URL
+    /// Holds what is made of a library and can be made again. Under the support folder unless said
+    /// otherwise, so that a test's or a debug build's never meets the person's.
+    public var caches: URL
     /// Whether manifests wait for an app that stays put (`AppPlace.transient`).
     /// Off only in tests, whose app sits in a temporary folder.
     var judgesAppPlace = true
 
-    public init(socket: SocketLocation, browserRoot: URL, helpers: URL) {
+    public init(socket: SocketLocation, browserRoot: URL, helpers: URL, caches: URL? = nil) {
         self.socket = socket
+        self.caches =
+            caches
+            ?? URL(filePath: socket.supportFolder, directoryHint: .isDirectory)
+            .appending(path: "Caches", directoryHint: .isDirectory)
         self.browserRoot = browserRoot
         self.helpers = helpers
     }
@@ -78,7 +85,9 @@ public struct ServicePaths: Sendable {
             socket: .standard(home: homePath, environment: environment),
             browserRoot: home.appending(
                 path: "Library/Application Support", directoryHint: .isDirectory),
-            helpers: helpers)
+            helpers: helpers,
+            caches: home.appending(
+                path: "Library/Caches/com.squurl.app", directoryHint: .isDirectory))
     }
 
     /// The library a debug build opens when none is named: `<support folder>/Main.squurllibrary`,

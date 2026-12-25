@@ -129,12 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var mended: LibraryMendedCommands?
         if case .library(let url) = choice {
             let reading = checks?.reading
+            let caches = paths.caches
             let library = AppLibrary.ofApp(
                 usual: url, support: isNamed ? nil : paths.supportFolder,
                 volumes: checks?.volumes(of: url) ?? SystemVolumes()
             ) { url, how in
                 let library = try await LibraryHost.open(
-                    at: url, making: how.makes, reading: reading, options: how.options)
+                    at: url, making: how.makes, reading: reading, caches: caches,
+                    options: how.options)
                 // Before anyone hears that it is open: a board may be asked for at once.
                 await library.drawBoards(interfaceRoot: interfaceRoot, startURL: devServer)
                 return library

@@ -15,11 +15,16 @@ public final class LibraryHost: OpenedLibrary {
     public let url: URL
     public let store: LibraryStore
     public let core: Core
+    /// Small pictures of everything in it; nil where the app was given no folder for its caches.
+    let small: SmallPictureDesk?
+    private let filling: Task<Void, Never>?
     private let closed = Mutex(false)
 
     private static let log = Logger(subsystem: "com.squurl.app", category: "library")
 
-    private init(url: URL, store: LibraryStore, core: Core) {
+    private init(url: URL, store: LibraryStore, core: Core, small: SmallPictureDesk?) {
+        self.small = small
+        filling = small.map { small in Task(priority: .utility) { await small.fill() } }
         self.url = url
         self.store = store
         self.core = core
@@ -31,19 +36,20 @@ public final class LibraryHost: OpenedLibrary {
     /// path and the error's own description (private: either can hold the path).
     /// When nothing was at `url` and making a library there failed, the error is wrapped in
     /// `LibraryNotCreated`. `reading` is how pictures are read, where that is not as usual (the
-    /// smoke run holds it until it lets go).
+    /// smoke run holds it until it lets go). `caches`: where what is made of a library and can be
+    /// thrown away is kept, outside it (`ServicePaths.caches`).
     public static func open(
-        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil,
+        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil, caches: URL? = nil,
         options: LibraryStore.OpenOptions = .init()
     ) async throws -> LibraryHost {
-        try await open(at: url, making: making, reading: reading) {
+        try await open(at: url, making: making, reading: reading, caches: caches) {
             try openStore(at: $0, creating: $1, options)
         }
     }
 
     /// `with` opens the store: a test puts one there that fails.
     static func open(
-        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil,
+        at url: URL, making: Bool = true, reading: AnalysisConfiguration? = nil, caches: URL? = nil,
         with openStore: @escaping @Sendable (URL, Bool) throws -> LibraryStore
     ) async throws -> LibraryHost {
         let creating =
@@ -68,6 +74,13 @@ public final class LibraryHost: OpenedLibrary {
         analysis.afterStart = .seconds(3)
         var ingest = IngestConfiguration()
         ingest.isQuiet = { !PersonAtWork.shared.isAtWork }
+        let small = caches.map {
+            SmallPictureDesk(
+                store: store,
+                root: $0.appending(path: "Small Pictures", directoryHint: .isDirectory),
+                configuration: ingest)
+        }
+        ingest.othersFirst = { small?.goesFirst == true }
         let core = Core(store: store, ingest: ingest, analysis: analysis) { message in
             Self.log.error("core: \(LogLine.clean(message), privacy: .public)")
         }
@@ -76,7 +89,7 @@ public final class LibraryHost: OpenedLibrary {
             log.error("ingest did not start: \(LogLine.clean(error), privacy: .public)")
         }
         log.notice("opened the library")
-        return LibraryHost(url: url, store: store, core: core)
+        return LibraryHost(url: url, store: store, core: core, small: small)
     }
 
     /// The public half of the log line for a failed open: which step, and a reason that holds
@@ -135,7 +148,8 @@ public final class LibraryHost: OpenedLibrary {
     /// Media files by item id and variant, never by a path.
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(
-            locator: MediaLocator(store: store), library: store.package.root, pages: core.pages)
+            locator: MediaLocator(store: store), library: store.package.root, pages: core.pages,
+            smallPictures: small)
     }
 
     /// Waits until ingest has nothing queued or running. For the smoke check and tests.
@@ -150,6 +164,8 @@ public final class LibraryHost: OpenedLibrary {
             return !done
         }
         guard first else { return }
+        filling?.cancel()
+        await small?.stop()
         await core.stop()
         do { try await store.close() } catch {
             Self.log.error(
@@ -211,6 +227,11 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         return await host.mediaResolver.page(ref)
     }
 
+    public func small(_ ask: SmallPicturesAsk) async -> Data? {
+        guard let host = try? await library.library() else { return nil }
+        return await host.mediaResolver.small(ask)
+    }
+
     /// The open library's package; when it did not open, the place it was tried, if something is
     /// there.
     public func libraryFolder() async -> URL? {
@@ -228,8 +249,13 @@ public struct LibraryMediaResolver: MediaResolver {
     let locator: MediaLocator
     let library: URL?
     let pages: PageArtist?
+    let smallPictures: SmallPictureDesk?
 
-    public init(locator: MediaLocator, library: URL? = nil, pages: PageArtist? = nil) {
+    public init(
+        locator: MediaLocator, library: URL? = nil, pages: PageArtist? = nil,
+        smallPictures: SmallPictureDesk? = nil
+    ) {
+        self.smallPictures = smallPictures
         self.locator = locator
         self.library = library
         self.pages = pages
@@ -255,6 +281,12 @@ public struct LibraryMediaResolver: MediaResolver {
         guard ref.isValid, let ask = PageAsk(item: ref.id, variant: ref.variant), let pages
         else { return .missing }
         return await pages.picture(ask)
+    }
+
+    public func small(_ ask: SmallPicturesAsk) async -> Data? {
+        let ids = ask.ids.compactMap { ItemID($0) }
+        guard ids.count == ask.ids.count else { return nil }
+        return await smallPictures?.answer(ids, side: ask.side)
     }
 }
 
