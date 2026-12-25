@@ -110,7 +110,7 @@ import Testing
         #expect(try await Self.told(h, app) == end)
     }
 
-    /// 3,000 notes trashed long ago, of which the newest cannot be deleted when it is `stuck`.
+    /// 3,000 notes trashed in 2020, of which the newest cannot be deleted when it is `stuck`.
     private static func fillTrash(_ store: LibraryStore, stuck: Bool = true) async throws {
         try await store.pool.write { db in
             try db.execute(
@@ -118,7 +118,8 @@ import Testing
                     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
                     INSERT INTO items (id, kind, title, width, height, added_at, updated_at,
                                        trashed_at, rev)
-                    SELECT printf('itm_01K7%022d', i), 'note', 'n' || i, 1, 1, 0, 0, 1, 0 FROM n;
+                    SELECT printf('itm_01K7%022d', i), 'note', 'n' || i, 1, 1, 1600000000000,
+                           1600000000000, 1600000000001, 0 FROM n;
                     """)
             guard stuck else { return }
             try db.execute(
