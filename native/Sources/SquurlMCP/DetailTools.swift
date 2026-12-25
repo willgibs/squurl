@@ -348,7 +348,8 @@ extension DetailTools {
                 "\(said.prefix(1).uppercased())\(said.dropFirst()); the item has \(counted(left, "detail")) now. undo takes back one change by its activityId, or with last_batch everything of this session."
         }
 
-        /// Somebody else was quicker between the look at the record and this step.
+        /// Somebody else was quicker between the look at the record and this step, or Squurl was gone.
+        /// Not `retryable` once something is done or may be: the same call again would make it twice.
         func stopped(by error: ToolError, at step: Step) -> ToolError {
             var error = error
             let there = "$.params"
@@ -364,15 +365,26 @@ extension DetailTools {
                             path.hasPrefix(there)
                                 ? step.path + path.dropFirst(there.count) : step.path))
                 })
-            guard !activities.isEmpty else { return error }
-            error.sentence =
-                "Squurl did part of this call and then could not go on; see the reason. completed says what is done, so send only the rest."
+            let unsure = error.isWithoutAnswer
+            guard !activities.isEmpty || unsure else { return error }
             var details = error.details?.object ?? [:]
-            details["completed"] = [
-                "added": .array(added), "changed": .array(changed), "removed": .array(removed),
-                "activityIds": .array(activities),
-            ]
+            if unsure { details["unsure"] = .string(step.path) }
+            if activities.isEmpty {
+                error.sentence +=
+                    " The change named in unsure may have been made all the same: look with get_items before you send it again."
+            } else {
+                error.sentence =
+                    "Squurl did part of this call and then could not go on; see the reason. completed says what is done"
+                    + (unsure
+                        ? ". The change named in unsure may have been made too: look with get_items, then send only what is missing."
+                        : ", so send only the rest.")
+                details["completed"] = [
+                    "added": .array(added), "changed": .array(changed),
+                    "removed": .array(removed), "activityIds": .array(activities),
+                ]
+            }
             error.details = .object(details)
+            error.retryable = nil
             return error
         }
     }
