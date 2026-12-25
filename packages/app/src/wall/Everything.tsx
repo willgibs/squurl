@@ -27,7 +27,6 @@ import type { WallMove } from "./layout.ts";
 import { cellsFrom } from "./pictures.ts";
 import { type Pointed, WallSession } from "./session.ts";
 import { STEP } from "./zoom.ts";
-import "./wall.css";
 
 export interface EverythingProps {
   client: CoreClient;
