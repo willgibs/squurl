@@ -157,6 +157,23 @@ import WebKit
         }
     }
 
+    /// A file has no ending when its bytes bear none out, and its title or the name it came with
+    /// does not give it one after all.
+    @Test func aFileWithoutAnEndingGetsNoneFromItsName() throws {
+        try dir.write("stored", Data("only words".utf8))
+        let stored = dir.url.appending(path: "stored")
+        func name(_ item: OriginalNames) -> String { OutgoingName(item, stored: stored).text() }
+        #expect(name(.init(title: "Chair.command")) == "Chair-command")
+        #expect(name(.init(title: "Chair.tar.gz ")) == "Chair.tar-gz")
+        #expect(name(.init(fileName: "Chair.command.unknown")) == "Chair-command")
+        // Also where the name is cut.
+        let long = String(repeating: "a", count: 247) + ".command and more"
+        #expect((name(.init(title: long)) as NSString).pathExtension.isEmpty)
+        // Numbers and sentences are no endings.
+        #expect(name(.init(title: "Report 2.0")) == "Report 2.0")
+        #expect(name(.init(title: "Chair no. 14 by Thonet")) == "Chair no. 14 by Thonet")
+    }
+
     /// The panel's page has the names of what it was given, and of nothing else.
     @Test func thePanelHasNoNameOfAnItemItWasNotGiven() async throws {
         let library = MapResolver([:], names: ["a": .init(title: "A"), "b": .init(title: "B")])

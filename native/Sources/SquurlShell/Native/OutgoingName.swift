@@ -42,7 +42,8 @@ struct OutgoingName {
     /// The whole name, at most `maxBytes` long; from the second file of that name on with its number.
     func text(number: Int = 1) -> String {
         let ending = ending(number)
-        return Self.cut(base, to: Self.maxBytes - ending.utf8.count) + ending
+        let name = Self.cut(base, to: Self.maxBytes - ending.utf8.count)
+        return (ext.isEmpty ? Self.withoutAnyEnding(name) : name) + ending
     }
 
     private func ending(_ number: Int) -> String {
@@ -142,6 +143,16 @@ struct OutgoingName {
         else { return title }
         let stem = name.deletingPathExtension.trimmingCharacters(in: .whitespaces)
         return stem.isEmpty ? title : stem
+    }
+
+    /// A file that has no ending gets none from its title: "Chair.command" is "Chair-command", and
+    /// "Report 2.0" is no ending.
+    private static func withoutAnyEnding(_ name: String) -> String {
+        guard let dot = name.lastIndex(of: ".") else { return name }
+        let ending = name[name.index(after: dot)...]
+        guard ending.contains(where: { !$0.isNumber }), !ending.contains(where: \.isWhitespace)
+        else { return name }
+        return name.replacingCharacters(in: dot...dot, with: "-")
     }
 
     // MARK: Files of one name

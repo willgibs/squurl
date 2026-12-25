@@ -304,11 +304,11 @@ extension LibraryStore {
                     PreparedItem(
                         id: id, row: row, contentKey: key, file: nil, skippedCopy: false,
                         picture: picture))
-            case .data(let data, let mime, let fileName):
+            case .data(let data, var mime, let fileName):
                 if CollectionFile.isOne(name: fileName, head: data) {
                     return .failure(.collectionFile)
                 }
-                let type = UTType(mimeType: mime)
+                var type = UTType(mimeType: mime)
                 let nameExt = fileName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
                 var ext = type?.preferredFilenameExtension ?? nameExt
                 if item.isFromElsewhere {
@@ -317,6 +317,10 @@ extension LibraryStore {
                         return .failure(.program)
                     }
                     ext = FileKinds.ending(said: [ext, nameExt], bytes)
+                    // Its type and kind too, at once: ingest looks later, and does not change a
+                    // kind that was given. Where no ending is borne out, what ingest says of that.
+                    type = ext.isEmpty ? nil : UTType(filenameExtension: ext)
+                    mime = Self.mime(for: type, ext: ext) ?? "application/octet-stream"
                 }
                 let digest = Self.sha256(data)
                 let kind = Self.kind(for: type ?? UTType(filenameExtension: ext), ext: ext)
