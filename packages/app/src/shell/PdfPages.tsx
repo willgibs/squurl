@@ -35,6 +35,10 @@ const RESTS_ON_A_PAGE = true;
 const STOPS = 30;
 /** Movement is over once nothing has moved for this long: then the part on screen is asked for. */
 const REST_MS = 140;
+/** A snap this soon after another page came, and this far in one step, px, is WebKit's early one: its
+ * own way to a page takes many. */
+const SNAP_MS = 90;
+const SNAPPED = 60;
 /** This close to its place a page is at rest. */
 const CLOSE = 4;
 /** A push of the wheel over a control turns the page from here, in px. */
@@ -298,6 +302,32 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     if (resting) box.current?.style.removeProperty("scroll-snap-type");
   }, [resting]);
 
+  /** Where the strip stood at the scroll before, and when that one brought another page. */
+  const stood = useRef({ top: 0, turned: 0 });
+  /**
+   * A mouse's wheel at Fit in WebKit: it goes on by what was pushed, and the snap to a page follows
+   * a tenth of a second later, counted from where the strip stands by then. Anything that is laid out
+   * meanwhile, as the page that comes into view is, snaps at once. The late one would then go a page
+   * too far. So the page that stands there is the push's answer: it is seen to come as it does by
+   * the keys, and nothing snaps until the strip rests.
+   */
+  const scrolled = () => {
+    const el = box.current;
+    const { page: was, strip, zoom } = now.current;
+    const { top, turned } = stood.current;
+    look();
+    if (!el) return;
+    const at = now.current.page;
+    const time = performance.now();
+    stood.current = { top: el.scrollTop, turned: at === was ? turned : time };
+    const by = el.scrollTop - top;
+    if (zoom !== null || time - turned > SNAP_MS) return;
+    if (Math.abs(by) < SNAPPED || Math.abs(el.scrollTop - strip.rest(at)) > 1) return;
+    el.style.scrollSnapType = "none";
+    const is = drawn(at);
+    glide(at, { ...is, y: is.y + by });
+  };
+
   const go = (to: number, quick: boolean) => {
     const from = now.current.page;
     const n = Math.min(doc.count, Math.max(1, to));
@@ -488,7 +518,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       data-movable={p.movable || undefined}
       data-dragging={p.dragging || undefined}
       tabIndex={-1}
-      onScroll={look}
+      onScroll={scrolled}
       {...p.surface}
     >
       <div style={{ width: strip.width, height: strip.height }} />
