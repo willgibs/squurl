@@ -274,8 +274,10 @@ test("a held Return on each toggle turns the rail once, and the focus moves to t
 
 /**
  * Where things stand in each frame from the press on, by the window. Looked at once the sizes that
- * changed have been answered, as the grid lays itself out only then, and before the frame is drawn:
- * between two frames WebKit can have a card whose flight ends just then in the middle of its way.
+ * changed have been answered, as the grid lays itself out only then, and before the frame is drawn.
+ *
+ * A frame in which a flight came to its end while it was looked at is left out: WebKit then says
+ * where that flight was at its start, and draws where it ends.
  */
 async function film(page: Page, press: string): Promise<number[][]> {
   return page.evaluate(
@@ -292,14 +294,24 @@ async function film(page: Page, press: string): Promise<number[][]> {
             const r = document.querySelector(what)?.getBoundingClientRect();
             return [Math.round(r?.left ?? -999), Math.round(r?.width ?? 0)];
           });
+        /** By the clock and not by the frame's own time, which stands still within the frame. */
+        const ended = () =>
+          document.getAnimations().some((a) => {
+            const end = Number(a.startTime) + Number(a.effect?.getComputedTiming().endTime);
+            return (
+              a.playState === "running" && a.startTime !== null && end <= performance.now() + 1
+            );
+          });
         const frames = [at()];
+        let looks = 0;
         document.querySelector<HTMLElement>(`[aria-label='${label}']`)?.click();
         // Another size in each frame, and answered last: whoever is asked first looks first.
         const ruler = document.body.appendChild(document.createElement("div"));
         ruler.style.cssText = "position:fixed;top:0;left:0;width:10px;height:1px;visibility:hidden";
         const answered = new ResizeObserver(() => {
-          frames.push(at());
-          if (frames.length < 60) {
+          const now = at();
+          if (!ended()) frames.push(now);
+          if (++looks < 60) {
             requestAnimationFrame(() => {
               ruler.style.width = ruler.offsetWidth === 10 ? "11px" : "10px";
             });
