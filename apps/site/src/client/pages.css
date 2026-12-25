@@ -149,6 +149,11 @@
   padding-bottom: 0;
 }
 
+.doc code {
+  font-family: var(--sq-font-mono);
+  font-size: 0.93em;
+}
+
 .doc-list {
   display: grid;
   gap: 8px;
@@ -382,7 +387,7 @@
   gap: 12px;
 }
 
-/* A plate, and what lies on it: no wider than the plate, its shadow no further than the plate. */
+/* A plate, and what lies on it: no wider than the plate. */
 .guide-frag {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -477,22 +482,6 @@
   font: 600 13px / 16px var(--sq-font-ui);
 }
 
-.guide-row-flat {
-  padding-block: 4px;
-  background: none;
-  box-shadow: none;
-}
-
-.guide-row-flat .small {
-  flex: none;
-  width: 56px;
-  margin: 0;
-}
-
-.guide-row-end {
-  justify-content: flex-end;
-}
-
 .guide-tile {
   display: inline-flex;
   flex: none;
@@ -528,14 +517,6 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
-.guide-toast span {
-  display: block;
-  padding: 6px 12px;
-  border-radius: 14px;
-  background: var(--sq-fill-control);
-  font: 600 13px / 16px var(--sq-font-ui);
-}
-
 .guide-wide {
   display: flex;
   align-items: center;
@@ -569,11 +550,13 @@
 
 /* ---- The app's request, given a place here instead of in a window ---- */
 
+/* It lies on a plate, where nothing floats: a window's shadow would be cut at the plate's end. */
 .part .sq-pairing {
   position: static;
   box-sizing: border-box;
   max-width: 100%;
   margin: 0 auto;
+  box-shadow: var(--sq-panel-shadow);
   transform: none;
 }
 
@@ -595,6 +578,10 @@
   .guide-sec {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
+  }
+
+  .guide-sec-words {
+    gap: 12px;
   }
 }
 

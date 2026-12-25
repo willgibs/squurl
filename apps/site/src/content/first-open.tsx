@@ -63,7 +63,7 @@ const BODIES: Record<1 | 2 | 3, { width: number; height: number; body: ReactElem
             key={i}
             x={14}
             y={13.5 + i * 22}
-            width={60 + ((i * 13) % 30)}
+            width={46 + ((i * 13) % 27)}
             height={9}
             rx={4.5}
             className="fo-g"

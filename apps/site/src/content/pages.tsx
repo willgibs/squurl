@@ -56,7 +56,8 @@ const PAGES: Record<PageKey, Page> = {
     title: "Agent apps · Squurl",
     description: "Setting up agent apps with Squurl.",
     path: "/agents",
-    body: (parts) => (parts ? <Agents pairing={parts.pairing} /> : <NotDrawn />),
+    body: (parts) =>
+      parts ? <Agents pairing={parts.pairing} session={parts.session} /> : <NotDrawn />,
   },
   iphone: {
     title: "iPhone · Squurl",
