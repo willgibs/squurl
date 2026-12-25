@@ -410,6 +410,7 @@ public final class MCPServer: Sendable {
         switch state {
         case .appNotRunning:
             throw ToolError.appNotRunning
+        case .busy: throw ToolError.busy
         case .unpaired:
             throw ToolError.refused(
                 reason: "not_paired", message: "This agent is not paired with Squurl.")

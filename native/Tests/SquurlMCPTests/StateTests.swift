@@ -30,6 +30,13 @@ import Testing
         #expect(link.pairings.withLock { $0 } == 0)
     }
 
+    @Test func appOpenAndTooBusyToAnswer() async {
+        let link = FakeLink(state: .busy)
+        await expectError(link, code: "LIBRARY_LOCKED", sentence: ToolError.Sentence.locked)
+        let h = Harness(link: { _ in link })
+        #expect(await h.call("list_tags").structured["error"]?["retryable"] == true)
+    }
+
     @Test func notPairedAsksTheUserOnce() async {
         let link = FakeLink(
             state: .unpaired(canRequest: true),

@@ -26,6 +26,32 @@ import Testing
         #expect(errorOf(answer).code == "APP_NOT_RUNNING" && errorOf(answer).retryable == true)
     }
 
+    /// Squurl took the connection and the Mac gives it no time to answer: it is open, and nobody is to
+    /// be asked to open it.
+    @Test func anAppThatDoesNotAnswerInTimeIsBusyAndNotClosed() async throws {
+        let app = try FakeApp { peer, _ in
+            // Its hello, and then nothing for as long as the connection is there.
+            _ = peer.read()
+            _ = peer.read(within: 5)
+        }
+        defer { app.stop() }
+        let link = SocketCoreLink(
+            identity: identity,
+            options: .init(location: app.location, handshakeTimeout: .milliseconds(200)))
+        #expect(await link.connect() == .busy)
+        let late = try FakeApp { peer, _ in
+            peer.write(#"{"control":"bye","reason":"hello_expected","message":"No hello."}"#)
+        }
+        defer { late.stop() }
+        #expect(await self.link(late).connect() == .busy)
+        // One that ends is not there any more.
+        let ending = try FakeApp { peer, _ in
+            peer.write(#"{"control":"bye","reason":"quitting"}"#)
+        }
+        defer { ending.stop() }
+        #expect(await self.link(ending).connect() == .appNotRunning)
+    }
+
     @Test func welcomeIsConnectedWithTheTokenFromTheCredentialFile() async throws {
         let hello = Captured()
         let app = try FakeApp { peer, _ in
