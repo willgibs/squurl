@@ -81,6 +81,46 @@ import Testing
         }
     }
 
+    /// Before ingest has looked at it, which is paused here: what its sender said that it is counts
+    /// for nothing in the item, in its media, nor when the same bytes come again as something else.
+    @Test func whatIsTakenIsAtOnceWhatItsBytesSay() async throws {
+        let h = try Harness(pause: { .lowPower })
+        let agent = try await h.session(.agent, scopes: [.read, .add])
+        let png = FakeFetchTransport.png
+        let unknown = "application/octet-stream"
+        for (at, (input, kind, mime)) in [
+            (Self.data(png, "image/jpeg", "a.jpg"), "image", "image/png"),
+            (Self.data(png + [1], "video/mp4", "a.mp4"), "image", "image/png"),
+            (Self.data(png + [2], "application/pdf", "a.pdf"), "image", "image/png"),
+            (Self.data(png + [3], unknown, "a.png"), "image", "image/png"),
+            (Self.data(Self.words, "image/png", "a.png"), "file", unknown),
+            (Self.data(Self.words + [0x2E], "application/pdf"), "file", unknown),
+            (Self.data(Self.words + [0x2C], "text/html", "a.txt"), "file", "text/plain"),
+        ].enumerated() {
+            func check(_ outcome: [String: Any]?, _ status: String) async throws {
+                #expect(outcome?["status"] as? String == status, "\(input)")
+                let id = try #require(outcome?["id"] as? String, "\(input)")
+                let reply = try await agent.send("items.get", ["ids": [id]])
+                let item = try #require((reply.result["items"] as? [[String: Any]])?.first)
+                #expect(item["kind"] as? String == kind, "\(input)")
+                #expect(item["mime"] as? String == mime, "\(input)")
+                let shown = try await agent.send(
+                    "items.media", ["ids": [id], "variant": "original"])
+                let media = (shown.result["media"] as? [[String: Any]])?.first
+                #expect(media?["mime"] as? String == mime, "\(input)")
+            }
+            // By `sync.upsert` first, and then the same bytes under another type.
+            let record: [String: Any] = ["externalId": "\(at)", "input": input]
+            let sent = try await agent.send(
+                "sync.upsert", ["system": "zz", "records": [record]])
+            try await check((sent.result["outcomes"] as? [[String: Any]])?.first, "created")
+            var other = input
+            other["mime"] = "image/gif"
+            let again = try await agent.send("items.add", ["inputs": [other]])
+            try await check((again.result["outcomes"] as? [[String: Any]])?.first, "duplicate")
+        }
+    }
+
     /// What the extension or a phone left as a file, which the core reads where it lies.
     @Test func aFileLeftInAFolderIsNoted() async throws {
         let h = try Harness()
