@@ -111,6 +111,9 @@ public final class ShellHost: NSObject {
         let native = NativeCommands(
             webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
         native.core = configuration.commandHandler
+        native.collectionFiles.make = { [core = configuration.commandHandler] in
+            try await $0.made(by: core)
+        }
         native.boardPictures.make = configuration.boardPicture
         if let make = configuration.boardPDF {
             native.boardPDFs.make = { [weak bridge] params in

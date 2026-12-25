@@ -105,7 +105,7 @@ public struct BridgeError: Error, Equatable, Codable, Sendable {
 /// array of `[name, payload]` pairs, in the order they were emitted.
 ///
 /// No frame comes while the window cannot be seen (ordered out, hidden, the displays asleep), so
-/// events wait here. When more than `limit` wait, the core's events (`core.event`) are no longer
+/// events wait here. When more than `limit` wait, the core's events (`core.event`, `opened.event`) are no longer
 /// kept: they are dropped, every later one too until the next batch, and that batch starts with
 /// one `core.reconnected`, on which the page reads again everything it shows (BRIDGE.md). Other
 /// events are kept in order; only if they alone pass the limit are the oldest of them dropped.
@@ -130,15 +130,20 @@ public struct BridgeEventQueue: Sendable {
     public var isEmpty: Bool { pending.isEmpty && !missed }
     public var count: Int { pending.count }
 
+    /// The events of a core, which the page can read again.
+    private static func isOfCore(_ name: String) -> Bool {
+        name == CoreConnection.eventName || name == CoreConnection.openedEventName
+    }
+
     public mutating func append(_ name: String, payload: String) {
-        if missed, name == CoreConnection.eventName {
+        if missed, Self.isOfCore(name) {
             dropped += 1
             return
         }
         pending.append([name, payload])
         guard pending.count > limit else { return }
         let before = pending.count
-        pending.removeAll { $0[0] == CoreConnection.eventName }
+        pending.removeAll { Self.isOfCore($0[0]) }
         if pending.count < before { missed = true }
         if pending.count > limit { pending.removeFirst(pending.count - limit) }
         dropped += before - pending.count
@@ -148,7 +153,7 @@ public struct BridgeEventQueue: Sendable {
     /// handled as an overflow here is, so the next batch starts with the one notice.
     public mutating func markMissed() {
         let before = pending.count
-        pending.removeAll { $0[0] == CoreConnection.eventName }
+        pending.removeAll { Self.isOfCore($0[0]) }
         dropped += before - pending.count
         missed = true
     }

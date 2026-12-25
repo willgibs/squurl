@@ -9,6 +9,9 @@ public enum ShellScheme {
     /// `squurl-media://media/<item id>/<variant>` serves library files with Range support.
     public static let media = "squurl-media"
     public static let mediaHost = "media"
+    /// `squurl-media://opened/<item id>/<variant>` serves those of a collection file that is looked around
+    /// in, and of nothing else.
+    public static let openedHost = "opened"
 
     public static var appOrigin: String { "\(app)://\(appHost)" }
     public static var indexURL: URL { URL(string: "\(appOrigin)/index.html")! }
@@ -23,6 +26,11 @@ public enum ShellScheme {
 public struct MediaRef: Hashable, Sendable, Codable {
     public var id: String
     public var variant: String
+    /// The item is in a collection file that is looked around in, not in the library. Only a request for
+    /// a picture can say so: what is dragged, copied or shown in Finder is the library's.
+    public internal(set) var isOpened = false
+
+    private enum CodingKeys: String, CodingKey { case id, variant }
 
     public init(id: String, variant: String) {
         self.id = id
@@ -43,12 +51,13 @@ public struct MediaRef: Hashable, Sendable, Codable {
 
     public var isValid: Bool { Self.isValidToken(id) && Self.isValidToken(variant) }
 
-    /// Parses `squurl-media://media/<id>/<variant>`. Anything else, including encoded separators
+    /// Parses `squurl-media://media/<id>/<variant>`, or `opened` in place of `media`. Anything else, including encoded separators
     /// or dot segments, returns nil.
     public static func parse(_ url: URL) -> MediaRef? {
-        guard url.scheme == ShellScheme.media, url.host() == ShellScheme.mediaHost else {
-            return nil
-        }
+        let host = url.host()
+        guard url.scheme == ShellScheme.media,
+            host == ShellScheme.mediaHost || host == ShellScheme.openedHost
+        else { return nil }
         let parts = url.path(percentEncoded: true).split(
             separator: "/", omittingEmptySubsequences: false)
         // A leading "/" gives an empty first part: ["", id, variant].
@@ -56,7 +65,8 @@ public struct MediaRef: Hashable, Sendable, Codable {
             let id = String(parts[1]).removingPercentEncoding,
             let variant = String(parts[2]).removingPercentEncoding
         else { return nil }
-        let ref = MediaRef(id: id, variant: variant)
+        var ref = MediaRef(id: id, variant: variant)
+        ref.isOpened = host == ShellScheme.openedHost
         return ref.isValid ? ref : nil
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SquurlIngest
+import SquurlStore
 import Testing
 import WebKit
 
@@ -72,7 +73,24 @@ import WebKit
                 == "squurl-media://media/a/original")
     }
 
+    @Test func whatIsOnlyLookedAtIsDrawnAndNotHandedOn() async throws {
+        let url = try #require(URL(string: "squurl-media://opened/itm_01/original"))
+        let ref = try #require(MediaRef.parse(url))
+        #expect(ref.isOpened)
+        #expect(ref != MediaRef(id: "itm_01", variant: "original"))
+        let dir = try TempDir()
+        let store = try LibraryStore.create(
+            at: dir.url.appending(path: "T.squurllibrary"), name: "T")
+        let resolver = LibraryMediaResolver(locator: MediaLocator(store: store))
+        #expect(await resolver.stored(ref) == nil)
+        #expect(await resolver.resolve(ref) == nil)
+        #expect(await resolver.page(ref) == .missing)
+        try await store.close()
+    }
+
     @Test(arguments: [
+        "squurl-media://opened/../etc",
+        "squurl-media://elsewhere/a/thumb",
         "squurl-media://media/../etc",
         "squurl-media://media/../../etc/passwd",
         "squurl-media://media/%2e%2e/thumb",

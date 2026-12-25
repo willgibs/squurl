@@ -12,9 +12,20 @@ import Synchronization
 /// error details and the request size limit behave exactly as through `squurl rpc --stdio`.
 /// Session events go to the page in order, each as one `core.event` whose payload is the event
 /// envelope.
+///
+/// A collection file that somebody looks around in answers in the same way (`opened.request`,
+/// `opened.event`), each time with the id of its move beside the envelope.
 public final class CoreConnection: Sendable {
     public static let requestCommand = "core.request"
     public static let eventName = "core.event"
+    public static let openedRequestCommand = "opened.request"
+    public static let openedEventName = "opened.event"
+
+    /// The payload of `opened.request`.
+    private struct OpenedRequest: Decodable {
+        var move: String
+        var request: String
+    }
 
     /// The session on the library that is open, or why there is none.
     private let session: @Sendable () async throws -> Session
@@ -85,14 +96,35 @@ public final class CoreConnection: Sendable {
         return String(decoding: response, as: UTF8.self)
     }
 
-    /// The bridge's handler for everything outside `shell.`: only `core.request` exists.
+    /// Answers a request about the collection file of a move that is looked at.
+    func handleOpened(_ payload: String) async throws -> String {
+        guard let asked = try? JSONDecoder().decode(OpenedRequest.self, from: Data(payload.utf8))
+        else { throw BridgeError.badRequest("\(Self.openedRequestCommand) takes move and request") }
+        let session: Session
+        do {
+            session = try await self.session()
+        } catch {
+            let answer = Self.openFailure(
+                error, onOtherDisk: isOnOtherDisk(), request: asked.request)
+            return String(decoding: answer, as: UTF8.self)
+        }
+        return String(
+            decoding: await session.handleOpened(asked.move, Data(asked.request.utf8)),
+            as: UTF8.self)
+    }
+
+    /// The bridge's handler for everything outside `shell.`: a request to the library, or to a collection
+    /// file that is looked around in.
     public static func commandHandler(_ connection: CoreConnection?) -> BridgeCommandHandler {
         { command, payload in
-            guard command == requestCommand else { throw BridgeError.unknownCommand(command) }
+            guard [requestCommand, openedRequestCommand].contains(command) else {
+                throw BridgeError.unknownCommand(command)
+            }
             guard let connection else {
                 throw BridgeError.unavailable("no library is open (the sample library is showing)")
             }
-            return await connection.handle(payload)
+            return command == requestCommand
+                ? await connection.handle(payload) : try await connection.handleOpened(payload)
         }
     }
 
@@ -115,6 +147,23 @@ public final class CoreConnection: Sendable {
             if Task.isCancelled { return }
             if dropped() { missed() }
             emit(eventName, String(decoding: event, as: UTF8.self))
+        }
+    }
+
+    /// The events of a collection file that is looked around in, each with the id of its move.
+    @MainActor
+    private static func forwardOpened(
+        _ session: Session, _ emit: @MainActor (String, String) -> Void,
+        _ missed: @MainActor () -> Void
+    ) async {
+        let heard = session.listenToOpened()
+        for await (id, event) in heard.stream {
+            if Task.isCancelled { return }
+            if heard.drops.take() { missed() }
+            // The id is one of the core's own, and the envelope is JSON already.
+            emit(
+                openedEventName,
+                "{\"move\":\"\(id)\",\"event\":\(String(decoding: event, as: UTF8.self))}")
         }
     }
 
@@ -147,8 +196,10 @@ public final class CoreConnection: Sendable {
                     self.hasRefused.withLock { $0 = false }
                     forwarding?.cancel()
                     forwarding = Task { @MainActor in
+                        async let opened: Void = Self.forwardOpened(session, emit, missed)
                         await Self.forward(
                             session.events, dropped: { session.takeDroppedEvents() }, emit, missed)
+                        await opened
                     }
                 }
                 if Task.isCancelled { forwarding?.cancel() }
