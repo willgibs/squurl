@@ -576,11 +576,13 @@ private final class SlowPicture: FetchTransport {
         let large = try #require(await offered(Self.picture(.jpeg, 5000, 2500)))
         #expect(!large.same && large.facts.mime == "image/jpeg")
         #expect(large.facts.width == 2048 && large.facts.height == 1024)
-        for type in [UTType.gif, .tiff, .bmp] {
-            let drawn = try #require(await offered(Self.picture(type, 400, 300)), "\(type)")
-            #expect(!drawn.same && drawn.facts.width == 400, "\(type)")
+        let drawn = try #require(await offered(Self.picture(.gif, 400, 300)))
+        #expect(!drawn.same && drawn.facts.width == 400)
+        // Kinds that a person may save, and no page shows.
+        for type in [UTType.tiff, .bmp] {
+            #expect(await offered(Self.picture(type, 400, 300)) == nil, "\(type)")
         }
-        let clear = try #require(await offered(Self.picture(.tiff, 400, 300, clear: true)))
+        let clear = try #require(await offered(Self.picture(.png, 5000, 300, clear: true)))
         #expect(clear.facts.mime == "image/png")
         // An icon, and what is no picture.
         for bytes in [
