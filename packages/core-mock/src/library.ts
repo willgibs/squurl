@@ -170,6 +170,7 @@ const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "client.pairingResolved",
   "inbox.arrived",
   "board.changed",
+  "place.changed",
 ]);
 /** Events only the app's sessions and the command line's receive. */
 const PERSON_EVENTS: ReadonlySet<Event["event"]> = new Set(["move.changed"]);
@@ -425,6 +426,26 @@ export class MockLibrary {
     this.latency = latency;
   }
 
+  /** Everything goes: another library, new and empty, is open from now on. */
+  empty(): void {
+    const { tables } = this;
+    for (const table of [
+      tables.item,
+      tables.collection,
+      tables.collection_item,
+      tables.tag,
+      tables.item_tag,
+      tables.item_detail,
+      tables.external_ref,
+      tables.board,
+      tables.board_node,
+    ])
+      table.clear();
+    tables.feed.length = 0;
+    tables.activities.length = 0;
+    this.restartFeed();
+  }
+
   /** Starts a new change-feed epoch, as a snapshot restore would: old sync cursors expire. */
   restartFeed(): void {
     this.epoch = this.makeId<string>("ep").slice(3, 15).toLowerCase();
@@ -629,6 +650,13 @@ export class MockLibrary {
       return fail("SCOPE_DENIED", `${def.name} needs the ${def.scope} scope`, {
         details: { scope: def.scope },
       });
+    }
+    // Where the library is and who may use it can be asked for also while none is open.
+    const missing =
+      def.layer === "core" || def.name === "library.storage" ? this.service.place.refusal() : null;
+    if (missing) {
+      const { message, reason } = missing;
+      return fail("LIBRARY_LOCKED", message, { retryable: true, details: { reason } });
     }
     if (this.locked) {
       return fail("LIBRARY_LOCKED", "The library is busy; try again shortly.", { retryable: true });

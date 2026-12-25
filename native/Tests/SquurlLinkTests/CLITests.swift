@@ -144,6 +144,24 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(sent.value?["tags"] as? [String] == ["swiss"])
     }
 
+    @Test func anAppThatIsTooBusyToAnswerIsNotToBeOpened() async throws {
+        let app = try FakeApp { peer, _ in
+            // Its hello, and then nothing for as long as the connection is there.
+            _ = peer.read()
+            _ = peer.read(within: 5)
+        }
+        defer { app.stop() }
+        let link = SocketCoreLink(
+            identity: LinkIdentity(label: "cli", name: "Command line"),
+            options: .init(
+                location: app.location, kind: .cli, handshakeTimeout: .milliseconds(200)))
+        let printed = Printed()
+        let code = await CLI(link: link, output: printed.output())
+            .add(CLI.AddRequest(texts: ["hello"]))
+        #expect(code == 9)
+        #expect(printed.err == [CLI.busy])
+    }
+
     @Test func aDroppedAddIsReportedOnceAndNeverResent() async throws {
         let requests = Mutex(0)
         let app = try FakeApp { peer, _ in

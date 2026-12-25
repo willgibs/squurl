@@ -14,7 +14,7 @@ import {
 } from "react";
 import { hasFile, type ItemMenuActions } from "../collections/index.ts";
 import type { GridHandle } from "../grid/index.ts";
-import type { HostServices } from "../host.ts";
+import type { HostServices, OpensIn } from "../host.ts";
 import { copyPictures } from "./clipboard.ts";
 import { isTextField } from "./keys.ts";
 import { AT_ONCE, missingWords, onlyFirst } from "./messages.ts";
@@ -39,7 +39,7 @@ export interface FileCommands {
   /** The selection's saves kept as files that are there, as of the call. */
   selected(): ItemID[];
   /** The one selected save kept as a file, and the name of the app that opens it once known. */
-  sole: { id: ItemID; app: string | null } | null;
+  sole: { id: ItemID; app: OpensIn } | null;
 }
 
 export function useFileCommands(o: {
@@ -134,6 +134,7 @@ export function useFileCommands(o: {
 
   // ------------------------------------------------------------- Quick Look
 
+  const [apps, setApps] = useState<ReadonlyMap<ItemID, OpensIn>>(new Map());
   // The Mac's own panel, over the window: the page only knows that it opened it.
   const looking = useRef(false);
   const closeQuickLook = useCallback(() => {
@@ -153,9 +154,14 @@ export function useFileCommands(o: {
       if (all.length > 0) notice(missingWords(all.length));
       return;
     }
+    const [only] = list;
+    if (list.length === 1 && only && apps.get(only) === false) {
+      notice("Quick Look does not show this file");
+      return;
+    }
     looking.current = true;
     quickLook(list.slice(0, AT_ONCE), Math.max(0, focused ? list.indexOf(focused) : 0));
-  }, [grid, quickLook, selectedIds, isMissing, notice]);
+  }, [grid, quickLook, selectedIds, isMissing, notice, apps]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: closed as the grid shows another place.
   useEffect(() => closeQuickLook(), [closeQuickLook, place]);
 
@@ -237,23 +243,21 @@ export function useFileCommands(o: {
       .slice(0, AT_ONCE)
       .filter((id) => hasFile(loaded?.get(id)) && !isMissing(id));
   }, [grid, selectedIds, isMissing]);
-  // The app is asked for once per kind of file.
+  // The app is asked for once per file: two that are said to be of one kind need not be.
   const { sole } = selection;
   const record = sole ? grid.current?.controller.records?.get(sole) : undefined;
   const soleFile = sole && hasFile(record) && !isMissing(sole) ? sole : null;
-  const kind = record?.mime ?? sole ?? "";
-  const [apps, setApps] = useState<ReadonlyMap<string, string | null>>(new Map());
   useEffect(() => {
-    if (!soleFile || !defaultApp || apps.has(kind)) return;
+    if (!soleFile || !defaultApp || apps.has(soleFile)) return;
     let live = true;
     defaultApp(soleFile).then(
-      (name) => live && setApps((m) => new Map(m).set(kind, name)),
+      (name) => live && setApps((m) => new Map(m).set(soleFile, name)),
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [soleFile, kind, defaultApp, apps]);
+  }, [soleFile, defaultApp, apps]);
 
   return {
     menu,
@@ -262,6 +266,6 @@ export function useFileCommands(o: {
     toggleQuickLook: quickLook && (() => (looking.current ? closeQuickLook() : openQuickLook())),
     closeQuickLook,
     selected,
-    sole: soleFile && { id: soleFile, app: apps.get(kind) ?? null },
+    sole: soleFile && { id: soleFile, app: apps.get(soleFile) ?? null },
   };
 }

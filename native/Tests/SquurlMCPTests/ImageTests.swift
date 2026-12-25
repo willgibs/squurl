@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import SquurlModels
 import Testing
@@ -215,14 +216,22 @@ import Testing
     /// queue is shared with the tests running beside this one.)
     @Test func aSlowConversionStallsNoOtherAnswer() async throws {
         let (h, _) = harness(["thumbnail": [entry("itm_a", try file("a.png", makeImage()))]])
+        // Stuck until the others have answered, however long a busy Mac takes for that.
+        let (began, answered) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        defer { answered.signal() }
         let slow = Task {
-            await PreviewJPEG.race(within: .seconds(3)) {
-                Thread.sleep(forTimeInterval: 1.2)
+            await PreviewJPEG.race(within: .seconds(120)) {
+                began.signal()
+                answered.wait()
                 return .failure(.undecodable)
             }
         }
-        try await Task.sleep(for: .milliseconds(100))
-        let started = ContinuousClock.now
+        await withCheckedContinuation { go in
+            DispatchQueue.global().async {
+                began.wait()
+                go.resume()
+            }
+        }
         let calls: [JSON] = [
             [
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -240,14 +249,18 @@ import Testing
             let params = call["params"]?.setting("_meta", meta) ?? [:]
             h.server.receive(Data(call.setting("params", params).serialized().utf8))
         }
-        #expect(await h.idle(within: .seconds(1)))
-        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(await h.idle(within: .seconds(60)))
         let answers = h.take().compactMap { JSON.parse($0) }
         let picture = answers.first { $0["id"] == 1 }?["result"]?["content"]?.array ?? []
         #expect(picture.contains { $0["type"] == "image" }, "\(answers)")
         let tags = answers.first { $0["id"] == 2 }?["result"]?["structuredContent"]?["tags"]
         #expect(tags == [])
-        _ = await slow.value
+        // It was stuck all the while: it ends as it was told to, not because its time was up.
+        answered.signal()
+        guard case .failure(.undecodable) = await slow.value else {
+            Issue.record("the slow conversion ended before the others had answered")
+            return
+        }
     }
 
     /// A name that lies about the format, or is hostile, changes nothing: the bytes decide, and

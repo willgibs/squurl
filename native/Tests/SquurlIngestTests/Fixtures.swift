@@ -337,6 +337,7 @@ struct Harness {
         maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20),
         pdfs: PDFTool = .standard, drawings: PDFTool = .drawing,
         drawingLimit: Duration = .seconds(10), decodeLimit: Duration? = nil,
+        laterPauses: [Duration]? = nil,
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         scratch = try Scratch()
@@ -348,7 +349,9 @@ struct Harness {
         (configuration.pdfs, configuration.log) = (pdfs, log)
         (configuration.drawings, configuration.drawingLimit) = (drawings, drawingLimit)
         configuration.tilesStart = .zero
+        configuration.hasTime = { false }
         if let decodeLimit { configuration.decodeLimit = decodeLimit }
+        if let laterPauses { configuration.laterPauses = laterPauses }
         worker = IngestWorker(store: store, configuration: configuration)
     }
 

@@ -39,6 +39,7 @@ export const BatchID = prefixedId("BatchID", "bat", "A group of activities that 
 export const LibraryID = prefixedId("LibraryID", "lib", "A library");
 export const WatchedFolderID = prefixedId("WatchedFolderID", "wf", "A folder Squurl watches");
 export const MoveID = prefixedId("MoveID", "mov", "Folders being brought in");
+export const RelocationID = prefixedId("RelocationID", "rel", "The library on its way elsewhere");
 
 /** UTC timestamp with exactly millisecond precision, such as 2026-11-13T09:30:00.000Z. */
 export const Timestamp = named("Timestamp", z.iso.datetime({ precision: 3 }), {

@@ -7,8 +7,9 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
-picture (see "Contact sheets"), points at parts of one (see "Details") and keeps a search under a
-name (see "Kept searches").
+picture (see "Contact sheets"), points at parts of one (see "Details"), visits the page of a link
+for its picture when the person asks (see "The picture of a link"), says where the library is
+(see "Where the library is") and keeps a search under a name (see "Kept searches").
 
 ## Versions
 
@@ -75,7 +76,7 @@ schemas from `@squurl/api`.
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
 `app`, `library`, `items`, `collections`, `tags`, `details`, `searches`, `boards`, `moves`, `history`, `sync`, `clients`,
-`inbox`, `extension`. Type and property names are the same in TypeScript
+`inbox`, `extension`, `place`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
@@ -97,8 +98,8 @@ the app holds settings, so every settings command is app only.
 
 **Layers.** Every command names the layer that answers it. `core`: the per-library core, every
 library command. `service`: the app-level service in front of the core (`clients.*`, the registry
-and pairing; `inbox.*`, the Inbox importer; `app.info` and `library.storage`, what Settings shows,
-the one `library` command the core does not answer). It exists only where the app runs: the socket and the
+and pairing; `inbox.*`, the Inbox importer; `place.*`, where the library is; `app.info` and
+`library.storage`, what Settings shows, the one `library` command the core does not answer). It exists only where the app runs: the socket and the
 bridge route service commands to it and everything else to the core, and `squurl rpc --stdio` has
 the core alone. Each layer checks it has a route for exactly its own commands
 (`API.Commands.all(in:)` in Swift, `commandTable[name].layer` in TypeScript). Service commands
@@ -120,21 +121,26 @@ characters) and comes back on the response; `batchId` groups calls so they undo 
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket, `collection_file` for an input that is a
-collection saved as one file, which only a newer Squurl opens, and the watched folders' reasons
+collection saved as one file, which only a newer Squurl opens, `program` for a program, a script, an
+installer, a disk image or the location of a file that an agent, the extension or a phone sends, or
+the command line as `data` (a picture that is only called one is kept), and the watched folders' reasons
 under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
 not exactly that level's collections, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
-`registry_unavailable`, `already_watched` and `newer_settings`),
+`registry_unavailable`, `already_watched` and `newer_settings`;
+from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_running`, `not_ready`,
+`too_late` and the words of `RelocationBlock` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command, or a change to a kept search, from a client that is neither the app
-nor the command line), `app_only` (`boards.pdf` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
-when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
+when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
+library is on a disk that is not connected, is not where it was, or is about to open at its new place), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
 all its connections; a refused request runs and records nothing; the app itself, the extension
@@ -274,7 +280,8 @@ empty, it is not an error. An activity that changed an item since deleted foreve
 `text` is described under "Text search".
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
-word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
+word of its searchable text, or is the plural or the singular of one (see "One or many"), in any
+order (`posters brutalist` finds "Brutalist posters"; `alist`
 does not: a fragment from inside a word never matches), and words typed together stand together
 (see the scripts written without spaces, below). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
@@ -321,6 +328,22 @@ cores' unit tests) is the reference; what a word is:
   assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
   mark, the two cores agree on all of them.
 
+**One or many.** A word of the search also finds its plural and its singular, as whole words
+(since 1.1.0): `posters` finds "Poster", `berry` finds "Berries". Of words typed together this holds
+for the last (`t-shirts` finds "T-shirt"). It is a rule for English, for words of three letters or
+more from `a` to `z` once they are folded, and not a dictionary:
+
+- The plural of a word is the word and "s"; also the word and "es" after `s`, `x`, `z`, `ch`, `sh` and
+  `o`; also with "ies" for a "y" that follows no vowel.
+- A word that ends in "s" is the plural of the words those steps lead back to, if at least three
+  letters are left. One that ends in `ss`, `us` or `is` is no plural (`glass`, `focus`, `tennis`), and
+  neither is one of `NOT_PLURALS` (`news`, `lens`, `series`, `canvas`).
+- `UNEVEN_PLURALS` holds the common pairs these steps miss (`woman` and `women`, `leaf` and `leaves`,
+  `menu` and `menus`).
+
+Exact words stay first: in "Best match" the other number counts like the beginning of a word. The two
+lists can grow in any version. There is no way to ask for one number alone.
+
 Known limits: the Swift core's index follows the Unicode version of the macOS that wrote it, so
 a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differently by the two
 cores, and by the index and a query after a macOS update, until the index is built again. A
@@ -331,7 +354,7 @@ to `서울`) does not match until the next keystroke.
 `filter.text` best first. For each word (words typed together are one) an item counts by the first
 place where the word stands:
 
-| Where it stands | A whole word there | The beginning of one |
+| Where it stands | A whole word there | The beginning of one, or its plural or singular |
 |---|---|---|
 | its title, its note, the names of its tags | 0 | 1 |
 | its author, file name, source title, source address, a link's own `url`, the words of its details | 2 | 3 |
@@ -342,7 +365,7 @@ The numbers are added up over the words and the smallest sum comes first; equal 
 `cards`, then a picture in which `car` was read. Addresses and file names stand apart from the
 title because they are full of words nobody chose (`gallery`, `shop`, `design`). What a whole word
 is follows from the rule above: `cafe` is all of `Café`, and `card` is only the beginning of
-`cards`. In the scripts whose every character is a word a find is always whole, so there only the
+`cards`, as `cards` is only the plural of `card`. In the scripts whose every character is a word a find is always whole, so there only the
 place and the date order. Paging through it skips and repeats nothing while the library stays the same.
 It changes no result: the same items are found in every order. It is never the order when `sort`
 is left out. Without `filter.text`, or with one that is no filter (empty or only white space),
@@ -374,8 +397,6 @@ before. The rule today:
 - An item has a word where the search would find it. A color word (`COLOR_WORDS`) is different: only
   the whole word counts (`red` is not `redwood`), and the item also has it when its picture has
   that color, by the rule of `filter.color`.
-- A word that no item has and that ends in one "s" after at least three letters from a to z is looked
-  for once more without it, as a whole word: `posters` finds `poster`.
 - Items with more of the words come first; then those with more words that are not color words; then by
   where the words stand, the smallest sum first: the places of "Best match", 6 for a color the picture
   has and 7 for one that only its vivid color is; then the item one of whose words the fewest items
@@ -508,7 +529,9 @@ inside those roots, after resolving links, and nowhere else.
   `data` input (the same duplicate check by content, so an outcome may be `duplicate`; the same
   ingest), with the input's details; `sourceUrl` defaults to `url`, and `fileName` is the last
   path segment of the final address. Otherwise that input's outcome is `failed` with code
-  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected.
+  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected. When the Mac is too
+  busy to look into the bytes in time, what begins as an image or a video is stored, and judged in
+  the library as any other file; it is never `not_media` for that.
 
 | `details.reason` | When | `retryable` |
 |---|---|---|
@@ -558,6 +581,53 @@ others. Closing a session, or stopping the core, cancels its downloads (their in
 nothing is left on disk); a closed session starts no more. Downloads are written to the
 library's own `tmp/fetch` folder (mode 0700, never a link) under names the core makes up,
 removed on every path, and the folder is emptied when the core starts.
+
+**The picture of a link.** `items.fetchPicture { id }` (since 1.1.0) visits the page of a saved link
+once and gives the link the picture that page offers for sharing. It is the person's own act: only
+the app may call it (any other client gets SCOPE_DENIED `app_only`, whatever its scopes), it is not in
+MCP, and nothing calls it by itself. An agent that has the page open hands its picture over with
+`items.add` (see "Links"). An item that is no link, and a link kept as a file, is INVALID
+`not_a_link`.
+
+| `picture` | What happened |
+|---|---|
+| `added` | The link carries the page's picture now. |
+| `kept` | It had one. Nothing was asked of anybody. |
+| `none` | The page was read and offers none. |
+| `unusable` | It offers one that could not be had, or that no link can carry: another kind of file, or one under `VISIT_PICTURE_MIN_SIDE` px on its longer side, which is an icon. `error` says which. |
+| `failed` | The page could not be read. `error` says why. |
+| `stopped` | `items.stopPictures`, or the end of the session or of the core, cut the visit off or kept it from beginning. |
+
+`error` is a FETCH_FAILED with the reasons above; for a visit `too_large` is a picture over
+`VISIT_PICTURE_MAX_BYTES`, and `not_media` one that no link can carry, or a page that came compressed
+though nobody asked for that. A disk that cannot take the picture is INTERNAL, as for a url input. The
+outcome is an answer and never an error of the request, because the title can have come all the same.
+
+- **What is asked.** One GET of the link's address, read to the end of the page's head and at most
+  `VISIT_PAGE_MAX_BYTES`, then the connection is closed; and one GET of the picture that head names
+  first: `og:image` (also written `og:image:url` and `og:image:secure_url`), else `twitter:image`, else
+  a `link` with `rel="image_src"`. A link that is itself a picture is one GET. Nothing on the page runs
+  and nothing else it names is fetched. Each follows at most `URL_FETCH_MAX_REDIRECTS` redirects, and
+  all of it ends after `VISIT_TIMEOUT_MS`.
+- **What is sent.** As for a url input, with an `Accept` for a page or for a still picture: no cookies,
+  credentials, Referer, language or version, and never the part of an address after `#`.
+- **Where to.** The addresses refused above are refused here for the app as well, in the link, in every
+  redirect and in the picture: a link can have come from anybody. Plain http is never requested: an http
+  address on the default port is asked for over https, in a redirect and for the picture too.
+- **The title.** With the picture, or without one, the page's title (`og:title`, else its `title`)
+  becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
+  redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
+  `sso` as one of its parts): such a page speaks of something else.
+- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. Any other still or moving
+  picture macOS can read, and one that is larger than a link can carry, is drawn anew first.
+- **How many.** `VISITS_AT_ONCE` visits run at once in one library, one at a time to a host, apart from
+  the downloads of url inputs. The others wait their turn, and each one's time starts when it begins. A
+  host that answers 429 or 503 is left alone for a minute: visits to it answer `failed` with that status
+  and ask nothing.
+- **Stopping.** `items.stopPictures { batchId }` ends every visit asked for in that batch, whether it runs
+  or waits. A client that asks for many gives them one `batchId`, which also undoes them together.
+
+Picture and title are one change with one activity, undone and done again together.
 
 A conformance fake (no network): the reserved host `media.squurl.test` serves fixtures, and every
 other address is `unreachable` (after the address rules, so `http://127.0.0.1/` is still
@@ -1440,6 +1510,62 @@ home folder written as `~` (never the raw home path), and `bytes`, every regular
 library folder added up (symbolic links are never followed). `bytes` is absent until it has been
 measured: the command answers at once with the newest value and starts a measurement in the
 background when that value is older than 60 seconds, so no command waits on a large library.
+
+## Where the library is
+
+The library is one folder, and where it lies is a setting of this Mac that the app-level service
+keeps (contract 1.1.0). It can be on another disk, and that disk can be away. The `place` commands
+say where it is, bring it elsewhere, and open one that lies somewhere else. They are the app's alone
+like every settings command, and also answered while no library is open. A path and a disk's name are
+said here and in `library.storage`, and to nobody else: another client that asks for its library
+meanwhile hears only that it is away.
+
+**Its state.** `place.get` answers a `LibraryPlace`. `disk_away`: it is on a disk that is not
+connected. It opens by itself when the disk comes, also under another name, and a disk is known by its
+own number, never by its name alone. `not_there`: the disk is there and the library is not; `found`
+says whether another one lies in its place. Squurl makes a library by itself only when it starts for
+the first time on this Mac, never where one is missing. `failed`: it is there and did not open.
+
+Until it is open, a library command is LIBRARY_LOCKED, retryable, with `details.reason` `disk_away` or
+`not_there`. The other commands of the service are answered, `inbox.*` as far as they need no library.
+What the extension saves waits in the Inbox, and what arrives in a watched folder waits there.
+
+**Another library.** While none is open, `place.open { path }` opens the one at `path`, which is the
+library from then on. It is checked as any library is that opens, and nothing outside it is opened.
+INVALID `not_a_library` when none is there; CONFLICT `not_opened` when it does not open, with the
+reason in the message, and then the place stays as it was. `place.openNew` makes a new, empty one in the
+usual place, or beside whatever lies there. Both are CONFLICT `library_open` while one is open. The
+missing one is not touched, and is not forgotten: it is `earlier` in `place.get`, and `there` once it can be
+opened. `place.openEarlier` goes back to it, also while the other is open; that one stays where it is.
+Squurl remembers one, the last that was missing, never a list, and forgets it once it is opened or when
+`place.forgetEarlier` says so.
+
+**To another place.** `place.look { path }` says what it would be to have the library in the folder at
+`path`: it answers a `Relocation` at once, `looking`, and counts behind it. It is then `ready`, and
+nothing has happened. `blocked` says why the library cannot go there, and `place.move` is refused
+CONFLICT with the same word. INVALID `not_a_folder` when nothing is there. A second look puts the first
+away.
+
+`place.move { id }` begins. On the same disk (`way` is `rename`) the folder gets its new place in one
+step. To another disk (`copy`) every file is copied and read back from there while the library stays in
+use; `copied` counts what has been read back. When all of it is there it is `finishing`: changes wait, the
+last of it is copied, the library opens at its new place, and what waited happens there. Before that
+the last step may wait for something else to end (`waits`). At every moment one whole library
+is at one of the two places, and Squurl knows which. The old one then goes to the Mac's Trash (`old`);
+Squurl deletes none. It stays when its disk has no Trash, or when something in it was changed after it
+was copied.
+
+What stands in the way makes it `cut_short`, with `why`, and with `file` when it was one file. The
+library is then where it was, whole, and in use. `place.move` goes on where it stopped. When a
+disk had gone (`disk_away`) it goes on by itself once that is back, as long as Squurl runs; after a
+restart it waits. `place.stop` ends it and removes what was copied: `ended`, `stopped`. Once the
+library is at its new place it is CONFLICT `too_late`. `place.stop` of one that is `ready` or `ended`
+puts it away.
+
+**Telling.** `place.changed { place, relocation? }` goes to the app only: once for each change of
+state, and at most four times a second while something is counted or copied.
+
+The mock core has no disks and is told of them (`MockPlace`).
 
 ## The extension in each browser
 

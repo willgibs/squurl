@@ -75,6 +75,10 @@ The agent button in the actions capsule shows a 16 px line icon in `--icon-defau
 
 The four squares are a board's sign and nothing else's: the mode, a board, New Board. All pictures are two pictures, one behind the other, and View is its sliders.
 
+With the sidebar away its toggle comes first: at 92 px, after the window's own three buttons, or at 28 px in a browser's window, which has none (`windowControls` in `host.ts`).
+
+A window under 560 px wide is only ever a browser's (`small-window.css`). One row cannot hold it all there, so the mode switcher stands at the window's foot, 24 px up and in the middle, by its three names. The top row keeps the toggle at the left and the search button, View and Add at the right. The opened search has that row to itself, the selection's bar takes the switcher's place, and a toast stands over it. A finger rests on nothing: the sidebar goes when a row in it, or the page beside it, was tapped.
+
 ## 3. Sidebar rail and row
 
 ```css
@@ -290,6 +294,7 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - Where no row says its words, because the label is hidden or the list folded, they stand under the part as a tooltip.
 - A press on a crop or inside the corners takes the picture there, until the part has about half of the room: a picture never past 200%, where its pixels become squares, an SVG or a page of a PDF nearer, as they are drawn anew. The same press or Escape goes back to the view before. The corners travel with the picture on its own spring and keep their size, and it can be turned round at any point of the way. With Reduce Motion it is there at once.
 - "+ Detail", D and Add Detail in the palette ask for a frame. The row of offers says what to do, with Cancel, or the line under the picture where the label is hidden. A frame in the hand has a hairline between its corners, and then a field for its words under it, or over it at the picture's foot. Return and a press elsewhere keep it, Escape drops it.
+- On a video a detail is of the frame it stands on. "+ Detail" stops one that plays; its bar goes while a frame is drawn, and comma and period still look for the right one. The row has the moment where another has its crop. The corners are there while that frame is, and a press on the moment goes to exactly it.
 - Nobody's words are thrown away. One that has no room for another says so before there is a frame ("This picture has 50 details, the most it can hold"). What is not taken stays in its field or its row with the reason under it, in the caption's type, and is there again when the picture was left meanwhile.
 - Only a removed one has a toast. "…" on a row lies over the end of its words, which fade under it, under the pointer and for the keys.
 - A card found by the words of a detail quotes them, after a sign of four corners.
@@ -434,7 +439,7 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **Tooltip:** overlay surface, radius 8, caption type, `--dur-tooltip-delay`; no delay when moving from one tooltip to the next.
 - **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
-- **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
+- **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open, and above a video's bar where the two would meet; it goes back down as that bar recedes, which waits while the pointer is on the toast. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
 - **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
 
 ### 14a. Folders on their way in
@@ -473,6 +478,8 @@ An app chooses its own name, so the panel also shows which file on the Mac is as
 What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at 40 px, "Start your library" in the display type, one line, two ways in (a folder, where the host has a picker for one, and the browser), and Add where the toolbar has it. The sidebar and the rest of the toolbar are away, unless the sidebar has something to show: a collection, anything in the Trash or Hidden, or its note about where the app runs from.
 
 The first pictures of the sample library stand at the window's foot, from 57.5% of its height down (60% under 896 px), in the columns the grid would give them. They are asked for after the first frame and rise together once they can be drawn. "Try the Sample Library" is the one glass button over them.
+
+While a panel stands over the page (a question, an app that asks to connect, the palette) the words and the button make way in 120 ms and the pictures stay. They come back once it has gone, 160 ms. When folders come in after it, they stay away, except for someone on the keyboard, who sees what has the focus.
 
 The grid is already in its place behind the start, hidden. What comes next is laid out and decoded there, and then the start goes in one step, so nothing is measured or moved twice:
 

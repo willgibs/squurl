@@ -120,22 +120,33 @@
   pointer-events: none;
   animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
+/* What does not fit in one row beside the rest goes under it, and each row is as wide as the bar: a
+   collection's name is not cut for want of room beside another button. */
 .sq-sort-bar-glass {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
-  height: 48px;
-  padding: 0 6px;
-  border-radius: var(--sq-radius-capsule);
+  min-height: 48px;
+  padding: 6px;
+  border-radius: 24px;
   pointer-events: auto;
+}
+.sq-sort-bar-glass > * {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .sq-sort-bar .sq-button {
   gap: var(--sq-space-2);
+  justify-content: flex-start;
   height: 36px;
+}
+.sq-sort-bar .sq-button > .sq-kbd {
+  margin-left: auto;
 }
 .sq-sort-field > .sq-icon {
   flex: none;
@@ -143,20 +154,22 @@
 .sq-sort-bar .sq-kbd > .sq-icon {
   stroke-width: 2.5;
 }
-/* The narrowest window with the Inspector beside the save. */
+/* The narrowest window with the Inspector beside the save. The list is wider than what is left, and
+   goes over the label, not under the sidebar. */
 @container (max-width: 210px) {
   .sq-sort-wide {
     display: none;
+  }
+  .sq-sort-bar > .sq-sort-pair {
+    position: absolute;
+    bottom: 0;
+    left: var(--sq-grid-gutter);
   }
 }
 /* On ink the cap is a step of the ink's own text, in both schemes. */
 .sq-sort-bar .sq-button[data-variant="ink"] .sq-kbd {
   background: color-mix(in srgb, currentColor 12%, transparent);
   color: inherit;
-}
-.sq-sort-offer {
-  flex: 0 1 auto;
-  min-width: 0;
 }
 .sq-sort-offer > :first-child {
   margin-left: -4px;
@@ -168,9 +181,9 @@
   text-overflow: ellipsis;
 }
 .sq-sort-said {
-  padding: 0 10px 0 14px;
+  box-sizing: border-box;
+  padding: 4px 10px 4px 14px;
   font: var(--sq-type-ui);
-  white-space: nowrap;
   color: var(--sq-text-on-glass);
 }
 .sq-sort-field {

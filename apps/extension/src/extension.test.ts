@@ -392,7 +392,7 @@ describe("state mapping", () => {
     });
     expect(badgeFor({ kind: "saved", queued: true })).toEqual({
       text: CHECK,
-      title: "Saved. Squurl will add it when it next opens.",
+      title: "Saved. Squurl will add it as soon as it can.",
     });
     expect(badgeFor({ kind: "problem", reason: "not_installed" })).toEqual({
       text: PROBLEM,

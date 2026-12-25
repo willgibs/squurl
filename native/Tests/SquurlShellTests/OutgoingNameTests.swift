@@ -123,6 +123,57 @@ import WebKit
         }
     }
 
+    /// macOS's note of where a file came from goes along, and so does no ending that only its sender
+    /// gave it.
+    @Test func whatCameFromElsewhereLeavesAsThat() async throws {
+        try await withLibrary { library in
+            let agent = try await library.core.openSession(
+                id: .generate(), name: "Agent", kind: .agent, scopes: [.add])
+            let picture = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0)
+            let png = try #require(picture?.representation(using: .png, properties: [:]))
+            let inputs = [("image/jpeg", png), ("text/html", Data("only words".utf8))].map {
+                ["kind": "data", "mime": $0, "base64": $1.base64EncodedString(), "title": "Chair"]
+            }
+            let answer = try BoardPictureConsentTests.object(
+                await agent.handle(
+                    Data(
+                        json([
+                            "v": 1, "id": "a", "command": "items.add", "params": ["inputs": inputs],
+                        ]).utf8)))
+            let outcomes = (answer["result"] as? [String: Any])?["outcomes"] as? [[String: Any]]
+            let ids = (outcomes ?? []).compactMap { $0["id"] as? String }
+            try #require(ids.count == 2, "\(answer)")
+            let native = native(library.mediaResolver)
+            _ = try await native.beginFileDrag(
+                json(["items": ids.map { ["id": $0, "variant": "original"] }]))
+            _ = try await native.copyPicture(json(["itemIds": ids]))
+            for files in [try dragged(), try #require(effects.copiedFiles.last)] {
+                #expect(files.map(\.lastPathComponent) == ["Chair.png", "Chair"])
+                #expect(files.allSatisfy { FromElsewhere.isNoted($0.path) })
+            }
+        }
+    }
+
+    /// A file has no ending when its bytes bear none out, and its title or the name it came with
+    /// does not give it one after all.
+    @Test func aFileWithoutAnEndingGetsNoneFromItsName() throws {
+        try dir.write("stored", Data("only words".utf8))
+        let stored = dir.url.appending(path: "stored")
+        func name(_ item: OriginalNames) -> String { OutgoingName(item, stored: stored).text() }
+        #expect(name(.init(title: "Chair.command")) == "Chair-command")
+        #expect(name(.init(title: "Chair.tar.gz ")) == "Chair.tar-gz")
+        #expect(name(.init(fileName: "Chair.command.unknown")) == "Chair-command")
+        // Also where the name is cut.
+        let long = String(repeating: "a", count: 247) + ".command and more"
+        #expect((name(.init(title: long)) as NSString).pathExtension.isEmpty)
+        // Numbers and sentences are no endings.
+        #expect(name(.init(title: "Report 2.0")) == "Report 2.0")
+        #expect(name(.init(title: "Chair no. 14 by Thonet")) == "Chair no. 14 by Thonet")
+    }
+
     /// The panel's page has the names of what it was given, and of nothing else.
     @Test func thePanelHasNoNameOfAnItemItWasNotGiven() async throws {
         let library = MapResolver([:], names: ["a": .init(title: "A"), "b": .init(title: "B")])

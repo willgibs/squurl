@@ -35,6 +35,7 @@ struct Harness {
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil },
         quiet: @escaping @Sendable () -> Bool = { true },
         originals: OriginalsPace = .test(), reopening: TempDir? = nil,
+        adjust: (inout IngestConfiguration) -> Void = { _ in },
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         dir = try reopening ?? TempDir()
@@ -52,6 +53,7 @@ struct Harness {
             pausedPoll: .milliseconds(50), reconcileInterval: .milliseconds(200),
             headerProbeLimit: .seconds(300), pauseReason: pause)
         ingest.isQuiet = quiet
+        adjust(&ingest)
         core = Core(
             store: store, ingest: ingest,
             analysis: analysis, fetcher: fetcher, originals: originals, log: log)

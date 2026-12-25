@@ -932,12 +932,19 @@ export interface DetailsUpdateResult {
   activityId: ActivityID | null;
 }
 
+/** The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier. */
+export interface EarlierLibrary {
+  displayPath: string;
+  disk?: PlaceDisk | undefined;
+  there: boolean;
+}
+
 /** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client) or, with details.reason board_changes, has changed as many things on boards as it may for now; retry after details.retryAfterMs. INTERNAL: a bug. */
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | MoveChangedEvent | InboxArrivedEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. place.changed: the library opened, its disk went or came, or its move to another place got further or changed state (the interface only, never agents: it carries a path and a disk's name). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | BoardChangedEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | MoveChangedEvent | PlaceChangedEvent | InboxArrivedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
 export type ExtensionBlocked = "transient_place";
@@ -966,6 +973,10 @@ export interface ExtensionSetBrowserParams {
 export interface ExtensionSetBrowserResult {
   browser: ExtensionBrowser;
 }
+
+/** What became of the visit to a link's page. added: the link carries the picture the page offers for sharing. kept: it had one, and nothing was asked. none: the page offers none. unusable: it offers one that could not be had, or is no picture a link can carry. failed: the page could not be read. stopped: items.stopPictures, or the end of the session, cut the visit off or kept it from beginning. */
+export type FetchedPicture = "added" | "kept" | "none" | "unusable" | "failed" | "stopped";
+export const FetchedPictureValues = ["added", "kept", "none", "unusable", "failed", "stopped"] as const;
 
 /** Lowercase #rrggbb. */
 export type HexColor = string;
@@ -1167,7 +1178,7 @@ export interface ItemMatch {
 export type ItemScope = "library" | "unsorted" | "hidden" | "trash" | "all";
 export const ItemScopeValues = ["library", "unsorted", "hidden", "trash", "all"] as const;
 
-/** nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out. */
+/** nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. best_match: the items that fit the words of filter.text best first: an item’s own words before words read in its picture or on a PDF’s pages, whole words before beginnings and other numbers of a word, then newest. Only with words in filter.text; it is never the order when sort is left out. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last, newest first. It is never the order when sort is left out. */
 export type ItemSort = "newest" | "oldest" | "most_viewed" | "nearest_color" | "best_match" | "by_color";
 export const ItemSortValues = ["newest", "oldest", "most_viewed", "nearest_color", "best_match", "by_color"] as const;
 
@@ -1200,6 +1211,17 @@ export type ItemsEmptyTrashParams = Record<string, never>;
 
 export interface ItemsEmptyTrashResult {
   deleted: number;
+  activityId: ActivityID | null;
+}
+
+export interface ItemsFetchPictureParams {
+  id: ItemID;
+}
+
+export interface ItemsFetchPictureResult {
+  picture: FetchedPicture;
+  titled: boolean;
+  error?: ApiError | undefined;
   activityId: ActivityID | null;
 }
 
@@ -1326,6 +1348,14 @@ export interface ItemsStateResult {
   activityId: ActivityID | null;
 }
 
+export interface ItemsStopPicturesParams {
+  batchId: BatchID;
+}
+
+export interface ItemsStopPicturesResult {
+  stopped: number;
+}
+
 /** A patch: a missing key keeps the value, null clears it, a value sets it. Empty strings are stored as cleared. */
 export interface ItemsUpdateParams {
   id: ItemID;
@@ -1422,6 +1452,14 @@ export interface LibraryInfoResult {
   latestCursor: SyncCursor;
   caller: CallerInfo;
   backup?: BackupState | undefined;
+}
+
+/** Where the library is, and whether it is open. */
+export interface LibraryPlace {
+  state: PlaceState;
+  displayPath: string;
+  disk?: PlaceDisk | undefined;
+  found?: PlaceFound | undefined;
 }
 
 export type LibraryStorageParams = Record<string, never>;
@@ -1659,8 +1697,136 @@ export interface PaletteEntry {
   share: number;
 }
 
+export interface PlaceChangedEvent {
+  event: "place.changed";
+  at: Timestamp;
+  place: LibraryPlace;
+  relocation?: Relocation | undefined;
+  earlier?: EarlierLibrary | undefined;
+}
+
+export interface PlaceDisk {
+  name: string;
+  own: boolean;
+}
+
+export type PlaceForgetEarlierParams = Record<string, never>;
+
+export type PlaceForgetEarlierResult = Record<string, never>;
+
+/** What is where the library was. another_library: one with another id, which place.open opens when a person chooses it. */
+export type PlaceFound = "nothing" | "another_library";
+export const PlaceFoundValues = ["nothing", "another_library"] as const;
+
+export type PlaceGetParams = Record<string, never>;
+
+export interface PlaceGetResult {
+  place: LibraryPlace;
+  relocation?: Relocation | undefined;
+  earlier?: EarlierLibrary | undefined;
+}
+
+export interface PlaceLookParams {
+  path: string;
+}
+
+export type PlaceOpenEarlierParams = Record<string, never>;
+
+export type PlaceOpenNewParams = Record<string, never>;
+
+export interface PlaceOpenParams {
+  path: string;
+}
+
+export interface PlaceResult {
+  place: LibraryPlace;
+}
+
+/** opening: it is on its way. open: there it is. disk_away: it is on a disk that is not connected; it opens by itself when the disk comes. not_there: the disk is there and the library is not (found says what is). failed: it is at its place and did not open; the error of any library command says why. Squurl never makes a new library where one is missing: place.openNew does, when a person asks. */
+export type PlaceState = "opening" | "open" | "disk_away" | "not_there" | "failed";
+export const PlaceStateValues = ["opening", "open", "disk_away", "not_there", "failed"] as const;
+
 /** A color as a 24-bit integer, 0xRRGGBB. */
 export type RGB24 = number;
+
+/** The library on its way to another place, or about to be. */
+export interface Relocation {
+  id: RelocationID;
+  state: RelocationState;
+  way: RelocationWay;
+  from: RelocationEnd;
+  to: RelocationEnd;
+  items: number;
+  bytes: number;
+  copied: number;
+  room?: RelocationRoom | undefined;
+  blocked?: RelocationBlock | undefined;
+  cloud?: string | undefined;
+  fragile?: boolean | undefined;
+  beside?: boolean | undefined;
+  waits?: RelocationWait | undefined;
+  why?: RelocationStop | undefined;
+  file?: string | undefined;
+  end?: RelocationOutcome | undefined;
+  old?: RelocationOld | undefined;
+}
+
+/** Why the library cannot go there. no_room: room says how much is needed. cloud: a service such as iCloud Drive or Dropbox keeps the folder, and would change the library's files while Squurl writes them. network: the folder is on another machine. read_only and not_allowed: nothing can be written there, or macOS does not let Squurl. same_place: it is there already. inside_library: the folder is in this library or in another. in_trash: the folder is in the Trash. file_too_large: the disk's format cannot hold one of its files. */
+export type RelocationBlock = "no_room" | "cloud" | "network" | "read_only" | "not_allowed" | "same_place" | "inside_library" | "in_trash" | "file_too_large";
+export const RelocationBlockValues = ["no_room", "cloud", "network", "read_only", "not_allowed", "same_place", "inside_library", "in_trash", "file_too_large"] as const;
+
+export interface RelocationEnd {
+  displayPath: string;
+  folder: string;
+  disk?: PlaceDisk | undefined;
+}
+
+/** The library on its way elsewhere: "rel_" and a 26-character ULID. */
+export type RelocationID = string & z.$brand<"RelocationID">;
+
+/** What became of the copied library at its old place. in_trash: it is in the Mac's Trash; Squurl deletes none. left: it stays, since the disk has no Trash or something in it was changed after it was copied. */
+export type RelocationOld = "in_trash" | "left";
+export const RelocationOldValues = ["in_trash", "left"] as const;
+
+/** done: the library is at its new place. stopped: place.stop ended it. */
+export type RelocationOutcome = "done" | "stopped";
+export const RelocationOutcomeValues = ["done", "stopped"] as const;
+
+/** One relocation. Fails with NOT_FOUND when place.get does not have it. */
+export interface RelocationParams {
+  id: RelocationID;
+}
+
+export interface RelocationResult {
+  relocation: Relocation;
+}
+
+export interface RelocationRoom {
+  needed: number;
+  free: number;
+}
+
+/** looking: the library is being counted. ready: counted, and nothing is done yet. moving: it is being copied, and everything can be read and changed meanwhile. finishing: the last of it is copied and the library opens at its new place; changes wait. ended: end says how. cut_short: why says what stood in the way; the library is where it was, whole, and place.move goes on. */
+export type RelocationState = "looking" | "ready" | "moving" | "finishing" | "ended" | "cut_short";
+export const RelocationStateValues = ["looking", "ready", "moving", "finishing", "ended", "cut_short"] as const;
+
+/** squurl_ended: Squurl was quit or ended. disk_away: a disk was disconnected; the move goes on by itself when it is back, unless Squurl ended meanwhile. no_room: the disk filled up. unreadable: a file of the library could not be read (file says which). not_kept: a file read back from there was not what had been written (file says which). failed: anything else. */
+export type RelocationStop = "squurl_ended" | "disk_away" | "no_room" | "unreadable" | "not_kept" | "failed";
+export const RelocationStopValues = ["squurl_ended", "disk_away", "no_room", "unreadable", "not_kept", "failed"] as const;
+
+/** What the last step waits for, once the rest is copied. */
+export interface RelocationWait {
+  kind: RelocationWaitKind;
+  name: string;
+}
+
+/** folders: folders that are still coming in. opened_collection: a collection file that is open to be looked at. */
+export type RelocationWaitKind = "folders" | "opened_collection";
+export const RelocationWaitKindValues = ["folders", "opened_collection"] as const;
+
+/** copy: to another disk. Every file is read back from there, and only then the library is used there. rename: the place is on the same disk, so nothing is copied and no room is freed. */
+export type RelocationWay = "copy" | "rename";
+export const RelocationWayValues = ["copy", "rename"] as const;
 
 export interface RequestEnvelope<Params = unknown> {
   v: 1;

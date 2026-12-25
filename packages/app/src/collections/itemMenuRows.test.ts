@@ -134,6 +134,14 @@ describe("the card's menu", () => {
     ]);
   });
 
+  test("a file that is not opened from Squurl: Finder alone shows it", () => {
+    const rows = shown({ item: item({ kind: "file" }), appName: false });
+    expect(rows).toContain("Show in Finder");
+    expect(rows.filter((row) => row.startsWith("Open") || row.startsWith("Quick"))).toEqual([
+      "Open",
+    ]);
+  });
+
   test("one note: no address rows and no file rows", () => {
     expect(shown({ item: item({ kind: "note", note: "Look at the margins" }) })).toEqual([
       "Open",

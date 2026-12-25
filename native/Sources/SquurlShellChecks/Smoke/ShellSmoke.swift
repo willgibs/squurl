@@ -527,6 +527,9 @@ enum ShellSmoke {
                 "so is the first frame after one across the width at which the sidebar folds",
                 folded.ok, folded.detail)
 
+            begin("going through the window by Tab")
+            try await checkTab(host, check)
+
             begin("running the host commands")
             // The appearance goes back to the system's however the commands end, even on a throw.
             defer { NSApplication.shared.appearance = nil }
@@ -629,6 +632,8 @@ enum ShellSmoke {
             try await checkMoving(host, check)
             begin("picking a color from what is open")
             try await checkPickedColors(host, check)
+            begin("dragging what is open into another app")
+            try await checkDragOut(host, check)
 
             begin("Squurl from any app")
             try await checkAnyApp(host, effects: effects, check)

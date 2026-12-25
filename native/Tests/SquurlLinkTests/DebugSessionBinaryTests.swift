@@ -116,10 +116,10 @@ struct DebugSessionBinaryTests {
         try Data(#"{"v":1,"origins":["\#(Self.origin)"]}"#.utf8).write(
             to: URL(fileURLWithPath: support + "/credentials/extension-origins.json"))
 
-        let svg = Data(
-            #"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3"/></svg>"#
-                .utf8)
-        func add(_ id: String) -> Data {
+        func add(_ id: String, width: Int = 4) -> Data {
+            let svg = Data(
+                #"<svg xmlns="http://www.w3.org/2000/svg" width="\#(width)" height="3"><rect width="4" height="3"/></svg>"#
+                    .utf8)
             let body: [String: Any] = [
                 "v": 1, "id": id, "command": "items.add",
                 "params": [
@@ -137,6 +137,42 @@ struct DebugSessionBinaryTests {
         let outcome = ((relayed["result"] as? [String: Any])?["outcomes"] as? [[String: Any]])?
             .first
         #expect(outcome?["status"] as? String == "added", "\(relayed)")
+
+        // The service is there and gets no time at all: the host keeps the capture, and the service adds
+        // it by itself once it goes on, once, with no new start.
+        func total(_ id: String) async throws -> Int? {
+            send(#"req app {"v":1,"id":"\#(id)","command":"items.query","params":{}}"#)
+            for _ in 0..<200 {
+                let lines = received.withLock { String(decoding: $0, as: UTF8.self) }
+                    .split(separator: "\n")
+                for line in lines where line.hasPrefix("res app ") {
+                    let answer = jsonObject(String(line.dropFirst(8)))
+                    guard answer?["id"] as? String == id else { continue }
+                    return (answer?["result"] as? [String: Any])?["total"] as? Int
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return nil
+        }
+        do {
+            kill(service.processIdentifier, SIGSTOP)
+            defer { kill(service.processIdentifier, SIGCONT) }
+            let kept = try await Self.relay(nativeHost, add("s1", width: 5), environment)
+            #expect(kept["host"] as? String == "queued", "\(kept)")
+            let new = try FileManager.default.contentsOfDirectory(atPath: support + "/Inbox/new")
+            #expect(new.count == 1)
+        }
+        var count = 0
+        for n in 0..<600 where count < 2 {
+            count = try await total("t\(n)") ?? 0
+            if count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(count == 2)
+        for folder in ["new", "processing", "failed"] {
+            let left = try FileManager.default.contentsOfDirectory(
+                atPath: support + "/Inbox/" + folder)
+            #expect(left.filter { !$0.hasPrefix(".") }.isEmpty, "\(folder)")
+        }
 
         // Nothing listening: the host spools into the session's Inbox.
         try? input.fileHandleForWriting.close()
@@ -194,7 +230,8 @@ struct DebugSessionBinaryTests {
         }
         var length = UInt32(message.count).littleEndian
         input.fileHandleForWriting.write(Data(bytes: &length, count: 4) + message)
-        for _ in 0..<400 {
+        // A host waits ten seconds for a service that says nothing, before it answers.
+        for _ in 0..<1200 {
             let frame: Data? = received.withLock { data in
                 guard data.count >= 4 else { return nil }
                 let size = Int(data.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })

@@ -70,6 +70,7 @@ import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
+import { onlyWordsAreChosen } from "./choosing.ts";
 import { FocusInspector } from "./FocusInspector.tsx";
 import { firstScreen, useFirstFrame } from "./firstFrame.ts";
 import { focusIsFree } from "./focus.ts";
@@ -415,6 +416,7 @@ export function Shell({
     // Rediscover and the stage take the focus themselves.
     if (mode === "library" && !rediscover.on && !stage.shown()) focusGridAfter(grid);
   });
+  useEffect(() => onlyWordsAreChosen(window), []);
   useWholeWindow({
     shell,
     open: (stage.id !== null && !sorting) || rediscover.whole || at.board !== null,
@@ -965,9 +967,9 @@ export function Shell({
         run: () => revealFiles(fileCommands.selected()),
       },
       openFile: openFile && {
-        can: () => sole !== null,
+        can: () => sole !== null && sole.app !== false,
         run: () => sole && openFile(sole.id),
-        app: sole?.app ?? null,
+        app: sole?.app || null,
       },
       inspector: inspectorState,
       toggleInspector: label.toggle,
@@ -1247,6 +1249,7 @@ export function Shell({
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
+        data-no-window-controls={host.windowControls === false ? "" : undefined}
         data-board-open={boards.open && !boards.open.leaving ? "" : undefined}
         data-rail-hidden={rail.hidden ? "" : undefined}
         // The save that the keys act on is on the stage; or it is not yet, or no more.

@@ -1196,13 +1196,12 @@ test("to another page and back it glides as well, the corners on their part in e
   expect(Math.max(...back.map((f) => f.off))).toBeLessThan(1);
 });
 
-test("a video's moment is gone to, a lost picture leaves the words, and neither offers a frame", async ({
+test("a video's moment is gone to, and a lost picture leaves the words and offers no frame", async ({
   page,
 }) => {
   await open(page, "Dusk over the bay");
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Add a Detail" })).toHaveCount(0);
-  await expect(crop(page, 0)).toHaveText("0:02");
+  await expect(crop(page, 0)).toHaveText("0:02.40");
   await crop(page, 0).click();
   await expect(crop(page, 0)).toHaveAttribute("aria-pressed", "true");
   await expect
@@ -1211,8 +1210,11 @@ test("a video's moment is gone to, a lost picture leaves the words, and neither 
     )
     .toBeCloseTo(2.4, 1);
   await expect(page.locator("video.sq-focus-media")).toHaveJSProperty("paused", true);
-  await page.keyboard.press("d");
-  await expect(frame(page)).toHaveCount(0);
+  // One of its still is of no frame of the video: its frame stays where it is.
+  await rows(page).nth(1).hover();
+  await rows(page).nth(1).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Remove Detail"]);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(view(page)).toHaveCount(0);

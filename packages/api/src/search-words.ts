@@ -77,3 +77,51 @@ export const FILLER_WORDS: readonly string[] = [
   "to",
   "with",
 ];
+
+/**
+ * Words and their plurals that the rule for plurals would not pair (API README, "One or many"):
+ * those that change inside, and those whose plural ends like a singular ("menus" as "bonus").
+ */
+export const UNEVEN_PLURALS: readonly (readonly [one: string, many: string])[] = [
+  ["bikini", "bikinis"],
+  ["calf", "calves"],
+  ["child", "children"],
+  ["emoji", "emojis"],
+  ["foot", "feet"],
+  ["goose", "geese"],
+  ["half", "halves"],
+  ["kiwi", "kiwis"],
+  ["knife", "knives"],
+  ["leaf", "leaves"],
+  ["life", "lives"],
+  ["loaf", "loaves"],
+  ["man", "men"],
+  ["menu", "menus"],
+  ["mouse", "mice"],
+  ["person", "people"],
+  ["scarf", "scarves"],
+  ["shelf", "shelves"],
+  ["ski", "skis"],
+  ["taxi", "taxis"],
+  ["tooth", "teeth"],
+  ["wife", "wives"],
+  ["wolf", "wolves"],
+  ["woman", "women"],
+];
+
+/** Words that end like a plural and are none, or are not the plural of what is left without the "s". */
+export const NOT_PLURALS: readonly string[] = [
+  "atlas",
+  "canvas",
+  "chaos",
+  "cosmos",
+  "does",
+  "https",
+  "jeans",
+  "lens",
+  "mars",
+  "news",
+  "sans",
+  "series",
+  "species",
+];

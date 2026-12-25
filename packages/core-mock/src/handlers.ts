@@ -58,7 +58,7 @@ import { boardHandlers, checkRoom } from "./boards.ts";
 import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
-import { fakeFetch } from "./fetch.ts";
+import { fakeFetch, fakeVisit } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
@@ -428,9 +428,8 @@ function pictureBytes(input: AddInput): Uint8Array | undefined {
 
 /** What a link's row says of the picture sent with it; undefined for bytes it cannot carry. */
 function pictureFacts(
-  input: AddInput,
+  bytes: Uint8Array | undefined,
 ): Pick<ItemRow, "mime" | "width" | "height" | "byteSize"> | undefined {
-  const bytes = pictureBytes(input);
   const probed = bytes && probeLinkPicture(bytes);
   return probed && { ...probed, byteSize: bytes.length };
 }
@@ -483,7 +482,7 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
         // No picture, so no natural size, as the real core answers (lane LS1): a short plain card.
         width: 0,
         height: 0,
-        ...pictureFacts(input),
+        ...pictureFacts(pictureBytes(input)),
         ...details,
       };
     case "data": {
@@ -692,10 +691,18 @@ function givePicture(ctx: Context, tx: Tx, row: ItemRow, input: AddInput): AddPi
   if (!bytes) return undefined;
   if (isPage(row)) return "kept";
   if (!mayGivePicture(ctx)) return "not_allowed";
-  const facts = pictureFacts(input);
+  const facts = pictureFacts(bytes);
   if (!facts) return "unreadable";
   ctx.lib.analysis.begin(tx.put("item", row.id, { ...row, ...facts, updatedAt: tx.now }), bytes);
   return "added";
+}
+
+/** Squurl visits a page only when the person asks, and only the app is the person's hand. */
+function onlyTheApp({ client }: Context): void {
+  if (client.kind === "app") return;
+  throw new MockError("SCOPE_DENIED", "only the app visits the page of a link", {
+    reason: "app_only",
+  });
 }
 
 function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add"> {
@@ -1815,6 +1822,43 @@ export const handlers: Handlers = {
     return { item: itemView(lib, lib.tables.item.get(p.id) as ItemRow), activityId };
   },
 
+  "items.fetchPicture": (ctx, { id }) => {
+    onlyTheApp(ctx);
+    const row = mustGet(ctx.lib.tables.item.get(id), "item", id);
+    if ((row.kind !== "url" && row.kind !== "post") || !row.url) {
+      throw new MockError("INVALID", "this item is not a link", { reason: "not_a_link" });
+    }
+    if (isPage(row)) return { picture: "kept", titled: false, activityId: null };
+    const visited = fakeVisit(row.url);
+    if (visited.page === "failed") {
+      return { picture: "failed", titled: false, error: visited.error, activityId: null };
+    }
+    const { picture } = visited;
+    const bytes = typeof picture === "object" && "bytes" in picture ? picture.bytes : undefined;
+    const facts = pictureFacts(bytes);
+    const title = row.title === undefined ? visited.title : undefined;
+    const { activityId } = ctx.write(
+      facts ? sentence.addedPictures(0, 1) : sentence.edited(),
+      (tx) => {
+        if (!facts && !title) return;
+        const given = { ...row, ...facts, ...(title ? { title } : {}), updatedAt: tx.now };
+        const put = tx.put("item", id, given);
+        if (facts) ctx.lib.analysis.begin(put, bytes);
+      },
+    );
+    return {
+      picture: facts ? "added" : picture === "none" ? "none" : "unusable",
+      titled: title !== undefined,
+      ...(typeof picture === "object" && "error" in picture ? { error: picture.error } : {}),
+      activityId,
+    };
+  },
+  // A visit of the mock is over before another request is heard.
+  "items.stopPictures": (ctx) => {
+    onlyTheApp(ctx);
+    return { stopped: 0 };
+  },
+
   "items.trash": itemState("trashedAt", true),
   "items.restore": itemState("trashedAt", false),
   "items.deleteForever": itemsDeleteForever,
@@ -2174,4 +2218,12 @@ export const handlers: Handlers = {
   "library.storage": (ctx) => ctx.lib.service.handlers["library.storage"](),
   "extension.browsers": (ctx) => ctx.lib.service.handlers["extension.browsers"](),
   "extension.setBrowser": (ctx, p) => ctx.lib.service.handlers["extension.setBrowser"](ctx, p),
+  "place.get": (ctx) => ctx.lib.service.place.handlers["place.get"](),
+  "place.look": (ctx, p) => ctx.lib.service.place.handlers["place.look"](p),
+  "place.move": (ctx, p) => ctx.lib.service.place.handlers["place.move"](p),
+  "place.stop": (ctx, p) => ctx.lib.service.place.handlers["place.stop"](p),
+  "place.open": (ctx, p) => ctx.lib.service.place.handlers["place.open"](p),
+  "place.openNew": (ctx) => ctx.lib.service.place.handlers["place.openNew"](),
+  "place.forgetEarlier": (ctx) => ctx.lib.service.place.handlers["place.forgetEarlier"](),
+  "place.openEarlier": (ctx) => ctx.lib.service.place.handlers["place.openEarlier"](),
 };

@@ -77,7 +77,8 @@ public struct FetchLimits: Sendable, Hashable {
     public var maxBytes: Int
     public var timeout: Duration
     public var maxRedirects: Int
-    /// How long the bytes may take to be recognised once downloaded.
+    /// How long it may take to look into the bytes once downloaded. What was not looked at by then goes
+    /// by how it begins.
     public var probeTimeout: Duration
 
     public init(
@@ -376,21 +377,31 @@ public final class MediaFetcher: Sendable {
     ]
 
     /// Image or video from the bytes alone; the file is renamed to the type's extension (the
-    /// video probe needs one) and probed as ingest would.
+    /// video probe needs one) and probed as ingest would. One that is all there and begins as an image
+    /// or a video is taken when this Mac had no time to look further: it is judged once it is in the
+    /// library, as a file is that was dropped there.
     func recognise(_ file: URL, finalURL: URL) async -> Result<FetchedMedia, FetchFailure> {
         guard let (mime, ext) = Self.sniff(file) else { return .failure(.notMedia) }
         let named = file.appendingPathExtension(ext)
         do { try FileManager.default.moveItem(at: file, to: named) } catch {
-            return .failure(.notMedia)
+            return .failure(.storage)
         }
-        let probe = try? await MediaProbe.probe(named, limit: limits.probeTimeout)
-        switch probe?.mediaClass {
-        case .image?, .video?:
-            return .success(FetchedMedia(file: named, mime: mime, finalURL: finalURL))
-        default:
+        let isMedia: Bool
+        do {
+            // Somebody waits for the answer.
+            let found = try await MediaProbe.probe(
+                named, limit: limits.probeTimeout, qos: .userInitiated)
+            isMedia = found.mediaClass != .other
+        } catch let error as IngestError {
+            isMedia = error.hadNoTime
+        } catch {
+            isMedia = false
+        }
+        guard isMedia else {
             try? FileManager.default.removeItem(at: named)
-            return .failure(.notMedia)
+            return .failure(Task.isCancelled ? .timedOut : .notMedia)
         }
+        return .success(FetchedMedia(file: named, mime: mime, finalURL: finalURL))
     }
 
     /// The MIME type and extension the bytes show, for the image and video types ingest

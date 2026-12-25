@@ -555,6 +555,7 @@ describe("a video that cannot be played", () => {
   it("reads Open in default app until the host answers, or when it has no name", () => {
     expect(openFileWords(true, undefined)).toBe("Open in Default App");
     expect(openFileWords(true, null)).toBe("Open in Default App");
+    expect(openFileWords(true, false)).toBeNull();
     expect(openFileWords(true, " \u200b ")).toBe("Open in Default App");
   });
   it("has no button when the host cannot open a file", () => {

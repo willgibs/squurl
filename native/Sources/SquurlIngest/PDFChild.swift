@@ -57,20 +57,7 @@ final class PDFChild: Sendable {
         reading path: String?
     ) throws(PDFTrouble) {
         let start = try tool.start(walled: walled, as: role, limit: megabytes)
-        var pair: [Int32] = [-1, -1]
-        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
-            throw .noHelper("no socket (errno \(errno))")
-        }
-        // Of macOS's own accord it holds 8 KB, and a page of 7 MB takes a thousand turns.
-        var room: Int32 = 1 << 20
-        for end in pair {
-            for side in [SO_SNDBUF, SO_RCVBUF] {
-                setsockopt(end, SOL_SOCKET, side, &room, socklen_t(MemoryLayout<Int32>.size))
-            }
-        }
-        // High, so that none of them is one of those the helper gets, and closed in every other
-        // program Squurl may start meanwhile.
-        let (line, other) = (Self.raised(pair[0]), Self.raised(pair[1]))
+        let (line, other) = try Self.line()
         // On a pipe or a device this must not wait.
         let file =
             path.map { Self.raised(open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)) } ?? -1
@@ -82,11 +69,8 @@ final class PDFChild: Sendable {
         close(file)
         guard error == 0 else {
             close(line)
-            throw .noHelper(
-                ready ? "it did not start (errno \(error))" : "no file for it (errno \(error))")
+            throw Self.without(ready ? "it did not start" : "no file for it", error)
         }
-        var one: Int32 = 1
-        setsockopt(line, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
         var patience = timeval(tv_sec: 10, tv_usec: 0)
         setsockopt(line, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
         self.line = line
@@ -131,7 +115,7 @@ final class PDFChild: Sendable {
             case .gone: throw trouble(status)
             // One that had little of the processor was kept by this Mac or its disk, not by the PDF.
             case .tooSlow where worked < limit * tool.ownShare:
-                throw .noHelper("this Mac was too busy to read it in time")
+                throw .notNow("this Mac was too busy to read it in time")
             case .tooSlow: throw .tooSlow
             // Only a PDF that has taken it over makes it say what no helper says.
             case .nonsense: throw .ended(memory: false)
@@ -158,12 +142,12 @@ final class PDFChild: Sendable {
     private func trouble(_ status: Int32) -> PDFTrouble {
         let (signal, code) = (status & 0x7F, status >> 8 & 0xFF)
         guard signal == 0 || PDFWire.ownSignals.contains(signal) else {
-            return .noHelper("it was stopped (signal \(signal))")
+            return .notNow("it was stopped (signal \(signal))")
         }
-        if signal == 0, code == PDFWire.noFile { return .noHelper("it could not read the file") }
+        if signal == 0, code == PDFWire.noFile { return .notNow("it could not read the file") }
         if signal == 0, code == SVGWire.tooSlow { return .tooSlow }
         if signal == 0, code == SVGWire.starved {
-            return .noHelper("this Mac was too busy to draw it in time")
+            return .notNow("this Mac was too busy to draw it in time")
         }
         return .ended(memory: signal == 0 && code == PDFWire.outOfMemory)
     }
@@ -202,6 +186,39 @@ final class PDFChild: Sendable {
     }
 
     // MARK: Starting
+
+    /// Too many processes or open files, or no memory, will pass.
+    private static func without(_ what: String, _ error: Int32) -> PDFTrouble {
+        let why = "\(what) (errno \(error))"
+        return [EAGAIN, ENOMEM, EMFILE, ENFILE].contains(error) ? .notNow(why) : .noHelper(why)
+    }
+
+    /// Both ends of the line to a helper: Squurl's own and the one the helper gets.
+    static func line() throws(PDFTrouble) -> (own: Int32, its: Int32) {
+        var pair: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
+            throw without("no socket", errno)
+        }
+        let size = socklen_t(MemoryLayout<Int32>.size)
+        // Of macOS's own accord it holds 8 KB, and a page of 7 MB takes a thousand turns.
+        var room: Int32 = 1 << 20
+        // To write to a helper that is gone fails, and does not end Squurl. Said while both ends are
+        // open: of a line whose other end is closed macOS takes no option any more, and a helper can
+        // be gone as soon as it has greeted.
+        var one: Int32 = 1
+        for end in pair {
+            setsockopt(end, SOL_SOCKET, SO_SNDBUF, &room, size)
+            setsockopt(end, SOL_SOCKET, SO_RCVBUF, &room, size)
+            guard setsockopt(end, SOL_SOCKET, SO_NOSIGPIPE, &one, size) == 0 else {
+                let error = errno
+                for end in pair { close(end) }
+                throw without("no socket", error)
+            }
+        }
+        // High, so that none of them is one of those the helper gets, and closed in every other
+        // program Squurl may start meanwhile.
+        return (raised(pair[0]), raised(pair[1]))
+    }
 
     private static func raised(_ file: Int32) -> Int32 {
         guard file >= 0 else { return file }

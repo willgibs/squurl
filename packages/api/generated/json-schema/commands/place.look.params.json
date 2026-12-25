@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Counts what would move to a folder, on this disk or another; nothing is changed. The answer comes at once, still looking: place.changed says when it is ready, and blocked why it cannot go there. Refused INVALID not_a_folder, CONFLICT library_closed or relocation_running.",
+  "properties": {
+    "path": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "place.look",
+  "type": "object"
+}

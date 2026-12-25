@@ -440,3 +440,70 @@ test("no box where there are no stars", async ({ page }) => {
   await expect(panel(page)).toContainText("640 pictures in 9 folders, with their tags, 1.9 GB.");
   await expect(panel(page).getByRole("checkbox")).toHaveCount(0);
 });
+
+// ----------------------------------------------------- over an empty library
+
+const words = (page: Page) => page.locator(".sq-shell-start-words");
+const seen = (page: Page) => words(page).evaluate((el) => Number(getComputedStyle(el).opacity));
+/** Asks for a folder on the empty library. */
+async function askThere(page: Page): Promise<void> {
+  await openStory(page, story("empty-library"));
+  await page.evaluate(() => {
+    const it = window.__bringIn;
+    it?.library.give(Array.from({ length: 300 }, (_, i) => ({ path: `Lamps/${i}.jpg` })));
+    it?.give(["Lamps"]);
+  });
+  await page.getByRole("button", { name: "Bring In a Folder…" }).click();
+  await expect(panel(page)).toBeVisible();
+}
+
+for (const motion of ["no-preference", "reduce"] as const)
+  test(`the start's words make way for the question, and come back in their place (motion: ${motion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await askThere(page);
+    const at = await words(page).boundingBox();
+    await expect.poll(() => seen(page)).toBe(0);
+    // The pictures under it stay.
+    await expect(page.locator(".sq-shell-start-band")).toHaveCSS("opacity", "1");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect.poll(() => seen(page)).toBe(1);
+    expect(await words(page).boundingBox()).toEqual(at);
+    // As they stood, so they can be pressed again.
+    await page.getByRole("button", { name: "Bring In a Folder…" }).click();
+    await expect(panel(page)).toBeVisible();
+  });
+
+test("once folders come in the start's words stay away, also between the question and the first picture", async ({
+  page,
+}) => {
+  await askThere(page);
+  await expect.poll(() => seen(page)).toBe(0);
+  await page.evaluate(() => {
+    const most = { seen: 0 };
+    Object.assign(window, { __most: most });
+    const look = () => {
+      const el = document.querySelector(".sq-shell-start-words");
+      if (el) most.seen = Math.max(most.seen, Number(getComputedStyle(el).opacity));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await bringIn(page);
+  await expect(line(page)).toContainText("Bringing in");
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.__bringIn?.library.moves.step());
+  await expect(page.locator(".sq-shell[data-start]")).toHaveCount(0, ENDS);
+  expect(await page.evaluate(() => (window as { __most?: { seen: number } }).__most?.seen)).toBe(0);
+});
+
+test("the start's words make way for the palette", async ({ page }) => {
+  await openStory(page, story("empty-library"));
+  expect(await seen(page)).toBe(1);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect.poll(() => seen(page)).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => seen(page)).toBe(1);
+});

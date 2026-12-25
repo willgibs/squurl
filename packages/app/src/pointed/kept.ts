@@ -10,6 +10,8 @@ import type { Frame } from "./places.ts";
 export interface Unsent {
   readonly frame: Frame;
   readonly page: number | null;
+  /** The moment of a video it is of. */
+  readonly at?: number | undefined;
   readonly words: string;
   /** Why it was not taken. */
   readonly refusal: string;

@@ -8,7 +8,8 @@ extension LibraryStore {
     /// expression, for rows the search finds. Each phrase counts by the first place where it stands:
     /// 0 and 1 in the title, the note and the tags, 2 and 3 in what came with the item (the index's
     /// `source`: author, file name, addresses) or is said of a part of its picture, 4 and 5 in what was read in its picture or its PDF;
-    /// the first of the two for a whole word, the second for the beginning of one.
+    /// the first of the two for a whole word, the second for the beginning of one, its plural or its
+    /// singular.
     ///
     /// Each set of rows is read from the index once for the whole statement, however many rows ask.
     static func fit(_ phrases: [String]) -> (sql: String, arguments: StatementArguments) {
@@ -17,7 +18,7 @@ extension LibraryStore {
             "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
         var arguments = StatementArguments()
         let sums = phrases.map { phrase in
-            let (whole, begun) = ("\"\(phrase)\"", "\"\(phrase)\"*")
+            let (whole, begun) = ("\"\(phrase)\"", Self.begun(phrase))
             arguments += [
                 "{title note tags} : \(begun)", "{title note tags} : \(whole)",
                 "source : \(begun)", begun, "source : \(whole)", whole, "body : \(whole)", whole,

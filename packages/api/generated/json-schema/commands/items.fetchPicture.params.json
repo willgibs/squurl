@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Visit the page of a saved link once, and give the link the picture that page offers for sharing, and its title when the link has none. A link that has a picture is not visited. Only the app, when the person asks.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/ItemID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "items.fetchPicture",
+  "type": "object"
+}

@@ -66,6 +66,13 @@ describe("what the popup shows for each result of a save", () => {
     expect(view.lines).toEqual(["Squurl is closed. It will add this the next time it opens."]);
   });
 
+  test("kept while Squurl is open and has no time, or was closed and is open by now", () => {
+    const view = after({ kind: "saved", queued: true }, "connected");
+    expect(view.status).toEqual({ text: "Connected", on: true });
+    expect(view.title).toBe("Saved for later");
+    expect(view.lines).toEqual(["Squurl is open. It adds this to your Inbox by itself."]);
+  });
+
   test.each(Object.keys(REASONS) as FailReason[])("failed: %s", (reason) => {
     const view = viewFor({
       last: last({ phase: "failed", reason, kind: "link" }),

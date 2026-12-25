@@ -45,11 +45,15 @@ public struct AnalysisResult: Sendable, Hashable {
     /// Nil when the labels part failed or ran out of time: no row is written, so it is tried
     /// again.
     public var labels: [String]?
+    /// Why a part is not there that only ran out of time (`LibraryStore.outOfTime`): what there is is
+    /// kept, and the picture is read again.
+    public var late: String?
 
     public init(
         text: String, textMethod: String, textTruncated: Bool = false, languages: [String] = [],
         tags: String? = nil, tagsMethod: String? = nil, vector: Data? = nil,
-        vectorMethod: String? = nil, vectorDimensions: Int = 0, labels: [String]? = []
+        vectorMethod: String? = nil, vectorDimensions: Int = 0, labels: [String]? = [],
+        late: String? = nil
     ) {
         self.text = text
         self.textMethod = textMethod
@@ -61,6 +65,7 @@ public struct AnalysisResult: Sendable, Hashable {
         self.vectorMethod = vectorMethod
         self.vectorDimensions = vectorDimensions
         self.labels = labels
+        self.late = late
     }
 }
 
@@ -93,7 +98,7 @@ public struct AnalysisBacklog: Sendable, Hashable {
     public enum Need: String, Sendable, CaseIterable {
         /// Never read, and ingest has finished with it.
         case reading
-        /// Its reading failed because a limit passed (the stored error is the text
+        /// Its reading, or a part of it, failed because a limit passed (the stored error is the text
         /// `AnalysisFailure.description` writes for `.timedOut`). Or it is a PDF under a picture's name,
         /// of whose first page an earlier version read the text.
         case readingAgain
@@ -170,13 +175,19 @@ extension LibraryStore {
     /// In the place of a method in the reading of a PDF: no text was read from its picture.
     public static let wordsOnPages = "pages"
 
+    /// What the stored error begins with when time was all there was too little of.
+    public static let outOfTime = "timedOut:"
+
+    /// With an `item_analysis` row as `a`: it only ran out of time, and is read again.
+    static let isLate = "IFNULL(substr(a.error, 1, 9) = '\(outOfTime)', 0)"
+
     /// What an item waits for (`AnalysisBacklog.Need`), nil for nothing, with its `item_analysis`
     /// row as `a`.
     private static let analysisNeed = """
-        CASE WHEN a.item_id IS NULL THEN iif(ingest_state IN ('ready', 'failed'), 'reading', NULL)
-             WHEN a.state = 'failed' THEN iif(ingest_state IN ('ready', 'failed')
-                                              AND substr(a.error, 1, 9) = 'timedOut:',
-                                              'readingAgain', NULL)
+        CASE WHEN a.item_id IS NULL
+                 THEN iif(\(ingestState) IN ('ready', 'failed'), 'reading', NULL)
+             WHEN a.state = 'failed' OR \(isLate)
+                 THEN iif(\(isLate) AND \(ingestState) IN ('ready', 'failed'), 'readingAgain', NULL)
              WHEN mime = 'application/pdf' AND a.text_method <> '\(wordsOnPages)' THEN 'readingAgain'
              WHEN NOT EXISTS (SELECT 1 FROM item_text t
                               WHERE t.item_id = items.id AND t.source = '\(labelsSource)')
@@ -214,7 +225,7 @@ extension LibraryStore {
                 sql: """
                     SELECT rid, \(Self.turn) > 0 AS replaced FROM items
                     WHERE id = ? AND \(Self.analysable) AND \(Self.readable)
-                      AND ingest_state IN ('ready', 'failed')
+                      AND \(Self.ingestState) IN ('ready', 'failed')
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
                     """)
             return try ids.compactMap {
@@ -318,6 +329,7 @@ extension LibraryStore {
 
     /// Stores what one pass found: its text and its labels (indexed for search through
     /// `item_text`), its vector and its suggested tags, each with its method. A system write (see `systemWrite`).
+    /// Of a pass that ran out of time (`late`) a part that is missing stays as an earlier one found it.
     /// False when the item has gone meanwhile, names another picture than `path`, or has other
     /// content in its place since `turn`.
     @discardableResult
@@ -328,20 +340,34 @@ extension LibraryStore {
             guard try Self.analysisTargetExists(db, id, path, turn) else { return false }
             let now = Date().millis
             let length = result.text.unicodeScalars.count
+            // There is none of what lay there before: its row went with it.
+            let earlier =
+                result.late == nil
+                ? nil
+                : try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT tags, tags_method, vector_method FROM item_analysis
+                        WHERE item_id = ? AND state = 'done'
+                        """, arguments: [id.rawValue])
+            let vectorMethod = result.vector == nil ? nil : result.vectorMethod
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO item_analysis
                         (item_id, state, text_method, text_length, text_truncated, languages,
-                         tags, tags_method, vector_method, analyzed_at, rev)
-                    VALUES (?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                         tags, tags_method, vector_method, error, analyzed_at, rev)
+                    VALUES (?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
                     """,
                 arguments: [
                     id.rawValue, result.textMethod, length, result.textTruncated,
-                    result.languages.joined(separator: " "), result.tags, result.tagsMethod,
-                    result.vector == nil ? nil : result.vectorMethod, now,
+                    result.languages.joined(separator: " "), result.tags ?? earlier?["tags"],
+                    result.tagsMethod ?? earlier?["tags_method"],
+                    vectorMethod ?? earlier?["vector_method"], result.late, now,
                 ])
             // Those of a picture that lay there before, also where this reading has none.
-            try Self.forgetWords(db, id.rawValue)
+            try Self.forgetWords(
+                db, id.rawValue, labels: earlier == nil || result.labels != nil,
+                vector: earlier == nil || vectorMethod != nil)
             if length > 0 {
                 try db.execute(
                     sql: """
@@ -367,14 +393,19 @@ extension LibraryStore {
         }
     }
 
-    /// Stores that the picture could not be read. Only a passed limit (`timedOut:`) is read
-    /// again, at a later launch; any other failure is not tried again by this method.
+    /// Stores that the picture could not be read. Only a passed limit (`outOfTime`) is read
+    /// again; any other failure is not tried again by this method. What an earlier reading found stays
+    /// when a later one only had no time.
     @discardableResult
     public func recordAnalysisFailure(
         _ id: ItemID, method: String, reason: String, of path: String? = nil, turn: Int? = nil
     ) async throws -> Bool {
         try await systemWrite { db -> Bool in
             guard try Self.analysisTargetExists(db, id, path, turn) else { return false }
+            let isRead = try Bool.fetchOne(
+                db, sql: "SELECT state = 'done' FROM item_analysis WHERE item_id = ?",
+                arguments: [id.rawValue])
+            if reason.hasPrefix(Self.outOfTime), isRead == true { return true }
             try db.execute(
                 sql: """
                     INSERT OR REPLACE INTO item_analysis
@@ -442,7 +473,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT i.id, (\(Self.analysable)) AS analysable, a.state, a.languages,
-                           a.text_truncated,
+                           a.text_truncated, \(Self.isLate) AS late,
                            (SELECT text FROM item_text t WHERE t.item_id = i.id AND t.source = 'ocr')
                                AS text
                     FROM items i LEFT JOIN item_analysis a ON a.item_id = i.id
@@ -452,7 +483,7 @@ extension LibraryStore {
                 let id = ItemID(unchecked: row["id"])
                 let state: String? = row["state"]
                 let text: String? = row["text"]
-                if state == nil, row["analysable"] as Bool {
+                if state == nil || (state == "failed" && row["late"]), row["analysable"] as Bool {
                     answers[id] = .pending
                 } else if state == "done", let text, !text.isEmpty {
                     let cut = Self.cutImageText(text)
@@ -483,13 +514,17 @@ extension LibraryStore {
         for row in try Row.fetchAll(
             db,
             sql:
-                "SELECT item_id, state, text_length FROM item_analysis WHERE item_id IN (\(marks))",
+                """
+                SELECT item_id, state, text_length, \(isLate) AS late FROM item_analysis a
+                WHERE item_id IN (\(marks))
+                """,
             arguments: arguments)
         {
             let id: String = row["item_id"]
             let done = row["state"] == "done"
             byID[id]?.analysis = AnalysisSummary(
-                state: done ? .done : .failed, textLength: done ? row["text_length"] : nil)
+                state: done ? .done : row["late"] ? .pending : .failed,
+                textLength: done ? row["text_length"] : nil)
         }
         for row in try Row.fetchAll(
             db,

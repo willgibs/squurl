@@ -114,6 +114,39 @@
   translate: -50% 0;
 }
 
+/* A panel stands over the page (a question, an app asking to connect, the palette): what the start
+   says makes way for it, and the pictures stay. It comes back once the panel has gone, unless that
+   has folders come in: then what they bring takes its place. */
+@media (prefers-reduced-motion: no-preference) {
+  .sq-shell-start-words,
+  .sq-shell-start-try {
+    transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard) var(--sq-dur-palette-out);
+  }
+}
+body:has(
+    .sq-dialog:not([data-ending-style]),
+    .sq-pairing:not([data-ending-style]),
+    .sq-palette-layer[data-open]
+  )
+  .sq-shell-start
+  > :is(.sq-shell-start-words, .sq-shell-start-try) {
+  opacity: 0;
+  transition-delay: 0s;
+}
+/* Who goes through the window by its keys sees what has the focus. */
+.sq-shell:has(> .sq-move-line[data-open] .sq-move-ring)
+  .sq-shell-start-words:not(:has(:focus-visible)),
+.sq-shell:has(> .sq-move-line[data-open])
+  .sq-shell-start[data-saved]
+  > .sq-shell-start-words:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+.sq-shell:has(> .sq-move-line[data-open] .sq-move-ring)
+  .sq-shell-start-words:not(:has(:focus-visible))
+  > * {
+  pointer-events: none;
+}
+
 /* --------------------------------------------------------- coming and going */
 
 /* What comes next is laid out and drawn behind the start, in its place, and shows with it gone. */

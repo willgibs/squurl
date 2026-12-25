@@ -228,6 +228,16 @@ test("the card menu's file commands name items by id, never a path", async () =>
   ]);
 });
 
+test("a file that is not opened from Squurl has no app", async () => {
+  let answer = '{"name":null,"opens":false}';
+  const { bridge } = fakeBridge(async () => answer);
+  const host = macHost(bridge);
+  const a = "itm_1" as Parameters<NonNullable<typeof host.openFile>>[0];
+  expect(await host.defaultApp?.(a)).toBe(false);
+  answer = '{"name":null,"opens":true}';
+  expect(await host.defaultApp?.(a)).toBeNull();
+});
+
 test("choosing a folder and showing a watched one are shell commands; the page names an id", async () => {
   let answer = '{"path":"/Users/you/Shots"}';
   const { bridge, seen } = fakeBridge(async (command) =>

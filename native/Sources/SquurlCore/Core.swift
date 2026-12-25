@@ -471,9 +471,11 @@ public final class Core: Sendable {
     /// Queues ingest for newly added items with files. Only the job rows are written (one
     /// small write, before the response, so a host waiting for idle never misses them); the
     /// caller never waits for the work itself.
-    func queueIngest(_ ids: [ItemID], behind: Int? = nil, after: Int = 0) async {
+    func queueIngest(
+        _ ids: [ItemID], behind: Int? = nil, after: Int = 0, by asker: IngestWorker.Asker? = nil
+    ) async {
         guard !ids.isEmpty else { return }
-        do { try await ingest.enqueue(ids, behind: behind, after: after) } catch {
+        do { try await ingest.enqueue(ids, behind: behind, after: after, by: asker) } catch {
             // The worker's reconciler finds items left without jobs and queues them later.
             log("queueing ingest failed: \(error)")
         }

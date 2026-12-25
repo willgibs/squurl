@@ -23,7 +23,7 @@ struct OutgoingName {
 
     init(_ item: OriginalNames?, stored: URL) {
         let own = stored.pathExtension
-        ext = Self.ending(own, mime: item?.mime)
+        ext = Self.ending(own, mime: item?.mime, stored)
         base = stored.deletingPathExtension().lastPathComponent
         let title = Self.title(item?.title)
         if let title, title != Self.title(item?.fileName) {
@@ -42,7 +42,8 @@ struct OutgoingName {
     /// The whole name, at most `maxBytes` long; from the second file of that name on with its number.
     func text(number: Int = 1) -> String {
         let ending = ending(number)
-        return Self.cut(base, to: Self.maxBytes - ending.utf8.count) + ending
+        let name = Self.cut(base, to: Self.maxBytes - ending.utf8.count)
+        return (ext.isEmpty ? Self.withoutAnyEnding(name) : name) + ending
     }
 
     private func ending(_ number: Int) -> String {
@@ -112,12 +113,18 @@ struct OutgoingName {
     )
 
     /// The stored file's own ending, except where it has none or names another picture than the bytes
-    /// were found to be, as a WebP saved from a page as "photo.jpg".
-    private static func ending(_ own: String, mime: String?) -> String {
+    /// were found to be, as a WebP saved from a page as "photo.jpg". One that has none gets no ending
+    /// its bytes do not bear out: its type can be what a stranger said it was.
+    private static func ending(_ own: String, mime: String?, _ stored: URL) -> String {
         guard let real = mime.flatMap({ UTType(mimeType: $0) }),
             let other = real.preferredFilenameExtension
         else { return own }
-        if own.isEmpty { return other }
+        if own.isEmpty {
+            // Unread, as when it is in iCloud alone, it is called a file that is opened, or nothing.
+            let bytes = FileBytes(path: stored.path(percentEncoded: false))
+            let isSo = bytes.map { FileKinds.bears(other, $0) } ?? FileKinds.mayOpen(ending: other)
+            return isSo ? other : own
+        }
         guard let named = UTType(filenameExtension: own), named != real,
             mistaken.contains(named), mistaken.contains(real)
         else { return own }
@@ -136,6 +143,16 @@ struct OutgoingName {
         else { return title }
         let stem = name.deletingPathExtension.trimmingCharacters(in: .whitespaces)
         return stem.isEmpty ? title : stem
+    }
+
+    /// A file that has no ending gets none from its title: "Chair.command" is "Chair-command", and
+    /// "Report 2.0" is no ending.
+    private static func withoutAnyEnding(_ name: String) -> String {
+        guard let dot = name.lastIndex(of: ".") else { return name }
+        let ending = name[name.index(after: dot)...]
+        guard ending.contains(where: { !$0.isNumber }), !ending.contains(where: \.isWhitespace)
+        else { return name }
+        return name.replacingCharacters(in: dot...dot, with: "-")
     }
 
     // MARK: Files of one name

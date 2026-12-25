@@ -325,6 +325,29 @@ const WALKS: Record<string, Walk[]> = {
       },
       CARD,
     ],
+    [
+      "the samples are left a frame after something else that had the focus went",
+      "app-first-launch--with-saves",
+      async (page) => {
+        await command(page, "sample", "Try the Sample Library");
+        const leave = button(page, "Leave");
+        await expect(leave).toBeVisible();
+        await focusAtRest(page);
+        await leave.evaluate(async (el: HTMLElement) => {
+          const frame = () => new Promise((r) => requestAnimationFrame(r));
+          await frame();
+          const other = document.body.appendChild(document.createElement("button"));
+          other.focus();
+          other.remove();
+          // It is heard of before the frame is asked for.
+          await null;
+          await frame();
+          el.focus();
+          el.click();
+        });
+      },
+      CARD,
+    ],
   ],
   "the focused view": [
     [

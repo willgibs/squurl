@@ -210,7 +210,8 @@ import UniformTypeIdentifiers
         #expect(try await ask(1) == [.words] + [API.SheetShows](repeating: .picture, count: 19))
     }
 
-    /// One preview that does not come back is read once, not once for each sheet it is on.
+    /// One preview that does not come back is read once, not once for each sheet it is on. For a while
+    /// it may be the Mac that is slow, and only then is it said that it cannot be shown.
     @Test func aStuckPreviewIsNotReadAgain() async throws {
         let scratch = try Scratch()
         let red = Fixtures.image(width: 64, height: 64)
@@ -219,7 +220,7 @@ import UniformTypeIdentifiers
         var artist = SheetArtist(previewsIn: scratch.url)
         // Waited out once, by the stuck one; a good one takes long on a busy Mac.
         artist.each = .seconds(2)
-        artist.threads = SheetThreads()
+        artist.threads = SheetThreads(patience: .seconds(5))
         artist.reads = { file, _ in
             guard file.lastPathComponent == "stuck.heic", begun.all.isEmpty else { return red }
             begun.note(1)
@@ -233,8 +234,10 @@ import UniformTypeIdentifiers
         func shows() async throws -> [API.SheetShows] {
             try await artist.draw(places, side: 512, numbers: true).shows
         }
-        #expect(try await shows() == [.pending, .picture])
+        for _ in 0..<3 { #expect(try await shows() == [.pending, .picture]) }
+        try await Task.sleep(for: .seconds(5.5))
         for _ in 0..<10 { #expect(try await shows() == [.unavailable, .picture]) }
+        #expect(begun.all.count == 1)
         free.signal()
         while artist.threads.lost > 0 { try await Task.sleep(for: .milliseconds(5)) }
         #expect(try await shows() == [.picture, .picture])

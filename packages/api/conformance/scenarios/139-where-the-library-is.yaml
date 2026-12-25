@@ -1,0 +1,59 @@
+name: where the library is
+description: place.get says where the library is, with the home folder written as ~, on which disk, and that it is open. While it is, neither another library nor a new one opens in its place. Only the app may ask, and nobody else hears a path or a disk's name.
+layer: service
+covers: [place.get, place.open, place.openNew, place.openEarlier, place.forgetEarlier]
+clients:
+  agent: { kind: agent }
+  cli: { kind: cli, scopes: [read, add, organize, settings] }
+  extension: { kind: extension }
+steps:
+  - call: place.get
+    expect:
+      result:
+        place:
+          state: open
+          displayPath: { $type: string, $not: { $includes: "${home}" } }
+          disk: { name: { $type: string }, own: true }
+          found: { $absent: true }
+        relocation: { $absent: true }
+  - call: place.openNew
+    expect: { error: { code: CONFLICT, details: { reason: library_open } } }
+  - call: place.open
+    params: { path: "${home}" }
+    note: refused before the path is looked at
+    expect: { error: { code: CONFLICT, details: { reason: library_open } } }
+  - call: place.openEarlier
+    note: none was missing when this one was opened
+    expect: { error: { code: NOT_FOUND } }
+  - call: place.forgetEarlier
+    note: nothing to forget is no failure
+  - call: place.forgetEarlier
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.open
+    params: { path: "" }
+    expect: { error: { code: INVALID } }
+  - call: place.get
+    as: agent
+    note: neither a path nor a disk's name, only the scope it lacks
+    expect: { error: { code: SCOPE_DENIED, details: { scope: settings } } }
+  - call: place.open
+    as: agent
+    params: { path: "${home}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.openNew
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.openEarlier
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.get
+    as: cli
+    note: only the app can hold settings; the cli's request for it was dropped
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.get
+    as: extension
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.get
+    note: nothing of that changed anything
+    expect: { result: { place: { state: open } } }

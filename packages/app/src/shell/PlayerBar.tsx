@@ -11,6 +11,7 @@ import {
   type Ref,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -49,6 +50,9 @@ const DRAWN_WIDTH = 320;
 /** Narrower than this Keep Frame is its icon alone, and narrower than that the frame its number. */
 const WORDS_FROM = 380;
 const FRAME_FROM = 316;
+/** The height of the bar's own line, and of the one that opens above it (player-bar.css). */
+const LOW_LINE = 40;
+const OPENED_LINE = 36;
 /** From this width on a stretch says how long it is. */
 const LENGTH_FROM = 560;
 /** What stands beside the track in a video's bar, in px. */
@@ -110,6 +114,22 @@ export function PlayerBar(p: PlayerBarProps): ReactElement {
   useEffect(() => {
     if (open || p.stretch) void reel.current?.know();
   }, [open, p.stretch, reel]);
+
+  // A toast stands clear of the bar (player-bar.css): how far from the window's foot its edges are.
+  const { top } = p.place;
+  useLayoutEffect(() => {
+    const { style } = document.body;
+    const low = window.innerHeight - top - LOW_LINE;
+    style.setProperty("--focus-bar-low", `${low}px`);
+    style.setProperty("--focus-bar-high", `${low + LOW_LINE + (open ? OPENED_LINE : 0)}px`);
+  });
+  useLayoutEffect(
+    () => () => {
+      document.body.style.removeProperty("--focus-bar-low");
+      document.body.style.removeProperty("--focus-bar-high");
+    },
+    [],
+  );
 
   const drawn = p.kind === "animated";
   const width = !drawn ? p.place.width : open ? Math.min(DRAWN_WIDTH, p.room) : 40;
