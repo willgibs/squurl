@@ -474,9 +474,16 @@ function onlyRenewed(tables: Tables, op: RowOp, current: AnyRow): boolean {
   return trashing(tables, op, now, last) === trashing(tables, op, then, op.seq + 1);
 }
 
-/** What a row that `ops` put back shares with a newer one, where no two may have the same. */
+/**
+ * What keeps a row that `ops` put back from standing: it shares with a newer one what no two may
+ * have the same, or the item it hangs on is gone.
+ */
 export function clash(tables: Tables, ops: RowOp[]): string | undefined {
   for (const { entity, key } of ops) {
+    if (entity === "item_detail" || entity === "item_tag" || entity === "collection_item") {
+      const hung = tables[entity].get(key);
+      if (hung && !tables.item.has(hung.itemId)) return `the item of ${entity} ${key} is gone`;
+    }
     const tag = entity === "tag" ? tables.tag.get(key as TagID) : undefined;
     if (tag) {
       const name = tag.name.toLowerCase();
