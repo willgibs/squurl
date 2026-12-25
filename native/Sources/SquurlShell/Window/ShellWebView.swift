@@ -45,8 +45,8 @@ public final class ShellWebView: WKWebView {
     /// A place no page reaches.
     private static let beside = CGPoint(x: -10, y: -10)
 
-    /// Whether the mouse button is still down.
-    var buttonHeld: () -> Bool = { NSEvent.pressedMouseButtons & 1 == 1 }
+    /// Whether the mouse button is still down. A scripted run says so itself.
+    package var buttonHeld: () -> Bool = { NSEvent.pressedMouseButtons & 1 == 1 }
 
     /// The page has found that the press it was just given is on the bare top of the window
     /// (BridgeScript.swift): it moves the window, and a double click does what a title bar's does.
@@ -115,6 +115,16 @@ public final class ShellWebView: WKWebView {
 
     var dragEnded: ((NSDragOperation) -> Void)?
 
+    /// Begins the system's drag of these, which has the mouse until it ends (`endedDrag`). A stand-in
+    /// in a scripted run: a session begun from a window that nobody sees would never end.
+    package lazy var beginDrag: @MainActor ([NSDraggingItem], NSEvent) -> Void = {
+        [unowned self] items, event in
+        let session = beginDraggingSession(with: items, event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        // Each item keeps the frame it was given: the first carries the whole stack's picture.
+        session.draggingFormation = .none
+    }
+
     /// How a drag that began here goes on, for a window that gets out of its way (AnyAppController).
     enum DragStep {
         case began
@@ -125,7 +135,7 @@ public final class ShellWebView: WKWebView {
     var dragStep: (@MainActor (DragStep) -> Void)?
 
     /// The files were let go, wherever that was.
-    func endedDrag(_ operation: NSDragOperation) {
+    package func endedDrag(_ operation: NSDragOperation) {
         endPress()
         let done = dragEnded
         dragEnded = nil
