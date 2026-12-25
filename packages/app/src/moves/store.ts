@@ -36,6 +36,8 @@ export interface MovesSnap {
 }
 
 export interface MovesHooks {
+  /** A move is heard of for the first time, or is in another state. */
+  onHeard?(move: Move): void;
   /** A move ended with something in the library: it can be taken back. */
   onEnded(move: Move): void;
   /** The name of what stands in the way of taking a move back; empty when it cannot be read. */
@@ -308,6 +310,7 @@ export class MovesStore {
       return;
     }
     this.moves.set(id, move);
+    if (before?.state !== move.state) this.hooks.onHeard?.(move);
     if (move.state === "ready" && this.mine.has(id) && before?.state !== "ready" && !this.next)
       this.asking = id;
     if (move.state === "moving" || move.state === "taking_back") {

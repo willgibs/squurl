@@ -20,6 +20,7 @@ export {
 export {
   ACTIVITY_PAGE,
   type ActivityApp,
+  type ActivityBy,
   type ActivityChange,
   type ActivityOptions,
   type ActivitySession,

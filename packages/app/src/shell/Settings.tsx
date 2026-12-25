@@ -5,12 +5,14 @@
 // Settings never answers a pairing request: "Review Request" asks the shell's pairing store to
 // show that request in the panel, the one consent surface. And it never shows an access change
 // as done before the core confirms it; a refusal leaves an error on the page until dismissed.
+import { MOVE_WHOLE_MAX } from "@squurl/api/limits";
 import type {
   AppInfoResult,
   ClientRecord,
   LibraryInfoResult,
   LibraryStorageResult,
   PairingRequestID,
+  UndoTarget,
   WatchedFolderID,
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
@@ -67,6 +69,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
+import { useBrought } from "../moves/names.ts";
 import { openAddress } from "./address.ts";
 import { ACTIVITY_KEPT } from "./agentDid.ts";
 import { useActivity, useClients } from "./agentStores.ts";
@@ -309,6 +312,10 @@ export interface SettingsProps {
    * entry. `onUndone` runs once the change has been undone, whichever of the two did it.
    */
   onChanged?: (undoable: Undoable, said?: { title: string; onUndone: () => void }) => void;
+  /** The person's own library, while it shows: the names of the folders that came into it. */
+  ownId?: string | undefined;
+  /** Folders that were brought in were taken back here: the shell's undo log may have them too. */
+  onTookBack?: (move: UndoTarget) => void;
   /**
    * The shell's library store: the Tags page lists its tags, read again on the core's change
    * events. Without it (Settings shown on its own) the page keeps a store of its own.
@@ -334,6 +341,8 @@ export function Settings({
   itemCount = null,
   inboxCount = null,
   onChanged,
+  onTookBack,
+  ownId,
   library = null,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
@@ -419,6 +428,7 @@ export function Settings({
   useEffect(() => host.connectSettings?.(controls), [host, controls]);
 
   const { store, snap } = useClients(client, mounted, workingMs);
+  const { brought } = useBrought(ownId);
   const activity = useActivity(client, mounted);
   const anyApp = useAnyApp(host.anyApp, open);
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
@@ -517,12 +527,17 @@ export function Settings({
     const key = `${target.kind}:${target.id}`;
     if (!activity.store || sending.current.has(key)) return;
     sending.current.add(key);
+    const move = activity.snap?.sessions
+      .find((s) => s.batchId === target.id)
+      ?.changes.find((c) => c.whole && !c.undid)?.whole;
     activity.store
       .undo(target as Parameters<ActivityStore["undo"]>[0])
       .finally(() => sending.current.delete(key))
       .then(
         (back) => {
-          if (back) onChanged?.(back);
+          if (move) onTookBack?.({ kind: "batch", id: move.batchId });
+          // A large move cannot be done again, only brought in again.
+          if (back && !(move && move.items > MOVE_WHOLE_MAX)) onChanged?.(back);
         },
         (e: unknown) => {
           const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);
@@ -538,6 +553,7 @@ export function Settings({
     sessions: activity.snap?.sessions ?? [],
     undoing: activity.snap?.undoing ?? new Set<string>(),
     onUndo: undo,
+    brought,
     // Board R13-2: Try again on the panel that says the history cannot be read.
     onRetry: () => activity.store?.refresh(),
     ...(now === undefined ? {} : { now }),

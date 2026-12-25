@@ -6,9 +6,15 @@
 // An activity written before contract 0.10.0 carries no kind: it is listed when `clients.list`
 // names its client as agent or cli (active or revoked). The person's own changes and the core's own
 // housekeeping (kind app, `trash.expire` among them) and the browser extension's saves are out.
+// Folders that were brought in are in, also those the person brought in with the app: their undo has
+// no other place once the line at the window's foot has gone.
 // The person's undo of an agent's change is not a row of its own: it is the "undone by you" state
 // of what it undid. Reads are in `history.list` (contract 0.14.0): a read is a row of its session
 // (`read` set) that is never sent to undo; the core skips reads when it undoes a batch.
+//
+// The core records a move, and the undo of a large one, in parts of a hundred files (packages/api
+// README, "Bringing in folders"). Here it is one change that is undone whole (`whole`), and its number
+// is the sum of its parts: what is read never ends in the middle of one (`toTheFirst`).
 //
 // No polling: the history is read when the store starts, on every `changes` event (an agent's
 // change, or an undo), when a pairing is answered, when the transport reconnects, when the host
@@ -57,6 +63,11 @@ const HISTORY_MOST = 500;
 /** Asked for beyond what is known, so that one call usually holds what is new as well. */
 const NEW_ROOM = 20;
 
+interface History {
+  activities: Activity[];
+  hasMore: boolean;
+}
+
 const older = (a: ActivityID, b: ActivityID | null | undefined): ActivityID => (b && b < a ? b : a);
 
 /** How long after an agent's read the history is read, once for every read meanwhile. */
@@ -70,6 +81,9 @@ export interface ActivityOptions {
    */
   holdReads?: () => boolean;
 }
+
+/** Whose a session is: the person's own have only the folders they brought in. */
+export type ActivityBy = "agent" | "cli" | "app";
 
 /** One change an agent made. */
 export interface ActivityChange {
@@ -91,6 +105,14 @@ export interface ActivityChange {
   undid?: { command?: string; summary?: string };
   /** A read (how many calls and items): it changed nothing and has no undo. */
   read?: ActivityRead;
+  /**
+   * Folders that were brought in, or an undo of that. `parts`: the activities it was recorded in,
+   * newest first. It is undone by its batch, never by one of them. Its `id` is that of the first,
+   * which stays while more come.
+   */
+  whole?: { batchId: BatchID; parts: readonly ActivityID[]; items: number };
+  /** Some of its parts are undone, and some are not. */
+  partlyUndone?: true;
 }
 
 /** One batch: what one app did in one session, newest first; `changes` holds its reads too. */
@@ -99,7 +121,8 @@ export interface ActivitySession {
   clientId: ClientID;
   /** The app's name as the core recorded it (untrusted). */
   clientName: string;
-  clientKind: "agent" | "cli";
+  /** app: the person, who brought folders in with Squurl itself. */
+  clientKind: ActivityBy;
   changes: readonly ActivityChange[];
   /** When it began: its oldest change. */
   startedAt: string;
@@ -155,6 +178,8 @@ export class ActivityStore {
   /** That read takes every entry shown again, or else goes down to the oldest one heard of. */
   private whole = false;
   private heard: ActivityID | null = null;
+  /** Batches with a move of which no older part is left to be read. */
+  private readonly begun = new Set<BatchID>();
   private disposed = false;
   private readonly clock: AgentClock;
   private readonly holdReads: () => boolean;
@@ -286,7 +311,7 @@ export class ActivityStore {
     try {
       const [list, history] = await Promise.all([
         this.client.call("clients.list", {}),
-        this.readBack(whole, heard),
+        this.readBack(whole, heard).then((read) => this.toTheFirst(read)),
       ]);
       if (this.disposed) return;
       this.clients = list.clients;
@@ -313,10 +338,7 @@ export class ActivityStore {
    * the end; what lies below has not changed and is kept. Ids are ULIDs and the core lists by them,
    * so an older entry has a smaller one: an end is found even when its entry is no longer kept.
    */
-  private async readBack(
-    whole: boolean,
-    heard: ActivityID | null,
-  ): Promise<{ activities: Activity[]; hasMore: boolean }> {
+  private async readBack(whole: boolean, heard: ActivityID | null): Promise<History> {
     const last = this.raw.at(-1)?.id;
     const newest = this.raw[0]?.id;
     const undoneBy = new Map(this.raw.map((a) => [a.id, a.undoneBy]));
@@ -350,14 +372,50 @@ export class ActivityStore {
     }
   }
 
+  /** Reads on while a move goes on below the last entry: its number is that of all its parts. */
+  private async toTheFirst(read: History): Promise<History> {
+    let { activities, hasMore } = read;
+    const byId = new Map(activities.map((a) => [a.id, a]));
+    const parts = activities.filter((a) => ofMove(a, byId) !== undefined);
+    for (const batchId of new Set(parts.map((a) => a.batchId))) {
+      if (this.begun.has(batchId)) continue;
+      let first: ActivityID | undefined;
+      for (let more = hasMore; more; ) {
+        const before = first ?? (activities.at(-1)?.id as ActivityID);
+        const page = await this.client.call("history.list", {
+          batchId,
+          before,
+          limit: HISTORY_MOST,
+          changes: true,
+        });
+        first = page.activities.at(-1)?.id ?? first;
+        more = page.hasMore;
+      }
+      while (hasMore && first && (activities.at(-1)?.id as ActivityID) > first) {
+        const page = await this.client.call("history.list", {
+          before: activities.at(-1)?.id as ActivityID,
+          limit: HISTORY_MOST,
+        });
+        activities = [...activities, ...page.activities];
+        hasMore = page.hasMore && page.activities.length > 0;
+      }
+      this.begun.add(batchId);
+    }
+    return { activities, hasMore };
+  }
+
   private async readOlder(): Promise<void> {
     try {
       const page = await this.client.call("history.list", {
         before: this.raw.at(-1)?.id as ActivityID,
         limit: this.pageSize,
       });
-      this.raw = [...this.raw, ...page.activities];
-      this.hasMore = page.hasMore;
+      const { activities, hasMore } = await this.toTheFirst({
+        activities: [...this.raw, ...page.activities],
+        hasMore: page.hasMore,
+      });
+      this.raw = activities;
+      this.hasMore = hasMore;
     } catch {
       if (!this.disposed) this.retryLater();
     } finally {
@@ -404,8 +462,11 @@ export class ActivityStore {
     const kind = activityKind(this.clients);
     const byId = new Map(this.raw.map((a) => [a.id, a]));
     const sessions = new Map<BatchID, ActivitySession & { changes: ActivityChange[] }>();
+    /** The parts of each move, and of each undo of one, and where their one change stands. */
+    const wholes = new Map<string, { in: ActivityChange[]; at: number; parts: Activity[] }>();
     for (const a of this.raw) {
-      const clientKind = kind(a);
+      const of = ofMove(a, byId);
+      const clientKind = kind(a) ?? (of === 0 && a.clientKind === "app" ? "app" : undefined);
       if (!clientKind) continue;
       let s = sessions.get(a.batchId);
       if (!s) {
@@ -420,6 +481,16 @@ export class ActivityStore {
         const paired = records.get(a.clientId);
         if (paired?.nameShared) s.pairedAt = paired.createdAt;
         sessions.set(a.batchId, s);
+      }
+      s.startedAt = a.at;
+      if (of !== undefined) {
+        const key = `${a.batchId} ${of}`;
+        const whole = wholes.get(key);
+        if (whole) {
+          whole.parts.push(a);
+          continue;
+        }
+        wholes.set(key, { in: s.changes, at: s.changes.length, parts: [a] });
       }
       s.changes.push({
         id: a.id,
@@ -437,15 +508,16 @@ export class ActivityStore {
           : {}),
         ...(a.read ? { read: a.read } : {}),
       });
-      s.startedAt = a.at;
     }
+    for (const { in: changes, at, parts } of wholes.values())
+      changes[at] = wholeOf(parts, byId, kind);
     const all = [...sessions.values()];
     const seen = new Set(all.map((s) => s.clientId));
     const paired = listed.filter((c) => seen.has(c.id));
     const pairedIds = new Set(paired.map((c) => c.id));
     const removed = new Map<ClientID, ActivityApp>();
     for (const s of all) {
-      if (pairedIds.has(s.clientId) || removed.has(s.clientId)) continue;
+      if (s.clientKind === "app" || pairedIds.has(s.clientId) || removed.has(s.clientId)) continue;
       removed.set(s.clientId, { id: s.clientId, name: s.clientName, kind: s.clientKind });
     }
     return {
@@ -477,6 +549,57 @@ export class ActivityStore {
     this.off = [];
     this.listeners.clear();
   }
+}
+
+const MOVE = "moves.start";
+
+/** What a part belongs to: 0 a move, 1 an undo of one, 2 the undo of that; undefined for all else. */
+function ofMove(a: Activity, byId: ReadonlyMap<ActivityID, Activity>): number | undefined {
+  if (a.command === MOVE) return 0;
+  if (a.command !== "history.undo") return undefined;
+  if (a.undoesCommand === MOVE) return 1;
+  const undone = a.undoes ? byId.get(a.undoes) : undefined;
+  const below = undone ? ofMove(undone, byId) : undefined;
+  return below === undefined ? undefined : below + 1;
+}
+
+/** The one change that all of `parts` are, newest first. */
+function wholeOf(
+  parts: readonly Activity[],
+  byId: ReadonlyMap<ActivityID, Activity>,
+  kind: (a: Activity) => "agent" | "cli" | undefined,
+): ActivityChange {
+  const first = parts.at(-1) as Activity;
+  // What an undo took back is counted as it came in: some of it can have stayed.
+  const brought = (a: Activity): number => {
+    const undone = a.undoes ? byId.get(a.undoes) : undefined;
+    return undone ? brought(undone) : (a.touched?.items ?? 0);
+  };
+  const items = parts.reduce((n, a) => n + brought(a), 0);
+  const said = `Brought in ${items.toLocaleString("en-US")} ${items === 1 ? "item" : "items"}`;
+  const times = ofMove(first, byId) ?? 0;
+  const undone = parts.filter((a) => a.undoneBy);
+  const last = undone.reduce<Activity | undefined>(
+    (a, b) => (a && (a.undoneAt ?? "") >= (b.undoneAt ?? "") ? a : b),
+    undefined,
+  );
+  return {
+    id: first.id,
+    command: first.command,
+    summary: `${"Undid: ".repeat(times)}${said}`,
+    at: first.at,
+    ...(last && undone.length === parts.length ? undoneOf(last, byId, kind) : {}),
+    ...(last && undone.length < parts.length ? { partlyUndone: true } : {}),
+    ...(times > 0
+      ? {
+          undid: {
+            ...(first.undoesCommand ? { command: first.undoesCommand } : {}),
+            summary: `${"Undid: ".repeat(times - 1)}${said}`,
+          },
+        }
+      : {}),
+    whole: { batchId: first.batchId, parts: parts.map((a) => a.id), items },
+  };
 }
 
 /**

@@ -693,9 +693,10 @@ export function Shell({
       }),
     [realHost, real, showOwn, openSave, leaveSort],
   );
+  const ownId = samples.session ? undefined : snap?.info?.id;
   useArrivalNotices({
     real,
-    ownId: samples.session ? undefined : snap?.info?.id,
+    ownId,
     toasts,
     undo,
     onShow: (ids) => showOwn("inbox", { select: ids }),
@@ -1481,6 +1482,7 @@ export function Shell({
         {MovesLayer ? (
           <MovesLayer
             client={real}
+            ownId={ownId}
             given={given}
             collections={samples.session ? NO_COLLECTIONS : collections}
             pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
@@ -1551,6 +1553,8 @@ export function Shell({
           host={settings.host}
           pairing={pairing}
           onChanged={settingsChanged}
+          onTookBack={undo.tookBack}
+          ownId={ownId}
           library={samples.session ? null : store}
           itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}
           inboxCount={realCounts ? realCounts.inboxCount : (snap?.inboxCount ?? null)}

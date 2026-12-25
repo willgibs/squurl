@@ -42,7 +42,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | address | Where a link points | URL (except in a field's name) |
 | watched folder | A folder Squurl adds from | |
 | shortcut | The iPhone's; lower case, like any other | the Shortcut |
-| Activity | The list of what agents did | log, history |
+| Activity | The list of what agents did, and of the folders that were brought in | log, history |
 | Settings › Agents | A place in Settings | Settings → Agents |
 
 ## Choices already made

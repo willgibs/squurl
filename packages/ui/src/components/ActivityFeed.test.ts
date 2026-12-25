@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { type ActivitySessionView, sessionWhen, undidWords, undoneWords } from "./ActivityFeed.tsx";
-import { changeWords } from "./activityWords.ts";
+import { broughtInWords, changeWords } from "./activityWords.ts";
 import { lastUsed, timeOfDay } from "./when.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
@@ -71,6 +71,25 @@ describe("a row's words", () => {
     );
     expect(changeWords({ command: "tags.add" })).toBe("Tagged items");
     expect(changeWords({ command: "items.query", read: { calls: 1, items: 24 } })).toBe("");
+  });
+});
+
+describe("folders that were brought in", () => {
+  it("are named, one or two of them, and more by their number", () => {
+    const words = (names: string[], given = names.length, from?: "eagle") =>
+      broughtInWords(1240, { names, given, from });
+    expect(words(["Inspiration"])).toBe("Brought in “Inspiration”, 1,240 items");
+    expect(words(["Posters", "Type"])).toBe("Brought in “Posters” and “Type”, 1,240 items");
+    expect(words(["Posters", "Type"], 4)).toBe("Brought in “Posters” and 3 more, 1,240 items");
+    expect(words(["Work"], 1, "eagle")).toBe("Brought in the Eagle library “Work”, 1,240 items");
+    expect(broughtInWords(1, { names: ["\u202EgnP"], given: 1 })).toBe("Brought in “gnP”, 1 item");
+  });
+
+  it("have no number of changes in their head: they are all there is", () => {
+    const moved = { ...row("a1"), command: "moves.start", whole: { items: 1240 } };
+    expect(sessionWhen(session([moved]), NOW, "UTC", "en-GB")).toBe("Today, 21:38");
+    const twin = { ...session([moved]), pairedAt: at(12, 9, 0) };
+    expect(sessionWhen(twin, NOW, "UTC", "en-GB")).toBe("Today, 21:38 · paired 12 Nov");
   });
 });
 

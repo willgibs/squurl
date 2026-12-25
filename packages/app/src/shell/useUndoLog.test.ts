@@ -354,3 +354,21 @@ it("takes the toasts of earlier changes along, and never one of a later change",
   expect([at("a"), at("b"), at("c")]).toEqual([0, 0, 0]);
   expect(closed).toEqual(["Set a", "Set b", "Set c"]);
 });
+
+it("passes over a change that was undone from somewhere else", async () => {
+  const { client, session, action, asked, at, settled } = setup();
+  action("bat_a", { a: 1 });
+  action("bat_b", { b: 1 });
+  session.tookBack(client, { kind: "batch", id: "bat_b" as BatchID });
+  // One it does not know is no matter.
+  session.tookBack(client, { kind: "batch", id: "bat_c" as BatchID });
+  session.undoLatest(client, null);
+  await settled();
+  expect(asked).toEqual(["bat_a"]);
+  expect([at("a"), at("b")]).toEqual([0, 1]);
+  // It was not undone here, so there is nothing of it to do again.
+  session.redoLatest(client, null);
+  await settled();
+  expect([at("a"), at("b")]).toEqual([1, 1]);
+  expect(session.latestUndone(client, null)).toBeUndefined();
+});

@@ -28,6 +28,7 @@ import {
 } from "react";
 import { LOOKED_AT_MOST, type LookedAt } from "./boards/lookedAt.ts";
 import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
+import type { Brought } from "./moves/names.ts";
 import type { InspectorChoice } from "./shell/inspectorPlace.ts";
 import {
   BOARD_SORT_IDS,
@@ -186,6 +187,22 @@ const lookedAt: Check<readonly LookedAt[]> = (v) =>
         .slice(0, LOOKED_AT_MOST)
     : undefined;
 
+/** A damaged entry is dropped alone: its row then says the number. */
+const brought: Check<readonly Brought[]> = (v) =>
+  Array.isArray(v)
+    ? v.filter(
+        (x): x is Brought =>
+          Array.isArray(x) &&
+          x.length > 4 &&
+          id(x[0]) !== undefined &&
+          Number.isFinite(x[1]) &&
+          Number.isInteger(x[2]) &&
+          x[2] >= x.length - 4 &&
+          typeof x[3] === "boolean" &&
+          x.slice(4).every((name) => typeof name === "string" && name !== ""),
+      )
+    : undefined;
+
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
@@ -263,6 +280,8 @@ export const PREFERENCES = {
    * part that cannot be read is dropped and the rest kept. Per library: `perLibrary`.
    */
   rediscover: entry<RediscoverKept>("rediscover.day", readKept, readKept(null)),
+  /** The names of the folders that came in, for the Activity page (moves/names.ts): `perLibrary`. */
+  brought: entry<readonly Brought[]>("moves.brought", brought, []),
 } as const;
 
 /** The stored appearance as the host keeps it at the start (boot's call, before the first render). */

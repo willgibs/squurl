@@ -18,6 +18,7 @@ import type { Given } from "../shell/useIntake.tsx";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import { MoveLine } from "./MoveLine.tsx";
 import { MovePanel } from "./MovePanel.tsx";
+import { useBrought } from "./names.ts";
 import { MovesStore, PASS_MS } from "./store.ts";
 import {
   type InTheWay,
@@ -31,6 +32,8 @@ import {
 export interface MovesLayerProps {
   /** The person's own library. */
   client: CoreClient;
+  /** Its id, while it shows. */
+  ownId: string | undefined;
   /** Folders just given, taken once; another object each time. */
   given: Given | null;
   collections: readonly Collection[];
@@ -55,12 +58,14 @@ export interface MovesLayerProps {
 export function MovesLayer(p: MovesLayerProps): ReactElement {
   const { client, given, pending, undo, announce, notice, covered } = p;
   const nameOf = useEvent(p.nameOf);
+  const { remember } = useBrought(p.ownId);
   const [store] = useState(
     (): MovesStore =>
       new MovesStore(client, {
         onEnded: (move) =>
           undo.record({ kind: "batch", id: move.batchId }, undefined, store.undoing(move)),
         nameOf,
+        onHeard: remember,
         onFailed: notice,
         after: (ms, run) => {
           const timer = setTimeout(run, ms);

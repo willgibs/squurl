@@ -369,3 +369,82 @@ test("Try again reads once on a double click and on a held Return; read at last,
   await expect(fault).toHaveCount(0);
   await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
 });
+
+const bringIn = (page: Page, who: "window" | "squurl", ...names: string[]) =>
+  page.evaluate(([who, names]) => window.__settingsMock?.bringIn(who, ...names), [
+    who,
+    names,
+  ] as const);
+/** On the day the mock's own clock begins: names go once their rows are too old to be kept. */
+const openWorked = async (page: Page) => {
+  await page.clock.setSystemTime("2026-11-13T12:00:00Z");
+  await openStory(page, "app-settings-in-app--worked");
+};
+const rows = (page: Page, who: string) =>
+  settings(page).getByRole("listitem", { name: who }).getByRole("listitem");
+
+test("folders that were brought in are one row with one Undo, whoever brought them", async ({
+  page,
+}) => {
+  await openWorked(page);
+  await bringIn(page, "squurl", "Posters");
+  await bringIn(page, "window", "Inspiration");
+  await page.keyboard.press("ControlOrMeta+,");
+  // What the person did is no agent's: it is on the Activity page alone.
+  await expect(recent(page).getByRole("listitem", { name: "squurl" })).toBeVisible();
+  await expect(recent(page).getByRole("listitem", { name: "You" })).toHaveCount(0);
+  await recent(page).getByRole("button", { name: "Show All" }).click();
+  await expect(rows(page, "squurl")).toHaveText([/Brought in “Posters”, 250 items$/]);
+  await expect(rows(page, "You")).toHaveText([/Brought in “Inspiration”, 1,240 items$/]);
+  const mine = settings(page).getByRole("listitem", { name: "You" });
+  await expect(mine).not.toContainText("change");
+  await expect(mine.getByRole("button")).toHaveCount(1);
+  await expect(settings(page).getByRole("button", { name: /Brought in 100 items/ })).toHaveCount(0);
+  await mine.getByRole("button", { name: "Undo: Brought in “Inspiration”, 1,240 items" }).click();
+  await expect(rows(page, "You")).toHaveText([/“Inspiration”, 1,240 items\s*Undone by you/]);
+  await expect(mine.getByRole("button")).toHaveCount(0);
+  // Undo in the window does not send it again: it goes on to what came in before it.
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+  const brought = async () =>
+    ((await history(page)) ?? []).filter((a) => a.command === "moves.start" && a.undone);
+  expect(new Set((await brought()).map((a) => a.client)).size).toBe(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByText("“Posters” is out of your library again.")).toBeVisible();
+  expect((await brought()).some((a) => a.client === "squurl")).toBe(true);
+  expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(2);
+});
+
+test("what came in this week still has its names after Squurl was closed", async ({ page }) => {
+  await openWorked(page);
+  await bringIn(page, "window", "Inspiration");
+  await bringIn(page, "window", "Type", "Maps", "Lamps", "Site Photos");
+  await bringIn(page, "window", "Work.library");
+  await page.evaluate(() => window.__settingsMock?.reopen());
+  await page.keyboard.press("ControlOrMeta+,");
+  await settings(page).getByRole("link", { name: "Activity" }).click();
+  await expect(rows(page, "You")).toHaveText([
+    /Brought in the Eagle library “Work”, 1 item$/,
+    /Brought in “Type” and 3 more, 160 items$/,
+    /Brought in “Inspiration”, 1,240 items$/,
+  ]);
+  // A damaged entry costs its own row the name, and no other.
+  const kept = await page.evaluate(() => window.__storyPreferencesKept?.initial ?? {});
+  const [key = "", text = ""] = Object.entries(kept).find(([k]) => k.startsWith("moves.")) ?? [];
+  expect(key).toMatch(/^moves\.brought:lib_/);
+  expect(text).not.toContain("/");
+  const list = JSON.parse(text) as unknown[][];
+  list[1] = ["what"];
+  await page.evaluate(([k, v]) => window.__storyPreferencesKept?.set(k, v), [
+    key,
+    JSON.stringify(list),
+  ] as const);
+  await page.evaluate(() => window.__settingsMock?.reopen());
+  await page.keyboard.press("ControlOrMeta+,");
+  await settings(page).getByRole("link", { name: "Activity" }).click();
+  await expect(rows(page, "You")).toHaveText([
+    /the Eagle library “Work”, 1 item$/,
+    /Brought in 160 items$/,
+    /Brought in “Inspiration”, 1,240 items$/,
+  ]);
+});

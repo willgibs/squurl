@@ -48,7 +48,18 @@ describe("the table", () => {
       "inbox.sortLater",
       "inbox.arrivalsSeen",
       "rediscover.day",
+      "moves.brought",
     ]);
+    // Folders that came in: what lost its name, its number or its time is dropped, the others stay.
+    const brought = [
+      ["bat_1", 5, 1, false, "Posters"],
+      ["bat_2", 5, 1, false],
+      ["bat_3", null, 1, false, "Type"],
+      ["bat_4", 5, "2", false, "Type", "Maps"],
+      ["bat_5", 5, 1, false, { name: "Type" }],
+      "bat_6",
+    ];
+    expect(readPreference(PREFERENCES.brought, JSON.stringify(brought))).toEqual([brought[0]]);
     // The picture each collection stays with: what is no pair of ids is dropped.
     const marks = '[["col_1","itm_1"],["col_2"],["col_3",3],"col_4"]';
     expect(readPreference(PREFERENCES.collectionMarks, marks)).toEqual([["col_1", "itm_1"]]);
