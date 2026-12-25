@@ -132,10 +132,14 @@ import Testing
         let h = try Harness()
         let session = try await h.session(kind, scopes: [.read, .add, .organize, .canvas])
         let id = "mov_01JD0000000000000000000001"
+        let ring = try await h.core.store.createCollection(named: "Ring", parent: nil, color: nil).0
+        let out = h.dir.url.appending(path: "Ring.squurl").path
         let calls: [(String, [String: Any])] = [
             ("moves.look", ["paths": [h.dir.url.path]]), ("moves.start", ["id": id]),
             ("moves.stop", ["id": id]), ("moves.list", [:]),
             ("moves.files", ["id": id, "group": "added"]),
+            ("collections.fileFacts", ["id": ring.rawValue]),
+            ("collections.saveFile", ["id": ring.rawValue, "path": out]),
         ]
         for (command, params) in calls {
             let reply = try await session.send(command, params)
@@ -146,6 +150,7 @@ import Testing
             try await session.send("moves.look", ["paths": [h.dir.url.path]]).code == "SCOPE_DENIED"
         )
         #expect(try await session.send("moves.list").code == "SCOPE_DENIED")
+        #expect(!FileManager.default.fileExists(atPath: out))
     }
 
     /// Notes each address that is asked for, and answers with a picture.
