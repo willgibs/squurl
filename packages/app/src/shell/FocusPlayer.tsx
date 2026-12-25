@@ -32,6 +32,8 @@ export interface PlayerHandle {
   /** What shows the frame that is seen; "still" for a picture that does not move, null while none
    * is, and false where it cannot be played. */
   frame(): HTMLVideoElement | HTMLCanvasElement | "still" | null | false;
+  /** To a moment of a video, in seconds; it goes on as it was. */
+  seek(at: number): void;
 }
 
 export interface FocusPlayerProps {
@@ -356,6 +358,11 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   useImperativeHandle(
     props.ref,
     (): PlayerHandle => ({
+      seek(to) {
+        const v = video.current;
+        const at = active && v ? seek(to) : null;
+        if (v && at !== null) say(clockOf(at, v.duration));
+      },
       frame() {
         if (failed) return gif.current?.still ? "still" : false;
         const el = kind === "video" ? video.current : canvas.current;

@@ -13,9 +13,9 @@ export type Places = ReadonlyMap<HTMLElement, DOMRect>;
 const still = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Where everything on the stage is now. */
-export function placesOn(layer: HTMLElement | null | undefined): Places {
-  const all = layer?.querySelectorAll<HTMLElement>(STANDS) ?? [];
+/** Where everything on the stage is now, or what plays in the picture's place alone. */
+export function placesOn(layer: HTMLElement | null | undefined, media = false): Places {
+  const all = layer?.querySelectorAll<HTMLElement>(media ? `.${MEDIA}` : STANDS) ?? [];
   return new Map(Array.from(all, (el) => [el, el.getBoundingClientRect()]));
 }
 

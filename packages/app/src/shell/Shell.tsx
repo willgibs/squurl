@@ -1416,6 +1416,8 @@ export function Shell({
         ) : null}
         <StageLayer
           stage={stage}
+          client={client}
+          undo={undo}
           grid={grid}
           mediaOf={mediaOf}
           size={size}

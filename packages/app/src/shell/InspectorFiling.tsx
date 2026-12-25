@@ -9,6 +9,8 @@ import { Plus } from "lucide-react";
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName } from "../collections/names.ts";
+import { PointedAsking } from "../pointed/PointedList.tsx";
+import type { usePointedOn } from "../pointed/state.ts";
 import { useChipFocus } from "./chipFocus.ts";
 import { CollectionField, TagField } from "./InspectorFields.tsx";
 import { InspectorNote } from "./InspectorNote.tsx";
@@ -55,6 +57,7 @@ export function InspectorFiling({
   edits,
   onNote,
   title,
+  pointed,
 }: {
   item: Item;
   /** Every collection, in the library's order. */
@@ -65,6 +68,8 @@ export function InspectorFiling({
   onNote(note: string | null): Promise<void>;
   /** "+ Title", for an item whose title is not shown above; absent, it is not offered. */
   title?: (() => void) | undefined;
+  /** The details of the picture on the stage; null without one. */
+  pointed: ReturnType<typeof usePointedOn>;
 }): ReactElement {
   const [adding, setAdding] = useState<Adding>(null);
   const [writing, setWriting] = useState(false);
@@ -159,7 +164,9 @@ export function InspectorFiling({
         </ul>
       ) : null}
       <div className="sq-inspector-offers" ref={offers} data-adding={adding ?? undefined}>
-        {adding === "tag" ? (
+        {pointed?.hint ? (
+          <PointedAsking pointed={pointed} />
+        ) : adding === "tag" ? (
           <TagField
             item={item}
             all={tags}
@@ -212,6 +219,11 @@ export function InspectorFiling({
                 Note
               </Offer>
             )}
+            {pointed?.can ? (
+              <Offer name="detail" label="Add a Detail" onClick={(byKey) => pointed.on.ask(byKey)}>
+                Detail
+              </Offer>
+            ) : null}
           </>
         )}
       </div>
@@ -233,7 +245,8 @@ export function InspectorFiling({
 function Offer(p: {
   name: string;
   label: string;
-  onClick(): void;
+  /** `byKey`: with no pointer, from the keyboard or by a screen reader. */
+  onClick(byKey: boolean): void;
   children: ReactNode;
 }): ReactElement {
   return (
@@ -242,7 +255,7 @@ function Offer(p: {
       className="sq-unbutton sq-inspector-offer"
       data-offer={p.name}
       aria-label={p.label}
-      onClick={(e) => e.detail <= 1 && p.onClick()}
+      onClick={(e) => e.detail <= 1 && p.onClick(e.detail === 0)}
     >
       <Icon icon={Plus} size={14} />
       {p.children}

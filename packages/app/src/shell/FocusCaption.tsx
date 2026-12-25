@@ -16,6 +16,8 @@ const GAP = 14;
 
 export function FocusCaption(p: {
   item: Item;
+  /** What to do, said in its place while a detail is being made. */
+  hint?: string | null | undefined;
   /** Where the picture is drawn, and the stage's width. */
   at: Rect;
   stageWidth: number;
@@ -25,7 +27,7 @@ export function FocusCaption(p: {
   const name = cleanName(itemName(p.item));
   const source = sourceWords(p.item);
   const link = linkAddress(p.item);
-  if (!name && !source) return null;
+  if (!name && !source && !p.hint) return null;
   const width = Math.min(Math.max(p.at.w, LEAST), p.stageWidth - 2 * p.margin);
   const left = Math.max(p.margin, p.at.x + (p.at.w - width) / 2);
   return (
@@ -34,8 +36,14 @@ export function FocusCaption(p: {
       data-centered={p.at.w < width || undefined}
       style={{ left, width, top: p.at.y + p.at.h + GAP }}
     >
-      {name ? <b>{name}</b> : null}
-      {source && link ? (
+      {p.hint ? (
+        <>
+          <b>{p.hint}</b>
+          <span>Esc to cancel</span>
+        </>
+      ) : null}
+      {name && !p.hint ? <b>{name}</b> : null}
+      {p.hint ? null : source && link ? (
         <AddressLink
           url={link}
           tip={cleanName(link, 512)}

@@ -5,11 +5,13 @@
 // neighbor only once that has come, and what has gone by is dropped.
 import type { Item, ItemID, ItemsPagesResult } from "@squurl/api/types";
 import { tileOf } from "@squurl/data";
-import { duration, ease, prefersReducedMotion } from "@squurl/tokens";
+import { duration, ease, prefersReducedMotion, SPRING_MORPH, springEasing } from "@squurl/tokens";
 import {
   type CSSProperties,
+  Fragment,
   type HTMLAttributes,
   type ReactElement,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -21,10 +23,11 @@ import {
   useState,
 } from "react";
 import type { HostServices } from "../host.ts";
+import type { Travel } from "../pointed/ride.ts";
 import { isSvg, isUndrawn } from "./details.ts";
 import { pageNumber } from "./matchCaption.ts";
 import { type PagePart, type PdfDoc, partOf, pdfDoc, sizeOf, stripOf } from "./pdfPages.ts";
-import { fitArea, type Rect, type Size, type Stage, type View } from "./zoom.ts";
+import { fitArea, openingRect, type Rect, type Size, type Stage, type View } from "./zoom.ts";
 
 /**
  * A scroll at Fit comes to rest on a whole page. False lets it rest anywhere; the keys still go
@@ -146,8 +149,10 @@ export interface PagesHandle {
   turn(dir: 1 | -1): void;
   /** To a page, or the last one if there are fewer: a neighbor glides in, any other is there. */
   to(page: number): void;
-  /** Draws `page` at a view; null, at rest at its Fit. */
-  show(view: View | null, page: number): void;
+  /** Draws `page` at a view; null, at rest at its Fit. `glide`: it is seen to go there. */
+  show(view: View | null, page: number, glide?: boolean): void;
+  /** Where a page is drawn in the window now, on its way or not. */
+  drawn(page: number): Rect;
   /** Moves by a wheel that turned over a control on the stage. */
   wheel(dx: number, dy: number): void;
 }
@@ -176,8 +181,16 @@ export interface PdfPagesProps {
   surface: HTMLAttributes<HTMLDivElement>;
   movable: boolean;
   dragging: boolean;
+  /** What stands on a page and scrolls with it, drawn over it at `at`. */
+  over?: ((page: number, at: Rect) => ReactNode) | undefined;
+  /** The page shown sets out from one place in the window to another. */
+  onGlide?: ((way: Travel) => void) | undefined;
   ref: Ref<PagesHandle>;
 }
+
+/** To a neighbor, or back to Fit; and to a view that was asked for, as a picture goes there. */
+const TURN = { duration: duration.barIn, easing: ease.travel };
+const THERE = springEasing(SPRING_MORPH);
 
 export function PdfPages(p: PdfPagesProps): ReactElement {
   const { doc, item, stage: s, zoom, url } = p;
@@ -229,16 +242,27 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   }, [p.onAt]);
   useEffect(() => () => clearTimeout(rest.current), []);
 
+  /** What the layer is scaled about while it glides: the place of the page that glides. */
+  const about = useRef({ x: 0, y: 0 });
   /** Where `n` is drawn in the window, on its way or not. */
   const drawn = (n: number): Rect => {
     const r = now.current.strip.rect(n);
-    const l = layer.current?.getBoundingClientRect();
-    return { ...r, x: r.x + (l?.x ?? 0), y: r.y + (l?.y ?? 0) };
+    const [left, top] = [box.current?.scrollLeft ?? 0, box.current?.scrollTop ?? 0];
+    if (!gliding.current || !layer.current) return { ...r, x: r.x - left, y: r.y - top };
+    const { a: by, e: dx, f: dy } = new DOMMatrix(getComputedStyle(layer.current).transform);
+    const { x, y } = about.current;
+    return {
+      x: x + dx + by * (r.x - x) - left,
+      y: y + dy + by * (r.y - y) - top,
+      w: r.w * by,
+      h: r.h * by,
+    };
   };
   /** Brings `n` from where it was drawn to where it stands. Only the drawing travels: the strip is
    * there already, so a next key or a scroll starts from the right place. */
+  const { onGlide } = p;
   const glide = useCallback(
-    (n: number, from: Rect) => {
+    (n: number, from: Rect, { duration, easing }: Pick<Travel, "duration" | "easing"> = TURN) => {
       const el = box.current;
       gliding.current?.cancel();
       gliding.current = null;
@@ -249,11 +273,17 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       const y = from.y + el.scrollTop - r.y;
       if (Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(by - 1) < 1e-3) return;
       layer.current.style.transformOrigin = `${r.x}px ${r.y}px`;
+      about.current = r;
       const anim = layer.current.animate(
-        [{ transform: `translate(${x}px, ${y}px) scale(${by})` }, { transform: "none" }],
-        { duration: duration.barIn, easing: ease.travel },
+        [
+          { transform: `translate(${x}px, ${y}px) scale(${by})` },
+          { transform: "translate(0px, 0px) scale(1)" },
+        ],
+        { duration, easing },
       );
       gliding.current = anim;
+      const to = { ...r, x: r.x - el.scrollLeft, y: r.y - el.scrollTop };
+      onGlide?.({ from, to, duration, easing });
       anim.finished.then(
         () => {
           if (gliding.current !== anim) return;
@@ -264,7 +294,7 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
       );
       look();
     },
-    [look],
+    [look, onGlide],
   );
 
   /** What the next layout is to show; without it the page shown stays where it was. */
@@ -328,13 +358,16 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     glide(at, { ...is, y: is.y + by });
   };
 
+  /** How far a page is from the one shown, in px. */
+  const strideTo = (n: number) =>
+    Math.abs(now.current.strip.rect(n).y - now.current.strip.rect(now.current.page).y);
   const go = (to: number, quick: boolean) => {
     const from = now.current.page;
     const n = Math.min(doc.count, Math.max(1, to));
     if (n === from) return;
     // From where it is drawn now, and never from further than the neighbor's place.
     const at = drawn(n);
-    const stride = Math.abs(now.current.strip.rect(n).y - now.current.strip.rect(from).y);
+    const stride = strideTo(n);
     gliding.current?.cancel();
     gliding.current = null;
     aim.current = { page: n, view: null };
@@ -347,14 +380,26 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
   useImperativeHandle(p.ref, () => ({
     turn: (dir) => go(now.current.page + dir, false),
     to: (page) => go(page, false),
-    show(view, n) {
-      const from = drawn(n);
+    show(view, n, glides = false) {
+      const away = Math.abs(n - now.current.page);
+      // One further on than the next is turned to at once, as a page is: there it sets out.
+      const stands = glides && away > 1 ? openingRect(sizeOf(doc, n), s) : drawn(n);
+      const stride = glides && away === 1 ? strideTo(n) : Number.POSITIVE_INFINITY;
+      const from = { ...stands, y: Math.max(-stride, Math.min(stride, stands.y)) };
+      const way = glides ? THERE : TURN;
+      if (glides) {
+        gliding.current?.cancel();
+        gliding.current = null;
+      }
       aim.current = { page: n, view };
       const same = view ? view.k === now.current.zoom : now.current.zoom === null;
       // The zoom's own layout, once it is drawn, takes it from here.
-      if (same) settle();
-      else if (!view) landing.current = { page: n, from };
+      if (same) {
+        settle();
+        if (glides) glide(n, from, way);
+      } else if (!view || glides) landing.current = { page: n, from, way };
     },
+    drawn,
     wheel(dx, dy) {
       if (now.current.zoom !== null) return box.current?.scrollBy(dx, dy);
       // At Fit one push turns one page, its momentum included.
@@ -399,12 +444,16 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
     turned: false,
   });
   // Back at Fit the page glides to its rest: a pinch can end anywhere, between two pages too.
-  const landing = useRef<{ page: number; from: Rect } | null>(null);
+  const landing = useRef<{
+    page: number;
+    from: Rect;
+    way: Pick<Travel, "duration" | "easing">;
+  } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: after the layout of a new zoom only.
   useLayoutEffect(() => {
     const l = landing.current;
     landing.current = null;
-    if (l && zoom === null) glide(l.page, l.from);
+    if (l) glide(l.page, l.from, l.way);
   }, [strip]);
 
   // -------------------------------------------------------- the first moment
@@ -552,6 +601,11 @@ export function PdfPages(p: PdfPagesProps): ReactElement {
           );
         })}
       </div>
+      {p.over
+        ? kept
+            .filter((n) => n >= a && n <= b)
+            .map((n) => <Fragment key={n}>{p.over?.(n, strip.rect(n))}</Fragment>)
+        : null}
     </div>
   );
 }

@@ -13,6 +13,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { PointedList } from "../pointed/PointedList.tsx";
+import { usePointedOn } from "../pointed/state.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { leaveField } from "./focus.ts";
@@ -81,6 +83,7 @@ export function Inspector({
   stage,
 }: InspectorProps): ReactElement {
   const palette = item ? shownPalette(item) : null;
+  const pointed = usePointedOn(stage);
   // A page says its own name: a title shows here only when the item has one, or when asked for.
   const [titling, setTitling] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
@@ -140,7 +143,9 @@ export function Inspector({
               edits={edits}
               onNote={onNote}
               title={titled ? undefined : () => setTitling(true)}
+              pointed={pointed}
             />
+            {pointed ? <PointedList item={item} pointed={pointed} /> : null}
             {palette ? (
               <InspectorPalette
                 itemId={item.id}
