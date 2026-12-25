@@ -208,6 +208,8 @@ export interface StagePage {
   page: FocusPage;
   /** The host's verbs for a file with no preview. */
   file: PageFile;
+  /** Why the save's picture does not stand there, where that is known. */
+  why?: string | undefined;
   onOpenLink(url: string): void;
   /** Get Picture; absent where nothing visits a page. */
   picture?: PagePicture | undefined;
@@ -1260,7 +1262,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               picture={props.page.picture}
             />
           ) : (
-            <FilePage page={props.page.page} alone={!inspector} file={props.page.file} why={shut} />
+            <FilePage
+              page={props.page.page}
+              alone={!inspector}
+              file={props.page.file}
+              why={shut ?? props.page.why}
+            />
           )}
         </div>
       ) : null}

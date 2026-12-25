@@ -54,6 +54,14 @@ export function pageText(item: Item): FocusPage | null {
   return p;
 }
 
+/** The page of a save whose original stays a file here: its type and its name. */
+export const filePage = (item: Item): FocusPage => ({
+  kind: "file",
+  name: itemName(item) || itemLabel(item),
+  type: typeWord(item),
+  facts: factWords(item).join(" · "),
+});
+
 function compute(item: Item): FocusPage | null {
   if (item.kind === "note") {
     const lines = (item.note ?? "").split(BREAK).map((line) => cleanUntrustedText(line, LINE_MAX));
@@ -74,13 +82,5 @@ function compute(item: Item): FocusPage | null {
       title: title || (url ? "" : itemName(item) || itemLabel(item)),
     };
   }
-  if (item.kind === "file" || isUndrawn(item)) {
-    return {
-      kind: "file",
-      name: itemName(item) || itemLabel(item),
-      type: typeWord(item),
-      facts: factWords(item).join(" · "),
-    };
-  }
-  return null;
+  return item.kind === "file" || isUndrawn(item) ? filePage(item) : null;
 }

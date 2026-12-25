@@ -118,6 +118,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     copyPicture: (ids) => run("copyPicture", ids.join(",")),
     openFile: (id) => run("openFile", id),
     defaultApp: (id) => run("defaultApp", id).then(() => mock.appName),
+    ...(base.isTooLarge ? { isTooLarge: base.isTooLarge } : {}),
     revealItems: (ids) => run("revealItems", ids.join(",")),
     share: (what, at) =>
       run(

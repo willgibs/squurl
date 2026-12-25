@@ -1,4 +1,5 @@
 import AppKit
+import SquurlIngest
 import SquurlStore
 import UniformTypeIdentifiers
 
@@ -178,9 +179,9 @@ extension NativeCommands {
 
     // MARK: shell.defaultApp
 
-    /// `{name, opens}`: the app the Mac would open the original with, or null; and whether it is a
-    /// file that is opened from here at all, by its ending alone while it is in iCloud alone:
-    /// `openFile` looks at it in any case.
+    /// `{name, opens, tooLarge?}`: the app the Mac would open the original with, or null; whether it is
+    /// a file that is opened from here at all, by its ending alone while it is in iCloud alone:
+    /// `openFile` looks at it in any case; and whether it is a picture that is too large to be shown.
     func defaultApp(_ payload: String) async throws -> String {
         let id = try HostInput.itemID(ShellPayload.decode(HostInput.Item.self, payload).itemId)
         let file = try await original(id, "open")
@@ -190,6 +191,8 @@ extension NativeCommands {
             return ShellPayload.encode(["name": NSNull(), "opens": false])
         }
         let name: Any = effects.defaultApp(for: file) ?? NSNull()
-        return ShellPayload.encode(["name": name, "opens": true])
+        var answer: [String: Any] = ["name": name, "opens": true]
+        if await MediaProbe.isTooLargeToShow(file) { answer["tooLarge"] = true }
+        return ShellPayload.encode(answer)
     }
 }
