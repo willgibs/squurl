@@ -24,6 +24,7 @@ export {
   type HostPreferences,
   type HostServices,
   type HostUpdates,
+  type KeptPictureOut,
   type LicensePackage,
   type MediaUse,
   type PageAsk,

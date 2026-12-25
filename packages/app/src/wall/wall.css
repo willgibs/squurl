@@ -90,3 +90,51 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+/* ---- Keep as Picture */
+.sq-wall-keep {
+  width: 352px;
+}
+.sq-wall-keep-place {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* As tall as most windows make it, so that nothing jumps as the picture comes. */
+  min-height: 214px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--sq-fill-control);
+}
+.sq-wall-keep-place > img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 2px;
+  box-shadow: var(--sq-panel-shadow);
+}
+.sq-wall-keep-place > img[data-drag] {
+  cursor: grab;
+  touch-action: none;
+}
+.sq-wall-keep-bar {
+  width: 120px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--sq-text-secondary);
+  transform-origin: 0 50%;
+}
+.sq-wall-keep-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  margin-top: 4px;
+}
+.sq-wall-keep-end > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-text-secondary);
+}

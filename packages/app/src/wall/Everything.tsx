@@ -22,6 +22,7 @@ import { isTextField } from "../shell/keys.ts";
 import { itemLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { CARD_SIZES, type CardSize } from "../shell/views.ts";
+import type { WallHandle } from "./KeepAsPicture.tsx";
 import type { WallMove } from "./layout.ts";
 import { cellsFrom } from "./pictures.ts";
 import { type Pointed, WallSession } from "./session.ts";
@@ -42,6 +43,8 @@ export interface EverythingProps {
   mediaOf: MediaOf;
   /** This view can be seen so. */
   offered: boolean;
+  /** Lets the page have all of it drawn as a picture. */
+  handle: RefObject<WallHandle | null>;
   open: boolean;
   /** More things than this are not drawn. */
   most: number;
@@ -122,6 +125,11 @@ export function Everything(p: EverythingProps): ReactElement {
     place();
     const get = async (ids: readonly ItemID[]) =>
       (await client.call("items.get", { ids: [...ids] })).items;
+    // In full: a worker reads them, for which a short address would begin elsewhere.
+    const urlOf = (item: Item, side: number) => {
+      const url = latest.current.mediaOf(item, side > 128 ? "card" : "mark");
+      return url && new URL(url, document.baseURI).href;
+    };
     session.current = new WallSession({
       client,
       whole,
@@ -133,14 +141,9 @@ export function Everything(p: EverythingProps): ReactElement {
       area: el,
       canvas: canvas.current,
       room,
-      make: cellsFrom({
-        get,
-        // In full: a worker reads them, for which a short address would begin elsewhere.
-        urlOf: (item, cell) => {
-          const url = latest.current.mediaOf(item, cell > 128 ? "card" : "mark");
-          return url && new URL(url, document.baseURI).href;
-        },
-      }),
+      get,
+      urlOf,
+      make: cellsFrom({ get, urlOf }),
       look: () => {
         const style = getComputedStyle(el.querySelector(".sq-grid") ?? el);
         const probe = document.createElement("i");
@@ -150,6 +153,7 @@ export function Everything(p: EverythingProps): ReactElement {
         const words = numberOf(color, backgroundColor);
         probe.remove();
         return {
+          ground: backgroundColor,
           words,
           radius: Number.parseFloat(style.getPropertyValue("--sq-card-radius")) || 0,
         };
@@ -184,6 +188,21 @@ export function Everything(p: EverythingProps): ReactElement {
     tell();
     return p.items?.subscribe(tell);
   }, [p.narrowed, p.ready, p.items]);
+
+  useEffect(() => {
+    p.handle.current = {
+      keep: async (tell, signal) => {
+        if (!session.current) throw new Error("nothing stands here");
+        return session.current.keep(tell, signal);
+      },
+      keysAt: () => list.current,
+      changes: (tell) => {
+        const now = session.current;
+        now?.heard.add(tell);
+        return () => now?.heard.delete(tell);
+      },
+    };
+  }, [p.handle]);
 
   // What the button, the menus and the keys ask for.
   const turned = useEffectEvent((open: boolean) => {

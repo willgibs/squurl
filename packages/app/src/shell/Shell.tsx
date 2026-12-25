@@ -65,6 +65,7 @@ import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useSort } from "../sort/useSort.ts";
+import type { WallHandle } from "../wall/KeepAsPicture.tsx";
 import { BoardAgents } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
@@ -935,7 +936,16 @@ export function Shell({
     (on: boolean) => visitOrder(on ? "by_color" : null),
     [visitOrder],
   );
-  const Everything = usePart(everythingPart, partsHere || everything.open);
+  const EverythingPart = usePart(everythingPart, partsHere || everything.open);
+  const wall = useRef<WallHandle | null>(null);
+  // Where the host has no way for it, it is saved as a browser saves things. Dragged out over the
+  // window it is not offered to that.
+  const keptPicture = useMemo(() => {
+    const out = host.keptPicture ?? EverythingPart?.downloads;
+    const drag = out?.dragOut;
+    if (!out || !drag) return out;
+    return { ...out, dragOut: (at: { x: number; y: number }) => carry(() => drag(at)) };
+  }, [host.keptPicture, EverythingPart, carry]);
   // What is selected in the grid is out of sight under it.
   const chosen = rediscover.on || everything.open ? 0 : selection.count;
 
@@ -1319,8 +1329,9 @@ export function Shell({
         {...start.attributes}
       >
         <main ref={area} className="sq-shell-grid-area">
-          {mode === "library" && Everything ? (
-            <Everything
+          {mode === "library" && EverythingPart ? (
+            <EverythingPart.Everything
+              handle={wall}
               client={client}
               store={store}
               grid={grid}
@@ -1422,6 +1433,11 @@ export function Shell({
             searchRef={searchField}
             view={viewChoices[mode]()}
             everything={everything.button}
+            keep={
+              everything.open && EverythingPart && keptPicture ? (
+                <EverythingPart.KeepAsPicture wall={wall} out={keptPicture} toast={toast} />
+              ) : null
+            }
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}

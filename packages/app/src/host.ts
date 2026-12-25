@@ -193,6 +193,8 @@ export interface HostServices {
   boardPicture?: BoardPictureOut;
   /** A board as a PDF, a page for each frame. Where there is none only pictures are offered. */
   boardPDF?: BoardPDFOut;
+  /** What becomes of everything as one picture (../wall). Where there is none it is not offered. */
+  keptPicture?: KeptPictureOut;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
   /** Shows the originals of several items in one Finder window. Rejects when one has no file. */
@@ -390,6 +392,22 @@ export interface BoardPictureOut {
    * held, as fractions of its size. "copy" when something took it.
    */
   dragOut(picture: BoardPictureWanted, grab: { x: number; y: number }): Promise<"copy" | "none">;
+}
+
+/**
+ * What becomes of the picture the page has drawn of everything in a view. The page gives its bytes
+ * alone: the host writes the file anew and names it. Each rejects with a plain sentence.
+ */
+export interface KeptPictureOut {
+  /** The picture whatever comes next is done with, a JPEG; null lets go of it. */
+  give(picture: Blob | null): Promise<void>;
+  /** Asks where and saves it there. False when the person decided against it. */
+  save(): Promise<boolean>;
+  copy?(): Promise<void>;
+  /** The system's share picker beside a point of the page. */
+  share?(at: { x: number; y: number }): Promise<void>;
+  /** Hands a drag to the system, from the press that is down now. */
+  dragOut?(grab: { x: number; y: number }): Promise<"copy" | "none">;
 }
 
 /** A board as a PDF: what `boards.pdf` takes, and what the file is called. */

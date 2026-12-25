@@ -54,6 +54,8 @@ export interface ShellToolbarProps {
   view: ViewChoices | null;
   /** See Everything, where this view holds more than the window shows; null for no button. */
   everything: { on: boolean; toggle(): void } | null;
+  /** What is done with everything while it is open, before its button. */
+  keep?: ReactNode;
   kinds: readonly ItemKind[];
   onKinds(kinds: readonly ItemKind[]): void;
   /** The chip's remove button: every kind again. */
@@ -203,6 +205,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         >
           <Shut closed={closed}>
             <span ref={probeRef} hidden />
+            {p.keep}
             {p.everything && !p.addOnly ? (
               <Tooltip content={SEE_EVERYTHING} keys={["⌘", "0"]}>
                 <IconButton

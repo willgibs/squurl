@@ -8,7 +8,7 @@ import { cellOf, type Sheets } from "./sheets.ts";
 const COMES_IN = 0.24;
 /** How long what a search did not find takes to fall back, in seconds, and how much of it stays. */
 const FALLS_BACK = 0.22;
-const FAINT = 0.1;
+export const FAINT = 0.1;
 
 export interface Look {
   /** A point of the wall is drawn at `x * k + dx`, `y * k + dy`. */
