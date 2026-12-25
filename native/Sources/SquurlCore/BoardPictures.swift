@@ -123,17 +123,20 @@ final class BoardPictureFiles: Sendable {
     func place(_ type: String = "png") throws -> URL {
         if closed.withLock({ $0 }) { throw CancellationError() }
         // `tmp` itself may not be a link either: the picture has to lie in the package.
-        for url in [folder.deletingLastPathComponent(), folder] {
-            try Self.makePrivate(url)
-        }
+        try Self.makePrivate(folder)
+        return folder.appending(path: "\(UUID().uuidString).\(type)")
+    }
+
+    /// Makes a folder of `tmp`, and that itself, for this user alone and for no backup.
+    static func makePrivate(_ folder: URL) throws {
+        for url in [folder.deletingLastPathComponent(), folder] { try makeOwn(url) }
         var folder = folder
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
-        return folder.appending(path: "\(UUID().uuidString).\(type)")
     }
 
-    private static func makePrivate(_ url: URL) throws {
+    private static func makeOwn(_ url: URL) throws {
         let path = url.path(percentEncoded: false)
         let plain = path.hasSuffix("/") ? String(path.dropLast()) : path
         if mkdir(plain, 0o700) != 0, errno != EEXIST { throw CocoaError(.fileWriteUnknown) }

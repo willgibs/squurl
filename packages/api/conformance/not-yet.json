@@ -1,8 +1,6 @@
 {
   "mock": [],
   "swift": [
-    "collections.fileFacts",
-    "collections.saveFile",
     "place.forgetEarlier",
     "place.get",
     "place.look",

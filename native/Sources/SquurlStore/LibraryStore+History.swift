@@ -216,11 +216,11 @@ extension LibraryStore {
             try JSONDecoder().decode([RowOp].self, from: Data(json.utf8)).unpacked()
         }
 
-        /// Only the rows it inserted, for a look that undoes nothing.
-        static func inserted(_ db: Database, by activity: String) throws -> [InsertedRow]? {
+        /// Only what it did, for a look that undoes nothing.
+        static func forward(_ db: Database, of activity: String) throws -> [RowOp]? {
             try String.fetchOne(
                 db, sql: "SELECT forward FROM activity WHERE id = ?", arguments: [activity]
-            ).map { try LibraryStore.insertedRows(ops($0)) }
+            ).map(ops)
         }
 
         static func read(_ db: Database, of activity: String) throws -> ActivityJournals? {

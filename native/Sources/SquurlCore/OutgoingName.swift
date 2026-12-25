@@ -7,21 +7,21 @@ import UniformTypeIdentifiers
 /// the name it is stored under, always with the ending of what it is. Titles and names can come from
 /// web pages, so both are strangers' text: what is left of one is a single name that Finder takes and
 /// shows as it reads, and that cannot leave its folder.
-struct OutgoingName {
+package struct OutgoingName {
     /// APFS takes no longer name, in UTF-8.
-    static let maxBytes = 255
+    package static let maxBytes = 255
 
     private var base: String
     private let ext: String
 
     /// `text` as a name, `other` where nothing of it can be.
-    init(_ text: String, else other: String, ext: String) {
+    package init(_ text: String, else other: String, ext: String) {
         base = other
         self.ext = ext
         if let name = Self.clean(text) { use(name) }
     }
 
-    init(_ item: OriginalNames?, stored: URL) {
+    package init(_ item: OriginalNames?, stored: URL) {
         let own = stored.pathExtension
         ext = Self.ending(own, mime: item?.mime, stored)
         base = stored.deletingPathExtension().lastPathComponent
@@ -40,7 +40,7 @@ struct OutgoingName {
     }
 
     /// The whole name, at most `maxBytes` long; from the second file of that name on with its number.
-    func text(number: Int = 1) -> String {
+    package func text(number: Int = 1) -> String {
         let ending = ending(number)
         let name = Self.cut(base, to: Self.maxBytes - ending.utf8.count)
         return (ext.isEmpty ? Self.withoutAnyEnding(name) : name) + ending
@@ -51,7 +51,7 @@ struct OutgoingName {
     }
 
     /// Whole characters only, so that no letter loses its accent.
-    private static func cut(_ name: String, to bytes: Int) -> String {
+    package static func cut(_ name: String, to bytes: Int) -> String {
         guard name.utf8.count > bytes else { return name }
         var kept = name
         while kept.utf8.count > bytes { kept.removeLast() }
@@ -62,7 +62,7 @@ struct OutgoingName {
 
     /// A title as Squurl shows it, on one line, with "24/7" as "24-7" and "Radio: tuning" as
     /// "Radio tuning".
-    static func title(_ text: String?) -> String? {
+    package static func title(_ text: String?) -> String? {
         guard let text else { return nil }
         let letters = Array(text)
         func joins(_ at: Int) -> Bool {
@@ -78,7 +78,7 @@ struct OutgoingName {
 
     /// Without path separators (`/`, and `:`, which Finder shows as one), control, invisible and
     /// direction-turning characters and leading dots, trimmed; nil when nothing is left to be seen.
-    static func clean(_ text: String) -> String? {
+    package static func clean(_ text: String) -> String? {
         var kept = String(
             String.UnicodeScalarView(
                 InvisibleText.removeInvisible(text).unicodeScalars.filter { scalar in
@@ -159,11 +159,13 @@ struct OutgoingName {
 
     /// The names given out in one folder: " 2" and " 3" for a name that is there already, whatever
     /// its case, as the file system compares them.
-    struct Taken {
+    package struct Taken {
         /// Each name, and the last number it was given with.
         private var numbers: [String: Int] = [:]
 
-        mutating func next(_ name: OutgoingName) -> String {
+        package init() {}
+
+        package mutating func next(_ name: OutgoingName) -> String {
             let first = name.text().lowercased()
             var number = numbers[first] ?? 0
             var text: String

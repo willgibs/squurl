@@ -8,7 +8,8 @@ import Synchronization
 
 /// The folders a person brings in (packages/api README, "Bringing in folders"): counted first, then
 /// copied a group at a time, the newest picture first, so the top of the grid stands still while it
-/// fills downward. One move at a time.
+/// fills downward. One move at a time. A collection saved as one file is one of them too
+/// (FolderMoves+Collection.swift).
 actor FolderMoves {
     /// Files in one group: one transaction, one activity and one `changes` event.
     static let groupFiles = 100
@@ -35,6 +36,8 @@ actor FolderMoves {
         var move: API.Move
         var paths: [String]
         var walk: FolderWalk?
+        /// Of a collection file: what came out of it.
+        var opened: CollectionFileReader.Contents?
         var note: MoveNote?
         /// How far it was when it was cut short: what is said until it is past that again.
         var before: API.MoveProgress?
@@ -42,6 +45,9 @@ actor FolderMoves {
         var more: Set<API.MoveFileGroup> = []
         var told: ContinuousClock.Instant?
         let stop = Stop()
+
+        /// How many files, links and notes there are; nil while that is not known.
+        var count: Int? { walk?.files.count ?? opened?.record.items.count }
     }
 
     var kept: [Kept] = []
@@ -53,6 +59,8 @@ actor FolderMoves {
     var isClosing = false
     private var isLoaded = false
     private var running: Task<Void, Never>?
+    /// The last collection file whose originals are taken out.
+    var looking: Task<Void, Never>?
     /// Set as the core is made.
     nonisolated let core = Mutex<WeakCore?>(nil)
     let store: LibraryStore
@@ -68,6 +76,9 @@ actor FolderMoves {
 
     func look(_ paths: [String], into: CollectionID?) async throws -> API.Move {
         try await load()
+        if await Self.offPool({ paths.contains(where: CollectionFileReader.isOne) }) {
+            return try await open(paths, into: into)
+        }
         var target = FolderWalk.Target.top
         if let into {
             guard let collection = try await store.collections().first(where: { $0.id == into })
@@ -104,12 +115,15 @@ actor FolderMoves {
         return move
     }
 
-    /// `starsAsTags`: for an Eagle library. One that goes on does as it was first told.
+    /// `starsAsTags`: for an Eagle library. `target`: for a collection file. One that goes on does as it was
+    /// first told.
     func start(
-        _ id: API.MoveID, starsAsTags: Bool = false, by caller: API.CallerInfo
+        _ id: API.MoveID, starsAsTags: Bool = false, _ target: CollectionTarget = .asked,
+        by caller: API.CallerInfo
     ) async throws -> API.Move {
         try await load()
         try await goOnWithWhatFailed()
+        let place = try await place(of: id, target)
         guard let at = index(id) else { throw CoreError.notFound("move", id.rawValue) }
         guard !isBusy else {
             throw Self.refused(
@@ -123,7 +137,11 @@ actor FolderMoves {
         if isCutShort {
             guard kept[at].paths.contains(where: { FileManager.default.fileExists(atPath: $0) })
             else {
-                throw Self.refused("folder_gone", "the folder is not there; is its disk connected?")
+                throw Self.refused(
+                    "folder_gone",
+                    kept[at].move.from == .collection
+                        ? "the file is not there; is its disk connected?"
+                        : "the folder is not there; is its disk connected?")
             }
         } else {
             look(at: at)
@@ -131,6 +149,7 @@ actor FolderMoves {
                 tell(id)
                 throw Self.refused(blocked.rawValue, "this move cannot start (\(blocked.rawValue))")
             }
+            if let place { try ask(at: at, place, target) }
         }
         let started = kept[at].move.startedAt ?? Date()
         kept[at].move.startedAt = started
@@ -140,16 +159,17 @@ actor FolderMoves {
             kept[at].note = MoveNote(
                 id: id.rawValue, batch: kept[at].move.batchId, client: caller.id,
                 clientKind: caller.kind.rawValue, clientName: caller.name, paths: kept[at].paths,
-                into: kept[at].move.into, startedAt: Int64(started.timeIntervalSince1970 * 1000),
-                move: "")
+                into: place?.into ?? kept[at].move.into,
+                startedAt: Int64(started.timeIntervalSince1970 * 1000), move: "")
             kept[at].note?.starsAsTags = starsAsTags
+            kept[at].note?.sent = place?.sent
         }
         let move = kept[at].move
         let previous = running
         // Above the previews, which would crowd it out: the person watches it.
         running = Task(priority: .userInitiated) {
             await previous?.value
-            await self.run(id)
+            if move.from == .collection { await self.add(id) } else { await self.run(id) }
         }
         tell(id)
         return move
@@ -176,6 +196,7 @@ actor FolderMoves {
 
     func list() async throws -> [API.Move] {
         try await load()
+        await compare()
         return kept.prefix(20).map(\.move)
     }
 
@@ -192,6 +213,8 @@ actor FolderMoves {
         for one in kept { one.stop.ask(.closing) }
         await running?.value
         for one in goingBack.values { _ = try? await one.value }
+        await looking?.value
+        store.package.removeTemporary(Self.openedFolder)
     }
 
     // MARK: Looking
@@ -230,7 +253,8 @@ actor FolderMoves {
     }
 
     /// Whether a move that is counted can start, as the disk is now.
-    private func look(at: Int) {
+    func look(at: Int) {
+        if kept[at].move.from == .collection { return lookAtOpened(at: at) }
         guard let walk = kept[at].walk else { return }
         let room = room(for: walk.files[...], roots: kept[at].paths)
         kept[at].move.room = room
@@ -243,17 +267,30 @@ actor FolderMoves {
     }
 
     private func room(for files: ArraySlice<FolderWalk.File>, roots: [String]) -> API.MoveRoom {
-        let package = store.package.root
-        // On the library's own disk macOS lets a copy share the bytes of its file (a clone).
-        let shares =
-            (try? package.resourceValues(forKeys: [.volumeSupportsFileCloningKey]))?
-            .volumeSupportsFileCloning == true
-            && roots.allSatisfy { Self.device($0) == Self.device(package.path) }
-        let bytes = shares ? 0 : files.reduce(Int64(0)) { $0 + $1.size }
-        return API.MoveRoom(
-            needed: Int(bytes + Int64(files.count) * Self.previewBytes + Self.spareBytes),
-            free: Int(max(0, freeBytes.withLock { $0 }(package))))
+        room(
+            for: files.count, files.reduce(Int64(0)) { $0 + $1.size },
+            isHere: roots.allSatisfy { Self.device($0) == Self.device(store.package.root.path) })
     }
+
+    /// `isHere`: they lie on the library's own disk, where macOS lets a copy share the bytes of its file
+    /// (a clone).
+    func room(for count: Int, _ bytes: Int64, isHere: Bool) -> API.MoveRoom {
+        let shares =
+            isHere
+            && (try? store.package.root.resourceValues(forKeys: [.volumeSupportsFileCloningKey]))?
+                .volumeSupportsFileCloning == true
+        return API.MoveRoom(
+            needed: Int(
+                (shares ? 0 : bytes) + Int64(count) * Self.previewBytes + Self.spareBytes),
+            free: Int(free))
+    }
+
+    /// Less than what was to be left free is still room for a group; nothing to spare is not.
+    static func isEnough(_ room: API.MoveRoom) -> Bool {
+        room.needed - Int(spareBytes) <= room.free - Int(spareBytes / 10)
+    }
+
+    var free: Int64 { max(0, freeBytes.withLock { $0 }(store.package.root)) }
 
     // MARK: Coming in
 
@@ -295,10 +332,7 @@ actor FolderMoves {
             if stop.why != nil { return await end(id, .stopped) }
             let group = Self.group(walk, from: next)
             let room = room(for: walk.files[group], roots: paths)
-            // Less than what was to be left free is still room for a group; nothing to spare is not.
-            if room.needed - Int(Self.spareBytes) > room.free - Int(Self.spareBytes / 10) {
-                return await end(id, .noRoom)
-            }
+            guard Self.isEnough(room) else { return await end(id, .noRoom) }
             guard
                 let (turns, eagle) = await Self.look(
                     at: walk, group, starsAsTags: note.starsAsTags == true)
@@ -391,7 +425,7 @@ actor FolderMoves {
     }
 
     /// The items a group made: their previews are queued behind those of the groups before it.
-    private func made(
+    func made(
         _ outcomes: [MovedOutcome], _ rank: Int, after: Int, _ core: Core
     ) async {
         await core.queueIngest(
@@ -400,12 +434,12 @@ actor FolderMoves {
         core.announcer.requestFinished(nil)
     }
 
-    private func end(_ id: API.MoveID, _ end: API.MoveEnd) async {
+    func end(_ id: API.MoveID, _ end: API.MoveEnd) async {
         guard let at = index(id) else { return }
         // Squurl is closing: the note stays, and says so at the next start.
         if end == .stopped, kept[at].stop.why == .closing { return }
         // The last group wrote it with its pictures.
-        if end != .done || kept[at].walk?.files.isEmpty != false, let note = kept[at].note {
+        if end != .done || kept[at].count ?? 0 == 0, let note = kept[at].note {
             await keep(Self.last(note, kept[at].move, end), or: id)
         }
         // What came last is told before the end: a window takes what it hears of after it for a
@@ -415,11 +449,15 @@ actor FolderMoves {
         Self.finish(&kept[at].move, end)
         kept[at].walk = nil
         kept[at].note = nil
+        if kept[at].move.from == .collection {
+            kept[at].opened = nil
+            removeOpened(id)
+        }
         tell(id)
     }
 
     /// The note of a move that ended: none for a small one, which is undone without it.
-    private static func last(_ note: MoveNote, _ move: API.Move, _ end: API.MoveEnd) -> MoveNote? {
+    static func last(_ note: MoveNote, _ move: API.Move, _ end: API.MoveEnd) -> MoveNote? {
         guard move.progress.done > API.Limits.moveWholeMax else { return nil }
         var move = move
         finish(&move, end)
@@ -440,22 +478,22 @@ actor FolderMoves {
         }
     }
 
-    private func said(_ id: API.MoveID, _ progress: API.MoveProgress, _ before: API.MoveProgress?) {
+    func said(_ id: API.MoveID, _ progress: API.MoveProgress, _ before: API.MoveProgress?) {
         guard let at = index(id) else { return }
         kept[at].move.progress = Self.said(progress, before)
         tell(id, atOnce: false)
     }
 
-    private static func said(_ now: API.MoveProgress, _ before: API.MoveProgress?)
+    static func said(_ now: API.MoveProgress, _ before: API.MoveProgress?)
         -> API.MoveProgress
     {
         guard let before, now.done < before.done, before.done <= now.total else { return now }
         return API.MoveProgress(
             total: now.total, done: before.done, added: before.added, there: before.there,
-            failed: before.failed)
+            restored: before.restored, failed: before.failed)
     }
 
-    private static func add(
+    static func add(
         _ outcomes: [MovedOutcome], refused: Int, to progress: API.MoveProgress, _ continued: Bool,
         _ own: inout Set<ItemID>
     ) -> API.MoveProgress {
@@ -466,9 +504,11 @@ actor FolderMoves {
             case .added(let id):
                 sum.added += 1
                 if continued { own.insert(id) }
-            case .there(let id, own: true) where continued && own.insert(id).inserted:
+            case .there(let id, own: true, _) where continued && own.insert(id).inserted:
                 sum.added += 1
-            case .there: sum.there += 1
+            case .there(_, _, let restored):
+                sum.there += 1
+                if restored { sum.restored = (sum.restored ?? 0) + 1 }
             case .failed, .noRoom: sum.failed += 1
             }
         }
@@ -494,26 +534,32 @@ actor FolderMoves {
                 guard let next = became.next() else { return }
                 outcome = next
             }
-            let (group, item): (API.MoveFileGroup, ItemID?)
-            switch outcome {
-            case .failed, .noRoom: (group, item) = (.failed, nil)
-            case .added(let id):
-                own.insert(id)
-                continue
-            case .there(let id, own: true) where continued && own.insert(id).inserted: continue
-            case .there(let id, _): (group, item) = (.there, id)
-            }
-            guard kept[at].files[group, default: []].count < API.Limits.moveNamesMax else {
-                kept[at].more.insert(group)
-                continue
-            }
             let file = walk.files[index]
-            let folder = walk.folderName(file)
-            kept[at].files[group, default: []].append(
-                API.MoveFile(
-                    name: String(file.name.prefix(255)), folder: String(folder.prefix(255)),
-                    itemId: item))
+            name(at, file.name, in: walk.folderName(file), outcome, continued, &own)
         }
+    }
+
+    /// Keeps the name of one that was there or failed.
+    func name(
+        _ at: Int, _ name: String, in folder: String, _ outcome: MovedOutcome, _ continued: Bool,
+        _ own: inout Set<ItemID>
+    ) {
+        let (group, item): (API.MoveFileGroup, ItemID?)
+        switch outcome {
+        case .failed, .noRoom: (group, item) = (.failed, nil)
+        case .added(let id):
+            own.insert(id)
+            return
+        case .there(let id, own: true, _) where continued && own.insert(id).inserted: return
+        case .there(let id, _, _): (group, item) = (.there, id)
+        }
+        guard kept[at].files[group, default: []].count < API.Limits.moveNamesMax else {
+            kept[at].more.insert(group)
+            return
+        }
+        kept[at].files[group, default: []].append(
+            API.MoveFile(
+                name: String(name.prefix(255)), folder: String(folder.prefix(255)), itemId: item))
     }
 
     // MARK: Keeping and telling
@@ -542,6 +588,8 @@ actor FolderMoves {
     func putAway(_ id: API.MoveID) {
         guard let at = index(id) else { return }
         kept[at].stop.ask(.person)
+        // One whose originals still come out clears up behind itself.
+        if kept[at].opened != nil { removeOpened(id) }
         kept.remove(at: at)
         core.withLock { $0?.core }?.broadcast(
             .moveChanged(API.MoveChangedEvent(at: Date(), moveId: id)), to: .person)
@@ -674,7 +722,7 @@ actor FolderMoves {
         return stat(path, &info) == 0 ? info.st_dev : nil
     }
 
-    private static let free: @Sendable (URL) -> Int64 = { url in
+    static let free: @Sendable (URL) -> Int64 = { url in
         let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]
         )
         return values?.volumeAvailableCapacityForImportantUsage ?? .max
@@ -713,9 +761,16 @@ enum MoveHandlers {
         API.MoveResult(move: try await moves(call).look(params.paths, into: params.into))
     }
     static func start(_ call: Call, _ params: API.MovesStartParams) async throws -> API.MoveResult {
-        API.MoveResult(
+        let target: FolderMoves.CollectionTarget =
+            switch (params.into, params.asNew) {
+            case (nil, nil), (nil, false?): .asked
+            case (let into?, nil), (let into?, false?): .into(into)
+            case (nil, true?): .asNew
+            case (_?, true?): throw FolderMoves.wrongTarget("asNew", "not together with into")
+            }
+        return API.MoveResult(
             move: try await moves(call).start(
-                params.id, starsAsTags: params.starsAsTags == true, by: call.caller))
+                params.id, starsAsTags: params.starsAsTags == true, target, by: call.caller))
     }
     static func stop(_ call: Call, _ params: API.MoveParams) async throws -> API.MoveResult {
         API.MoveResult(move: try await moves(call).stop(params.id))

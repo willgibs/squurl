@@ -19,7 +19,8 @@ public struct MoveLook: Sendable {
 }
 
 /// What one activity of a move made, and what others hung on it since: a tag, a detail or a place on
-/// a board given to an item, an item or a collection put into a collection. Its columns are compared as those
+/// a board given to an item, an item or a collection put into a collection. A collection file also changes
+/// what is there: it takes an item out of the Trash, and gives a collection it made its cover (`changed`). Its columns are compared as those
 /// of every undo are (`checkUnchanged`), which says nothing of rows beside it: the undo of an add takes
 /// what its own client hung on it along, since a redo brings that back. A move cannot always be done
 /// again.
@@ -53,7 +54,7 @@ struct MovedThings {
 
     /// The item a row files or tags.
     private static func item(of row: LibraryStore.InsertedRow) -> String? {
-        guard ["collection_items", "item_tags"].contains(row.table),
+        guard ["collection_items", "item_tags", "item_details"].contains(row.table),
             case .text(let item)? = row.key["item_id"]
         else { return nil }
         return item
@@ -142,6 +143,16 @@ struct MovedThings {
             }
             throw StoreError.undoConflict("items row is gone")
         }
+        if row.table == "item_details", let item = Self.item(of: row), let id = Self.id(row) {
+            // Somebody removed the detail. What it says now is compared with the other columns.
+            guard try !Self.isThere(db, row.table, id),
+                try !wentBefore(db, row.table, "\(item)/\(id)")
+            else { return }
+            if try Self.isThere(db, "items", item) {
+                throw StoreError.undoChanged(table: "items", id: item, column: "details")
+            }
+            throw StoreError.undoConflict("items row is gone")
+        }
         guard row.table != "tags", let id = Self.id(row) else { return }
         guard try Self.isThere(db, row.table, id) else {
             if try wentBefore(db, row.table, id) { return }
@@ -205,8 +216,13 @@ struct MovedThings {
                     WHERE c.entity = ? AND c.entity_id = ? ORDER BY c.seq DESC LIMIT 1
                     """), arguments: [table, id])
         guard let last, last["op"] == "delete", last["kind"] == "history.undo" else { return false }
-        // An undo, or the undo of what did it again.
-        var undoes = last["undoes"] as String?
+        return try isOfBatch(last["undoes"], db)
+    }
+
+    /// Whether an undo that `undoes` this activity is one of the batch's: an undo of it, or the undo of
+    /// what did it again.
+    private func isOfBatch(_ undone: String?, _ db: Database) throws -> Bool {
+        var undoes = undone
         while let id = undoes,
             let undone = try Row.fetchOne(
                 db.cachedStatement(sql: "SELECT batch_id, undoes FROM activity WHERE id = ?"),
@@ -228,8 +244,55 @@ struct MovedThings {
         case "collection_items":
             return try !isThere(db, filing: text("item_id"), in: text("collection_id"))
         case "item_tags": return try !isThere(db, tagging: text("item_id"), with: text("tag_id"))
-        case "items", "collections": return try !isThere(db, table, text("id"))
+        case "items", "collections", "item_details": return try !isThere(db, table, text("id"))
         default: return false
+        }
+    }
+
+    // MARK: What it changed
+
+    /// A row a move changed and did not make: its key, and what it wrote there.
+    struct Changed {
+        var table: String
+        var key: SQLRow
+        var set: SQLRow
+
+        var id: String { if case .text(let id)? = key["id"] { id } else { "" } }
+        /// It took the item out of the Trash.
+        var isBack: Bool { table == "items" && set["trashed_at"] == .null }
+    }
+
+    /// Those among what an activity did to items and collections, each as it left them.
+    static func changed(_ forward: [RowOp]) -> [Changed] {
+        forward.compactMap { op in
+            guard case .update(let table, let key, let set, _) = op,
+                ["items", "collections"].contains(table)
+            else { return nil }
+            return Changed(table: table, key: key, set: set.filter { $0.key != "updated_at" })
+        }
+    }
+
+    /// The columns of `changed` that somebody changed again since; nil when the row is gone.
+    static func changedSince(_ db: Database, _ changed: Changed) throws -> [String]? {
+        guard ["items", "collections"].contains(changed.table),
+            let row = try Row.fetchOne(
+                db.cachedStatement(sql: "SELECT * FROM \(changed.table) WHERE id = ?"),
+                arguments: [changed.id])
+        else { return nil }
+        return changed.set.filter { column, value in
+            !WriteTx.same(SQLValue(row[column] as DatabaseValue), value)
+        }.map(\.key).sorted()
+    }
+
+    /// Throws when an item that the move took out of the Trash has been put there again since, or is
+    /// gone: the undo would do that person's work over again, or not find it.
+    static func check(_ db: Database, _ changed: Changed) throws {
+        guard changed.isBack else { return }
+        guard let since = try changedSince(db, changed) else {
+            throw StoreError.undoConflict("items row is gone")
+        }
+        if let column = since.first {
+            throw StoreError.undoChanged(table: "items", id: changed.id, column: column)
         }
     }
 
@@ -242,13 +305,19 @@ struct MovedThings {
         let writer = try Row.fetchOne(
             db.cachedStatement(
                 sql: """
-                    SELECT c.client_id, a.batch_id FROM changes c
+                    SELECT c.client_id, a.batch_id, a.kind, a.undoes FROM changes c
                     LEFT JOIN activity a ON a.id = c.activity_id WHERE c.seq = ?
                     """), arguments: [rev])
         if writer?["batch_id"] as String? == batch { return }
         // Its own, which an undo brought back since.
-        if ["collection_items", "item_tags", "collections"].contains(place),
+        if ["collection_items", "item_tags", "item_details", "collections"].contains(place),
             try LibraryStore.wasWritten(db, by: batch, place, id)
+        {
+            return
+        }
+        // A cover it gave: only an undo writes a collection in the name of the batch and not in it.
+        if place == "cover", let kind = writer?["kind"] as String?, kind == "history.undo",
+            try isOfBatch(writer?["undoes"] as String?, db)
         {
             return
         }
@@ -388,14 +457,34 @@ extension LibraryStore {
             }
             return look
         }
+        // What a later part gave a collection of an earlier one: its cover. The newest part comes first.
+        var given: [String: SQLRow] = [:]
         for part in look.parts {
-            look.items += try await pool.read { db in
+            let known = given
+            let found = try await pool.read { db -> (items: Int, changed: [MovedThings.Changed]) in
                 guard let row = try Self.toUndo(db, part),
-                    let inserted = try ActivityJournals.inserted(db, by: part.rawValue)
-                else { return 0 }
-                try Self.checkUnchanged(db, MovedThings.held(inserted), of: part)
+                    let forward = try ActivityJournals.forward(db, of: part.rawValue)
+                else { return (0, []) }
+                let inserted = try Self.insertedRows(forward)
+                let held = MovedThings.held(inserted).map { row in
+                    guard row.table == "collections", let id = MovedThings.id(row),
+                        let later = known[id]
+                    else { return row }
+                    var row = row
+                    row.row.merge(later) { _, later in later }
+                    return row
+                }
+                try Self.checkUnchanged(db, held, of: part)
                 try MovedThings(row, inserted, force: force).check(db)
-                return inserted.count { $0.table == "items" }
+                let changed = MovedThings.changed(forward)
+                for one in changed { try MovedThings.check(db, one) }
+                return (
+                    inserted.count { $0.table == "items" } + changed.count(where: \.isBack), changed
+                )
+            }
+            look.items += found.items
+            for one in found.changed where one.table == "collections" {
+                given[one.id, default: [:]].merge(one.set) { later, _ in later }
             }
         }
         return look
@@ -507,7 +596,18 @@ extension LibraryStore {
             guard let id = MovedThings.id(one), !items.contains(id) else { continue }
             try MovedThings.dropSearchLine(db, of: id)
         }
+        var back = 0
         for op in journal.inverse.reversed() {
+            if case .update(let table, let key, _, let expect) = op,
+                ["items", "collections"].contains(table)
+            {
+                // Into the Trash again, or without the cover, unless somebody changed that since.
+                let changed = MovedThings.Changed(table: table, key: key, set: expect)
+                guard !leaving, try MovedThings.changedSince(db, changed) == [] else { continue }
+                try tx.apply(op)
+                if changed.isBack { back += 1 }
+                continue
+            }
             guard case .delete(let table, let key) = op else { continue }
             func text(_ column: String) -> String {
                 if case .text(let text)? = key[column] { text } else { "" }
@@ -525,6 +625,10 @@ extension LibraryStore {
                 else { continue }
             case "tags":
                 if try MovedThings.isTagInUse(db, op, journal.inserted) { continue }
+            case "item_details":
+                guard !items.contains(text("item_id")),
+                    try MovedThings.isThere(db, table, text("id"))
+                else { continue }
             case "items":
                 guard !items.contains(text("id")), try MovedThings.isThere(db, table, text("id"))
                 else { continue }
@@ -540,7 +644,7 @@ extension LibraryStore {
         let stayed =
             try items.count { try MovedThings.isThere(db, "items", $0) }
             + collections.count { try MovedThings.isThere(db, "collections", $0) }
-        return (journal.inserted.count { $0.table == "items" }, stayed)
+        return (journal.inserted.count { $0.table == "items" } + back, stayed)
     }
 
     /// The items an activity brought that are there, by the change feed.

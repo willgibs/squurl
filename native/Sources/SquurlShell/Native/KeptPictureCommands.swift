@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import SquurlCore
 import SquurlIngest
 import UniformTypeIdentifiers
 

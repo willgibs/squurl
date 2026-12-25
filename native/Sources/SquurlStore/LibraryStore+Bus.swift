@@ -388,7 +388,8 @@ extension LibraryStore {
                 let type = UTType(filenameExtension: ext)
                 row["kind"] = .text(Self.kind(for: type, ext: ext).rawValue)
                 row["mime"] = .of(Self.mime(for: type, ext: ext))
-                row["original_name"] = .text(url.lastPathComponent)
+                let fileName: String? = item.fileName ?? url.lastPathComponent
+                row["original_name"] = .of(fileName)
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
@@ -400,7 +401,7 @@ extension LibraryStore {
                             id: id, row: row, sha256: digest, file: nil, skippedCopy: true,
                             putBack: match.putBack))
                 }
-                let stem = url.deletingPathExtension().lastPathComponent
+                let stem = fileName.map { ($0 as NSString).deletingPathExtension } ?? "item"
                 let path = Self.originalPath(
                     for: id, slug: Self.slug(details.title ?? stem),
                     ext: Self.diskExtension(ext), date: now)

@@ -50,6 +50,9 @@
 - Green ingest tests at GitHub therefore say nothing about writing HEIC: no preview there ever is one. On a real Mac it is made by the graphics processor and the video encoder, which all programs share and may wait for without end: 49 test threads once stood in `CMPhotoScaleAndRotateSessionTransformImage` below `CGImageDestinationFinalize`, and 21 tests ran out of time. In the app a preview waits 5 s for it and is then JPEG or PNG (`HEICEncoder`). `swift test` writes JPEG and PNG on every Mac; a test about HEIC says `Harness(heic: .patient)`, and only a real Mac runs it.
 - `gh run view --log` drops the rest of a step after one very long line (a test argument of 100,000 characters), so a run seems to stop in the middle. The whole log: `gh api repos/{owner}/{repo}/actions/jobs/<job id>/logs`.
 - `Process.waitUntilExit()` after an `await` (so on another thread than `run()`) can miss the exit and never return, with `isRunning` already false: poll `isRunning` or use `terminationHandler`.
+- ImageIO's lossless copy without the place (`CGImageDestinationCopyImageSource`, `kCGImageMetadataShouldExcludeGPS`) answers that it worked for a PNG too, and the PNG still says where it was taken: read what was written again (`TakenPlace`).
+- What a transaction writes is in `changes` at once, its row in `activity` only at the end: asked within the same group, `wasWritten(by: batch)` says no.
+- A file that a move brings in is opened with no link allowed anywhere on its path (`SourceFile.openFound`), and a test's temporary folder lies behind one (`/var`): give it `LibraryStore.realPath`.
 - A helper that returns a `TempDir` or `Harness` must be held: `let (_, x) = helper()` frees it at once and deletes its folder.
 
 ## Service, socket and clients

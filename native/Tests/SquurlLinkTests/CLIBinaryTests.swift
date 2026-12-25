@@ -68,7 +68,7 @@ struct CLIBinaryTests {
             #expect(refused.code != 0 && refused.out.isEmpty)
             #expect(
                 refused.err
-                    == "failed \(name): a collection saved as a file, made by a newer Squurl; update Squurl to open it\n"
+                    == "failed \(name): a collection saved as a file is no item; open it in Squurl to add it\n"
             )
         }
         let mixed = try await rig.run(

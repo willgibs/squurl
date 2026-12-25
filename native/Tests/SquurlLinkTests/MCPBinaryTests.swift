@@ -113,7 +113,7 @@ struct MCPBinaryTests {
         #expect(refusal?["code"] as? String == "INVALID", "\(collection.structured)")
         #expect(
             refusal?["message"] as? String
-                == "a collection saved as a file, made by a newer Squurl; update Squurl to open it")
+                == "a collection saved as a file is no item; open it in Squurl to add it")
         let got = try await agent.call("get_items", ["ids": [itemID]])
         let item = (got.structured["items"] as? [[String: Any]])?.first
         #expect(item?["kind"] as? String == "image", "\(got.structured)")
