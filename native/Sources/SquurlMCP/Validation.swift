@@ -50,14 +50,11 @@ enum SchemaValidator {
                 found.append(ValidationIssue(path: path, message: "at most \(max) characters"))
             }
         case .int, .double:
-            let number: Double =
-                if case .int(let int) = value {
-                    Double(int)
-                } else if case .double(let double) = value { double } else { 0 }
-            if let min = schema["minimum"].flatMap(numberValue), number < min {
+            let number = value.number ?? 0
+            if let min = schema["minimum"]?.number, number < min {
                 found.append(ValidationIssue(path: path, message: "at least \(format(min))"))
             }
-            if let max = schema["maximum"].flatMap(numberValue), number > max {
+            if let max = schema["maximum"]?.number, number > max {
                 found.append(ValidationIssue(path: path, message: "at most \(format(max))"))
             }
         case .array(let elements):
@@ -124,14 +121,6 @@ enum SchemaValidator {
             true
         case ("integer", .double(let double)): double.rounded() == double && double.isFinite
         default: false
-        }
-    }
-
-    private static func numberValue(_ value: JSON) -> Double? {
-        switch value {
-        case .int(let int): Double(int)
-        case .double(let double): double
-        default: nil
         }
     }
 

@@ -88,10 +88,12 @@ enum WriteTools {
         let result = try await context.call(
             "items.update", .object(args.pick(["id", "expectedRev"] + fields)))
         let changed = !(result["activityId"] ?? .null).isNull
+        let item = result["item"].map(ItemRecords.named) ?? .null
+        let note = DetailRecords.of(item).isEmpty ? "" : DetailRecords.notice
         return ToolOutput(
-            summary: changed ? "Updated the item." : "Nothing changed.",
+            summary: (changed ? "Updated the item." : "Nothing changed.") + note,
             structured: [
-                "item": result["item"].map(ItemRecords.named) ?? .null,
+                "item": DetailRecords.shortened(item).item,
                 "activityId": result["activityId"] ?? .null,
             ])
     }

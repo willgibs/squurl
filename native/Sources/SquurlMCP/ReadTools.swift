@@ -95,7 +95,7 @@ enum ReadTools {
     static let conditions: [String: JSON] = [
         "text": Schema.described(
             Schema.string(max: 500),
-            "Words to find, in any order: each must start a word of an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+            "Words to find, in any order: each must start a word of an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows, or of the words of its details. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
         ),
         "tag": Schema.described(
             Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
@@ -155,7 +155,7 @@ enum ReadTools {
     }
 
     /// Whether the text is a filter at all; white space alone is none, and `best_match` refuses it.
-    private static func asksForWords(_ text: String?) -> Bool {
+    static func asksForWords(_ text: String?) -> Bool {
         !(text ?? "").unicodeScalars.allSatisfy(\.properties.isWhitespace)
     }
 
@@ -183,14 +183,16 @@ enum ReadTools {
                 "limit": Schema.integer(min: 1, max: 100, default: 30),
                 "cursor": Schema.described(
                     Schema.contract("Cursor"),
-                    "The cursor from the previous page; the other filters are then ignored."),
+                    "The cursor from the previous page; the other filters are then ignored. Give text again to be told matchedDetail."
+                ),
             ]) { _, new in new }),
         outputSchema: Schema.object(
             [
                 "total": Schema.described(
                     Schema.count,
                     "How many items match, on all pages. 0 when the items only come closest."),
-                "items": Schema.objects, "cursor": Schema.nullableID,
+                "items": Schema.described(Schema.objects, matchedDescription),
+                "cursor": Schema.nullableID,
                 "closest": Schema.described(Schema.anyObject, closestDescription),
             ],
             required: ["total", "items", "cursor"]),
@@ -212,38 +214,60 @@ enum ReadTools {
         let page = try await context.call("items.query", .object(params))
         let ids = (page["rows"]?.array ?? []).compactMap { $0.array?.first }
         let items = try await ItemRecords.fetch(ids, context).found
-        let total = page["total"]?.int ?? 0
+        let matched =
+            asksForWords(args.string("text"))
+            ? await DetailRecords.matched(args.string("text") ?? "", in: items, context) : [:]
         let cursor = page["cursor"] ?? .null
-        let more = cursor.isNull ? "" : " Pass the cursor for more."
-        var structured: [String: JSON] = [
-            "total": .int(total), "items": .array(items.map(ItemRecords.summary)),
-            "cursor": cursor,
-        ]
-        guard let closest = page["closest"], !closest.isNull else {
-            return ToolOutput(
-                summary: "Found \(counted(total, "item")); returning \(items.count).\(more)",
-                structured: .object(structured))
+        let closest = page["closest"] ?? .null
+        let told = found(
+            page["total"]?.int ?? 0, closest: closest, returning: "\(items.count)")
+        var summary = told.sentence
+        if !matched.isEmpty {
+            summary +=
+                " In \(matched.count) of them the words of a detail matched: see matchedDetail.\(DetailRecords.notice)"
         }
-        structured["closest"] = closest
+        if !cursor.isNull { summary += " Pass the cursor for more." }
+        var structured: [String: JSON] = [
+            "total": .int(told.total),
+            "items": .array(
+                items.map {
+                    ItemRecords.summary($0).setting(
+                        "matchedDetail", matched[$0["id"] ?? .null])
+                }), "cursor": cursor,
+        ]
+        if !closest.isNull { structured["closest"] = closest }
+        return ToolOutput(summary: summary, structured: .object(structured))
+    }
+
+    /// What a search found, as a number and a sentence. Items that only come closest are not counted
+    /// as found, and the sentence says it. `returning` is what the answer holds of them.
+    static func found(_ total: Int, closest: JSON, returning: String) -> (
+        total: Int, sentence: String
+    ) {
+        let items = counted(total, "item")
+        guard !closest.isNull else { return (total, "Found \(items); returning \(returning).") }
         guard closest["most"] == closest["words"] else {
-            structured["total"] = 0
-            return ToolOutput(
-                summary:
-                    "No item has all of these words.\(missing(closest)) These are not matches, only the \(counted(total, "item")) that come closest, the closest first; returning \(items.count).\(more)",
-                structured: .object(structured))
+            let near =
+                total == 1
+                ? "This is not a match, only the item that comes closest"
+                : "These are not matches, only the \(items) that come closest, the closest first"
+            return (
+                0,
+                "No item has all of these words.\(missing(closest)) \(near); returning \(returning)."
+            )
         }
         let colors = quoted(closest["colors"])
         let taken =
             colors.isEmpty
             ? "though none has exactly these words"
             : "reading \(colors.joined(separator: ", ")) as color"
-        return ToolOutput(
-            summary:
-                "Found \(counted(total, "item")), \(taken); returning \(items.count).\(more)",
-            structured: .object(structured))
+        return (total, "Found \(items), \(taken); returning \(returning).")
     }
 
-    private static let closestDescription =
+    private static let matchedDescription =
+        "detailCount: how many details an item has, when it has any. matchedDetail, when words of text are in one of them: its id, its place, who made it (madeBy), and a snippet of its words."
+
+    static let closestDescription =
         "Only when no item has every word of text as it is. words: how many words were looked for (a word like the or with is not); most: how many of them the first item has; missing: the words no item has; colors: the words read as colors. When most is words, the items have them all; otherwise they only come closest."
 
     private static func quoted(_ words: JSON?) -> [String] {
@@ -259,7 +283,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
+            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state, and its details: the parts somebody pointed at) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
@@ -267,13 +291,26 @@ enum ReadTools {
                     Schema.boolean,
                     "Also return the text read in each item’s picture as imageText (at most 20,000 characters, cut at a line end; imageTextTruncated says when it was cut). Default false."
                 ),
+                "allDetails": Schema.described(
+                    Schema.boolean,
+                    "Of one id: every detail it has, with its words whole and its dates. Default false: the first \(DetailRecords.shownMax) of each item, words cut at \(DetailRecords.wordsMax) characters."
+                ),
             ], required: ["ids"]),
         outputSchema: Schema.object(
-            ["items": Schema.objects, "missing": Schema.ids], required: ["items", "missing"]),
+            [
+                "items": Schema.described(Schema.objects, DetailRecords.description),
+                "missing": Schema.ids,
+            ], required: ["items", "missing"]),
         annotations: .read, scope: .read
     ) { context, args in
+        let all = args.bool("allDetails") == true
+        if all, args["ids"]?.array?.count != 1 {
+            throw ToolError.invalid("allDetails takes one id", path: "$.ids")
+        }
         let result = try await context.call("items.get", ["ids": args["ids"] ?? []])
-        var items = (result["items"]?.array ?? []).map(ItemRecords.named)
+        let records = (result["items"]?.array ?? []).map(ItemRecords.named)
+        let shortened = all ? [] : records.map(DetailRecords.shortened)
+        var items = all ? records.map(DetailRecords.whole) : shortened.map(\.item)
         let missing = result["missing"]?.array ?? []
         var note = ""
         if items.contains(where: ItemRecords.isPDF) {
@@ -285,6 +322,14 @@ enum ReadTools {
             } catch let error as ToolError where error.code == "UNKNOWN_COMMAND" {
                 note += " Text in pictures is not available from this version of Squurl."
             }
+        }
+        if records.contains(where: { !DetailRecords.of($0).isEmpty }) {
+            let cut = shortened.count(where: \.isCut)
+            if cut > 0 {
+                note +=
+                    " \(cut) of them \(cut == 1 ? "has" : "have") more details, or more words in them, than returned: ask for one id with allDetails."
+            }
+            note += DetailRecords.notice
         }
         return ToolOutput(
             summary:
@@ -522,7 +567,7 @@ enum ItemRecords {
     }
 
     /// `{ id, kind, name?, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height,
-    /// addedAt }`.
+    /// addedAt, detailCount? }`.
     static func summary(_ item: JSON) -> JSON {
         var out: [String: JSON] = [:]
         for key in ["id", "kind", "title", "url", "sourceUrl", "width", "height", "addedAt"] {
@@ -532,6 +577,8 @@ enum ItemRecords {
         if !name.isEmpty { out["name"] = .string(name) }
         out["tags"] = .array((item["tags"]?.array ?? []).compactMap { $0["name"] })
         out["collectionIds"] = item["collectionIds"] ?? []
+        let details = DetailRecords.of(item).count
+        if details > 0 { out["detailCount"] = .int(details) }
         return .object(out)
     }
 

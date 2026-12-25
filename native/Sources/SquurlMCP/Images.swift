@@ -67,15 +67,17 @@ enum ImageTools {
     static let viewImage = Tool(
         name: "view_image", title: "View images",
         description:
-            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
+            "Look at up to 8 saved items as images, in the order asked, or with place at one part of one. size: thumbnail (Squurl’s \(PreviewJPEG.thumbnailEdge) px preview), large (its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, large instead, marked fallbackFrom). pending: pictures still being prepared; ask again in a few seconds. unavailable: pictures that cannot be sent, each with a reason. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 8),
                 "size": Schema.enumeration(["thumbnail", "large", "original"], default: "large"),
+                "place": Schema.described(DetailTools.place, placeDescription),
             ], required: ["ids"]),
         outputSchema: Schema.object(
             [
-                "images": Schema.described(Schema.objects, clearGround), "missing": Schema.ids,
+                "images": Schema.described(Schema.objects, "\(clearGround) \(shownDescription)"),
+                "missing": Schema.ids,
                 "pending": Schema.ids,
                 "unavailable": Schema.objects,
             ], required: ["images", "missing", "pending", "unavailable"]),
@@ -86,6 +88,7 @@ enum ImageTools {
         if size == "original", ids.count > 1 {
             throw ToolError.invalid("original takes one id", path: "$.ids")
         }
+        let part = try part(args)
         let result = try await context.call("items.media", mediaParams(ids, variant: size))
         var images: [JSON] = []
         var blocks: [ImageBlock] = []
@@ -93,7 +96,8 @@ enum ImageTools {
         var pending = result["pending"]?.array ?? []
         var missing = result["missing"]?.array ?? []
         let entries = inOrder(result["media"]?.array ?? [], of: ids)
-        for (entry, shownFirst) in zip(entries, await showAll(entries, variant: size, context)) {
+        let shownAll = await showAll(entries, variant: size, part: part, context)
+        for (entry, shownFirst) in zip(entries, shownAll) {
             guard let id = entry["id"] else { continue }
             var shown = shownFirst
             if size == "original", shown.block == nil {
@@ -118,6 +122,7 @@ enum ImageTools {
         }
         // Each picture with the name a person sees on its card. The pictures matter more than
         // their names: a failed lookup sends them without.
+        var note = ""
         if !images.isEmpty,
             let named = try? await ItemRecords.fetch(images.compactMap { $0["id"] }, context)
         {
@@ -128,20 +133,88 @@ enum ImageTools {
                 guard let name = names[image["id"] ?? .null], !name.isEmpty else { return image }
                 return image.setting("name", .string(name))
             }
+            if part != nil { note = blur(images[0], entries.first, of: named.found.first) }
         }
-        var parts = ["Returning \(counted(images.count, "image"))"]
+        var parts = [
+            part != nil && !images.isEmpty
+                ? "Returning 1 image: the frame, and around it, paler, what it leaves out; shown is that part of the picture, in the form of place"
+                : "Returning \(counted(images.count, "image"))"
+        ]
         if !pending.isEmpty {
             parts.append("\(pending.count) still being prepared, try again shortly")
         }
         if !missing.isEmpty { parts.append("\(missing.count) with no image") }
         if !unavailable.isEmpty { parts.append("\(unavailable.count) that cannot be sent") }
         return ToolOutput(
-            summary: parts.joined(separator: "; ") + ".",
+            summary: parts.joined(separator: "; ") + "." + note,
             structured: [
                 "images": .array(images), "missing": .array(missing), "pending": .array(pending),
                 "unavailable": .array(unavailable),
             ],
             images: blocks)
+    }
+
+    private static let placeDescription =
+        "Only this part of the picture of one id, with some of what lies around it, small parts enlarged: to check a frame before edit_details gets it, to see a detail by its place, or to read what is small. Fractions of the whole picture, from the top left corner. Of a PDF only the first page can be shown, of a video only the still."
+
+    private static let shownDescription =
+        "With place, shown is what the image holds, the part around the frame included, as fractions of the whole picture in the form of place, and pixels how many Squurl’s preview has there: with fewer than width and height the image is enlarged."
+
+    /// The part asked for, when there is one that can be shown.
+    private static func part(_ args: Arguments) throws -> PicturePart? {
+        guard let place = args["place"] else { return nil }
+        guard args["ids"]?.array?.count == 1 else {
+            throw ToolError.invalid("place takes one id", path: "$.ids")
+        }
+        var issues = PicturePart.issues(place, at: "$.place")
+        if let size = args.string("size"), size != "large" {
+            issues.append(ValidationIssue(path: "$.size", message: "place goes without size"))
+        }
+        if let page = place["page"]?.int, page > 1 {
+            issues.append(
+                ValidationIssue(
+                    path: "$.place.page", message: "only the first page of a PDF can be shown"))
+        }
+        if place["at"] != nil {
+            issues.append(
+                ValidationIssue(
+                    path: "$.place.at",
+                    message: "only the still of a video can be shown; leave at out to see it"))
+        }
+        guard issues.isEmpty else { throw ToolError.invalid(issues: issues) }
+        return PicturePart(place)
+    }
+
+    /// Said where a part has few pixels in the preview, or the picture more than it: else an agent
+    /// takes the blur for the picture's.
+    private static func blur(_ image: JSON, _ preview: JSON?, of item: JSON?) -> String {
+        guard let pixels = image["pixels"], let wide = pixels["width"]?.int, wide > 0,
+            let high = pixels["height"]?.int, let shown = image["width"]?.int
+        else { return "" }
+        let enlarged = Double(shown) / Double(wide)
+        // A PDF's page is as sharp as it is drawn.
+        let sharper =
+            item.map(ItemRecords.isPDF) == true
+            ? .infinity
+            : Double(item?["width"]?.int ?? 0) / Double(max(1, preview?["width"]?.int ?? 0))
+        guard enlarged > 1.05 || sharper >= 1.5 else { return "" }
+        var said = " Squurl’s preview has \(wide) by \(high) pixels here"
+        if enlarged > 1.05 { said += ", enlarged \(times(enlarged))" }
+        if sharper >= 1.5 {
+            said +=
+                sharper.isFinite
+                ? "; the picture itself has \(times(sharper)) as many each way"
+                : "; the page itself is sharper"
+            said += ", so blur here is not the picture’s"
+            // A pixel of the preview is then as wide as the stroke of a letter.
+            if sharper >= 3 { said += ": give the frame a little room" }
+        }
+        return said + "."
+    }
+
+    private static func times(_ factor: Double) -> String {
+        let tenths = (factor * 10).rounded() / 10
+        return tenths == tenths.rounded() ? "\(Int(tenths)) times" : "\(tenths) times"
     }
 
     /// The core's entries in the order the ids were asked.
@@ -161,11 +234,13 @@ enum ImageTools {
 
     /// Each conversion on the preview queue, a few at once; answers keep the entries' order. A
     /// picture's deadline starts when its turn comes, so it is not spent waiting on the others.
-    static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
+    static func showAll(
+        _ entries: [JSON], variant: String, part: PicturePart? = nil, _ context: Context
+    ) async -> [Shown] {
         await map(entries, atOnce: picturesAtOnce) {
             // Nobody reads a cancelled call's answer: it starts no more conversions.
             if Task.isCancelled { return Shown(reason: Reason.timedOut) }
-            return await show($0, variant: variant, context)
+            return await show($0, variant: variant, part: part, context)
         }
     }
 
@@ -195,7 +270,9 @@ enum ImageTools {
         var reason = ""
     }
 
-    static func show(_ entry: JSON, variant: String, _ context: Context) async -> Shown {
+    static func show(
+        _ entry: JSON, variant: String, part: PicturePart? = nil, _ context: Context
+    ) async -> Shown {
         guard let path = entry["path"]?.string else { return Shown(reason: Reason.none) }
         let root = context.session.libraryRoot
         if variant == "original" {
@@ -216,15 +293,20 @@ enum ImageTools {
         case .tooLarge: return Shown(reason: Reason.tooLarge)
         case .unreadable: return unreadable(context)
         case .data(let data):
-            switch await PreviewJPEG.convert(data) {
+            switch await PreviewJPEG.convert(data, part: part) {
             case .success(let jpeg):
                 let block = ImageBlock(
                     base64: jpeg.data.base64EncodedString(), mimeType: "image/jpeg")
-                return Shown(
-                    block: block,
-                    record: record(
-                        entry, variant, block.mimeType, .int(jpeg.width),
-                        .int(jpeg.height)))
+                var record = record(
+                    entry, variant, block.mimeType, .int(jpeg.width), .int(jpeg.height))
+                if let shown = jpeg.shown {
+                    record =
+                        record.setting("shown", shown.place)
+                        .setting(
+                            "pixels",
+                            ["width": .int(shown.pixelsWide), "height": .int(shown.pixelsHigh)])
+                }
+                return Shown(block: block, record: record)
             case .failure(.undecodable): return Shown(reason: Reason.undecodable)
             case .failure(.tooLarge): return Shown(reason: Reason.tooLarge)
             case .failure(.timedOut): return Shown(reason: Reason.timedOut)

@@ -133,6 +133,20 @@ struct ToolError: Error, Sendable {
         ToolError(sentence: Sentence.noSheet, code: "INTERNAL", message: message, retryable: true)
     }
 
+    /// What the shim itself finds in the way of a change, before anything is changed: in the core's
+    /// own code and reason, with the place in the arguments.
+    static func notApplied(
+        _ code: String, _ message: String, reason: String?, _ more: [String: JSON] = [:],
+        path: String
+    ) -> ToolError {
+        var details = more
+        if let reason { details["reason"] = .string(reason) }
+        return ToolError(
+            sentence: Sentence.notApplied, code: code, message: message,
+            details: details.isEmpty ? nil : .object(details),
+            issues: [["path": .string(path), "message": .string(message)]])
+    }
+
     static func notFound(_ message: String) -> ToolError {
         ToolError(sentence: Sentence.notApplied, code: "NOT_FOUND", message: message)
     }

@@ -175,7 +175,7 @@ export const commandTable = {
     summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows, the words on a PDF's pages, the words of its details), with the place in the picture's text where a word matched, the page of a PDF to open, and the detail that matched. Lists apart ids that do not exist.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "items.similar": {
@@ -359,7 +359,7 @@ export const commandTable = {
     summary: "Point at a part of an item's picture, with words or none: a frame in fractions of the picture as it is seen, from its top left corner. An item holds at most 50 details, with 20000 characters of words in all of them together. items.get returns them with the item.",
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "details.update": {
@@ -367,7 +367,7 @@ export const commandTable = {
     summary: "Change where a detail is or its words.",
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "details.remove": {
@@ -375,7 +375,7 @@ export const commandTable = {
     summary: "Remove a detail from its item. The picture is untouched; undoable.",
     scope: "organize",
     mutates: true,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "boards.list": {

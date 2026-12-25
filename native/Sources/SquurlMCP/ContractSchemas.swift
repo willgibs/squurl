@@ -261,6 +261,53 @@ enum ContractSchemas {
             "minLength": 1,
             "type": "string"
           },
+          "DetailID": {
+            "description": "A detail of an item's picture: \"det_\" and a 26-character ULID.",
+            "pattern": "^det_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "det"
+          },
+          "DetailPlace": {
+            "description": "Where a detail is: a frame on the picture as it is seen now (turned as it is shown, with its clear ground), in fractions of its width and height from the top left corner, kept to six decimals. When the item's file is replaced, the same fractions are of the new picture.",
+            "properties": {
+              "at": {
+                "minimum": 0,
+                "type": "number"
+              },
+              "height": {
+                "maximum": 1,
+                "minimum": 0.000001,
+                "type": "number"
+              },
+              "page": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "width": {
+                "maximum": 1,
+                "minimum": 0.000001,
+                "type": "number"
+              },
+              "x": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "y": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "type": "object"
+          },
           "HexColor": {
             "description": "Lowercase #rrggbb.",
             "pattern": "^#[0-9a-f]{6}$",

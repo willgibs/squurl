@@ -594,7 +594,7 @@ features:
       - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
   - id: agents.sheet
     area: agents
-    does: "An agent looks at up to 50 items at once on a contact sheet, each with a number, and asks for the colors of a collection or of what a search finds."
+    does: "An agent looks at up to 50 items at once on a contact sheet, each with a number, sees what comes closest when a search finds nothing, and asks for the colors of a collection or of what a search finds."
     tests:
       - packages/api/conformance/scenarios/115-contact-sheet.yaml
       - packages/api/conformance/scenarios/78-library-colors.yaml
@@ -603,6 +603,16 @@ features:
       - native/Tests/SquurlShellTests/ContactSheetConsentTests.swift
       - native/Tests/SquurlMCPTests/SheetToolTests.swift
       - native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift
+  - id: agents.details
+    area: agents
+    does: "An agent reads the parts of a picture somebody pointed at, finds an item by their words, looks at one closely, and at the Organize level points at parts itself, with a line why. A call that is wrong anywhere changes nothing."
+    by_hand: "A real agent app: point at three things in a dense screenshot, and see whether the frames sit."
+    tests:
+      - packages/api/conformance/scenarios/130-details.yaml
+      - native/Tests/SquurlMCPTests/DetailToolsTests.swift
+      - native/Tests/SquurlMCPTests/PicturePartTests.swift
+      - native/Tests/SquurlLinkTests/AgentDetailsBinaryTests.swift
+      - native/Tests/SquurlLinkTests/CLIMoreTests.swift
   - id: agents.boards
     area: agents
     does: "An agent app at the Organize level lays out a board from what was saved and writes on it. Squurl works out the places, the agent can look at what it made, and one step takes it back."

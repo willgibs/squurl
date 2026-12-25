@@ -113,6 +113,16 @@ import Testing
         #expect(query.params["closest"] == true)
     }
 
+    @Test func oneThatComesClosestIsSaidAsOne() {
+        let told = ReadTools.found(
+            1, closest: ["words": 2, "most": 1, "missing": [], "colors": []], returning: "1")
+        #expect(told.total == 0)
+        #expect(
+            told.sentence
+                == "No item has all of these words. This is not a match, only the item that comes closest; returning 1."
+        )
+    }
+
     @Test func onlyWordsAreAskedForWhatComesClosest() async throws {
         for args: JSON in [[:], ["text": " "], ["color": 255]] {
             let link = Self.link()

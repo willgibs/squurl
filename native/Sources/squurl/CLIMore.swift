@@ -69,20 +69,36 @@ extension CLI {
         "id", "kind", "title", "note", "url", "sourceUrl", "sourceTitle", "author", "fileName",
         "mime", "byteSize", "width", "height", "duration", "color", "palette", "analysis",
         "imageTextLength", "labels", "capturedAt", "addedAt", "updatedAt", "viewCount",
-        "hiddenAt", "trashedAt", "trashedBy", "rev", "tags", "collectionIds",
+        "hiddenAt", "trashedAt", "trashedBy", "rev", "tags", "collectionIds", "details",
     ]
 
     /// One `key: value` line per field the record has: the known fields in the contract's
-    /// order, then any other, by name. Every value is one inert line.
+    /// order, then any other, by name. Every value is one inert line. Of its details each has a line.
     static func recordLines(_ item: [String: Any]) -> [String] {
         var item = item
         // Its words are on its pages: that none were read from the picture of one says nothing.
         if item["mime"] as? String == "application/pdf" { item["imageTextLength"] = nil }
         let extra = item.keys.filter { !recordKeys.contains($0) }.sorted()
-        return (recordKeys + extra).compactMap { key in
-            guard let value = item[key], !(value is NSNull) else { return nil }
-            return "\(key): \(Terminal.clean(text(of: value)))"
+        return (recordKeys + extra).flatMap { key -> [String] in
+            guard let value = item[key], !(value is NSNull) else { return [] }
+            if key == "details", let details = value as? [[String: Any]] {
+                return details.map { "detail: \(Terminal.clean(detailLine($0)))" }
+            }
+            return ["\(key): \(Terminal.clean(text(of: value)))"]
         }
+    }
+
+    /// `det_… x 0.25 y 0.1 width 0.5 height 0.2 page 2 by Claude: What it is about`: the place in
+    /// fractions of the picture from its top left corner.
+    private static func detailLine(_ detail: [String: Any]) -> String {
+        let place = detail["place"] as? [String: Any] ?? [:]
+        var line = detail["id"] as? String ?? ""
+        for key in ["x", "y", "width", "height", "page", "at"] {
+            if let number = place[key] as? NSNumber { line += " \(key) \(number.stringValue)" }
+        }
+        let maker = detail["madeBy"] as? [String: Any]
+        if let name = maker?["clientName"] ?? maker?["clientId"] { line += " by \(text(of: name))" }
+        return (detail["words"] as? String).map { "\(line): \($0)" } ?? line
     }
 
     private static func text(of value: Any) -> String {
