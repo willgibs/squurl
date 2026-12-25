@@ -25,6 +25,9 @@ public struct IngestConfiguration: Sendable {
     /// The longest one decode may take before it is abandoned and tried again. One that had a
     /// processor for all of it is not (`Decodes`).
     public var decodeLimit: Duration
+    /// Whether there is time on this Mac now, asked where something had none. Tests, which hold back
+    /// what they try, say it themselves.
+    package var hasTime: @Sendable () async -> Bool = Decodes.macHasTime
     /// Called before each decode for an item, on its thread. Tests hold it back there.
     package var decodeBegins: (@Sendable (ItemID) -> Void)?
     /// The longest an add waits for the image header probe (`measure`). Past it the item is
@@ -463,6 +466,8 @@ public actor IngestWorker {
             for task in running { await task.value }
             reader.close()
             drawings.close()
+            // Squurl ends by itself, and not because of a decode that is still out.
+            try? await store.forgetDecodesOut()
         }
         stopping = task
         await task.value
@@ -696,15 +701,20 @@ public actor IngestWorker {
         }
     }
 
-    /// Asks again while the Mac has no time, at last at the next start: a picture that is passed over is
-    /// passed over for good.
+    /// Asks again for as long as the Mac has no time: a picture that is passed over is passed over for
+    /// good. So is one that had none three times on a Mac that has time, or all the older ones would wait
+    /// for it at every start.
     private func patiently<T>(_ look: () async throws -> T?) async throws -> T? {
-        for pause in configuration.laterPauses {
+        let pauses = configuration.laterPauses.isEmpty ? [.seconds(60)] : configuration.laterPauses
+        var (tries, strikes) = (0, 0)
+        while true {
             do { return try await look() } catch let error as IngestError where error.hadNoTime {
-                try await Task.sleep(for: pause)
+                if await configuration.hasTime() { strikes += 1 }
+                if strikes >= LaterTries.strikesMax { return nil }
+                try await Task.sleep(for: pauses[min(tries, pauses.count - 1)])
+                tries += 1
             }
         }
-        return try await look()
     }
 
     /// Returns once nobody is at work, nothing saves the battery and no picture waits for its previews.
@@ -812,7 +822,10 @@ public actor IngestWorker {
             hub.send(.retrying(id, attempt: job.attempts))
             return
         }
-        let end = endOfTries(job, id, error, payload)
+        let isOut = turn.map { pipeline.decodes.isOut(id, $0) } ?? false
+        let asks = payload.later == true && Self.isTime(error)
+        let isFree = asks ? await configuration.hasTime() : false
+        let end = endOfTries(job, id, error, payload, isOut: isOut, macHasTime: isFree)
         (permanent, message) = (end.isPermanent, end.message)
         defer { if !permanent { parked.wake() } }
         // Without a first thumbnail the item is a plain tile; a failed large size is not worth
@@ -845,49 +858,66 @@ public actor IngestWorker {
                 hub.send(.metadata(id))
             }
         }
-        try? await store.failJob(job.id, error: message)
+        try? await store.failJob(job.id, error: message, isOut: isOut)
         hub.send(
             end.waits ? .retrying(id, attempt: job.attempts) : .failed(id, reason: message))
         await announceIdleIfDrained()
     }
 
-    /// In so many runs a file may be left alone because others had time and it had not.
+    /// In so many runs a file may be left alone because it had no time on a Mac that has it.
     static let runsMax = 3
 
+    /// Whether a try ended because time did. Not where macOS itself says that something is not to be had.
+    private static func isTime(_ error: any Error) -> Bool {
+        if case .timedOut? = error as? IngestError { return true }
+        if error as? IngestError == IngestPipeline.stillOut { return true }
+        if case .notNow? = error as? PDFTrouble { return true }
+        return false
+    }
+
     /// What the last of a step's tries comes to. Whatever may pass is tried again later (`laterLoop`);
-    /// what only had no time `waits` for that, and nothing is said against the file.
+    /// what only had no time `waits` for that, and nothing is said against the file. `isOut`: a decode
+    /// of it has not come back. `macHasTime`: time is what it had too little of, and there is some.
     private func endOfTries(
-        _ job: JobRecord, _ id: ItemID, _ error: any Error, _ payload: IngestPipeline.Payload
+        _ job: JobRecord, _ id: ItemID, _ error: any Error, _ payload: IngestPipeline.Payload,
+        isOut: Bool, macHasTime: Bool
     ) -> (isPermanent: Bool, waits: Bool, message: String) {
         let why = String(describing: error)
         let isLater = payload.later == true
+        func forGood(_ why: String) -> (isPermanent: Bool, waits: Bool, message: String) {
+            later.made(id, isLater: isLater)
+            return (true, false, String(describing: IngestError.unreadable(why)))
+        }
         guard (error as? IngestError)?.isPermanent != true else {
             // It was looked at in time.
             later.made(id, isLater: isLater)
             return (true, false, why)
         }
+        // The first tries may have met another video that did it. This one stood in line alone.
+        if isLater, error as? IngestError == .playerEnded { return forGood(why) }
         if !isLater { later.begins(id) }
         // It had its helper at work for all of its time: once in each run is enough of that.
         if let trouble = error as? PDFTrouble, trouble.passing == nil {
             later.leaves(id)
             return (false, false, LibraryStore.leftAlone + why)
         }
-        if isLater, later.failed(id) {
-            // A helper is judged by the time it had. Of what is decoded here it is only known that
-            // others were done meanwhile: the third run in which that is so is the last.
-            let isHelped = [.pdf, .pages, .drawing]
-                .contains(IngestPipeline.Step(rawValue: job.kind))
-            guard !isHelped, (payload.runs ?? 0) + 1 >= Self.runsMax else {
-                return (false, false, LibraryStore.leftAlone + why)
-            }
-            let end = IngestError.unreadable("it had no time in \(Self.runsMax) runs")
-            return (true, false, String(describing: end))
-        }
-        let waits =
+        let hadNoTime =
             if case .notNow? = error as? PDFTrouble { true } else {
                 (error as? IngestError)?.hadNoTime == true
             }
-        return (false, waits, (waits ? LibraryStore.waiting : LibraryStore.passing) + why)
+        if isLater, later.failed(id, isStrike: macHasTime || !hadNoTime) {
+            // A helper is judged by the time it had, and a decode that came back, only too late, has shown
+            // that it comes to an end. What never came back, or failed by itself, has the third run in
+            // which that is so as its last.
+            let isHelped = [.pdf, .pages, .drawing]
+                .contains(IngestPipeline.Step(rawValue: job.kind))
+            let isLate = hadNoTime && !isOut
+            guard !isHelped, !isLate, (payload.runs ?? 0) + 1 >= Self.runsMax else {
+                return (false, false, LibraryStore.leftAlone + why)
+            }
+            return forGood("in \(Self.runsMax) runs: \(why)")
+        }
+        return (false, hadNoTime, (hadNoTime ? LibraryStore.waiting : LibraryStore.passing) + why)
     }
 
     private func announceIdleIfDrained() async {

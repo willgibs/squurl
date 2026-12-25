@@ -349,6 +349,7 @@ struct Harness {
         (configuration.pdfs, configuration.log) = (pdfs, log)
         (configuration.drawings, configuration.drawingLimit) = (drawings, drawingLimit)
         configuration.tilesStart = .zero
+        configuration.hasTime = { false }
         if let decodeLimit { configuration.decodeLimit = decodeLimit }
         if let laterPauses { configuration.laterPauses = laterPauses }
         worker = IngestWorker(store: store, configuration: configuration)

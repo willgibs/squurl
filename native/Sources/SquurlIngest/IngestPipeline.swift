@@ -120,6 +120,8 @@ struct IngestPipeline: Sendable {
     static let quietWait: TimeInterval = 30
     /// How long the first try to draw an SVG may take.
     static let firstDrawingLimit: Duration = .seconds(4)
+    /// Another decode of what the item holds is out.
+    static let stillOut = IngestError.notNow("an earlier try has not come to its end")
     /// How many times as long a decode may take when it is tried again.
     static let laterLimit = 4
 
@@ -141,6 +143,8 @@ struct IngestPipeline: Sendable {
     /// The longest any one decode may take.
     private var decodeLimit: Duration
     let decodes: DecodeBook
+    /// Those of the looks at older pictures, which wait for no step of the same item, nor it for them.
+    let looks: DecodeBook
     let isQuiet: @Sendable () -> Bool
     let reader: PDFReader
     let drawings: SVGReader
@@ -162,6 +166,7 @@ struct IngestPipeline: Sendable {
         (self.limit, self.decodeLimit) = (limit, limit)
         // One that has a processor to itself reaches the limit and never quite the time.
         self.decodes = DecodeBook(most: limit * 9 / 10, begins: decodeBegins)
+        self.looks = DecodeBook(most: limit * 9 / 10, begins: decodeBegins)
     }
 
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
@@ -213,12 +218,13 @@ struct IngestPipeline: Sendable {
             throw IngestError.unreadable("the stored original is not a file")
         }
         let decodes = decodes.of(id, target)
+        defer { decodes.leave() }
         var patient = self
         if payload.later == true { patient.decodeLimit = limit * Self.laterLimit }
         do {
             // Another would take another thread, and wait as this one does.
             if decodes.isOut {
-                throw decodes.verdict(.notNow("an earlier try has not come to its end"))
+                throw decodes.verdict(Self.stillOut)
             }
             let outcome = try await IngestExecutor.$decodes.withValue(decodes) {
                 [patient, payload] in
@@ -529,14 +535,14 @@ struct IngestPipeline: Sendable {
         _ first: CGImage, _ id: ItemID, _ target: IngestTarget, instead: Bool
     ) async throws -> Bool {
         let layout = self.layout
-        let appearance = try await IngestExecutor.run(limit: decodeLimit) {
+        let appearance = try await IngestExecutor.run(limit: decodeLimit) { awaited in
             let thumb = try Rendering.scaled(first, longEdge: 256)
-            try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
+            try Self.write(thumb, id, .thumb256, layout, quality: 0.7, awaited)
             let medium = try Rendering.scaled(first, longEdge: 768)
-            try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
-            try Self.write(first, id, .thumb1536, layout: layout, quality: 0.78)
+            try Self.write(medium, id, .thumb768, layout, quality: 0.78, awaited)
+            try Self.write(first, id, .thumb1536, layout, quality: 0.78, awaited)
             // Of a video or an animation that lay there before.
-            if instead { layout.remove(id, .poster) }
+            if instead { try awaited.leave { layout.remove(id, .poster) } }
             return AppearanceExtractor.extract(from: thumb)
         }
         return try await store.recordAppearance(
@@ -674,8 +680,8 @@ struct IngestPipeline: Sendable {
             let frame = try await IngestExecutor.deadline(limit: decodeLimit) {
                 try await Rendering.videoFrame(of: url, duration: duration, maxPixel: 1536)
             }
-            try await IngestExecutor.run(limit: decodeLimit) {
-                try Self.write(frame, id, .poster, layout: layout, quality: 0.78)
+            try await IngestExecutor.run(limit: decodeLimit) { awaited in
+                try Self.write(frame, id, .poster, layout, quality: 0.78, awaited)
             }
             events.append(.variant(id, .poster))
             thumb = try await IngestExecutor.run(limit: decodeLimit) {
@@ -686,12 +692,12 @@ struct IngestPipeline: Sendable {
             // look on.
             let isWatched = payload.behind != nil || payload.isFirst == true
             thumb =
-                try await IngestExecutor.run(limit: decodeLimit) {
+                try await IngestExecutor.run(limit: decodeLimit) { awaited in
                     guard isWatched else {
                         return try Rendering.thumbnail(of: url, maxPixel: 256)
                     }
                     let medium = try Rendering.thumbnail(of: url, maxPixel: 768)
-                    try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+                    try Self.write(medium, id, .thumb768, layout, quality: 0.78, awaited)
                     return try Rendering.scaled(medium, longEdge: 256)
                 }
             if isWatched {
@@ -699,10 +705,12 @@ struct IngestPipeline: Sendable {
                 next.hasCard = true
             }
         }
-        let appearance = try await IngestExecutor.run(limit: decodeLimit) {
-            try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
+        let appearance = try await IngestExecutor.run(limit: decodeLimit) { awaited in
+            try Self.write(thumb, id, .thumb256, layout, quality: 0.7, awaited)
             // Of a video or an animation that lay there before.
-            if payload.force, media == "image" { layout.remove(id, .poster) }
+            if payload.force, media == "image" {
+                try awaited.leave { layout.remove(id, .poster) }
+            }
             return AppearanceExtractor.extract(from: thumb)
         }
         events.append(.variant(id, .thumb256))
@@ -748,14 +756,14 @@ struct IngestPipeline: Sendable {
         var events: [IngestEvent] = []
         let animated = media == "animated"
         let hasMedium = payload.hasCard == true && layout.existing(id, .thumb768) != nil
-        try await IngestExecutor.run(limit: decodeLimit) {
+        try await IngestExecutor.run(limit: decodeLimit) { awaited in
             let medium = try Rendering.scaled(big, longEdge: 768)
             if !hasMedium {
-                try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+                try Self.write(medium, id, .thumb768, layout, quality: 0.78, awaited)
             }
-            try Self.write(big, id, .thumb1536, layout: layout, quality: 0.78)
+            try Self.write(big, id, .thumb1536, layout, quality: 0.78, awaited)
             // A still frame for animated images, so a poster can be asked for any item.
-            if animated { try Self.write(medium, id, .poster, layout: layout, quality: 0.78) }
+            if animated { try Self.write(medium, id, .poster, layout, quality: 0.78, awaited) }
         }
         guard try await store.ingestTarget(id)?.isStill(target) == true else { return nil }
         if !hasMedium { events.append(.variant(id, .thumb768)) }
@@ -765,12 +773,12 @@ struct IngestPipeline: Sendable {
     }
 
     private static func write(
-        _ image: CGImage, _ id: ItemID, _ variant: MediaVariant, layout: DerivedLayout,
-        quality: Double
+        _ image: CGImage, _ id: ItemID, _ variant: MediaVariant, _ layout: DerivedLayout,
+        quality: Double, _ awaited: Awaited
     ) throws {
         let ext = try DerivedEncoder.write(
-            image, layout: layout, id: id, variant: variant, quality: quality)
-        layout.removeStale(id, variant, keeping: ext)
+            image, layout: layout, id: id, variant: variant, quality: quality, awaited: awaited)
+        try awaited.leave { layout.removeStale(id, variant, keeping: ext) }
     }
 }
 

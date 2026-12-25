@@ -15,6 +15,8 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     case timedOut(Duration)
     /// The Mac could not see to it just now.
     case notNow(String)
+    /// What macOS plays videos with ended while it was at work on this one: because of it, or of another.
+    case playerEnded
 
     public var description: String {
         switch self {
@@ -22,6 +24,7 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
         case .encodeFailed(let reason): "encode failed: \(reason)"
         case .timedOut(let limit): "decoding took longer than \(limit)"
         case .notNow(let reason): "not done: \(reason)"
+        case .playerEnded: "not done: what plays videos ended"
         }
     }
 
@@ -33,7 +36,7 @@ public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     /// Whether nobody came to look at the file: it can be whatever it seems to be.
     public var hadNoTime: Bool {
         switch self {
-        case .timedOut, .notNow: true
+        case .timedOut, .notNow, .playerEnded: true
         case .unreadable, .encodeFailed: false
         }
     }
@@ -384,10 +387,10 @@ public enum MediaProbe {
     /// videos was just started anew. Nil for everything else.
     static func failure(_ error: any Error) -> IngestError? {
         guard let code = (error as? AVError)?.code else { return nil }
-        // The last two have no name on the Mac: media services were reset, an operation interrupted.
+        // These two have no name on the Mac: media services were reset, an operation interrupted.
+        if code.rawValue == -11819 { return .playerEnded }
         guard
-            [.decoderTemporarilyUnavailable, .outOfMemory].contains(code)
-                || [-11819, -11847].contains(code.rawValue)
+            [.decoderTemporarilyUnavailable, .outOfMemory].contains(code) || code.rawValue == -11847
         else { return nil }
         return .notNow("no decoder for the video (\(code.rawValue))")
     }
