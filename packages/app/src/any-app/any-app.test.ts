@@ -30,7 +30,12 @@ describe("what typed words ask for", () => {
       name: "Green",
       words: "packaging",
     });
-    expect(read("#2f7d4f").color).toEqual({ color: 0x2f7d4f, name: "2F7D4F", words: "" });
+    expect(read("#2f7d4f").color).toEqual({
+      color: 0x2f7d4f,
+      word: "2F7D4F",
+      name: "2F7D4F",
+      words: "",
+    });
     // Six letters that are also hex digits are a word.
     expect(read("facade").color).toBeNull();
     expect(read("greenhouse").color).toBeNull();

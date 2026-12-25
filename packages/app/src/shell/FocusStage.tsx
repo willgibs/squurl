@@ -1064,7 +1064,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </button>
           }
         />
-        <MenuContent anchor={capsule} align="start" label="Zoom" finalFocus={false}>
+        <MenuContent anchor={capsule} align="start" sideOffset={8} label="Zoom" finalFocus={false}>
           <MenuItem shortcut="⌘0" onClick={said(() => toFit())}>
             Fit
           </MenuItem>

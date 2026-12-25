@@ -194,7 +194,7 @@ test("a read is a row in the history's words with no Undo, also when it comes wh
   await act(page, "Cursor", "read");
   await expect(read).toContainText("Searched the library 2 times");
   await expect(
-    popover(page).getByRole("list", { name: "Just now" }).getByRole("listitem"),
+    popover(page).getByRole("list", { name: "Recent activity" }).getByRole("listitem"),
   ).toHaveCount(1);
   await expect(popover(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });

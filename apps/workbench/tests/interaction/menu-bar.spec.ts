@@ -53,6 +53,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "item.openFocused": "Open:false",
     "selection.reveal": "Show in Finder:false",
     "selection.openFile": "Open in Default App:false",
+    "selection.hide": "Hide:false",
     "selection.trash": "Move to Trash:false",
     "history.undo": "Undo:false",
     "history.redo": "Redo:false",
@@ -117,7 +118,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
 
 test("the page says editing while the search has focus, and not after", async ({ page }) => {
   await open(page);
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await search.focus();
   await expect.poll(() => editing(page)).toBe(true);
   await search.evaluate((el) => (el as HTMLElement).blur());

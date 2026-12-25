@@ -116,7 +116,7 @@ test("a field that is typed in keeps the words, whatever else the menu was for",
   await holdClosing(page);
   await row(page, "Fit Board").click();
   await page.keyboard.press("Meta+f");
-  const search = page.getByRole("searchbox", { name: "Search this view" });
+  const search = page.getByRole("searchbox", { name: "Search the library" });
   await expect(search).toBeFocused();
   await letGo(page);
   await page.keyboard.type("red");

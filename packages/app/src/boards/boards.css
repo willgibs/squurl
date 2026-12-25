@@ -557,7 +557,7 @@ body:has(.sq-board-show) .sq-toast-viewport {
 }
 .sq-board-library > .sq-shell-view-line {
   right: 16px;
-  left: 20px;
+  left: 18px;
 }
 .sq-board-library-grid {
   position: absolute;
@@ -826,7 +826,7 @@ img.sq-board-moving {
   right: 0;
 }
 .sq-trash-head > .sq-shell-view-line {
-  margin: -10px var(--sq-grid-gutter) 0 2px;
+  margin: -10px var(--sq-grid-gutter) 0 0;
 }
 .sq-trashed-boards {
   display: flex;

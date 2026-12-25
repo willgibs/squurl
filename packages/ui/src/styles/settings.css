@@ -947,11 +947,12 @@
     margin-bottom: 12px;
   }
   .sq-tags-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--sq-space-3);
     min-height: 40px;
-    padding: 0 10px 0 16px;
+    padding: 0 16px;
     box-sizing: border-box;
     min-width: 0;
   }
@@ -977,14 +978,19 @@
     color: var(--sq-text-secondary);
     white-space: nowrap;
   }
+  /* What can be done with a tag comes in the place of its count, whose end is the row's. */
   .sq-tags-acts {
+    position: absolute;
+    right: 10px;
     display: flex;
-    flex: none;
     gap: 6px;
     opacity: 0;
   }
   .sq-tags-row:is(:hover, :focus-within) .sq-tags-acts {
     opacity: 1;
+  }
+  .sq-tags-row:is(:hover, :focus-within) .sq-tags-saves {
+    opacity: 0;
   }
   .sq-tags-editing {
     flex-direction: column;

@@ -49,10 +49,10 @@ const COMMANDS: PaletteOption[] = [
   command("open", "Open Focused Item", Maximize2, ["↵"]),
   command("add", "Add", Plus),
   command("undo", "Undo", Undo2, ["⌘", "Z"]),
-  command("search", "Search this view", Search, ["⌘", "F"]),
+  command("search", "Search the Library", Search, ["⌘", "F"]),
   command("collections", "Go to Collections", Layers, ["⌘", "2"]),
   command("boards", "Go to Boards", PanelsTopLeft, ["⌘", "3"]),
-  command("all", "Show All", LayoutGrid),
+  command("all", "Go to All", LayoutGrid),
   command("rediscover", "Show Rediscover", History),
 ];
 

@@ -5,7 +5,7 @@ import { openStory, remountStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
 
-const input = (page: Page) => page.locator("input[aria-label='Search this view']");
+const input = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const picker = (page: Page) => page.locator(".sq-shell-dates");
 const from = (page: Page) => picker(page).getByLabel("From", { exact: true });
 const to = (page: Page) => picker(page).getByLabel("To", { exact: true });

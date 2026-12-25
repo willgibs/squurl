@@ -30,7 +30,7 @@ test("landmarks lead to the rail, the toolbar and the grid", async ({ page }) =>
       - navigation "Mode":
         - link "Library"
         - link "Collections"
-      - searchbox "Search this view"
+      - searchbox "Search the library"
       - toolbar "Library actions":
         - button "View"
         - 'button "Agents: none working"'
@@ -118,7 +118,6 @@ test("a card can be pressed the way assistive technology presses it", async ({ p
       - text: 2 selected
       - button "Clear Selection"
       - button "Tag"
-      - button "Hide"
       - button "Move to Trash"
   `);
   // Pressing a selected card takes it out again; clearing is announced.

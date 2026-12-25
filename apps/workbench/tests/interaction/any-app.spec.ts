@@ -4,14 +4,14 @@ import { openStory } from "../helpers/story.ts";
 const story = (name: string) => `app-from-any-app--${name}`;
 const asked = (page: Page) => page.evaluate(() => window.__anyApp?.asked ?? []);
 const names = async (page: Page) => (await asked(page)).map(([what]) => what);
-const field = (page: Page) => page.getByRole("combobox", { name: "Search Squurl" });
+const field = (page: Page) => page.getByRole("combobox", { name: "Search the library" });
 const chosen = (page: Page) => page.locator(".sq-any-tile[data-state]");
 
 test("opened: the keyboard is in the field, and Return copies what is first", async ({ page }) => {
   await openStory(page, story("opened"));
   await expect(field(page)).toBeFocused();
   // As the window's own search says.
-  await expect(field(page)).toHaveAttribute("placeholder", "Search by text");
+  await expect(field(page)).toHaveAttribute("placeholder", "Search the library");
   await expect(page.getByText("Recently saved")).toBeVisible();
   expect(await names(page)).toContain("drawn");
   await expect(chosen(page)).toHaveAttribute("data-state", "first");

@@ -211,8 +211,8 @@ public enum MainMenu {
 
     /// The items that act on saves: disabled while a text field has focus (it keeps ⌘⌫ and ⌘A).
     static let savesCommands: Set<String> = [
-        "item.openFocused", "selection.reveal", "selection.openFile", "selection.trash",
-        "selection.all", "selection.none",
+        "item.openFocused", "selection.reveal", "selection.openFile", "selection.hide",
+        "selection.trash", "selection.all", "selection.none",
     ]
 
     /// File's page items, in groups (a separator between two).
@@ -230,7 +230,10 @@ public enum MainMenu {
             page("selection.reveal", "Show in Finder", symbol: "folder"),
             page("selection.openFile", "Open in Default App", symbol: "arrow.up.forward.app"),
         ],
-        [page("selection.trash", "Move to Trash", "\u{8}", symbol: "trash")],
+        [
+            page("selection.hide", "Hide", symbol: "eye.slash"),
+            page("selection.trash", "Move to Trash", "\u{8}", symbol: "trash"),
+        ],
     ]
 
     static let undoItem = PageItem(

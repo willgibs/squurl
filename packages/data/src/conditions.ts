@@ -51,7 +51,7 @@ export type Condition =
   | { type: "untagged" }
   /**
    * A color (round 14, R14-1 A): pictures that hold it, the nearest first. One at a time. `word` is
-   * the one of `COLOR_WORDS` it was asked for by; absent for a color picked or typed as a number.
+   * what it was asked for by, one of `COLOR_WORDS` or its six digits; absent for a color picked.
    */
   | { type: "color"; color: RGB24; word?: string }
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
@@ -173,7 +173,10 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
       }));
     case "color": {
       const color = parseHex(t);
-      if (color !== null) return [{ condition: { type: "color", color }, name: colorHex(color) }];
+      if (color !== null) {
+        const word = colorHex(color);
+        return [{ condition: { type: "color", color, word }, name: word }];
+      }
       // A color word, or the start of one: "gr" offers Green, Grey and Gray.
       return t
         ? COLOR_WORDS.filter(([word]) => word.startsWith(t))
@@ -203,17 +206,37 @@ export function parseColor(text: string): RGB24 | null {
   return parseHex(text) ?? COLOR_WORDS.find(([w]) => w === word)?.[1] ?? null;
 }
 
-/** A color as a chip names it: by its word ("Teal"), or by its number. */
-function colorName(color: RGB24, word?: string): string {
-  return word ? word.charAt(0).toUpperCase() + word.slice(1) : colorHex(color);
+/** A color as a chip names it: as it was asked for ("Teal", "2F7D4F"), else by the nearest word. */
+function colorName(color: RGB24, word = nearestWord(color)): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+const channels = (color: RGB24) => [color >> 16, (color >> 8) & 255, color & 255];
+/** How far a color is from a gray. */
+const tint = (color: RGB24) => Math.max(...channels(color)) - Math.min(...channels(color));
+/** Under this a color looks black, gray or white, and is never called by one of the others. */
+const NO_TINT = 26;
+
+/** The one of `COLOR_WORDS` that says best what a color looks like. */
+function nearestWord(color: RGB24): string {
+  const of = channels(color);
+  let found = "";
+  let least = Number.POSITIVE_INFINITY;
+  for (const [word, other] of COLOR_WORDS) {
+    if (tint(color) < NO_TINT && tint(other) > 0) continue;
+    const far = Math.hypot(...channels(other).map((v, i) => v - (of[i] as number)));
+    // Of the two spellings of one gray, the later.
+    if (far <= least) [found, least] = [word, far];
+  }
+  return found;
 }
 
 /** A color said in plain words, and the words that are left without it. */
 export interface SaidColor {
   color: RGB24;
-  /** The one of `COLOR_WORDS` it was said by; absent for digits. */
-  word?: string;
-  /** As it was said: "Teal", or six hex digits. */
+  /** What it was said by: one of `COLOR_WORDS`, or its six digits. */
+  word: string;
+  /** As its chip will name it: "Teal", or six hex digits. */
   name: string;
   words: string;
 }
@@ -227,15 +250,16 @@ export interface SaidColor {
 export function saidColor(words: string, conditions: readonly Condition[]): SaidColor | null {
   if (colorOf(conditions) !== null) return null;
   for (const m of words.matchAll(/\S+/g)) {
-    const word = m[0].toLowerCase();
-    const isHex = word.startsWith("#");
-    const color = isHex || COLOR_WORDS.some(([w]) => w === word) ? parseColor(word) : null;
+    const said = m[0].toLowerCase();
+    const isHex = said.startsWith("#");
+    const color = isHex || COLOR_WORDS.some(([w]) => w === said) ? parseColor(said) : null;
     if (color === null) continue;
+    const word = isHex ? colorHex(color) : said;
     const left = `${words.slice(0, m.index)} ${words.slice(m.index + m[0].length)}`;
     return {
       color,
-      ...(isHex ? {} : { word }),
-      name: colorName(color, isHex ? undefined : word),
+      word,
+      name: colorName(color, word),
       words: left.replace(/\s+/g, " ").trim(),
     };
   }

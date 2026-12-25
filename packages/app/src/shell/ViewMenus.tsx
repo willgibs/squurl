@@ -165,7 +165,8 @@ export function ViewMenuContent({ view: v }: { view: ViewChoices }): ReactElemen
     );
   }
   return (
-    <MenuContent align="end" className="sq-shell-view-menu">
+    // 8 px under the glass, whose edge is 4 px below the button.
+    <MenuContent align="end" sideOffset={12} className="sq-shell-view-menu">
       {rows}
       {sizes ? (
         <>

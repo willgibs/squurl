@@ -5,6 +5,7 @@
 import { COLOR_WORDS } from "@squurl/api/search-words";
 import { type ItemID, ItemKindValues, type ItemSort, type RGB24 } from "@squurl/api/types";
 import {
+  colorHex,
   DATE_RANGES,
   isDay,
   PICKS_MOST,
@@ -109,7 +110,9 @@ function condition(v: unknown): Condition | undefined {
     case "color": {
       const c = color(v.color);
       if (c === undefined) return undefined;
-      const said = COLOR_WORDS.some(([word, color]) => word === v.word && color === c);
+      const said =
+        v.word === colorHex(c) ||
+        COLOR_WORDS.some(([word, color]) => word === v.word && color === c);
       return { type: "color", color: c, ...(said ? { word: v.word as string } : {}) };
     }
     default:
@@ -280,6 +283,11 @@ export const PREFERENCES = {
    * part that cannot be read is dropped and the rest kept. Per library: `perLibrary`.
    */
   rediscover: entry<RediscoverKept>("rediscover.day", readKept, readKept(null)),
+  /**
+   * There was something to rediscover the last time, so its row is in the sidebar from the first
+   * frame on. Per library: `perLibrary`.
+   */
+  rediscoverRow: entry<boolean>("rediscover.row", bool, false),
   /** The names of the folders that came in, for the Activity page (moves/names.ts): `perLibrary`. */
   brought: entry<readonly Brought[]>("moves.brought", brought, []),
 } as const;

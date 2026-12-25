@@ -11,8 +11,8 @@ const expect = baseExpect.configure({ timeout: 60_000 });
 const total = (page: Page) =>
   page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
-const field = (page: Page) => page.getByRole("combobox", { name: "Search this view" });
-const search = (page: Page) => page.locator("input[aria-label='Search this view']");
+const field = (page: Page) => page.getByRole("combobox", { name: /^Search / });
+const search = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 
 test.beforeEach(async ({ page }) => {
   await openStory(page, "app-shell--playground");

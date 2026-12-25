@@ -3,7 +3,7 @@ import SquurlModels
 
 /// Said in every writing tool's description.
 let undoNotice =
-    "The user sees the change as it happens; everything this agent does lands in its current batch, which undo reverses in one step unless the same things were changed since."
+    "The user sees the change as it happens; everything this agent does lands in its current batch, which undo reverses in one step."
 
 enum WriteTools {
     /// The add inputs as the core takes them: an `image` is a `data` input. Only the fields

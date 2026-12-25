@@ -192,8 +192,8 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           </h1>
           <p className="sq-agents-lede">
             Apps on this Mac can work with your library through Squurl’s built-in MCP server. You
-            see every change as it happens. A change can be undone unless the same thing was changed
-            since, and the Trash keeps things for 30 days.
+            see every change as it happens. A change can be undone, and the Trash keeps things for
+            30 days.
           </p>
         </div>
         {status === "ready" && props.registryUnavailable ? (
@@ -515,17 +515,14 @@ function NeverRules(): ReactElement {
         <li className="sq-agents-row">
           <Icon icon={Trash2} />
           <span className="sq-agents-grow">Delete anything forever</span>
-          <span className="sq-agents-sub">At any level</span>
         </li>
         <li className="sq-agents-row">
           <Icon icon={Lock} />
           <span className="sq-agents-grow">Change their own access or another app’s</span>
-          <span className="sq-agents-sub">At any level</span>
         </li>
         <li className="sq-agents-row">
           <Icon icon={Settings} />
           <span className="sq-agents-grow">Change Squurl’s settings</span>
-          <span className="sq-agents-sub">At any level</span>
         </li>
       </ul>
     </Section>

@@ -219,7 +219,7 @@ test("the site is heard after the name, but in a search only where the words wer
   page,
 }) => {
   await expect(card(page, 1)).toHaveAccessibleDescription("artic.edu");
-  const search = page.locator("input[aria-label='Search this view']");
+  const search = page.locator(".sq-shell-search .sq-search-input");
   await search.fill("Satta");
   await expect(card(page, 0)).toHaveAccessibleName(/Satta/);
   await expect(page.locator(".sq-grid-card[aria-description]")).toHaveCount(0);

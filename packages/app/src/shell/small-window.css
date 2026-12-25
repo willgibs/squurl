@@ -64,8 +64,19 @@
     bottom: calc(24px + var(--sq-control-lg) + var(--sq-space-2));
   }
 
-  /* A page's last row can be scrolled clear of them. */
+  /* What stands last on each page can be scrolled clear of them: a card, what is said after the
+     cards, a shelf (which has 30 px under it already) and a board. */
   .sq-shell-grid .sq-grid-spacer {
-    padding-bottom: calc(var(--sq-places-room) - var(--sq-grid-gutter));
+    margin-bottom: calc(var(--sq-places-room) - var(--sq-grid-gutter));
+  }
+  .sq-shell-like-end,
+  .sq-first-days {
+    padding-bottom: var(--sq-places-room);
+  }
+  .sq-shell .sq-collections {
+    padding-bottom: calc(var(--sq-places-room) - 30px);
+  }
+  .sq-shell .sq-boards {
+    padding-bottom: var(--sq-places-room);
   }
 }

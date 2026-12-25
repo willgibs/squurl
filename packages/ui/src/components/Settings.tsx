@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Clock, Download, Globe, Info, Sun, Tag, X } from "lucide-react";
+import { Clock, Download, Globe, Info, Settings, Tag, X } from "lucide-react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx";
 import { modalOpen, PopupLayer } from "../modal.ts";
@@ -37,7 +37,7 @@ export interface SettingsSurfaceProps {
 
 /** The rail's pages in order (board R11-4): the board's icons, Agents with the agents' own. */
 const PAGES: readonly [SettingsPage, string, ReactNode][] = [
-  ["general", "General", <Icon key="general" icon={Sun} />],
+  ["general", "General", <Icon key="general" icon={Settings} />],
   ["capture", "Capture", <Icon key="capture" icon={Download} />],
   ["browser", "Browser", <Icon key="browser" icon={Globe} />],
   ["tags", "Tags", <Icon key="tags" icon={Tag} />],

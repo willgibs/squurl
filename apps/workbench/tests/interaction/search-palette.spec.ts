@@ -5,7 +5,7 @@ import { openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
 
-const toolbar = (page: Page) => page.locator("input[aria-label='Search this view']");
+const toolbar = (page: Page) => page.locator(".sq-shell-search .sq-search-input");
 const palette = (page: Page) => page.locator(".sq-palette-layer[data-open]");
 const paletteInput = (page: Page) => palette(page).locator("input");
 const captioned = (page: Page) => page.locator(".sq-grid-card[aria-description]");
@@ -343,7 +343,7 @@ test("every type of chip is the toolbar's own in the palette: its mark, its word
     `From ${String.fromCharCode(0x2068)}Claude Desktop${String.fromCharCode(0x2069)}`,
     "Images",
     "This year",
-    "Color F05A28",
+    "Orange",
     "Untagged",
   ]);
   // No two types share a mark.

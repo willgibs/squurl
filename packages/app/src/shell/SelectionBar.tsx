@@ -1,4 +1,4 @@
-import type { Collection, CollectionID, Tag } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID, Tag } from "@squurl/api/types";
 import {
   Button,
   Divider,
@@ -16,7 +16,6 @@ import {
 } from "@squurl/ui";
 import {
   Eye,
-  EyeOff,
   FolderMinus,
   FolderPlus,
   LayoutDashboard,
@@ -41,6 +40,7 @@ import { onResize } from "../resize.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { tagName } from "./labels.ts";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
+import { useBarStands } from "./useBarStands.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -56,6 +56,8 @@ export type BarAction =
 
 export interface SelectionBarProps {
   count: number;
+  /** The save that is chosen, when it is one. */
+  sole: ItemID | null;
   /** The view the selection is in decides which actions make sense. */
   place: "library" | "hidden" | "trash";
   collections: readonly Collection[];
@@ -72,9 +74,14 @@ export interface SelectionBarProps {
   onDeleteForever?(from: HTMLElement): void;
   /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
   onFocusLeaving?(): void;
-  /** A modal (the focused view) is open over the bar: it stays as it is but cannot be reached. */
-  blocked?: boolean;
+  /** Something is open over the page (the focused view): the bar cannot be reached. */
+  blocked: boolean;
+  /** Whether the bar stands: what else is at the window's foot makes room for it. */
+  onStands(stands: boolean): void;
 }
+
+/** 8 px over the glass, whose edge is 6 px from the buttons in it. */
+const OVER_THE_BAR = 14;
 
 function TagPopover({
   tags,
@@ -105,7 +112,13 @@ function TagPopover({
       <Folding folded={folded} label="Tag">
         <PopoverTrigger render={worded(folded, "Tag", TagIcon)} />
       </Folding>
-      <PopoverContent title="Tag" side="top" align="center" className="sq-shell-tag-popover">
+      <PopoverContent
+        title="Tag"
+        side="top"
+        align="center"
+        sideOffset={OVER_THE_BAR}
+        className="sq-shell-tag-popover"
+      >
         <form
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
@@ -208,14 +221,18 @@ function useFolds(root: RefObject<HTMLElement | null>, says: string): number {
 
 /**
  * The floating selection bar (recipes §5): count, Clear, then what can be done to the selection.
- * It rises when the first item is selected and drops when the selection clears. Left out until
- * that feature exists: Export.
+ * It rises when the first item is selected (`useBarStands` says when) and drops when the selection
+ * clears. Hide is in the card's menu, the palette and the menu bar.
  */
 export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): ReactElement {
   // Keep the last count on screen while the bar drops away.
   const shown = useRef(p.count);
   if (p.count > 0) shown.current = p.count;
-  const open = p.count > 0;
+  const open = useBarStands(p.count, p.sole, p.blocked);
+  const { onStands } = p;
+  useLayoutEffect(() => onStands(open), [open, onStands]);
+  // Not when only the page that has it goes (a mode, the library).
+  useLayoutEffect(() => () => onStands(false), [onStands]);
   const n = shown.current;
   const root = useRef<HTMLDivElement>(null);
   const { onFocusLeaving } = p;
@@ -243,7 +260,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
       ref={root}
       className="sq-shell-selection"
       data-open={open ? "" : undefined}
-      inert={!open || p.blocked === true}
+      inert={!open || p.blocked}
     >
       <ToolbarActions label="Selection" className="sq-shell-selection-bar">
         {/* Not a live region: the grid announces the count once it settles. */}
@@ -281,7 +298,12 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                   render={worded(folded("collection"), "Add to Collection", FolderPlus)}
                 />
               </Folding>
-              <MenuContent side="top" align="center" finalFocus={menuFinalFocus}>
+              <MenuContent
+                side="top"
+                align="center"
+                sideOffset={OVER_THE_BAR}
+                finalFocus={menuFinalFocus}
+              >
                 {p.collections
                   .filter((c) => c.id !== p.inCollection?.id)
                   .map((c) => (
@@ -314,7 +336,12 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                 <Folding folded={folded("board")} label="Add to Board">
                   <MenuTrigger render={worded(folded("board"), "Add to Board", LayoutDashboard)} />
                 </Folding>
-                <MenuContent side="top" align="center" finalFocus={menuFinalFocus}>
+                <MenuContent
+                  side="top"
+                  align="center"
+                  sideOffset={OVER_THE_BAR}
+                  finalFocus={menuFinalFocus}
+                >
                   <AddToBoardRows {...p.toBoard} />
                 </MenuContent>
               </Menu>
@@ -331,13 +358,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                   <Icon icon={Eye} />
                 </IconButton>
               </Tooltip>
-            ) : (
-              <Tooltip content="Hide">
-                <IconButton label="Hide" onClick={() => p.onAction({ kind: "hide" })}>
-                  <Icon icon={EyeOff} />
-                </IconButton>
-              </Tooltip>
-            )}
+            ) : null}
             <Tooltip content="Move to Trash" keys={["⌫"]}>
               <IconButton label="Move to Trash" onClick={() => p.onAction({ kind: "trash" })}>
                 <Icon icon={Trash2} />

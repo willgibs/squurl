@@ -309,7 +309,7 @@ function Library({ view, ids }: { view: BoardView; ids: readonly string[] }): Re
   };
   return (
     <Glass className="bw-library" shape="float">
-      <div className="bw-search">Search by text</div>
+      <div className="bw-search">Search the library</div>
       <div className="bw-columns">
         {columns.map((column) => (
           <div key={column[0]}>

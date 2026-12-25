@@ -30,6 +30,9 @@ import type { BoardDrawing } from "./draw.tsx";
 import { usePDF } from "./usePDF.ts";
 import { useStillness } from "./useStillness.ts";
 
+/** 8 px under the glass, whose edge is 4 px below the buttons in it. */
+const BELOW = 12;
+
 export type BoardAct = (
   what:
     | OrderStep
@@ -151,6 +154,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
             />
             <MenuContent
               align="start"
+              sideOffset={BELOW}
               label={`Actions for ${displayName(p.board)}`}
               finalFocus={toBoard}
             >
@@ -177,7 +181,7 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
               </button>
             }
           />
-          <MenuContent align="center" label="Zoom" finalFocus={toBoard}>
+          <MenuContent align="center" sideOffset={BELOW} label="Zoom" finalFocus={toBoard}>
             <MenuItem shortcut="⇧1" onClick={() => view.fit()}>
               Fit Board
             </MenuItem>

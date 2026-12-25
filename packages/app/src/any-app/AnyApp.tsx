@@ -25,7 +25,7 @@ import { dragOutSaves } from "../grid/drop.ts";
 import { roomOn } from "../grid/tile.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
-import { cleanName, itemLabel, itemName, SEARCH_BY, tagName } from "../shell/labels.ts";
+import { cleanName, itemLabel, itemName, searchIn, tagName } from "../shell/labels.ts";
 import { withVersion } from "../shell/media.ts";
 import { useOneEscape } from "../shell/useOneEscape.ts";
 import { KINDS } from "../shell/views.ts";
@@ -34,6 +34,7 @@ import type { AnyAppHost } from "./host.ts";
 import { aspectOf, inRoom, inRows, type Tile, toward, type Way } from "./rows.ts";
 import { PanelSearch, type Shown } from "./search.ts";
 
+const SEARCH = searchIn("the library");
 /** Between the pictures, around them, and above a row that has a name. */
 const GAP = 8;
 const PAD = 12;
@@ -228,11 +229,11 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
           className="sq-any-input"
           type="text"
           role="combobox"
-          aria-label="Search Squurl"
+          aria-label={SEARCH}
           aria-expanded={layout.tiles.length > 0}
           aria-controls="sq-any-list"
           aria-activedescendant={active ? `sq-any-${active.id}` : undefined}
-          placeholder={SEARCH_BY}
+          placeholder={SEARCH}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
