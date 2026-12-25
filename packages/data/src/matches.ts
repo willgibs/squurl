@@ -1,8 +1,8 @@
 // Why a search's results matched (round 11, board 3, w8): `items.matches` for the cards on screen.
-// A card whose match came only from the text read in its picture, or from a PDF's own pages, carries a
-// caption quoting it. A new title or tag can be a better reason, or an old one gone: after a change
+// A card whose match came only from the text read in its picture, from a PDF's own pages or from what
+// somebody said of a part of its picture (a detail) carries a caption quoting it. A new title or tag can be a better reason, or an old one gone: after a change
 // the cards it touched are asked about again.
-import type { ChangeEntity, ItemID, ItemMatch } from "@squurl/api/types";
+import type { ChangeEntity, DetailID, ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
 import type { ItemChange } from "./library.ts";
@@ -12,7 +12,13 @@ import { Retry } from "./retry.ts";
 /** The most ids one `items.matches` call takes. */
 export const MATCHES_MAX_IDS = 200;
 /** What holds the words an item is found by. */
-const WORDS: ReadonlySet<ChangeEntity> = new Set(["item", "item_tag", "item_text", "tag"]);
+const WORDS: ReadonlySet<ChangeEntity> = new Set([
+  "item",
+  "item_tag",
+  "item_text",
+  "item_detail",
+  "tag",
+]);
 
 /**
  * The snippet of a match found ONLY in the picture's text, or null. "Only" means `fields` names
@@ -27,19 +33,30 @@ export function pictureTextOnly(
   return match.imageTextSnippet ?? null;
 }
 
-/** What a card found by its picture's words quotes; `page` for a PDF's, the page to open it at. */
+/** What a card found by words that do not show on it quotes. */
 export interface FoundWords {
   readonly snippet: string;
+  /** For the words on a PDF's page: the page to open it at. */
   readonly page?: number | undefined;
+  /** For the words of a detail: which one. */
+  readonly detail?: DetailID | undefined;
 }
 
-/** The words of a PDF's pages explain a match as a picture's text does, and before it: they name the
- * page, and a first page's picture says the same words. */
+/** What stands in a picture, and what somebody said of a part of it: nothing a card shows. */
+const UNSEEN: ReadonlySet<string> = new Set(["detail", "pageText", "imageText"]);
+
+/**
+ * What explains a match that nothing on the card does. A detail's words come first: a person or an
+ * agent chose them for this picture. Then those of a PDF's pages, which name the page, and which a
+ * first page's picture says too.
+ */
 export function foundWords(
-  match: Pick<ItemMatch, "fields" | "imageTextSnippet" | "page">,
+  match: Pick<ItemMatch, "fields" | "imageTextSnippet" | "page" | "detail">,
 ): FoundWords | null {
-  const { page } = match;
-  if (page && match.fields.every((f) => f === "pageText" || f === "imageText")) return page;
+  const { page, detail } = match;
+  if (!match.fields.every((f) => UNSEEN.has(f))) return null;
+  if (detail) return { snippet: detail.snippet, detail: detail.id };
+  if (page && !match.fields.includes("detail")) return page;
   const snippet = pictureTextOnly(match);
   return snippet === null ? null : { snippet };
 }
@@ -78,7 +95,7 @@ export class PictureTextMatches {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
-  /** The words for each id whose match came only from its picture's text or its pages. */
+  /** The words for each id whose match nothing on its card explains. */
   getSnapshot = (): ReadonlyMap<ItemID, FoundWords> => this.snap;
 
   private changed(): void {
@@ -141,7 +158,8 @@ export class PictureTextMatches {
       if (this.asked.get(id) !== question) continue;
       const now = words.get(id) ?? undefined;
       const was = this.snippets.get(id);
-      if (now?.snippet === was?.snippet && now?.page === was?.page) continue;
+      if (now?.snippet === was?.snippet && now?.page === was?.page && now?.detail === was?.detail)
+        continue;
       if (now) this.snippets.set(id, now);
       else this.snippets.delete(id);
       any = true;

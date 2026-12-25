@@ -1,5 +1,5 @@
 import { LAYOUT_PAGE_DEFAULT, MAX_IDS, MAX_REQUEST_BYTES } from "@squurl/api";
-import type { Event, ItemID, UndoTarget } from "@squurl/api/types";
+import type { Event, Item, ItemID, UndoTarget } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -16,11 +16,13 @@ import {
   changeState,
   deleteForever,
   emptyTrash,
+  followItem,
   type ItemChange,
   ItemQuery,
   LIMITS,
   LibraryStore,
   PartialChangeError,
+  PictureTextMatches,
   queryKey,
   removeTag,
   undo,
@@ -278,6 +280,71 @@ describe("affectsQuery", () => {
     expect(affectsQuery({ batchId }, ["item_tag"])).toBe(true);
     expect(affectsQuery({ batchId }, ["collection_item"])).toBe(true);
     expect(affectsQuery({ batchId }, ["tag", "collection"])).toBe(false);
+  });
+
+  it("a detail's words are searched, and a batch may have made it", () => {
+    expect(affectsQuery({ text: "handrail" }, ["item_detail"])).toBe(true);
+    expect(affectsQuery({ batchId: "bat_x" as never }, ["item_detail"])).toBe(true);
+    expect(affectsQuery({}, ["item_detail"])).toBe(false);
+    expect(affectsQuery({ tagIds: ["tag_x" as never] }, ["item_detail"])).toBe(false);
+  });
+});
+
+describe("a detail another client makes", () => {
+  it("reaches the open search, its caption and the open item, and so do its new words and its end", async () => {
+    const lib = new MockLibrary({ items: 30, agentAccess: true });
+    const client = connect(lib);
+    const agent = connect(lib, "agent");
+    const store = new LibraryStore(client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const [id] = (await client.call("items.query", { filter: { kinds: ["image"] } })).rows.map(
+      (r) => r[0],
+    ) as [ItemID];
+
+    const search = new ItemQuery(client, { filter: { text: "zwickelbow" }, sort: "newest" });
+    expect(await loadAll(search)).toEqual([]);
+    const captions = new PictureTextMatches(client);
+    captions.setText("zwickelbow");
+    captions.want([id]);
+    store.onItemsChanged((c) => {
+      search.changed(c);
+      captions.follow(c);
+    });
+    let open: Item | null = null;
+    const stop = followItem(client, store, id, (item) => {
+      open = item;
+    });
+    const words = () => open?.details?.map((d) => d.words);
+    await vi.waitFor(() => expect(open?.id).toBe(id));
+    expect(words()).toBeUndefined();
+
+    const place = { x: 0.1, y: 0.2, width: 0.3, height: 0.25 };
+    const { detail } = await agent.call("details.add", {
+      itemId: id,
+      place,
+      words: "The zwickelbow at the landing",
+    });
+    await vi.waitFor(() => {
+      expect(words()).toEqual(["The zwickelbow at the landing"]);
+      expect(search.rows().map((r) => r[0])).toEqual([id]);
+      expect(captions.getSnapshot().get(id)).toEqual({
+        snippet: "The zwickelbow at the landing",
+        detail: detail.id,
+      });
+    });
+
+    await agent.call("details.update", { id: detail.id, words: "Only the wall" });
+    await vi.waitFor(() => {
+      expect(words()).toEqual(["Only the wall"]);
+      expect(search.rows()).toEqual([]);
+      expect(captions.getSnapshot().size).toBe(0);
+    });
+
+    await agent.call("details.remove", { id: detail.id });
+    await vi.waitFor(() => expect(open?.details).toBeUndefined());
+    stop();
+    captions.dispose();
+    store.dispose();
   });
 });
 

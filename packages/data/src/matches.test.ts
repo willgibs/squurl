@@ -1,4 +1,4 @@
-import type { ChangeEntity, ItemID, ItemMatch } from "@squurl/api/types";
+import type { ChangeEntity, DetailID, ItemID, ItemMatch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
 import { CALM_MS } from "./calm.ts";
@@ -18,8 +18,24 @@ describe("foundWords", () => {
     );
     expect(foundWords({ fields: ["imageText"], imageTextSnippet: "k" })).toEqual({ snippet: "k" });
   });
+  it("quotes a detail before the words that merely stand in the picture", () => {
+    const detail = { id: "det_1" as DetailID, snippet: "One warm line" };
+    const said = { snippet: "One warm line", detail: "det_1" };
+    expect(foundWords({ fields: ["detail"], detail })).toEqual(said);
+    expect(
+      foundWords({
+        fields: ["imageText", "pageText", "detail"],
+        imageTextSnippet: "k",
+        page,
+        detail,
+      }),
+    ).toEqual(said);
+  });
   it("is nothing where another text explains the match", () => {
     expect(foundWords({ fields: ["title", "pageText"], page })).toBeNull();
+    const detail = { id: "det_1" as DetailID, snippet: "One warm line" };
+    expect(foundWords({ fields: ["note", "detail"], detail })).toBeNull();
+    expect(foundWords({ fields: [] })).toBeNull();
   });
 });
 
