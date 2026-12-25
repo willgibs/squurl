@@ -78,6 +78,15 @@ describe("the set in the product", () => {
     expect(provenanceLines(manifest)).toHaveLength(pictures.length + manifest.tools.length);
   });
 
+  test("each picture has the color that stands in its place, and few have their strongest there", () => {
+    for (const { id, color } of pictures) {
+      expect(Number.isInteger(color) && color >= 0 && color <= 0xffffff, id).toBe(true);
+    }
+    // The average of a picture is hardly ever one of its colors.
+    const same = pictures.filter((p) => p.color === p.palette[0]?.color);
+    expect(same.length).toBeLessThan(pictures.length / 10);
+  });
+
   test("a person has looked at everything the command asks about", () => {
     expect(arrange(pictures).notes).toEqual([]);
   });
@@ -100,6 +109,7 @@ const picture = (id: string, category: string, apart: number[]): Sample => ({
   width: 1500,
   height: 1800,
   made: "Drawn here. Original work, no third-party content.",
+  color: 0x505050,
   palette: [{ color: 0x2440c8, share: 1000 }],
   labels: [],
   apart,

@@ -12,12 +12,13 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 9802123,
       "palette": [
-        { "color": 13617855, "share": 312 },
+        { "color": 12894649, "share": 342 },
         { "color": 4263452, "share": 236 },
-        { "color": 11118495, "share": 168 },
-        { "color": 2574906, "share": 139 },
-        { "color": 7819342, "share": 76 },
+        { "color": 2903613, "share": 155 },
+        { "color": 9606278, "share": 123 },
+        { "color": 7753806, "share": 75 },
         { "color": 9348278, "share": 69 }
       ],
       "text": "Winterhall\nWinterhall\nW\nFires lit\nWinterhall\nCellar\nfrom four.\nSupper\nFir\nuntil late.\nFrost\n214\nRoom\nCandle",
@@ -32,13 +33,14 @@
       "width": 2400,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 12693749,
       "palette": [
-        { "color": 12758780, "share": 575 },
-        { "color": 13944574, "share": 309 },
-        { "color": 10127057, "share": 39 },
-        { "color": 7757743, "share": 29 },
-        { "color": 5586066, "share": 26 },
-        { "color": 3085165, "share": 22 }
+        { "color": 12758780, "share": 583 },
+        { "color": 14010110, "share": 301 },
+        { "color": 10126801, "share": 40 },
+        { "color": 7757742, "share": 28 },
+        { "color": 5585809, "share": 26 },
+        { "color": 3019629, "share": 22 }
       ],
       "text": "Petal\nQuarter\nOrgan\nEclipse\nLoom\nHinge\nAlpine\nBeacon\nClover\nTide\nRelay\nPulse",
       "labels": [],
@@ -52,12 +54,13 @@
       "width": 2400,
       "height": 800,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 12824950,
       "palette": [
         { "color": 15911492, "share": 344 },
-        { "color": 11450027, "share": 336 },
-        { "color": 12034883, "share": 172 },
-        { "color": 8025656, "share": 84 },
-        { "color": 6515846, "share": 39 },
+        { "color": 11450027, "share": 337 },
+        { "color": 12034883, "share": 170 },
+        { "color": 8091448, "share": 85 },
+        { "color": 6515845, "share": 39 },
         { "color": 7944515, "share": 25 }
       ],
       "text": "Morrow\nFirst\nTea\nHarbour\nLight\nGrey\nGreen tea with lemon baim\nBlack tea with bergamo\nOrchard\n100 g\nRose\nWhite tea with quinc\nThree blends, one good tin",
@@ -72,12 +75,13 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 14669775,
       "palette": [
-        { "color": 15591388, "share": 725 },
-        { "color": 14774647, "share": 62 },
+        { "color": 15591388, "share": 724 },
+        { "color": 14774647, "share": 63 },
         { "color": 11182486, "share": 59 },
-        { "color": 13546716, "share": 57 },
-        { "color": 13545587, "share": 51 },
+        { "color": 13546716, "share": 58 },
+        { "color": 13480050, "share": 50 },
         { "color": 9159895, "share": 46 }
       ],
       "text": "Tide 1\nSky 1\nHarbor\nLagoon\nCobalt 1\nInk 1\nJade 1\nIris 1\nPine 1\nViolet 1\nLeaf 1\nTide 2\nSky 2\nHarba\nPlum 1\nTeal 2\nCobal\nFern 1\nLagoo\nInk 2\nJade\nIris 2\nOrchid\nMoss 1\nPine 2\nViolet\nLeaf 2\nPlum:\nMauve\nLime 1\nFern 2\nTide\nSky\nHart\nCob:\nLage\nInk 3\nOrchic\nFuchsia\nButter 1\nMoss\nping\nViole\nPLUM\nMauvr\nHoney 1\nLime ?\nLeaf\nOrcy\nFuchs\nPeony 1\nFern\nTe:\nInk\nButter\nIris\nRose 1\nSaffron\nMOS\nPeony\nHoney\nRose:\nBlush 1\nRust 1\nSaffro\nBlush\nRust 2\nHone\nBrick 1\nEmber 1\nSafti\nsnid\nBrick 2\nCoral 1\nEmber\nBrick 3\nCoral:\nЕть\nBrick 4\nClay 1\nAC\nBrick 6\nBrick 5\nClay 2\nCora\nEn\nBrick 7\nClay\nCo",
@@ -92,13 +96,14 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 11840637,
       "palette": [
-        { "color": 15591890, "share": 220 },
-        { "color": 2039316, "share": 216 },
-        { "color": 16568349, "share": 204 },
-        { "color": 2068621, "share": 169 },
-        { "color": 10792601, "share": 98 },
-        { "color": 13874218, "share": 93 }
+        { "color": 15976991, "share": 264 },
+        { "color": 15591889, "share": 211 },
+        { "color": 1842196, "share": 187 },
+        { "color": 2003085, "share": 162 },
+        { "color": 10792602, "share": 93 },
+        { "color": 9535526, "share": 83 }
       ],
       "text": "Same-day parcels,\nby bike\nbumbee\nBusy,\nso you\nbumbee\nneedn't\nFrom\nTo\nLow Tide Coffee\n#FFD21F\nPollen\n#191710\nStripe\n#OF8F8C\nCanal\n#FFF8DF\nWax\nAda Finch\nbe\n9 Mill Row\n2 Quay Steps\nB-27\nOrder by two, there by six\nAa",
       "labels": [],
@@ -112,6 +117,7 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 8225424,
       "palette": [
         { "color": 1119001, "share": 581 },
         { "color": 14804461, "share": 209 },
@@ -132,11 +138,12 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11378580,
       "palette": [
-        { "color": 12232084, "share": 329 },
+        { "color": 12232084, "share": 328 },
         { "color": 14407117, "share": 323 },
         { "color": 4604989, "share": 173 },
-        { "color": 7366237, "share": 76 },
+        { "color": 7366238, "share": 77 },
         { "color": 2500648, "share": 63 },
         { "color": 13463625, "share": 36 }
       ],
@@ -152,10 +159,11 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 13155275,
       "palette": [
-        { "color": 15723247, "share": 407 },
-        { "color": 10988989, "share": 286 },
-        { "color": 8879034, "share": 102 },
+        { "color": 15723247, "share": 408 },
+        { "color": 10988989, "share": 287 },
+        { "color": 8879034, "share": 100 },
         { "color": 5780676, "share": 88 },
         { "color": 15715662, "share": 61 },
         { "color": 16735632, "share": 56 }
@@ -172,9 +180,10 @@
       "width": 2400,
       "height": 1560,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 15396332,
       "palette": [
         { "color": 15856625, "share": 865 },
-        { "color": 7651238, "share": 48 },
+        { "color": 7650981, "share": 48 },
         { "color": 16173015, "share": 35 },
         { "color": 12372216, "share": 33 },
         { "color": 15913597, "share": 13 },
@@ -192,12 +201,12 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 15002846,
       "palette": [
-        { "color": 15923185, "share": 653 },
-        { "color": 13229765, "share": 278 },
-        { "color": 4956056, "share": 28 },
-        { "color": 13362819, "share": 22 },
-        { "color": 15517756, "share": 19 }
+        { "color": 15791598, "share": 707 },
+        { "color": 13822404, "share": 171 },
+        { "color": 9352621, "share": 88 },
+        { "color": 14341464, "share": 34 }
       ],
       "text": "JJb\n*\nw\n人\n（C\n口\n80\nd\nV",
       "labels": [],
@@ -211,12 +220,13 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 2368551,
       "palette": [
-        { "color": 1315606, "share": 900 },
-        { "color": 3092274, "share": 51 },
+        { "color": 1315862, "share": 914 },
+        { "color": 3289654, "share": 37 },
         { "color": 5328978, "share": 32 },
         { "color": 9672091, "share": 13 },
-        { "color": 7574215, "share": 4 }
+        { "color": 7705801, "share": 4 }
       ],
       "text": "Quiet\nQ\nseal\nesc\ncontrols\nQ\nSearch everything\n* Seasonal, saved\n2\n68\n白\nSearch by date\nD\nSearch by place\nContinue\nPreview\nCancel\nGain\n+6.2 dB\nReduce motion\nFollow system\nSlate 7\noklch(0.63 0.08 262)\nOn black\n6.0 to 1\nNight light\nRoom tone, north wall\nOn white\n3.5 to 1\nField recording\n0:42\n/ 1:36\nName this board\nFebruary\n2027\nQ\nW\nE\nWinter references\nM\nW\nF\nS\n17/40\nA\nS\nD\nF\nG\n1\n2\n3\n4\n5\n6\n7\nZ\nX\nC\nV\nB\nGrid\nList\nCanvas\nTimeline\nHold to peek\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\nExposure\n+0.70\nUploading 14 files\n64%\n22\n23\n24\n25\n26\n27\n28\nContrast\n24\nBoard shared\nUndo\nFive days\nWed 10 to Sun 14",
       "labels": ["screenshot"],
@@ -230,12 +240,13 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat7.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 14539479,
       "palette": [
-        { "color": 15395044, "share": 849 },
-        { "color": 13419457, "share": 61 },
-        { "color": 1711135, "share": 42 },
-        { "color": 9539984, "share": 20 },
-        { "color": 2371157, "share": 15 },
+        { "color": 15395044, "share": 846 },
+        { "color": 13287871, "share": 63 },
+        { "color": 1776928, "share": 43 },
+        { "color": 8947848, "share": 21 },
+        { "color": 2371415, "share": 14 },
         { "color": 12202281, "share": 13 }
       ],
       "text": "Button, every state\nOne height, four kinds, six states. If you need a seventh, it is probably a link.\nContrast, label on fill\n156\nI 10\nPrimary\n17.8 to 1\nAa\nSecondary\n17.8 to 1\n40\n+\nNew collection\nAa\nQuiet, hover\n13.0 to 1\nAa\nDanger\n6.5 to 1\n1\nAa\nFocus ring on page\n5.2 to 1\n16\n18\n8\nlabel\n16\nRest\nHover\nPressed\nFocus\nDisabled\nBusy\nPress, in milliseconds\nPrimary\nPublish\nPublish\nPublish\nPublish\nPublish\nSecondary\nPreview\nPreview\nPreview\nPreview\nPreview\n100\n200\n300\n400\nQuiet\nCancel\nCancel\nCancel\nCancel\nCancel\nDown in 60, held, back in 160. It shrinks to 97% and nothing\nbeside it moves.\nDanger\nDelete\nDelete\nDelete\nDelete\nDelete\nSmallest target\n44 by 44",
@@ -250,13 +261,14 @@
       "width": 2000,
       "height": 2400,
       "made": "Generated for Squurl samples by source/dahlia_dither.py (Floyd-Steinberg dither of flora-01). Original work, no third-party content.",
+      "color": 7693457,
       "palette": [
-        { "color": 3873914, "share": 666 },
-        { "color": 10719149, "share": 80 },
-        { "color": 9271202, "share": 67 },
-        { "color": 12035767, "share": 67 },
-        { "color": 13549763, "share": 63 },
-        { "color": 7691415, "share": 57 }
+        { "color": 3873914, "share": 660 },
+        { "color": 11114417, "share": 86 },
+        { "color": 9666213, "share": 75 },
+        { "color": 7889048, "share": 69 },
+        { "color": 13944517, "share": 56 },
+        { "color": 12562363, "share": 54 }
       ],
       "labels": [],
       "apart": [0.57, 0.496, 0.715, 0.41, 0.681, 0.623, 0.551, 0.503, 0.69, 0.57, 0.623, 0.692]
@@ -269,13 +281,14 @@
       "width": 2240,
       "height": 1680,
       "made": "Generated for Squurl samples by source/camera_dither.py (an ordered dither in four greens of a camera path-traced by source/b3d/s_j.py). Original work, no third-party content.",
+      "color": 7897236,
       "palette": [
-        { "color": 6253963, "share": 478 },
-        { "color": 4543092, "share": 212 },
-        { "color": 12238533, "share": 88 },
-        { "color": 2238781, "share": 79 },
-        { "color": 14408664, "share": 74 },
-        { "color": 10002091, "share": 69 }
+        { "color": 6319499, "share": 469 },
+        { "color": 4543349, "share": 220 },
+        { "color": 12238789, "share": 89 },
+        { "color": 2238781, "share": 80 },
+        { "color": 14408665, "share": 72 },
+        { "color": 10067883, "share": 70 }
       ],
       "text": "pip",
       "labels": ["camera"],
@@ -291,12 +304,13 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 6053981,
       "palette": [
-        { "color": 659470, "share": 625 },
-        { "color": 11974323, "share": 156 },
-        { "color": 6583147, "share": 105 },
-        { "color": 8751748, "share": 69 },
-        { "color": 4543308, "share": 45 }
+        { "color": 659470, "share": 620 },
+        { "color": 11842993, "share": 164 },
+        { "color": 8094588, "share": 100 },
+        { "color": 5925474, "share": 86 },
+        { "color": 3688000, "share": 30 }
       ],
       "labels": [],
       "apart": [
@@ -312,13 +326,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13947844,
       "palette": [
-        { "color": 13884379, "share": 709 },
-        { "color": 15977291, "share": 102 },
+        { "color": 13884379, "share": 712 },
+        { "color": 15977549, "share": 98 },
         { "color": 10792350, "share": 50 },
-        { "color": 14932923, "share": 49 },
+        { "color": 14867131, "share": 49 },
         { "color": 8753558, "share": 47 },
-        { "color": 15389309, "share": 43 }
+        { "color": 15389311, "share": 44 }
       ],
       "labels": ["citrus fruit", "food", "fruit", "lemon"],
       "apart": [
@@ -334,13 +349,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13681374,
       "palette": [
         { "color": 13945576, "share": 828 },
-        { "color": 16031664, "share": 57 },
-        { "color": 9347235, "share": 49 },
+        { "color": 8888993, "share": 64 },
+        { "color": 16034490, "share": 42 },
         { "color": 14255905, "share": 26 },
         { "color": 10917616, "share": 22 },
-        { "color": 6375658, "share": 18 }
+        { "color": 6375657, "share": 18 }
       ],
       "labels": ["plant", "flower", "tulip"],
       "apart": [
@@ -356,13 +372,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13664656,
       "palette": [
         { "color": 14651809, "share": 644 },
-        { "color": 10237005, "share": 94 },
-        { "color": 14905996, "share": 92 },
-        { "color": 13781610, "share": 79 },
-        { "color": 2710071, "share": 63 },
-        { "color": 6191711, "share": 28 }
+        { "color": 14971532, "share": 96 },
+        { "color": 10171468, "share": 93 },
+        { "color": 13715816, "share": 76 },
+        { "color": 2710071, "share": 64 },
+        { "color": 6257247, "share": 27 }
       ],
       "labels": ["flower", "plant", "rose"],
       "apart": [
@@ -378,13 +395,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 10262885,
       "palette": [
-        { "color": 13089174, "share": 371 },
-        { "color": 8159519, "share": 170 },
-        { "color": 10788141, "share": 133 },
-        { "color": 8223590, "share": 127 },
-        { "color": 4614680, "share": 110 },
-        { "color": 7181095, "share": 89 }
+        { "color": 13154709, "share": 372 },
+        { "color": 8356130, "share": 170 },
+        { "color": 9083689, "share": 127 },
+        { "color": 5339678, "share": 115 },
+        { "color": 8946799, "share": 113 },
+        { "color": 11771973, "share": 103 }
       ],
       "labels": ["plant", "cactus"],
       "apart": [
@@ -400,6 +418,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12291962,
       "palette": [
         { "color": 13013635, "share": 723 },
         { "color": 10711650, "share": 106 },
@@ -422,13 +441,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4537656,
       "palette": [
-        { "color": 2631463, "share": 555 },
-        { "color": 789516, "share": 274 },
-        { "color": 5985355, "share": 106 },
-        { "color": 13218721, "share": 37 },
-        { "color": 11375743, "share": 17 },
-        { "color": 10843989, "share": 11 }
+        { "color": 1513239, "share": 564 },
+        { "color": 3617326, "share": 181 },
+        { "color": 6182477, "share": 101 },
+        { "color": 2698550, "share": 91 },
+        { "color": 12823705, "share": 50 },
+        { "color": 10844247, "share": 13 }
       ],
       "labels": ["coffee", "drink", "liquid", "tableware", "utensil", "cup"],
       "apart": [
@@ -444,13 +464,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 8025975,
       "palette": [
-        { "color": 7171438, "share": 336 },
-        { "color": 10131350, "share": 334 },
-        { "color": 2697515, "share": 175 },
-        { "color": 4408132, "share": 82 },
-        { "color": 8087126, "share": 39 },
-        { "color": 723215, "share": 34 }
+        { "color": 7171438, "share": 340 },
+        { "color": 10196886, "share": 331 },
+        { "color": 2631721, "share": 161 },
+        { "color": 4276290, "share": 97 },
+        { "color": 8087126, "share": 38 },
+        { "color": 657422, "share": 33 }
       ],
       "labels": [],
       "apart": [
@@ -466,11 +487,12 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 10465216,
       "palette": [
-        { "color": 10926024, "share": 870 },
-        { "color": 7176856, "share": 49 },
-        { "color": 2766920, "share": 32 },
-        { "color": 5070449, "share": 30 },
+        { "color": 10991560, "share": 860 },
+        { "color": 7571357, "share": 52 },
+        { "color": 2964043, "share": 37 },
+        { "color": 5531001, "share": 32 },
         { "color": 527897, "share": 19 }
       ],
       "labels": [],
@@ -487,12 +509,13 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 2632755,
       "palette": [
-        { "color": 987671, "share": 541 },
-        { "color": 2304307, "share": 268 },
-        { "color": 3948355, "share": 92 },
-        { "color": 6184800, "share": 52 },
-        { "color": 3886181, "share": 47 }
+        { "color": 987671, "share": 538 },
+        { "color": 2304306, "share": 265 },
+        { "color": 3948099, "share": 92 },
+        { "color": 6119008, "share": 54 },
+        { "color": 3820388, "share": 51 }
       ],
       "labels": [],
       "apart": [
@@ -508,12 +531,13 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 14145988,
       "palette": [
         { "color": 15460570, "share": 749 },
         { "color": 5221688, "share": 103 },
         { "color": 14863421, "share": 42 },
         { "color": 4698525, "share": 39 },
-        { "color": 5141544, "share": 37 },
+        { "color": 5207080, "share": 37 },
         { "color": 15620152, "share": 30 }
       ],
       "labels": [],
@@ -530,6 +554,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12759200,
       "palette": [
         { "color": 13154473, "share": 832 },
         { "color": 11113605, "share": 55 },
@@ -552,13 +577,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12157834,
       "palette": [
-        { "color": 16104620, "share": 319 },
+        { "color": 16104620, "share": 320 },
         { "color": 854069, "share": 245 },
-        { "color": 2495587, "share": 191 },
+        { "color": 2495586, "share": 190 },
         { "color": 16030872, "share": 95 },
-        { "color": 12801943, "share": 87 },
-        { "color": 7878797, "share": 63 }
+        { "color": 12801943, "share": 88 },
+        { "color": 7813261, "share": 62 }
       ],
       "labels": [],
       "apart": [
@@ -574,13 +600,14 @@
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_e.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 3816555,
       "palette": [
-        { "color": 470388, "share": 537 },
-        { "color": 530241, "share": 136 },
-        { "color": 1315107, "share": 100 },
-        { "color": 5398669, "share": 86 },
-        { "color": 4799310, "share": 85 },
-        { "color": 9993355, "share": 56 }
+        { "color": 404852, "share": 504 },
+        { "color": 530501, "share": 137 },
+        { "color": 1118245, "share": 108 },
+        { "color": 4601149, "share": 94 },
+        { "color": 4543876, "share": 94 },
+        { "color": 8941450, "share": 63 }
       ],
       "text": "[\nCAFE",
       "labels": [],
@@ -598,12 +625,13 @@
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9799024,
       "palette": [
-        { "color": 9668983, "share": 666 },
-        { "color": 12162157, "share": 108 },
-        { "color": 8808003, "share": 94 },
+        { "color": 9668983, "share": 665 },
+        { "color": 12228207, "share": 112 },
+        { "color": 8873539, "share": 95 },
         { "color": 4803144, "share": 51 },
-        { "color": 13350043, "share": 49 },
+        { "color": 13284509, "share": 45 },
         { "color": 2236189, "share": 32 }
       ],
       "labels": [],
@@ -621,13 +649,14 @@
       "width": 2000,
       "height": 2400,
       "made": "Generated for Squurl samples by source/attractor.c and source/attractor.py (a strange attractor, counted point by point). Original work, no third-party content.",
+      "color": 14929361,
       "palette": [
-        { "color": 16117475, "share": 688 },
-        { "color": 7553717, "share": 79 },
-        { "color": 12103635, "share": 64 },
-        { "color": 11751847, "share": 59 },
-        { "color": 14443151, "share": 57 },
-        { "color": 9860551, "share": 53 }
+        { "color": 16117475, "share": 665 },
+        { "color": 7424183, "share": 86 },
+        { "color": 11231158, "share": 79 },
+        { "color": 11708626, "share": 70 },
+        { "color": 14114451, "share": 61 },
+        { "color": 15361128, "share": 39 }
       ],
       "labels": [],
       "apart": [
@@ -644,11 +673,12 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5397619,
       "palette": [
         { "color": 1647675, "share": 635 },
         { "color": 4015709, "share": 119 },
         { "color": 11779539, "share": 98 },
-        { "color": 8951735, "share": 82 },
+        { "color": 9017271, "share": 82 },
         { "color": 6058658, "share": 49 },
         { "color": 3166609, "share": 17 }
       ],
@@ -667,11 +697,12 @@
       "width": 2000,
       "height": 2400,
       "made": "Generated for Squurl samples by source/loops2d.py (contours of a noise field, numpy and OpenCV). Original work, no third-party content.",
+      "color": 11968922,
       "palette": [
-        { "color": 6767295, "share": 231 },
+        { "color": 6767295, "share": 232 },
         { "color": 15323230, "share": 199 },
-        { "color": 2171752, "share": 182 },
-        { "color": 13427116, "share": 152 },
+        { "color": 2171751, "share": 182 },
+        { "color": 13427116, "share": 151 },
         { "color": 15439249, "share": 120 },
         { "color": 15775335, "share": 116 }
       ],
@@ -691,13 +722,14 @@
       "width": 1920,
       "height": 2400,
       "made": "Generated for Squurl samples by source/loops2e.py (petals at the golden angle, numpy and OpenCV). Original work, no third-party content.",
+      "color": 12748948,
       "palette": [
-        { "color": 13661839, "share": 205 },
-        { "color": 14325669, "share": 189 },
-        { "color": 14731980, "share": 176 },
-        { "color": 12472179, "share": 173 },
-        { "color": 14726328, "share": 147 },
-        { "color": 8924238, "share": 110 }
+        { "color": 14731209, "share": 217 },
+        { "color": 14126495, "share": 189 },
+        { "color": 13463434, "share": 173 },
+        { "color": 14658482, "share": 165 },
+        { "color": 12274544, "share": 149 },
+        { "color": 8792908, "share": 107 }
       ],
       "labels": [],
       "apart": [
@@ -714,13 +746,14 @@
       "width": 1920,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat5.py (points on a sum of waves, numpy and OpenCV). Original work, no third-party content.",
+      "color": 3816513,
       "palette": [
-        { "color": 723985, "share": 723 },
-        { "color": 3225152, "share": 139 },
-        { "color": 5528165, "share": 47 },
-        { "color": 7764868, "share": 41 },
-        { "color": 10330535, "share": 27 },
-        { "color": 13751253, "share": 23 }
+        { "color": 658448, "share": 717 },
+        { "color": 3028029, "share": 138 },
+        { "color": 5396322, "share": 53 },
+        { "color": 7699075, "share": 42 },
+        { "color": 10330278, "share": 27 },
+        { "color": 13750997, "share": 23 }
       ],
       "labels": [],
       "apart": [
@@ -737,13 +770,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 3500880,
       "palette": [
-        { "color": 1860682, "share": 326 },
-        { "color": 1590068, "share": 261 },
-        { "color": 3771241, "share": 214 },
-        { "color": 4943428, "share": 73 },
-        { "color": 4477489, "share": 71 },
-        { "color": 7312244, "share": 55 }
+        { "color": 1860938, "share": 328 },
+        { "color": 1590068, "share": 262 },
+        { "color": 3836777, "share": 214 },
+        { "color": 4943172, "share": 75 },
+        { "color": 4477233, "share": 69 },
+        { "color": 7311988, "share": 52 }
       ],
       "labels": [],
       "apart": [
@@ -760,13 +794,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5272443,
       "palette": [
-        { "color": 998731, "share": 292 },
-        { "color": 2191217, "share": 219 },
-        { "color": 6461842, "share": 150 },
-        { "color": 1060720, "share": 130 },
-        { "color": 10925997, "share": 125 },
-        { "color": 2903673, "share": 84 }
+        { "color": 999245, "share": 292 },
+        { "color": 3176825, "share": 258 },
+        { "color": 9678758, "share": 191 },
+        { "color": 994928, "share": 114 },
+        { "color": 2706039, "share": 76 },
+        { "color": 6454413, "share": 69 }
       ],
       "labels": [],
       "apart": [
@@ -783,13 +818,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13418156,
       "palette": [
-        { "color": 15261130, "share": 534 },
-        { "color": 7172454, "share": 215 },
-        { "color": 12170409, "share": 114 },
-        { "color": 13739855, "share": 73 },
-        { "color": 10266822, "share": 51 },
-        { "color": 15102860, "share": 13 }
+        { "color": 15261130, "share": 532 },
+        { "color": 8223345, "share": 164 },
+        { "color": 12499116, "share": 119 },
+        { "color": 14068829, "share": 112 },
+        { "color": 14922416, "share": 60 },
+        { "color": 15103117, "share": 13 }
       ],
       "labels": [],
       "apart": [
@@ -806,11 +842,12 @@
       "width": 1500,
       "height": 1500,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13541923,
       "palette": [
-        { "color": 14462758, "share": 663 },
-        { "color": 12028693, "share": 247 },
-        { "color": 9333265, "share": 45 },
-        { "color": 7624206, "share": 31 },
+        { "color": 14528550, "share": 637 },
+        { "color": 12160278, "share": 270 },
+        { "color": 9399057, "share": 47 },
+        { "color": 7689743, "share": 32 },
         { "color": 5651724, "share": 14 }
       ],
       "labels": [],
@@ -828,12 +865,13 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 1777447,
       "palette": [
-        { "color": 987672, "share": 813 },
-        { "color": 2699065, "share": 96 },
+        { "color": 987672, "share": 819 },
+        { "color": 2764858, "share": 91 },
         { "color": 4146770, "share": 62 },
-        { "color": 1055793, "share": 17 },
-        { "color": 6120817, "share": 12 }
+        { "color": 1055793, "share": 16 },
+        { "color": 6120818, "share": 12 }
       ],
       "labels": [],
       "apart": [
@@ -850,7 +888,8 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
-      "palette": [{ "color": 11048839, "share": 701 }, { "color": 8813167, "share": 299 }],
+      "color": 10457217,
+      "palette": [{ "color": 11048839, "share": 703 }, { "color": 8747631, "share": 297 }],
       "labels": [],
       "apart": [
         0.56, 0.457, 0.668, 0.421, 0.665, 0.561, 0.494, 0.551, 0.647, 0.543, 0.615, 0.654, 0.387,
@@ -866,13 +905,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4926242,
       "palette": [
-        { "color": 1709850, "share": 608 },
-        { "color": 4405041, "share": 137 },
+        { "color": 1381657, "share": 502 },
+        { "color": 3023134, "share": 144 },
+        { "color": 4470835, "share": 126 },
         { "color": 5320224, "share": 106 },
-        { "color": 11028229, "share": 68 },
-        { "color": 8600339, "share": 49 },
-        { "color": 9066571, "share": 32 }
+        { "color": 11028229, "share": 71 },
+        { "color": 8600339, "share": 51 }
       ],
       "text": "ambre\nEAU DE PARFUM 50 ML",
       "labels": ["drink", "liquid", "liquor"],
@@ -891,12 +931,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12764865,
       "palette": [
-        { "color": 13751504, "share": 792 },
-        { "color": 6782568, "share": 67 },
-        { "color": 9742229, "share": 65 },
-        { "color": 4543553, "share": 45 },
-        { "color": 2435877, "share": 31 }
+        { "color": 13751248, "share": 788 },
+        { "color": 6782568, "share": 64 },
+        { "color": 9676434, "share": 61 },
+        { "color": 4543553, "share": 46 },
+        { "color": 2370084, "share": 30 },
+        { "color": 9205306, "share": 11 }
       ],
       "text": "Fern &\nHollow\nBath oil, vetiver\nand wet stone\n250 ml",
       "labels": ["bottle"],
@@ -915,13 +957,14 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 10857119,
       "palette": [
-        { "color": 11713455, "share": 727 },
-        { "color": 10193800, "share": 86 },
+        { "color": 11713455, "share": 728 },
+        { "color": 10193544, "share": 85 },
         { "color": 5137289, "share": 62 },
         { "color": 7021102, "share": 47 },
-        { "color": 8550207, "share": 46 },
-        { "color": 11244585, "share": 32 }
+        { "color": 8353343, "share": 43 },
+        { "color": 11047209, "share": 35 }
       ],
       "text": "First\nHarbour\nGrey\nGreen tea with lemon balm\nBlack tea with bergamot\nOrchard\n100 g\n100 g\nRose\nWhite tea with quince\n75 g",
       "labels": [],
@@ -940,13 +983,14 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12694680,
       "palette": [
-        { "color": 13681318, "share": 802 },
-        { "color": 1586968, "share": 76 },
-        { "color": 5267764, "share": 34 },
-        { "color": 9537891, "share": 33 },
-        { "color": 13019743, "share": 28 },
-        { "color": 6780975, "share": 27 }
+        { "color": 13681318, "share": 794 },
+        { "color": 1718553, "share": 80 },
+        { "color": 5793843, "share": 41 },
+        { "color": 9406563, "share": 34 },
+        { "color": 13085280, "share": 27 },
+        { "color": 8484144, "share": 24 }
       ],
       "text": "Olmaro\nExtra virgin olive oil\n1 litre\nFirst press\nGrove no. 7\nOctober harvest",
       "labels": [],
@@ -965,13 +1009,14 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12495261,
       "palette": [
         { "color": 12958900, "share": 554 },
-        { "color": 13804691, "share": 157 },
-        { "color": 9799044, "share": 111 },
-        { "color": 14327639, "share": 87 },
+        { "color": 13739154, "share": 159 },
+        { "color": 9799044, "share": 110 },
+        { "color": 14393174, "share": 86 },
         { "color": 9133631, "share": 53 },
-        { "color": 7104651, "share": 38 }
+        { "color": 7104395, "share": 38 }
       ],
       "text": "tansy\nLemon balm\ntansy\ntansy\nNight stock\nWild tansy\ntansy\nSea fennel\ntansy\ntansy\nOat milk\nGreen fig\ntansy\nRock samphire\ntansy\nYuzu",
       "labels": [],
@@ -990,12 +1035,13 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4145225,
       "palette": [
-        { "color": 1052948, "share": 367 },
-        { "color": 2829102, "share": 232 },
-        { "color": 5131856, "share": 181 },
+        { "color": 1052948, "share": 368 },
+        { "color": 2829102, "share": 231 },
+        { "color": 5131856, "share": 180 },
         { "color": 2107968, "share": 129 },
-        { "color": 7434095, "share": 47 },
+        { "color": 7368559, "share": 48 },
         { "color": 1263258, "share": 44 }
       ],
       "text": "soot\nsoot\nSoot\nIron gall\n80 ml\n50 ml\nBlue hour\nLamp black\n50 ml",
@@ -1015,11 +1061,12 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11246989,
       "palette": [
-        { "color": 12430748, "share": 668 },
-        { "color": 9866364, "share": 116 },
+        { "color": 12430748, "share": 667 },
+        { "color": 9931900, "share": 116 },
         { "color": 7036756, "share": 78 },
-        { "color": 5064771, "share": 72 },
+        { "color": 5064771, "share": 73 },
         { "color": 8354399, "share": 66 }
       ],
       "text": "Low Tide\nLow Tide\nLow Tide\nCoffee\nCoffee\nCoffee\nSlack water\nNo. 7\nNo. 3\nPlum, cedar\nHouse\n250 g\nNight boat\nWalnut, dark honey\n250 g\nCocoa, tar, salt\nNo. 9\n250 g",
@@ -1039,13 +1086,14 @@
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11244693,
       "palette": [
-        { "color": 14013393, "share": 329 },
+        { "color": 14013136, "share": 350 },
         { "color": 9250364, "share": 184 },
-        { "color": 7152177, "share": 151 },
-        { "color": 12498612, "share": 141 },
-        { "color": 10784143, "share": 106 },
-        { "color": 9397096, "share": 89 }
+        { "color": 7151920, "share": 145 },
+        { "color": 12300719, "share": 137 },
+        { "color": 10520457, "share": 103 },
+        { "color": 9264741, "share": 81 }
       ],
       "labels": [],
       "apart": [
@@ -1063,6 +1111,7 @@
       "width": 1650,
       "height": 1650,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 8289145,
       "palette": [
         { "color": 3356484, "share": 352 },
         { "color": 11380638, "share": 341 },
@@ -1086,6 +1135,7 @@
       "width": 2400,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 7170153,
       "palette": [
         { "color": 1713236, "share": 622 },
         { "color": 3753333, "share": 138 },
@@ -1110,6 +1160,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12561575,
       "palette": [
         { "color": 10723488, "share": 425 },
         { "color": 13682882, "share": 373 },
@@ -1135,6 +1186,7 @@
       "width": 1846,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 10327671,
       "palette": [
         { "color": 3431485, "share": 328 },
         { "color": 15390130, "share": 260 },
@@ -1160,6 +1212,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11842216,
       "palette": [
         { "color": 13420735, "share": 692 },
         { "color": 3558201, "share": 147 },
@@ -1185,6 +1238,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9145738,
       "palette": [
         { "color": 12105650, "share": 353 },
         { "color": 8949392, "share": 206 },
@@ -1211,6 +1265,7 @@
       "width": 2400,
       "height": 800,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 5397362,
       "palette": [
         { "color": 989237, "share": 432 },
         { "color": 2502987, "share": 210 },
@@ -1237,6 +1292,7 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 9535612,
       "palette": [
         { "color": 5184290, "share": 283 },
         { "color": 13224648, "share": 221 },
@@ -1263,6 +1319,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11581110,
       "palette": [
         { "color": 10727091, "share": 520 },
         { "color": 13684682, "share": 359 },
@@ -1289,6 +1346,7 @@
       "width": 1800,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 13083037,
       "palette": [
         { "color": 948561, "share": 229 },
         { "color": 16040132, "share": 225 },
@@ -1315,6 +1373,7 @@
       "width": 1800,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 10006961,
       "palette": [
         { "color": 12111308, "share": 577 },
         { "color": 1862514, "share": 150 },
@@ -1341,6 +1400,7 @@
       "width": 1800,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 13887202,
       "palette": [
         { "color": 14216425, "share": 861 },
         { "color": 8960184, "share": 49 },
@@ -1367,6 +1427,7 @@
       "width": 2112,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 12503209,
       "palette": [
         { "color": 14541261, "share": 559 },
         { "color": 8044211, "share": 117 },
@@ -1393,6 +1454,7 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 1514274,
       "palette": [{ "color": 1185309, "share": 950 }, { "color": 2764341, "share": 50 }],
       "text": "Orsund Optik\nDrawing 14, scale 8 to 1\nSensor\n37.9\n32.5\nFront element\nn 1.77\n2,3\nCemented pair\nn 1.72, 1.67\nThe other\n4\nIris, eleven blades\nf 1.9\nto 16\n5,6\nCemented pair\nn 1.70, 1.77\nfifty\n7\nRear element\nn 1.77\nFocal length\n51.3 mm",
       "labels": [],
@@ -1412,6 +1474,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9602428,
       "palette": [
         { "color": 4404784, "share": 420 },
         { "color": 13551293, "share": 263 },
@@ -1438,6 +1501,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_a.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 2179382,
       "palette": [
         { "color": 264456, "share": 565 },
         { "color": 730397, "share": 143 },
@@ -1465,6 +1529,7 @@
       "height": 750,
       "seconds": 3,
       "made": "Generated for Squurl samples by source/b3d/loops.py and source/loops_out.py. Original work, no third-party content.",
+      "color": 3157551,
       "palette": [
         { "color": 2434601, "share": 355 },
         { "color": 855311, "share": 344 },
@@ -1490,6 +1555,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9735302,
       "palette": [
         { "color": 12236466, "share": 335 },
         { "color": 2305857, "share": 205 },
@@ -1516,6 +1582,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_e.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12892583,
       "palette": [
         { "color": 13287341, "share": 890 },
         { "color": 10062968, "share": 45 },
@@ -1540,6 +1607,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5659225,
       "palette": [
         { "color": 724239, "share": 431 },
         { "color": 2172201, "share": 191 },
@@ -1567,6 +1635,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 2633531,
       "palette": [
         { "color": 790033, "share": 439 },
         { "color": 1519179, "share": 243 },
@@ -1594,6 +1663,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 8422013,
       "palette": [
         { "color": 1777694, "share": 413 },
         { "color": 13026752, "share": 208 },
@@ -1620,6 +1690,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11584707,
       "palette": [
         { "color": 12176587, "share": 859 },
         { "color": 1600628, "share": 88 },
@@ -1644,6 +1715,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13026497,
       "palette": [
         { "color": 13618633, "share": 849 },
         { "color": 10922413, "share": 85 },
@@ -1669,6 +1741,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_h.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 14994776,
       "palette": [
         { "color": 15850085, "share": 663 },
         { "color": 15519019, "share": 164 },
@@ -1697,6 +1770,7 @@
       "height": 1200,
       "seconds": 2,
       "made": "Generated for Squurl samples by source/b3d/loops.py and source/loops_out.py. Original work, no third-party content.",
+      "color": 15711943,
       "palette": [
         { "color": 15844556, "share": 865 },
         { "color": 14841231, "share": 67 },
@@ -1721,6 +1795,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4276289,
       "palette": [
         { "color": 657416, "share": 626 },
         { "color": 2236963, "share": 132 },
@@ -1748,6 +1823,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 14597692,
       "palette": [
         { "color": 15978042, "share": 778 },
         { "color": 2315043, "share": 96 },
@@ -1774,6 +1850,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4744880,
       "palette": [
         { "color": 3892669, "share": 706 },
         { "color": 1979246, "share": 155 },
@@ -1800,6 +1877,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5394513,
       "palette": [
         { "color": 723467, "share": 529 },
         { "color": 5198425, "share": 187 },
@@ -1826,6 +1904,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5392187,
       "palette": [
         { "color": 1447447, "share": 577 },
         { "color": 3878947, "share": 181 },
@@ -1853,6 +1932,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9536888,
       "palette": [
         { "color": 8224634, "share": 550 },
         { "color": 11774102, "share": 184 },
@@ -1880,6 +1960,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_c.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 7098453,
       "palette": [
         { "color": 2502491, "share": 295 },
         { "color": 262917, "share": 233 },
@@ -1907,6 +1988,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11368571,
       "palette": [
         { "color": 14849912, "share": 246 },
         { "color": 11040115, "share": 235 },
@@ -1934,6 +2016,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_d.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11642244,
       "palette": [
         { "color": 15455152, "share": 426 },
         { "color": 3037753, "share": 290 },
@@ -1961,6 +2044,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13033945,
       "palette": [
         { "color": 14935511, "share": 464 },
         { "color": 11858156, "share": 357 },
@@ -1987,6 +2071,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 11842477,
       "palette": [
         { "color": 11513512, "share": 729 },
         { "color": 13684681, "share": 212 },
@@ -2013,6 +2098,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_g.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 10790825,
       "palette": [
         { "color": 11646135, "share": 439 },
         { "color": 8619655, "share": 354 },
@@ -2040,6 +2126,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 13335966,
       "palette": [
         { "color": 15553148, "share": 417 },
         { "color": 15773621, "share": 174 },
@@ -2067,6 +2154,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 5326141,
       "palette": [
         { "color": 1448479, "share": 336 },
         { "color": 3154204, "share": 219 },
@@ -2094,6 +2182,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9669767,
       "palette": [
         { "color": 3874335, "share": 274 },
         { "color": 5916488, "share": 236 },
@@ -2121,6 +2210,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 14798706,
       "palette": [
         { "color": 15847220, "share": 410 },
         { "color": 16182961, "share": 223 },
@@ -2148,6 +2238,7 @@
       "width": 1800,
       "height": 1350,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4601414,
       "palette": [
         { "color": 1194867, "share": 265 },
         { "color": 526092, "share": 257 },
@@ -2175,6 +2266,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_l.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 9601396,
       "palette": [
         { "color": 9207927, "share": 494 },
         { "color": 11511712, "share": 193 },
@@ -2202,6 +2294,7 @@
       "width": 1800,
       "height": 1275,
       "made": "Generated for Squurl samples by source/b3d/s_b.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 4535350,
       "palette": [
         { "color": 133903, "share": 608 },
         { "color": 336940, "share": 191 },
@@ -2231,6 +2324,7 @@
       "width": 1800,
       "height": 1275,
       "made": "Generated for Squurl samples by source/b3d/s_f.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 3488060,
       "palette": [
         { "color": 1250843, "share": 552 },
         { "color": 3224633, "share": 263 },
@@ -2260,6 +2354,7 @@
       "height": 1250,
       "seconds": 3.2,
       "made": "Generated for Squurl samples by source/loops2d.py and source/loops_out.py. Original work, no third-party content.",
+      "color": 15958696,
       "palette": [
         { "color": 16752328, "share": 508 },
         { "color": 15227003, "share": 155 },
@@ -2288,6 +2383,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_i.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 12685504,
       "palette": [
         { "color": 10784956, "share": 366 },
         { "color": 13088231, "share": 358 },
@@ -2316,6 +2412,7 @@
       "width": 2400,
       "height": 1200,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 14539735,
       "palette": [
         { "color": 15921388, "share": 762 },
         { "color": 13882063, "share": 63 },
@@ -2345,6 +2442,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_k.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 2172982,
       "palette": [
         { "color": 2501427, "share": 461 },
         { "color": 592656, "share": 412 },
@@ -2371,6 +2469,7 @@
       "width": 1920,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 4342336,
       "palette": [
         { "color": 789516, "share": 871 },
         { "color": 3026733, "share": 40 },
@@ -2400,6 +2499,7 @@
       "width": 1920,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat6.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 10195329,
       "palette": [
         { "color": 10919308, "share": 718 },
         { "color": 8090727, "share": 168 },
@@ -2428,6 +2528,7 @@
       "width": 2400,
       "height": 1667,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 13485240,
       "palette": [
         { "color": 13484722, "share": 648 },
         { "color": 15987437, "share": 193 },
@@ -2457,6 +2558,7 @@
       "width": 2400,
       "height": 1800,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 12635350,
       "palette": [
         { "color": 15462385, "share": 401 },
         { "color": 11716576, "share": 270 },
@@ -2486,6 +2588,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 2896450,
       "palette": [
         { "color": 990001, "share": 670 },
         { "color": 855827, "share": 161 },
@@ -2514,6 +2617,7 @@
       "width": 1290,
       "height": 4658,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 11646896,
       "palette": [
         { "color": 14804191, "share": 388 },
         { "color": 12567997, "share": 205 },
@@ -2543,6 +2647,7 @@
       "width": 1290,
       "height": 4246,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 13680760,
       "palette": [
         { "color": 15587427, "share": 532 },
         { "color": 12302257, "share": 177 },
@@ -2572,6 +2677,7 @@
       "width": 1107,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 6770351,
       "palette": [
         { "color": 2363228, "share": 359 },
         { "color": 6435793, "share": 285 },
@@ -2602,6 +2708,7 @@
       "width": 1107,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 14278127,
       "palette": [
         { "color": 13555442, "share": 471 },
         { "color": 16448252, "share": 364 },
@@ -2631,6 +2738,7 @@
       "width": 1107,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat2.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 16107994,
       "palette": [
         { "color": 16169428, "share": 453 },
         { "color": 16315638, "share": 379 },
@@ -2661,6 +2769,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 4077364,
       "palette": [
         { "color": 1382169, "share": 559 },
         { "color": 3157549, "share": 143 },
@@ -2691,6 +2800,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat3.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 15396073,
       "palette": [
         { "color": 15987436, "share": 725 },
         { "color": 12771058, "share": 144 },
@@ -2720,6 +2830,7 @@
       "width": 1500,
       "height": 1800,
       "made": "Generated for Squurl samples by source/b3d/s_j.py (Blender Cycles path tracing, geometry and materials written in Python). Original work, no third-party content.",
+      "color": 8818330,
       "palette": [
         { "color": 9410466, "share": 826 },
         { "color": 1514274, "share": 90 },
@@ -2748,6 +2859,7 @@
       "width": 1107,
       "height": 2400,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 7109446,
       "palette": [
         { "color": 1787438, "share": 430 },
         { "color": 8948516, "share": 241 },
@@ -2778,6 +2890,7 @@
       "width": 1290,
       "height": 4210,
       "made": "Generated for Squurl samples by source/flat4.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 12827536,
       "palette": [
         { "color": 15789521, "share": 276 },
         { "color": 1983530, "share": 197 },
@@ -2808,6 +2921,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 1118483,
       "palette": [{ "color": 1052690, "share": 967 }, { "color": 2106916, "share": 33 }],
       "text": "springs / settle.ts\nmain, 2 ahead\nsettle.ts\nchain.ts\nsettle.test.ts\n< springs\nPreview\nlive\n♥src\nimport type\n{ Frame } from\n\". /math\"\nmath.ts\n+2\n// A damped spring, solved\nexactly. No\nstep\nsize,\nno drift.\nsettle.ts\n4\nexport type Spring = {\nchain.ts\nstiffness: number\ngesture.ts\ndamping: number\nindex.ts\n7\nmass: number\nbench\nv test\n10\nsettle (s:\nfrom: number,\n0 ms\n1 s\nexport function\nSpring,\nto:\nnumber) {\nsettle.test.ts\n11\nconst\n= Math. sqrt (s. stiffness / s.mass)\nconst\n= s. damping / (2 *s.mass *w0)\nStiffness\n290\nchain.test.ts\n12\nconst\n= s. damping / (2 * Math.sqrt(s. stiffness * s.mass))\nlicense\n13\nx0\n= from - to\nconst\nDamping\n10.4\npackage.json\n14\nreadme.md\n15\nreturn (t: number): Frame => {\nMass\n1.0\n16\nif (z < 1) {\nO\n17\nconst wd = w0 * Math.sqit(1 -z* z)\n18\nconst e = Math.exp(-z * w0 * t)\n19\nconst\nV = (z * w0 * x0)\n/ wd\nDamping ratio\n0.31\n20\nreturn\nto + e * (x0 * Math.cos(wd *t) +v* Math.sin(wd t))|\nOvershoot\n37%\n21\n}\nRests after\n612 ms\n22\n// Past critical, settle\nas if critical.\n23\nconst e = Math. exp(-w0\nt)\n24\nreturn to + e * x0 * (1 + w0 * t)\n25\n26\n}\nsprings pnpm test\nsettle\npass under damped, rings then rests 4 ms\npass critically damped, never crosses 2\nms\npass keeps velocity when the target moves 6 ms\n3 passed,\n0 failed\nType to filter\nsprings\nLn 20,\nCol\n69\nSpaces\nTypeScript\nNo problems",
       "labels": ["screenshot"],
@@ -2831,6 +2945,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 1711141,
       "palette": [
         { "color": 987415, "share": 892 },
         { "color": 3752540, "share": 65 },
@@ -2860,6 +2975,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 1643796,
       "palette": [
         { "color": 1052688, "share": 922 },
         { "color": 2693138, "share": 38 },
@@ -2888,6 +3004,7 @@
       "width": 1290,
       "height": 4587,
       "made": "Generated for Squurl samples by source/flat5.py (HTML and SVG drawn in headless Chrome, using this library's own renders as imagery). Original work, no third-party content.",
+      "color": 3356725,
       "palette": [
         { "color": 855823, "share": 634 },
         { "color": 3421236, "share": 195 },
@@ -2918,6 +3035,7 @@
       "width": 2400,
       "height": 1500,
       "made": "Generated for Squurl samples by source/flat6.py (HTML and SVG drawn in headless Chrome). Original work, no third-party content.",
+      "color": 12301737,
       "palette": [
         { "color": 13026233, "share": 695 },
         { "color": 10790554, "share": 161 },

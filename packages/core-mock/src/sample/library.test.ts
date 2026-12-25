@@ -22,6 +22,16 @@ test("each board shows the pictures it names, and reading the library says nothi
   expect((await api.history.list({})).activities).toEqual([]);
 });
 
+test("a picture's place has the picture's average, as in the app, in the rows as in its record", async () => {
+  const api = createApi(createMockCore({ library }));
+  const { rows } = await api.items.query({ filter: { scope: "library" }, limit: 200 });
+  const { items } = await api.items.get({ ids: rows.map((row) => row[0]) });
+  for (const [i, item] of items.entries()) {
+    const color = library.items.find((given) => given.title === item.title)?.color;
+    expect([rows[i]?.[3], item.color], item.title).toEqual([color, color]);
+  }
+});
+
 test("More Like This answers by the measured distances, and those agree both ways round", async () => {
   const api = createApi(createMockCore({ library }));
   const { rows } = await api.items.query({ filter: { scope: "library" }, limit: 200 });
