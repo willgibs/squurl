@@ -123,6 +123,10 @@
 .sq-pointed-field > textarea::placeholder {
   color: var(--sq-text-secondary);
 }
+/* Not kept, it is simply there again. */
+.sq-pointed-field:has(> p) {
+  animation: none;
+}
 /* Why it was not kept, under the words, which are still there. */
 .sq-pointed-field > p,
 .sq-pointed-said > .sq-pointed-refusal {
