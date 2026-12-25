@@ -61,6 +61,27 @@ import Testing
             let page = try await $0.queryLayout(ItemFilter(tags: [Library.tag]))
             #expect(page.total == Library.few)
         },
+        Work(
+            "the first page of a kind that most are of",
+            grows: ["AS part CROSS JOIN items": "a total counts every match"]
+        ) {
+            let first = try await $0.queryLayout(ItemFilter(kinds: [.image]), limit: 50)
+            _ = try await $0.queryLayout(
+                ItemFilter(kinds: [.image]), after: first.next, limit: 50)
+            #expect(first.total > LibraryStore.smallPart)
+        },
+        Work("a kind few are of") {
+            let page = try await $0.queryLayout(ItemFilter(kinds: [.gif]))
+            #expect(page.total == Library.few)
+        },
+        Work(
+            "the first pictures of a large collection",
+            grows: ["AS part CROSS JOIN items": "a total counts every match"]
+        ) {
+            let page = try await $0.queryLayout(
+                ItemFilter(collections: [Library.large], kinds: [.image, .gif]), limit: 24)
+            #expect(page.total > LibraryStore.smallPart)
+        },
         Work("the Trash, and the hidden ones") {
             let trashed = try await $0.queryLayout(ItemFilter(scope: .trash))
             let hidden = try await $0.queryLayout(ItemFilter(scope: .hidden))
@@ -241,6 +262,46 @@ import Testing
         }
     }
 
+    /// Its places are read to find the last, so once for all that one command files: read again for
+    /// each, many into a large collection would hold the writer for seconds.
+    @Test func filingManyReadsTheCollectionOnce() async throws {
+        let library = try await Library(pictures: 4_000)
+        // The large collection has none of every fifth picture.
+        let others = (1...101).map { Library.id($0 * 5) }
+        func steps(_ file: @escaping @Sendable (LibraryStore) async throws -> Void) async throws
+            -> Int
+        {
+            try await library.steps(of: Work("", file))
+                .filter { $0.key.sql.contains("MAX(position)") }.values.reduce(0, +)
+        }
+        let one = try await steps {
+            let filing = try await $0.addToCollection([others[0]], Library.large)
+            #expect(filing.added == 1)
+        }
+        #expect(one > 3 * 3_200, "it no longer reads the collection, so this test can go")
+        let many = try await steps {
+            let filing = try await $0.addToCollection(Array(others[1...]), Library.large)
+            #expect(filing.added == 100)
+        }
+        #expect(many < 2 * one, "\(many) steps to file 100, \(one) to file one")
+        let added = try await steps {
+            let notes = (1...50).map { NewItem(.note("The note numbered \($0)")) }
+            _ = try await $0.addItems(notes, collection: Library.large)
+        }
+        #expect(added < 2 * one, "\(added) steps to add 50 into it, \(one) to file one")
+
+        // Each behind the one before, in the order they were given.
+        let last = try await library.store.pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT item_id FROM collection_items WHERE collection_id = ?
+                    ORDER BY position DESC LIMIT 151
+                    """, arguments: [Library.large.rawValue])
+        }
+        #expect(last.dropFirst(50).reversed() == others.map(\.rawValue))
+    }
+
     static let bigTag = TagID(unchecked: "tag_01K70000000000000000000002")
     static let batch = BatchID(unchecked: "bat_01K70000000000000000000009")
 
@@ -258,6 +319,8 @@ import Testing
         ("the Trash", ItemFilter(scope: .trash)),
         ("no tag", ItemFilter(untagged: true)),
         ("a kind", ItemFilter(kinds: [.image])),
+        ("a kind few are of", ItemFilter(kinds: [.gif])),
+        ("a kind in a collection", ItemFilter(collections: [Library.large], kinds: [.image])),
         ("a picture", ItemFilter(picture: true)),
         ("a date", ItemFilter(addedAfter: Date(timeIntervalSince1970: 0))),
     ]
@@ -355,8 +418,8 @@ private final class Library: Sendable {
     let store: LibraryStore
     let meter = StepMeter()
 
-    /// How many pictures the small collection, the tag and the search word have. They are the
-    /// oldest, so that a walk from the newest passes every other picture first.
+    /// How many pictures the small collection, the tag and the search word have, and how many are
+    /// GIFs. They are old, so that a walk from the newest passes most of the others first.
     static let few = 20
     static let small = CollectionID(unchecked: "col_01K70000000000000000000001")
     static let large = CollectionID(unchecked: "col_01K70000000000000000000002")
@@ -385,7 +448,8 @@ private final class Library: Sendable {
                     INSERT INTO items (id, kind, title, original_path, sha256, width, height,
                                        added_at, updated_at, view_count, ingest_state,
                                        trashed_at, hidden_at, rev)
-                    SELECT item, 'image', iif(i <= :few, 'quokka ', 'frame ') || i,
+                    SELECT item, iif(i > 1000 AND i <= 1000 + :few, 'gif', 'image'),
+                           iif(i <= :few, 'quokka ', 'frame ') || i,
                            'originals/2026/10/frame--' || item || '.png', printf('%064d', i),
                            100, 80, at, at, i % 50, 'ready',
                            iif(i > 100 AND i <= 100 + :few, at, NULL),
