@@ -96,7 +96,7 @@ enum ReadTools {
     static let conditions: [String: JSON] = [
         "text": Schema.described(
             Schema.string(max: 500),
-            "Words to find, in any order: each must start a word, or be the plural or singular of one, in an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows, or of the words of its details. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+            "Words to find, in any order: each must start a word, or be the plural or singular of one, in an item’s title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows, or of the words of its details or its description (there only a word of five letters or more finds one that it starts). Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
         ),
         "tag": Schema.described(
             Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
@@ -119,6 +119,10 @@ enum ReadTools {
         "color": Schema.described(Schema.contract("RGB24"), colorDescription),
         "searchId": Schema.described(
             Schema.contract("SearchID"), KeptSearches.idDescription),
+        "description": Schema.described(
+            Schema.contract("DescriptionFilter"),
+            "written: only items with a description. wanted: only pictures that describe_pictures can still say something of: none is written, or it was of an earlier picture; never what is hidden or in the Trash."
+        ),
     ]
 
     /// The contract's sentence for `ItemFilter.color` (a doc comment, so not in its schema).
@@ -132,6 +136,7 @@ enum ReadTools {
     static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
         var filter = args.pick([
             "text", "kinds", "scope", "untagged", "addedAfter", "addedBefore", "color", "tagIds",
+            "description",
         ])
         let collections = joined(args["collectionId"], args["collectionIds"]?.array ?? [])
         if !collections.isEmpty { filter["collectionIds"] = .array(collections) }
@@ -168,7 +173,7 @@ enum ReadTools {
 
     /// Not the contract's sentence for `ItemSort`: what this tool does without a sort is its own.
     static let sortDescription =
-        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF; in each, a whole word before the beginning of one. Then newest. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last."
+        "Left out: nearest_color with a color, else best_match with text, else newest. nearest_color: the closest match to color first; needs color. best_match: the items that fit the words of text best first; needs text. For each word, title, note and tags come before author, source, file name and address, and those before words read in the picture or the PDF, and its description last; in each, a whole word before the beginning of one. Then newest. by_color: pictures by the color that stands out in each, from pinks and reds through oranges, yellows, greens and blues to violets, then browns to creams, then whites to blacks; items without a picture that has been read come last."
 
     /// The order asked for, or the one `sortDescription` gives where it is left out and the core
     /// would answer another.
@@ -226,11 +231,12 @@ enum ReadTools {
         let closest = page["closest"] ?? .null
         let told = found(
             page["total"]?.int ?? 0, closest: closest, returning: "\(items.count)")
-        var summary = told.sentence
+        var summary = DescribeTool.warning(args, total: told.total) + told.sentence
         if !matched.isEmpty {
             summary +=
                 " In \(matched.count) of them the words of a detail matched: see matchedDetail.\(DetailRecords.notice)"
         }
+        summary += DescribeTool.notice(items)
         if !cursor.isNull { summary += " Pass the cursor for more." }
         var structured: [String: JSON] = [
             "total": .int(told.total),
@@ -270,10 +276,10 @@ enum ReadTools {
     }
 
     private static let matchedDescription =
-        "detailCount: how many details an item has, when it has any. matchedDetail, when words of text are in one of them: its id, its place, who made it (madeBy), and a snippet of its words."
+        "description: what its picture shows, when somebody wrote it; descriptionOrigin: whose words these are (user, agent, or auto for this Mac). detailCount: how many details an item has, when it has any. matchedDetail, when words of text are in one of them: its id, its place, who made it (madeBy), and a snippet of its words."
 
     static let closestDescription =
-        "Only when no item has every word of text as it is. words: how many words were looked for (a word like the or with is not); most: how many of them the first item has; missing: the words no item has; colors: the words read as colors. When most is words, the items have them all; otherwise they only come closest."
+        "Only when no item has every word of text as it is outside its description. words: how many words were looked for (a word like the or with is not); most: how many of them the first item has; missing: the words no item has; colors: the words read as colors. When most is words, the items have them all; otherwise they only come closest."
 
     private static func quoted(_ words: JSON?) -> [String] {
         (words?.array ?? []).compactMap(\.string).map { "“\($0)”" }
@@ -288,7 +294,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state, and its details: the parts somebody pointed at) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
+            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state, its description, and its details: the parts somebody pointed at) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
@@ -336,6 +342,7 @@ enum ReadTools {
             }
             note += DetailRecords.notice
         }
+        note += DescribeTool.notice(records)
         return ToolOutput(
             summary:
                 "Returning \(counted(items.count, "item")); \(missing.count) not found.\(note)",
@@ -432,7 +439,8 @@ enum ReadTools {
             default: ""
             }
         return ToolOutput(
-            summary: "Returning \(counted(items.count, "item")).\(note)",
+            summary:
+                "Returning \(counted(items.count, "item")).\(note)\(DescribeTool.notice(records.found))",
             structured: ["items": .array(items), "state": state])
     }
 
@@ -586,7 +594,7 @@ enum ItemRecords {
     }
 
     /// `{ id, kind, name?, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height,
-    /// addedAt, detailCount? }`.
+    /// addedAt, description?, descriptionOrigin?, detailCount? }`.
     static func summary(_ item: JSON) -> JSON {
         var out: [String: JSON] = [:]
         for key in ["id", "kind", "title", "url", "sourceUrl", "width", "height", "addedAt"] {
@@ -596,6 +604,8 @@ enum ItemRecords {
         if !name.isEmpty { out["name"] = .string(name) }
         out["tags"] = .array((item["tags"]?.array ?? []).compactMap { $0["name"] })
         out["collectionIds"] = item["collectionIds"] ?? []
+        out["description"] = item["description"]?["words"]
+        out["descriptionOrigin"] = item["description"]?["origin"]
         let details = DetailRecords.of(item).count
         if details > 0 { out["detailCount"] = .int(details) }
         return .object(out)

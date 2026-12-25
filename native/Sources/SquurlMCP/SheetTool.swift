@@ -74,11 +74,13 @@ enum SheetTool {
                 "mime": .string(images[0].mimeType),
             ]
         }
+        context.seen.note(entries)
         guard let closest else {
             return ToolOutput(
-                summary: summary(
-                    entries, total: drawn["total"]?.int ?? 0, missing: missing.count,
-                    more: !cursor.isNull),
+                summary: DescribeTool.warning(args, total: drawn["total"]?.int ?? 0)
+                    + summary(
+                        entries, total: drawn["total"]?.int ?? 0, missing: missing.count,
+                        more: !cursor.isNull),
                 structured: .object(structured), images: images)
         }
         let told = ReadTools.found(
