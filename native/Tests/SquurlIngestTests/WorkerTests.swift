@@ -280,6 +280,97 @@ import UniformTypeIdentifiers
             ])
     }
 
+    /// The large step of a move waits for the small one of all it brings (`Step.priority(behind:)`),
+    /// and a card shows the 768: it is made first, and once.
+    @Test func whatAMoveBringsHasTheSizeOfItsCardWithItsFirstPreview() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let log = EventLog(h.worker.events())
+        var added: [ItemID] = []
+        for n in 0..<6 {
+            let url = try Fixtures.write(
+                Fixtures.image(width: 1600 + n, height: 900), to: h.scratch.file("m\(n).jpg"),
+                type: .jpeg)
+            added.append(try await h.store.addItem(fromFile: url).itemID)
+        }
+        let ids = added
+        try await h.worker.enqueue(ids, behind: 0)
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle(timeout: .seconds(30)))
+        #expect(
+            await log.waitFor { events in
+                ids.allSatisfy { events.contains(.variant($0, .thumb1536)) }
+            })
+        let events = log.events
+        for id in ids {
+            let card = try #require(events.firstIndex(of: .variant(id, .thumb768)))
+            let color = try #require(events.firstIndex(of: .appearance(id)))
+            #expect(card < color)
+            #expect(events.filter { $0 == .variant(id, .thumb768) }.count == 1)
+        }
+    }
+
+    /// Somebody looks at the place where they will be, on a Mac that may be busy: they are made apart
+    /// from all else, above it, to their first thumbnails and no further.
+    @Test func theFirstScreenfulOfAMoveIsMadeByWorkersOfItsOwn() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        var added: [ItemID] = []
+        for n in 0..<52 {
+            let url = try Fixtures.write(
+                Fixtures.image(width: 40 + n, height: 30), to: h.scratch.file("s\(n).png"),
+                type: .png)
+            added.append(try await h.store.addItem(fromFile: url).itemID)
+        }
+        let (move, later, byHand) = (added[0..<50], added[50], added[51])
+        try await h.worker.enqueue(Array(move), behind: 0)
+        try await h.worker.enqueue([later], behind: 1)
+        try await h.worker.enqueue([byHand])
+
+        let first = IngestPipeline.Step.firstScreen
+        let watched = try await h.store.claimJobs(
+            prefix: "ingest.", limit: 99, priorities: first..<Int.max)
+        #expect(watched.compactMap(\.itemID) == Array(move.prefix(48)))
+        let rest = try await h.store.claimJobs(
+            prefix: "ingest.", limit: 99, priorities: Int.min..<first)
+        #expect(rest.compactMap(\.itemID) == [byHand] + move.suffix(2) + [later])
+
+        // Its small step is still of the first screenful; what follows is work like any other.
+        let small = try #require(try await h.pipeline.run(watched[0]).next.first)
+        #expect(small.kind == "ingest.small" && small.priority > first)
+        try await h.store.finishJob(watched[0].id, enqueueing: [small])
+        let claimed = try #require(
+            try await h.store.claimJobs(prefix: "ingest.", limit: 1, priorities: first..<Int.max)
+                .first)
+        let large = try #require(try await h.pipeline.run(claimed).next.first)
+        #expect(large.kind == "ingest.large" && large.priority < 0)
+    }
+
+    @Test func whatIsWatchedRunsAboveAllElse() async throws {
+        func quality(_ isWatched: Bool) async throws -> qos_class_t {
+            try await IngestExecutor.$isWatched.withValue(isWatched) {
+                try await IngestExecutor.run { qos_class_self() }
+            }
+        }
+        #expect(try await quality(true) == QOS_CLASS_USER_INITIATED)
+        #expect(try await quality(false) == QOS_CLASS_UTILITY)
+    }
+
+    /// Else the cards under it move once it is read, which is after every picture.
+    @Test func whatAMoveBringsIsMeasuredBeforeItStandsInTheGridPDFsToo() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let page = try Fixtures.pdf(to: h.scratch.file("page.pdf"), width: 310, height: 420)
+        let picture = try Fixtures.write(
+            Fixtures.image(width: 700, height: 500), to: h.scratch.file("p.jpg"), type: .jpeg)
+        let broken = h.scratch.file("broken.pdf")
+        try Data("%PDF-1.4 and no more".utf8).write(to: broken)
+        let measure = h.worker.measureAhead
+        #expect(try #require(await measure(page)) == (310, 420))
+        #expect(try #require(await measure(picture)) == (700, 500))
+        #expect(await measure(broken) == nil)
+    }
+
     @Test func derivedFilesLiveUnderDerivedAndOriginalsAreUntouched() async throws {
         let h = try Harness()
         defer { Task { await h.finish() } }
@@ -441,8 +532,9 @@ import UniformTypeIdentifiers
         async let a: Void = h.worker.start()
         async let b: Void = h.worker.start()
         _ = try await (a, b)
-        // Two workers, the look for items left without a job, and those for older PDFs and pictures.
-        #expect(await h.worker.taskCount == 8)
+        // Two workers and two for a move's first screenful, those for drawings, the look for items left
+        // without a job, and those for older PDFs and pictures.
+        #expect(await h.worker.taskCount == 10)
     }
 
     @Test func stopReturnsPromptlyEvenWhilePaused() async throws {

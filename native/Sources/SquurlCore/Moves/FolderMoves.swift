@@ -356,6 +356,9 @@ actor FolderMoves {
         if end != .done || kept[at].walk?.files.isEmpty != false, let note = kept[at].note {
             await keep(Self.last(note, kept[at].move, end), or: id)
         }
+        // What came last is told before the end: a window takes what it hears of after it for a
+        // person's own add, which moves what they look at.
+        await core.withLock({ $0?.core })?.announcer.drain()
         guard let at = index(id) else { return }
         Self.finish(&kept[at].move, end)
         kept[at].walk = nil

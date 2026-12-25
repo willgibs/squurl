@@ -62,6 +62,31 @@ import Testing
         try await h.session().caller
     }
 
+    // MARK: Telling
+
+    /// A window takes what it hears of after the end for a person's own add, and shows it at once
+    /// above what they look at.
+    @Test func allThatCameInIsToldBeforeTheEnd() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let root = try Self.fill(h.dir, Self.many(130))
+        let ready = try await Self.ready(h, root)
+        let heard = Task {
+            var told = 0
+            for await data in app.events {
+                switch try APICoders.decoder().decode(API.Event.self, from: data) {
+                case .changes(let changes) where changes.entities.contains(.item):
+                    told += changes.itemIds.count
+                case .moveChanged(let moved) where moved.move?.state == .ended: return told
+                default: break
+                }
+            }
+            return -1
+        }
+        _ = try await h.core.moves.start(ready.id, by: app.caller)
+        #expect(try await heard.value == 130)
+    }
+
     // MARK: Counting
 
     @Test func namesArePlacesAsTheFinderShowsThem() async throws {

@@ -122,7 +122,8 @@ extension LibraryStore {
     /// PDF can keep for minutes, and pictures are not to wait behind them. `drawings`: only jobs that
     /// draw an SVG, or none of them.
     public func claimJobs(
-        prefix: String, limit: Int, pdfs: Int = .max, drawings: Bool? = nil
+        prefix: String, limit: Int, pdfs: Int = .max, drawings: Bool? = nil,
+        priorities: Range<Int> = .min..<(.max)
     ) async throws -> [JobRecord] {
         let now = clock().millis
         return try await pool.write { db in
@@ -131,10 +132,14 @@ extension LibraryStore {
                 sql: """
                     SELECT id, kind, item_id, payload, attempts, priority FROM jobs
                     WHERE \(Self.laneIsMine) AND state = 'queued' AND run_after <= ?2
+                        AND priority >= ?6 AND priority < ?7
                         AND kind LIKE ?3 ESCAPE '\\' AND \(Self.itemIsFree) AND \(Self.pdfIsFree)
                     ORDER BY priority DESC, id DESC LIMIT ?5
                     """,
-                arguments: [drawings, now, Self.likePrefix(prefix), pdfs, max(1, limit)])
+                arguments: [
+                    drawings, now, Self.likePrefix(prefix), pdfs, max(1, limit),
+                    priorities.lowerBound, priorities.upperBound,
+                ])
             var items = Set<String>()
             let update = try db.cachedStatement(
                 sql: """
@@ -338,9 +343,10 @@ extension LibraryStore {
     /// Seconds until the earliest queued job is ready (below zero when one is ready now); nil
     /// when none is queued, or those that are wait for a running one, whose worker looks again when
     /// it ends. By the library's own clock, as `claimJobs` judges it.
-    public func untilNextJob(prefix: String, pdfs: Int = .max, drawings: Bool? = nil) async throws
-        -> TimeInterval?
-    {
+    public func untilNextJob(
+        prefix: String, pdfs: Int = .max, drawings: Bool? = nil,
+        priorities: Range<Int> = .min..<(.max)
+    ) async throws -> TimeInterval? {
         let now = clock().millis
         return try await pool.read { db in
             try Int64.fetchOne(
@@ -348,8 +354,13 @@ extension LibraryStore {
                 sql: """
                     SELECT MIN(run_after) FROM jobs
                     WHERE \(Self.laneIsMine) AND ?2 IS NOT NULL AND state = 'queued'
+                        AND priority >= ?5 AND priority < ?6
                         AND kind LIKE ?3 ESCAPE '\\' AND \(Self.itemIsFree) AND \(Self.pdfIsFree)
-                    """, arguments: [drawings, now, Self.likePrefix(prefix), pdfs]
+                    """,
+                arguments: [
+                    drawings, now, Self.likePrefix(prefix), pdfs, priorities.lowerBound,
+                    priorities.upperBound,
+                ]
             ).map { TimeInterval($0 - now) / 1000 }
         }
     }
