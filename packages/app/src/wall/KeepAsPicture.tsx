@@ -72,7 +72,7 @@ export function KeepAsPicture(p: {
       <Tooltip content={KEEP}>
         <PopoverTrigger
           render={
-            <IconButton label={KEEP}>
+            <IconButton className="sq-shell-wall-button" label={KEEP}>
               <Icon icon={Share} />
             </IconButton>
           }

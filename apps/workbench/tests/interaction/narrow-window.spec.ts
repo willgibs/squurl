@@ -114,7 +114,7 @@ test("the palette's Search the Library opens the folded search", async ({ page }
   await expectAcross(page);
 });
 
-/** The fold points from the toolbar's parts, as the rule reads them (Add with its word). */
+/** The fold points from the toolbar's parts, as the rule reads them (all buttons, Add with its word). */
 const points = (page: Page) =>
   page.evaluate(() => {
     const w = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().width ?? 0;
@@ -122,24 +122,32 @@ const points = (page: Page) =>
     const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
     const before = w(".sq-toolbar > :first-child") + 2 * gap + w(".sq-toolbar .sq-toolbar-actions");
     const inset = window.innerWidth - w(".sq-toolbar");
-    return { search: before + 200 + inset, add: before + 40 + inset };
+    const actions = document.querySelector(".sq-toolbar-actions") as HTMLElement;
+    const everything =
+      w(".sq-shell-everything") + Number.parseFloat(getComputedStyle(actions).columnGap);
+    const least = before + 40 + inset;
+    return { search: before + 200 + inset, everything: least, add: least - everything };
   });
 
-test("the search folds and Add drops its word at the toolbar's own fold points, the same both ways", async ({
+test("the search folds, See Everything steps aside and Add drops its word at the toolbar's own fold points, the same both ways", async ({
   page,
 }) => {
   // From where the sidebar has folded: beside it the toolbar never gets that narrow.
   await at(page, EMPTY, 890);
   const p = await points(page);
   const add = page.locator(".sq-toolbar .sq-toolbar-actions .sq-button[data-variant='ink']");
+  const everything = page.getByRole("button", { name: "See Everything", exact: true });
+  await expect(everything).toBeVisible();
+  expect(p.everything - p.add).toBeGreaterThan(20);
   const sizes = (edge: number) => [Math.ceil(edge) + 1, Math.floor(edge) - 1];
   for (const pass of ["down", "up"]) {
-    const widths = [...sizes(p.search), ...sizes(p.add)];
+    const widths = [...sizes(p.search), ...sizes(p.everything), ...sizes(p.add)];
     for (const width of pass === "down" ? widths : widths.reverse()) {
       await page.setViewportSize({ width, height: 800 });
       await frames(page);
       const where = `${width} (${pass})`;
       await expect(button(page), where).toHaveCount(width < p.search ? 1 : 0);
+      await expect(everything, where).toHaveCount(width < p.everything ? 0 : 1);
       if (width < p.add) {
         await expect(add, where).toHaveText("");
         await expect(add, where).toHaveAccessibleName("Add");
@@ -197,6 +205,42 @@ for (const width of [896, 960]) {
     expect(search.right).toBeLessThanOrEqual(actions.left);
   });
 }
+
+test("where the sidebar stays in the narrowest window, See Everything steps aside, and is there again with room", async ({
+  page,
+}) => {
+  // It stays while the app runs from a temporary place, for its card stands there.
+  await at(page, "app-temporary-place--card", 1200);
+  const everything = page.getByRole("button", { name: "See Everything", exact: true });
+  const view = page.getByRole("button", { name: "View", exact: true });
+  await expect(everything).toBeVisible();
+  for (const pass of [1, 2]) {
+    await page.setViewportSize({ width: 720, height: 800 });
+    await frames(page);
+    await expect(page.locator(".sq-shell-rail")).toBeVisible();
+    await expect(everything, `pass ${pass}`).toHaveCount(0);
+    await expect(view).toBeVisible();
+    // Nothing touches: the switcher, the search's button and the actions keep the toolbar's gap.
+    const places = await box(page, ".sq-toolbar > :first-child");
+    const search = await box(page, ".sq-toolbar .sq-shell-search-button");
+    const actions = await box(page, ".sq-toolbar .sq-toolbar-actions");
+    const bar = await box(page, ".sq-toolbar");
+    expect(search.left - places.right).toBeGreaterThanOrEqual(12 - 0.5);
+    expect(actions.left - search.right).toBeGreaterThanOrEqual(12 - 0.5);
+    expect(actions.right).toBeLessThanOrEqual(bar.right + 0.5);
+    // Its command goes on.
+    await page.keyboard.press("Meta+0");
+    await expect(page.locator(".sq-shell-grid-area")).toHaveAttribute("data-wall", "everything");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".sq-shell-grid-area")).not.toHaveAttribute(
+      "data-wall",
+      "everything",
+    );
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await frames(page);
+    await expect(everything, `pass ${pass}`).toBeVisible();
+  }
+});
 
 test("New Collection and New Board keep their words while they fit, and nothing ends outside the toolbar", async ({
   page,
