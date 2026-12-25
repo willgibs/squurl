@@ -113,6 +113,9 @@ export function keepFocus(home: () => HTMLElement | null): FocusKeeper {
     // Let go by hand (a press beside it, Escape in a field) it is not lost.
     if (!isGone(place.el)) return;
     lost = place;
+    // Its own two frames: what is left of the wait for another is too short for who knows better.
+    cancelAnimationFrame(frame);
+    frame = 0;
     soon();
   };
   const onIn = (e: FocusEvent) => {
