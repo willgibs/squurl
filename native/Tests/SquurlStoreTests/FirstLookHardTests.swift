@@ -214,5 +214,8 @@ import Testing
         #expect(SchemaObject.words(of: "a \u{37E} b") != SchemaObject.words(of: "a ; b"))
         #expect(SchemaObject.words(of: "'\u{212A}'") != SchemaObject.words(of: "'K'"))
         #expect(SchemaObject.words(of: "\"\u{E9}\"") == SchemaObject.words(of: "\u{E9}"))
+        // A name in one, a number in the other.
+        #expect(
+            SchemaObject.words(of: "DEFAULT \"true\"") != SchemaObject.words(of: "DEFAULT TRUE"))
     }
 }

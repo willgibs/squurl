@@ -526,6 +526,91 @@ import Testing
         }
     }
 
+    /// Nothing else shows that a trigger is gone: a search index would only no longer be fed.
+    @Test func everyIndexAndTriggerIsMissedAndMadeAgain() async throws {
+        let dir = try TempDir()
+        let queue = try Self.database("searches-2026-12", dir)
+        defer { try? queue.close() }
+        try await queue.writeWithoutTransaction { db in
+            #expect(try LibraryStore.check(db).missing.isEmpty)
+            let whole = Set(try SchemaObject.all(in: db))
+            let parts = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT type, name FROM sqlite_master
+                    WHERE type IN ('index', 'trigger') AND sql IS NOT NULL
+                    """)
+            #expect(parts.count > 30)
+            for part in parts {
+                let (type, name): (String, String) = (part["type"], part["name"])
+                try db.execute(sql: "DROP \(type) \(name)")
+                let sound = try LibraryStore.check(db)
+                #expect(sound.missing.map(\.object.name) == [name])
+                #expect(sound.searchIndexes.isEmpty == (type == "index"), "\(name)")
+                try LibraryStore.makeAgain(db, sound.missing)
+                #expect(Set(try SchemaObject.all(in: db)) == whole, "\(name)")
+            }
+        }
+    }
+
+    /// A person's own library opens with all it needs. One that somebody else made is refused, unless it
+    /// is only a search index, which holds nothing of its own.
+    @Test(arguments: [
+        "DROP TRIGGER item_search_insert", "DROP TABLE item_search",
+        "DROP INDEX items_trashed; CREATE INDEX items_trashed ON items(id)",
+    ])
+    func whatIsMissingIsMadeAgainInOnesOwn(_ sql: String) async throws {
+        for look in [nil, .stranger] as [LibraryStore.FirstLook?] {
+            let dir = try TempDir()
+            let clock = TestClock(Date())
+            let package = try await Made.made(dir, clock)
+            // Without its table the triggers of a search index would fail.
+            let isWithoutTable = sql.contains("TABLE")
+            let note = """
+                INSERT INTO items (id, kind, title, width, height, added_at, updated_at, rev)
+                VALUES ('itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'note', 'Bauhaus', 1, 1, 1, 1, 0);
+                """
+            try Made.change(package, isWithoutTable ? "\(note) \(sql);" : "\(sql); \(note)")
+            try FileManager.default.removeItem(at: package.cleanCloseURL)
+            var options = clock.options
+            options.firstLook = look
+            guard look == nil || isWithoutTable else {
+                #expect(throws: StoreError.self) {
+                    try LibraryStore.open(at: package.root, options: options)
+                }
+                continue
+            }
+            let store = try LibraryStore.open(at: package.root, options: options)
+            #expect(try await store.mended() == nil)
+            let (missing, found) = try await store.pool.read { db in
+                (
+                    try LibraryStore.check(db).missing.count,
+                    try Int.fetchOne(
+                        db,
+                        sql: "SELECT count(*) FROM item_search WHERE item_search MATCH 'bauhaus'")
+                )
+            }
+            #expect(missing == 0 && found == 1)
+            try await store.close()
+        }
+    }
+
+    @Test(arguments: [nil, .own, .stranger] as [LibraryStore.FirstLook?])
+    func aTableThatIsGoneIsDamage(_ look: LibraryStore.FirstLook?) async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try await Made.made(dir, clock)
+        try Made.change(package, "DROP TABLE item_colors;")
+        try FileManager.default.removeItem(at: package.cleanCloseURL)
+        var options = clock.options
+        options.firstLook = look
+        #expect(
+            throws: StoreError.integrityCheckFailed(["table item_colors is not as it was made"])
+        ) {
+            try LibraryStore.open(at: package.root, options: options)
+        }
+    }
+
     /// What would work is not kept closed: a column more, one that says something else of itself.
     @Test func whatElseTheSchemaSaysIsNoDamage() async throws {
         let dir = try TempDir()

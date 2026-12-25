@@ -367,8 +367,10 @@ public final class LibraryStore: Sendable {
                     package, manifest, options: options, creating: creating, lock: lock,
                     mended: found)
             }
-            if isLookedAt || isMarked || !found.searchIndexes.isEmpty {
+            let isShort = !found.searchIndexes.isEmpty || !found.missing.isEmpty
+            if isLookedAt || isMarked || isShort {
                 try pool.write { db in
+                    try makeAgain(db, found.missing)
                     try makeAgain(db, searchIndexes: found.searchIndexes)
                     if isLookedAt || isMarked { try makeIndexesAgain(db) }
                 }
