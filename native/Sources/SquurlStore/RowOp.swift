@@ -494,7 +494,7 @@ struct WriteTx {
     /// Refuses what a column does not hold. A journal can name such a value: one that a fault left in
     /// the library, and that was mended since (LibraryStore+Values.swift).
     private mutating func checkTaken(_ values: SQLRow, by table: String) throws {
-        if typed[table] == nil { typed[table] = try db.columns(in: table).map(TypedColumn.init) }
+        if typed[table] == nil { typed[table] = try db.columns(in: table).map { TypedColumn($0) } }
         for column in typed[table] ?? [] {
             guard let value = values[column.name], !column.takes(value) else { continue }
             throw StoreError.undoConflict("a value in \(table) could not be read any more")
