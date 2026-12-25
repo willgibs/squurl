@@ -354,15 +354,16 @@ public final class LibraryStore: Sendable {
                     applied.isEmpty
                     ? nil : try Snapshots.take(package, reason: .premigration, now: options.clock())
                 do { try migrator.migrate(pool) } catch {
-                    // There is no daily snapshot while the library does not open, and every try
-                    // at opening it makes one more of these.
-                    Snapshots.pruneSafety(package, .premigration)
                     // Each migration is written by itself, so those before the one that failed stay,
                     // and the Squurl from before the update would take the library for a newer one's.
                     if let before, (try? pool.read(migrator.appliedIdentifiers)) != applied {
                         try? pool.close()
                         putBack(before, package)
                     }
+                    // There is no daily snapshot while the library does not open, and every try at
+                    // opening it makes one more of these. Not before that one was used: with copies from
+                    // a clock that was ahead it is the oldest, and would go.
+                    Snapshots.pruneSafety(package, .premigration)
                     throw error
                 }
             }
