@@ -90,8 +90,9 @@
 }
 
 /* ---- Keep as Picture */
+/* Wide enough for the picture's size on one line beside the buttons, also while one says "Copied". */
 .sq-wall-keep {
-  width: 352px;
+  width: 392px;
 }
 .sq-wall-keep-place {
   position: relative;
@@ -99,7 +100,7 @@
   align-items: center;
   justify-content: center;
   /* As tall as most windows make it, so that nothing jumps as the picture comes. */
-  min-height: 214px;
+  min-height: 240px;
   overflow: hidden;
   border-radius: 10px;
   background: var(--sq-fill-control);
