@@ -51,9 +51,10 @@ public final class LinkVisitor: Sendable {
     let places: VisitPlaces
 
     public init(transport: any FetchTransport, limits: VisitLimits = VisitLimits()) {
-        self.transport = transport
+        let places = VisitPlaces(limit: max(1, limits.atOnce), rest: limits.rest)
+        self.transport = LeavingAlone(base: transport, places: places)
         self.limits = limits
-        places = VisitPlaces(limit: max(1, limits.atOnce), rest: limits.rest)
+        self.places = places
     }
 
     /// The host a visit takes a place at, as `VisitPlaces` counts them; nil for no address.
@@ -133,6 +134,26 @@ public final class LinkVisitor: Sendable {
     }
 }
 
+/// Asks nothing of a host that has said that it is asked too much, whichever way a visit comes to it:
+/// as the link, sent on from another, or for a picture.
+private struct LeavingAlone: FetchTransport {
+    let base: any FetchTransport
+    let places: VisitPlaces
+
+    func exchange(
+        _ url: URL, for purpose: FetchPurpose, guarded: Bool, timeout: Duration, sink: BodySink
+    ) async throws -> FetchExchange {
+        let host = LinkVisitor.host(of: url.absoluteString) ?? ""
+        if let status = await places.rests(host) { throw FetchFailure.httpStatus(status) }
+        let exchange = try await base.exchange(
+            url, for: purpose, guarded: guarded, timeout: timeout, sink: sink)
+        if exchange.status == 429 || exchange.status == 503 {
+            await places.leaveAlone(host, status: exchange.status)
+        }
+        return exchange
+    }
+}
+
 /// Who may visit now: so many at once, one at a time to a host, first come, first served among those
 /// whose host is free. A waiter that is cancelled leaves the line.
 actor VisitPlaces {
@@ -156,7 +177,7 @@ actor VisitPlaces {
 
     func take(_ host: String) async -> Turn {
         if Task.isCancelled { return .cancelled }
-        if let status = restsNow(host) { return .rests(status) }
+        if let status = rests(host) { return .rests(status) }
         if busy.count < limit, !busy.contains(host) {
             busy.insert(host)
             return .yours
@@ -176,15 +197,17 @@ actor VisitPlaces {
         }
     }
 
-    /// Gives the place back. `status`: what the host answered, when it answered with one.
-    func give(back host: String, status: Int? = nil) {
+    /// Leaves a host alone for a while that has said, with this status, that it is asked too much.
+    func leaveAlone(_ host: String, status: Int) {
+        resting[host] = (status, ContinuousClock.now + rest)
+        let its = waiters.filter { $0.host == host }
+        waiters.removeAll { $0.host == host }
+        for waiter in its { waiter.continuation.resume(returning: .rests(status)) }
+    }
+
+    /// Gives the place back.
+    func give(back host: String) {
         busy.remove(host)
-        if let status, status == 429 || status == 503 {
-            resting[host] = (status, ContinuousClock.now + rest)
-            let its = waiters.filter { $0.host == host }
-            waiters.removeAll { $0.host == host }
-            for waiter in its { waiter.continuation.resume(returning: .rests(status)) }
-        }
         while busy.count < limit, let next = waiters.firstIndex(where: { !busy.contains($0.host) })
         {
             let waiter = waiters.remove(at: next)
@@ -193,7 +216,8 @@ actor VisitPlaces {
         }
     }
 
-    private func restsNow(_ host: String) -> Int? {
+    /// What a host that is left alone now has answered.
+    func rests(_ host: String) -> Int? {
         let now = ContinuousClock.now
         resting = resting.filter { $0.value.until > now }
         return resting[host]?.status

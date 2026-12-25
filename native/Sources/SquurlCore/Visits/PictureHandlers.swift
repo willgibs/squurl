@@ -137,14 +137,12 @@ extension Core {
         }
         switch turn {
         case .visited(let visited)?:
-            var status: Int?
-            if case .failed(let failure) = visited { status = failure.status }
             do {
                 let kept = try await keep(visited)
-                await places.give(back: host, status: status)
+                await places.give(back: host)
                 return .visited(kept)
             } catch {
-                await places.give(back: host, status: status)
+                await places.give(back: host)
                 throw error
             }
         case .rests(let status)?: return .rests(status)
