@@ -189,17 +189,27 @@ import Testing
         #expect(try await store.emptyTrash().activity == nil)
     }
 
-    /// One flipped bit says of a picture that nobody deleted that it has been in the Trash since 1970. It
-    /// can be seen there, and only a person takes it away.
-    @Test func aDateFromBeforeSquurlDeletesNothing() async throws {
+    /// One flipped bit says of a picture that nobody deleted that it has been in the Trash since 1970, or
+    /// since before it was saved. It can be seen there, and only a person takes it away.
+    @Test(arguments: ["0", "added_at - 1", "-5", "\(Int64.max)"])
+    func aDateThatCannotBeTrueDeletesNothing(_ date: String) async throws {
         let dir = try TempDir()
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)
         try await store.addItem(fromFile: dir.png("a.png"))
+        clock.advance(100 * day)
         try await store.pool.write { db in
-            try db.execute(sql: "UPDATE items SET trashed_at = 0")
+            try db.execute(sql: "UPDATE items SET trashed_at = \(date)")
+            try db.execute(
+                sql: """
+                    INSERT INTO boards (id, name, created_at, updated_at, rev)
+                    SELECT 'brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'Lamps', added_at, added_at, 1 FROM items
+                    """)
+            let ofBoards = date.replacing("added_at", with: "created_at")
+            try db.execute(sql: "UPDATE boards SET trashed_at = \(ofBoards)")
         }
-        #expect(try store.expire().deleted == 0)
+        let outcome = try store.expire()
+        #expect(outcome.deleted == 0 && outcome.deletedBoards == 0)
         #expect(try await store.emptyTrash().deleted == 1)
         try await store.close()
     }

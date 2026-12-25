@@ -74,23 +74,29 @@ extension LibraryStore {
         context: MutationContext? = nil, onPart: @escaping @Sendable () -> Void = {}
     ) async throws -> DeletionOutcome {
         try await delete(kind: "items.emptyTrash", context, onPart) { db in
-            (try Self.trashed(db, before: .max), [], [])
+            (try Self.trashed(db), [], [])
         }
     }
 
-    /// No date in a library is older than 2020. One flipped bit in what is not in the Trash says that it
-    /// has been there since 1970, and SQLite calls it whole: the thirty days are not counted from there.
-    static let firstDate: Int64 = 1_577_836_800_000
+    /// No date in a library is older than 2020. One flipped bit in what was never deleted says that it
+    /// has been in the Trash since 1970, and SQLite calls it whole: nothing goes for good by a date
+    /// from before.
+    private static let firstDate: Int64 = 1_577_836_800_000
 
-    /// The items trashed since `first` and at or before `date`, oldest id first.
-    static func trashed(_ db: Database, since first: Int64 = .min, before date: Int64) throws
-        -> [Deletion.Trashed]
-    {
+    /// In SQL: that a date is before the one given, and can be true.
+    static func isPast(_ date: String) -> String { "\(date) >= \(firstDate) AND \(date) < ?" }
+
+    /// The items in the Trash, oldest id first: those trashed before `date`, or all of them. Nothing can
+    /// have been trashed before it was saved, so such a date counts no days. With a clock that was wrong
+    /// it stays too long, and a person can empty the Trash.
+    static func trashed(_ db: Database, before date: Int64? = nil) throws -> [Deletion.Trashed] {
+        let those =
+            date == nil
+            ? "trashed_at IS NOT NULL" : "\(isPast("trashed_at")) AND trashed_at >= added_at"
         // `+id`: found among the trashed ones and sorted, not by walking every item in order.
-        try Row.fetchAll(
-            db,
-            sql: "SELECT id, trashed_at FROM items WHERE trashed_at BETWEEN ? AND ? ORDER BY +id",
-            arguments: [first, date]
+        return try Row.fetchAll(
+            db, sql: "SELECT id, trashed_at FROM items WHERE \(those) ORDER BY +id",
+            arguments: date.map { [$0] } ?? []
         ).map { Deletion.Trashed(id: $0["id"], since: $0["trashed_at"]) }
     }
 
@@ -147,9 +153,7 @@ extension LibraryStore {
         var deletion = try Deletion(
             self, kind: "trash.expire", context: MutationContext(client: appClientID)
         ) { db in
-            (
-                try Self.trashed(db, since: Self.firstDate, before: trashCutoff), [], []
-            )
+            (try Self.trashed(db, before: trashCutoff), [], [])
         }
         while !deletion.isDone { try deletion.deletePart() }
         let deleted = deletion.outcome.deleted
@@ -157,8 +161,11 @@ extension LibraryStore {
         let boards = boardDeletion(kind: "trash.expire", MutationContext(client: appClientID)) {
             db in
             let ids = try String.fetchAll(
-                db, sql: "SELECT id FROM boards WHERE trashed_at BETWEEN ? AND ? ORDER BY id",
-                arguments: [Self.firstDate, trashCutoff])
+                db,
+                sql: """
+                    SELECT id FROM boards
+                    WHERE \(Self.isPast("trashed_at")) AND trashed_at >= created_at ORDER BY id
+                    """, arguments: [trashCutoff])
             return (ids, [], [])
         }
         let deletedBoards = try pool.write(boards).deleted
@@ -191,13 +198,14 @@ extension LibraryStore {
             db,
             sql: """
                 SELECT MAX(c.seq) FROM activity a CROSS JOIN changes c ON c.activity_id = a.id
-                WHERE a.cannot_undo = 'deleted_forever' AND a.at < ? AND c.op = 'delete'
+                WHERE a.cannot_undo = 'deleted_forever' AND \(isPast("a.at")) AND c.op = 'delete'
                 """, arguments: [cutoff])
         if floor != nil {
             try db.execute(
                 sql: """
                     DELETE FROM changes WHERE op = 'delete' AND activity_id IN
-                        (SELECT id FROM activity WHERE cannot_undo = 'deleted_forever' AND at < ?)
+                        (SELECT id FROM activity WHERE cannot_undo = 'deleted_forever'
+                            AND \(isPast("at")))
                     """, arguments: [cutoff])
         }
         // One gesture writes an entry for each thing it moves, up to 5,000, so kept forever they
@@ -206,7 +214,7 @@ extension LibraryStore {
         // made it.
         let onBoards = """
             entity IN ('boards', 'board_nodes')
-            AND activity_id IN (SELECT id FROM activity WHERE at < ?)
+            AND activity_id IN (SELECT id FROM activity WHERE \(isPast("at")))
             AND NOT EXISTS (
                 SELECT 1 FROM board_nodes n WHERE n.id = changes.entity_id AND n.rev = changes.seq)
             AND NOT EXISTS (
@@ -228,7 +236,7 @@ extension LibraryStore {
         }
         // Only what is itself older goes: a younger undo of a removed activity stays, its
         // `undoes` naming an activity no longer kept (undoing it is NOT_FOUND).
-        try db.execute(sql: "DELETE FROM activity WHERE at < ?", arguments: [cutoff])
+        try db.execute(sql: "DELETE FROM activity WHERE \(isPast("at"))", arguments: [cutoff])
         return db.changesCount
     }
 
@@ -249,7 +257,7 @@ extension LibraryStore {
     /// cannot be read names nothing, and one that names no item (a move on a large board) is long
     /// and passed over.
     static func undoneAdds(_ db: Database, before cutoff: Int64) throws -> [UndoneAdd] {
-        try undoneAdds(db, in: "at < ?", [cutoff])
+        try undoneAdds(db, in: isPast("at"), [cutoff])
     }
 
     static func undoneAdds(

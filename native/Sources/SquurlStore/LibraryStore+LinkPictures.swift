@@ -325,7 +325,8 @@ extension LibraryStore {
     /// back. One a link names again is not on the list. With them the files `leaveFiles` put there.
     static func leftPictures(_ db: Database, before cutoff: Int64) throws -> [LeftFile] {
         try Row.fetchAll(
-            db, sql: "SELECT path, item_id FROM left_pictures WHERE since < ?", arguments: [cutoff]
+            db, sql: "SELECT path, item_id FROM left_pictures WHERE \(isPast("since"))",
+            arguments: [cutoff]
         ).map { LeftFile(path: $0["path"], item: $0["item_id"]) }
     }
 
