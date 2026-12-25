@@ -26,6 +26,7 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -33,6 +34,7 @@ import {
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
+import { onResize } from "../resize.ts";
 import { useFades } from "./fades.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { RailToggle } from "./RailToggle.tsx";
@@ -178,26 +180,30 @@ export function useFoldedReading(
   active: boolean,
 ): boolean {
   const [folded, setFolded] = useState(false);
-  useLayoutEffect(() => {
+  const measure = useCallback(() => {
     const listEl = list.current;
-    const footEl = foot.current;
-    if (!active || !listEl || !footEl) {
+    const done = foot.current?.querySelector<HTMLElement>(".sq-shell-reading-done");
+    if (!active || !listEl || !done) {
       setFolded(false);
       return;
     }
-    const measure = () => {
-      const done = footEl.querySelector<HTMLElement>(".sq-shell-reading-done");
-      const title = footEl.querySelector<HTMLElement>(".sq-shell-reading-title");
-      if (!done || !title) return;
-      const saved = done.scrollHeight + 2;
-      setFolded((now) => readingFolds(listEl.clientHeight, saved, now));
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(listEl);
-    watch.observe(footEl);
-    return () => watch.disconnect();
+    const saved = done.scrollHeight + 2;
+    setFolded((now) => readingFolds(listEl.clientHeight, saved, now));
   }, [list, foot, active]);
+  // What the sidebar draws can take room from the list: a note that comes, the bin of the hidden.
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    if (!active) return;
+    // What holds both keeps its size when the note folds, which changes the list's and the foot's.
+    const ends = onResize([list.current?.parentElement], measure);
+    // One of the other notes can change by itself. Then the fold comes a frame later.
+    const notes = new ResizeObserver(measure);
+    if (foot.current) notes.observe(foot.current);
+    return () => {
+      ends();
+      notes.disconnect();
+    };
+  }, [list, foot, active, measure]);
   return folded;
 }
 
