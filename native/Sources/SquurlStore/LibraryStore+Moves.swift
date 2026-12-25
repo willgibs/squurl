@@ -33,6 +33,9 @@ public struct MovedFile: Sendable {
     public var parts: [Part] = []
     /// Which of its places it is the cover of.
     public var covers: Set<Int> = []
+    /// `0xRRGGBB`: stands in its picture's place until that is made, for an item that is new. Only a library
+    /// that is made to look around in a file has one (`OpenedCollection`): a sender's word is not kept.
+    public var standIn: UInt32?
 
     public struct Part: Sendable, Hashable {
         public var place: DetailPlace
@@ -310,7 +313,11 @@ extension LibraryStore {
                     case .failure(let error):
                         outcomes.append(error == .diskFull ? .noRoom : .failed)
                         continue
-                    case .success(let prepared): item = prepared
+                    case .success(var prepared):
+                        if let color = file.standIn {
+                            prepared.row["placeholder"] = .int(Int64(color))
+                        }
+                        item = prepared
                     }
                     let outcome: MovedOutcome
                     var there = try Self.existing(tx.db, item)

@@ -61,6 +61,8 @@ actor FolderMoves {
     private var running: Task<Void, Never>?
     /// The last collection file whose originals are taken out.
     var looking: Task<Void, Never>?
+    /// The libraries that are made to look around in one (OpenedCollection.swift).
+    var looks: [API.MoveID: Task<OpenedCollection, any Error>] = [:]
     /// Set as the core is made.
     nonisolated let core = Mutex<WeakCore?>(nil)
     let store: LibraryStore
@@ -214,6 +216,8 @@ actor FolderMoves {
         await running?.value
         for one in goingBack.values { _ = try? await one.value }
         await looking?.value
+        for one in looks.values { try? await one.value.close() }
+        looks = [:]
         store.package.removeTemporary(Self.openedFolder)
     }
 

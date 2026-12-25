@@ -1,0 +1,8 @@
+[
+  "collection | Smart ring | in none | color #2f6f6a | cover Movement",
+  "collection | Boxes | in Smart ring | color none | cover none",
+  "image | none | file Größe 12 – Schachtel.png | size 40 70 | by none | at none | from none | page none | note none | tags  | in Boxes, Smart ring | details ",
+  "url | Hinges | file none | size 0 0 | by none | at https://example.com/hinges?id=4 | from https://example.com/hinges?id=4 | page none | note none | tags brass | in Smart ring | details ",
+  "image | Movement | file none | size 60 40 | by Orsund | at none | from https://example.com/rings/7 | page Rings | note Too thin? | tags Hinge, small, brass | in Smart ring | details This edge at 250000 500000 500000 250000",
+  "note | Metal | file none | size 0 0 | by none | at none | from none | page none | note Brass, not gold.\nAsk for a sample. | tags  | in Smart ring | details "
+]
