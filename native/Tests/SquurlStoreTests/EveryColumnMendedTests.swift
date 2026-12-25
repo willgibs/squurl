@@ -349,11 +349,12 @@ import Testing
         #expect(tags == 1 && things == 3)
         try await store.forgetMended()
         try await store.close()
-        // Nothing reads it wrongly, so it waits until it is in the way.
+        // Nothing reads it wrongly. After an ordinary end it waits for the next look at the values, which
+        // one's own has at once when it comes back. What somebody else made stays as it is.
         try Made.change(
             package, "PRAGMA foreign_keys = OFF; UPDATE item_tags SET tag_id = 'tag_gone'")
         let again = try LibraryStore.open(at: package.root, options: options)
-        #expect(try await again.mended() == nil)
+        #expect(try await again.mended()?.removed == (look == .own ? 1 : nil))
         try await again.close()
     }
     /// A row that is there is not found through a damaged index. Nothing that names it is lost for that.
@@ -449,6 +450,29 @@ import Testing
         let after = try await store.pool.read { try ids($0) }
         #expect(after == before)
         try await store.close()
+    }
+
+    /// Not only before a migration: a tag that is on no picture any more is told of as the library opens.
+    @Test func whatNamesNothingIsToldAtOnce() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let store = try makeStore(dir, clock: clock)
+        let id = try await store.addItem(fromFile: dir.png("a.png")).itemID
+        _ = try await store.addTag(named: "teal", to: [id])
+        try await store.close()
+        let package = LibraryPackage(root: dir.libraryURL)
+        try Made.change(
+            package,
+            """
+            PRAGMA foreign_keys = OFF;
+            UPDATE item_tags SET item_id = 'itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E';
+            """)
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
+        let opened = try LibraryStore.open(at: package.root, options: clock.options)
+        #expect(try await opened.mended()?.lost == 1)
+        #expect(
+            try await ValuesMendedTests.row(opened, ["tag_id"], from: "item_tags") == ["no row"])
+        try await opened.close()
     }
 
     /// Ids were written by every version and will be by others. How one looks is no reason to touch it.
