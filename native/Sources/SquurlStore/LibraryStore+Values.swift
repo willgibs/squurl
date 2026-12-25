@@ -188,8 +188,50 @@ extension LibraryStore {
         }
         return try ours.filter { !searchTables.contains($0.name) }.compactMap { name, sql in
             guard try db.tableExists(name) else { return nil }
-            let rules = rules(in: sql)
+            var rules = rules(in: sql)
+            rules["id"] = rules["id"] ?? idRule(name)
             return (name, try db.columns(in: name).map { TypedColumn($0, rule: rules[$0.name]) })
+        }
+    }
+
+    /// What the id of a table's rows begins with. One with another letter in it is refused wherever it is
+    /// asked for, and all that is asked for beside it.
+    private static let idPrefixes = [
+        "items": ItemID.prefix, "collections": CollectionID.prefix, "tags": TagID.prefix,
+        "boards": BoardID.prefix, "board_nodes": NodeID.prefix, "item_details": DetailID.prefix,
+        "searches": SearchID.prefix, "activity": ActivityID.prefix, "clients": ClientID.prefix,
+    ]
+
+    /// `PrefixedID.init(_:)` in SQL: a prefix and the 26 characters of a ULID.
+    private static func idRule(_ table: String) -> String? {
+        idPrefixes[table].map { prefix in
+            let rest = String(repeating: "[0-9A-HJKMNP-TV-Z]", count: 25)
+            return "id GLOB '\(prefix)_[0-7]\(rest)'"
+        }
+    }
+
+    /// The right ids of rows whose own is broken, as the index of each table still has them.
+    private static func idsInIndexes(_ db: Database) throws -> [(table: String, row: Row)] {
+        try ourTables(db).flatMap { table, columns -> [(table: String, row: Row)] in
+            guard let rule = idRule(table),
+                let broken = columns.first(where: { $0.name == "id" })?.isBroken,
+                let index = try String.fetchOne(
+                    db,
+                    sql: """
+                        SELECT name FROM pragma_index_list(?1) l WHERE "unique" AND
+                            (SELECT group_concat(name) FROM pragma_index_info(l.name)) = 'id'
+                        """, arguments: [table])
+            else { return [] }
+            let from = table.quotedDatabaseIdentifier
+            // Answered from the index alone, where it is asked for by its name.
+            return try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT rowid AS place, id FROM \(from) INDEXED BY \(index.quotedDatabaseIdentifier)
+                    WHERE typeof(id) = 'text' AND \(rule)
+                        AND rowid IN (SELECT rowid FROM \(from) NOT INDEXED WHERE \(broken))
+                    """
+            ).map { (table, $0) }
         }
     }
 
@@ -243,6 +285,7 @@ extension LibraryStore {
         try checkMigrationsCanBeRead(db)
         let broken = Set(try tablesOfMixedValues(db))
         guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
+        let ids = broken.isEmpty ? [] : try idsInIndexes(db)
         // Before anything is taken for lost: a row that is there is not found through a damaged index.
         try makeIndexesAgain(db)
         guard try !broken.isEmpty || hasLostReferences(db) else { return Mended() }
@@ -250,6 +293,13 @@ extension LibraryStore {
         // A value is first read as its type, and only then asked about its rule.
         try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
         defer { try? db.execute(sql: "PRAGMA ignore_check_constraints = OFF") }
+        for (table, row) in ids {
+            try db.execute(
+                sql:
+                    "UPDATE OR IGNORE \(table.quotedDatabaseIdentifier) SET id = ? WHERE rowid = ?",
+                arguments: [row["id"] as String, row["place"] as Int64])
+            mended.read += db.changesCount
+        }
         for (table, columns) in try ourTables(db) where broken.contains(table) {
             let place = try Place(table, columns, db)
             if madeAgain.contains(table) {

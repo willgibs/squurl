@@ -99,8 +99,8 @@ import Testing
             SELECT 'ingest.probe', id, 1, 1, 0 FROM items LIMIT 1;
         INSERT INTO item_details
             (id, item_id, x, y, w, h, words, made_by, created_at, updated_at, rev)
-            SELECT 'det_1', id, 1, 1, 5, 5, 'Grain', 'cli_1', 1, 1, 1 FROM items LIMIT 1;
-        INSERT INTO searches VALUES ('sch_1', 'Lamps', 1, 'lamp', '{}', NULL, 1, 1, 1);
+            SELECT 'det_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', id, 1, 1, 5, 5, 'Grain', 'cli_1', 1, 1, 1 FROM items LIMIT 1;
+        INSERT INTO searches VALUES ('sch_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'Lamps', 1, 'lamp', '{}', NULL, 1, 1, 1);
         """
 
     /// A closed fixture that is only read and rolled back here.
@@ -251,10 +251,11 @@ import Testing
         let queue = try DatabaseQueue(configuration: .searchWords)
         try Schema.migrator().migrate(queue)
         try queue.read { db in
-            let written = try String.fetchAll(
+            let tables = try String.fetchAll(
                 db, sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND sql LIKE '%CHECK%'"
-            ).reduce(0) { $0 + $1.ranges(of: /CHECK\s*\(/).count }
-            let read = try LibraryStore.ourTables(db).flatMap(\.columns).compactMap(\.rule).count
+            )
+            let written = tables.reduce(0) { $0 + $1.ranges(of: /CHECK\s*\(/).count }
+            let read = tables.reduce(0) { $0 + LibraryStore.rules(in: $1).count }
             #expect(read == written && read > 15)
         }
     }
@@ -276,11 +277,11 @@ import Testing
             UPDATE items SET ingest_state = 'ready';
             UPDATE item_tags SET origin = 'usgr', confidence = 7;
             UPDATE clients SET kind = 'apq';
-            INSERT INTO searches VALUES ('sch_1', '', 1, '', '{}', NULL, 1, 1, 1);
+            INSERT INTO searches VALUES ('sch_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', '', 1, '', '{}', NULL, 1, 1, 1);
             INSERT INTO item_details
                 (id, item_id, x, y, w, h, page, moment, words, made_by, created_at, updated_at, rev)
-                SELECT 'det_1', id, -5, 7, 10, 10, 0, -1, 'Grain', 'c', 1, 1, 1 FROM items
-                UNION ALL SELECT 'det_2', id, 1, 1, 0, 9, 1, 1, NULL, 'c', 1, 1, 1 FROM items;
+                SELECT 'det_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', id, -5, 7, 10, 10, 0, -1, 'Grain', 'c', 1, 1, 1 FROM items
+                UNION ALL SELECT 'det_01JD3R5V8Q2W6Y9Z0A1B2C3D4F', id, 1, 1, 0, 9, 1, 1, NULL, 'c', 1, 1, 1 FROM items;
             INSERT INTO item_colors SELECT id, 9, '#000000', 0, 0, 0, 1, 0 FROM items;
             INSERT INTO item_analysis (item_id, state, analyzed_at) SELECT id, 'dome', 1 FROM items;
             """)
@@ -299,7 +300,10 @@ import Testing
         #expect(
             try await One.row(
                 opened, ["id", "x", "y", "w", "h", "page", "moment", "words"], from: "item_details")
-                == ["'det_1'", "0", "0", "1000000", "1000000", "NULL", "NULL", "'Grain'"])
+                == [
+                    "'det_01JD3R5V8Q2W6Y9Z0A1B2C3D4E'", "0", "0", "1000000", "1000000", "NULL",
+                    "NULL", "'Grain'",
+                ])
         #expect(try await One.row(opened, ["kind"], from: "clients") == ["'app'"])
         // Read again from the picture.
         #expect(try await One.row(opened, ["ingest_state"]) == ["'pending'"])
@@ -400,6 +404,43 @@ import Testing
         #expect(try await store.mended() == nil)
         try await store.close()
         #expect(try rows(package) == before)
+    }
+
+    /// One letter in the id of a picture. The index has it as it was.
+    @Test func anIdIsReadFromItsIndex() async throws {
+        let dir = try TempDir()
+        let clock = TestClock(Date())
+        let package = try Made.copy(ofFixture: "searches-2026-12", in: dir)
+        let queue = try DatabaseQueue(
+            path: package.databaseURL.path, configuration: .searchWords)
+        @Sendable func ids(_ db: Database) throws -> [String] {
+            try String.fetchAll(
+                db, sql: "SELECT id FROM items UNION ALL SELECT item_id FROM item_tags ORDER BY 1")
+        }
+        let (own, before) = try await queue.read { db in
+            (
+                try String.fetchOne(
+                    db,
+                    sql: """
+                        SELECT id || kind FROM items WHERE id = (SELECT min(item_id) FROM item_tags)
+                        """), try ids(db)
+            )
+        }
+        try queue.close()
+        var bytes = try Data(contentsOf: package.databaseURL)
+        // In the table its kind comes right after it.
+        let row = Data(try #require(own).utf8)
+        let place = try #require(bytes.range(of: row)).lowerBound
+        bytes[place + 12] = UInt8(ascii: "!")
+        try bytes.write(to: package.databaseURL)
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
+
+        let store = try LibraryStore.open(at: package.root, options: clock.options)
+        let mended = try #require(try await store.mended())
+        #expect((mended.read, mended.lost) == (1, 0))
+        let after = try await store.pool.read { try ids($0) }
+        #expect(after == before)
+        try await store.close()
     }
 
     /// The person is told that the library is damaged, and offered its copies.
