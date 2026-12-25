@@ -4,7 +4,7 @@ import type { BoardLayout } from "@squurl/api/types";
 import { type BoardView, canPresent, FACES } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import { Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu } from "@squurl/ui";
-import { type ReactElement, useRef, useSyncExternalStore } from "react";
+import { type ReactElement, useSyncExternalStore } from "react";
 import { Choice } from "./BarParts.tsx";
 import type { BoardAct } from "./BoardControls.tsx";
 import { chosenOn, tidyGroups } from "./chosen.ts";
@@ -39,9 +39,6 @@ export function BoardMenu(p: {
     (fn) => engine.subscribe(fn),
     () => engine.selection,
   );
-  // Opening an item takes the focus along, and so does the choice of a color; everything else
-  // gives it back to the board, or to a title that is ready to type.
-  const away = useRef(false);
   return (
     <Menu open={at !== null} onOpenChange={(open) => !open && p.onClose()}>
       {at ? (
@@ -49,11 +46,8 @@ export function BoardMenu(p: {
           anchor={{ getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }}
           label={selection.size > 0 ? "Selection" : "Board"}
           data-board-keep=""
-          finalFocus={() => {
-            const gone = away.current;
-            away.current = false;
-            return gone ? false : view.keysAt;
-          }}
+          // The board, or a title that is ready to type.
+          finalFocus={() => view.keysAt}
         >
           {selection.size === 0 ? (
             <ForBoard view={view} act={act} onTidy={p.onTidy} />
@@ -63,13 +57,7 @@ export function BoardMenu(p: {
               records={p.records}
               act={act}
               onTidy={p.onTidy}
-              onOpen={(menu) => {
-                away.current = true;
-                p.onOpen(menu);
-              }}
-              leave={() => {
-                away.current = true;
-              }}
+              onOpen={p.onOpen}
             />
           )}
         </MenuContent>
@@ -135,8 +123,6 @@ function ForChosen(p: {
   act: BoardAct;
   onTidy(layout: BoardLayout): void;
   onOpen(menu: string): void;
-  /** The row that was chosen takes the focus with it. */
-  leave(): void;
 }): ReactElement {
   const { view, act } = p;
   const { doc, selection } = view.engine;
@@ -145,13 +131,7 @@ function ForChosen(p: {
   const item = first && doc.get(first)?.item?.itemId;
   const colors = c.crops && item ? (p.records.get(item)?.palette?.length ?? 0) : 0;
   const open = c.opens ? (
-    <MenuItem
-      shortcut="↵"
-      onClick={() => {
-        p.leave();
-        act("open");
-      }}
-    >
+    <MenuItem shortcut="↵" takesFocus onClick={() => act("open")}>
       Open
     </MenuItem>
   ) : null;
@@ -177,7 +157,11 @@ function ForChosen(p: {
         </MenuItem>
       ) : null}
       {c.only === "frame" ? <Present act={act} /> : null}
-      {c.only === "color" ? <MenuItem onClick={() => p.onOpen("color")}>Color…</MenuItem> : null}
+      {c.only === "color" ? (
+        <MenuItem takesFocus onClick={() => p.onOpen("color")}>
+          Color…
+        </MenuItem>
+      ) : null}
       {c.words ? <WordRows view={view} onColor={() => p.onOpen("words-color")} /> : null}
       {own ? <MenuSeparator /> : null}
       {c.tidies ? <TidyRows onTidy={p.onTidy} /> : null}
@@ -266,7 +250,9 @@ function WordRows({ view, onColor }: { view: BoardView; onColor(): void }): Reac
       <MenuItem shortcut="⌘B" checkbox checked={bold} onClick={() => view.style({ bold: !bold })}>
         Bold
       </MenuItem>
-      <MenuItem onClick={onColor}>Color…</MenuItem>
+      <MenuItem takesFocus onClick={onColor}>
+        Color…
+      </MenuItem>
     </>
   );
 }
