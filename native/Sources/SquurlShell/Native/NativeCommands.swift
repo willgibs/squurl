@@ -92,6 +92,8 @@ final class NativeCommands {
     var boardPDFs = BoardPDFDesk(root: DragOutFiles.defaultRoot())
     /// The picture the page drew itself and gave.
     var keptPictures = KeptPictureDesk(root: DragOutFiles.defaultRoot())
+    /// The file of a collection that is dragged or shared.
+    var collectionFiles = CollectionFileDesk(root: DragOutFiles.defaultRoot())
     /// Asks where a picture is to be saved; a stand-in in every test.
     var askWhere: @MainActor (String, NSWindow?) async throws -> URL? = BoardPictureSheet.ask
     var boardPictureWindow: NSWindow? { webView?.window }
@@ -125,9 +127,10 @@ final class NativeCommands {
         registerHostCommands(on: bridge)
         registerBoardPicture(on: bridge)
         registerKeptPicture(on: bridge)
+        registerCollectionFile(on: bridge)
     }
 
-    private func requireWebView() throws -> ShellWebView {
+    func requireWebView() throws -> ShellWebView {
         guard let webView, webView.window != nil else {
             throw BridgeError.unavailable("the interface has no window")
         }

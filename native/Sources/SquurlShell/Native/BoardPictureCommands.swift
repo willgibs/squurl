@@ -21,9 +21,15 @@ protocol BoardFileWanted: Decodable, Equatable, Sendable {
     associatedtype Drawn: Sendable
     /// The ending of its name, which says what it is.
     static var ending: String { get }
+    /// What it is called when nothing of its name can be seen.
+    static var unnamed: String { get }
     var name: String { get }
     /// What the core is asked. Throws for what no page of ours sends.
     func params() throws -> Params
+}
+
+extension BoardFileWanted {
+    static var unnamed: String { "Board" }
 }
 
 extension ShellPayload {
@@ -175,10 +181,10 @@ final class BoardDesk<Wanted: BoardFileWanted> {
         return job
     }
 
-    /// The board's name, which is the person's text, as a file's name: "Board" when nothing of it can
+    /// The board's name, which is the person's text, as a file's name: `unnamed` when nothing of it can
     /// be seen there. A letter under a heap of accents counts as one with them, and is cut as one.
     static func fileName(_ name: String) -> String {
-        OutgoingName(name, else: "Board", ext: Wanted.ending).text()
+        OutgoingName(name, else: Wanted.unnamed, ext: Wanted.ending).text()
     }
 
     private static func bridgeError(_ error: any Error) -> BridgeError {

@@ -25,7 +25,7 @@ Feature-detect with `window.squurlBridge`; it is absent in a browser, the workbe
 
 - `command` is a dotted name: a lowercase first segment, then one or more segments of ASCII letters and digits (`items.query`, `canvas.applyOps`, `shell.contextMenu`). At most 64 characters.
 - `payload` and the reply are **JSON strings**, not objects. Stringify before sending and `JSON.parse` the reply. Large replies are about three times cheaper this way (measured in the spike), and the core can encode off the main thread. Payloads above 32 MB are refused, except for `core.request` (below).
-- Commands under `shell.` are answered by the shell itself (below). The only other command is `core.request`; anything else rejects with `unknown_command`.
+- Commands under `shell.` are answered by the shell itself (below). The only other commands are `core.request` and `opened.request`; anything else rejects with `unknown_command`.
 
 ## Core requests
 
@@ -34,6 +34,14 @@ The interface talks to the real core through one command and one event, carrying
 - `request("core.request", JSON.stringify(requestEnvelope))` resolves with the **response envelope** as a JSON string, `{status: "ok", id, result}` or `{status: "error", id, error}`. API errors (INVALID with `issues`, SCOPE_DENIED with `details`, anything else) arrive inside the envelope, not as a rejection. `batchId` passes through. The shell does not apply its own 32 MB cap here: the core answers an envelope over `MAX_REQUEST_BYTES` with INVALID and the envelope's id.
 - `subscribe("core.event", listener)`: each payload is one event envelope (`{event: "changes", …}`, `job.progress`, `agent.activity`, `media.ready`, `client.presence`), in the order the core sent them.
 - The page is one session of kind `app` with every scope, opened when the app starts. It may add files by path. If the library could not be opened, every response is an error envelope (LIBRARY_LOCKED, retryable, when another process holds it; INTERNAL otherwise), and the interface shows its error state. It never falls back to sample data.
+
+### A collection file
+
+A collection saved as one file is opened as a move (`moves.look`). While one looks around in it, it has a library of its own, made by the core as the first request for it comes and gone when the move is put away or has ended:
+
+- `request("opened.request", JSON.stringify({move, request}))`, `move` being the id of the move and `request` a request envelope as a string, resolves with the response envelope as `core.request` does. It answers `library.info`, `items.query`, `items.get`, `items.pages`, `collections.list` and `tags.list`, and nothing that changes anything or names a path. For a move that is not `ready` it answers NOT_FOUND.
+- `subscribe("opened.event", listener)`: each payload is `{move, event}`, `event` being one event envelope. More items come in after the first answer (`changes`), and their pictures as they are made (`media.ready`). When some were lost, `core.reconnected` says so for these too.
+- Its pictures are `squurl-media://opened/<item id>/<variant>`, as those of the library are under `media`. Nothing of it can be dragged out, copied or shown in Finder.
 - A rejection (`unavailable` when the app runs the sample library, `busy`, `forbidden`) is a shell-level failure; `bridgeTransport` turns it into an error envelope.
 
 ## The library
@@ -120,6 +128,10 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.readyBoardPDF` | a board's PDF (below), or `null` | `{pages, bytes}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPDF` | a board's PDF | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
 | `shell.stopBoardPDF` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
+| `shell.readyCollectionFile` | a collection's file (below), or `null` | its answer once the file is made; `null` for `null`, which lets go of the one that waits |
+| `shell.saveCollectionFile` | a collection's file | its answer: the save panel as a sheet, `done` false when canceled |
+| `shell.shareCollectionFile` | `{file, x, y}`: a collection's file and a place in the page | its answer once the share picker is up there |
+| `shell.dragCollectionFile` | `{file, grab?: {x, y}}` | its answer once the drag has ended, `done` when it was dropped somewhere |
 | `shell.dragBoardPicture` | `{picture, grab?: {x, y}}` | `{operation: "copy" \| "none"}` when the drag ends; `none` when the button came up before the picture was made |
 | `shell.giveKeptPicture` | `{jpeg: string}` (base64), or `null` | `{width, height}` once it is taken; `null` for `null`, which lets go of it. `bad_request` for anything but one JPEG of at most 20 MiB, 8,192 px a side and 32 Mi pixels (below, "A picture the page drew") |
 | `shell.saveKeptPicture` | `{}` (not read) | `{saved: boolean}`: the save panel as a sheet, false when canceled. `unavailable` when none was given |
@@ -176,7 +188,7 @@ Notes per command:
 The menus, item by item (separators as `—`; the debug build's name replaces "Squurl"):
 
 - **Squurl**: About Squurl (Settings at About, `shell.settings`), Check for Updates… (starts a check and opens Settings at General; disabled while updates are `off`, hidden in a build without the update feed, `reason: "not-set-up"`), Restart to Update (shown only while an update is `ready`; installs at once) — Settings… Cmd+, (the `shell.settings` event above; disabled while a sheet is up) — Services (the system's submenu, `NSApp.servicesMenu`, which holds "Add to Squurl") — Hide Squurl Cmd+H, Hide Others Option-Cmd+H, Show All — Quit Squurl Cmd+Q.
-- **File**: New Collection Cmd+N (`collection.new`), Add… (`library.add`), Bring In a Folder… (`library.bringIn`) — Open (`item.openFocused`), Show in Finder (`selection.reveal`), Open in Default App (`selection.openFile`; the page names the app, "Open in Preview", once the host has) — Hide (`selection.hide`, turning to Unhide where Hidden shows), Move to Trash Cmd+Delete (`selection.trash`) — Close Window Cmd+W.
+- **File**: New Collection Cmd+N (`collection.new`), Add… (`library.add`), Bring In a Folder… (`library.bringIn`), Save Collection as File… (`collection.saveFile`) — Open (`item.openFocused`), Show in Finder (`selection.reveal`), Open in Default App (`selection.openFile`; the page names the app, "Open in Preview", once the host has) — Hide (`selection.hide`, turning to Unhide where Hidden shows), Move to Trash Cmd+Delete (`selection.trash`) — Close Window Cmd+W.
 - **Edit**: Undo Cmd+Z (`history.undo`; the field's `undo:` while editing), Redo Shift-Cmd+Z (always the system's: the contract has no redo) — Cut, Copy, Paste (always the system's; the page's `copy` and `paste` events do the rest), Select All Cmd+A (`selection.all`; the field's `selectAll:` while editing), Deselect All (`selection.none`) — Find… Cmd+F (`view.search`).
 - **View**: section headers Order (Most Alike, shown only while it can run, `order.alike`; Newest First, Oldest First, `order.<id>`), Show (All Kinds `kinds.all`; Images, GIFs, Videos, Links, Posts, Notes, Files, `kinds.<kind>`) and Card Size (Small, Medium, Large, `cards.<size>`), each checked as the window's View menu checks it — Show Inspector Cmd+I (`focus.inspector`, turning to Hide Inspector), Hide Sidebar Control-Cmd+S (`rail.toggle`, turning to Show Sidebar) — Larger Text, Smaller Text (`text.larger`, `text.smaller`) — Present Option-Cmd+P (`board.present`, on an open board with something on it) — Command Palette… Cmd+K (`palette.open`). Enter Full Screen is left to AppKit, which adds its own (the shell adds none; a run finds none in the menus before one opens).
 - **Go**: Library (`mode.library`, no key: Cmd+1 is the focused view's), Collections Cmd+2 (`mode.collections`) — All, Inbox, Hidden, Trash (`view.<place>`) — Go to Page… Option-Cmd+G (`focus.page`, only while a PDF of several pages is open).
@@ -205,6 +217,12 @@ About the app, not the library, so never a Core API command: only the page reach
 - Many small pictures come in one answer, `squurl-media://media/small/<side>?ids=<item id>,…` (8, 16, 32 or 64 pixels a side, up to 256 ids), for everything seen at once: a byte for each id, 1 where its picture is there, then each picture pressed into a square of that side, four bytes a pixel, one under the other. A 0 is for what has no preview, is clear somewhere (a logo) or lies in iCloud alone; the page then asks for its preview. They are kept on sheets in the app's caches, by library (`SmallPictures`), made as they are asked for or while nobody is at work, and leave them when their item is deleted for good. Those of an item that was hidden or moved to the Trash leave them at the next opening. Once the library is being closed the answer is 404.
 - The `Content-Type` comes from an allow-list of image and video types by extension (`MediaContentType`); anything else, HTML, XHTML and XML included, is `application/octet-stream`. The original of an SVG is never sent: it answers 404, and its type is not on the list (docs/adr/0016). Neither is that of a picture whose header asks for more memory than a preview may take (`MediaProbe.isTooLargeToShow`): it answers 404 too, and still opens in another app, copies and shows in Finder. Every response carries `X-Content-Type-Options: nosniff`. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
 - Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), change `ContentSecurityPolicy.bundledInterface`.
+
+## A collection as one file
+
+`collections.saveFile` is a Core API command; the shell says where the file goes, which the page never does. The page names it as `{id, name, notes, details, places, version}`: what the command takes, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the collection. The answer is `{done, refused?, file?}`: `file` is what the command answered (its `path` is always `/`), `refused` the reason it gave (`no_room`, `nothing_to_save`), for the page's own words.
+
+Save asks first and has the core write the file to its place, since it can be gigabytes. A drag and the share picker need a file that is there: the shell keeps one ready, in the process's folder of dragged files, and takes it for both as long as the page asks for the same six fields. The page has it made as the pointer comes near the small file in the panel, unless it is large.
 
 ## A board's picture
 

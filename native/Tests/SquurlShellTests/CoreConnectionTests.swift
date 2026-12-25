@@ -128,6 +128,29 @@ func json(_ text: String) throws -> [String: Any] {
         }
     }
 
+    /// Its answers and events carry the id of the file's move, and its pictures come from its own library.
+    @Test func aCollectionFileIsAskedByTheIDOfItsMove() async throws {
+        let (library, folder) = try await temporaryLibrary()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let connection = CoreConnection(session: Task { try await library.openAppSession() })
+        let handler = CoreConnection.commandHandler(connection)
+        let request = #"{"v":1,"id":"o-1","command":"library.info","params":{}}"#
+        for bad in ["{}", "[]", request] {
+            await #expect(throws: BridgeError.self) {
+                _ = try await handler(CoreConnection.openedRequestCommand, bad)
+            }
+        }
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "move": "mov_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "request": request,
+        ])
+        let reply = try json(
+            try await handler(
+                CoreConnection.openedRequestCommand, String(decoding: payload, as: UTF8.self)))
+        #expect(reply["id"] as? String == "o-1")
+        #expect((reply["error"] as? [String: Any])?["code"] as? String == "NOT_FOUND")
+        await library.close()
+    }
+
     @Test func mediaResolvesByIdAndVariantOnly() async throws {
         let (library, folder) = try await temporaryLibrary()
         defer { try? FileManager.default.removeItem(at: folder) }

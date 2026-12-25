@@ -149,7 +149,12 @@ public final class LibraryHost: OpenedLibrary {
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(
             locator: MediaLocator(store: store), library: store.package.root, pages: core.pages,
-            smallPictures: small)
+            smallPictures: small
+        ) { [core] id in
+            await core.openedCollection(holding: ItemID(unchecked: id)).map {
+                LibraryMediaResolver(locator: MediaLocator(store: $0.store), pages: $0.pages)
+            }
+        }
     }
 
     /// Waits until ingest has nothing queued or running. For the smoke check and tests.
@@ -250,20 +255,33 @@ public struct LibraryMediaResolver: MediaResolver {
     let library: URL?
     let pages: PageArtist?
     let smallPictures: SmallPictureDesk?
+    /// Where the media of an item are that is in a collection file somebody looks around in.
+    let opened: @Sendable (String) async -> LibraryMediaResolver?
 
     public init(
         locator: MediaLocator, library: URL? = nil, pages: PageArtist? = nil,
-        smallPictures: SmallPictureDesk? = nil
+        smallPictures: SmallPictureDesk? = nil,
+        opened: @escaping @Sendable (String) async -> LibraryMediaResolver? = { _ in nil }
     ) {
         self.smallPictures = smallPictures
         self.locator = locator
         self.library = library
         self.pages = pages
+        self.opened = opened
     }
 
     public func libraryFolder() async -> URL? { library }
 
+    /// The same item for the resolver of its own library.
+    private static func own(_ ref: MediaRef) -> MediaRef {
+        MediaRef(id: ref.id, variant: ref.variant)
+    }
+
     public func resolve(_ ref: MediaRef) async -> URL? {
+        if ref.isOpened {
+            guard ref.isValid else { return nil }
+            return await opened(ref.id)?.resolve(Self.own(ref))
+        }
         guard let file = await stored(ref), !MediaProbe.isNamedSVG(file) else { return nil }
         // The previews are ours, and a video's original is asked for part by part.
         guard ref.variant == "original",
@@ -273,8 +291,9 @@ public struct LibraryMediaResolver: MediaResolver {
         return nil
     }
 
+    /// Nothing of a file that is only looked at is handed on.
     public func stored(_ ref: MediaRef) async -> URL? {
-        guard ref.isValid else { return nil }
+        guard ref.isValid, !ref.isOpened else { return nil }
         return await locator.locate(item: ref.id, variant: ref.variant)
     }
 
@@ -283,6 +302,10 @@ public struct LibraryMediaResolver: MediaResolver {
     }
 
     public func page(_ ref: MediaRef) async -> PagePicture {
+        if ref.isOpened {
+            guard ref.isValid, let opened = await opened(ref.id) else { return .missing }
+            return await opened.page(Self.own(ref))
+        }
         guard ref.isValid, let ask = PageAsk(item: ref.id, variant: ref.variant), let pages
         else { return .missing }
         return await pages.picture(ask)
