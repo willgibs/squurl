@@ -410,14 +410,14 @@ export default {
 } satisfies Meta<typeof Story>;
 type S = StoryObj<typeof Story>;
 
-/** R8-6 A: the last three sessions beside Paired apps. */
+/** The Agents page: the last session alone, and the way to all of them. */
 export const Recent: S = { args: { sessions: [claude(), cursor, tool] } };
 /** "Undo Session" sent and not answered yet: nothing shows as undone. */
 export const SessionUndoing: S = {
-  args: { sessions: [claude(), cursor], undoing: ["batch:bat_1"] },
+  args: { page: true, sessions: [claude(), cursor], undoing: ["batch:bat_1"] },
 };
 /** R8-6 A after Undo session: the session stays, marked Undone. */
-export const SessionUndone: S = { args: { sessions: [claude("you"), cursor, tool] } };
+export const SessionUndone: S = { args: { page: true, sessions: [claude("you"), cursor, tool] } };
 /** R8-6 A: nothing yet, and how long activity is kept. */
 export const Empty: S = { args: { sessions: [] } };
 /** UNDRAWN: a refused undo leaves the session as it was and a notice that stays. */
@@ -428,12 +428,14 @@ export const Refused: S = {
   },
 };
 /** A summary and a name other programs chose: cleaned, capped, on one line. */
-export const HostileSummary: S = { args: { sessions: [hostile, blank, claude()] } };
+export const HostileSummary: S = { args: { page: true, sessions: [hostile, blank, claude()] } };
 /** An app undid one of its own changes: "Undone", not "Undone by you", and no Undo on it. */
-export const UndoneByApp: S = { args: { sessions: [cursorUndidItself, claude()] } };
+export const UndoneByApp: S = { args: { page: true, sessions: [cursorUndidItself, claude()] } };
 
 /** Board R13-2 A (w4): the person's undo on its change, an app's own undo as its own row. */
-export const UndoByAppAndYou: S = { args: { sessions: [claudeOneUndone, cursorUndidItself] } };
+export const UndoByAppAndYou: S = {
+  args: { page: true, sessions: [claudeOneUndone, cursorUndidItself] },
+};
 
 /** Board R13-2 A (w6): one app connected twice; the line under the rows, the menu with Rename…. */
 export const Twins: S = {
@@ -504,9 +506,9 @@ export const PageFoldersNarrow: S = {
 };
 
 /** R8-6 A: a session of reads only: "read only", no "Undo Session", its row without Undo. */
-export const ReadOnly: S = { args: { sessions: [claude(), cursorRead, tool] } };
+export const ReadOnly: S = { args: { page: true, sessions: [claude(), cursorRead, tool] } };
 /** A session with reads and changes: the header counts the changes; the read has no Undo. */
-export const ReadsAndChanges: S = { args: { sessions: [claudeMixed, cursor] } };
+export const ReadsAndChanges: S = { args: { page: true, sessions: [claudeMixed, cursor] } };
 /** R8-6 B: a removed app's session stays; the filter lists it after the paired apps. */
 export const PageRemovedApp: S = {
   args: {
