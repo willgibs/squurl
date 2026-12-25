@@ -199,25 +199,59 @@ extension LibraryStore {
         }
     }
 
-    /// Marks a job failed for good. It stays in the table with its error.
-    public func failJob(_ id: Int64, error: String) async throws {
+    /// Marks a job failed for good. It stays in the table with its error. `isOut`: it was given up on,
+    /// and is at work all the same, so it can still end Squurl (`recoverRunningJobs`).
+    public func failJob(_ id: Int64, error: String, isOut: Bool = false) async throws {
         let now = clock().millis
         try await pool.write { db in
             try db.execute(
-                sql:
-                    "UPDATE jobs SET state = 'failed', last_error = ?, updated_at = ? WHERE id = ?",
-                arguments: [error, now, id])
+                sql: """
+                    UPDATE jobs SET state = 'failed', last_error = ?1, updated_at = ?2,
+                        payload = CASE WHEN ?3 THEN json_set(\(Self.payload), '$.out', json('true'))
+                            WHEN \(Self.isOut) THEN json_remove(payload, '$.out') ELSE payload END
+                    WHERE id = ?4
+                    """, arguments: [error, now, isOut, id])
+        }
+    }
+
+    /// The payload of a job, and for one that says nothing what the worker takes it for.
+    private static let payload = #"iif(json_valid(payload), payload, '{"force":false}')"#
+    private static let isOut =
+        "(json_valid(payload) AND json_extract(payload, '$.out') IS NOT NULL)"
+
+    /// Squurl was closed: what is still out ends with it, and did not end it.
+    public func forgetDecodesOut() async throws {
+        try await pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET payload = json_remove(payload, '$.out')
+                    WHERE state = 'failed' AND kind LIKE 'ingest.%' AND \(Self.isOut)
+                    """)
         }
     }
 
     /// Startup recovery: only one process owns a library, so any job still marked running died
     /// with the last session. Jobs that already used all their attempts (the likely cause of a
     /// crash) fail instead of looping. Returns how many went back to the queue.
+    ///
+    /// A decode can end Squurl long after its job was given up on for now, and that job is tried again
+    /// with its attempts forgotten. So the ends of Squurl that a job was at work at are counted beside
+    /// them (`stops` in its payload), and `maxAttempts` of those are as many as it gets.
     @discardableResult
     public func recoverRunningJobs(prefix: String, maxAttempts: Int) async throws -> Int {
         let now = clock().millis
         return try await pool.write { db in
             let like = Self.likePrefix(prefix)
+            let stops = "COALESCE(json_extract(\(Self.payload), '$.stops'), 0)"
+            try db.execute(
+                sql: """
+                    UPDATE jobs SET payload = json_set(json_remove(\(Self.payload), '$.out'),
+                                                       '$.stops', \(stops) + 1),
+                        state = iif(\(stops) + 1 >= ?2, 'failed', state),
+                        last_error = iif(\(stops) + 1 >= ?2, '\(Self.stopped)', last_error)
+                    WHERE kind LIKE ?1 ESCAPE '\\' AND kind NOT IN \(Self.helperKinds)
+                        AND (state = 'running' OR (state = 'failed' AND \(Self.isOut)))
+                    """, arguments: [like, maxAttempts])
             try db.execute(
                 sql: """
                     UPDATE jobs SET state = 'failed', last_error = '\(Self.stopped)',
@@ -280,8 +314,7 @@ extension LibraryStore {
     /// `IngestPipeline.Step.waitingPriority`.
     public func tryWaitingOnce() async throws {
         let now = clock().millis
-        // One that says nothing has what the worker takes it for.
-        let payload = #"iif(json_valid(payload), payload, '{"force":false}')"#
+        let payload = Self.payload
         try await pool.write { db in
             try db.execute(
                 sql: """
@@ -321,7 +354,7 @@ extension LibraryStore {
     /// more. `runs` in its payload counts those in which it was given up on while others had time.
     public func tryLater(_ step: ParkedStep, priority: Int) async throws -> Bool {
         let now = clock().millis
-        let payload = #"iif(json_valid(payload), payload, '{"force":false}')"#
+        let payload = Self.payload
         return try await pool.write { db in
             try db.execute(
                 sql: """

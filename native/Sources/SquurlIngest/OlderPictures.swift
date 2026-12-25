@@ -5,13 +5,22 @@ import SquurlModels
 
 extension IngestPipeline {
     /// Nil for a preview that cannot be read. Throws when there was only no time: whoever asks notes
-    /// what was looked at, and would never ask again.
-    private func look<T: Sendable>(_ work: @escaping @Sendable () throws -> T?) async throws -> T? {
-        do { return try await IngestExecutor.run(limit: limit, work) } catch let error
-            as IngestError where !error.hadNoTime
-        {
-            return nil
-        }
+    /// what was looked at, and would never ask again. While a look at this one is still out, no other is
+    /// begun.
+    private func look<T: Sendable>(
+        _ id: ItemID, _ work: @escaping @Sendable () throws -> T?
+    ) async throws -> T? {
+        guard let target = try await store.ingestTarget(id) else { return nil }
+        let looks = looks.of(id, target)
+        defer { looks.leave() }
+        do {
+            if looks.isOut {
+                throw looks.verdict(Self.stillOut)
+            }
+            return try await IngestExecutor.$decodes.withValue(looks) {
+                try await IngestExecutor.run(limit: limit, work)
+            }
+        } catch let error as IngestError where !error.hadNoTime { return nil }
     }
 
     /// How a picture with a clear ground is to look, from its smallest preview; nil for every other.
@@ -21,7 +30,7 @@ extension IngestPipeline {
         guard let preview = layout.existing(id, .thumb256), !store.isAway(preview) else {
             return nil
         }
-        return try await look {
+        return try await look(id) {
             guard let (source, _) = MediaProbe.imageSource(preview),
                 let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                 header[kCGImagePropertyHasAlpha] as? Bool == true
@@ -42,7 +51,7 @@ extension IngestPipeline {
             let preview = previews.lazy.compactMap({ layout.existing(id, $0) })
                 .first(where: { !store.isAway($0) })
         else { return nil }
-        return try await look {
+        return try await look(id) {
             AppearanceExtractor.vividSpot(
                 in: try Rendering.thumbnail(of: preview, maxPixel: VividSpot.sampleEdge))
         }

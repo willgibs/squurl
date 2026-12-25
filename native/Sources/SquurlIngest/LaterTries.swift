@@ -5,13 +5,16 @@ import SquurlModels
 /// one does not, all wait, longer each time.
 ///
 /// Nothing here is a verdict on a file whose decoder or helper was only slow with all the others: a
-/// strike is what one gets that had no time while others had.
+/// strike is what one gets that failed by itself, or had no time on a Mac that has it
+/// (`IngestConfiguration.hasTime`). That others were made meanwhile says little: a small picture passes
+/// on a busy Mac where a heavy one does not.
 struct LaterTries {
     private struct Tried {
-        /// The how manieth try this was, and how many steps had been done by then.
+        /// The how manieth try this was.
         var at: Int
-        var done: Int
         var strikes = 0
+
+        var isOver: Bool { strikes >= strikesMax }
     }
 
     static let strikesMax = 3
@@ -26,8 +29,6 @@ struct LaterTries {
     /// Of these tries, how many ended, either way.
     private(set) var ended = 0
     private var tries = 0
-    /// Steps of all items that made something.
-    private var done = 0
     private var tried: [ItemID: Tried] = [:]
 
     init(pauses: [Duration], gap: Duration) {
@@ -43,18 +44,14 @@ struct LaterTries {
 
     /// Those that had their turn, the one that waits longest since first.
     var order: [ItemID] {
-        tried.filter { $0.value.strikes < Self.strikesMax }.sorted { $0.value.at < $1.value.at }
-            .map(\.key)
+        tried.filter { !$0.value.isOver }.sorted { $0.value.at < $1.value.at }.map(\.key)
     }
 
     /// Those that are left alone until the next start.
-    var over: [ItemID] {
-        tried.filter { $0.value.strikes >= Self.strikesMax }.map(\.key)
-    }
+    var over: [ItemID] { tried.filter(\.value.isOver).map(\.key) }
 
-    /// A step made something. `isLater`: it was one of these tries.
+    /// A step made something, or it is known what the file is. `isLater`: it was one of these tries.
     mutating func made(_ id: ItemID, isLater: Bool) {
-        done += 1
         tried[id] = nil
         if isLater { (hasPassed, failedInARow, ended) = (true, 0, ended + 1) }
     }
@@ -66,19 +63,19 @@ struct LaterTries {
     mutating func leaves(_ id: ItemID) {
         tries += 1
         ended += 1
-        tried[id] = Tried(at: tries, done: done, strikes: Self.strikesMax)
+        tried[id] = Tried(at: tries, strikes: Self.strikesMax)
     }
 
-    /// A later try had none either. Answers whether that was the last in this run.
-    mutating func failed(_ id: ItemID) -> Bool {
+    /// A later try came to nothing either. Answers whether that was the last in this run.
+    mutating func failed(_ id: ItemID, isStrike: Bool) -> Bool {
         tries += 1
         ended += 1
         hasPassed = false
         failedInARow += 1
-        var one = tried[id] ?? Tried(at: tries, done: done)
-        if done > one.done { one.strikes += 1 }
-        (one.at, one.done) = (tries, done)
+        var one = tried[id] ?? Tried(at: tries)
+        one.at = tries
+        if isStrike { one.strikes += 1 }
         tried[id] = one
-        return one.strikes >= Self.strikesMax
+        return one.isOver
     }
 }

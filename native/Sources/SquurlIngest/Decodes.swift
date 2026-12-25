@@ -15,6 +15,10 @@ final class Decodes: Sendable {
         var threads: [thread_act_t: Duration] = [:]
         /// The work of AVFoundation's, which has no thread of ours.
         var others = 0
+        /// The steps that hold it, whether one of their decodes is at work or not yet.
+        var steps = 0
+
+        var isOut: Bool { !threads.isEmpty || others > 0 }
     }
     private let state = Mutex(State())
     private let most: Duration
@@ -25,7 +29,15 @@ final class Decodes: Sendable {
         (self.most, self.begins) = (most, begins)
     }
 
-    var isOut: Bool { state.withLock { !$0.threads.isEmpty || $0.others > 0 } }
+    var isOut: Bool { state.withLock { $0.isOut } }
+
+    /// Whether nobody would miss it.
+    fileprivate var isDone: Bool { state.withLock { $0.steps == 0 && !$0.isOut } }
+
+    fileprivate func enter() { state.withLock { $0.steps += 1 } }
+
+    /// The step that got it from `DecodeBook.of` has come to its end.
+    func leave() { state.withLock { $0.steps -= 1 } }
 
     /// Whether one that is out has had all the processor time a decode may have.
     var isSpent: Bool {
@@ -52,6 +64,18 @@ final class Decodes: Sendable {
     /// Why there was no answer in time.
     func verdict(_ otherwise: IngestError) -> IngestError {
         isSpent ? .unreadable("it keeps its decoder without end") : otherwise
+    }
+
+    /// Whether the Mac has time: whether a thread that decodes, in the background, gets a processor for at
+    /// least half of the time it wants one. It wants a tenth of a second.
+    static func macHasTime() async -> Bool {
+        let (wanted, from) = (Duration.milliseconds(100), ContinuousClock.now)
+        let had: Void? = try? await IngestExecutor.run(limit: .seconds(2)) {
+            let thread = pthread_mach_thread_np(pthread_self())
+            let before = processorTime(thread)
+            while processorTime(thread) - before < wanted {}
+        }
+        return had != nil && .now - from <= wanted * 2
     }
 
     private static func processorTime(_ thread: thread_act_t) -> Duration {
@@ -87,16 +111,25 @@ final class DecodeBook: Sendable {
         (self.most, self.begins) = (most, begins)
     }
 
+    /// For one step, which says when it is through (`Decodes.leave`): between two of its decodes, or
+    /// before the first has got its thread, nothing else tells that there will be one to know of.
     func of(_ id: ItemID, _ target: IngestTarget) -> Decodes {
         let content = Content(id: id, path: target.originalPath, turn: target.turn)
         return all.withLock { all in
-            all = all.filter { $0.value.isOut }
-            if let known = all[content] { return known }
+            all = all.filter { !$0.value.isDone }
             var hold: (@Sendable () -> Void)?
             if let begins { hold = { begins(id) } }
-            let new = Decodes(most: most, begins: hold)
-            all[content] = new
-            return new
+            let decodes = all[content] ?? Decodes(most: most, begins: hold)
+            decodes.enter()
+            all[content] = decodes
+            return decodes
+        }
+    }
+
+    /// Whether a decode of what the item held at `turn` is out.
+    func isOut(_ id: ItemID, _ turn: Int) -> Bool {
+        all.withLock { all in
+            all.contains { $0.key.id == id && $0.key.turn == turn && $0.value.isOut }
         }
     }
 }
