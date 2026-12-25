@@ -347,13 +347,19 @@ public final class LibraryStore: Sendable {
             }
             if !complete {
                 // Older ones are pruned with the next daily snapshot, not while a person waits.
-                if !applied.isEmpty {
-                    _ = try Snapshots.take(package, reason: .premigration, now: options.clock())
-                }
+                let before =
+                    applied.isEmpty
+                    ? nil : try Snapshots.take(package, reason: .premigration, now: options.clock())
                 do { try migrator.migrate(pool) } catch {
                     // There is no daily snapshot while the library does not open, and every try
                     // at opening it makes one more of these.
                     Snapshots.pruneSafety(package, .premigration)
+                    // Each migration is written by itself, so those before the one that failed stay,
+                    // and the Squurl from before the update would take the library for a newer one's.
+                    if let before, (try? pool.read(migrator.appliedIdentifiers)) != applied {
+                        try? pool.close()
+                        putBack(before, package)
+                    }
                     throw error
                 }
             }
@@ -398,6 +404,18 @@ public final class LibraryStore: Sendable {
             if let error = error as? DatabaseError, let damaged = damaged(error) { throw damaged }
             throw error
         }
+    }
+
+    /// Lets a copy that was just taken be the database again. Best effort: without it the library is
+    /// whole too, and goes on from there at the next try.
+    private static func putBack(_ copy: Snapshot, _ package: LibraryPackage) {
+        let staging = package.restoringURL
+        DatabaseFiles.remove(staging)
+        defer { DatabaseFiles.remove(staging) }
+        do {
+            try DatabaseFiles.copy(copy.url, to: staging)
+            try putInPlace(staging, package)
+        } catch {}
     }
 
     /// Refuses a database that holds a migration this build does not know (a newer Squurl wrote

@@ -178,4 +178,40 @@ import Testing
         #expect(try await again.queryLayout().total == 3)
         try await again.close()
     }
+    /// Each migration is written by itself. When a later one fails, none of them stays, so the Squurl from
+    /// before the update opens the library as it was.
+    @Test func aFailedMigrationTakesThoseBeforeItBack() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        _ = try await store.addItem(fromFile: dir.png("a.png"), options: .init(title: "Teal chair"))
+        try await store.close()
+        let rows = try Self.rows(dir.libraryURL, in: dir)
+
+        var options = clock.options
+        let first = "UPDATE items SET title = 'Another'; CREATE TABLE extra (n INTEGER)"
+        options.extraMigrations = [
+            ("v-first", { try $0.execute(sql: first) }),
+            ("v-second", { _ in throw DatabaseError(resultCode: .SQLITE_FULL) }),
+        ]
+        for _ in 0..<2 {
+            clock.advance(60)
+            #expect(throws: DatabaseError.self) {
+                try LibraryStore.open(at: dir.libraryURL, options: options)
+            }
+            #expect(try Self.rows(dir.libraryURL, in: dir) == rows)
+        }
+        let before = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(try await before.queryLayout().total == 1)
+        try await before.close()
+
+        // And once nothing is in its way, the update goes through.
+        options.extraMigrations[1] = ("v-second", { _ in })
+        let after = try LibraryStore.open(at: dir.libraryURL, options: options)
+        let title = try await after.pool.read { db in
+            try String.fetchOne(db, sql: "SELECT title FROM items")
+        }
+        #expect(title == "Another")
+        try await after.close()
+    }
 }
