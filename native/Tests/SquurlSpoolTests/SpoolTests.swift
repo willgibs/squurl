@@ -545,7 +545,10 @@ private struct TempDirLink {
         try spool.fail(id, SpoolFailure("bad_entry", "x"))
         try Spool(root: spool.root, now: { Date() + 29 * 86400 }).cleanUp()
         #expect(spool.names("failed") == [id])
-        try Spool(root: spool.root, now: { Date() + 31 * 86400 }).cleanUp()
+        let later = Spool(root: spool.root, now: { Date() + 31 * 86400 })
+        try later.cleanUp(countingDays: false)
+        #expect(spool.names("failed") == [id])
+        try later.cleanUp()
         #expect(spool.names("failed").isEmpty)
     }
 

@@ -77,6 +77,9 @@ public final class LibraryStore: Sendable {
     let pool: DatabasePool
     /// What the pass at open did, kept until the host reads it once.
     let openingExpiry = Mutex<ExpiryOutcome?>(nil)
+    /// When the library was last seen open, as far as `countsDays` needs to know it: from the last check
+    /// of an earlier opening, then from the first look that found it quiet.
+    let seenOpen: Mutex<Int64?>
     /// Test seam: run by a put-back between its read of the row and its rename. Internal only.
     let putBackWillRename = Mutex<(@Sendable () async -> Void)?>(nil)
     /// Test seam: run at each step of an add, where a test ends the process.
@@ -124,9 +127,10 @@ public final class LibraryStore: Sendable {
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
         appClientID: ClientID, options: OpenOptions, lock: LibraryLock, ranIntegrityCheck: Bool,
-        look: OwedLook, unfinishedAdds: [IncomingNote], backup: BackupRecord
+        look: OwedLook, unfinishedAdds: [IncomingNote], backup: BackupRecord, seenOpen: Int64?
     ) {
         self.look = look
+        self.seenOpen = Mutex(seenOpen)
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock
@@ -308,7 +312,11 @@ public final class LibraryStore: Sendable {
                 try checkMigrationsCanBeRead(db)
                 return (try lastLook(db), try migrator.hasCompletedMigrations(db))
             }
-            let checkDue = lastCheck.map { now.millis - $0 >= integrityCheckInterval } ?? true
+            let checkDue =
+                lastCheck.map {
+                    // One from days to come was written while the clock was ahead, and says nothing.
+                    $0 > now.millis || $0 <= now.millis - integrityCheckInterval
+                } ?? true
             // Put off on an ordinary day alone. After a bad end damage is likeliest, and what is typed
             // before it is found would be lost. An earlier look can have found what only an opening
             // sees to, and a migration would write to every part of a damaged database.
@@ -423,11 +431,11 @@ public final class LibraryStore: Sendable {
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 options: options, lock: lock, ranIntegrityCheck: isChecked, look: look,
                 unfinishedAdds: unfinished,
-                backup: BackupRecord(lastAt: copied, remembered: failing))
+                backup: BackupRecord(lastAt: copied, remembered: failing), seenOpen: lastCheck)
             // The thirty-day rules, and files a deletion could not remove last time. With a look owed
             // they wait for it.
             if store.isLookedThrough {
-                let opening = try? store.expire()
+                let opening = try? store.expireIfDaysCount()
                 store.openingExpiry.withLock { $0 = opening }
             }
             // From here on, every committed write is noted (the open's own are not).

@@ -138,17 +138,50 @@ extension LibraryStore {
         }
     }
 
-    /// `expire()` on the file queue: it reads journals and removes files, and Swift's cooperative
-    /// pool has only one thread per core.
+    /// `expireIfDaysCount()` on the file queue: it reads journals and removes files, and Swift's
+    /// cooperative pool has only one thread per core.
     public func runThirtyDayRules() async throws -> ExpiryOutcome {
-        try await Self.fileWork { try self.expire() }
+        try await Self.fileWork { try self.expireIfDaysCount() }
+    }
+
+    /// Whether what goes by a date alone may go now. Not on the first day after more than thirty in which
+    /// nothing changed: either the clock is ahead, and nothing is as old as it seems, or somebody was
+    /// away, and finds the Trash as they left it. A day later it may, so a library that is only looked
+    /// at does not keep its Trash for ever.
+    ///
+    /// Nothing is written for it. That the day has passed is known from the check of the database, which
+    /// each opening after a day notes anyway, and while the library stays open from memory.
+    public func countsDays() throws -> Bool {
+        let newest = try pool.read { db in
+            try Int64.fetchOne(db, sql: "SELECT at FROM changes ORDER BY seq DESC LIMIT 1")
+        }
+        let now = clock().millis
+        let quiet = Int64(Self.trashDays) * Self.dayMillis
+        guard let newest, newest < now - quiet else { return true }
+        return seenOpen.withLock { seen in
+            // Seen on such a day before, in this quiet time.
+            if let at = seen, at > newest + quiet, at <= now { return at <= now - Self.dayMillis }
+            seen = now
+            return false
+        }
+    }
+
+    /// The thirty-day rules, on a day that counts. On another only the files go that a deletion could not
+    /// remove before: that was decided then.
+    func expireIfDaysCount() throws -> ExpiryOutcome {
+        if try countsDays() { return try expire() }
+        let pass = removalPass()
+        return ExpiryOutcome(
+            deleted: 0, activitiesRemoved: 0, pendingRemovals: pass.pending,
+            refusedRemovals: pass.refused)
     }
 
     /// Runs the thirty-day rules: deletes forever what has been in the trash that long (as the
     /// app's client, command `trash.expire`, in a batch of its own), removes activity that is
     /// itself older (a younger undo of it stays) and older deletion markers from the change feed,
-    /// then retries files that could not be removed before. Called when the library opens and
-    /// once a day while it is open. Synchronous, so `open` can run it.
+    /// then retries files that could not be removed before. When the library opens and once a day
+    /// while it is open, unless that day does not count (`countsDays`). Synchronous, so `open` can
+    /// run it.
     @discardableResult
     public func expire() throws -> ExpiryOutcome {
         let now = clock().millis
