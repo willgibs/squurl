@@ -26,9 +26,9 @@ public enum TakenPlace {
         // What takes too long to look at is not sent as if it said nothing.
         do {
             let names = try await IngestExecutor.run(limit: lookLimit, qos: .userInitiated) {
-                names(inImage: url)
+                names(inImage: url).map { !$0.isEmpty || isSaidBehind(url) }
             }
-            if let names { return !names.isEmpty }
+            if let isSaid = names { return isSaid }
             return try await IngestExecutor.deadline(limit: lookLimit) { await isSaidInVideo(url) }
         } catch {
             return true
@@ -121,6 +121,41 @@ public enum TakenPlace {
                 "city", "state", "country", "countrycode", "countryname", "province/state",
                 "provincestate", "areainformation", "gpsareainformation", "worldregion",
             ].contains(name)
+    }
+
+    /// Whether what a camera wrote behind the picture says it: a smaller copy of it, which is a JPEG with
+    /// descriptions of its own, or the seconds around it, which are a video. ImageIO reads neither.
+    private static func isSaidBehind(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return true }
+        return data.withUnsafeBytes { bytes -> Bool in
+            func place(of sign: [UInt8], from start: Int) -> Int? {
+                guard start < bytes.count, let base = bytes.baseAddress,
+                    let found = memmem(base + start, bytes.count - start, sign, sign.count)
+                else { return nil }
+                return base.distance(to: UnsafeRawPointer(found))
+            }
+            var next = 3
+            var count = 0
+            while let at = place(of: [0xFF, 0xD8, 0xFF], from: next) {
+                count += 1
+                // Nobody looks at that many, and nobody says that they are clean.
+                if count > mostImages { return true }
+                let options = [kCGImageSourceShouldCache: false] as CFDictionary
+                let one = Data(bytes: bytes.baseAddress! + at, count: bytes.count - at)
+                if let source = CGImageSourceCreateWithData(one as CFData, options),
+                    !Self.names(source, 0).isEmpty
+                {
+                    return true
+                }
+                next = at + 3
+            }
+            // A picture of the HEIC kind begins with this word itself.
+            guard let video = place(of: Array("ftyp".utf8), from: 12) else { return false }
+            return [
+                [0xA9] + Array("xyz".utf8), Array("loci".utf8),
+                Array("com.apple.quicktime.location".utf8),
+            ].contains { place(of: $0, from: video) != nil }
+        }
     }
 
     private static func removeFromImage(_ url: URL, _ copy: URL) -> Bool {

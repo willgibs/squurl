@@ -429,8 +429,14 @@ extension CollectionFileWriter {
             kept.author = item.author
             // A link that was saved by itself has its own address there.
             kept.source = item.sourceURL.flatMap { $0 == item.url ? nil : SentAddress.source($0) }
-            kept.sourceTitle = item.sourceTitle
-            if case .file = content { kept.fileName = item.fileName }
+            // What a page is called says as much as its address: where that stays here, so does this.
+            if item.sourceURL == nil || item.sourceURL == item.url || kept.source != nil {
+                kept.sourceTitle = item.sourceTitle
+            }
+            // One that has a title is not known by its file's name, which can say what the title does not.
+            if case .file = content, OutgoingName.title(item.title) == nil {
+                kept.fileName = item.fileName
+            }
             kept.tags = Array(item.tags.prefix(SavedCollection.maxTags))
             kept.places = item.places.compactMap { numbers[$0] }
             if choice.notes { kept.note = Self.ownNote(item) }
