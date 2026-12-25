@@ -74,3 +74,18 @@ test("a row is renamed in its place, by the keys alone", async ({ page }) => {
   await expect(row(page, "Boards", "Letterforms")).toBeFocused();
   await stays(page);
 });
+
+test("a collection deleted from its row while it shows gives way to the library", async ({
+  page,
+}) => {
+  await open(page);
+  const [first] = await names(page, "Collections").allTextContents();
+  if (!first) throw new Error("a collection");
+  await row(page, "Collections", first).click();
+  await expect(page.getByRole("heading", { level: 1, name: first })).toBeVisible();
+  await row(page, "Collections", first).click({ button: "right" });
+  await item(page, "Delete Collection").click();
+  await expect(row(page, "Collections", first)).toHaveCount(0);
+  await stays(page);
+  await expect(page.getByRole("heading", { level: 1, name: first })).toHaveCount(0);
+});
