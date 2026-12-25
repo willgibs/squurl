@@ -57,6 +57,9 @@ extension Core {
         where error.resultCode == .SQLITE_BUSY || error.resultCode == .SQLITE_LOCKED:
             return CoreError(.libraryLocked, "the library is busy; try again", retryable: true)
                 .error
+        case let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT:
+            store.hasMetDamage()
+            return internalError(error, command)
         default: return internalError(error, command)
         }
     }

@@ -195,6 +195,11 @@ extension LibraryStore {
 
     // MARK: What is known of the damage
 
+    /// A command failed at a part of the database that is not as it should be. That can be an index that
+    /// does not name a row: SQLite's quick check says nothing of it, and every change of that row fails,
+    /// for good. The next opening looks first, and makes every index again.
+    public func hasMetDamage() { if isInPlace { Self.noteDamage(package, nil) } }
+
     /// What came into a library that was found damaged after `copy` of it was taken; nil when nothing
     /// is known.
     public static func added(since copy: Snapshot) -> AddedSince? {
