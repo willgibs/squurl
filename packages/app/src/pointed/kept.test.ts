@@ -34,7 +34,10 @@ describe("why one was not taken", () => {
       /^Could not save the words: the details of this PDF hold at most 20,000 characters/,
     );
     expect(refusalOf("Could not save the words", { code: "NOT_FOUND" }, "picture")).toBe(
-      "Could not save the words: it was removed meanwhile",
+      "Could not save the words: this detail was removed meanwhile",
+    );
+    expect(refusalOf("Could not add the detail", { code: "NOT_FOUND" }, "PDF", "item")).toBe(
+      "Could not add the detail: this PDF was deleted meanwhile",
     );
   });
   it("is the core's own otherwise", () => {

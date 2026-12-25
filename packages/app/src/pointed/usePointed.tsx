@@ -459,6 +459,7 @@ export function usePointed(p: PointedOnStage): Pointed {
           "Could not add the detail",
           e,
           h.page === null ? "picture" : "PDF",
+          "item",
         );
         const free = now.current.hand === h || (!now.current.hand && !now.current.asked);
         if (here() && free) {
