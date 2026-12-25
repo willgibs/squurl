@@ -40,6 +40,10 @@ function AwayStory({ disk = "T7", path, is, earlier = [] }: Setup): ReactElement
     if (is === "away") place.disconnect(disk);
     if (is === "gone") place.lose();
     if (is === "another") place.lose("another_library");
+    if (earlier.length > 0) {
+      place.disks.push({ name: "Archive", at: "/Volumes/Archive", free: 1e12 });
+      place.disconnect("Archive");
+    }
     for (const left of earlier) place.leave(left);
     const mine = { library, chosen: null };
     window.__away = mine;

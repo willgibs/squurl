@@ -8,6 +8,9 @@ import { openStory } from "../helpers/story.ts";
 test.describe.configure({ timeout: 180_000 });
 const expect = baseExpect.configure({ timeout: 60_000 });
 
+/** How a library is named; a name inside a sentence cannot turn its letters around. */
+const named = (name: string, disk: string) => new RegExp(`“\u2068${name}\u2069” on ${disk}`);
+const T7 = "\u2068T7\u2069";
 const heading = (page: Page, name: string) => page.getByRole("heading", { name });
 const place = (page: Page, run: "connect" | "disconnect") =>
   page.evaluate((what) => window.__away?.library.service.place[what]("T7"), run);
@@ -95,12 +98,12 @@ test("a new library is asked about first, and the other is not lost", async ({ p
   await expect(heading(page, "Your library is on")).toHaveCount(0);
 
   await page.keyboard.press("Meta+,");
-  const row = page.locator(".sq-settings-row").filter({ hasText: "“Main” on" });
+  const row = page.locator(".sq-settings-row").filter({ hasText: named("Main", T7) });
   await expect(row).toContainText("is not connected");
   await expect(row.getByRole("button", { name: "Open" })).toHaveCount(0);
   // Forgetting is asked about, and a cancel forgets nothing.
   await row.getByRole("button", { name: "Forget…" }).click();
-  const forget = page.getByRole("dialog", { name: "Forget “Main” on" });
+  const forget = page.getByRole("dialog", { name: named("Main", T7) });
   await expect(forget).toContainText("with everything in it");
   await forget.getByRole("button", { name: "Cancel" }).click();
   await expect(row).toBeVisible();
@@ -118,11 +121,11 @@ test("the libraries that were left can be opened while none is open", async ({ p
   await openStory(page, "app-library-away--others-are-there");
   await expect(heading(page, "Your library is on")).toBeVisible();
   const buttons = page.locator(".sq-away button");
-  await expect(buttons).toHaveCount(5);
-  // First what needs no looking for, then the panel, then a new one. One on a disk that is away is
-  // not offered here.
-  await expect(buttons.first()).toContainText("Open “Main” on this Mac");
-  await expect(buttons.nth(3)).toHaveText("Choose Library…");
+  // First what needs no looking for, then the panel, then a new one. The third is on a disk that is
+  // away, and is not offered.
+  await expect(buttons).toHaveCount(4);
+  await expect(buttons.first()).toHaveText(named("Main", "this Mac"));
+  await expect(buttons.nth(2)).toHaveText("Choose Library…");
   await expect(buttons.last()).toHaveText("New Library…");
   // A long name stays in its button.
   for (const button of await buttons.all())
@@ -143,5 +146,5 @@ test("Settings has a row for each library that was left, and forgets one alone",
   await rows.nth(1).getByRole("button", { name: "Forget…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Forget", exact: true }).click();
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("“Main” on this Mac");
+  await expect(rows.first()).toHaveText(named("Main", "this Mac"));
 });
