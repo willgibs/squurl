@@ -99,12 +99,12 @@ extension LibraryStore {
         }
     }
 
-    /// A text without the two marks the table sets around a found word. They are separators to the
-    /// tokenizer, as a space is, so no word changes, and every character keeps its place.
+    /// A text without the two marks the table sets around a found word, and without U+0000, at which
+    /// SQLite's `highlight` cuts what it copies. They are separators to the tokenizer, as a space
+    /// is, so no word changes, and every character keeps its place.
     static func unmarked(_ text: String) -> String {
         String(
-            String.UnicodeScalarView(
-                text.unicodeScalars.map { $0 == "\u{1}" || $0 == "\u{2}" ? " " : $0 }))
+            String.UnicodeScalarView(text.unicodeScalars.map { $0.value <= 2 ? " " : $0 }))
     }
 
     /// The snippet of `text` around the first word the table marked (U+0001 before it, U+0002
