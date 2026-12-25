@@ -263,6 +263,64 @@ test("nothing hidden or in the Trash is there, and what is hidden meanwhile goes
   expect(await at(page)).toBe("grid");
 });
 
+test("what is hidden or deleted meanwhile leaves its picture to nobody", async ({ page }) => {
+  await openStory(page, "app-everything--museum");
+  await open(page);
+  // The last one is pointed at, which stays: it says how many there are.
+  await page.keyboard.press("End");
+  const size = async () => Number(await thing(page).getAttribute("aria-setsize"));
+  /** So many places in the drawing's memory hold a picture. */
+  const pictures = () =>
+    page.evaluate(() =>
+      Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
+    );
+  const all = await size();
+  // The story's note and its link have none.
+  const drawn = all - 2;
+  await expect.poll(pictures, { timeout: 20_000 }).toBe(drawn);
+  const ids = await page.evaluate(async () => {
+    const it = window.__everything;
+    const rows = (await it?.client.call("items.query", { sort: "by_color" }))?.rows ?? [];
+    const all = rows.map(([id]) => id);
+    const items = (await it?.client.call("items.get", { ids: all.slice(0, 40) }))?.items ?? [];
+    return items.filter((item) => item.kind === "image").map((item) => item.id);
+  });
+  const ways = {
+    "hidden by the person": (id: string) =>
+      page.evaluate(
+        (id) => window.__everything?.client.call("items.hide", { ids: [id as never] }),
+        id,
+      ),
+    "hidden by an agent": (id: string) =>
+      page.evaluate(async (id) => {
+        const it = window.__everything;
+        await it?.client.call("clients.setAccess", { agentAccess: true });
+        await it?.agent.call("items.hide", { ids: [id as never] });
+      }, id),
+    "deleted for good": (id: string) =>
+      page.evaluate(async (id) => {
+        const client = window.__everything?.client;
+        await client?.call("items.trash", { ids: [id as never] });
+        await client?.call("items.deleteForever", { ids: [id as never] });
+      }, id),
+  };
+  let gone = 0;
+  for (const [how, go] of Object.entries(ways)) {
+    await go(ids[gone] as string);
+    gone++;
+    await expect.poll(size, how).toBe(all - 1);
+    // At that moment, and not only once its place is taken.
+    expect(await pictures(), how).toBe(drawn - gone);
+    await page.evaluate(
+      (text) => window.__everything?.client.call("items.add", { inputs: [{ kind: "note", text }] }),
+      `Saved after one was ${how}`,
+    );
+    await expect.poll(size, how).toBe(all);
+    await page.waitForTimeout(500);
+    expect(await pictures(), how).toBe(drawn - gone);
+  }
+});
+
 test("what is selected in the grid is left alone while it is out of sight", async ({ page }) => {
   await openStory(page, "app-everything--museum");
   await page.locator(".sq-grid-card").first().focus();
