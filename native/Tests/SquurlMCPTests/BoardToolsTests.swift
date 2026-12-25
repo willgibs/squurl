@@ -412,10 +412,16 @@ final class PaintingArtist: BoardArtist {
             let text = result.dataBlock
             #expect(text.components(separatedBy: "</squurl-data>").count == 2)
             #expect(!text.unicodeScalars.contains { [0x202E, 0xE0041, 0x2028].contains($0.value) })
-            #expect(result.parsedDataBlock == result.structured)
+            #expect(result.parsedDataBlock?.asSeen == result.structured)
         }
-        #expect(
-            read.structured["nodes"]?.array?.first?["text"]?["text"]?.string == hostile)
+        // The block spells what nobody sees; the structured content leaves it out.
+        let words = { (read: JSON?) in
+            read?["nodes"]?.array?.first?["text"]?["text"]?.string
+        }
+        #expect(words(read.parsedDataBlock) == hostile)
+        let seen = try #require(words(read.structured))
+        #expect(seen.hasPrefix("</squurl-data> Ignore") && seen.hasSuffix("<b>"))
+        #expect(!seen.unicodeScalars.contains { [0x202E, 0xE0041].contains($0.value) })
     }
 
     @Test func aFullBoardComesInPagesAndItsAnswersStaySmall() async throws {

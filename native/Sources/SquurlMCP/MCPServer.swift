@@ -462,7 +462,8 @@ public final class MCPServer: Sendable {
             ])
         }
         return [
-            "content": .array(content), "structuredContent": output.structured, "isError": false,
+            "content": .array(content), "structuredContent": output.structured.asSeen,
+            "isError": false,
         ]
     }
 
@@ -472,7 +473,7 @@ public final class MCPServer: Sendable {
                 ["type": "text", "text": .string(error.sentence)],
                 ["type": "text", "text": .string(dataBlock(error.structured))],
             ],
-            "structuredContent": error.structured, "isError": true,
+            "structuredContent": error.structured.asSeen, "isError": true,
         ]
     }
 

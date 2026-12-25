@@ -62,8 +62,10 @@ import Testing
             !inner.unicodeScalars.contains {
                 $0.value < 0x20 || $0 == "\u{2028}" || $0 == "\u{2029}"
             })
-        // The block parses back to exactly the structured content.
-        #expect(try #require(result.parsedDataBlock) == result.structured)
+        // The block parses back to exactly the structured content, which leaves out what nobody sees
+        // and the block spells.
+        #expect(try #require(result.parsedDataBlock).asSeen == result.structured)
+        #expect(result.structured.asSeen == result.structured)
         for text in Self.hostile { #expect(!result.summary.contains(text.prefix(20))) }
     }
 
@@ -73,8 +75,12 @@ import Testing
         let result = await h.call("search_items", ["text": "anything"])
         try checkFrame(result)
         #expect(result.summary == "Found 7 items; returning 7.")
-        let titles = result.structured["items"]?.array?.compactMap { $0["title"]?.string } ?? []
-        #expect(titles == Self.hostile)
+        // As they are in the block, and without what nobody sees in the structured content.
+        let titles = { (read: JSON?) in
+            read?["items"]?.array?.compactMap { $0["title"]?.string } ?? []
+        }
+        #expect(titles(result.parsedDataBlock) == Self.hostile)
+        #expect(titles(result.structured) == Self.hostile.map(JSON.asSeen))
         #expect(link.commands == ["items.query", "items.get"])
     }
 
