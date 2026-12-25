@@ -145,39 +145,93 @@ public enum TakenPlace {
             ].contains(name)
     }
 
-    /// Whether what a camera wrote behind the picture says it: a smaller copy of it, which is a JPEG with
-    /// descriptions of its own, or the seconds around it, which are a video. ImageIO reads neither.
+    /// Whether a part of the file that ImageIO does not read says it: a second table of descriptions, or
+    /// what a camera wrote behind the picture, as a smaller copy of it, which is a JPEG with descriptions
+    /// of its own, or the seconds around it, which are a video.
     private static func isSaidBehind(_ url: URL) -> Bool {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return true }
         return data.withUnsafeBytes { bytes -> Bool in
-            func place(of sign: [UInt8], from start: Int) -> Int? {
-                guard start < bytes.count, let base = bytes.baseAddress,
-                    let found = memmem(base + start, bytes.count - start, sign, sign.count)
-                else { return nil }
-                return base.distance(to: UnsafeRawPointer(found))
+            // Nobody looks at more of one kind, and nobody says that they are clean.
+            func one(of sign: [UInt8], from start: Int, says: (Int) -> Bool) -> Bool {
+                var (next, count) = (start, 0)
+                while let at = place(of: sign, in: bytes, from: next) {
+                    count += 1
+                    if count > mostImages || says(at) { return true }
+                    next = at + sign.count
+                }
+                return false
             }
-            var next = 3
-            var count = 0
-            while let at = place(of: [0xFF, 0xD8, 0xFF], from: next) {
-                count += 1
-                // Nobody looks at that many, and nobody says that they are clean.
-                if count > mostImages { return true }
+            let isInPictures = one(of: [0xFF, 0xD8, 0xFF], from: 3) { at in
                 // Not copied: a file can hold many, and each goes on to its end.
                 let one = Data(
                     bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes.baseAddress! + at),
                     count: bytes.count - at, deallocator: .none)
-                if let (source, _) = MediaProbe.imageSource(one), !Self.names(source, 0).isEmpty {
-                    return true
-                }
-                next = at + 3
+                return MediaProbe.imageSource(one).map { !names($0.source, 0).isEmpty } ?? false
+            }
+            // The first of each is what ImageIO has read, and says the same again.
+            if isInPictures
+                || one(of: Array("Exif\0\0".utf8), from: 0, says: { isInEXIF(bytes, at: $0 + 6) })
+                || one(of: Array("<rdf:RDF".utf8), from: 0, says: { isInXMP(bytes, at: $0) })
+            {
+                return true
             }
             // A picture of the HEIC kind begins with this word itself.
-            guard let video = place(of: Array("ftyp".utf8), from: 12) else { return false }
+            guard let video = place(of: Array("ftyp".utf8), in: bytes, from: 12) else {
+                return false
+            }
             return [
                 [0xA9] + Array("xyz".utf8), Array("loci".utf8),
                 Array("com.apple.quicktime.location".utf8),
-            ].contains { place(of: $0, from: video) != nil }
+            ].contains { place(of: $0, in: bytes, from: video) != nil }
         }
+    }
+
+    private static func place(of sign: [UInt8], in bytes: UnsafeRawBufferPointer, from start: Int)
+        -> Int?
+    {
+        guard start < bytes.count, let base = bytes.baseAddress,
+            let found = memmem(base + start, bytes.count - start, sign, sign.count)
+        else { return nil }
+        return base.distance(to: UnsafeRawPointer(found))
+    }
+
+    /// Whether the EXIF that begins at `start` has a table of places with a latitude or a longitude in it.
+    private static func isInEXIF(_ bytes: UnsafeRawBufferPointer, at start: Int) -> Bool {
+        let exif = UnsafeRawBufferPointer(rebasing: bytes[min(start, bytes.count)...])
+        guard exif.count >= 8 else { return false }
+        let isLittle = exif[0] == UInt8(ascii: "I")
+        func number(_ at: Int, _ size: Int) -> Int {
+            (0..<size).reduce(0) { $0 << 8 | Int(exif[at + (isLittle ? size - 1 - $1 : $1)]) }
+        }
+        guard exif[0] == exif[1], isLittle || exif[0] == UInt8(ascii: "M"), number(2, 2) == 42
+        else { return false }
+        /// The entries of the table at `table`, by what each is.
+        func entries(_ table: Int) -> [Int: Int] {
+            guard table + 2 <= exif.count else { return [:] }
+            var found: [Int: Int] = [:]
+            for entry in 0..<number(table, 2) {
+                let at = table + 2 + 12 * entry
+                guard at + 12 <= exif.count else { break }
+                found[number(at, 2)] = number(at + 8, 4)
+            }
+            return found
+        }
+        guard let places = entries(number(4, 4))[0x8825] else { return false }
+        // The first says only which version the table has.
+        return !Set(entries(places).keys).isDisjoint(with: [2, 4])
+    }
+
+    /// Whether the XMP that begins at `start` says it. One that is not whole says it by its words.
+    private static func isInXMP(_ bytes: UnsafeRawBufferPointer, at start: Int) -> Bool {
+        let ending = Array("</rdf:RDF>".utf8)
+        let end = place(of: ending, in: bytes, from: start).map { $0 + ending.count }
+        let whole = Data(bytes[start..<min(end ?? bytes.count, start + 4 << 20)])
+        let packet =
+            Data("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">".utf8) + whole + Data("</x:xmpmeta>".utf8)
+        if let metadata = CGImageMetadataCreateFromXMPData(packet as CFData) {
+            return !paths(metadata).isEmpty
+        }
+        return ["GPSLatitude", "GPSLongitude"].contains { whole.range(of: Data($0.utf8)) != nil }
     }
 
     private static func removeFromImage(_ url: URL, _ copy: URL) -> Bool {
