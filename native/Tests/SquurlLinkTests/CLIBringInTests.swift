@@ -164,6 +164,38 @@ import Testing
         await rig.stop()
     }
 
+    /// The core records it in parts of a hundred files.
+    @Test func aMoveIsOneLineOfTheHistoryAndUndoneByItsId() async throws {
+        let rig = try await Rig()
+        try rig.fill("Before", 3)
+        try rig.fill("Inspiration", 330)
+        func history(_ limit: Int) async -> [[String]] {
+            let printed = Printed()
+            let cli = CLI(link: cliLink(rig.location), output: printed.output())
+            #expect(await cli.history(CLI.HistoryRequest(limit: limit)) == 0)
+            return printed.out.map { $0.components(separatedBy: "\t") }
+        }
+        #expect(await rig.bringIn(["Before"], yes: true).code == 0)
+        #expect(await rig.bringIn(["Inspiration"], yes: true).code == 0)
+        let lines = await history(2)
+        // Three of the 330 stood in these collections already: nothing was done to them.
+        #expect(lines.map { $0[3] } == ["Brought in 327 items", "Brought in 3 items"])
+        #expect(await history(1).count == 1)
+        let id = try #require(lines.first?.last)
+        #expect(Undo.target(id) == .batch(id))
+        #expect(Undo.target("act_1") == .activity("act_1"))
+
+        let cli = CLI(link: cliLink(rig.location), output: Printed().output())
+        #expect(await cli.undo(Undo.target(id), force: false) == 0)
+        let after = await history(50)
+        #expect(
+            after.map { $0[3] } == [
+                "Undid: Brought in 327 items", "Brought in 327 items", "Brought in 3 items",
+            ])
+        #expect(Set(after.map { $0[4] }).count == 3)
+        await rig.stop()
+    }
+
     @Test func whatCannotStartSaysWhy() async throws {
         let rig = try await Rig()
         try FileManager.default.createDirectory(
