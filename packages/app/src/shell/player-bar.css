@@ -210,8 +210,30 @@
 .sq-focus-sign .sq-focus-frame {
   padding: 0;
 }
+
+/* A toast stands 8 px above the bar where the two would meet, as it does above the selection's, and
+ * goes back down as the bar recedes. Where the bar is higher up, the toast has the ground below it.
+ * PlayerBar says how far from the window's foot the bar's lower and upper edge are. */
+body:has(.sq-focus-bar) .sq-toast-viewport {
+  transition: bottom var(--sq-dur-bar-in) var(--sq-ease-travel);
+}
+body:has(
+    .sq-morph:not([data-making])
+      .sq-focus-controls:not([data-idle])
+      > :is(.sq-focus-video, .sq-focus-loop[data-open])
+  )
+  .sq-toast-viewport {
+  /* More than nothing once they meet, and then a great deal: the clamp makes it all or nothing. */
+  --meets: calc(
+    (var(--toast-foot) + var(--sq-control-lg) + var(--sq-space-2) - var(--focus-bar-low)) *
+    1000
+  );
+  --above: calc(var(--focus-bar-high) + var(--sq-space-2) - var(--toast-foot));
+  bottom: calc(var(--toast-foot) + clamp(0px, var(--meets), max(0px, var(--above))));
+}
 @media (prefers-reduced-motion: reduce) {
-  .sq-shell .sq-focus-bar {
+  .sq-shell .sq-focus-bar,
+  body:has(.sq-focus-bar) .sq-toast-viewport {
     transition: none;
   }
   .sq-focus-closely {
