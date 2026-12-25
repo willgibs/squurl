@@ -242,6 +242,8 @@ export class Shell {
         return JSON.stringify({ name: "Preview" });
       case "shell.updateState":
         return JSON.stringify(NO_UPDATES);
+      case "shell.libraryMended":
+        return JSON.stringify({ leftOut: false });
       case "shell.setMenuItems": {
         const { items } = said as { items: { command: string; enabled: boolean }[] };
         this.menu = new Map(items.map((item) => [item.command, item]));
