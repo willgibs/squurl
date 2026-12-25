@@ -124,7 +124,7 @@ features:
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.collection-file
     area: capture
-    does: "A collection is saved as one file, with those inside it, and comes into another library in its own order, with its titles, sources, tags, colors and covers: `squurl save-collection` and `squurl bring-in`. Notes, details and where a picture was taken go along only when asked for, hidden items never. A file is a stranger's: its whole container is checked before anything is read, only pictures, videos, PDFs, SVGs, links and notes come out of it, and one undo takes all of them back."
+    does: "A collection is saved as one file, with those inside it, and comes into another library in its own order, with its titles, sources, tags, colors and covers: with Save Collection as File… (saved, shared, or dragged from the panel) and by opening, dropping or choosing the file, and with `squurl save-collection` and `squurl bring-in`. In the window it is looked around in first, in a library of its own whose pictures are made there and then, and nothing is in the person's until they press Add to Library; where one of its name is, they say whether it joins that or stands beside it. Notes, details and where a picture was taken go along only when asked for, hidden items never. A file is a stranger's: its whole container is checked before anything is read, only pictures, videos, PDFs, SVGs, links and notes come out of it, and one undo takes all of them back."
     by_hand: "A file that went through Mail and Messages: it opens, and macOS still knows that it came from the internet. A video from an iPhone, saved without its place, says none in Photos."
     tests:
       - packages/api/conformance/scenarios/150-collection-file-opened.yaml
@@ -136,6 +136,14 @@ features:
       - native/Tests/SquurlCoreTests/CollectionFiles/SentAddressTests.swift
       - native/Tests/SquurlIngestTests/TakenPlaceTests.swift
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
+      - native/Tests/SquurlCoreTests/CollectionFiles/OpenedCollectionTests.swift
+      - native/Tests/SquurlCoreTests/CollectionFiles/KeptCollectionFileTests.swift
+      - native/Tests/SquurlShellTests/CollectionFileCommandTests.swift
+      - packages/app/src/moves/store.test.ts
+      - packages/app/src/opened/words.test.ts
+      - packages/app/src/collections/fileWords.test.ts
+      - apps/workbench/tests/interaction/opened-file.spec.ts
+      - apps/workbench/tests/interaction/save-file.spec.ts
   - id: capture.folders
     area: capture
     does: "Squurl adds what appears in the folders it is told to watch, and what an iPhone's shortcut leaves in iCloud Drive."
