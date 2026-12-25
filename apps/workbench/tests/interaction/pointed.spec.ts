@@ -1007,7 +1007,9 @@ test("the picture is deleted forever meanwhile: the words stay to be copied", as
   await expect(field(page)).toHaveValue("Nowhere to put these");
   await field(page).focus();
   await page.keyboard.press("Enter");
-  await expect(refusal(page)).toHaveText("Could not add the detail: it was removed meanwhile.");
+  await expect(refusal(page)).toHaveText(
+    "Could not add the detail: this picture was deleted meanwhile.",
+  );
   await expect(field(page)).toHaveValue("Nowhere to put these");
   await page.keyboard.press("Escape");
   await expect(field(page)).toHaveCount(0);
@@ -1069,7 +1071,7 @@ test("a detail an agent removes while its words are written keeps its row until 
   await expect(said).toHaveValue("Still being written");
   await page.keyboard.press("Enter");
   await expect(rows(page).nth(1).getByRole("alert")).toHaveText(
-    "Could not save the words: it was removed meanwhile.",
+    "Could not save the words: this detail was removed meanwhile.",
   );
   await expect(rows(page).nth(1).locator("p").first()).toHaveText("Still being written");
   await said.click();
