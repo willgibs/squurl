@@ -101,7 +101,7 @@ final class WebViewDragSource: DragOutSource {
         return event
     }
 
-    var buttonHeld: Bool { NSEvent.pressedMouseButtons & 1 == 1 }
+    var buttonHeld: Bool { webView?.buttonHeld() ?? false }
     var appearance: NSAppearance { webView?.effectiveAppearance ?? NSAppearance.currentDrawing() }
     var isFlipped: Bool { webView?.isFlipped ?? false }
 
@@ -113,10 +113,7 @@ final class WebViewDragSource: DragOutSource {
         guard let webView else { return [] }
         return await withCheckedContinuation { continuation in
             webView.dragEnded = { continuation.resume(returning: $0) }
-            let session = webView.beginDraggingSession(with: items, event: event, source: webView)
-            session.animatesToStartingPositionsOnCancelOrFail = true
-            // Each item keeps the frame it was given: the first carries the whole stack's picture.
-            session.draggingFormation = .none
+            webView.beginDrag(items, event)
         }
     }
 }
