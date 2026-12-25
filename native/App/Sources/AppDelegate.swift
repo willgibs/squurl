@@ -252,7 +252,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.main.perform { NSApplication.shared.terminate(nil) }
     }
 
-    /// Longer than a normal quit can take: the sampler's wait plus `closeLibrary`'s bound.
+    /// Longer than a normal quit can take: the sampler's wait, the page's to save what is being
+    /// typed, and `closeLibrary`'s bound.
     private static let signalQuitSeconds = 30
 
     /// The service once it has started, for a quit that cannot wait for it; read from any thread.

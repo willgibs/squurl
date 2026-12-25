@@ -31,6 +31,7 @@ export {
   type SettingsControls,
   type UpdateState,
 } from "./host.ts";
+export { type Leaving, watchChanges } from "./leaving.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./palette/index.tsx";
 export { PreferencesProvider, storedAppearance } from "./preferences.ts";
 export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";

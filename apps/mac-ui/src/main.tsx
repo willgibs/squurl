@@ -1,4 +1,4 @@
-import { App } from "@squurl/app";
+import { App, type Leaving } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,6 +10,8 @@ declare global {
     __squurlBoot?: Boot;
     /** What the shell calls to have a board laid out for its picture (BRIDGE.md). */
     squurlPicture?: Promise<typeof import("./picture.ts")>;
+    /** What the shell calls before the library closes (BRIDGE.md, "Leaving"). */
+    squurlLeave?: Leaving["leave"];
   }
 }
 
