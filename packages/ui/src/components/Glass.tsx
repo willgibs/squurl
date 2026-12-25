@@ -9,6 +9,8 @@ export interface GlassProps extends HTMLAttributes<HTMLElement> {
   material?: GlassMaterial;
   shape?: GlassShape;
   as?: "div" | "nav" | "aside" | "section" | "header" | "footer" | "label";
+  /** The control a `label` is for; without it, the first one in it. */
+  htmlFor?: string;
   ref?: Ref<HTMLElement>;
 }
 

@@ -181,6 +181,7 @@ export function CommandPalette({
 }: CommandPaletteProps): ReactElement {
   const uid = useId();
   const listId = `${uid}-list`;
+  const inputId = `${uid}-input`;
   const optionId = (id: string) => `${uid}-o-${id}`;
   const input = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -321,7 +322,8 @@ export function CommandPalette({
           className="sq-glass sq-palette"
           data-material="overlay"
         >
-          <label className="sq-palette-field">
+          {/* Named, as the label would else be that of the first chip's button. */}
+          <label className="sq-palette-field" htmlFor={inputId}>
             <span className="sq-palette-search-icon">
               <Icon icon={Search} size={20} />
             </span>
@@ -332,6 +334,7 @@ export function CommandPalette({
                 if (typeof inputRef === "function") inputRef(el);
                 else if (inputRef) inputRef.current = el;
               }}
+              id={inputId}
               type="search"
               className="sq-palette-input"
               role="combobox"

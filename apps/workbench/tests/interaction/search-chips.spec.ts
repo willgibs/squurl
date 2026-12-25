@@ -232,3 +232,34 @@ test("with chips nothing in the toolbar ends further right, beside the agent cap
     }
   }
 });
+
+test("a click beside the chips goes to the field and takes none away", async ({ page }) => {
+  await open(page, "chips");
+  const before = await allChips(page).allTextContents();
+  expect(before.length).toBeGreaterThan(2);
+  await page.locator(".sq-shell-search .sq-search-icon").click();
+  await expect(input(page)).toBeFocused();
+  expect(await allChips(page).allTextContents()).toEqual(before);
+
+  // The palette has the same chips in its own field.
+  await page.keyboard.press("Meta+k");
+  const palette = page.locator(".sq-palette-field");
+  const inside = palette.getByRole("button", { name: /Remove/ });
+  await expect(inside.first()).toBeVisible();
+  const count = await inside.count();
+  await palette.locator(".sq-palette-search-icon").click();
+  await expect(palette.locator("input")).toBeFocused();
+  await expect(inside).toHaveCount(count);
+});
+
+test("a chip that opens something has its own name, and not the whole field's", async ({
+  page,
+}) => {
+  await openStory(page, "app-search-dates--chip-same-month");
+  const chip = page.locator(".sq-shell-search .sq-shell-search-chip-open");
+  await expect(chip).toHaveAccessibleName("Mar 9 – 27");
+  await page.keyboard.press("Escape");
+  await page.locator(".sq-shell-search .sq-search-icon").click();
+  await expect(input(page)).toBeFocused();
+  await expect(page.locator(".sq-shell-dates-body")).toHaveCount(0);
+});
