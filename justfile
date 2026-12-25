@@ -222,6 +222,7 @@ update-test: build-debug
 # Pictures of the real app's window in its main states, Light and Dark, three widths, on a seeded
 # temporary library: docs/private/pictures/<yyyy-mm-dd-hhmm>/ with contact sheets and MISSING.txt.
 # `just pictures 'focus-.*-light-default'` draws only the pictures whose names match.
+[no-exit-message]
 pictures only="": build-debug
     native/App/scripts/pictures.sh "{{ only }}"
 
