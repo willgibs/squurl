@@ -543,7 +543,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       const focusIn = !!c && c.contains(document.activeElement);
       // Never while the pointer is over a control, focus is in one or the menu is open.
       const making = pointed.current?.making() ?? false;
-      if (hovering.current || focusIn || menuRef.current || paused.current || making)
+      // A toast stands above a video's bar, and would go down with it from under the pointer.
+      const toast = document.querySelector(".sq-toast:is(:hover, :focus-within)") !== null;
+      if (hovering.current || focusIn || menuRef.current || paused.current || making || toast)
         timer.current = setTimeout(fade, IDLE_MS);
       else setIdle(true);
     };
