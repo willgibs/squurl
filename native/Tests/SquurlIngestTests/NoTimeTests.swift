@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Foundation
 import GRDB
 import SquurlModels
@@ -369,6 +370,58 @@ import Testing
         let said = try await afterLaterTries(h, id, .playerEnded, times: 1)
         #expect(said?.hasPrefix("failed failed unreadable: ") == true, "\(said ?? "")")
         await h.finish()
+    }
+
+    /// On a Mac that has no time the looks wait for it, longer than any number of tries: no picture is
+    /// passed over.
+    @Test func olderPicturesWaitForTime() async throws {
+        let h = try Harness()
+        let id = try await RenewedPalettesTests.older(h, [RenewedPalettesTests.radio()])[0]
+        let count = try await h.store.palette(of: id).count
+        let hold = Hold()
+        defer { hold.letGo() }
+        let asked = Mutex(0)
+        let worker = RenewedPalettesTests.worker(
+            h.store,
+            adjust: {
+                $0.decodeLimit = .seconds(4)
+                $0.laterPauses = [.milliseconds(5)]
+                $0.hasTime = {
+                    asked.withLock { $0 += 1 }
+                    return false
+                }
+                $0.decodeBegins = { hold($0) }
+            })
+        try await worker.start()
+        #expect(try await eventually { asked.withLock { $0 } > 10 })
+        #expect(try await h.store.palettesRenewed().rule == 0)
+        hold.letGo()
+        try await RenewedPalettesTests.waitUntilDone(h.store)
+        #expect(try await h.store.palette(of: id).count == count + 1)
+        await worker.stop()
+        await h.finish()
+    }
+
+    /// Whether there is time is asked for a tenth of a second, and is no long wait on any Mac.
+    @Test func toAskForTimeTakesNone() async {
+        let took = await ContinuousClock().measure { _ = await Decodes.macHasTime() }
+        #expect(took >= .milliseconds(100) && took < .seconds(30))
+    }
+
+    /// Somebody waits for the link that brings a picture, so it is looked at before what is made in the
+    /// background.
+    @Test func thePictureOfALinkIsLookedAtFirst() async throws {
+        let seen = Mutex<qos_class_t?>(nil)
+        let decodes = Decodes(most: .seconds(60)) { seen.withLock { $0 = qos_class_self() } }
+        let scratch = try Scratch()
+        let file = try Fixtures.write(
+            Fixtures.image(width: 90, height: 60), to: scratch.file("a.png"), type: .png)
+        let bytes = try Data(contentsOf: file)
+        let facts = try await IngestExecutor.$decodes.withValue(decodes) {
+            try await MediaProbe.linkPicture(bytes, limit: .seconds(60))
+        }
+        #expect(facts != nil)
+        #expect(seen.withLock { $0 } == QOS_CLASS_USER_INITIATED)
     }
 
     /// Given up on, a decode still goes on to its end. By then other content lies there and has its
