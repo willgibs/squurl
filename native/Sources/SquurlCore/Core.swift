@@ -190,6 +190,8 @@ public final class Core: Sendable {
         Task(priority: .utility) { [moves] in try? await moves.load() }
         // Downloads left by a session that died are never used.
         store.package.removeTemporary("fetch")
+        // Nor what was taken out of a collection file that nobody added: it is there still.
+        store.package.removeTemporary(FolderMoves.openedFolder)
         pictures.removeAll(closing: false)
         try await ingest.start()
         analysis.start()

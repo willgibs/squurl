@@ -1,0 +1,193 @@
+import AVFoundation
+import Foundation
+import ImageIO
+
+/// Where a picture or a video says that it was taken, which is mostly somebody's home. It is looked for
+/// before a file is sent to somebody, and taken out of a copy without touching a pixel.
+public enum TakenPlace {
+    /// How long a file is looked at, and a copy of it is made, before it counts as one that cannot be.
+    static let lookLimit: Duration = .seconds(20)
+    static let copyLimit: Duration = .seconds(300)
+    /// Pictures in one file that are looked at; an animation has no place for each of its frames.
+    private static let mostImages = 32
+
+    /// The endings of what macOS can write again as it is, but for its descriptions.
+    private static let writable: Set<String> = [
+        "jpg", "jpeg", "heic", "heif", "tif", "tiff", "mov", "qt", "mp4", "m4v",
+    ]
+
+    /// Whether it can be tried at all with a file of this ending. Whether it worked, `remove` says.
+    public static func canBeRemoved(from ext: String) -> Bool {
+        writable.contains(ext.lowercased())
+    }
+
+    /// Whether the file says where it was taken. One that nothing here can read says nothing.
+    public static func isSaid(in url: URL) async -> Bool {
+        // What takes too long to look at is not sent as if it said nothing.
+        do {
+            let names = try await IngestExecutor.run(limit: lookLimit, qos: .userInitiated) {
+                names(inImage: url)
+            }
+            if let names { return !names.isEmpty }
+            return try await IngestExecutor.deadline(limit: lookLimit) { await isSaidInVideo(url) }
+        } catch {
+            return true
+        }
+    }
+
+    /// Writes a copy of the file to `copy`, which is not there yet, without the place. False when it
+    /// cannot be taken out, or when the copy still says it, or is not the same picture: macOS reports
+    /// success for a PNG that keeps all of it.
+    public static func remove(from url: URL, to copy: URL) async -> Bool {
+        let removed: Bool
+        let isImage = MediaProbe.imageSource(url) != nil
+        if isImage {
+            removed =
+                (try? await IngestExecutor.run(limit: copyLimit, qos: .userInitiated) {
+                    removeFromImage(url, copy)
+                }) ?? false
+        } else {
+            removed =
+                (try? await IngestExecutor.deadline(limit: copyLimit) {
+                    await removeFromVideo(url, copy)
+                }) ?? false
+        }
+        guard removed, await !isSaid(in: copy), await isSame(url, copy, isImage: isImage) else {
+            try? FileManager.default.removeItem(at: copy)
+            return false
+        }
+        return true
+    }
+
+    /// Whether both show the same to whoever opens them: kind, size, and how many or how long.
+    private static func isSame(_ one: URL, _ other: URL, isImage: Bool) async -> Bool {
+        guard let before = try? await MediaProbe.probe(one, limit: lookLimit),
+            let after = try? await MediaProbe.probe(other, limit: lookLimit)
+        else { return false }
+        return before.mediaClass == after.mediaClass && before.mime == after.mime
+            && (before.width, before.height) == (after.width, after.height)
+            && before.frameCount == after.frameCount
+            && abs((before.duration ?? 0) - (after.duration ?? 0)) < 0.1
+    }
+
+    // MARK: Pictures
+
+    /// The fields of a picture's descriptions that say it, as ImageIO names them; nil for a file that is
+    /// no picture.
+    private static func names(inImage url: URL) -> [[String]]? {
+        guard let (source, _) = MediaProbe.imageSource(url) else { return nil }
+        let count = min(max(CGImageSourceGetCount(source), 1), mostImages)
+        let all = (0..<count).map { names(source, $0) }
+        return all.allSatisfy(\.isEmpty) ? [] : all
+    }
+
+    private static func names(_ source: CGImageSource, _ index: Int) -> [String] {
+        var found: [String] = []
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        let properties =
+            CGImageSourceCopyPropertiesAtIndex(source, index, options) as? [CFString: Any] ?? [:]
+        let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        // A camera that knows no place may write a table that says only which version it is.
+        found += gps.keys.map { $0 as String }.filter(isPlace)
+        let press = properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any] ?? [:]
+        found += press.keys.map { $0 as String }.filter(isPlace)
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, index, nil) {
+            found += paths(metadata)
+        }
+        return found
+    }
+
+    private static func paths(_ metadata: CGImageMetadata) -> [String] {
+        var found: [String] = []
+        let options = [kCGImageMetadataEnumerateRecursively: true] as CFDictionary
+        CGImageMetadataEnumerateTagsUsingBlock(metadata, nil, options) { path, tag in
+            if let name = CGImageMetadataTagCopyName(tag) as String?, isPlace(name) {
+                found.append(path as String)
+            }
+            return true
+        }
+        return found
+    }
+
+    /// Whether a field of this name says a place: coordinates of any maker's, and the words of the
+    /// press for a town or a country.
+    private static func isPlace(_ name: String) -> Bool {
+        let name = name.lowercased()
+        // Where in the picture its subject is.
+        if name == "subjectlocation" { return false }
+        // One maker of drones writes "GpsLongtitude".
+        return ["latitude", "longitude", "longtitude", "location"].contains { name.contains($0) }
+            || [
+                "city", "state", "country", "countrycode", "countryname", "province/state",
+                "provincestate", "areainformation", "gpsareainformation", "worldregion",
+            ].contains(name)
+    }
+
+    private static func removeFromImage(_ url: URL, _ copy: URL) -> Bool {
+        guard let (source, type) = MediaProbe.imageSource(url) else { return false }
+        let count = CGImageSourceGetCount(source)
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                copy as CFURL, type as CFString, count, nil)
+        else { return false }
+        var options: [CFString: Any] = [
+            kCGImageMetadataShouldExcludeGPS: true, kCGImageDestinationMergeMetadata: false,
+        ]
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+            let kept = CGImageMetadataCreateMutableCopy(metadata)
+        {
+            for path in paths(kept) {
+                CGImageMetadataRemoveTagWithPath(kept, nil, path as CFString)
+            }
+            options[kCGImageDestinationMetadata] = kept
+        }
+        return CGImageDestinationCopyImageSource(
+            destination, source, options as CFDictionary, nil)
+    }
+
+    // MARK: Videos
+
+    private static func isSaidInVideo(_ url: URL) async -> Bool {
+        let asset = MediaProbe.isolatedAsset(url)
+        // Of a file it cannot read AVFoundation says nothing, and neither does anybody else's player.
+        guard let tracks = try? await asset.load(.tracks) else { return false }
+        if (try? await asset.load(.metadata))?.contains(where: isPlace) == true { return true }
+        for track in tracks {
+            if (try? await track.load(.metadata))?.contains(where: isPlace) == true { return true }
+            guard track.mediaType == .metadata else { continue }
+            for format in (try? await track.load(.formatDescriptions)) ?? [] {
+                // What Apple's cameras write along the way has names. What others write has none that
+                // could be read, and is mostly the way itself.
+                guard CMFormatDescriptionGetMediaSubType(format) == kCMMetadataFormatType_Boxed,
+                    let names = CMMetadataFormatDescriptionGetIdentifiers(format) as? [String]
+                else { return true }
+                if names.contains(where: isPlaceIdentifier) { return true }
+            }
+        }
+        return false
+    }
+
+    private static func isPlace(_ item: AVMetadataItem) -> Bool {
+        item.commonKey == .commonKeyLocation
+            || (item.identifier?.rawValue).map(isPlaceIdentifier) == true
+    }
+
+    /// "mdta/com.apple.quicktime.location.ISO6709", "udta/%A9xyz", "uiso/loci".
+    private static func isPlaceIdentifier(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return ["location", "loci", "a9xyz", "\u{A9}xyz", "gps"].contains { name.contains($0) }
+    }
+
+    private static func removeFromVideo(_ url: URL, _ copy: URL) async -> Bool {
+        guard
+            let session = AVAssetExportSession(
+                asset: MediaProbe.isolatedAsset(url), presetName: AVAssetExportPresetPassthrough),
+            let type = [
+                "mov": AVFileType.mov, "qt": .mov, "mp4": .mp4, "m4v": .m4v,
+            ][url.pathExtension.lowercased()], session.supportedFileTypes.contains(type)
+        else { return false }
+        session.metadataItemFilter = .forSharing()
+        do { try await session.export(to: copy, as: type) } catch { return false }
+        return true
+    }
+}

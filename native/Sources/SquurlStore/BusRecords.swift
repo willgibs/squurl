@@ -48,6 +48,8 @@ public struct NewItem: Sendable, Hashable {
     /// For a file: it was found in a folder that is brought in, at just this path. Should any part of
     /// the path be a symbolic link by now, or its contents be in iCloud alone, it is not read.
     public var isFound = false
+    /// For a file that lies under a name of ours: what it is called, or that nobody knows.
+    var fileName: String??
     /// For a link: the picture of its page that came with it.
     public var picture: NewLinkPicture?
     /// Its bytes are not the person's own file: another program sent them, or they were downloaded.

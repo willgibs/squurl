@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SquurlCore
 import SquurlModels
 import SquurlStore
 import Testing

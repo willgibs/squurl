@@ -148,6 +148,32 @@ public enum FileKinds {
         return signs.contains { $0.endings.contains(ending) && $0.isIn(bytes) }
     }
 
+    // MARK: What is shown
+
+    /// What the library has a picture of.
+    public enum Shown: Sendable, Hashable { case picture, drawing, movie, page }
+
+    /// What a file is shown as, and the ending it is kept under.
+    public struct Look: Sendable, Hashable {
+        public var kind: Shown
+        public var ending: String
+    }
+
+    /// What a file from elsewhere is shown as; nil for a program, and for all that has no picture.
+    public static func shown(_ said: String, _ bytes: FileBytes) -> Look? {
+        guard !isProgram(ending: said, mime: nil, bytes) else { return nil }
+        let ending = ending(said: [said], bytes)
+        let kind: Shown? =
+            switch signs.first(where: { $0.endings.contains(ending) && $0.isIn(bytes) })?.kind {
+            case .picture?: .picture
+            case .drawing?: .drawing
+            case .movie?: .movie
+            case .page?: .page
+            default: nil
+            }
+        return kind.map { Look(kind: $0, ending: ending) }
+    }
+
     // MARK: Signs
 
     private static let signs: [Sign] = [
@@ -386,7 +412,7 @@ public enum FromElsewhere {
     /// Notes it on the file at `path`, unless it is noted already. A disk that keeps no such notes
     /// goes without. Written as an attribute: macOS's own call would also add a line to the list it
     /// keeps, for every app, of what was downloaded.
-    static func note(_ path: String, now: Date = Date()) {
+    public static func note(_ path: String, now: Date = Date()) {
         // Downloaded, and not yet looked at; when; by whom.
         let seconds = UInt32(clamping: Int64(now.timeIntervalSince1970))
         let note = Array("0081;\(String(seconds, radix: 16));Squurl;".utf8)
@@ -394,7 +420,7 @@ public enum FromElsewhere {
     }
 
     /// Takes the note of an open file over to a copy that was written byte by byte.
-    static func copy(from descriptor: Int32, to path: String) {
+    public static func copy(from descriptor: Int32, to path: String) {
         var note = [UInt8](repeating: 0, count: 1024)
         let count = fgetxattr(descriptor, attribute, &note, note.count, 0, 0)
         guard count > 0 else { return }
