@@ -20,6 +20,18 @@ struct ToolError: Error, Sendable {
         return ["error": .object(error)]
     }
 
+    /// Whether the command may have run all the same: the connection ended, or the time was up, before
+    /// Squurl answered. The link cannot tell that from a command that never left.
+    var isWithoutAnswer: Bool {
+        switch code {
+        case "APP_NOT_RUNNING", "INTERNAL": true
+        // The service refuses a paused client's command before it runs; a client whose access ends
+        // hears of it in place of an answer.
+        case "ACCESS_DENIED": details?["reason"] != "paused"
+        default: false
+        }
+    }
+
     // MARK: Sentences (docs/protocols/mcp.md, "Errors")
 
     enum Sentence {

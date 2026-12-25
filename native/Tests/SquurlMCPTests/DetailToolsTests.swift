@@ -331,6 +331,44 @@ import Testing
             first.structured["error"]?["issues"]?.array?.first?["path"] == "$.remove[0]")
     }
 
+    /// Squurl gone before it answered a step: that one may have been made, and an agent told that it
+    /// was not would make it twice. The same call is not to be sent again either.
+    @Test(
+        arguments: [
+            (["code": "APP_NOT_RUNNING", "message": "Closed.", "retryable": true], true),
+            (["code": "INTERNAL", "message": "Late.", "details": ["reason": "timeout"]], true),
+            (["code": "ACCESS_DENIED", "message": "Off.", "details": ["reason": "revoked"]], true),
+            (
+                [
+                    "code": "ACCESS_DENIED", "message": "Paused.", "retryable": true,
+                    "details": ["reason": "paused"],
+                ], false
+            ),
+            (["code": "LIBRARY_LOCKED", "message": "Busy.", "retryable": true], false),
+        ] as [(JSON, Bool)])
+    func aStepWithoutAnAnswerIsNotCalledUndone(_ refusal: JSON, _ isUnsure: Bool) async throws {
+        for done in [0, 1] {
+            let calls = Counter()
+            let link = Self.link(refusing: { command, _ in
+                guard command == "details.add", calls.next() > done else { return nil }
+                return refusal
+            })
+            let result = await Self.call(
+                link, ["add": .array(Array(repeating: ["place": Self.corner], count: 3))])
+            let error = try #require(result.structured["error"])
+            #expect(error["code"] == refusal["code"])
+            #expect(error["details"]?["reason"] == refusal["details"]?["reason"])
+            #expect(
+                error["details"]?["unsure"] == (isUnsure ? .string("$.add[\(done)]") : nil))
+            #expect(error["details"]?["completed"]?["added"]?.array?.count == (done > 0 ? 1 : nil))
+            #expect(result.summary.contains("look with get_items") == isUnsure)
+            #expect(result.summary.contains("so send only the rest") == (done > 0 && !isUnsure))
+            // What was refused before anything was done can go again as it is.
+            #expect(
+                error["retryable"] == (done > 0 || isUnsure ? nil : refusal["retryable"]))
+        }
+    }
+
     /// The service counts every command, so a long call waits where it says to.
     @Test func theRateLimitIsWaitedOut() async {
         let calls = Counter()
