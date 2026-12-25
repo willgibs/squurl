@@ -34,15 +34,20 @@ struct KeptOrder: Sendable {
     /// The items of `entries` that a page found to belong there no more.
     var gone = Set<Int64>()
     var total: Int
+
+    /// The room it takes, in entries: a set takes no more for each of its numbers.
+    var size: Int { entries.count + gone.count }
 }
 
 /// The orders whose pages are being asked for, the one asked for last at the end.
 final class KeptOrders: Sendable {
-    /// How many entries are kept for all runs together (12 MB), and how many runs of one filter. The
-    /// run asked for last always stays. Of the others those go first of which only one short page was
-    /// asked for, as a shelf or a list of suggestions does and never goes on; then those that have
-    /// waited longest, for a client that stops half way says nothing.
+    /// How many entries are kept for all runs together (12 MB), how many runs, and how many of one
+    /// filter. The run asked for last always stays. Of the others those go first of which only one
+    /// short page was asked for, as a shelf or a list of suggestions does and never goes on; then
+    /// those that have waited longest, for a client that stops half way says nothing.
     static let entriesMost = 500_000
+    /// As many as a core remembers the questions of (`QueryCursors`).
+    static let runsMost = 1000
     static let runsOfOneFilter = 4
     /// How many rows a first page has that is taken for the beginning of the whole list.
     static let longPage = 1000
@@ -60,10 +65,13 @@ final class KeptOrders: Sendable {
         /// Whether a look at what was kept too long is due.
         var isTimed = false
 
-        /// Takes out the run to go first.
-        mutating func dropOne() {
-            let others = kept.dropLast()
-            kept.remove(at: others.firstIndex { !$0.goesOn } ?? 0)
+        /// Takes out the run to go first, of `filter`'s or of all.
+        mutating func dropOne(of filter: ItemFilter? = nil) {
+            let others = kept.indices.dropLast().filter {
+                filter == nil || kept[$0].order.filter == filter
+            }
+            guard let oldest = others.first else { return }
+            kept.remove(at: others.first { !kept[$0].goesOn } ?? oldest)
         }
     }
 
@@ -82,10 +90,11 @@ final class KeptOrders: Sendable {
         let begins = state.withLock { state -> Bool in
             state.kept.removeAll { $0.order.run == order.run }
             state.kept.append(Kept(order: order, goesOn: goesOn, askedAt: .now))
-            let same = state.kept.indices.filter { state.kept[$0].order.filter == order.filter }
-            if same.count > Self.runsOfOneFilter { state.kept.remove(at: same[0]) }
+            let same = state.kept.count { $0.order.filter == order.filter }
+            if same > Self.runsOfOneFilter { state.dropOne(of: order.filter) }
+            if state.kept.count > Self.runsMost { state.dropOne() }
             while state.kept.count > 1,
-                state.kept.reduce(0, { $0 + $1.order.entries.count }) > Self.entriesMost
+                state.kept.reduce(0, { $0 + $1.order.size }) > Self.entriesMost
             {
                 state.dropOne()
             }
