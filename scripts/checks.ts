@@ -20,7 +20,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-export const LANDING = ["swift", "smoke"] as const;
+export const LANDING = ["swift", "smoke", "real"] as const;
 /** `test-scripts` is the unit tests that skip on Linux, so in the `web` job. */
 export const NIGHTLY = [
   "ui-test",
@@ -36,7 +36,16 @@ const ALL: readonly Check[] = CHECKS;
 const NONE: readonly Check[] = [];
 const WORKBENCH: readonly Check[] = ["ui-snap", "ui-test"];
 /** The checks that build something with Vite, so read the TypeScript settings and the notices plugin. */
-const BUNDLED: readonly Check[] = ["smoke", "ui-snap", "ui-test", "site-test", "extension-real"];
+const BUNDLED: readonly Check[] = [
+  "smoke",
+  "real",
+  "ui-snap",
+  "ui-test",
+  "site-test",
+  "extension-real",
+];
+/** The page on the real core: in the app, and in a browser where it can be pressed. */
+const CORE: readonly Check[] = ["smoke", "real"];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -96,8 +105,8 @@ function usersOf(folder: string): readonly Check[] {
 }
 
 /**
- * Smoke is asked for by what meets the real core, not by all it bundles: a file that holds the
- * core's client. The rest of the interface is drawn and pressed against the mock, at night.
+ * Smoke and the walks are asked for by what meets the real core, not by all they bundle: a file that
+ * holds the core's client. The rest of the interface is drawn and pressed against the mock, at night.
  */
 function asksTheCore(path: string): readonly Check[] {
   let text = "";
@@ -106,7 +115,7 @@ function asksTheCore(path: string): readonly Check[] {
   } catch {
     return NONE; // removed: whoever used it changed too
   }
-  return /\bCoreClient\b|\bclient\.(call|subscribe)\(/.test(text) ? ["smoke"] : NONE;
+  return /\bCoreClient\b|\bclient\.(call|subscribe)\(/.test(text) ? CORE : NONE;
 }
 
 type Rule = readonly [
@@ -139,15 +148,15 @@ const RULES: readonly Rule[] = [
   // What every check runs through. Not this map: it says which checks run, never how one ends.
   [/^scripts\/(checks|checks-github|main-checks)\.ts$/, NONE],
   [/^(justfile|Brewfile)$/, ALL],
-  [/^\.github\//, ["smoke"]], // one job that starts and passes shows that the jobs still work
-  // What every bundle is built with. The app's runs under its own content policy, which only smoke sees.
+  [/^\.github\//, CORE], // one job that starts and passes shows that the jobs still work
+  // What every bundle is built with. The app's runs under its own content policy, which smoke and the walks see.
   [/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc)$/, BUNDLED],
   [/^tsconfig(\.base)?\.json$|^scripts\/notices-modules-plugin\./, BUNDLED],
-  [/^scripts\/retry\.sh$/, ["swift", "smoke", "extension-real"]], // fetching the Swift packages
+  [/^scripts\/retry\.sh$/, ["swift", ...CORE, "extension-real"]], // fetching the Swift packages
   [/^scripts\/built-tree\.sh$/, ["smoke"]],
 
   // Native. The extension's test runs the real squurl and SquurlNativeHost.
-  [/^native\/(Sources|Package\.)/, ["swift", "smoke", "extension-real"]],
+  [/^native\/(Sources|Package\.)/, ["swift", ...CORE, "extension-real"]],
   [/^native\/Tests\/|^\.swift-format$/, ["swift"]],
   [/^native\/App\/scripts\/(pictures|update-test)\.sh$/, NONE],
   [/^native\/App\/scripts\/smoke-processes\.sh$/, ["swift", "smoke", "test-scripts"]],
@@ -158,7 +167,7 @@ const RULES: readonly Rule[] = [
   // Files read from outside their own folder.
   [/^apps\/workbench\/museum\//, WORKBENCH], // the stories' own pictures
   [/^apps\/workbench\/src\/shell\/media\/(clear|svg)\//, ["swift", ...WORKBENCH]], // and the tile each gets, and its drawing
-  [/^apps\/site\/src\/static\/samples\//, ["site-test"]], // the sample pictures, which the app copies
+  [/^apps\/site\/src\/static\/samples\//, ["real", "site-test"]], // the sample pictures, which the app copies
   [/^release\/changes\.json$/, [...WORKBENCH, "site-test"]], // What's New
   [/^release\//, ["site-test"]],
   [/^brand\/samples\//, ["site-test"]],
@@ -170,14 +179,16 @@ const RULES: readonly Rule[] = [
 
   // The interface and what is built from it.
   [/^packages\/[^/]+\/src\/.*\.stories\.tsx$/, WORKBENCH],
+  [/^packages\/api\/conformance\/(adapters\/stdio|given-folders)\.ts$/, ["swift", "real"]],
   [/^packages\/api\/(codegen|conformance|frozen)\//, ["swift"]], // no bundle reads these
   [/^packages\/api\//, ["swift", ...BUNDLED]],
-  [/^packages\/(core-client|data)\//, (_, folder) => ["smoke", ...usersOf(folder)]],
+  [/^packages\/(core-client|data)\//, (_, folder) => [...CORE, ...usersOf(folder)]],
   [/^packages\/([^/]+)\//, (path, folder) => [...asksTheCore(path), ...usersOf(folder)]],
   [/^apps\/workbench\/(baselines|tests\/snap)\//, ["ui-snap"]],
   [/^apps\/workbench\/tests\/interaction\//, ["ui-test"]],
   [/^apps\/workbench\//, WORKBENCH],
-  [/^apps\/mac-ui\//, ["smoke"]], // the bridge's end in the page
+  [/^apps\/mac-ui\/real\//, ["real"]],
+  [/^apps\/mac-ui\//, CORE], // the bridge's end in the page
   [/^apps\/site\//, ["site-test"]],
   [/^apps\/extension\//, ["extension-real"]],
 ];
