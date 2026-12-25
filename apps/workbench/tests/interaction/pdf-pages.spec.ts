@@ -80,6 +80,80 @@ test("a scroll at Fit comes to rest on a whole page", async ({ page }) => {
   }
 });
 
+/** The strip has not moved for longer than any snap takes to begin. */
+async function still(page: Page): Promise<void> {
+  await strip(page).evaluate(async (el) => {
+    let [top, since] = [el.scrollTop, performance.now()];
+    while (performance.now() - since < 400) {
+      await new Promise(requestAnimationFrame);
+      if (el.scrollTop !== top) [top, since] = [el.scrollTop, performance.now()];
+    }
+  });
+}
+
+test("one push of a wheel turns one page, however far it goes, and so do three", async ({
+  page,
+}) => {
+  for (const by of [420, 610, 800]) {
+    // The first push after it opened: the page that comes into view is laid out under the scroll.
+    await read(page);
+    await atRest(page, 1);
+    await page.mouse.move(400, 400);
+    await page.mouse.wheel(0, by);
+    await still(page);
+    await atRest(page, 2);
+  }
+  // The next one comes while the page of the last still glides in.
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(200);
+  }
+  await still(page);
+  await atRest(page, 5);
+});
+
+/** Two fingers on a trackpad: many small pushes, and after a flick ever smaller ones. */
+async function pushes(page: Page, many: readonly number[]): Promise<number> {
+  for (const by of many) {
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(12);
+  }
+  await still(page);
+  return many.reduce((sum, by) => sum + by, 0);
+}
+const FLICK = [5, 18, 35, 50, 50, 44, 39, 34, 30, 26, 23, 20, 18, 16, 14, 12, 11, 9, 8, 7, 6, 5, 4];
+const DRAG = Array.from({ length: 60 }, () => 8);
+
+test("a flick with its momentum turns one page, and so does a slow drag past the middle", async ({
+  page,
+  browserName,
+}) => {
+  // Chromium takes each small push for one of its own and goes back after it. Only the app draws the
+  // pages of a PDF, in WebKit.
+  test.skip(browserName === "chromium");
+  await read(page);
+  await atRest(page, 1);
+  await page.mouse.move(400, 400);
+  await pushes(page, FLICK);
+  await atRest(page, 2);
+  await pushes(page, DRAG);
+  await atRest(page, 3);
+});
+
+test("zoomed in, two fingers move the page by just as much as they do", async ({ page }) => {
+  await read(page);
+  await page.keyboard.press("Meta+=");
+  await page.keyboard.press("Meta+=");
+  await still(page);
+  await page.mouse.move(400, 400);
+  const top = () => strip(page).evaluate((el) => el.scrollTop);
+  for (const many of [DRAG, FLICK]) {
+    const from = await top();
+    const by = await pushes(page, many);
+    expect(Math.round((await top()) - from)).toBe(by);
+  }
+});
+
 test("zoomed in, a scroll and the keys run on into the next page", async ({ page }) => {
   await read(page);
   const fit = (await shown(page).boundingBox())?.width ?? 0;
