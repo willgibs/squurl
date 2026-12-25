@@ -549,6 +549,21 @@ private struct TempDirLink {
         #expect(spool.names("failed").isEmpty)
     }
 
+    /// What cannot be saved may be the only one there is: no days are counted from a date that cannot be true.
+    @Test func aFailureFromBeforeSquurlStays() throws {
+        let (dir, spool) = try prepared()
+        defer { withExtendedLifetime(dir) {} }
+        try spool.plant(id, json: entry(id))
+        _ = try spool.claim(id)
+        try spool.fail(id, SpoolFailure("bad_entry", "x"))
+        try Data(
+            #"{"reason":"bad_entry","message":"x","at":"1970-01-01T00:00:00.000Z"}"#.utf8
+        ).write(to: spool.folder("failed").appending(path: "\(id)/failure.json"))
+        #expect(try spool.failedEntries().first?.failedAt == Date(timeIntervalSince1970: 0))
+        try Spool(root: spool.root, now: { Date() + 31 * 86400 }).cleanUp()
+        #expect(spool.names("failed") == [id])
+    }
+
     @Test func theImportedLogKeepsTheNewestTenThousand() throws {
         let (dir, spool) = try prepared()
         defer { withExtendedLifetime(dir) {} }

@@ -49,6 +49,9 @@ struct FailureRecord: Codable, Hashable, Sendable {
 
 extension Spool {
     static let failedRetention: TimeInterval = 30 * 24 * 3600
+    /// Nothing failed here before 2020: a date from before is none to count days from, and what cannot be
+    /// saved may be the only one there is.
+    static let firstFailure = Date(timeIntervalSince1970: 1_577_836_800)
     static let staleTemporary: TimeInterval = 24 * 3600
     static let failureRecordBytes = 1 << 20
 
@@ -314,7 +317,9 @@ extension Spool {
         }
         let failed = try open(.failed, in: rootDirectory)
         for entry in failedEntries(failed)
-        where time - entry.failedAt.timeIntervalSince1970 > Self.failedRetention {
+        where entry.failedAt >= Self.firstFailure
+            && time - entry.failedAt.timeIntervalSince1970 > Self.failedRetention
+        {
             try? remove(entry.id, from: failed)
         }
     }
