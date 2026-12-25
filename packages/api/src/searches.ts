@@ -9,8 +9,8 @@ import { SEARCH_RANGES } from "./search-days.ts";
 /** The name of what a condition asks for, and that there is none any more: answered, never taken. */
 const known = {
   /**
-   * In an answer: its name now, or, once it is deleted, the last one it had when the search was
-   * kept or changed. Sent, it is ignored.
+   * In an answer: its name now, or, once it is deleted, the one it had when the search's conditions
+   * were last set. Sent, it is ignored.
    */
   name: z.string().optional(),
   /**

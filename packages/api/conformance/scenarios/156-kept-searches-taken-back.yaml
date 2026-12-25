@@ -58,6 +58,25 @@ steps:
   - call: searches.delete
     params: { id: "${lamps}" }
 
+  - call: tags.add
+    params: { name: light, itemIds: ["${lamp}"] }
+    save: { light: result.tag.id }
+  - call: searches.create
+    params: { name: Lit, conditions: [{ type: tag, id: "${light}" }] }
+    save: { lit: result.search.id }
+  - call: tags.rename
+    params: { id: "${light}", name: bright }
+  - call: searches.update
+    note: the same condition again leaves it as it was kept, though the name is another
+    params: { id: "${lit}", name: Bright ones, conditions: [{ type: tag, id: "${light}" }] }
+    expect: { result: { search: { name: Bright ones, conditions: [{ name: bright }] } } }
+  - call: tags.delete
+    params: { id: "${light}" }
+  - call: searches.list
+    expect: { result: { searches: [{ conditions: [{ name: light, gone: true }] }] } }
+  - call: searches.delete
+    params: { id: "${lit}" }
+
   - call: searches.create
     params: { name: Like it, conditions: [{ type: like, id: "${chair}" }] }
     expect: { result: { search: { likeId: "${chair}", filter: { $eq: {} } } } }

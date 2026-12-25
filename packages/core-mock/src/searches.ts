@@ -179,13 +179,10 @@ function sortIssue(sort: ItemSort, search: Pick<SearchRow, "words" | "conditions
   return undefined;
 }
 
-/** By what somebody would tell two searches apart: the last known names are no part of it. */
-const asked = (row: SearchRow) =>
-  JSON.stringify([
-    row.name,
-    row.words ?? null,
-    row.sort ?? null,
-    row.conditions.map((c) => {
+/** Conditions by what somebody would tell them apart: the last known names are no part of it. */
+const bare = (conditions: readonly SearchCondition[]) =>
+  JSON.stringify(
+    conditions.map((c) => {
       const {
         name: _,
         gone: __,
@@ -196,7 +193,10 @@ const asked = (row: SearchRow) =>
       };
       return Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1));
     }),
-  ]);
+  );
+
+const asked = (row: SearchRow) =>
+  JSON.stringify([row.name, row.words ?? null, row.sort ?? null, bare(row.conditions)]);
 
 const inOrder = (lib: MockLibrary): SearchRow[] =>
   [...lib.tables.search.values()].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1));
@@ -277,9 +277,9 @@ export const searchHandlers: {
     const name = p.name === undefined ? row.name : trimmed(p.name);
     if (!name) throw refused(command, { path: "$.params.name", message: "the name is empty" });
     const words = p.words === undefined ? row.words : trimmed(p.words);
-    const conditions = p.conditions
-      ? keep(lib, command, p.conditions, row.conditions)
-      : row.conditions;
+    const sent = p.conditions && keep(lib, command, p.conditions, row.conditions);
+    // The same ones again leave what is kept as it is, with the names it was kept with.
+    const conditions = sent && bare(sent) !== bare(row.conditions) ? sent : row.conditions;
     if (!words && conditions.length === 0) {
       const path = p.conditions ? "$.params.conditions" : "$.params.words";
       throw refused(command, { path, message: "a search asks for words or a condition" });
