@@ -292,7 +292,7 @@ import Testing
             "boards.restore", "boards.applyOps", "boards.addItems", "boards.arrange",
             "library.info", "library.colors", "items.query", "items.get", "items.media",
             "items.similar",
-            "collections.list",
+            "collections.list", "searches.list",
             "tags.list",
             "items.add", "items.update", "collections.addItems", "collections.removeItems",
             "tags.add",

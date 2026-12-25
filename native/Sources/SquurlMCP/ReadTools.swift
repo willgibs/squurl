@@ -70,7 +70,8 @@ enum ReadTools {
                         ], required: ["color", "items"]), max: 12)
             ], required: ["colors"]),
         annotations: .read, scope: .read
-    ) { context, args in
+    ) { context, given in
+        let args = try await KeptSearches.written(given, context)
         guard let filter = try await filter(args, context) else {
             return ToolOutput(summary: noSuchTag, structured: ["colors": []])
         }
@@ -116,6 +117,8 @@ enum ReadTools {
         "addedAfter": Schema.contract("Timestamp"),
         "addedBefore": Schema.contract("Timestamp"),
         "color": Schema.described(Schema.contract("RGB24"), colorDescription),
+        "searchId": Schema.described(
+            Schema.contract("SearchID"), KeptSearches.idDescription),
     ]
 
     /// The contract's sentence for `ItemFilter.color` (a doc comment, so not in its schema).
@@ -124,10 +127,11 @@ enum ReadTools {
 
     /// The `ItemFilter` for the conditions given, or nil when a name given names no tag: `tag`
     /// and `tags` become `tagIds`, from one `tags.list`, and `collectionId` joins
-    /// `collectionIds` (the filter has only the lists; an id given twice is sent once).
+    /// `collectionIds` (the filter has only the lists; an id given twice is sent once). No tool
+    /// takes `tagIds`: they are there when a kept search is written out (`KeptSearches.written`).
     static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
         var filter = args.pick([
-            "text", "kinds", "scope", "untagged", "addedAfter", "addedBefore", "color",
+            "text", "kinds", "scope", "untagged", "addedAfter", "addedBefore", "color", "tagIds",
         ])
         let collections = joined(args["collectionId"], args["collectionIds"]?.array ?? [])
         if !collections.isEmpty { filter["collectionIds"] = .array(collections) }
@@ -197,7 +201,8 @@ enum ReadTools {
             ],
             required: ["total", "items", "cursor"]),
         annotations: .read, scope: .read
-    ) { context, args in
+    ) { context, given in
+        let args = try await KeptSearches.written(given, context)
         let limit = args.int("limit") ?? 30
         var params: [String: JSON] = ["limit": .int(limit)]
         if let cursor = args.string("cursor") {
@@ -395,7 +400,8 @@ enum ReadTools {
             ["items": Schema.objects, "state": Schema.contract("SimilarState")],
             required: ["items"]),
         annotations: .read, scope: .read
-    ) { context, args in
+    ) { context, given in
+        let args = try await KeptSearches.written(given, context)
         // An unknown tag compares nothing, so the answer carries no `state`.
         guard let filter = try await filter(args, context) else {
             return ToolOutput(summary: noSuchTag, structured: ["items": []])
@@ -433,15 +439,24 @@ enum ReadTools {
     static let listCollections = Tool(
         name: "list_collections", title: "List collections",
         description:
-            "List every collection with its id, name, parent, color and item count. \(dataNotice)",
+            "List every collection with its id, name, parent, color and item count, and the searches the user keeps under a name, each with its id and what it asks for. A kept search finds anew each time: search_items, view_sheet and library_colors take its id as searchId. Only the user makes and changes them. \(dataNotice)",
         inputSchema: Schema.empty,
-        outputSchema: Schema.object(["collections": Schema.objects], required: ["collections"]),
+        outputSchema: Schema.object(
+            [
+                "collections": Schema.objects,
+                "searches": Schema.described(Schema.objects, KeptSearches.listDescription),
+            ], required: ["collections"]),
         annotations: .read, scope: .read
     ) { context, _ in
         let collections = try await context.call("collections.list")["collections"]?.array ?? []
-        return ToolOutput(
-            summary: "Squurl has \(counted(collections.count, "collection")).",
-            structured: ["collections": .array(collections)])
+        let searches = try await KeptSearches.list(context)
+        var summary = "Squurl has \(counted(collections.count, "collection"))"
+        if let searches, !searches.isEmpty {
+            summary += " and \(counted(searches.count, "kept search", "kept searches"))"
+        }
+        var structured: [String: JSON] = ["collections": .array(collections)]
+        if let searches { structured["searches"] = .array(searches) }
+        return ToolOutput(summary: summary + ".", structured: .object(structured))
     }
 
     static let listTags = Tool(

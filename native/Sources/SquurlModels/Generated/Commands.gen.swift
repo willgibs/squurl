@@ -410,7 +410,7 @@ extension API {
         public enum SearchesList: APICommand {
             public typealias Params = API.SearchesListParams
             public typealias Result = API.SearchesListResult
-            public static let info = CommandInfo(name: "searches.list", scope: .read, mutates: false, mcp: false, layer: .core)
+            public static let info = CommandInfo(name: "searches.list", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Keep a search under a name, last in the list: words, conditions or both. Only for the app and the command line.

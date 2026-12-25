@@ -43,7 +43,8 @@ enum SheetTool {
                 "closest": Schema.described(Schema.anyObject, ReadTools.closestDescription),
             ], required: ["total", "entries", "missing", "cursor"]),
         annotations: .read, scope: .read
-    ) { context, args in
+    ) { context, given in
+        let args = try await KeptSearches.written(given, context)
         guard let params = try await params(args, context) else {
             return ToolOutput(
                 summary: ReadTools.noSuchTag,
