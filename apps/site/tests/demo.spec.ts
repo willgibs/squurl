@@ -127,6 +127,38 @@ test("a browser's window keeps no room for a Mac's three buttons", async ({ page
   await expect.poll(async () => (await boxOf(shows(page))).x).toBe(28);
 });
 
+test("See Everything and its picture have the samples in them, not their colors alone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page);
+  await page.getByRole("button", { name: "See Everything" }).click();
+  // Workers read the pictures, under a policy of their own (static/_headers).
+  const drawn = () =>
+    page
+      .locator(".sq-wall canvas")
+      .first()
+      .evaluate((el: HTMLElement) => Number(el.dataset.pictures));
+  await expect.poll(drawn, { timeout: 20_000 }).toBeGreaterThan(100);
+
+  await page.getByRole("button", { name: "Keep as Picture" }).click();
+  const picture = page.getByRole("img", { name: "Everything, by color" });
+  await expect(picture).toBeVisible({ timeout: 20_000 });
+  // How much of it is as the pixel beside it: nearly all where only colors stand.
+  const flat = await picture.evaluate((img: HTMLImageElement) => {
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    const at = new OffscreenCanvas(w, h).getContext("2d");
+    if (!at) throw new Error("no canvas");
+    at.drawImage(img, 0, 0);
+    const { data } = at.getImageData(0, 0, w, h);
+    const pixels = new Uint32Array(data.buffer);
+    let same = 0;
+    for (let i = 1; i < pixels.length; i++) if (pixels[i] === pixels[i - 1]) same++;
+    return same / pixels.length;
+  });
+  expect(flat).toBeLessThan(0.8);
+});
+
 test.describe("in the home page's window", () => {
   test.use({ ...stillHand, viewport: { width: 900, height: 900 } });
 
