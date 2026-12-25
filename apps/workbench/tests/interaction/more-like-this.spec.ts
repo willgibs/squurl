@@ -175,15 +175,22 @@ test("the picture the chip stands for goes to the Trash: the chip goes", async (
   await expect(likeChip(page)).toHaveCount(0);
 });
 
-test("while pictures are read the end line says so, and the rows grow after analysis.ready", async ({
+test("while pictures are read the end line says so; what was read then waits above the view, and is there at its top", async ({
   page,
 }) => {
   await open(page, "pending");
   await expect(endLine(page)).toContainText("More may appear.");
-  const before = (await shown(page)).length;
+  // The story stands at the end of the rows, where nothing that comes by itself moves them.
+  const before = await shown(page);
   await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
-  await expect.poll(async () => (await shown(page)).length).toBe(before + 2);
-  await expect(endLine(page)).not.toContainText("More may appear.");
+  await expect(endLine(page)).toContainText(`These are the ${before.length + 2} pictures`);
+  await expect
+    .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller.waiting))
+    .toBe(2);
+  expect(await shown(page)).toEqual(before);
+  await page.evaluate(() => window.__squurlShell?.grid?.controller.scroller?.scrollTo({ top: 0 }));
+  await expect.poll(() => shown(page)).toEqual(await nearest(page, 50));
+  expect(await shown(page)).toHaveLength(before.length + 2);
 });
 
 test("a picture not yet read gives the pending line alone, no No results; its rows come after analysis.ready", async ({
