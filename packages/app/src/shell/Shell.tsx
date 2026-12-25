@@ -276,9 +276,12 @@ export function Shell({
   const flight = useShelfFlight(area, grid);
   const showMode = useCallback(
     (to: Mode) => {
-      // From a board there is no page in sight that the pictures could travel from.
-      if (to === "collections" && !openBoard.current) flight()?.close();
+      // Asked for first: the window turns whatever becomes of the flight, which is only for the eye
+      // and still finds the old page here.
+      const board = openBoard.current;
       go({ mode: to });
+      // From a board there is no page in sight that the pictures could travel from.
+      if (to === "collections" && !board) flight()?.close();
     },
     [flight, go],
   );
@@ -288,8 +291,8 @@ export function Shell({
     (id: CollectionID, item?: ItemID) => {
       // Asked for first, so the grid stands where it opens before the flight measures it.
       requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
-      flight()?.open(id);
       showView(collectionView(id));
+      flight()?.open(id);
     },
     [flight, showView],
   );
