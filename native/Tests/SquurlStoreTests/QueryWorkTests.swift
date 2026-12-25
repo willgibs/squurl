@@ -112,6 +112,20 @@ import Testing
                 ItemFilter(collections: [Library.small]), sort: .byColor, place: { $0.count })
             #expect(page.total == Library.few)
         },
+        Work("a color in a small collection") {
+            try await $0.pool.write { db in
+                try db.execute(
+                    sql: """
+                        INSERT OR REPLACE INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                        SELECT item_id, 0, '#102030', 0, 0, 0, 1, 0
+                        FROM collection_items WHERE collection_id = ?
+                        """, arguments: [Library.small.rawValue])
+            }
+            let color = ColorCondition(color: 0) { ColorMatch(tenths: $0.count, share: 1) }
+            let page = try await $0.queryLayout(
+                ItemFilter(collections: [Library.small], color: color), sort: .nearestColor)
+            #expect(page.total == Library.few)
+        },
         Work("the records of a screenful") { _ = try await $0.items(Library.ids(1...60)) },
         Work("the texts in a picture") { _ = try await $0.imageTexts(Library.ids(1...3)) },
         Work("why a search matched") {
