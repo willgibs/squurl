@@ -234,7 +234,7 @@ struct CollectionFileWriter: Sendable {
                 "collections.saveFile: invalid request",
                 issues: [
                     API.ValidationIssue(
-                        path: "$.params.path", message: "the file's name ends in .squurl")
+                        path: "$.params.path", message: "the file’s name ends in .squurl")
                 ])
         }
         guard let folder = LibraryStore.realPath((path as NSString).deletingLastPathComponent),
