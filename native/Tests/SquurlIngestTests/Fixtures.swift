@@ -54,6 +54,21 @@ enum Fixtures {
         return context.makeImage()!
     }
 
+    /// One color all over, whose pixels are just these numbers. Those of `image` are lighter: its colors
+    /// are given in the system's older RGB and painted into sRGB.
+    static func plain(_ c: (UInt8, UInt8, UInt8), width: Int = 80, height: Int = 40) -> CGImage {
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(
+            CGColor(
+                srgbRed: Double(c.0) / 255, green: Double(c.1) / 255, blue: Double(c.2) / 255,
+                alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
     @discardableResult
     static func write(
         _ image: CGImage, to url: URL, type: UTType, orientation: Int? = nil
