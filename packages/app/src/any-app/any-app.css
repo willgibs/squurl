@@ -282,9 +282,3 @@ body:has(.sq-any) {
 .sq-any-hint:hover {
   color: var(--sq-text-on-glass);
 }
-
-@media (prefers-reduced-transparency: reduce) {
-  body:has(.sq-any) {
-    background: var(--sq-surface-raised);
-  }
-}

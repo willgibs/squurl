@@ -121,6 +121,15 @@ describe("contrast (WCAG 2.x)", () => {
     }
   });
 
+  test("with Reduce Transparency no glass lets anything through, said by the app or a browser", () => {
+    const byApp = find((r) => !r.media && r.selector.startsWith(":root[data-solid-glass]"));
+    const byBrowser = find((r) => r.media?.includes("prefers-reduced-transparency") ?? false);
+    expect(byBrowser.decls).toEqual(byApp.decls);
+    const glass = [...light.keys()].filter((n) => /^--sq-(glass-(\w+-)?tint|blur-\w+)$/.test(n));
+    expect(glass.length).toBeGreaterThanOrEqual(8);
+    expect(glass.filter((n) => !byApp.decls.has(n))).toEqual([]);
+  });
+
   const images = ["#000000", "#ffffff"];
   const pairs: Array<[label: string, text: string, layers: string[], min: number]> = [];
   for (const [scheme, t] of [
