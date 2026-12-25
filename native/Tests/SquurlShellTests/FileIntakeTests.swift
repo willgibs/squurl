@@ -88,6 +88,12 @@ import WebKit
         #expect(questions == 1)
         _ = await intake.takeDrop()
         #expect(questions == 1)
+
+        // A folder is asked about before anything of it comes in.
+        drop([folder, picture])
+        let given = try json(await intake.takeDrop())
+        #expect(given["folders"] as? [String] == [folder.path(percentEncoded: false)])
+        #expect(questions == 2)
     }
 
     @Test func pastedImageDataGoesThroughATemporaryFile() async throws {
@@ -189,17 +195,20 @@ import WebKit
             try put("Catalog.pdf", Data("%PDF-1.7".utf8)), try put("Scan.tiff", picture),
             try put("Named wrong.zip", picture),
         ]
-        let others = [try put("Fonts.zip", zip), try put("Archive.png", zip), folder]
+        let others = [try put("Fonts.zip", zip), try put("Archive.png", zip)]
+        let app = folder.appending(path: "Tool.app", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let collections = [
             try put("Smart ring.SQUURL", Data()),
             try put("Smart ring.squurl.zip", zip + Data("squurl.json".utf8)),
             try put("attachment", zip + Data("squurl.json".utf8)),
         ]
-        let files = shown + others + collections
+        let files = shown + others + [app, folder] + collections
         func names(_ files: [URL]) -> [String] { files.map { $0.path(percentEncoded: false) } }
         func expectSaid(_ reply: [String: Any], _ way: String) {
             #expect(reply["paths"] as? [String] == names(files), "\(way)")
-            #expect(reply["unsupported"] as? [String] == names(others), "\(way)")
+            #expect(reply["unsupported"] as? [String] == names(others + [app]), "\(way)")
+            #expect(reply["folders"] as? [String] == names([folder]), "\(way)")
             #expect(reply["collections"] as? [String] == names(collections), "\(way)")
         }
 

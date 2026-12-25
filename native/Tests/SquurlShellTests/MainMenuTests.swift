@@ -47,7 +47,8 @@ import Testing
             rows(menu.items[1].submenu) == [
                 "New Collection · pageCommand: · ⌘N · collection.new",
                 "New Board · pageCommand: · ⇧⌘N · board.new",
-                "Add… · pageCommand: · library.add", "-",
+                "Add… · pageCommand: · library.add",
+                "Bring In a Folder… · pageCommand: · library.bringIn", "-",
                 "Open · pageCommand: · item.openFocused",
                 "Show in Finder · pageCommand: · selection.reveal",
                 "Open in Default App · pageCommand: · selection.openFile", "-",
@@ -475,7 +476,7 @@ import Testing
             "About Squurl": "info.circle", "Check for Updates…": "arrow.down.circle",
             "Restart to Update": "arrow.clockwise", "Settings…": "gearshape",
             "New Collection": "folder.badge.plus", "New Board": "rectangle.3.group",
-            "Add…": "plus",
+            "Add…": "plus", "Bring In a Folder…": "square.and.arrow.down",
             "Open": "arrow.up.forward.square", "Show in Finder": "folder",
             "Open in Default App": "arrow.up.forward.app", "Move to Trash": "trash",
             "Undo": "arrow.uturn.backward", "Redo": "arrow.uturn.forward",

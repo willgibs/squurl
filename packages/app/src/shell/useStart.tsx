@@ -34,8 +34,12 @@ import { type CardSize, queryFor } from "./views.ts";
 
 /** Pictures asked for: more than the widest window shows, so the last come from past its foot. */
 const FIRST = 40;
-/** The longest the start waits for what comes to be drawn, ms: then it goes, and they fade in. */
-const PATIENCE = { samples: 1200, saves: 2500 } as const;
+/**
+ * The longest the start waits for what comes to be drawn, ms: then it goes, and they fade in. After
+ * `saves`, whole folders need only half of what is in view; a busy Mac takes longer over that, and
+ * nobody is to see empty cards rise.
+ */
+const PATIENCE = { samples: 1200, saves: 2500, folders: 6000 } as const;
 /** First saves up to this many are shown from their own files (useOwnFiles.ts). */
 const FEW = 4;
 /** The start is out of the page this long after it goes, ms: when its last part has gone. */
@@ -50,6 +54,18 @@ const LEAVING = ".sq-shell-rail, .sq-shell-rail-hidden, .sq-shell-toolbar > :not
 const FIRST_SAVE = {
   entrance: { spring: { stiffness: 200, damping: 28 }, fade: true, delay: 420 },
   gone: 1050,
+} as const;
+/**
+ * Whole folders into an empty library: their first pictures rise from under the window's foot, as the
+ * samples did, once those have gone down. Slow enough to be watched, and settled without a bounce; the
+ * next part of them, which is there within a second, waits for its end. The sidebar and the toolbar
+ * come in the same movement (start.css).
+ */
+const FIRST_FOLDERS = {
+  entrance: { spring: { stiffness: 190, damping: 27 }, fade: true, delay: 180, whole: true },
+  gone: 920,
+  /** Of the window's height, how far under its place each begins. */
+  rise: 0.55,
 } as const;
 
 type Phase =
@@ -104,6 +120,8 @@ export function useStart(o: {
   const { total } = rows.status;
   const [phase, setPhase] = useState<Phase>("away");
   const [exit, setExit] = useState<StartExit>("leave");
+  /** What the window arrives round, when that takes its time (start.css). */
+  const [round, setRound] = useState<"" | "first-save" | "folders">("");
   // It came back over a window that showed the sidebar, which then leaves.
   const [back, setBack] = useState(false);
   const standing = phase === "here" || phase === "held";
@@ -128,7 +146,10 @@ export function useStart(o: {
     }
     setPhase(now);
     if (now === "here" && !standing) setBack(drawn);
-    if (now === "going") setExit("leave");
+    if (now === "going") {
+      setExit("leave");
+      setRound("");
+    }
   }
   // The sidebar stays while it has something to show; kept as it was once a save has come.
   const bare =
@@ -183,16 +204,21 @@ export function useStart(o: {
   const go = useEffectEvent(() => {
     const ctl = grid.current?.controller;
     const lifted = samples.session !== null;
+    const many = !lifted && (ctl?.visible.length ?? 0) > FEW;
     const from = lifted
       ? (places.current?.() ?? new Map<ItemID, Rect>())
-      : landing(ctl, dropped.current, first);
+      : many
+        ? rising(ctl)
+        : landing(ctl, dropped.current, first);
     const focus = lifted || layer.current?.contains(document.activeElement);
     flushSync(() => {
       setExit(lifted ? "lift" : "land");
+      setRound(many ? "folders" : first && !lifted ? "first-save" : "");
       setLanded(total);
       setPhase("going");
     });
     if (lifted) ctl?.enter(from, { spring: SPRING_ENTER });
+    else if (many) ctl?.enter(from, FIRST_FOLDERS.entrance);
     else if (first) ctl?.enter(from, FIRST_SAVE.entrance);
     else ctl?.enter(from, { spring: SPRING_ENTER, fade: true });
     // What had the focus goes with the start; a Return still held on it opens no card.
@@ -211,7 +237,10 @@ export function useStart(o: {
   useEffect(() => {
     if (!arriving) return;
     const end = (e: Event) => {
-      if (!(e instanceof KeyboardEvent && e.repeat)) cutShort();
+      if (e instanceof KeyboardEvent && e.repeat) return;
+      // The line of a move is there already: put aside now, it would move from under the press.
+      if (e.target instanceof Element && e.target.closest(".sq-move-line")) return;
+      cutShort();
     };
     const does = ["keydown", "pointerdown", "wheel"] as const;
     for (const type of does) window.addEventListener(type, end, { capture: true, passive: true });
@@ -227,7 +256,10 @@ export function useStart(o: {
     // Frames, not a timer: in a window nobody sees, it waits until someone does.
     const look = (t: number) => {
       began ||= t;
-      if (t - began > patience || cardsDrawn(grid.current)) go();
+      const waited = t - began;
+      const many = arriving && (grid.current?.controller.visible.length ?? 0) > FEW;
+      const most = many ? PATIENCE.folders : patience;
+      if (waited > most || cardsDrawn(grid.current, waited > patience ? 0.5 : 1)) go();
       else frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
@@ -235,16 +267,15 @@ export function useStart(o: {
   }, [now, grid, arriving]);
   useEffect(() => {
     if (now !== "going") return;
-    const slow = exit === "land" && first;
     const timer = setTimeout(
       () => {
         if (exit === "land") grid.current?.controller.endEntrance();
         setPhase("away");
       },
-      slow ? FIRST_SAVE.gone : GONE,
+      round === "folders" ? FIRST_FOLDERS.gone : round ? FIRST_SAVE.gone : GONE,
     );
     return () => clearTimeout(timer);
-  }, [now, exit, first, grid]);
+  }, [now, exit, round, grid]);
 
   // The control that brought the start back (Leave) goes with the sidebar: the focus comes along,
   // also from the sidebar's foot, which took it over and is seen for a moment more as it leaves.
@@ -266,8 +297,7 @@ export function useStart(o: {
     attributes: {
       "data-start": showing ? (whole ? "whole" : "beside") : undefined,
       "data-start-back": showing && whole && back ? "" : undefined,
-      "data-start-gone":
-        now === "going" && whole ? (exit === "land" && first ? "first-save" : "") : undefined,
+      "data-start-gone": now === "going" && whole ? round : undefined,
     },
     layer:
       now === "away" ? null : (
@@ -303,19 +333,21 @@ async function firstPictures(
 /** The cards' pictures that have been decoded: one of them is drawn in the frame that shows it. */
 const decoded = new WeakSet<HTMLImageElement>();
 
-/** Every card in view shows what it will show: its picture, or its words. */
-function cardsDrawn(grid: GridHandle<ItemID, Item> | null): boolean {
+/** This share of the cards in view show what they will show: their picture, or their words. */
+function cardsDrawn(grid: GridHandle<ItemID, Item> | null, share: number): boolean {
   const ctl = grid?.controller;
   if (!ctl || ctl.rows.count === 0) return false;
-  let drawn = true;
+  let seen = 0;
+  let missing = 0;
   for (const i of ctl.visible) {
     const place = ctl.viewportRect(i);
     if (!place || place.y >= ctl.box.top + ctl.viewportH) continue;
+    seen += 1;
     const card = ctl.elementAt(i);
     const img = card?.querySelector("img");
-    if (!card || ctl.record(i) === undefined) drawn = false;
+    if (!card || ctl.record(i) === undefined) missing += 1;
     else if (img && !decoded.has(img)) {
-      drawn = false;
+      missing += 1;
       // One that failed has no picture yet: it is asked for again once there is one.
       if (img.hasAttribute("data-loaded")) {
         const done = () => void decoded.add(img);
@@ -323,7 +355,18 @@ function cardsDrawn(grid: GridHandle<ItemID, Item> | null): boolean {
       }
     }
   }
-  return drawn;
+  return missing <= seen * (1 - share);
+}
+
+/** Where the first pictures of folders come from: straight under their places. */
+function rising(ctl: GridHandle<ItemID, Item>["controller"] | undefined): Map<ItemID, Rect> {
+  const from = new Map<ItemID, Rect>();
+  for (const i of ctl?.visible ?? []) {
+    const to = ctl?.viewportRect(i);
+    if (ctl && to)
+      from.set(ctl.rows.idAt(i), { ...to, y: to.y + innerHeight * FIRST_FOLDERS.rise });
+  }
+  return from;
 }
 
 /** The most a card of words grows, so its type stays type. */

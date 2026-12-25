@@ -4,7 +4,7 @@
 import type { Item, ItemID } from "@squurl/api/types";
 import { type Spring, springEasing } from "@squurl/tokens";
 import { AgentMark, BrandMark, Button, Icon } from "@squurl/ui";
-import { Globe, Image as ImageIcon } from "lucide-react";
+import { FolderInput, Globe, Image as ImageIcon } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
@@ -21,7 +21,7 @@ import { cssColor, type LayoutRow, type Rect } from "../grid/index.ts";
 import type { SampleSession } from "../host.ts";
 import { onResize } from "../resize.ts";
 import { noteHeightOf, plainHeight } from "./cardWords.tsx";
-import { START_TEXT, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
+import { START_TEXT, START_TEXT_FOLDERS, START_TITLE, TRY_SAMPLES } from "./firstLaunch.ts";
 import { GAP, PAD } from "./gridRoom.ts";
 import { type StartPlace, startPlaces } from "./startLayout.ts";
 import { CARD_WIDTH, type CardSize } from "./views.ts";
@@ -30,8 +30,10 @@ import { CARD_WIDTH, type CardSize } from "./views.ts";
 export interface StartWays {
   /** Settings on Browser. */
   onBrowser(): void;
-  /** Settings on Agents. */
+  /** Settings on Agents: the second way where no folder can be chosen (a browser). */
   onAgents(): void;
+  /** Asks for a folder to bring in: the first way, where the host has a picker. */
+  onFolder?: (() => void) | undefined;
   /** Opens the sample library; absent where it cannot open. */
   onSamples?: (() => void) | undefined;
 }
@@ -97,14 +99,21 @@ export function Start(p: StartProps): ReactElement {
         <h2 id={title} className="sq-shell-start-title">
           {START_TITLE}
         </h2>
-        <p className="sq-shell-start-text">{START_TEXT}</p>
+        <p className="sq-shell-start-text">{ways.onFolder ? START_TEXT_FOLDERS : START_TEXT}</p>
         <div className="sq-shell-start-ways">
+          {ways.onFolder ? (
+            <Button icon={<Icon icon={FolderInput} size={14} />} onClick={ways.onFolder}>
+              Bring In a Folder…
+            </Button>
+          ) : null}
           <Button icon={<Icon icon={Globe} size={14} />} onClick={ways.onBrowser}>
             Save from Your Browser
           </Button>
-          <Button icon={<AgentMark size={14} />} onClick={ways.onAgents}>
-            Connect an Agent App
-          </Button>
+          {ways.onFolder ? null : (
+            <Button icon={<AgentMark size={14} />} onClick={ways.onAgents}>
+              Connect an Agent App
+            </Button>
+          )}
         </div>
       </div>
       {samples && pictures ? (

@@ -31,6 +31,9 @@ export function useReveal(o: {
     const ctl = grid.current?.controller;
     if (!ctl) return false;
     const id = what.open ?? what.show;
+    // It may wait above the view (`letIn`).
+    if ([id, ...(what.select ?? [])].some((one) => one !== undefined && ctl.rows.indexOf(one) < 0))
+      ctl.letIn();
     if (id !== undefined) {
       const at = ctl.rows.indexOf(id);
       if (at < 0) return false;

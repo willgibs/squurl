@@ -290,9 +290,10 @@ import UniformTypeIdentifiers
         for document in documents.dropFirst() {
             #expect(document["CFBundleTypeRole"] as? String == "Viewer")
             #expect(document["LSHandlerRank"] as? String == "Alternate")
-            let types = try #require(document["LSItemContentTypes"] as? [String])
-            #expect(types == Self.mediaTypes)
         }
+        // Then what shows as a picture, and folders, which the Dock icon takes.
+        let given = documents.dropFirst().map { $0["LSItemContentTypes"] as? [String] }
+        #expect(given == [Self.mediaTypes, ["public.folder"]])
         #expect(plist["CFBundleURLTypes"] == nil)
         let service = try #require((plist["NSServices"] as? [[String: Any]])?.first)
         #expect(service["NSMessage"] as? String == "addToSquurl")

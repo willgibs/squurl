@@ -88,7 +88,8 @@ enum ShellPictures {
         }
         var failed: String?
         do {
-            try await everything(&walk, seed: seed, library: library, ingestIdle: ingestIdle)
+            try await everything(
+                &walk, host: host, seed: seed, library: library, ingestIdle: ingestIdle)
         } catch {
             // What was drawn until then is still worth its sheets.
             failed = "\(currentStep): \(error)"
@@ -109,7 +110,8 @@ enum ShellPictures {
 
     /// The walk from the first launch to the last state of Sort.
     private static func everything(
-        _ walk: inout Walk, seed: String, library: URL, ingestIdle: () async -> Bool
+        _ walk: inout Walk, host: ShellHost, seed: String, library: URL,
+        ingestIdle: () async -> Bool
     ) async throws {
         begin("starting the page")
         _ = try await walk.page(helpers)
@@ -120,6 +122,8 @@ enum ShellPictures {
             .flatMap { $0["samples"] as? [[String: Any]] }
         let first = samples?.first?["path"] as? String ?? ""
         await walk.everywhere(firstLaunch(picture: first))
+        _ = try await walk.page(empty)
+        try await folders(&walk, host: host, seed: seed)
         _ = try await walk.page(empty)
         await walk.everywhere(["empty-boards": emptyBoards])
         // The seeding watches the grid.

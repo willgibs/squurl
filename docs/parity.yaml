@@ -81,7 +81,7 @@ features:
       - native/App/scripts/smoke-debug.sh
   - id: capture.bring-in
     area: capture
-    does: "Whole folders come into the library and become collections, from `squurl bring-in`. They are counted first and only read: nothing in them changes, no link in them is followed, and nothing comes down from iCloud. A move that Squurl's end cut short goes on in the same batch. One undo takes all of it back, a large one in parts, and what somebody changed or added stays theirs."
+    does: "Whole folders come into the library and become collections: dropped, chosen with Add or Bring In a Folder…, given to the Dock icon, or from `squurl bring-in`. They are counted first, and a panel says what they hold and what stays out; a line at the window's foot says how far it is, stops it and takes it back. The folders are only read: nothing in them changes, no link in them is followed, and nothing comes down from iCloud. A move that Squurl's end cut short goes on in the same batch. One undo takes all of it back, a large one in parts, and what somebody changed or added stays theirs."
     by_hand: "A folder on another disk that is pulled out in the middle, a disk that fills up, and a folder of files that are only in iCloud."
     tests:
       - packages/api/conformance/scenarios/124-bring-in-folders.yaml
@@ -92,6 +92,10 @@ features:
       - native/Tests/SquurlCoreTests/MoveBackTests.swift
       - native/Tests/SquurlStoreTests/EndedMoveTests.swift
       - native/Tests/SquurlStoreTests/UndoneMoveTests.swift
+      - apps/workbench/tests/interaction/bring-in.spec.ts
+      - packages/app/src/moves/store.test.ts
+      - packages/app/src/moves/words.test.ts
+      - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.folders
     area: capture

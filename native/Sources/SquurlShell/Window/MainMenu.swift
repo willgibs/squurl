@@ -223,6 +223,7 @@ public enum MainMenu {
                 "board.new", "New Board", "n", [.command, .shift],
                 symbol: "rectangle.3.group"),
             page("library.add", "Add…", symbol: "plus"),
+            page("library.bringIn", "Bring In a Folder…", symbol: "square.and.arrow.down"),
         ],
         [
             page("item.openFocused", "Open", symbol: "arrow.up.forward.square"),

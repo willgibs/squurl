@@ -378,6 +378,10 @@ The agent cursor travels on a curve so the user can follow it, and it stops the 
 
 A card is drawn first in its picture's own color, or on its tile (§4), at its final size, since the proportions are stored when the item is saved. The picture then fades in over the color while a 16 px blur clears, in 240 ms. So the grid never reflows while pictures arrive. Under Reduce Motion it is a short fade.
 
+**Many at once** (a folder that comes in; six new cards in view or more) come down the grid as one wave, 420 ms from the first row to the last: each lies whole over what stood there, with a rise of 28 px in 320 ms, like a print laid on a table. What it covers goes only then, so two pictures never show through each other and the ground is never bare. The first pictures of a folder wait for their previews, at most 1.5 s. Nothing in view moves after that. Under Reduce Motion they fade in where they are.
+
+**What comes in by itself above a view that is scrolled waits** (a folder, the browser, an agent, a watched folder, the iPhone): one more card there sends the others to other columns. The top of the grid, Select All, the keys on their way up, and a save that is to be shown let it in; another page, order or search shows everything. What a person adds by hand shows at once.
+
 ## 13. Not used
 
 ## 14. Smaller parts
@@ -390,6 +394,17 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
 - **Toast:** one glass capsule at bottom center with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open. A double click on it counts once, also when another toast comes in its place. After an Undo the offers of earlier changes do not come back; Command Z goes on to them.
 - **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
+
+### 14a. Folders on their way in
+
+`packages/app/src/moves`: the panel that asks, and the line meanwhile.
+
+- **The panel** is the ordinary dialog. In ink: how many, in how many folders, how large. In gray: what becomes of them. Small under it: what stays out, in one sentence. When nothing can come in, the title says so and there is OK.
+- **The line** is one glass capsule, 40 px high, in the toast's place about the middle of the page: a 16 px ring in ink, the words, the figures in gray, and one thing to do. Figures keep the room of the widest, so it does not twitch. A second row holds what is said in passing and the two groups that can be seen by name.
+- **From one state to the next** it goes from size to size (`--dur-bar-in`) while the new words fade in.
+- **It stands over** the selection's bar and under a toast. Under an open board, a picture shown large, Sort and Rediscover it waits, and its time does not run.
+- **It goes by itself** after ten seconds, but not under the pointer or the focus, and not when something went wrong. It comes back once, when nine in ten of the pictures have their colors.
+- **VoiceOver** hears each state once, never a figure on the way.
 
 ## 15. Pairing panel
 
@@ -412,7 +427,7 @@ An app chooses its own name, so the panel also shows which file on the Mac is as
 
 ## 16. The start
 
-What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at 40 px, "Start your library" in the display type, one line, two ways in, and Add where the toolbar has it. The sidebar and the rest of the toolbar are away, unless the sidebar has something to show: a collection, anything in the Trash or Hidden, or its note about where the app runs from.
+What an empty library shows (`Start.tsx`, `useStart.tsx`, `start.css`): the S at 40 px, "Start your library" in the display type, one line, two ways in (a folder, where the host has a picker for one, and the browser), and Add where the toolbar has it. The sidebar and the rest of the toolbar are away, unless the sidebar has something to show: a collection, anything in the Trash or Hidden, or its note about where the app runs from.
 
 The first pictures of the sample library stand at the window's foot, from 57.5% of its height down (60% under 896 px), in the columns the grid would give them. They are asked for after the first frame and rise together once they can be drawn. "Try the Sample Library" is the one glass button over them.
 
@@ -420,5 +435,6 @@ The grid is already in its place behind the start, hidden. What comes next is la
 
 - **The samples:** the pictures travel from where they stood to their places, 260/32 spring, as the words fade (120 ms) and the sidebar and toolbar arrive (from 140 ms).
 - **The very first save:** it stands large where the words were, or at the pointer that dropped it, for about 400 ms, while the samples go back down. Then it takes the grid's first place and the window arrives round it, about a second in all. A key, a press, a scroll or another save puts everything in its place at once. It is drawn from its own file until its thumbnail is made (`useOwnFiles.ts`).
+- **Whole folders:** their first pictures rise from under the window's foot as the samples go down (190/27 spring, from 180 ms), and are in their places about a second after the press.
 - **A save into a library that was emptied:** the same without the pause.
 - **Reduce Motion:** the start fades and what follows is in its place.

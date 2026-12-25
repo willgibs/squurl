@@ -2,7 +2,7 @@
 // is called, a line each. In the Trash, also how long it stays and the way back.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { ReactElement } from "react";
-import { addedLine, factWords, fileWords } from "./details.ts";
+import { addedLine, factWords, fileWords, fromLine } from "./details.ts";
 import { useOnce } from "./InspectorSource.tsx";
 import { cleanName, itemName } from "./labels.ts";
 import { daysLeft, missingFileRow } from "./messages.ts";
@@ -25,6 +25,7 @@ export function InspectorFacts({
   const reveal = useOnce(() => onReveal?.(item.id));
   const restore = useOnce(() => onRestore?.());
   const added = addedLine(item.addedAt);
+  const from = fromLine(item);
   const left = daysLeft(item.trashedAt, Date.now());
   // Said once: an item with no title goes by its file's name, which then stands as its title.
   const file = fileOnStage ? "" : fileWords(item);
@@ -40,6 +41,7 @@ export function InspectorFacts({
         ))}
       </p>
       {added ? <p>{added}</p> : null}
+      {from ? <p>{from}</p> : null}
       {file && (fileMissing || !named) ? (
         <p className="sq-inspector-file" title={file}>
           <bdi>{fileMissing ? missingFileRow(file) : file}</bdi>

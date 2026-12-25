@@ -22,6 +22,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "collection.new": one("New Collection"),
   "board.new": { titles: ["New Board", "New Board from Selection"] },
   "library.add": one("Add…"),
+  "library.bringIn": one("Bring In a Folder…"),
   "item.openFocused": one("Open"),
   "selection.reveal": one("Show in Finder"),
   "selection.openFile": one("Open in Default App"),

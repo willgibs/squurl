@@ -10,7 +10,8 @@ import UniformTypeIdentifiers
 /// - `shell.takeDrop`: what the drop that just reached the page carried, once: its files (or a
 ///   browser's promised files or picture data, kept in a temporary file), the address beside a
 ///   picture, or the addresses alone (`DropContent`).
-/// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files.
+/// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files and folders.
+/// - `shell.chooseFolders`: the same for folders alone (Bring In a Folder…).
 /// - `shell.pasteFiles`: the files on the general pasteboard, or pasted image data written to a
 ///   temporary file, which `shell.releasePasted` removes once the add is done.
 ///
@@ -29,8 +30,8 @@ final class FileIntake {
 
     private weak var webView: ShellWebView?
     private let pasted: PastedFiles
-    /// Runs as the page takes a drop that it is going to ask about: one with a collection saved as a
-    /// file, which this Squurl does not open. The app the drag came from is still in front, and the
+    /// Runs as the page takes a drop that it is going to ask about: one with a folder in it, or with
+    /// a collection saved as a file, which this Squurl does not open. The app the drag came from is still in front, and the
     /// first click on an answer would only bring Squurl forward. Any other drop ends in a toast,
     /// which leaves the person where they are.
     private let onQuestion: @MainActor () -> Void
@@ -93,6 +94,9 @@ final class FileIntake {
         bridge.register("shell.chooseFiles") { [weak self] _ in
             try await self?.chooseFiles() ?? Self.paths([])
         }
+        bridge.register("shell.chooseFolders") { [weak self] _ in
+            try await self?.chooseFiles(foldersOnly: true) ?? Self.paths([])
+        }
         bridge.register("shell.chooseFolder") { [weak self] _ in
             try await self?.chooseFolder() ?? Self.folder(nil)
         }
@@ -109,13 +113,16 @@ final class FileIntake {
         ShellPayload.encode(reply(files, release: release))
     }
 
-    /// `kinds`: what each of `files` is; those that the window does not take are said beside them.
+    /// `kinds`: what each of `files` is; folders, and those that the window does not take, are said
+    /// beside them.
     nonisolated static func reply(_ files: [URL], release: String?, kinds: [GivenFile] = [])
         -> [String: Any]
     {
         let paths = files.prefix(maxFiles).map { $0.path(percentEncoded: false) }
         var reply: [String: Any] = ["paths": paths, "release": release ?? NSNull()]
-        for (key, kind) in [("collections", GivenFile.collection), ("unsupported", .other)] {
+        for (key, kind) in [
+            ("collections", GivenFile.collection), ("folders", .folder), ("unsupported", .other),
+        ] {
             let those = zip(paths, kinds).filter { $0.1 == kind }.map(\.0)
             if !those.isEmpty { reply[key] = those }
         }
@@ -256,13 +263,13 @@ final class FileIntake {
             return Self.paths([])
         }
         taken.kinds = await GivenFile.look(at: Array(taken.files.prefix(Self.maxFiles)))
-        if taken.kinds.contains(.collection) { onQuestion() }
+        if taken.kinds.contains(where: { $0 == .collection || $0 == .folder }) { onQuestion() }
         return taken.json
     }
 
     // MARK: shell.chooseFiles
 
-    func chooseFiles() async throws -> String {
+    func chooseFiles(foldersOnly: Bool = false) async throws -> String {
         guard let window = webView?.window else {
             throw BridgeError.unavailable("the interface has no window")
         }
@@ -273,10 +280,11 @@ final class FileIntake {
         defer { panelOpen = false }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = GivenFile.types
-        panel.prompt = "Add"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = !foldersOnly
+        if !foldersOnly { panel.allowedContentTypes = GivenFile.types }
+        // Nothing comes in yet when a folder is chosen: it is counted, and then asked about.
+        panel.prompt = foldersOnly ? "Choose" : "Add"
         let response = await panel.beginSheetModal(for: window)
         return await Self.answer(response == .OK ? panel.urls : [])
     }

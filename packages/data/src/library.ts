@@ -10,6 +10,7 @@ import type {
   ItemID,
   LibraryInfoResult,
   MediaReadyEvent,
+  MoveChangedEvent,
   Tag,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
@@ -110,6 +111,9 @@ const ITEM_ENTITIES = new Set<ChangeEntity>([
 const sameList = (a: readonly Collection[], b: readonly Collection[]): boolean =>
   a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 
+/** While folders come in, a change of this many saves is a part of them and not a person's own. */
+const RUN_ITEMS = 20;
+
 export class LibraryStore {
   private snap: LibrarySnapshot = INITIAL;
   private readonly listeners = new Set<() => void>();
@@ -123,6 +127,11 @@ export class LibraryStore {
   private readonly clock: Clock;
   /** When the lists are read again. */
   private readonly calm: Calm;
+  /** Folders come in, or are taken back. */
+  private moving = false;
+  get inMove(): boolean {
+    return this.moving;
+  }
   /** Cancels the read of `library.info` that is due after `analysis.ready`, if one is. */
   private infoDue: (() => void) | null = null;
   /** When lists that could not be read are tried again. */
@@ -189,6 +198,7 @@ export class LibraryStore {
   async start(): Promise<void> {
     this.unsubscribe = this.client.subscribe((event) => {
       if (event.event === "changes") this.onChanges(event);
+      else if (event.event === "move.changed") this.onMove(event);
       else if (event.event === "media.ready") this.onMediaReady(event);
       else if (event.event === "analysis.ready") this.onAnalysisReady(event);
     });
@@ -312,9 +322,26 @@ export class LibraryStore {
     this.loadInfo().catch(() => {});
   }
 
+  /**
+   * While folders come in or are taken back, hundreds of saves change several times a second, in the
+   * name of whoever asked for it: read at the pace of what others do, not at once each time. The
+   * first of them is read at once all the same, and the end as well.
+   */
+  private onMove({ move }: MoveChangedEvent): void {
+    const was = this.moving;
+    this.moving = move?.state === "moving" || move?.state === "taking_back";
+    if (!was || this.moving) return;
+    const entities = [...ITEM_ENTITIES];
+    for (const l of this.itemListeners)
+      l({ itemIds: [], truncated: false, entities, atOnce: true });
+    this.markCollections();
+    this.flush();
+  }
+
   private onChanges(event: ChangesEvent): void {
     const entities = event.entities;
-    const atOnce = event.clientId === this.selfId;
+    const atOnce =
+      event.clientId === this.selfId && !(this.moving && event.itemIds.length >= RUN_ITEMS);
     const items = entities.some((e) => ITEM_ENTITIES.has(e));
     // A renamed tag changes the tag's row alone, so its event names no items; yet the record of
     // every item that carries it holds the old name. A tag put on or taken off items, new or

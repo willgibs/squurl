@@ -117,8 +117,8 @@ test("new saves show at the top of a grid at its top, and wait above a grid scro
 }) => {
   // Several at once, as a batch from the extension or an agent arrives: enough to push the old
   // first card below the first row, which once moved a grid at its top down by as much.
+  const waiting = () => page.evaluate(() => window.__squurlShell?.grid?.controller.waiting ?? -1);
   const add = async (word: string) => {
-    const { total } = await place(page);
     const ids = await page.evaluate(async (w) => {
       const r = await window.__shellMock?.agent.call("items.add", {
         inputs: Array.from({ length: 8 }, (_, i) => ({ kind: "note" as const, text: `${w} ${i}` })),
@@ -126,23 +126,35 @@ test("new saves show at the top of a grid at its top, and wait above a grid scro
       return (r?.outcomes ?? []).map((o) => ("id" in o ? String(o.id) : ""));
     }, word);
     expect(ids).toHaveLength(8);
-    await expect.poll(async () => (await place(page)).total).toBe(total + 8);
-    await still(page);
     return ids;
   };
 
+  const { total } = await place(page);
   const shown = await add("arrives at the top");
+  await expect.poll(async () => (await place(page)).total).toBe(total + 8);
+  await still(page);
   const top = await place(page);
   expect(top).toMatchObject({ top: 0, dom: 0 });
   expect(shown).toContain(top.id);
 
   await scrollGrid(page, 500);
-  const before = await place(page);
-  await add("arrives while scrolled down");
-  const after = await place(page);
-  expect(await yOf(page, before.id)).not.toBeNull();
-  expect(Math.abs(((await yOf(page, before.id)) as number) - before.y)).toBeLessThanOrEqual(2);
-  expect(after.top).toBeGreaterThan(500);
+  /** Every card in view, and where it stands. */
+  const inView = () =>
+    page.evaluate(() => {
+      const c = window.__squurlShell?.grid?.controller;
+      return c?.visible.map((i) => [String(c.rows.idAt(i)), c.viewportRect(i)]);
+    });
+  const before = await inView();
+  const later = await add("arrives while scrolled down");
+  await expect.poll(waiting).toBe(8);
+  await still(page);
+  expect(await inView()).toEqual(before);
+  expect(await place(page)).toMatchObject({ top: 500, total: total + 8 });
+  // Back at the top they come in.
+  await scrollGrid(page, 0);
+  await expect.poll(async () => (await place(page)).total).toBe(total + 16);
+  expect(await waiting()).toBe(0);
+  expect(later).toContain((await place(page)).id);
 });
 
 test("while pictures are read in, the grid reads those saves and no page, and nothing jumps", async ({

@@ -55,6 +55,7 @@ import type { GridHandle } from "../grid/index.ts";
 import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
+import type { InTheWay } from "../moves/words.ts";
 import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
@@ -78,13 +79,14 @@ import { useEvent, useLibrary } from "./hooks.ts";
 import { pictureRoom } from "./inspectorPlace.ts";
 import { isTextField } from "./keys.ts";
 import { LibraryPage, narrowed, useColumns } from "./LibraryPage.tsx";
-import { tagName } from "./labels.ts";
+import { itemLabel, tagName } from "./labels.ts";
 import { useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
   boardPart,
   chosenPart,
+  movesPart,
   pairingPromptPart,
   rediscoverPart,
   SHELL_PARTS,
@@ -111,7 +113,7 @@ import { useFileCommands } from "./useFileCommands.ts";
 import { useFirstDays } from "./useFirstDays.tsx";
 import { useInputKind } from "./useInputKind.ts";
 import { useInspectorPlace } from "./useInspectorPlace.ts";
-import { type BoardIntake, IntakeLayer, useIntake } from "./useIntake.tsx";
+import { type BoardIntake, type Given, IntakeLayer, useIntake } from "./useIntake.tsx";
 import { useItemActions } from "./useItemActions.ts";
 import { useLibraryFailure } from "./useLibraryFailure.ts";
 import { useLibraryRows } from "./useLibraryRows.ts";
@@ -301,6 +303,7 @@ export function Shell({
   const partsHere = usePreload(SHELL_PARTS, drawn);
   // Something can be chosen as soon as there are cards.
   const Chosen = usePart(chosenPart, drawn);
+  const chooseFolders = useRef<(() => void) | undefined>(undefined);
   const start = useStart({
     view: at,
     rows,
@@ -319,6 +322,7 @@ export function Shell({
     ways: {
       onBrowser: () => openSettings("browser"),
       onAgents: () => openSettings("agents"),
+      onFolder: host.intake?.chooseFolders && (() => chooseFolders.current?.()),
     },
   });
 
@@ -706,6 +710,11 @@ export function Shell({
     );
   }, [host.boardPicture, carry]);
   const boardIntake = useRef<BoardIntake | null>(null);
+  // Folders just given: counted and asked about by their own part, which follows every move.
+  const [given, bringIn] = useState<Given | null>(null);
+  // Its line says that the pictures are read: the sidebar says so once the line has gone.
+  const [moveTells, setMoveTells] = useState(false);
+  const MovesLayer = usePart(movesPart, partsHere || given !== null);
   const intake = useIntake({
     real,
     host: host.intake,
@@ -722,7 +731,9 @@ export function Shell({
     toast,
     toasts,
     showOwn,
+    bringIn,
   });
+  chooseFolders.current = intake.chooseFolders;
 
   // The samples opened or left: All at its top on a new grid, with nothing open or selected.
   const [generation, setGeneration] = useState(0);
@@ -1053,6 +1064,28 @@ export function Shell({
     newCollectionFor: setNewFor,
     manageTags,
   });
+  const showByColor = useEvent(() => {
+    if (samples.session) samples.leave();
+    go({ view: "all", search: NO_SEARCH });
+    at.setOrder("by_color");
+  });
+  const openOwn = useEvent((id: ItemID) => showOwn("all", { show: id }));
+  // What stands in the way of taking folders back: how it is called, and the way there.
+  const nameOf = useEvent(async ({ kind, id }: Omit<InTheWay, "name">): Promise<string> => {
+    if (kind === "item") {
+      const { items } = await real.call("items.get", { ids: [id as ItemID] });
+      return items[0] ? itemLabel(items[0]) : "";
+    }
+    if (kind === "board") return boardList.boards.find((b) => b.id === id)?.name ?? "";
+    const c = collections.find((one) => one.id === id);
+    return c ? displayName(c) : "";
+  });
+  const showWay = useEvent(({ kind, id }: InTheWay) => {
+    if (kind === "item") openOwn(id as ItemID);
+    else if (kind === "board") go({ board: id as BoardID });
+    else showView(collectionView(id as CollectionID));
+  });
+
   // Test hook.
   useEffect(() => {
     window.__squurlShell = {
@@ -1230,7 +1263,7 @@ export function Shell({
             inboxCount={sort.view?.left ?? snap?.inboxCount ?? null}
             sort={sort.rail}
             sample={host.sample === true}
-            reading={snap?.reading ?? null}
+            reading={moveTells ? null : (snap?.reading ?? null)}
             staying={staying}
             marks={changed.marks}
             onLeaveSamples={samples.session ? samples.leave : undefined}
@@ -1424,6 +1457,24 @@ export function Shell({
             onRediscover={openRediscover}
           />
         ) : null}
+        {MovesLayer ? (
+          <MovesLayer
+            client={real}
+            given={given}
+            collections={samples.session ? NO_COLLECTIONS : collections}
+            pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
+            undo={undo}
+            announce={announce}
+            notice={notice}
+            covered={stage.id !== null || sorting || rediscover.on || at.board !== null}
+            onChoose={intake.chooseFolders}
+            onTelling={setMoveTells}
+            onByColor={showByColor}
+            onOpenItem={openOwn}
+            nameOf={nameOf}
+            onShow={showWay}
+          />
+        ) : null}
         <IntakeLayer intake={intake} starting={start.showing} onUpdate={lookForUpdate} />
         <ShellPalette
           client={client}
@@ -1449,6 +1500,7 @@ export function Shell({
             inRediscover: () => rediscover.on,
             setSize,
             add: intake.choose,
+            bringIn: intake.chooseFolders,
             undo: undoNow,
             canUndo: undo.canUndo,
             redo: redoNow,

@@ -36,10 +36,21 @@ export type Undoable = UndoTarget | readonly ActivityID[];
 /** Says what happened. With what takes it back it offers Undo and is on the log for Cmd+Z. */
 export type Toast = (title: string, undoable?: Undoable, more?: ToastMore) => void;
 
+/**
+ * What says for itself how its undo goes, which can take long: nothing waits for it, and the log
+ * has no words for it.
+ */
+export interface Apart {
+  onSent(): void;
+  onRefused(error: unknown): void;
+  /** Whether it can be done again, asked once it is undone. */
+  again(): boolean;
+}
+
 export interface UndoLog {
   toast: Toast;
   /** Puts a change of the person's own library on the log without a toast. */
-  record(undoable: Undoable, onUndone?: () => void): void;
+  record(undoable: Undoable, onUndone?: () => void, apart?: Apart): void;
   /**
    * Puts a change of the library that shows on the log as it is asked for, without a toast, so
    * Cmd+Z right after the key that made it undoes it. One the core refuses leaves the log.
@@ -51,6 +62,11 @@ export interface UndoLog {
   recordOnBoard(board: BoardID, activityIds: readonly ActivityID[]): void;
   /** Counts more activities to the latest change of `board` that has a toast: its first name, say. */
   join(board: BoardID, activityIds: readonly ActivityID[]): boolean;
+  /**
+   * Undoes a change of the person's own library now, whatever was done after it: the one on the log
+   * when it is there, so Cmd+Z does not send it again.
+   */
+  takeBack(change: UndoTarget, apart: Apart): void;
   /** Undoes the latest change of the library that shows, or of the board that is open. */
   undoLatest(): void;
   canUndo(): boolean;
@@ -100,7 +116,7 @@ export function useUndoLog(o: {
     [toasts, session, shown, openBoard],
   );
   const record = useCallback<UndoLog["record"]>(
-    (undoable, onUndone) => void session.record(real, undoable, { onUndone }),
+    (undoable, onUndone, apart) => void session.record(real, undoable, { onUndone, apart }),
     [session, real],
   );
   return useMemo(
@@ -112,6 +128,7 @@ export function useUndoLog(o: {
       recordOnBoard: (board, activityIds) =>
         void session.record(shown, activityIds, { board, gesture: true }),
       join: (board, activityIds) => session.join(shown, board, activityIds),
+      takeBack: (change, apart) => session.takeBack(real, change, apart),
       undoLatest: () => session.undoLatest(shown, openBoard()),
       canUndo: () => session.latest(shown, openBoard()) !== undefined,
       redoLatest: () => session.redoLatest(shown, openBoard()),
@@ -120,7 +137,7 @@ export function useUndoLog(o: {
       offering: session.isOffering,
       onOfferGone: session.onOfferGone,
     }),
-    [toast, record, session, shown, openBoard],
+    [toast, record, session, real, shown, openBoard],
   );
 }
 
@@ -140,6 +157,7 @@ export interface About {
   board?: BoardID | undefined;
   /** Made on the board itself: undone there, and nowhere else. */
   gesture?: boolean;
+  apart?: Apart | undefined;
 }
 
 export interface Change extends About {
@@ -281,6 +299,14 @@ export class UndoSession {
     return true;
   }
 
+  takeBack(on: CoreClient, target: UndoTarget, apart: Apart): void {
+    const known = this.logs
+      .get(on)
+      ?.findLast((c) => c.targets.some((t) => t.kind === target.kind && t.id === target.id));
+    const change = known ?? this.record(on, target, { apart });
+    if (change) this.run(change);
+  }
+
   latest(on: CoreClient, board: BoardID | null): Change | undefined {
     return this.logs.get(on)?.findLast((c) => !c.undone && reachable(c, board));
   }
@@ -388,6 +414,10 @@ export class UndoSession {
     this.changed();
     this.withdraw(change);
     this.outdate();
+    if (change.apart) {
+      void this.runApart(change, change.apart);
+      return;
+    }
     const before = this.chains.get(change.on) ?? Promise.resolve();
     const sent = async () => {
       await before;
@@ -417,6 +447,21 @@ export class UndoSession {
     );
     this.chains.set(change.on, done);
     this.follow(change.on, "Undoing…", done);
+  }
+
+  private async runApart(change: Change, apart: Apart): Promise<void> {
+    apart.onSent();
+    try {
+      await this.send(change.on, change.targets, change.undos);
+      change.refused = false;
+      if (!apart.again()) change.undoneAt = 0;
+      change.onUndone?.();
+    } catch (e) {
+      change.undoneAt = 0;
+      if (!leavesLog(change, e)) change.undone = false;
+      apart.onRefused(e);
+    }
+    this.changed();
   }
 
   /** The undo of an undo, after which the change is on the log again in its own place. */

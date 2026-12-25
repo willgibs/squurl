@@ -629,6 +629,8 @@ enum ShellSmoke {
             try await checkBoards(host, check)
             begin("files given to the window by their paths")
             try await checkGivenFiles(host, library, check)
+            begin("a folder given to the window by its path")
+            try await checkFolders(host, check)
             await checkBoardPicture(host, library, check)
             await checkBoardPDF(library, check)
 

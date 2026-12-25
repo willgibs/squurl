@@ -1,11 +1,12 @@
 import type { Item } from "@squurl/api/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   addedLine,
   addedWords,
   byteWords,
   factWords,
   fileWords,
+  fromLine,
   hasLength,
   kindWords,
   lengthWords,
@@ -116,4 +117,11 @@ describe("Added", () => {
     expect(addedLine(at).startsWith(`Added ${day} at `)).toBe(true);
     expect(addedLine("not a date")).toBe("");
   });
+});
+
+test("a picture from another day than it was added on says which", () => {
+  const addedAt = "2026-12-24T12:00:00.000Z";
+  expect(fromLine({ addedAt, capturedAt: "2016-03-12T12:00:00.000Z" })).toBe("From March 12, 2016");
+  expect(fromLine({ addedAt, capturedAt: "2026-12-24T12:30:00.000Z" })).toBe("");
+  expect(fromLine({ addedAt })).toBe("");
 });

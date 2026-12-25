@@ -46,6 +46,8 @@ interface Paths {
   missing?: number;
   /** Only when there are any: the paths that are collections saved as one file. */
   collections?: string[];
+  /** The same for folders. */
+  folders?: string[];
   /** The same for those that are no picture, video or PDF. */
   unsupported?: string[];
 }
@@ -56,15 +58,15 @@ interface Paths {
  */
 export function macIntake(bridge: SquurlBridge): HostIntake {
   const ask = async (command: string): Promise<HostFiles> => {
-    const { paths, release, source, links, missing, collections, unsupported } = JSON.parse(
-      await bridge.request(command, "{}"),
-    ) as Paths;
+    const { paths, release, source, links, missing, collections, folders, unsupported } =
+      JSON.parse(await bridge.request(command, "{}")) as Paths;
     return {
       paths,
       ...(source ? { source } : {}),
       ...(links?.length ? { links } : {}),
       ...(typeof missing === "number" && missing > 0 ? { missing } : {}),
       ...(collections?.length ? { collections } : {}),
+      ...(folders?.length ? { folders } : {}),
       ...(unsupported?.length ? { unsupported } : {}),
       done: () => {
         if (release) {
@@ -77,6 +79,7 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
     drop: () => ask("shell.takeDrop"),
     paste: () => ask("shell.pasteFiles"),
     choose: () => ask("shell.chooseFiles"),
+    chooseFolders: () => ask("shell.chooseFolders"),
     opened: () => ask("shell.takeOpened"),
     onOpened: (listener) => bridge.subscribe("shell.filesOpened", listener),
   };

@@ -7,6 +7,7 @@
 @import "./shell/color-strip.css";
 @import "./shell/pick-color.css";
 @import "./shell/start.css";
+@import "./moves/moves.css";
 @import "./collections/collections.css";
 @import "@squurl/canvas/canvas.css";
 @import "./boards/boards.css";

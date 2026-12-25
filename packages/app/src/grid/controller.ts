@@ -94,6 +94,14 @@ const PAGE_RETRIES = 5;
 
 /** In another order: how far off a card that comes on screen starts, px. */
 const SETTLE_FROM = 40;
+/** So many new cards in view at once come one after another, from the top down, not in one blink. */
+const WAVE_FROM = 6;
+/** The last of them begins this long after the first, ms, and each rises this far, px. */
+const WAVE_MS = 420;
+const WAVE_RISE = 28;
+const WAVE_IN_MS = 320;
+/** What stood there goes in this time, once it is covered. */
+const WAVE_LEAVE_MS = 120;
 /** And how long one that goes off screen fades where it stands, ms. */
 const LEAVE_MS = 140;
 
@@ -135,6 +143,8 @@ interface PendingRelayout {
    * is now. Only cards on screen before and after fly; from many screens away it would be a rush.
    */
   cameFromBelow?: (idx: number) => boolean;
+  /** Many new cards are in view: they come from the top down (WAVE_FROM). */
+  wave?: boolean;
   /** Cards that come in (`enter`), in place of a relayout's own spring. */
   entrance?: Entrance;
 }
@@ -152,6 +162,8 @@ export interface Entrance {
   delay?: number;
   /** They fade in where they start. */
   fade?: boolean;
+  /** Rows that change meanwhile wait until all are in their places; else those are there at once. */
+  whole?: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -397,6 +409,7 @@ export class GridController<Id, R> {
 
   setSource(source: GridSource<Id, R> | null): void {
     if (source === this.source) return;
+    this.waitsAbove = null;
     this.loadAbort?.abort(new DOMException("superseded", "AbortError"));
     this.records?.dispose();
     clearTimeout(this.retryTimer);
@@ -613,9 +626,22 @@ export class GridController<Id, R> {
    * the rest is arranged round it; without one the grid shows the top of the new order. Cards on
    * screen before and after glide to their places, those that go fade where they stand, and those
    * that come settle in from a little way off, on the side they come from.
+   *
+   * `others` says which new rows came by themselves, not by the person's own hand. Those that belong
+   * above a view that is scrolled wait (`letIn`): one more row there sends most cards under it to
+   * another column, though the first keeps its place.
    */
-  replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length, reordered = false): boolean {
-    if (!this.source || this.loading) return false;
+  replaceRows(
+    given: readonly LayoutRow<Id>[],
+    of = given.length,
+    reordered = false,
+    others?: (id: Id) => boolean,
+  ): boolean {
+    if (!this.source || this.loading || performance.now() < this.waveUntil) return false;
+    const above = others && !reordered ? this.arrivedAbove(given, others) : null;
+    this.waitsAbove = above && { rows: given, total: of };
+    const rows = above ? given.filter((row) => !above.has(row[0])) : given;
+    const total = of - (above?.size ?? 0);
     if (total === this.total && this.sameShapes(rows)) {
       // Only colors changed (a picture was read): nothing moves, nor stops what is moving.
       this.rows.clear();
@@ -723,14 +749,47 @@ export class GridController<Id, R> {
       if (i >= 0) from.set(i, r);
     }
     clearTimeout(this.transientTimer);
-    this.transientPins = new Set(reordered ? from.keys() : []);
+    const wave = animate && !reordered && this.newInView(fromById, WAVE_FROM);
+    this.transientPins = new Set(reordered || wave ? from.keys() : []);
+    // Before the new cards are drawn: their pictures come whole, with no fade of their own (moves.css).
+    if (wave && this.scroller) this.scroller.dataset.wave = "";
     const cameFromBelow = (idx: number) => (was.get(idAt(idx)) ?? 0) > idx;
-    this.pendingRelayout = animate ? { from, ...(reordered ? { cameFromBelow } : {}) } : null;
+    this.pendingRelayout = animate ? { from, wave, ...(reordered ? { cameFromBelow } : {}) } : null;
     this.callbacks.onProgress?.(this.rows.count, this.total);
     const source = this.source;
     this.updateWindow(true);
     if (this.source === source) this.callbacks.onLoaded?.();
     return true;
+  }
+
+  /** The new rows that belong above the last card in view, null when there is none or no scroll. */
+  private arrivedAbove(
+    rows: readonly LayoutRow<Id>[],
+    others: (id: Id) => boolean,
+  ): ReadonlySet<Id> | null {
+    if (this.scrollTop <= 0) return null;
+    const seen = new Set<Id>();
+    for (const i of this.visible)
+      if (this.inView(this.layout, this.viewTop, i)) seen.add(this.rows.idAt(i));
+    const last = rows.findLastIndex((row) => seen.has(row[0]));
+    const above = new Set<Id>();
+    for (const [id] of rows.slice(0, last + 1))
+      if (this.rows.indexOf(id) < 0 && others(id)) above.add(id);
+    return above.size > 0 ? above : null;
+  }
+
+  /**
+   * What waits above the view comes in. Nothing acts on rows that nobody can see: the top of the
+   * grid, Select All, the keys on their way up and a save that is to be shown let them in first.
+   */
+  letIn(): void {
+    const waits = this.waitsAbove;
+    if (waits && !this.replaceRows(waits.rows, waits.total)) this.waitsAbove = waits;
+  }
+  private waitsAbove: { rows: readonly LayoutRow<Id>[]; total: number } | null = null;
+  /** How many wait above the view. */
+  get waiting(): number {
+    return this.waitsAbove ? this.waitsAbove.total - this.total : 0;
   }
 
   /**
@@ -752,7 +811,10 @@ export class GridController<Id, R> {
     }
     const next = [...rows];
     for (const [idx, row] of at) next[idx] = row;
-    return this.replaceRows(next, this.total);
+    const waits = this.waitsAbove;
+    const done = this.replaceRows(next, this.total);
+    this.waitsAbove = waits;
+    return done;
   }
 
   /** The rows are the ones laid out, in their order and at their sizes. */
@@ -906,6 +968,10 @@ export class GridController<Id, R> {
   handleScroll(top: number, now = performance.now()): void {
     const v = scrollSpeed(this.lastScroll.top, this.lastScroll.t, top, now);
     this.lastScroll = { t: now, top };
+    if (top <= 0 && this.waitsAbove) {
+      this.placeFromScroll(0);
+      this.letIn();
+    }
     const wasFast = this.fast;
     this.fast = v > this.opts.fastScrollPxPerMs;
     clearTimeout(this.settleTimer);
@@ -1145,6 +1211,15 @@ export class GridController<Id, R> {
           };
   }
 
+  /** Whether `most` cards or more are in view that `had` does not have. */
+  private newInView(had: ReadonlyMap<Id, Rect>, most: number): boolean {
+    let found = 0;
+    for (let i = 0; i < this.layout.count && found < most; i++) {
+      if (this.inView(this.layout, this.viewTop, i) && !had.has(this.rows.idAt(i))) found++;
+    }
+    return found >= most;
+  }
+
   /** Whether card `i` of layout `L` overlaps the viewport whose top is at layout y `top`. */
   private inView(L: Layout, top: number, i: number): boolean {
     const y = L.rects[i * 4 + 1] as number;
@@ -1199,6 +1274,7 @@ export class GridController<Id, R> {
       () => this.endEntrance(),
       (entrance.delay ?? 0) + duration + 50, // the timer starts a frame before they do
     );
+    if (entrance.whole) this.waveUntil = performance.now() + (entrance.delay ?? 0) + duration;
     this.pendingRelayout = { from: places, entrance };
     this.emit();
   }
@@ -1208,6 +1284,7 @@ export class GridController<Id, R> {
     if (!this.enteringTimer) return;
     clearTimeout(this.enteringTimer);
     this.enteringTimer = 0;
+    this.waveUntil = 0;
     this.cancelFlights();
     this.cancelFades();
     if (!this.scroller) return;
@@ -1259,6 +1336,9 @@ export class GridController<Id, R> {
     this.fades = [];
     let longest = 0;
     const onScreen = (r: Rect) => r.y + r.h > 0 && r.y < this.viewportH;
+    /** When the wave has come down to a card at `y` of the viewport. */
+    const waveAt = (y: number) =>
+      (clamp(y, 0, this.viewportH) / Math.max(1, this.viewportH)) * WAVE_MS;
     for (const idx of this.visible) {
       const el = this.els.get(idx);
       if (!el) continue;
@@ -1292,6 +1372,44 @@ export class GridController<Id, R> {
           el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
         }
       }
+      if (f && p.wave && !onScreen({ ...to, y: to.y - this.viewTop })) {
+        // Its new place is far down: it stands under what comes until that covers it, and goes.
+        if (!onScreen(f)) continue;
+        const at = `translate(${this.domX(f.x)}px, ${this.domY(f.y + this.viewTop)}px) scale(${f.w / to.w}, ${f.h / to.h})`;
+        const wait = waveAt(f.y + f.h) + WAVE_IN_MS / 2;
+        el.animate(
+          [
+            { transform: at, zIndex: -1, opacity: 1, offset: 0 },
+            { transform: at, zIndex: -1, opacity: 1, offset: wait / (wait + WAVE_LEAVE_MS) },
+            { transform: at, zIndex: -1, opacity: 0, offset: 1 },
+          ],
+          { duration: wait + WAVE_LEAVE_MS, easing: "linear" },
+        );
+        longest = Math.max(longest, wait + WAVE_LEAVE_MS);
+        continue;
+      }
+      if (!f && p.wave) {
+        const wait = waveAt(to.y - this.viewTop);
+        const x = this.domX(to.x);
+        const at = this.domY(to.y);
+        const shown = el.animate(
+          [
+            { opacity: 0, transform: `translate(${x}px, ${at + WAVE_RISE}px)` },
+            // Whole almost at once: two pictures are never seen through each other.
+            { opacity: 1, offset: 0.08 },
+            { opacity: 1, transform: `translate(${x}px, ${at}px)` },
+          ],
+          {
+            duration: WAVE_IN_MS,
+            easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+            delay: wait,
+            fill: "backwards",
+          },
+        );
+        this.fades.push(shown);
+        longest = Math.max(longest, wait + WAVE_IN_MS);
+        continue;
+      }
       if (!f || fade) {
         const duration = this.opts.reducedMotion ? 120 : 200; // --sq-dur-reduced
         const shown = el.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -1322,13 +1440,18 @@ export class GridController<Id, R> {
       );
       longest = Math.max(longest, delay + ease.duration);
     }
+    if (p.wave) this.waveUntil = performance.now() + longest;
     const pins = this.transientPins;
     this.transientTimer = window.setTimeout(() => {
       if (this.transientPins !== pins) return;
+      if (this.scroller) delete this.scroller.dataset.wave;
       this.transientPins = new Set();
       this.updateWindow();
     }, longest + 32);
   }
+
+  /** Rows that change during a wave wait for its end: it comes once, whole. So does an entrance that asks for it. */
+  private waveUntil = 0;
 
   /** True while any relayout card is in flight. */
   get animating(): boolean {
@@ -1353,6 +1476,7 @@ export class GridController<Id, R> {
   }
 
   selectAll(): void {
+    this.letIn();
     this.setSelection(Selection.everything());
   }
 
@@ -1401,13 +1525,20 @@ export class GridController<Id, R> {
         return true;
       case "move": {
         if (this.layout.count === 0) return false;
-        const next = moveFocus(
-          this.layout,
-          this.focusIdx,
-          cmd.move,
-          this.viewportH - this.padTop - this.opts.padding,
-          this.firstOnScreen(),
-        );
+        const target = () =>
+          moveFocus(
+            this.layout,
+            this.focusIdx,
+            cmd.move,
+            this.viewportH - this.padTop - this.opts.padding,
+            this.firstOnScreen(),
+          );
+        let next = target();
+        // On its way to the first rows: those that wait above come in before it gets there.
+        if (this.waitsAbove && next >= 0 && next < 2 * this.layout.cols) {
+          this.letIn();
+          next = target();
+        }
         if (next < 0) return false;
         if (!cmd.focusOnly) {
           this.setSel(

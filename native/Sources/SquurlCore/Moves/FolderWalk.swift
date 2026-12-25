@@ -228,7 +228,7 @@ struct FolderWalk: Sendable {
         if let known = kinds[ext] { return known }
         let kind: Kind =
             switch GivenFile.named("a." + ext) {
-            case .collection, .other: .other
+            case .collection, .folder, .other: .other
             case .shown where ext == "pdf" || ext == "ai": .pdf
             case .shown: LibraryStore.isVideo(ext: ext) ? .video : .image
             }

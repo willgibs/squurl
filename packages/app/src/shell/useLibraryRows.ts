@@ -35,6 +35,11 @@ export interface LibraryRows {
   retry(): void;
 }
 
+/** About as many as a window shows at once. */
+const FIRST_SCREEN = 24;
+/** The longest they wait, ms: the core copies on meanwhile, and the line says so. */
+const PREVIEWS_WAIT_MS = 1500;
+
 export function useLibraryRows(o: {
   client: CoreClient;
   store: LibraryStore | null;
@@ -84,15 +89,51 @@ export function useLibraryRows(o: {
   useEffect(() => {
     if (!items) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The first pictures of a folder wait for their previews, so that pictures come and not tiles.
+    const previews = new Set<ItemID>();
+    let until = 0;
+    // What the person did here shows at once wherever they are; what comes by itself does not move
+    // what they look at (`replaceRows`). A move is theirs too, but goes on without their hand.
+    const own = new Set<ItemID>();
+    let ownMany = false;
+    const offChanges = store?.onItemsChanged((c) => {
+      if (c.media) {
+        if (store.inMove) for (const id of c.itemIds) previews.add(id);
+      } else if (c.atOnce && !store.inMove) {
+        ownMany ||= c.truncated;
+        for (const id of c.itemIds) own.add(id);
+      }
+    });
+    const others = (id: ItemID) => !ownMany && !own.has(id);
+    const early = (ctl: GridHandle<ItemID, Item>["controller"]): boolean => {
+      if (!store?.inMove || ctl.scrollTop > 0 || until < 0 || ctl.rows.count === 0) return false;
+      const news = items
+        .rows()
+        .slice(0, FIRST_SCREEN)
+        .filter(([id]) => ctl.rows.indexOf(id) < 0);
+      if (news.length < FIRST_SCREEN / 2) return false;
+      until ||= performance.now() + PREVIEWS_WAIT_MS;
+      const ready = news.filter(([id]) => previews.has(id)).length;
+      if (ready < news.length * 0.9 && performance.now() < until) return true;
+      until = -1;
+      return false;
+    };
     // The grid does not have the rows in their newest order yet.
     let moved = false;
     const apply = () => {
       timer = undefined;
       const ctl = grid.current?.controller;
       if (!ctl) return;
+      if (!store?.inMove) until = 0;
+      if (early(ctl)) {
+        timer = setTimeout(apply, 50);
+        return;
+      }
       // Still laying out the first load: try again shortly with the latest rows.
-      if (ctl.replaceRows(items.rows(), items.total, moved)) moved = false;
-      else timer = setTimeout(apply, 100);
+      if (ctl.replaceRows(items.rows(), items.total, moved, others)) {
+        moved = false;
+        ownMany = false;
+      } else timer = setTimeout(apply, 100);
     };
     const off = items.subscribe((_rows, _total, only, reordered) => {
       if (reordered) moved = true;
@@ -103,9 +144,10 @@ export function useLibraryRows(o: {
     });
     return () => {
       off();
+      offChanges?.();
       clearTimeout(timer);
     };
-  }, [items, grid]);
+  }, [items, store, grid]);
 
   // Changes from any client: the view reads what they can have touched, the grid the records.
   useEffect(() => {

@@ -4,6 +4,8 @@ import { plural } from "./messages.ts";
 
 export const START_TITLE = "Start your library";
 export const START_TEXT = "Drop pictures here, paste one, or choose Add.";
+/** Where the host names folders (the Mac app). */
+export const START_TEXT_FOLDERS = "Drop pictures or a whole folder here, paste, or choose Add.";
 /** The words by the pointer while something is dragged over the empty library (w4). */
 export const START_DROP = "Add to your library";
 
