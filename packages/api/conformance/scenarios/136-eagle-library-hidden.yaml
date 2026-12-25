@@ -1,9 +1,45 @@
 name: what is hidden in an Eagle library
 description: >-
-  What lies in the trash of an Eagle library stays out, also when the library is given by a way round:
-  without its list of folders, by the folder its pictures lie in, or called something else.
+  What lies in the trash of an Eagle library or in a locked folder stays out, however its records write
+  that, and also when the library is given by a way round: without its list of folders, by the folder
+  its pictures lie in, or called something else.
 covers: [moves.look, moves.start]
 steps:
+  - call: moves.look
+    params: { paths: ["${given}/Hidden.library"] }
+    save: { id: result.move.id }
+  - call: moves.list
+    within: 10000
+    note: >-
+      ids are compared without regard to capitals, or to whether they are written as numbers; what
+      leaves open whether it is hidden counts as unreadable,
+      and a bookmark, which has no file, as another file
+    expect:
+      result:
+        moves:
+          - id: "${id}"
+            state: ready
+            found: { images: 3, folders: 1 }
+            leftOut: { trashed: 3, locked: 8, unreadable: 2, other: 1, packages: 0 }
+  - call: moves.start
+    params: { id: "${id}" }
+  - await: move.changed
+    expect: { event: { moveId: "${id}", move: { state: ended, progress: { added: 3 } } } }
+  - call: collections.list
+    expect:
+      { result: { collections: [{ name: Open, itemCount: 2 }, { name: Hidden, itemCount: 1 }] } }
+  - call: moves.look
+    note: a part of its list cannot be read, so an item in a folder that is not known may be hidden
+    params: { paths: ["${given}/Unclear.library"] }
+  - call: moves.list
+    within: 10000
+    expect:
+      result:
+        moves:
+          - state: ready
+            found: { images: 2 }
+            leftOut: { trashed: 0, locked: 0, unreadable: 1 }
+            blocked: { $absent: true }
   - call: moves.look
     note: without its list it is one all the same, by the folders of its items
     params: { paths: ["${given}/Attic/Gone.library"] }
@@ -20,7 +56,7 @@ steps:
     expect:
       { result: { moves: [{ state: ready, found: { images: 1 }, leftOut: { packages: 2 } }] } }
   - call: moves.look
-    params: { paths: ["${given}/Work.library/images"] }
+    params: { paths: ["${given}/Hidden.library/images"] }
   - call: moves.list
     within: 10000
     expect:
@@ -40,7 +76,7 @@ steps:
       }
   - call: moves.look
     note: one item of it
-    params: { paths: ["${given}/Work.library/images/K5.info"] }
+    params: { paths: ["${given}/Hidden.library/images/T1.info"] }
   - call: moves.list
     within: 10000
     expect:

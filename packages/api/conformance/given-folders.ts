@@ -43,8 +43,65 @@ function colorOf(text: string): string {
   return `#${sum.toString(16).padStart(6, "0")}`;
 }
 
-/** Libraries that are not known as one by their name and their list. */
+/**
+ * Libraries in which nearly everything is hidden, each item in another way that could be missed: by
+ * how an id or a flag is written, by an id that stands twice, by a folder around the folder.
+ */
 const HIDDEN: readonly GivenFile[] = [
+  {
+    path: "Hidden.library/metadata.json",
+    text: JSON.stringify({
+      folders: [
+        { id: "O", name: "Open", password: "", children: null },
+        { id: 7, name: "Number", password: "x" },
+        { id: "KAB", name: "Capitals", password: 1234 },
+        { id: "A", name: "Twice", children: [{ id: "B", name: "Inside" }] },
+        { id: "A", name: "Twice", password: "x" },
+        {
+          id: "L",
+          name: "Around",
+          password: "x",
+          children: [
+            { id: "M", name: "Open", password: "", children: [{ id: "N", name: "Deep" }] },
+          ],
+        },
+      ],
+    }),
+  },
+  ...eaglePicture("Hidden.library", "open", { folders: ["O"], isDeleted: false }),
+  ...eaglePicture("Hidden.library", "capitals", { folders: ["o", "gone"], isDeleted: 0 }),
+  ...eaglePicture("Hidden.library", "nowhere", { folders: [null, ""], isDeleted: null }),
+  ...eaglePicture("Hidden.library", "L1", { folders: ["7"] }),
+  ...eaglePicture("Hidden.library", "L2", { folders: [7] }),
+  ...eaglePicture("Hidden.library", "L3", { folders: [" kab"] }),
+  ...eaglePicture("Hidden.library", "L4", { folders: "KAB" }),
+  ...eaglePicture("Hidden.library", "L5", { folders: [{ id: "L" }] }),
+  ...eaglePicture("Hidden.library", "L6", { folders: ["B"] }),
+  ...eaglePicture("Hidden.library", "L7", { folders: ["O", "N"] }),
+  ...eaglePicture("Hidden.library", "L8", {
+    folders: [...Array.from({ length: 300 }, (_, n) => `gone ${n}`), "L"],
+  }),
+  ...eaglePicture("Hidden.library", "T1", { isDeleted: 1 }),
+  ...eaglePicture("Hidden.library", "T2", { isDeleted: "true" }),
+  ...eaglePicture("Hidden.library", "T3", { folders: ["L"], isDeleted: true }),
+  // Nobody can say where these are filed.
+  ...eaglePicture("Hidden.library", "U1", { folders: [["L"]] }),
+  ...eaglePicture("Hidden.library", "U2", { folders: { first: "L" } }),
+  // A bookmark: it has no file.
+  ...eagleItem("Hidden.library", "page", { name: "page", ext: "url" }, null),
+  // The folder within the locked one is not to be read, so what is in it may be hidden.
+  {
+    path: "Unclear.library/metadata.json",
+    text: JSON.stringify({
+      folders: [
+        { id: "O", name: "Open" },
+        { id: "L", name: "Private", password: "x", children: { first: { id: "B" } } },
+      ],
+    }),
+  },
+  ...eaglePicture("Unclear.library", "open", { folders: ["O"] }),
+  ...eaglePicture("Unclear.library", "nowhere", {}),
+  ...eaglePicture("Unclear.library", "U1", { folders: ["O", "B"] }),
   // Without its list; and with it, called something else.
   { path: "Attic/chair.gif", color: "#334455" },
   ...eaglePicture("Attic/Gone.library", "K1", { isDeleted: true }),

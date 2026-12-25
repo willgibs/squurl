@@ -235,7 +235,7 @@ actor FolderMoves {
         let room = room(for: walk.files[...], roots: kept[at].paths)
         kept[at].move.room = room
         kept[at].move.blocked =
-            walk.eagle?.isUnreadable == true
+            walk.eagle.map { $0.folders == nil } == true
             ? .libraryUnreadable
             : walk.files.isEmpty
                 ? .nothingFound
@@ -273,13 +273,13 @@ actor FolderMoves {
             guard let at = index(id) else { return }
             guard let walk else { return await end(id, .stopped) }
             // A library without its list of folders is as good as gone.
-            if walk.eagle?.isUnreadable == true { return await end(id, .folderGone) }
+            if let eagle = walk.eagle, eagle.folders == nil { return await end(id, .folderGone) }
             kept[at].walk = walk
             kept[at].move.found = walk.found
             kept[at].move.leftOut = walk.leftOut
             kept[at].move.noPlace = walk.eagle?.noPlace
         }
-        guard let at = index(id), let walk = kept[at].walk, var note = kept[at].note else { return }
+        guard let at = index(id), var walk = kept[at].walk, var note = kept[at].note else { return }
         // From here on an end of Squurl leaves the move cut short.
         if let move = Self.encoded(kept[at].move) { note.move = move }
         do { try await store.keep(note) } catch { return await end(id, .failed) }
@@ -299,10 +299,15 @@ actor FolderMoves {
             if room.needed - Int(Self.spareBytes) > room.free - Int(Self.spareBytes / 10) {
                 return await end(id, .noRoom)
             }
-            let looks = await Self.look(at: walk, group, starsAsTags: note.starsAsTags == true)
-            let shown = looks.map { $0 != nil }
-            let files = zip(group, looks).compactMap { index, words -> MovedFile? in
-                guard let words else { return nil }
+            guard
+                let (turns, eagle) = await Self.look(
+                    at: walk, group, starsAsTags: note.starsAsTags == true)
+            else { return await end(id, .folderGone) }
+            walk.eagle = eagle
+            let hidden = hide(id, turns)
+            progress.total -= hidden
+            let files = zip(group, turns).compactMap { index, turn -> MovedFile? in
+                guard case .comes(let words) = turn else { return nil }
                 let file = walk.files[index]
                 return MovedFile(
                     url: walk.url(file),
@@ -313,10 +318,10 @@ actor FolderMoves {
                     places: walk.places(file), details: words.details, tags: words.tags)
             }
             // A folder that went away is no folder full of files that cannot be read.
-            if files.count < group.count, !Self.areThere(paths) {
+            let refused = group.count - files.count - hidden
+            if refused > 0, !Self.areThere(paths) {
                 return await end(id, .folderGone)
             }
-            let refused = group.count - files.count
             let (so, seen, move, isLast) = (
                 progress, own, kept[self.index(id) ?? at].move, group.upperBound >= walk.files.count
             )
@@ -353,7 +358,7 @@ actor FolderMoves {
                     return await end(id, .folderGone)
                 }
                 let wasStopped = result.outcomes.count < files.count
-                name(id, walk, group, shown, result.outcomes, continued, own)
+                name(id, walk, group, turns, result.outcomes, continued, own)
                 progress = Self.add(
                     result.outcomes, refused: wasStopped ? 0 : refused, to: progress, continued,
                     &own)
@@ -370,6 +375,19 @@ actor FolderMoves {
             rank += 1
         }
         await end(id, .done)
+    }
+
+    /// Counts what somebody hid in Eagle since it was counted among what is left out.
+    private func hide(_ id: API.MoveID, _ turns: [FolderWalk.Turn]) -> Int {
+        var (trashed, locked) = (0, 0)
+        for case .hidden(let why) in turns {
+            if why == .trashed { trashed += 1 } else { locked += 1 }
+        }
+        if trashed + locked > 0, let at = index(id) {
+            kept[at].move.leftOut.trashed = (kept[at].move.leftOut.trashed ?? 0) + trashed
+            kept[at].move.leftOut.locked = (kept[at].move.leftOut.locked ?? 0) + locked
+        }
+        return trashed + locked
     }
 
     /// The items a group made: their previews are queued behind those of the groups before it.
@@ -457,15 +475,22 @@ actor FolderMoves {
 
     /// Keeps the names of those that were there and those that failed, up to the most a client asks.
     private func name(
-        _ id: API.MoveID, _ walk: FolderWalk, _ group: Range<Int>, _ shown: [Bool],
+        _ id: API.MoveID, _ walk: FolderWalk, _ group: Range<Int>, _ turns: [FolderWalk.Turn],
         _ outcomes: [MovedOutcome], _ continued: Bool, _ own: Set<ItemID>
     ) {
         guard let at = index(id) else { return }
         var became = outcomes.makeIterator()
         var own = own
-        for (index, shows) in zip(group, shown) {
-            // Stopped: those after the last it read are not failed.
-            guard let outcome = shows ? became.next() : .failed else { return }
+        for (index, turn) in zip(group, turns) {
+            var outcome = MovedOutcome.failed
+            switch turn {
+            case .hidden: continue
+            case .unreadable: break
+            case .comes:
+                // Stopped: those after the last it read are not failed.
+                guard let next = became.next() else { return }
+                outcome = next
+            }
             let (group, item): (API.MoveFileGroup, ItemID?)
             switch outcome {
             case .failed, .noRoom: (group, item) = (.failed, nil)
@@ -596,23 +621,31 @@ actor FolderMoves {
         return start..<end
     }
 
-    /// What is said of each beside its file, or nil when it is not what its name says, by its first
-    /// bytes, or its record in an Eagle library cannot be read.
+    /// What becomes of each: unreadable when it is not what its name says, by its first bytes. And the
+    /// Eagle library as it is now; nil when that has no list of folders any more.
     private static func look(
         at walk: FolderWalk, _ group: Range<Int>, starsAsTags: Bool
-    ) async -> [FolderWalk.Words?] {
+    ) async -> (turns: [FolderWalk.Turn], eagle: FolderWalk.Eagle?)? {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
-                let looks = withoutDownloading { () -> [FolderWalk.Words?] in
-                    let words =
-                        walk.eagle == nil
-                        ? group.map { _ in FolderWalk.Words() }
-                        : walk.eagleWords(group, starsAsTags: starsAsTags)
-                    return zip(group, words).map { index, words in
-                        let url = walk.url(walk.files[index])
-                        return isInPlace(url.path) && GivenFile.look(at: url) == .shown
-                            ? words : nil
+                let looks = withoutDownloading {
+                    () -> (turns: [FolderWalk.Turn], eagle: FolderWalk.Eagle?)? in
+                    var turns = group.map { _ in FolderWalk.Turn.comes(FolderWalk.Words()) }
+                    var eagle: FolderWalk.Eagle?
+                    if walk.eagle != nil {
+                        guard let now = walk.eagleTurns(group, starsAsTags: starsAsTags) else {
+                            return nil
+                        }
+                        (turns, eagle) = (now.turns, now.eagle)
                     }
+                    for (at, index) in zip(turns.indices, group) {
+                        guard case .comes = turns[at] else { continue }
+                        let url = walk.url(walk.files[index])
+                        if !isInPlace(url.path) || GivenFile.look(at: url) != .shown {
+                            turns[at] = .unreadable
+                        }
+                    }
+                    return (turns, eagle)
                 }
                 done.resume(returning: looks)
             }

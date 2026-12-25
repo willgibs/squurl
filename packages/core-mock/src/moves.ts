@@ -68,6 +68,8 @@ export interface MovedDetails {
 interface Kept {
   move: Move;
   files: Found[];
+  /** Where the Eagle library lies that it brings in. */
+  eagle?: string;
   starsAsTags: boolean;
   /** Every collection it may make, in the order they are to stand. */
   places: string[];
@@ -331,8 +333,9 @@ export class MockMoves {
     const nested = move.into && this.lib.tables.collection.get(move.into)?.parentId !== undefined;
     const placed = (place: string[]) =>
       (move.into ? place.slice(0, nested ? 0 : 1) : place).map(collectionName);
-    const { trashed, locked, cloud, unreadable } = library;
-    Object.assign(leftOut, { trashed, locked, cloud, unreadable });
+    const { trashed, locked, cloud, unreadable, other } = library;
+    Object.assign(leftOut, { trashed, locked, cloud, unreadable, other });
+    kept.eagle = path;
     const folders = new Set<string>();
     for (const item of library.items) {
       const { file, name, title, note, sourceUrl, tags, stars } = item;
@@ -466,11 +469,23 @@ export class MockMoves {
     const start = Date.parse(move.startedAt as string);
     const files = kept.files.slice(kept.next, kept.next + PART);
     const items: ItemID[] = [];
+    const library = kept.eagle ? readEagle(kept.eagle, this.disked()) : null;
+    if (kept.eagle && !library) {
+      this.end(kept, "folder_gone");
+      return;
+    }
     this.came.set(move.batchId, kept);
     this.lib.write(client, "moves.start", move.batchId, sentence.broughtIn, (tx) => {
       let changed = 0;
       files.forEach((found, i) => {
         const { path, file, name, folder, stars = 0 } = found;
+        // Somebody hid it in Eagle since it was counted.
+        const why = library?.hidden.get(file.path.split("/").at(-2) as string);
+        if (why) {
+          move.progress.total--;
+          move.leftOut[why] = (move.leftOut[why] ?? 0) + 1;
+          return;
+        }
         move.progress.done++;
         if (file.broken) {
           move.progress.failed++;

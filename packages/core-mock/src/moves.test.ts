@@ -91,3 +91,43 @@ test("agents hear nothing of a move", async () => {
   await core.call("moves.look", { paths: [`${MOCK_GIVEN}/Years`] });
   await expect.poll(() => heard).toEqual(["cli"]);
 });
+
+test("what somebody hides in an Eagle library after the count stays out", async () => {
+  const core = createMockCore({ items: 0 });
+  const root = `${MOCK_GIVEN}/Work.library`;
+  const files = (records: object[], password = ""): MockFile[] => [
+    {
+      path: "Work.library/metadata.json",
+      text: `{"folders":[{"id":"F","password":"${password}"}]}`,
+    },
+    ...records.flatMap((record, i) => [
+      { path: `Work.library/images/K${i}.info/a.gif`, color: `#00000${i}` },
+      {
+        path: `Work.library/images/K${i}.info/metadata.json`,
+        text: JSON.stringify({ name: "a", ext: "gif", ...record }),
+      },
+    ]),
+  ];
+  const look = async (given: MockFile[]) => {
+    core.library.give(given);
+    const { move } = await core.call("moves.look", { paths: [root] });
+    await expect.poll(async () => (await now())?.state).toBe("ready");
+    return move.id;
+  };
+  const now = async () => (await core.call("moves.list", {})).moves[0];
+  const id = await look(files([{}, {}, { folders: ["F"] }]));
+  core.library.give(files([{}, { isDeleted: true }, { folders: ["F"] }], "x"));
+  await core.call("moves.start", { id });
+  await expect.poll(async () => (await now())?.state).toBe("ended");
+  expect(await now()).toMatchObject({
+    end: "done",
+    leftOut: { trashed: 1, locked: 1 },
+    progress: { total: 1, done: 1, added: 1, failed: 0 },
+  });
+  // Without its list nobody can say what is hidden.
+  const next = await look(files([{}, {}]));
+  core.library.give(files([{}, {}]).slice(1));
+  await core.call("moves.start", { id: next });
+  await expect.poll(async () => (await now())?.state).toBe("ended");
+  expect(await now()).toMatchObject({ end: "folder_gone", progress: { done: 0 } });
+});
