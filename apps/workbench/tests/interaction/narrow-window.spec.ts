@@ -231,6 +231,18 @@ test("where the sidebar stays in the narrowest window, See Everything steps asid
     // Its command goes on.
     await page.keyboard.press("Meta+0");
     await expect(page.locator(".sq-shell-grid-area")).toHaveAttribute("data-wall", "everything");
+    // So does that of its picture, whose panel stands under the toolbar's buttons then.
+    await expect(page.getByRole("button", { name: "Keep as Picture" })).toHaveCount(0);
+    await view.click();
+    await page.getByRole("menuitem", { name: "Keep as Picture" }).click();
+    const panel = page.getByRole("dialog", { name: "Keep as Picture" });
+    await expect(panel).toBeVisible();
+    const panelBox = await box(page, ".sq-wall-keep");
+    expect(panelBox.top).toBeGreaterThan(actions.bottom - 1);
+    expect(panelBox.left).toBeGreaterThanOrEqual(0);
+    expect(panelBox.right).toBeLessThanOrEqual(720);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(".sq-shell-grid-area")).not.toHaveAttribute(
       "data-wall",

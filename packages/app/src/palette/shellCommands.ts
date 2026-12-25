@@ -19,6 +19,7 @@ import {
   Redo2,
   Search,
   Settings,
+  Share,
   SquareCheck,
   Trash2,
   Undo2,
@@ -31,6 +32,7 @@ import {
   CARD_SIZES,
   type CardSize,
   type FixedView,
+  KEEP_AS_PICTURE,
   MODES,
   type Mode,
   SEE_EVERYTHING,
@@ -45,6 +47,8 @@ export interface ShellCommandActions {
   setSize(size: CardSize): void;
   /** Everything in the view at once; absent where this view cannot be seen so. */
   everything?: { on: boolean; toggle(): void } | undefined;
+  /** Opens the panel of its picture; absent unless everything stands there. */
+  keepAsPicture?: (() => void) | undefined;
   add(): void;
   /** Bring In a Folder…; absent where the host names no folders. */
   bringIn?: (() => void) | undefined;
@@ -222,6 +226,15 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       checked: () => a.everything?.on ?? false,
       run: () => a.everything?.toggle(),
       order: 79,
+    },
+    {
+      id: "everything.keep",
+      label: KEEP_AS_PICTURE,
+      keywords: ["image", "jpeg", "export", "save", "share", "copy", "wall"],
+      icon: Share,
+      available: () => a.keepAsPicture !== undefined,
+      run: () => a.keepAsPicture?.(),
+      order: 79.5,
     },
     {
       id: "settings.open",

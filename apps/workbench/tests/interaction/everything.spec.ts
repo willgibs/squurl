@@ -232,6 +232,40 @@ test("a search lights what it finds: the arrows go among that, and Return goes i
   expect(await at(page)).toBe("everything");
 });
 
+test("Keep as Picture is a command too, while everything stands there", async ({ page }) => {
+  await openStory(page, "app-everything--museum");
+  const panel = page.getByRole("dialog", { name: "Keep as Picture" });
+  const find = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Command Palette" });
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    await page.keyboard.type("keep as picture");
+    return palette.getByRole("option", { name: "Keep as Picture", exact: true });
+  };
+  await expect(await find()).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await open(page);
+  const command = await find();
+  await expect(command).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeVisible();
+  // Under its button, as when that is pressed.
+  const under = await page.getByRole("button", { name: "Keep as Picture" }).boundingBox();
+  const at_ = await panel.boundingBox();
+  expect(at_?.y ?? 0).toBeGreaterThan((under?.y ?? 0) + (under?.height ?? 0) - 1);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Keep as Picture" }).click();
+  await expect(panel).toBeVisible();
+  // It goes with what it is of.
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await reads(page, "grid");
+});
+
 test("nothing hidden or in the Trash is there, and what is hidden meanwhile goes", async ({
   page,
 }) => {
