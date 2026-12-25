@@ -207,6 +207,66 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    // MARK: Leaving
+
+    /// Asks the page to leave and calls `done` with the changes that are not saved after `limit`:
+    /// commands, never words. Nil: the page could not be asked.
+    typealias Leave =
+        @MainActor (_ limit: Duration, _ done: @escaping @MainActor ([String]?) -> Void) -> Void
+    /// A seam for tests: who is asked. Nil: the web view's page.
+    var leave: Leave?
+
+    /// Has the page send what somebody is typing just now (a field is saved when it is left), and
+    /// returns once every change it asked for is answered, or after `limit`. Call it while the
+    /// library is still open. What is not saved then goes to the log, and false is returned.
+    @discardableResult
+    public func leaveFields(within limit: Duration = .seconds(2)) async -> Bool {
+        guard let leave = self.leave ?? webViewLeaving else { return true }
+        let unsaved = await withCheckedContinuation { waiting in
+            let answer = FirstAnswer(waiting)
+            // A page that hangs answers nothing at all.
+            let late = Task {
+                try? await Task.sleep(for: limit)
+                answer.give(nil)
+            }
+            // Its own limit is a little shorter, so that it can still say what was left.
+            leave(limit * 0.9) {
+                late.cancel()
+                answer.give($0)
+            }
+        }
+        guard let unsaved else {
+            log.error("the page did not leave in time: what was being typed may not be saved")
+            return false
+        }
+        guard !unsaved.isEmpty else { return true }
+        log.error(
+            "not saved as the library closed: \(unsaved.joined(separator: ", "), privacy: .public)")
+        return false
+    }
+
+    private var webViewLeaving: Leave? {
+        guard let webView else { return nil }
+        return { limit, done in
+            webView.callAsyncJavaScript(
+                "return window.squurlLeave ? await window.squurlLeave(limit) : []",
+                arguments: ["limit": limit / .milliseconds(1)], in: nil, in: .page
+            ) { result in
+                done((try? result.get()) as? [String])
+            }
+        }
+    }
+
+    /// Resumes with the first of several answers.
+    @MainActor private final class FirstAnswer {
+        private var waiting: CheckedContinuation<[String]?, Never>?
+        init(_ waiting: CheckedContinuation<[String]?, Never>) { self.waiting = waiting }
+        func give(_ answer: [String]?) {
+            waiting?.resume(returning: answer)
+            waiting = nil
+        }
+    }
+
     /// Stops the display link; call before the web view goes away.
     func invalidate() {
         displayLink?.invalidate()

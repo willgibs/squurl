@@ -159,6 +159,10 @@ public final class ChecksRunner {
             } else {
                 result.checks.append(("service started", false, "not serving the socket"))
             }
+            if let opened {
+                ShellSmoke.begin("a title typed as Squurl quits")
+                await ShellSmoke.typeWhileQuitting(host, opened)
+            }
             // The run ends as a logout or `kill` ends the app; `finishSmoke` reports.
             self.smokeResult = result
             kill(getpid(), SIGTERM)
@@ -172,6 +176,7 @@ public final class ChecksRunner {
         let left =
             servesFrom.map { FileManager.default.fileExists(atPath: $0.socket.primarySocket) }
             ?? true
+        let typed = ShellSmoke.typedWhileQuitting()
         if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
         try? FileManager.default.removeItem(at: serviceFolder)
         guard var result = smokeResult else {
@@ -183,6 +188,7 @@ public final class ChecksRunner {
                 "SIGTERM quits as Quit does", signals == 1 && !left,
                 left ? "core.sock left behind" : "core.sock removed"
             ))
+        result.checks.append(typed)
         result.checks.append(ShellSmoke.unseenCheck())
         result.passed = result.checks.allSatisfy(\.ok)
         print(result.report)
