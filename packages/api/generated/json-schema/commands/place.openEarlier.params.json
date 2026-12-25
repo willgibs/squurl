@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Goes back to the library that was missing when another was opened in its stead. That other one stays where it is, and nothing is remembered of it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when there is none, CONFLICT disk_away, not_there, not_opened or relocation_running.",
+  "properties": {},
+  "title": "place.openEarlier",
+  "type": "object"
+}

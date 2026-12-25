@@ -7,7 +7,8 @@ pages of a PDF (see "The pages of a PDF") and how much text a note holds (`textA
 `textAmounts`, see "Windowed queries"), lets a link carry a picture of its page (see "Links"), orders
 a search by how well it fits (see "Best match") and any query by color (see "By color"), says what
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
-picture (see "Contact sheets") and points at parts of one (see "Details").
+picture (see "Contact sheets"), points at parts of one (see "Details") and says where the library is
+(see "Where the library is").
 
 ## Versions
 
@@ -74,7 +75,7 @@ schemas from `@squurl/api`.
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
 `app`, `library`, `items`, `collections`, `tags`, `boards`, `moves`, `history`, `sync`, `clients`,
-`inbox`, `extension`. Type and property names are the same in TypeScript
+`inbox`, `extension`, `place`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
@@ -96,8 +97,8 @@ the app holds settings, so every settings command is app only.
 
 **Layers.** Every command names the layer that answers it. `core`: the per-library core, every
 library command. `service`: the app-level service in front of the core (`clients.*`, the registry
-and pairing; `inbox.*`, the Inbox importer; `app.info` and `library.storage`, what Settings shows,
-the one `library` command the core does not answer). It exists only where the app runs: the socket and the
+and pairing; `inbox.*`, the Inbox importer; `place.*`, where the library is; `app.info` and
+`library.storage`, what Settings shows, the one `library` command the core does not answer). It exists only where the app runs: the socket and the
 bridge route service commands to it and everything else to the core, and `squurl rpc --stdio` has
 the core alone. Each layer checks it has a route for exactly its own commands
 (`API.Commands.all(in:)` in Swift, `commandTable[name].layer` in TypeScript). Service commands
@@ -126,14 +127,17 @@ CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undon
 not exactly that level's collections), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), and from the service `label_taken`, `revoked`, `not_revoked`,
-`registry_unavailable`, `already_watched` and `newer_settings`),
+`registry_unavailable`, `already_watched` and `newer_settings`;
+from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_running`, `not_ready`,
+`too_late` and the words of `RelocationBlock` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command from a client that is neither the app nor the
 command line), `app_only` (`boards.pdf` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
-when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
+when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
+library is on a disk that is not connected, is not where it was, or is about to open at its new place), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
 all its connections; a refused request runs and records nothing; the app itself, the extension
@@ -1392,6 +1396,62 @@ home folder written as `~` (never the raw home path), and `bytes`, every regular
 library folder added up (symbolic links are never followed). `bytes` is absent until it has been
 measured: the command answers at once with the newest value and starts a measurement in the
 background when that value is older than 60 seconds, so no command waits on a large library.
+
+## Where the library is
+
+The library is one folder, and where it lies is a setting of this Mac that the app-level service
+keeps (contract 1.1.0). It can be on another disk, and that disk can be away. The `place` commands
+say where it is, bring it elsewhere, and open one that lies somewhere else. They are the app's alone
+like every settings command, and also answered while no library is open. A path and a disk's name are
+said here and in `library.storage`, and to nobody else: another client that asks for its library
+meanwhile hears only that it is away.
+
+**Its state.** `place.get` answers a `LibraryPlace`. `disk_away`: it is on a disk that is not
+connected. It opens by itself when the disk comes, also under another name, and a disk is known by its
+own number, never by its name alone. `not_there`: the disk is there and the library is not; `found`
+says whether another one lies in its place. Squurl makes a library by itself only when it starts for
+the first time on this Mac, never where one is missing. `failed`: it is there and did not open.
+
+Until it is open, a library command is LIBRARY_LOCKED, retryable, with `details.reason` `disk_away` or
+`not_there`. The other commands of the service are answered, `inbox.*` as far as they need no library.
+What the extension saves waits in the Inbox, and what arrives in a watched folder waits there.
+
+**Another library.** While none is open, `place.open { path }` opens the one at `path`, which is the
+library from then on. It is checked as any library is that opens, and nothing outside it is opened.
+INVALID `not_a_library` when none is there; CONFLICT `not_opened` when it does not open, with the
+reason in the message, and then the place stays as it was. `place.openNew` makes a new, empty one in the
+usual place, or beside whatever lies there. Both are CONFLICT `library_open` while one is open. The
+missing one is not touched, and is not forgotten: it is `earlier` in `place.get`, and `there` once it can be
+opened. `place.openEarlier` goes back to it, also while the other is open; that one stays where it is.
+Squurl remembers one, the last that was missing, never a list, and forgets it once it is opened or when
+`place.forgetEarlier` says so.
+
+**To another place.** `place.look { path }` says what it would be to have the library in the folder at
+`path`: it answers a `Relocation` at once, `looking`, and counts behind it. It is then `ready`, and
+nothing has happened. `blocked` says why the library cannot go there, and `place.move` is refused
+CONFLICT with the same word. INVALID `not_a_folder` when nothing is there. A second look puts the first
+away.
+
+`place.move { id }` begins. On the same disk (`way` is `rename`) the folder gets its new place in one
+step. To another disk (`copy`) every file is copied and read back from there while the library stays in
+use; `copied` counts what has been read back. When all of it is there it is `finishing`: changes wait, the
+last of it is copied, the library opens at its new place, and what waited happens there. Before that
+the last step may wait for something else to end (`waits`). At every moment one whole library
+is at one of the two places, and Squurl knows which. The old one then goes to the Mac's Trash (`old`);
+Squurl deletes none. It stays when its disk has no Trash, or when something in it was changed after it
+was copied.
+
+What stands in the way makes it `cut_short`, with `why`, and with `file` when it was one file. The
+library is then where it was, whole, and in use. `place.move` goes on where it stopped. When a
+disk had gone (`disk_away`) it goes on by itself once that is back, as long as Squurl runs; after a
+restart it waits. `place.stop` ends it and removes what was copied: `ended`, `stopped`. Once the
+library is at its new place it is CONFLICT `too_late`. `place.stop` of one that is `ready` or `ended`
+puts it away.
+
+**Telling.** `place.changed { place, relocation? }` goes to the app only: once for each change of
+state, and at most four times a second while something is counted or copied.
+
+The mock core has no disks and is told of them (`MockPlace`).
 
 ## The extension in each browser
 

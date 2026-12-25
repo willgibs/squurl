@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "RelocationID": {
+      "description": "The library on its way elsewhere: \"rel_\" and a 26-character ULID.",
+      "pattern": "^rel_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "rel"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Ends a move of the library: it stays where it is, and what was copied is removed. Puts away one that is ready or has ended. Refused CONFLICT too_late once the library is at its new place and the old one is on its way out. One relocation. Fails with NOT_FOUND when place.get does not have it.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/RelocationID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "place.stop",
+  "type": "object"
+}

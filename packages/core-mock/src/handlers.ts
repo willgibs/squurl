@@ -2171,4 +2171,12 @@ export const handlers: Handlers = {
   "library.storage": (ctx) => ctx.lib.service.handlers["library.storage"](),
   "extension.browsers": (ctx) => ctx.lib.service.handlers["extension.browsers"](),
   "extension.setBrowser": (ctx, p) => ctx.lib.service.handlers["extension.setBrowser"](ctx, p),
+  "place.get": (ctx) => ctx.lib.service.place.handlers["place.get"](),
+  "place.look": (ctx, p) => ctx.lib.service.place.handlers["place.look"](p),
+  "place.move": (ctx, p) => ctx.lib.service.place.handlers["place.move"](p),
+  "place.stop": (ctx, p) => ctx.lib.service.place.handlers["place.stop"](p),
+  "place.open": (ctx, p) => ctx.lib.service.place.handlers["place.open"](p),
+  "place.openNew": (ctx) => ctx.lib.service.place.handlers["place.openNew"](),
+  "place.forgetEarlier": (ctx) => ctx.lib.service.place.handlers["place.forgetEarlier"](),
+  "place.openEarlier": (ctx) => ctx.lib.service.place.handlers["place.openEarlier"](),
 };

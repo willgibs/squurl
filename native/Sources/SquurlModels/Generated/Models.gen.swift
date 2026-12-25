@@ -4421,6 +4421,46 @@ extension API {
         }
     }
 
+    /// The library that was missing when a person opened another or a new one in its stead: one, the last. It is as it was, and place.openEarlier goes back to it. It is forgotten once it is opened, and by place.forgetEarlier.
+    public struct EarlierLibrary: APIPayload {
+        public var displayPath: String
+        public var disk: PlaceDisk?
+        public var there: Bool
+
+        public init(displayPath: String, disk: PlaceDisk? = nil, there: Bool) {
+            self.displayPath = displayPath
+            self.disk = disk
+            self.there = there
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case displayPath
+            case disk
+            case there
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.disk = try c.decodeAbsentOrValue(PlaceDisk.self, forKey: .disk)
+            self.there = try c.decode(Bool.self, forKey: .there)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encodeIfPresent(disk, forKey: .disk)
+            try c.encode(there, forKey: .there)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, into: &issues)
+            if let v = self.disk {
+                v.validate(at: path + ".disk", into: &issues)
+            }
+        }
+    }
+
     /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client) or, with details.reason board_changes, has changed as many things on boards as it may for now; retry after details.retryAfterMs. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
@@ -4437,7 +4477,7 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. place.changed: the library opened, its disk went or came, or its move to another place got further or changed state (the interface only, never agents: it carries a path and a disk's name). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -4450,6 +4490,7 @@ extension API {
         case clientPairingRequested(ClientPairingRequestedEvent)
         case clientPairingResolved(ClientPairingResolvedEvent)
         case moveChanged(MoveChangedEvent)
+        case placeChanged(PlaceChangedEvent)
         case inboxArrived(InboxArrivedEvent)
 
         private enum DiscriminatorKey: String, CodingKey { case event }
@@ -4467,6 +4508,7 @@ extension API {
             case .clientPairingRequested: "client.pairingRequested"
             case .clientPairingResolved: "client.pairingResolved"
             case .moveChanged: "move.changed"
+            case .placeChanged: "place.changed"
             case .inboxArrived: "inbox.arrived"
             }
         }
@@ -4485,11 +4527,12 @@ extension API {
             case "client.pairingRequested": self = .clientPairingRequested(try ClientPairingRequestedEvent(from: decoder))
             case "client.pairingResolved": self = .clientPairingResolved(try ClientPairingResolvedEvent(from: decoder))
             case "move.changed": self = .moveChanged(try MoveChangedEvent(from: decoder))
+            case "place.changed": self = .placeChanged(try PlaceChangedEvent(from: decoder))
             case "inbox.arrived": self = .inboxArrived(try InboxArrivedEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, board.changed, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, move.changed, inbox.arrived")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, board.changed, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, move.changed, place.changed, inbox.arrived")
             }
         }
 
@@ -4507,6 +4550,7 @@ extension API {
             case .clientPairingRequested(let v): try v.encode(to: encoder)
             case .clientPairingResolved(let v): try v.encode(to: encoder)
             case .moveChanged(let v): try v.encode(to: encoder)
+            case .placeChanged(let v): try v.encode(to: encoder)
             case .inboxArrived(let v): try v.encode(to: encoder)
             }
         }
@@ -4523,6 +4567,7 @@ extension API {
             case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
             case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
             case .moveChanged(let v): v.validate(at: path, into: &issues)
+            case .placeChanged(let v): v.validate(at: path, into: &issues)
             case .inboxArrived(let v): v.validate(at: path, into: &issues)
             }
         }
@@ -6838,6 +6883,51 @@ extension API {
         }
     }
 
+    /// Where the library is, and whether it is open.
+    public struct LibraryPlace: APIPayload {
+        public var state: PlaceState
+        public var displayPath: String
+        public var disk: PlaceDisk?
+        public var found: PlaceFound?
+
+        public init(state: PlaceState, displayPath: String, disk: PlaceDisk? = nil, found: PlaceFound? = nil) {
+            self.state = state
+            self.displayPath = displayPath
+            self.disk = disk
+            self.found = found
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case state
+            case displayPath
+            case disk
+            case found
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.state = try c.decode(PlaceState.self, forKey: .state)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.disk = try c.decodeAbsentOrValue(PlaceDisk.self, forKey: .disk)
+            self.found = try c.decodeAbsentOrValue(PlaceFound.self, forKey: .found)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(state, forKey: .state)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encodeIfPresent(disk, forKey: .disk)
+            try c.encodeIfPresent(found, forKey: .found)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, into: &issues)
+            if let v = self.disk {
+                v.validate(at: path + ".disk", into: &issues)
+            }
+        }
+    }
+
     public struct LibraryStorageParams: APIPayload {
 
         public init() {
@@ -7756,8 +7846,494 @@ extension API {
         }
     }
 
+    /// A case of `Event` (event = "place.changed").
+    public struct PlaceChangedEvent: APIPayload {
+        public var at: Date
+        public var place: LibraryPlace
+        public var relocation: Relocation?
+        public var earlier: EarlierLibrary?
+
+        public init(at: Date, place: LibraryPlace, relocation: Relocation? = nil, earlier: EarlierLibrary? = nil) {
+            self.at = at
+            self.place = place
+            self.relocation = relocation
+            self.earlier = earlier
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case place
+            case relocation
+            case earlier
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.place = try c.decode(LibraryPlace.self, forKey: .place)
+            self.relocation = try c.decodeAbsentOrValue(Relocation.self, forKey: .relocation)
+            self.earlier = try c.decodeAbsentOrValue(EarlierLibrary.self, forKey: .earlier)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(place, forKey: .place)
+            try c.encodeIfPresent(relocation, forKey: .relocation)
+            try c.encodeIfPresent(earlier, forKey: .earlier)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.place.validate(at: path + ".place", into: &issues)
+            if let v = self.relocation {
+                v.validate(at: path + ".relocation", into: &issues)
+            }
+            if let v = self.earlier {
+                v.validate(at: path + ".earlier", into: &issues)
+            }
+        }
+    }
+
+    public struct PlaceDisk: APIPayload {
+        public var name: String
+        public var own: Bool
+
+        public init(name: String, own: Bool) {
+            self.name = name
+            self.own = own
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, into: &issues)
+        }
+    }
+
+    public struct PlaceForgetEarlierParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct PlaceForgetEarlierResult: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// What is where the library was. another_library: one with another id, which place.open opens when a person chooses it.
+    public enum PlaceFound: String, Codable, Hashable, Sendable, CaseIterable {
+        case nothing = "nothing"
+        case anotherLibrary = "another_library"
+    }
+
+    public struct PlaceGetParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct PlaceGetResult: APIPayload {
+        public var place: LibraryPlace
+        public var relocation: Relocation?
+        public var earlier: EarlierLibrary?
+
+        public init(place: LibraryPlace, relocation: Relocation? = nil, earlier: EarlierLibrary? = nil) {
+            self.place = place
+            self.relocation = relocation
+            self.earlier = earlier
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case place
+            case relocation
+            case earlier
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.place = try c.decode(LibraryPlace.self, forKey: .place)
+            self.relocation = try c.decodeAbsentOrValue(Relocation.self, forKey: .relocation)
+            self.earlier = try c.decodeAbsentOrValue(EarlierLibrary.self, forKey: .earlier)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(place, forKey: .place)
+            try c.encodeIfPresent(relocation, forKey: .relocation)
+            try c.encodeIfPresent(earlier, forKey: .earlier)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.place.validate(at: path + ".place", into: &issues)
+            if let v = self.relocation {
+                v.validate(at: path + ".relocation", into: &issues)
+            }
+            if let v = self.earlier {
+                v.validate(at: path + ".earlier", into: &issues)
+            }
+        }
+    }
+
+    public struct PlaceLookParams: APIPayload {
+        public var path: String
+
+        public init(path: String) {
+            self.path = path
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 1, max: 1024, into: &issues)
+        }
+    }
+
+    public struct PlaceOpenEarlierParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct PlaceOpenNewParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct PlaceOpenParams: APIPayload {
+        public var path: String
+
+        public init(path: String) {
+            self.path = path
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 1, max: 1024, into: &issues)
+        }
+    }
+
+    public struct PlaceResult: APIPayload {
+        public var place: LibraryPlace
+
+        public init(place: LibraryPlace) {
+            self.place = place
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.place.validate(at: path + ".place", into: &issues)
+        }
+    }
+
+    /// opening: it is on its way. open: there it is. disk_away: it is on a disk that is not connected; it opens by itself when the disk comes. not_there: the disk is there and the library is not (found says what is). failed: it is at its place and did not open; the error of any library command says why. Squurl never makes a new library where one is missing: place.openNew does, when a person asks.
+    public enum PlaceState: String, Codable, Hashable, Sendable, CaseIterable {
+        case opening = "opening"
+        case `open` = "open"
+        case diskAway = "disk_away"
+        case notThere = "not_there"
+        case failed = "failed"
+    }
+
     /// A color as a 24-bit integer, 0xRRGGBB.
     public typealias RGB24 = Int
+
+    /// The library on its way to another place, or about to be.
+    public struct Relocation: APIPayload {
+        public var id: RelocationID
+        public var state: RelocationState
+        public var way: RelocationWay
+        public var from: RelocationEnd
+        public var to: RelocationEnd
+        public var items: Int
+        public var bytes: Int
+        public var copied: Int
+        public var room: RelocationRoom?
+        public var blocked: RelocationBlock?
+        public var cloud: String?
+        public var fragile: Bool?
+        public var beside: Bool?
+        public var waits: RelocationWait?
+        public var why: RelocationStop?
+        public var file: String?
+        public var end: RelocationOutcome?
+        public var old: RelocationOld?
+
+        public init(id: RelocationID, state: RelocationState, way: RelocationWay, from: RelocationEnd, to: RelocationEnd, items: Int, bytes: Int, copied: Int, room: RelocationRoom? = nil, blocked: RelocationBlock? = nil, cloud: String? = nil, fragile: Bool? = nil, beside: Bool? = nil, waits: RelocationWait? = nil, why: RelocationStop? = nil, file: String? = nil, end: RelocationOutcome? = nil, old: RelocationOld? = nil) {
+            self.id = id
+            self.state = state
+            self.way = way
+            self.from = from
+            self.to = to
+            self.items = items
+            self.bytes = bytes
+            self.copied = copied
+            self.room = room
+            self.blocked = blocked
+            self.cloud = cloud
+            self.fragile = fragile
+            self.beside = beside
+            self.waits = waits
+            self.why = why
+            self.file = file
+            self.end = end
+            self.old = old
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case state
+            case way
+            case from
+            case to
+            case items
+            case bytes
+            case copied
+            case room
+            case blocked
+            case cloud
+            case fragile
+            case beside
+            case waits
+            case why
+            case file
+            case end
+            case old
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(RelocationID.self, forKey: .id)
+            self.state = try c.decode(RelocationState.self, forKey: .state)
+            self.way = try c.decode(RelocationWay.self, forKey: .way)
+            self.from = try c.decode(RelocationEnd.self, forKey: .from)
+            self.to = try c.decode(RelocationEnd.self, forKey: .to)
+            self.items = try c.decode(Int.self, forKey: .items)
+            self.bytes = try c.decode(Int.self, forKey: .bytes)
+            self.copied = try c.decode(Int.self, forKey: .copied)
+            self.room = try c.decodeAbsentOrValue(RelocationRoom.self, forKey: .room)
+            self.blocked = try c.decodeAbsentOrValue(RelocationBlock.self, forKey: .blocked)
+            self.cloud = try c.decodeAbsentOrValue(String.self, forKey: .cloud)
+            self.fragile = try c.decodeAbsentOrValue(Bool.self, forKey: .fragile)
+            self.beside = try c.decodeAbsentOrValue(Bool.self, forKey: .beside)
+            self.waits = try c.decodeAbsentOrValue(RelocationWait.self, forKey: .waits)
+            self.why = try c.decodeAbsentOrValue(RelocationStop.self, forKey: .why)
+            self.file = try c.decodeAbsentOrValue(String.self, forKey: .file)
+            self.end = try c.decodeAbsentOrValue(RelocationOutcome.self, forKey: .end)
+            self.old = try c.decodeAbsentOrValue(RelocationOld.self, forKey: .old)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(state, forKey: .state)
+            try c.encode(way, forKey: .way)
+            try c.encode(from, forKey: .from)
+            try c.encode(to, forKey: .to)
+            try c.encode(items, forKey: .items)
+            try c.encode(bytes, forKey: .bytes)
+            try c.encode(copied, forKey: .copied)
+            try c.encodeIfPresent(room, forKey: .room)
+            try c.encodeIfPresent(blocked, forKey: .blocked)
+            try c.encodeIfPresent(cloud, forKey: .cloud)
+            try c.encodeIfPresent(fragile, forKey: .fragile)
+            try c.encodeIfPresent(beside, forKey: .beside)
+            try c.encodeIfPresent(waits, forKey: .waits)
+            try c.encodeIfPresent(why, forKey: .why)
+            try c.encodeIfPresent(file, forKey: .file)
+            try c.encodeIfPresent(end, forKey: .end)
+            try c.encodeIfPresent(old, forKey: .old)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.from.validate(at: path + ".from", into: &issues)
+            self.to.validate(at: path + ".to", into: &issues)
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.copied), at: path + ".copied", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.room {
+                v.validate(at: path + ".room", into: &issues)
+            }
+            if let v = self.cloud {
+                APICheck.string(v, at: path + ".cloud", min: 1, into: &issues)
+            }
+            if let v = self.waits {
+                v.validate(at: path + ".waits", into: &issues)
+            }
+            if let v = self.file {
+                APICheck.string(v, at: path + ".file", min: 1, into: &issues)
+            }
+        }
+    }
+
+    /// Why the library cannot go there. no_room: room says how much is needed. cloud: a service such as iCloud Drive or Dropbox keeps the folder, and would change the library's files while Squurl writes them. network: the folder is on another machine. read_only and not_allowed: nothing can be written there, or macOS does not let Squurl. same_place: it is there already. inside_library: the folder is in this library or in another. in_trash: the folder is in the Trash. file_too_large: the disk's format cannot hold one of its files.
+    public enum RelocationBlock: String, Codable, Hashable, Sendable, CaseIterable {
+        case noRoom = "no_room"
+        case cloud = "cloud"
+        case network = "network"
+        case readOnly = "read_only"
+        case notAllowed = "not_allowed"
+        case samePlace = "same_place"
+        case insideLibrary = "inside_library"
+        case inTrash = "in_trash"
+        case fileTooLarge = "file_too_large"
+    }
+
+    public struct RelocationEnd: APIPayload {
+        public var displayPath: String
+        public var folder: String
+        public var disk: PlaceDisk?
+
+        public init(displayPath: String, folder: String, disk: PlaceDisk? = nil) {
+            self.displayPath = displayPath
+            self.folder = folder
+            self.disk = disk
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case displayPath
+            case folder
+            case disk
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.folder = try c.decode(String.self, forKey: .folder)
+            self.disk = try c.decodeAbsentOrValue(PlaceDisk.self, forKey: .disk)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encode(folder, forKey: .folder)
+            try c.encodeIfPresent(disk, forKey: .disk)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, into: &issues)
+            APICheck.string(self.folder, at: path + ".folder", min: 1, into: &issues)
+            if let v = self.disk {
+                v.validate(at: path + ".disk", into: &issues)
+            }
+        }
+    }
+
+    /// The library on its way elsewhere: "rel_" and a 26-character ULID.
+    public struct RelocationID: PrefixedID {
+        public static let prefix = "rel"
+        public let rawValue: String
+        public init(unchecked rawValue: String) { self.rawValue = rawValue }
+    }
+
+    /// What became of the copied library at its old place. in_trash: it is in the Mac's Trash; Squurl deletes none. left: it stays, since the disk has no Trash or something in it was changed after it was copied.
+    public enum RelocationOld: String, Codable, Hashable, Sendable, CaseIterable {
+        case inTrash = "in_trash"
+        case left = "left"
+    }
+
+    /// done: the library is at its new place. stopped: place.stop ended it.
+    public enum RelocationOutcome: String, Codable, Hashable, Sendable, CaseIterable {
+        case done = "done"
+        case stopped = "stopped"
+    }
+
+    /// One relocation. Fails with NOT_FOUND when place.get does not have it.
+    public struct RelocationParams: APIPayload {
+        public var id: RelocationID
+
+        public init(id: RelocationID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct RelocationResult: APIPayload {
+        public var relocation: Relocation
+
+        public init(relocation: Relocation) {
+            self.relocation = relocation
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.relocation.validate(at: path + ".relocation", into: &issues)
+        }
+    }
+
+    public struct RelocationRoom: APIPayload {
+        public var needed: Int
+        public var free: Int
+
+        public init(needed: Int, free: Int) {
+            self.needed = needed
+            self.free = free
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.needed), at: path + ".needed", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.free), at: path + ".free", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// looking: the library is being counted. ready: counted, and nothing is done yet. moving: it is being copied, and everything can be read and changed meanwhile. finishing: the last of it is copied and the library opens at its new place; changes wait. ended: end says how. cut_short: why says what stood in the way; the library is where it was, whole, and place.move goes on.
+    public enum RelocationState: String, Codable, Hashable, Sendable, CaseIterable {
+        case looking = "looking"
+        case ready = "ready"
+        case moving = "moving"
+        case finishing = "finishing"
+        case ended = "ended"
+        case cutShort = "cut_short"
+    }
+
+    /// squurl_ended: Squurl was quit or ended. disk_away: a disk was disconnected; the move goes on by itself when it is back, unless Squurl ended meanwhile. no_room: the disk filled up. unreadable: a file of the library could not be read (file says which). not_kept: a file read back from there was not what had been written (file says which). failed: anything else.
+    public enum RelocationStop: String, Codable, Hashable, Sendable, CaseIterable {
+        case squurlEnded = "squurl_ended"
+        case diskAway = "disk_away"
+        case noRoom = "no_room"
+        case unreadable = "unreadable"
+        case notKept = "not_kept"
+        case failed = "failed"
+    }
+
+    /// What the last step waits for, once the rest is copied.
+    public struct RelocationWait: APIPayload {
+        public var kind: RelocationWaitKind
+        public var name: String
+
+        public init(kind: RelocationWaitKind, name: String) {
+            self.kind = kind
+            self.name = name
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, into: &issues)
+        }
+    }
+
+    /// folders: folders that are still coming in. opened_collection: a collection file that is open to be looked at.
+    public enum RelocationWaitKind: String, Codable, Hashable, Sendable, CaseIterable {
+        case folders = "folders"
+        case openedCollection = "opened_collection"
+    }
+
+    /// copy: to another disk. Every file is read back from there, and only then the library is used there. rename: the place is on the same disk, so nothing is copied and no room is freed.
+    public enum RelocationWay: String, Codable, Hashable, Sendable, CaseIterable {
+        case copy = "copy"
+        case rename = "rename"
+    }
 
     public struct RequestEnvelope<Params: APIPayload>: APIPayload {
         public var v: Int

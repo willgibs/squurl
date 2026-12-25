@@ -1,0 +1,76 @@
+name: the library moves to another folder
+description: place.look counts and changes nothing, and says when the library cannot go there. place.move brings it to a folder on the same disk in one step, with everything in it, and place.stop puts it away. Only the app may.
+layer: service
+covers: [place.look, place.move, place.stop]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: "along with the library" }] }
+    save: { item: result.outcomes.0.id }
+  - call: place.look
+    params: { path: "${home}/Watch/01" }
+    save: { first: result.relocation.id }
+    expect:
+      result:
+        relocation:
+          state: looking
+          way: rename
+          copied: 0
+          to: { displayPath: { $includes: "~/Watch/01/" }, folder: "01", disk: { own: true } }
+  - await: place.changed
+    expect:
+      {
+        event:
+          {
+            place: { state: open },
+            relocation:
+              { state: ready, items: 1, blocked: { $absent: true }, room: { $absent: true } },
+          },
+      }
+  - call: place.look
+    params: { path: "${library}/originals" }
+    note: a second look puts the first away
+    save: { inside: result.relocation.id }
+    expect: { result: { relocation: { state: looking } } }
+  - await: place.changed
+    expect: { event: { relocation: { id: "${inside}", state: ready, blocked: inside_library } } }
+  - call: place.move
+    params: { id: "${inside}" }
+    expect: { error: { code: CONFLICT, details: { reason: inside_library } } }
+  - call: place.move
+    params: { id: "${first}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: place.look
+    params: { path: "${home}/Watch/02" }
+    save: { id: result.relocation.id }
+  - await: place.changed
+    expect: { event: { relocation: { id: "${id}", state: ready } } }
+  - call: place.move
+    as: agent
+    params: { id: "${id}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.move
+    params: { id: "${id}" }
+    expect: { result: { relocation: { id: "${id}" } } }
+  - await: place.changed
+    expect:
+      {
+        event:
+          {
+            place: { state: open, displayPath: { $includes: "~/Watch/02/" } },
+            relocation: { state: ended, end: done, old: { $absent: true } },
+          },
+      }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ id: "${item}" }] } }
+  - call: place.stop
+    params: { id: "${id}" }
+    note: puts away what has ended
+  - call: place.get
+    expect:
+      {
+        result:
+          { place: { displayPath: { $includes: "~/Watch/02/" } }, relocation: { $absent: true } },
+      }

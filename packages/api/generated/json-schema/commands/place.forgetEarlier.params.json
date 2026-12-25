@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Squurl no longer remembers the library that was missing. The library itself is not touched..",
+  "properties": {},
+  "title": "place.forgetEarlier",
+  "type": "object"
+}
