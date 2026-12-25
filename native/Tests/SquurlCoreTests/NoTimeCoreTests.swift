@@ -68,4 +68,24 @@ import Testing
         #expect(try await Self.eventually { try await analysis() == "done" })
         await h.core.stop()
     }
+
+    /// Who waits for what is added: the person at the app or in the browser, and with a share of their
+    /// own the programs. What the host brings in from a folder nobody sits and waits for.
+    @Test func whoAddsSomethingSaysHowSoonItIsMade() async throws {
+        let h = try Harness()
+        #expect(try await h.session().asker == .person)
+        #expect(try await h.session(.extension, scopes: [.add]).asker == .person)
+        #expect(try await h.session(.agent).asker == .program)
+        #expect(try await h.session(.cli).asker == .program)
+        let folder = SessionOptions(fileRoots: [h.dir.url])
+        #expect(try await h.session(options: folder).asker == .program)
+
+        // The core is not started, so what is added waits.
+        let picture = try ContactSheetTests.picture(64, 48)
+        _ = try await ContactSheetTests.add(
+            h.session(), [["kind": "data", "mime": "image/png", "base64": picture]])
+        let jobs = try await h.core.store.claimJobs(
+            prefix: "ingest.", limit: 9, priorities: 100..<Int.max)
+        #expect(jobs.count == 1)
+    }
 }

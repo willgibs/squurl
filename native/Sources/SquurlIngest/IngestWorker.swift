@@ -140,7 +140,10 @@ public actor IngestWorker {
     /// can lay the item out before the worker has looked at it.
     public nonisolated var measure: MediaMeasure {
         let limit = configuration.headerProbeLimit
-        return { url in await MediaProbe.imageHeaderSize(url, limit: limit) }
+        // Somebody waits for the add.
+        return { url in
+            await MediaProbe.imageHeaderSize(url, limit: limit, qos: .userInitiated)
+        }
     }
 
     /// The same for what a move brings, which a person watches come in: ahead of the previews that are
@@ -199,6 +202,18 @@ public actor IngestWorker {
     /// The pictures of a move that a large window shows without scrolling.
     static let firstScreenful = 48
 
+    /// Who adds something and waits to see it. Everything else, such as what an undo brings back, waits
+    /// its turn.
+    public enum Asker: Sendable {
+        case person
+        /// An agent, the command line, a watched folder.
+        case program
+    }
+    /// How much of it goes first. Programs have a share of their own: one that adds thousands neither
+    /// takes the Mac from its owner nor the place of what the owner adds meanwhile.
+    private var persons = Share(most: firstScreenful)
+    private var programs = Share(most: 12)
+
     /// Adds a file through the store and queues its ingest jobs. The item exists as soon as
     /// the store returns; thumbnails follow. A duplicate queues nothing.
     public func add(
@@ -212,16 +227,29 @@ public actor IngestWorker {
 
     /// Queues ingest for items already in the library (the first step of the chain).
     /// `behind`: the group of a move that brought them, which waits for those before it. `after`: how
-    /// many the groups before it brought. A group can be smaller than a screenful.
-    public func enqueue(_ ids: [ItemID], behind: Int? = nil, after: Int = 0) async throws {
-        let first = behind == nil ? [] : Set(ids.prefix(max(0, Self.firstScreenful - after)))
+    /// many the groups before it brought. A group can be smaller than a screenful. `by`: who added
+    /// them one by one and waits for them.
+    public func enqueue(
+        _ ids: [ItemID], behind: Int? = nil, after: Int = 0, by asker: Asker? = nil
+    ) async throws {
+        let first: Set<ItemID> =
+            switch (behind, asker) {
+            case (_?, _): Set(ids.prefix(max(0, Self.firstScreenful - after)))
+            // The last is the newest, at the top of the grid.
+            case (nil, .person?): Set(ids.suffix(persons.take(ids.count)))
+            case (nil, .program?): Set(ids.suffix(programs.take(ids.count)))
+            case (nil, nil): []
+            }
         // The last queued goes first among equals, and a move brings the newest first.
         let ids = behind == nil ? ids : ids.reversed()
         try await store.enqueue(
-            ids.map {
-                IngestPipeline.spec(
-                    .probe, $0,
-                    payload: .init(behind: behind, isFirst: first.contains($0) ? true : nil))
+            ids.map { id in
+                var payload = IngestPipeline.Payload(behind: behind)
+                if first.contains(id) {
+                    payload.isFirst = true
+                    if behind == nil, asker == .program { payload.isProgram = true }
+                }
+                return IngestPipeline.spec(.probe, id, payload: payload)
             })
         gate.wake()
         progress.wake()
@@ -394,7 +422,7 @@ public actor IngestWorker {
         guard generation == mine, stopping == nil else { return }
         for _ in 0..<configuration.concurrency {
             tasks.append(Task(priority: .utility) { [self] in await workLoop(drawings: false) })
-            // At rest but for the first screenful of a move. They fetch their own jobs too: behind the
+            // At rest but for what somebody waits for. They fetch their own jobs too: behind the
             // others these would wait for a busy Mac as those do.
             tasks.append(
                 Task(priority: .userInitiated) { [self] in
@@ -450,37 +478,40 @@ public actor IngestWorker {
 
     /// `drawings`: sees to SVGs and does nothing else. One can take ten seconds, and no picture and no
     /// PDF is to wait behind it.
-    /// `watched`: takes the first screenful of a move and nothing else, which the others leave to it.
+    /// `watched`: takes what somebody waits for and nothing else, which the others leave to it.
     private func workLoop(drawings: Bool, watched: Bool = false) async {
         let first = IngestPipeline.Step.firstScreen
-        let priorities = watched ? first..<Int.max : Int.min..<first
+        let all = watched ? first..<Int.max : Int.min..<first
+        // What a person just added is little, and is made while the Mac is spared too.
+        let awaited = watched ? IngestPipeline.Step.person : IngestPipeline.Step.personHelped
+        let spared = awaited..<all.upperBound
         // One is left for pictures, which wait for nobody. Not more: to make a PDF's thumbnails takes as
         // long as to read it, so fewer would leave the helper idle.
         let pdfs = max(1, configuration.concurrency - 1)
         while !Task.isCancelled {
             let seen = gate.count
             do {
-                if let reason = configuration.pauseReason() {
-                    setPause(reason)
-                    // With nothing held back there is nothing to look out for.
-                    let held =
-                        try await store.untilNextJob(
-                            prefix: SquurlIngest.jobPrefix, drawings: drawings,
-                            priorities: priorities) != nil
-                    await gate.wait(after: seen, atMost: held ? configuration.pausedPoll : nil)
-                    continue
-                }
-                setPause(nil)
+                let reason = configuration.pauseReason()
+                setPause(reason)
+                let priorities = reason == nil ? all : spared
                 let claimed = try await store.claimJobs(
                     prefix: SquurlIngest.jobPrefix, limit: 1, pdfs: pdfs, drawings: drawings,
                     priorities: priorities)
                 guard let job = claimed.first else {
                     // Until the next delayed job is due, if there is one.
-                    let due = try await store.untilNextJob(
+                    var wait = try await store.untilNextJob(
                         prefix: SquurlIngest.jobPrefix, pdfs: pdfs, drawings: drawings,
-                        priorities: priorities)
-                    await gate.wait(
-                        after: seen, atMost: due.map { .seconds(max(0, $0)) + .milliseconds(5) })
+                        priorities: priorities
+                    ).map { Duration.seconds(max(0, $0)) + .milliseconds(5) }
+                    // With nothing held back there is nothing to look out for.
+                    if reason != nil,
+                        try await store.untilNextJob(
+                            prefix: SquurlIngest.jobPrefix, drawings: drawings, priorities: all)
+                            != nil
+                    {
+                        wait = min(wait ?? configuration.pausedPoll, configuration.pausedPoll)
+                    }
+                    await gate.wait(after: seen, atMost: wait)
                     continue
                 }
                 await process(job)
