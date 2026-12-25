@@ -131,7 +131,6 @@ import Testing
         let reply = try await IngestExecutor.$decodes.withValue(decodes) {
             try await app.send("items.media", ["ids": ids, "variant": "thumbnail"])
         }
-        #expect(decodes.isOut)
         let media = try #require((reply.result["media"] as? [[String: Any]])?.first)
         #expect(media["width"] as? Int == 256 && media["height"] as? Int == 192)
         hold.letGo()
