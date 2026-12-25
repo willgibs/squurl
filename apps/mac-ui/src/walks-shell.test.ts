@@ -16,12 +16,13 @@ const NOT_BY_ITSELF = `
   acknowledgeUpdated anyAppClose anyAppCopied anyAppDrawn anyAppHeight anyAppOpened anyAppReady
   anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardPDFDrawn checkForUpdates chooseFolder
   chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
-  dragBoardPicture dragKeptPicture filesOpened giveKeptPicture libraryCopies libraryFailure
+  dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture libraryCopies
+  libraryFailure
   libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy pasteFiles
-  pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture relaunch releasePasted
-  restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF
-  saveBoardPicture saveKeptPicture setAnyAppShortcut setAutomaticUpdateChecks settings share
-  shareKeptPicture showItem stopBoardPDF updateChanged
+  pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture readyCollectionFile relaunch
+  releasePasted restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF
+  saveBoardPicture saveCollectionFile saveKeptPicture setAnyAppShortcut setAutomaticUpdateChecks
+  settings share shareCollectionFile shareKeptPicture showItem stopBoardPDF updateChanged
 `;
 
 it("answers each command that the page asks by itself", () => {

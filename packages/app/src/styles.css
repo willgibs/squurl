@@ -14,6 +14,7 @@
 @import "./place/place.css";
 @import "./opened/opened.css";
 @import "./collections/collections.css";
+@import "./collections/file.css";
 @import "@squurl/canvas/canvas.css";
 @import "./boards/boards.css";
 @import "./palette/palette.css";

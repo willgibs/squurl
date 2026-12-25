@@ -1,7 +1,7 @@
 // The menu of a row in the sidebar, a collection's, a kept search's or a board's, and of a kept
 // search's name over its grid: what the menu on its own page has, less the keys, which act there. A
 // row is renamed in its place, so asking for it takes nobody from what they look at.
-import type { Board, Collection, KeptSearch } from "@squurl/api/types";
+import type { Board, Collection, CollectionID, KeptSearch } from "@squurl/api/types";
 import { coreOrder, isSearchShelf, siblingIndex, siblingPlace } from "@squurl/data";
 import { Menu, Popover, type RailMenuAnchor } from "@squurl/ui";
 import { type ReactElement, useState } from "react";
@@ -33,6 +33,8 @@ export interface RowMenuProps {
   onOpen(of: RailItem): void;
   onRename(of: RailItem): void;
   onNewBoard(of: Collection | KeptSearch): void;
+  /** Saves one as a file, from a panel at its row; absent where none can be written. */
+  onSaveFile: ((id: CollectionID, row: HTMLElement | null) => void) | undefined;
   focusGrid(): void;
 }
 
@@ -87,6 +89,11 @@ export function RowMenu(p: RowMenuProps): ReactElement {
             onColor={() => setColorFor(of)}
             onResetCover={() => void ctl.setCover(of, null)}
             onNewBoard={of.itemCount > 0 ? () => p.onNewBoard(of) : undefined}
+            onSaveFile={
+              p.onSaveFile && of.itemCount > 0
+                ? () => p.onSaveFile?.(of.id, rowOf(of.id))
+                : undefined
+            }
             onMove={(by) => {
               const to = siblingIndex(own, of.id, by);
               if (to !== null) void ctl.move(of, own, to);

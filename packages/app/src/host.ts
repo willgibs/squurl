@@ -4,6 +4,8 @@ import type {
   BoardBackground,
   BoardID,
   BoardPageBackground,
+  CollectionID,
+  CollectionsSaveFileResult,
   Item,
   ItemID,
   MoveID,
@@ -225,6 +227,8 @@ export interface HostServices {
   boardPDF?: BoardPDFOut;
   /** What becomes of everything as one picture (../wall). Where there is none it is not offered. */
   keptPicture?: KeptPictureOut;
+  /** A collection out of the app as one file. Absent where no file can be written. */
+  collectionFile?: CollectionFileOut;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
   /** Shows the originals of several items in one Finder window. Rejects when one has no file. */
@@ -498,6 +502,42 @@ export interface BoardPDFOut {
   stop(): Promise<void>;
   /** Hears of every page that is drawn; returns the unsubscribe. */
   onDrawn(listener: (drawn: { done: number; of: number }) => void): () => void;
+}
+
+/** A collection as one file: what `collections.saveFile` takes, and what the file is called. */
+export interface CollectionFileWanted {
+  id: CollectionID;
+  /** Without its extension. */
+  name: string;
+  notes: boolean;
+  details: boolean;
+  places: boolean;
+  /** Another one for every change of the collection, as a board's picture has it. */
+  version: string;
+}
+
+/** What became of the file. */
+export interface CollectionFileAnswer {
+  /** It was saved, dropped somewhere, or handed to the share picker. */
+  done: boolean;
+  /** Why the core made none (`collections.saveFile`). */
+  refused?: string;
+  file?: Omit<CollectionsSaveFileResult, "path">;
+}
+
+/** The host makes the file once and keeps it for a drag and for sharing. */
+export interface CollectionFileOut {
+  /** Makes it ahead of a drag; null lets go of it. */
+  ready(file: CollectionFileWanted | null): Promise<void>;
+  /** Asks where and saves it there; not `done` when the person decided against it. */
+  save(file: CollectionFileWanted): Promise<CollectionFileAnswer>;
+  /** Shows the system's share picker at a page point. */
+  share(file: CollectionFileWanted, at: { x: number; y: number }): Promise<CollectionFileAnswer>;
+  /** Hands a drag to the system, from the press that is down now, as `BoardPictureOut.dragOut` does. */
+  dragOut(
+    file: CollectionFileWanted,
+    grab: { x: number; y: number },
+  ): Promise<CollectionFileAnswer>;
 }
 
 /** How the app looks: light, dark, or as the Mac is set ("system"). */

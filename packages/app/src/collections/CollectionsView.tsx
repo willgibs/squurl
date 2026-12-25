@@ -94,6 +94,8 @@ export interface CollectionsViewProps {
   mediaOf: MediaOf;
   /** A new board of everything in a collection, or of what a search finds now. */
   onNewBoard(of: Shelved): void;
+  /** Saves one as a file, from a panel at `shelf`; absent where none can be written. */
+  onSaveFile: ((id: CollectionID, shelf: HTMLElement | null) => void) | undefined;
   /** Opens a shelf's own page, at the item that was pressed. */
   onOpen(id: ShelfID, item?: ItemID): void;
 }
@@ -622,6 +624,11 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             onColor={() => setColorFor(menuOf)}
             onResetCover={() => void ctl.setCover(menuOf, null)}
             onNewBoard={menuOf.itemCount > 0 ? () => p.onNewBoard(menuOf) : undefined}
+            onSaveFile={
+              p.onSaveFile && menuOf.itemCount > 0
+                ? () => p.onSaveFile?.(menuOf.id, linkOf(menuOf.id))
+                : undefined
+            }
             onMove={(d) => moveBy(menuOf, d)}
             all={collections}
             onNest={(parent) => void ctl.nest(menuOf, parent)}

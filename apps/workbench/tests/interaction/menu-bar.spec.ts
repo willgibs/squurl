@@ -46,6 +46,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
   // The whole table: each item as its command's available() gives it, checks as the window's.
   expect(all).toEqual({
     "collection.new": "New Collection:true",
+    "collection.saveFile": "Save Collection as File…:false",
     "board.new": "New Board:true",
     "search.keep": "Keep Search:true",
     "library.add": "Add…:true",

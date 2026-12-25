@@ -1,4 +1,4 @@
-import type { Collection, KeptSearch } from "@squurl/api/types";
+import type { Collection, CollectionID, KeptSearch } from "@squurl/api/types";
 import { isSearchID, isSearchShelf, type Shelved } from "@squurl/data";
 import type { RailMenuAnchor } from "@squurl/ui";
 import { type ReactElement, useCallback, useState } from "react";
@@ -33,6 +33,8 @@ export function useRowMenu(o: {
   kept: KeptSearches;
   boards: Boards;
   showRow(view: ViewId): void;
+  /** `RowMenuProps.onSaveFile`. */
+  onSaveFile: ((id: CollectionID, row: HTMLElement | null) => void) | undefined;
   focusGrid(): void;
 }): RowMenus {
   const { ctl, kept, boards } = o;
@@ -79,6 +81,7 @@ export function useRowMenu(o: {
         }}
         onRename={setNamed}
         onNewBoard={newBoard}
+        onSaveFile={o.onSaveFile}
         focusGrid={o.focusGrid}
       />
     ) : null,

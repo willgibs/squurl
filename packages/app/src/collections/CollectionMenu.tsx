@@ -34,6 +34,7 @@ export function CollectionMenu({
   onColor,
   onResetCover,
   onNewBoard,
+  onSaveFile,
   onMove,
   all,
   onNest,
@@ -52,6 +53,8 @@ export function CollectionMenu({
   onResetCover(): void;
   /** A board of everything in it; absent for an empty one. */
   onNewBoard: (() => void) | undefined;
+  /** It as one file; absent for an empty one, and where no file can be written. */
+  onSaveFile: (() => void) | undefined;
   onMove(delta: number): void;
   /** Every collection, for Move into. */
   all: readonly Collection[];
@@ -83,6 +86,11 @@ export function CollectionMenu({
       {onNewBoard ? (
         <MenuItem takesFocus onClick={onNewBoard}>
           New Board from Collection
+        </MenuItem>
+      ) : null}
+      {onSaveFile ? (
+        <MenuItem takesFocus onClick={onSaveFile}>
+          Save as File…
         </MenuItem>
       ) : null}
       {canMove ? (

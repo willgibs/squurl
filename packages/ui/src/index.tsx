@@ -61,6 +61,7 @@ export { SearchField } from "./components/SearchField.tsx";
 export { SegmentedControl } from "./components/SegmentedControl.tsx";
 export { type SettingsPage, SettingsSurface } from "./components/Settings.tsx";
 export { SwatchButton } from "./components/Swatch.tsx";
+export { Switch } from "./components/Switch.tsx";
 export { Tag } from "./components/Tag.tsx";
 export { type TagsOrder, TagsPage } from "./components/TagsPage.tsx";
 export {

@@ -1,0 +1,96 @@
+/* The panel that saves a collection as one file. */
+
+.sq-popover.sq-file-panel {
+  width: 352px;
+  max-height: var(--available-height, 100vh);
+  overflow-y: auto;
+}
+/* The picture gives way to the words, and in the smallest window is gone: the buttons stay in sight. */
+.sq-file-panel-place {
+  display: grid;
+  place-items: center;
+  height: clamp(96px, 100vh - 500px, 200px);
+  border-radius: 10px;
+  background: var(--sq-fill-control);
+}
+/* A page of paper, light in both appearances: the file as others will see it. */
+.sq-file-panel-page {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  overflow: hidden;
+  height: calc(100% - 28px);
+  aspect-ratio: 150 / 188;
+  box-sizing: border-box;
+  align-content: start;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--sq-ref-white);
+  box-shadow: var(--sq-panel-shadow);
+  cursor: grab;
+  touch-action: none;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-file-panel-page[data-held] {
+  opacity: 0.5;
+}
+.sq-file-panel-page > div {
+  min-width: 0;
+}
+.sq-file-panel-page img {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  border-radius: 2px;
+}
+.sq-file-panel-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sq-space-3);
+  min-height: 28px;
+}
+.sq-file-panel-choice small,
+.sq-file-panel-words,
+.sq-file-panel-end > p {
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-file-panel-choice small {
+  margin-left: 4px;
+}
+/* A line of its own. */
+.sq-file-panel-choice small + small {
+  display: block;
+  margin-left: 0;
+}
+.sq-file-panel-words {
+  margin: 0;
+  text-wrap: pretty;
+}
+.sq-file-panel-words > span {
+  display: block;
+  margin-top: 4px;
+}
+.sq-file-panel-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  margin-top: 4px;
+}
+.sq-file-panel-end > p {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.sq-file-panel-end > p > :first-child {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-height: 620px) {
+  .sq-file-panel-place {
+    display: none;
+  }
+}
