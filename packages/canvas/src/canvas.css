@@ -195,6 +195,12 @@
   box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
   font: 500 11px / 14px var(--sq-font-mono);
   letter-spacing: -0.2px;
+  color: var(--sq-hex-ink);
+}
+@media (prefers-contrast: more) {
+  .sq-node--color .sq-node__face {
+    color: var(--sq-hex-ink-more);
+  }
 }
 
 /* A place whose item was deleted forever, or a kind of thing made after this version. */

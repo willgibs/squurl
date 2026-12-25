@@ -17,8 +17,10 @@ import {
 } from "./geometry.ts";
 import { Glides } from "./glide.ts";
 import {
+  type Ground,
   Grounds,
   groundsOf,
+  hexInk,
   type Ink,
   type Inking,
   inkAlong,
@@ -369,7 +371,9 @@ export class NodeLayer {
     } else if (n.color && before?.color !== n.color) {
       const { color } = n.color;
       m.inner.style.background = color;
-      m.inner.style.color = isPale(color) ? "rgb(0 0 0 / 0.72)" : "rgb(255 255 255 / 0.88)";
+      // Both, as the setting can change while the board is open (canvas.css).
+      m.inner.style.setProperty("--sq-hex-ink", hexInk(color, false));
+      m.inner.style.setProperty("--sq-hex-ink-more", hexInk(color, true));
       m.inner.textContent = color.slice(1).toUpperCase();
     } else if (n.arrow) {
       // In the hand it keeps its inks, each at its share of the line, until they are looked at.
@@ -525,13 +529,23 @@ export class NodeLayer {
       return;
     }
     const { doc } = this.#grounds;
-    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of, this.#opts.whole));
+    const more = moreContrast();
+    const under = things.flatMap((g) => this.#groundsOf(g, more));
     const items = things.map((g) => doc.itemOf(g));
     const samples = items.map((i) => i && this.#samples.of(i));
     this.#own ??= ownInk(this.world);
     // While words grow, they keep the ink they have for as long as it is about as good.
     const own = (typed && (m.ink?.ink ?? m.ink?.parts[0]?.ink)) || this.#own;
-    const from = [n, box.h, own, typed && m.inner.textContent, ...things, ...items, ...samples];
+    const from = [
+      n,
+      box.h,
+      own,
+      more,
+      typed && m.inner.textContent,
+      ...things,
+      ...items,
+      ...samples,
+    ];
     if (m.ink && from.length === m.inkFrom.length && from.every((v, i) => v === m.inkFrom[i]))
       return;
     // Not where a picture has only now been read: on a full board hundreds would fade at once.
@@ -549,15 +563,17 @@ export class NodeLayer {
     if (!n.arrow) return WHOLE;
     const had = this.#strokes.get(n);
     if (had?.turn === this.inkTurn) return had.strokes;
-    const { doc } = this.#grounds;
-    const under = this.#under(n.id, drawnBox(n)).flatMap((g) =>
-      groundsOf(g, doc, this.#samples.of, this.#opts.whole),
-    );
+    const more = moreContrast();
+    const under = this.#under(n.id, drawnBox(n)).flatMap((g) => this.#groundsOf(g, more));
     this.#own ??= ownInk(this.world);
     const strokes = inkAlong(arrowOf(n, n.arrow), under, this.#own);
     this.#strokes.set(n, { turn: this.inkTurn, strokes });
     return strokes;
   };
+
+  #groundsOf(g: BoardNode, more: boolean): Ground[] {
+    return groundsOf(g, this.#grounds.doc, this.#samples.of, this.#opts.whole, more);
+  }
 
   #under(id: NodeID | null, box: Box): BoardNode[] {
     // One whose file is missing is drawn so faint that the board shows.
@@ -573,9 +589,9 @@ export class NodeLayer {
   inkOver(box: Box, font: number, now?: Ink | null): Inking {
     const things = this.#under(null, box);
     if (things.length === 0) return PLAIN;
-    const { doc } = this.#grounds;
+    const more = moreContrast();
     this.#own ??= ownInk(this.world);
-    const under = things.flatMap((g) => groundsOf(g, doc, this.#samples.of, this.#opts.whole));
+    const under = things.flatMap((g) => this.#groundsOf(g, more));
     return inkOn(box, font, under, now ?? this.#own);
   }
 
@@ -711,16 +727,13 @@ function stepped(need: number, now: number): number {
   return step * 2 === now ? now : step;
 }
 
+/** Whether the Mac's Increase Contrast is on. */
+const moreContrast = () => window.matchMedia("(prefers-contrast: more)").matches;
+
 /** Which of the two inks the page writes in. */
 function ownInk(el: HTMLElement): Ink {
   const [r = 0] = getComputedStyle(el).color.match(/\d+/g)?.map(Number) ?? [];
   return r > 128 ? "light" : "dark";
-}
-
-/** Whether dark words read better on a color than light ones. */
-export function isPale(color: string): boolean {
-  const [r, g, b] = [1, 3, 5].map((i) => (Number.parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) > 0.42;
 }
 
 /** A picture's outline with a line through it: what was here was deleted. */

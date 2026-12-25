@@ -3,9 +3,11 @@ import { arrowOf, boxOfArrow } from "./arrow.ts";
 import {
   Grounds,
   groundsOf,
+  hexInk,
   type Ink,
   inkAlong,
   inkOn,
+  inkOnColor,
   judge,
   PLAIN,
   runOf,
@@ -300,5 +302,65 @@ describe("the ink of an arrow", () => {
 
   it("survives an arrow without a length", () => {
     expect(along([50, 50], [50, 50], [blue({})]).at(-1)).toMatch(/^light .*head$/);
+  });
+});
+
+describe("on a color that was chosen", () => {
+  const channel = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const light = (rgb: number[]) => {
+    const [r = 0, g = 0, b = 0] = rgb.map((v) => channel(v / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const hexOf = (rgb: number[]) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  /** The contrast of the hex as it is drawn, its ink let through by so much. */
+  const reads = (rgb: number[], more: boolean) => {
+    const [v = 0, , , share = 1] =
+      hexInk(hexOf(rgb), more)
+        .match(/[\d.]+/g)
+        ?.map(Number) ?? [];
+    const [a, b] = [light(rgb.map((c) => c + (v - c) * share)), light(rgb)].sort((x, y) => y - x);
+    return ((a ?? 0) + 0.05) / ((b ?? 0) + 0.05);
+  };
+  const colors: number[][] = Array.from({ length: 256 }, (_, v) => [v, v, v]);
+  for (let r = 0; r < 256; r += 15)
+    for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) colors.push([r, g, b]);
+  const least = (more: boolean) => Math.min(...colors.map((c) => reads(c, more)));
+
+  it("white is the ink as long as it has 4 to 1, though black has more by then", () => {
+    for (const hex of ["#2f5d8c", "#407396", "#a35e33", "#777777", "#6d7e5d", "#c8562f"])
+      expect(inkOnColor(hex, false), hex).toBe("light");
+    for (const hex of ["#e5531a", "#6d9dc0", "#91a5a2", "#db9010"])
+      expect(inkOnColor(hex, false), hex).toBe("dark");
+    expect(least(false)).toBeGreaterThanOrEqual(4);
+  });
+
+  it("with Increase Contrast it is the one that has more: 4.5 to 1 on every color", () => {
+    for (const hex of ["#777777", "#6d7e5d", "#c8562f"])
+      expect(inkOnColor(hex, true), hex).toBe("dark");
+    expect(inkOnColor("#407396", true)).toBe("light");
+    expect(least(true)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("the hex is soft where that reads well, and full where it would not", () => {
+    expect(hexInk("#2f5d8c", false)).toBe("rgb(255 255 255 / 0.88)");
+    expect(hexInk("#777777", false)).toBe("rgb(255 255 255 / 1)");
+    expect(hexInk("#91a5a2", false)).toBe("rgb(0 0 0 / 0.72)");
+    expect(hexInk("#91a5a2", true)).toBe("rgb(0 0 0 / 1)");
+  });
+
+  it("words and arrows on a color have the ink its hex has", () => {
+    for (const hex of ["#777777", "#c8562f", "#339944", "#778844", "#dd3388", "#e5531a"])
+      for (const more of [false, true]) {
+        const card = node("a", 1, { color: { color: hex } } as Partial<BoardNode>);
+        const doc = BoardDoc.of([card], []);
+        const under = groundsOf(card, doc, () => null, undefined, more);
+        const ink = inkOnColor(hex, more);
+        const box = { x: 20, y: 20, w: 200, h: 50 };
+        expect(inkOn(box, 14, under, "dark"), hex).toEqual({ ink, parts: [], soft: [] });
+        const arrow = { from: { x: 20, y: 20 }, to: { x: 220, y: 120 }, bend: 0 };
+        expect(inkAlong(arrow, under, "dark"), hex).toEqual([
+          { t0: 0, t1: 1, head: true, ink, soft: false },
+        ]);
+      }
   });
 });
