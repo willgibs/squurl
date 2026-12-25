@@ -548,6 +548,27 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
             #expect(try Self.ranges(row[0]) == selector)
             #expect(try Self.ranges(row[1]) == base)
         }
+        #expect(InvisibleText.joinerEnds == (try Self.ranges(table["joinerEnds"])))
+        #expect(InvisibleText.tagFlags == table["tagFlags"] as? [String])
+    }
+
+    /// Each character is harmless alone; a long run of them holds a text that nobody sees.
+    @Test func oneInvisibleCharacterIsLeftInAPlaceAndNoneAmongLatinLetters() {
+        func isUnseen(_ scalar: Unicode.Scalar) -> Bool {
+            scalar.properties.isDefaultIgnorableCodePoint
+        }
+        let all = (UInt32(0)..<0xE1000).compactMap(Unicode.Scalar.init).filter(isUnseen)
+        #expect(all.count > 4000)
+        for scalar in all {
+            let run = String(repeating: Character(scalar), count: 60)
+            #expect(InvisibleText.removeInvisible("a\(run)b") == "ab", "\(scalar.value)")
+            for at in [
+                "\u{1F600}", "\u{1F3F4}", "\u{4E00}", "\u{1820}", "\u{628}", "\u{915}\u{94D}", "1",
+            ] {
+                let left = InvisibleText.removeInvisible(at + run + at).unicodeScalars
+                #expect(left.count(where: isUnseen) <= 1, "\(at) \(scalar.value)")
+            }
+        }
     }
 
     @Test func invisiblePairsLeaveWhatTheSharedFileSays() throws {

@@ -239,11 +239,13 @@ can see, by one rule: `conformance/invisible-pairs.json` holds its ranges and th
 languages' tests play. Removed always: the characters the file lists under `removed`. U+200C and
 U+200D stay only between two characters of the same script group (`joinerScripts`); U+200D also
 stays between two emoji (the Emoji property, without 0 to 9, `#` and `*`), with a skin tone or
-U+FE0F allowed before it. U+FE0F and U+FE0E stay after any character. A Mongolian variation
-selector stays directly after a Mongolian character and an ideographic one directly after a Han
-character, one each. Tag characters stay only in a run that follows U+1F3F4 and ends with U+E007F.
-What comes before and after is judged among the characters that are left. Nothing stored changes:
-the rule is applied where text is shown.
+U+FE0F allowed before it, and after a letter or sign of `joinerEnds`, whatever follows. U+FE0F and
+U+FE0E stay directly after an emoji, and between 0 to 9, `#` or `*` and U+20E3. A Mongolian
+variation selector stays directly after a Mongolian character and an ideographic one directly after
+a Han character. All of these stay one at a time: a run of them can hold a text that nobody sees.
+Tag characters stay only where they make one of the flags in `tagFlags`: directly after U+1F3F4,
+its letters and U+E007F and no others. What comes before and after is judged among the characters
+that are left. Nothing stored changes: the rule is applied where text is shown.
 
 **Validation.** Swift decoding checks shape, required keys, enum values, discriminators, id
 prefixes and timestamps. Lengths, ranges, counts, patterns and formats are checked by the

@@ -36,6 +36,20 @@ public enum InvisibleText {
         ),
     ]
 
+    /// After one of these U+200D stays whatever follows: an Arabic letter that joins at the end of a
+    /// word, and the sign that takes an Indian letter's vowel (half letters, Malayalam's final
+    /// consonants).
+    public static let joinerEnds: [ScalarRange] = [
+        0x0620...0x064A, 0x066E...0x06D3, 0x094D...0x094D, 0x09CD...0x09CD, 0x0A4D...0x0A4D,
+        0x0ACD...0x0ACD, 0x0B4D...0x0B4D, 0x0BCD...0x0BCD, 0x0C4D...0x0C4D, 0x0CCD...0x0CCD,
+        0x0D4D...0x0D4D, 0x0DCA...0x0DCA,
+    ]
+    /// The flags that are written with tag characters: England, Scotland and Wales.
+    public static let tagFlags = ["gbeng", "gbsct", "gbwls"]
+    private static let flagRuns = tagFlags.map { name in
+        name.unicodeScalars.map { 0xE0000 + $0.value } + [0xE007F]
+    }
+
     /// `text` without the characters nobody can see, by the one rule (see the comment above).
     public static func removeInvisible(_ text: String) -> String {
         func within(_ value: UInt32?, _ ranges: [ScalarRange]) -> Bool {
@@ -48,11 +62,14 @@ public enum InvisibleText {
         func script(_ value: UInt32?) -> Int? {
             joinerScripts.firstIndex { within(value, $0.1) }
         }
+        func isKeycapBase(_ value: UInt32?) -> Bool {
+            value.map { (0x30...0x39).contains($0) || $0 == 0x23 || $0 == 0x2A } ?? false
+        }
         // The Emoji property without the keycap bases 0 to 9, # and *.
         func isEmoji(_ value: UInt32?) -> Bool {
-            guard let value, !(0x30...0x39).contains(value), value != 0x23, value != 0x2A,
-                let scalar = Unicode.Scalar(value)
-            else { return false }
+            guard let value, !isKeycapBase(value), let scalar = Unicode.Scalar(value) else {
+                return false
+            }
             return scalar.properties.isEmoji
         }
         // What comes before and after is judged among the characters left once these are gone.
@@ -65,17 +82,16 @@ public enum InvisibleText {
             let before = kept.last
             let after = index + 1 < left.count ? left[index + 1] : nil
             if isTag(value) {
-                // A run that follows a black flag and ends with the cancel tag stays; any other goes.
+                // They spell letters that nobody sees, so only what makes one of the flags stays,
+                // right after the black flag.
                 var end = index
                 while end < left.count, isTag(left[end]), left[end] != 0xE007F { end += 1 }
-                if before == 0x1F3F4, end < left.count, left[end] == 0xE007F {
-                    kept += left[index...end]
-                    index = end
-                } else {
-                    // Passed over at once: looked at again from each of its characters, a long run
-                    // would take minutes.
-                    index = max(index, end - 1)
-                }
+                if end < left.count, left[end] == 0xE007F { end += 1 }
+                let run = Array(left[index..<end])
+                if before == 0x1F3F4, flagRuns.contains(run) { kept += run }
+                // Passed over at once: looked at again from each of its characters, a long run would
+                // take minutes.
+                index = end - 1
                 continue
             }
             if let selector = selectorsAfter.first(where: { within(value, $0.0) }) {
@@ -84,12 +100,17 @@ public enum InvisibleText {
             }
             switch value {
             case 0xFE0E, 0xFE0F:
-                if before != nil { kept.append(value) }
+                // One, after what it changes.
+                if isEmoji(before) || (isKeycapBase(before) && after == 0x20E3) {
+                    kept.append(value)
+                }
             case 0x200C, 0x200D:
                 let base = before == 0xFE0F ? kept.dropLast().last : before
                 if let group = script(before), script(after) == group {
                     kept.append(value)
-                } else if value == 0x200D, isEmoji(base), isEmoji(after) {
+                } else if value == 0x200D,
+                    within(before, joinerEnds) || (isEmoji(base) && isEmoji(after))
+                {
                     kept.append(value)
                 }
             default:
