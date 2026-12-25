@@ -391,7 +391,19 @@ test("Keep as Picture draws all of it and saves it under its name and the day", 
     img.naturalHeight,
   ]);
   expect(size[0]).toBe(4096);
-  await expect(page.getByText(`JPEG, 4,096 × ${size[1]?.toLocaleString("en-US")}`)).toBeVisible();
+  const says = page.getByText(`JPEG, 4,096 × ${size[1]?.toLocaleString("en-US")}`);
+  await expect(says).toBeVisible();
+  // On one line, with room left for "Copied" in place of "Copy".
+  const room = await says.evaluate((el) => {
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    return {
+      lines: words.getClientRects().length,
+      left: el.clientWidth - words.getBoundingClientRect().width,
+    };
+  });
+  expect(room.lines).toBe(1);
+  expect(room.left).toBeGreaterThan(16);
   // It has the colors of what stands there, from edge to edge: no corner is the page's own ground.
   const corners = await picture.evaluate(async (img: HTMLImageElement) => {
     const at = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d");
