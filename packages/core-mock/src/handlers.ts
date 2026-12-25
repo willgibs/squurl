@@ -608,7 +608,11 @@ function tagOrigin(ctx: Context): TagOrigin {
   return ctx.client.kind === "agent" ? "agent" : "user";
 }
 
-function ensureTag(ctx: Context, tx: Tx, name: string): { row: TagRow; created: boolean } {
+function ensureTag(
+  ctx: Pick<Context, "lib">,
+  tx: Tx,
+  name: string,
+): { row: TagRow; created: boolean } {
   const wanted = clean(name);
   if (!wanted) throw new MockError("INVALID", "tag name is empty");
   for (const row of ctx.lib.tables.tag.values()) {
@@ -619,10 +623,15 @@ function ensureTag(ctx: Context, tx: Tx, name: string): { row: TagRow; created: 
   return { row, created: true };
 }
 
-function tagItem(ctx: Context, tx: Tx, itemId: ItemID, tagId: TagID, confidence?: number): boolean {
+function tagItem(
+  tx: Tx,
+  itemId: ItemID,
+  tagId: TagID,
+  origin: TagOrigin,
+  confidence?: number,
+): boolean {
   const key = `${itemId}/${tagId}`;
   if (tx.get("item_tag", key)) return false;
-  const origin = tagOrigin(ctx);
   tx.put("item_tag", key, {
     itemId,
     tagId,
@@ -738,7 +747,8 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
         }
         const row = insertItem(ctx, tx, input);
         if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
-        for (const name of p.tags ?? []) tagItem(ctx, tx, row.id, ensureTag(ctx, tx, name).row.id);
+        for (const name of p.tags ?? [])
+          tagItem(tx, row.id, ensureTag(ctx, tx, name).row.id, tagOrigin(ctx));
         added.push(row.id);
         const picture = pictureBytes(input) && (isPage(row) ? "added" : "unreadable");
         return { status: "added", index, id: row.id, ...(picture ? { picture } : {}) };
@@ -776,9 +786,9 @@ export function bringing(lib: MockLibrary): Bringing {
   const keyOf = (key: string) => `moved:${key}`;
   return {
     existing: ({ key }) => findByContent(lib, keyOf(key))?.id,
-    insert(tx, { path, key, at, addedAt }) {
+    insert(tx, { path, key, at, addedAt, ...details }) {
       const id = lib.makeId<ItemID>("itm");
-      const described = describe({ kind: "file", path, capturedAt: iso(at) });
+      const described = describe({ kind: "file", path, capturedAt: iso(at), ...details });
       const row = tx.put("item", id, {
         id,
         ...described,
@@ -792,6 +802,8 @@ export function bringing(lib: MockLibrary): Bringing {
       return id;
     },
     file: (tx, collection, item) => addToCollection(lib, tx, collection, item),
+    // The tags are the person's own, whichever of the two clients brings them.
+    tag: (tx, item, name) => tagItem(tx, item, ensureTag({ lib }, tx, name).row.id, "user"),
     arrived: (items) => announceMedia(lib, items),
   };
 }
@@ -1114,6 +1126,23 @@ function hungOn(
   );
 }
 
+/**
+ * A move's activity without the tags it made that somebody renamed or gave to something else since:
+ * they are words of the library's by now, and stay when the move is taken back.
+ */
+function withoutTagsInUse(lib: MockLibrary, target: ActivityRow): ActivityRow {
+  if (target.command !== "moves.start") return target;
+  const batch = lib.tables.activities.filter((a) => a.batchId === target.batchId);
+  const own = new Set(batch.flatMap((a) => a.ops.map((op) => `${op.entity}/${op.key}`)));
+  const ops = target.ops.filter((op) => {
+    if (op.entity !== "tag" || op.before) return true;
+    const isSame = lib.tables.tag.get(op.key)?.rev === op.after?.rev;
+    const items = [...lib.tables.item_tag.forOwner(op.key)];
+    return isSame && items.every(([key]) => own.has(`item_tag/${key}`));
+  });
+  return ops.length === target.ops.length ? target : { ...target, ops };
+}
+
 /** The activity that last wrote a row, if any (seeded rows have none). */
 function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow | undefined {
   const acts = lib.tables.activities;
@@ -1242,7 +1271,8 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   }
   const tx = new Tx(lib.tables, lib.now());
   const ranges: { target: ActivityRow; from: number; to: number; boards: BoardChange[] }[] = [];
-  for (const target of targets) {
+  for (const undone of targets) {
+    const target = withoutTagsInUse(lib, undone);
     const conflicts = undoConflicts(lib.tables, target);
     if (conflicts.length > 0) {
       // Never forceable: undo does not overwrite later edits.
@@ -1325,7 +1355,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     }
     settleBoards(tx, tx.ops.slice(undoing));
     const boards = boardChanges(lib, tx.ops.slice(from));
-    ranges.push({ target, from, to: tx.ops.length, boards });
+    ranges.push({ target: undone, from, to: tx.ops.length, boards });
   }
   try {
     checkRoom(lib, tx.ops);
@@ -1482,7 +1512,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
           });
         const applyTags = (id: ItemID) => {
           for (const name of record.tags ?? [])
-            tagItem(ctx, tx, id, ensureTag(ctx, tx, name).row.id);
+            tagItem(tx, id, ensureTag(ctx, tx, name).row.id, tagOrigin(ctx));
         };
         if (!item) {
           const existing = findByContent(lib, described.contentKey);
@@ -1957,7 +1987,7 @@ export const handlers: Handlers = {
       let n = 0;
       for (const id of new Set(p.itemIds)) {
         if (!lib.tables.item.has(id)) missing.push(id);
-        else if (tagItem(ctx, tx, id, tag.row.id, p.confidence)) n++;
+        else if (tagItem(tx, id, tag.row.id, tagOrigin(ctx), p.confidence)) n++;
         else alreadyTagged++;
       }
       return { n, name: tag.row.name };

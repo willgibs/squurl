@@ -16,6 +16,121 @@ export interface GivenFile {
   at?: string;
 }
 
+/** An item of an Eagle library: its record, and its picture beside it. */
+function eagleItem(
+  library: string,
+  id: string,
+  record: { name: string; ext: string } & Record<string, unknown>,
+  picture: { color?: string; text?: string; name?: string } | null,
+): GivenFile[] {
+  const folder = `${library}/images/${id}.info`;
+  const { name = `${record.name}.${record.ext}`, ...held } = picture ?? {};
+  return [
+    { path: `${folder}/metadata.json`, text: JSON.stringify({ id, ...record }) },
+    ...(picture ? [{ path: `${folder}/${name}`, ...held }] : []),
+  ];
+}
+
+const at = (time: string): number => Date.parse(time);
+
+/** Made after Eagle's public description of its data, with nothing of Eagle's in it. */
+const EAGLE: readonly GivenFile[] = [
+  {
+    path: "Work.library/metadata.json",
+    text: JSON.stringify({
+      folders: [
+        {
+          id: "F1",
+          name: "Posters",
+          children: [
+            { id: "F2", name: "Swiss", children: [{ id: "F3", name: "1950s", children: [] }] },
+          ],
+        },
+        { id: "F4", name: "Chairs", children: [] },
+        { id: "F5", name: "Private", password: "secret", children: [] },
+      ],
+      smartFolders: [{ id: "S1", name: "Red", conditions: [] }],
+      applicationVersion: "4.0.0",
+    }),
+  },
+  ...eagleItem(
+    "Work.library",
+    "K1",
+    {
+      name: "teal-chair",
+      ext: "gif",
+      tags: ["Seating", "teal"],
+      folders: ["F4", "F2"],
+      annotation: "Seen in Ulm.",
+      url: "https://example.com/chair",
+      star: 5,
+      modificationTime: at("2021-05-04T10:00:00.000Z"),
+    },
+    { color: "#1f8a8a" },
+  ),
+  // A preview stands beside it, as Eagle makes one.
+  {
+    path: "Work.library/images/K1.info/teal-chair_thumbnail.png",
+    color: "#1f8a8b",
+  },
+  ...eagleItem(
+    "Work.library",
+    "K2",
+    {
+      name: "Grid / Zurich",
+      ext: "gif",
+      tags: ["seating", ""],
+      folders: ["F3", "F2", "gone"],
+      url: "file:///grid",
+      star: 1,
+      comments: [{ id: "c1", x: 1, y: 1, width: 4, height: 4, annotation: "The grid" }],
+      modificationTime: at("2020-05-04T10:00:00.000Z"),
+    },
+    { color: "#c9b52a", name: "Grid _ Zurich.gif" },
+  ),
+  ...eagleItem(
+    "Work.library",
+    "K3",
+    { name: "nowhere", ext: "gif", modificationTime: at("2019-05-04T10:00:00.000Z") },
+    { color: "#5a4a8f" },
+  ),
+  // The same picture as Shelf/shelf.gif.
+  ...eagleItem(
+    "Work.library",
+    "K4",
+    {
+      name: "again",
+      ext: "gif",
+      tags: ["teal"],
+      folders: ["F4"],
+      annotation: "Eagle's own words.",
+      modificationTime: at("2018-05-04T10:00:00.000Z"),
+    },
+    { color: "#77aa33" },
+  ),
+  ...eagleItem(
+    "Work.library",
+    "K5",
+    { name: "thrown", ext: "gif", folders: ["F4"], isDeleted: true },
+    { color: "#300000" },
+  ),
+  ...eagleItem(
+    "Work.library",
+    "K6",
+    { name: "secret", ext: "gif", folders: ["F4", "F5"] },
+    { color: "#003000" },
+  ),
+  ...eagleItem("Work.library", "K7", { name: "Grotesk", ext: "ttf" }, { text: "no font" }),
+  ...eagleItem("Work.library", "K8", { name: "lost", ext: "gif" }, null),
+  { path: "Work.library/images/K9.info/metadata.json", text: '{ "id": "K9", "name": ' },
+  { path: "Work.library/images/K9.info/half.gif", color: "#000030" },
+  { path: "Damaged.library/metadata.json", text: "" },
+  ...eagleItem("Damaged.library", "K1", { name: "a", ext: "gif" }, { color: "#111111" }),
+  { path: "Shelf/shelf.gif", color: "#77aa33" },
+  { path: "Shelf/Old.library/metadata.json", text: '{ "folders": [] }' },
+  ...eagleItem("Shelf/Old.library", "K1", { name: "old", ext: "gif" }, { color: "#222222" }),
+];
+
 export const GIVEN_FILES: readonly GivenFile[] = [
   { path: "Inspiration/cover.gif", color: "#d9542b", at: "2016-03-12T10:00:00.000Z" },
   { path: "Inspiration/notes.txt", text: "Printer opens at nine.\n" },
@@ -33,6 +148,7 @@ export const GIVEN_FILES: readonly GivenFile[] = [
   { path: "Inspiration/Sketch.app/icon.gif", color: "#202020" },
   { path: "Notes/readme.txt", text: "No pictures here.\n" },
   { path: "loose.gif", color: "#8fd0c8", at: "2019-04-04T10:00:00.000Z" },
+  ...EAGLE,
 ];
 
 /** A folder with nothing in it. */

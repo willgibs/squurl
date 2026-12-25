@@ -5293,6 +5293,9 @@
         "found": {
           "$ref": "#/$defs/MoveFound"
         },
+        "from": {
+          "$ref": "#/$defs/MoveSource"
+        },
         "given": {
           "maximum": 9007199254740991,
           "minimum": 1,
@@ -5316,6 +5319,9 @@
           "maxItems": 20,
           "minItems": 1,
           "type": "array"
+        },
+        "noPlace": {
+          "$ref": "#/$defs/MoveNoPlace"
         },
         "progress": {
           "$ref": "#/$defs/MoveProgress"
@@ -5369,11 +5375,12 @@
       "type": "object"
     },
     "MoveBlock": {
-      "description": "Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much).",
+      "description": "Why a move that is ready cannot start. nothing_found: there is no picture, video or PDF. too_many_files: there are more than MOVE_FILES_MAX, and the counting stopped there. no_room: the library's disk has not enough room (room says how much). library_unreadable: the list of folders of an Eagle library is empty, damaged or only in iCloud (leftOut.cloud is then 1).",
       "enum": [
         "nothing_found",
         "too_many_files",
-        "no_room"
+        "no_room",
+        "library_unreadable"
       ],
       "type": "string"
     },
@@ -5460,7 +5467,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "noted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "pdfs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tagged": {
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -5504,12 +5521,22 @@
           "minimum": 0,
           "type": "integer"
         },
+        "locked": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "other": {
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         "packages": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trashed": {
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
@@ -5527,6 +5554,32 @@
         "links",
         "packages",
         "unreadable"
+      ],
+      "type": "object"
+    },
+    "MoveNoPlace": {
+      "description": "What an Eagle library holds that Squurl has no place for: it stays there.",
+      "properties": {
+        "comments": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "smartFolders": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stars": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stars",
+        "comments",
+        "smartFolders"
       ],
       "type": "object"
     },
@@ -5608,6 +5661,14 @@
         "free"
       ],
       "type": "object"
+    },
+    "MoveSource": {
+      "description": "What is brought in. folders: folders of files. eagle: a library of the app Eagle, with the folders, tags, notes and addresses its items have there.",
+      "enum": [
+        "folders",
+        "eagle"
+      ],
+      "type": "string"
     },
     "MoveState": {
       "description": "looking: the folders are being counted. ready: counted, and nothing is copied. moving: the files are coming in. taking_back: history.undo was asked for, and what the move brought is going, a part at a time (back says how far); it always comes to its end, after a quit too. ended: none comes any more (end says why). cut_short: Squurl ended while they came in; moves.start goes on.",
@@ -5692,6 +5753,20 @@
       },
       "required": [
         "paths"
+      ],
+      "type": "object"
+    },
+    "MovesStartParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/MoveID"
+        },
+        "starsAsTags": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },

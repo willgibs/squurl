@@ -442,16 +442,16 @@ extension API {
             public static let info = CommandInfo(name: "boards.pdf", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
-        /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. Refused INVALID not_a_folder, disk_root, home_folder or inside_library. Only the app and the command line.
+        /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. Refused INVALID not_a_folder, disk_root, home_folder, inside_library or one_library. Only the app and the command line.
         public enum MovesLook: APICommand {
             public typealias Params = API.MovesLookParams
             public typealias Result = API.MoveResult
             public static let info = CommandInfo(name: "moves.look", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
-        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room or folder_gone. Only the app and the command line.
+        /// Bring the counted folders in: their files are copied, and the folders become collections. Also goes on with a move that was cut short. All of it is one batch. Refused CONFLICT move_running (also while one is taken back), not_ready, nothing_found, too_many_files, no_room, library_unreadable or folder_gone. Only the app and the command line.
         public enum MovesStart: APICommand {
-            public typealias Params = API.MoveParams
+            public typealias Params = API.MovesStartParams
             public typealias Result = API.MoveResult
             public static let info = CommandInfo(name: "moves.start", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
