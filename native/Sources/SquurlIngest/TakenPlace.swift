@@ -21,17 +21,38 @@ public enum TakenPlace {
         writable.contains(ext.lowercased())
     }
 
-    /// Whether the file says where it was taken. One that nothing here can read says nothing.
-    public static func isSaid(in url: URL) async -> Bool {
+    /// What a look for the place came to.
+    public enum Look: Sendable {
+        case said, notSaid
+        /// It may be there in a way that is not read here.
+        case unread
+    }
+
+    /// The videos whose place is looked for in every way it is written. A camcorder writes it into the
+    /// pictures' own stream (MTS), others into tags that AVFoundation does not hand on (MKV, AVI).
+    private static let readable: Set<String> = [
+        "mov", "qt", "mp4", "m4v", "3gp", "3g2", "f4v",
+    ]
+
+    /// Whether the file says where it was taken.
+    public static func look(in url: URL) async -> Look {
         // What takes too long to look at is not sent as if it said nothing.
         do {
-            let names = try await IngestExecutor.run(limit: lookLimit, qos: .userInitiated) {
-                names(inImage: url).map { !$0.isEmpty || isSaidBehind(url) }
+            // Nil when it is no picture.
+            let inPicture = try await IngestExecutor.run(limit: lookLimit, qos: .userInitiated) {
+                () -> Bool? in
+                guard let found = Self.names(inImage: url) else { return nil }
+                return !found.isEmpty || Self.isSaidBehind(url)
             }
-            if let isSaid = names { return isSaid }
-            return try await IngestExecutor.deadline(limit: lookLimit) { await isSaidInVideo(url) }
+            if let inPicture { return inPicture ? .said : .notSaid }
+            let isSaid = try await IngestExecutor.deadline(limit: lookLimit) {
+                await isSaidInVideo(url)
+            }
+            if isSaid == true { return .said }
+            let isRead = isSaid != nil && readable.contains(url.pathExtension.lowercased())
+            return isRead ? .notSaid : .unread
         } catch {
-            return true
+            return .said
         }
     }
 
@@ -52,7 +73,8 @@ public enum TakenPlace {
                     await removeFromVideo(url, copy)
                 }) ?? false
         }
-        guard removed, await !isSaid(in: copy), await isSame(url, copy, isImage: isImage) else {
+        guard removed, await look(in: copy) == .notSaid, await isSame(url, copy, isImage: isImage)
+        else {
             try? FileManager.default.removeItem(at: copy)
             return false
         }
@@ -182,10 +204,10 @@ public enum TakenPlace {
 
     // MARK: Videos
 
-    private static func isSaidInVideo(_ url: URL) async -> Bool {
+    /// Nil for a file that AVFoundation cannot read.
+    private static func isSaidInVideo(_ url: URL) async -> Bool? {
         let asset = MediaProbe.isolatedAsset(url)
-        // Of a file it cannot read AVFoundation says nothing, and neither does anybody else's player.
-        guard let tracks = try? await asset.load(.tracks) else { return false }
+        guard let tracks = try? await asset.load(.tracks) else { return nil }
         if (try? await asset.load(.metadata))?.contains(where: isPlace) == true { return true }
         for track in tracks {
             if (try? await track.load(.metadata))?.contains(where: isPlace) == true { return true }
