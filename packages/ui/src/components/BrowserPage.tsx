@@ -213,15 +213,13 @@ function BrowserRow({
   const name = browserName(browser.name);
   return (
     <li className="sq-settings-row sq-browser-row" aria-busy={pending || undefined}>
-      <div className="sq-settings-row-text sq-browser-text">
-        <span className="sq-browser-name">
-          <span className="sq-agents-tile sq-browser-tile" aria-hidden="true">
-            {tileLetter(browser.name)}
-          </span>
-          <bdi className="sq-settings-row-title sq-browser-name-text" title={name}>
-            {name}
-          </bdi>
-        </span>
+      <span className="sq-agents-tile" aria-hidden="true">
+        {tileLetter(browser.name)}
+      </span>
+      <div className="sq-settings-row-text">
+        <bdi className="sq-settings-row-title sq-browser-name-text" title={name}>
+          {name}
+        </bdi>
         <span id={`${id}-line`} className="sq-settings-row-detail" aria-live="polite">
           {pending ? (
             turning ? (

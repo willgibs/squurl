@@ -7,7 +7,10 @@ import { openStory, remountStory } from "../helpers/story.ts";
 // mock's history is the truth checked after each undo.
 
 const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });
+/** The last session, on the Agents page. */
 const recent = (page: Page) => settings(page).getByRole("region", { name: "Recent activity" });
+/** All of them, on the Activity page. */
+const feed = (page: Page) => settings(page).locator(".sq-activity-page");
 const history = (page: Page) => page.evaluate(() => window.__settingsMock?.history());
 const undone = async (page: Page) =>
   ((await history(page)) ?? []).filter((a) => a.undone).map((a) => a.command);
@@ -15,21 +18,20 @@ const undone = async (page: Page) =>
 async function open(
   page: Page,
   story: "worked" | "paired" | "reads-and-removed" | "worked-and-undid",
+  where: "Activity" | "Agents" = "Activity",
 ): Promise<void> {
   await page.clock.install();
   await openStory(page, `app-settings-in-app--${story}`);
   await page.keyboard.press("ControlOrMeta+,");
   await expect(settings(page)).toBeVisible();
+  if (where === "Activity") await settings(page).getByRole("link", { name: "Activity" }).click();
 }
 
 test("a row's Undo shows on hover and undoes that change once the core confirms", async ({
   page,
 }) => {
   await open(page, "worked");
-  const row = recent(page)
-    .getByRole("listitem")
-    .filter({ hasText: "Added 2 items to Picks" })
-    .last();
+  const row = feed(page).getByRole("listitem").filter({ hasText: "Added 2 items to Picks" }).last();
   const undo = row.getByRole("button", { name: "Undo: Added 2 items to Picks" });
   await expect(undo).toHaveCSS("opacity", "0");
   await row.hover();
@@ -39,7 +41,7 @@ test("a row's Undo shows on hover and undoes that change once the core confirms"
   expect(await undone(page)).toEqual(["collections.addItems"]);
   // The session stays, with Undo session for what is left.
   await expect(
-    recent(page).getByRole("button", { name: "Undo Session of Claude Desktop" }),
+    feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" }),
   ).toBeVisible();
 });
 
@@ -47,17 +49,17 @@ test("a row's Undo from the keyboard: it shows while focused, and Return undoes"
   page,
 }) => {
   await open(page, "worked");
-  const undo = recent(page).getByRole("button", { name: "Undo: Tagged 3 items with wayfinding" });
+  const undo = feed(page).getByRole("button", { name: "Undo: Tagged 3 items with wayfinding" });
   await undo.focus();
   await expect(undo).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(
-    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
+    feed(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
   ).toContainText("Undone by you");
   expect(await undone(page)).toEqual(["tags.add"]);
   // Its Undo is gone: the row has the focus, so that Tab goes on from there.
   await expect(
-    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
+    feed(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
   ).toBeFocused();
 });
 
@@ -65,8 +67,8 @@ test("Undo session undoes every change of it; the session stays, marked Undone",
   page,
 }) => {
   await open(page, "worked");
-  await recent(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).click();
-  const session = recent(page).getByRole("listitem", { name: "Claude Desktop" });
+  await feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).click();
+  const session = feed(page).getByRole("listitem", { name: "Claude Desktop" });
   await expect(session.getByText("Undone", { exact: true })).toBeVisible();
   await expect(session.getByText("Undone by you")).toHaveCount(2);
   expect((await undone(page)).sort()).toEqual(["collections.addItems", "collections.create"]);
@@ -74,7 +76,7 @@ test("Undo session undoes every change of it; the session stays, marked Undone",
   await page.keyboard.press("ControlOrMeta+,");
   await page.keyboard.press("ControlOrMeta+,");
   await expect(
-    recent(page).getByRole("listitem", { name: "Claude Desktop" }).getByText("Undone", {
+    feed(page).getByRole("listitem", { name: "Claude Desktop" }).getByText("Undone", {
       exact: true,
     }),
   ).toBeVisible();
@@ -82,19 +84,21 @@ test("Undo session undoes every change of it; the session stays, marked Undone",
 
 test("a refused undo leaves the session as it was, with a notice that stays", async ({ page }) => {
   await open(page, "worked");
-  await expect(recent(page).getByRole("listitem", { name: "Claude Desktop" })).toBeVisible();
+  await expect(feed(page).getByRole("listitem", { name: "Claude Desktop" })).toBeVisible();
   await page.evaluate(() => window.__settingsMock?.rename("Picks", "Kept"));
-  await recent(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).click();
+  await feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).click();
   await expect(settings(page).getByRole("alert")).toHaveText(
     /Could not undo\. Something else changed these items since\./,
   );
-  await expect(recent(page).getByText("Undone by you")).toHaveCount(0);
+  await expect(feed(page).getByText("Undone by you")).toHaveCount(0);
   expect(await undone(page)).toEqual([]);
 });
 
-test("Show all opens the Activity page; the filter shows one app's sessions", async ({ page }) => {
-  await open(page, "worked");
-  await recent(page).getByRole("button", { name: "Show All" }).click();
+test("All Activity opens the Activity page; the filter shows one app's sessions", async ({
+  page,
+}) => {
+  await open(page, "worked", "Agents");
+  await recent(page).getByRole("button", { name: "All Activity" }).click();
   await expect(settings(page).getByRole("heading", { name: "Activity", level: 1 })).toBeFocused();
   await expect(settings(page).getByRole("link", { name: "Activity" })).toHaveAttribute(
     "aria-current",
@@ -110,10 +114,32 @@ test("Show all opens the Activity page; the filter shows one app's sessions", as
   await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
 });
 
-test("with nothing done yet, the column says so and offers no Show all", async ({ page }) => {
-  await open(page, "paired");
+test("the Agents page shows the last session alone, drawn as the Activity page draws it", async ({
+  page,
+}) => {
+  await open(page, "worked", "Agents");
+  await expect(recent(page).locator(".sq-activity-session")).toHaveCount(1);
+  const drawn = (where: ReturnType<typeof recent>) =>
+    where
+      .locator(".sq-activity-session")
+      .first()
+      .evaluate((session) => {
+        const at = session.getBoundingClientRect();
+        return [...session.querySelectorAll("*")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x - at.x, r.y - at.y, r.width, r.height].map(Math.round);
+        });
+      });
+  const here = await drawn(recent(page));
+  await recent(page).getByRole("button", { name: "All Activity" }).click();
+  await expect(feed(page).locator(".sq-activity-session")).toHaveCount(2);
+  expect(await drawn(feed(page))).toEqual(here);
+});
+
+test("with nothing done yet, the column says so and offers no All Activity", async ({ page }) => {
+  await open(page, "paired", "Agents");
   await expect(recent(page)).toContainText("Nothing yet");
-  await expect(recent(page).getByRole("button", { name: "Show All" })).toHaveCount(0);
+  await expect(recent(page).getByRole("button", { name: "All Activity" })).toHaveCount(0);
 });
 
 test("a double click and a held Return send one undo; nothing shows undone before the core answers", async ({
@@ -122,18 +148,18 @@ test("a double click and a held Return send one undo; nothing shows undone befor
   await open(page, "worked");
   const sent = () => page.evaluate(() => window.__settingsMock?.sent("history.undo"));
   await page.evaluate(() => window.__settingsMock?.hold("history.undo"));
-  await recent(page).getByRole("button", { name: "Undo Session of Cursor" }).dblclick();
-  const claude = recent(page).getByRole("button", { name: "Undo Session of Claude Desktop" });
+  await feed(page).getByRole("button", { name: "Undo Session of Cursor" }).dblclick();
+  const claude = feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" });
   await claude.focus();
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
-  await expect(recent(page).getByRole("button", { name: "Undoing…" })).toHaveCount(2);
-  await expect(recent(page).getByText("Undone", { exact: false })).toHaveCount(0);
+  await expect(feed(page).getByRole("button", { name: "Undoing…" })).toHaveCount(2);
+  await expect(feed(page).getByText("Undone", { exact: false })).toHaveCount(0);
   expect(await undone(page)).toEqual([]);
   await page.evaluate(() => window.__settingsMock?.release("history.undo"));
-  await expect(recent(page).getByText("Undone by you")).toHaveCount(3);
+  await expect(feed(page).getByText("Undone by you")).toHaveCount(3);
   expect(await sent()).toBe(2);
   await expect(settings(page).getByRole("alert")).toHaveCount(0);
 });
@@ -142,7 +168,7 @@ test("an app's own undo is its own row with no Undo, and the change says who und
   page,
 }) => {
   await open(page, "worked-and-undid");
-  const rows = recent(page).getByRole("listitem");
+  const rows = feed(page).getByRole("listitem");
   const undid = rows.filter({ hasText: "Undid “Tagged 3 items with wayfinding”" }).last();
   await expect(undid).toBeVisible();
   await expect(undid.locator(".sq-activity-undid")).toHaveCount(1);
@@ -177,7 +203,7 @@ test("a history that cannot be read shows its panel on both surfaces, and Try ag
   );
   await expect(recent(page)).not.toContainText("Nothing yet");
   await expect(recent(page).getByRole("list")).toHaveCount(0);
-  await expect(recent(page).getByRole("button", { name: "Show All" })).toHaveCount(0);
+  await expect(recent(page).getByRole("button", { name: "All Activity" })).toHaveCount(0);
   // Read again and still unreadable: the panel stays.
   const reads = () => page.evaluate(() => window.__settingsMock?.sent("history.list") ?? 0);
   const before = await reads();
@@ -193,7 +219,7 @@ test("a history that cannot be read shows its panel on both surfaces, and Try ag
   await expect(settings(page).getByText("Created collection Picks")).toBeVisible();
   await expect(fault(settings(page))).toHaveCount(0);
   await settings(page).getByRole("link", { name: "Agents" }).click();
-  await expect(recent(page).getByRole("button", { name: "Show All" })).toBeVisible();
+  await expect(recent(page).getByRole("button", { name: "All Activity" })).toBeVisible();
   await expect(fault(recent(page))).toHaveCount(0);
 });
 
@@ -245,7 +271,6 @@ test("a removed app's session stays, its filter after the paired apps, and it ca
   page,
 }) => {
   await open(page, "reads-and-removed");
-  await recent(page).getByRole("button", { name: "Show All" }).click();
   const filter = settings(page).getByRole("group", { name: "Show" });
   await expect(filter.getByRole("button")).toHaveText([
     "All Apps",
@@ -267,21 +292,21 @@ test("a read row has no Undo, by mouse or by keyboard; a session of reads says r
 }) => {
   const tab = tabKey(browserName);
   await open(page, "reads-and-removed");
-  const reading = recent(page).getByRole("listitem", { name: "Cursor" }).first();
+  const reading = feed(page).getByRole("listitem", { name: "Cursor" }).first();
   await expect(reading).toContainText("read only");
   const read = reading.getByRole("listitem").filter({ hasText: "Read 3 items" });
   await expect(read).toContainText("Reading changes nothing");
   await read.hover();
   await expect(reading.getByRole("button")).toHaveCount(0);
-  // From Show all, Tab passes the session of reads by: it has nothing to press.
-  await recent(page).getByRole("button", { name: "Show All" }).focus();
+  // From the filter, Tab passes the session of reads by: it has nothing to press.
+  await feed(page).getByRole("group", { name: "Show" }).getByRole("button").last().focus();
   await page.keyboard.press(tab);
-  await expect(recent(page).getByRole("button", { name: "Undo Session of Cursor" })).toBeFocused();
+  await expect(feed(page).getByRole("button", { name: "Undo Session of Cursor" })).toBeFocused();
   // In a session with changes, Tab from Undo session passes the read row to the first change.
-  await recent(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).focus();
+  await feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).focus();
   await page.keyboard.press(tab);
   await expect(
-    recent(page).getByRole("button", { name: "Undo: Added 2 items to Picks" }),
+    feed(page).getByRole("button", { name: "Undo: Added 2 items to Picks" }),
   ).toBeFocused();
   expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(0);
 });
@@ -290,7 +315,7 @@ test("Undo session on a session with reads and changes undoes only the changes",
   page,
 }) => {
   await open(page, "reads-and-removed");
-  const session = recent(page).getByRole("listitem", { name: "Claude Desktop" });
+  const session = feed(page).getByRole("listitem", { name: "Claude Desktop" });
   await expect(session).toContainText("· 2 changes");
   await expect(session).toContainText("Searched the library");
   await session.getByRole("button", { name: "Undo Session of Claude Desktop" }).click();
@@ -305,7 +330,6 @@ test("Undo session on a mixed session and on a removed app's session sends one u
   page,
 }) => {
   await open(page, "reads-and-removed");
-  await recent(page).getByRole("button", { name: "Show All" }).click();
   const sent = () => page.evaluate(() => window.__settingsMock?.sent("history.undo"));
   await page.evaluate(() => window.__settingsMock?.hold("history.undo"));
   await settings(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).dblclick();
@@ -396,7 +420,7 @@ test("folders that were brought in are one row with one Undo, whoever brought th
   // What the person did is no agent's: it is on the Activity page alone.
   await expect(recent(page).getByRole("listitem", { name: "squurl" })).toBeVisible();
   await expect(recent(page).getByRole("listitem", { name: "You" })).toHaveCount(0);
-  await recent(page).getByRole("button", { name: "Show All" }).click();
+  await recent(page).getByRole("button", { name: "All Activity" }).click();
   await expect(rows(page, "squurl")).toHaveText([/Brought in “Posters”, 250 items$/]);
   await expect(rows(page, "You")).toHaveText([/Brought in “Inspiration”, 1,240 items$/]);
   const mine = settings(page).getByRole("listitem", { name: "You" });
@@ -444,7 +468,7 @@ for (const [story, width, height] of [
     // The list counts where its rows stand, and does not measure each.
     expect(new Set(drawn.map((row) => row.height)).size).toBe(1);
     const narrow = width === 720;
-    for (const row of drawn.filter((row) => row.noted)) expect(row.under, row.says).toBe(narrow);
+    for (const row of drawn.filter((row) => row.noted)) expect(row.under, row.says).toBe(true);
     const cut = drawn.filter((row) => !row.whole).map((row) => row.says);
     // One name is longer than any narrow row: there its beginning is read.
     expect(cut).toEqual(

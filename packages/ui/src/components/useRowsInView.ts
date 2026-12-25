@@ -14,7 +14,7 @@ import {
 } from "./activityRows.ts";
 
 /** Until the first ones are drawn and measured. */
-const HEIGHTS: RowHeights = { head: 48, plainHead: 40, row: 44 };
+const HEIGHTS: RowHeights = { head: 52, plainHead: 52, row: 48 };
 /** The part drawn moves on in steps of this many px, so that a scroll does not draw each frame. */
 const STEP = 220;
 /** What the first draw shows, before the list knows where it stands. */

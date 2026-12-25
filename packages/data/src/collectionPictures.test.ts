@@ -39,7 +39,8 @@ const paper = (over: Partial<Item> = {}) => item({ color: 0xe3cba5, ...over });
 const white = (over: Partial<Item> = {}) => item({ color: 0xffffff, ...over });
 const link = () => item({ kind: "url", mime: undefined, color: undefined, width: 0, height: 0 });
 /** Saved, its thumbnail not made yet. */
-const waiting = (over: Partial<Item> = {}) => item({ color: undefined, ...over });
+const waiting = (over: Partial<Item> = {}) =>
+  item({ color: undefined, analysis: "pending", ...over });
 
 /** A core of `items.query` and `items.get` over a list the test changes, and what it was asked. */
 function fakeCore(items: Item[]) {
@@ -253,7 +254,13 @@ describe("which picture stands for a collection", () => {
   it("passes over one whose thumbnail is not made yet, for the last one that is", async () => {
     const ready = item();
     expect((await shown([ready, waiting()])).picture).toBe(ready);
-    expect((await shown([waiting()], { itemCount: 1 })).picture).toBe("words");
+  });
+
+  it("does not say that a collection holds only words while its pictures are being read", async () => {
+    expect((await shown([waiting()], { itemCount: 1 })).picture).toBe("empty");
+    expect((await shown([link(), waiting(), link()], { itemCount: 3 })).picture).toBe("empty");
+    const failed = waiting({ analysis: "failed", kind: "file", mime: "application/zip" });
+    expect((await shown([failed], { itemCount: 1 })).picture).toBe("words");
   });
 
   it("finds a picture under any number of links, in one query", async () => {
@@ -269,7 +276,7 @@ describe("which picture stands for a collection", () => {
     const svg = item({ mime: "image/svg+xml" });
     expect((await shown([svg])).picture).toBe(svg);
     const undrawn = waiting({ mime: "image/svg+xml", width: 0, height: 0 });
-    expect((await shown([undrawn])).picture).toBe("words");
+    expect((await shown([undrawn])).picture).toBe("empty");
   });
 
   it("is none for an empty collection, and says so of one that holds only links and notes", async () => {

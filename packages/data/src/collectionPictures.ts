@@ -31,8 +31,8 @@ const SOME = 0.002;
 export const STAYS_FROM = 5;
 /** Picks kept between launches: a preference holds 16 KB, and one takes 68 bytes of it. */
 export const PICKS_MOST = 200;
-/** What is known of a collection: not read yet; its picture; none, for it holds nothing or only
- * items without one (notes, links). */
+/** What is known of a collection: not read yet; its picture; nothing to show, for it is empty or its
+ * pictures are still being read; only items without a picture (notes, links). */
 export type CollectionPicture = Item | "empty" | "words" | undefined;
 
 /** Whether an item can stand for `id`: in it, in sight in the library, its picture ready. */
@@ -232,7 +232,7 @@ export class CollectionPictures {
     const known = await this.items(
       list.flatMap((c) => [c.coverItemId ?? [], this.stay(c) ?? []].flat()),
     );
-    let left: { c: Collection; best?: Item; settled?: boolean }[] = [];
+    let left: { c: Collection; best?: Item; settled?: boolean; coming?: boolean }[] = [];
     for (const c of list) {
       const item = [c.coverItemId, this.stay(c)]
         .map((id) => id && known.get(id))
@@ -276,6 +276,7 @@ export class CollectionPictures {
         const some = stands.filter((x) => recognized(x) >= SOME && free(x));
         const best = clear.find(free) ?? clear[0] ?? most(some) ?? most(stands, at.best);
         at.settled = (at.settled ?? true) && read.every(isRead);
+        at.coming ||= read.some((x) => x.analysis === "pending");
         // A page stands for it only where no picture has any color to speak of.
         if (!best || (recognized(best) < SOME && kinds !== PAGES)) {
           if (best) at.best = best;
@@ -289,7 +290,8 @@ export class CollectionPictures {
         return false;
       });
     }
-    for (const { c } of left) found.set(c.id, "words");
+    // That it holds only words is said once none of what is in it can still bring a picture.
+    for (const { c, coming } of left) found.set(c.id, coming ? "empty" : "words");
     this.picks = picks;
     this.keepPicks();
     return found;

@@ -18,8 +18,8 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { useRowsInView } from "./useRowsInView.ts";
 import { lastUsed, shortDate, timeOfDay } from "./when.ts";
 
-// What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
-// page behind "Show All" (option B). Sessions sit under a small app tile with a header (app, when,
+// What agents did (board R8-6): the last session on the Agents page (option A) and the Activity page
+// behind "All Activity" (option B). Sessions sit under a small app tile with a header (app, when,
 // count) and "Undo Session"; a change shows "Undo" only while its row is hovered or holds keyboard
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
 // when the app undid the change itself). A history that could not be read shows one panel in place
@@ -524,30 +524,24 @@ function Empty({ kept, onPage }: { kept?: string | undefined; onPage: boolean })
   );
 }
 
-/** How many sessions "Recent activity" shows. */
-export const RECENT_SESSIONS = 3;
-
-/** "Recent activity", the right-hand column of the Agents page (R8-6 A). */
+/** "Recent activity" on the Agents page: what an agent did last, and the way to all of it. */
 export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => void }): ReactElement {
   const id = useId();
   // It stands on the page about agents: what the person did is on the Activity page.
-  const recent = props.sessions.filter((s) => s.clientKind !== "app").slice(0, RECENT_SESSIONS);
+  const last = props.sessions.filter((s) => s.clientKind !== "app").slice(0, 1);
   return (
     <section aria-labelledby={id} className="sq-activity sq-agents-section">
       <div className="sq-agents-h2-row">
         <h2 id={id} className="sq-agents-h2">
           Recent activity
         </h2>
-        {recent.length > 0 && props.status !== "error" ? (
+        {last.length > 0 && props.status !== "error" ? (
           <button type="button" className="sq-unbutton sq-activity-link" onClick={props.onShowAll}>
-            Show All
+            All Activity
           </button>
         ) : null}
       </div>
-      <List {...props} sessions={recent} level={3} />
-      {recent.length > 0 && props.kept ? (
-        <p className="sq-agents-sub sq-activity-kept">{props.kept}</p>
-      ) : null}
+      <List {...props} sessions={last} level={3} />
     </section>
   );
 }
