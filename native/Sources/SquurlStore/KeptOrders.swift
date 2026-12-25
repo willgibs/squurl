@@ -40,22 +40,28 @@ struct KeptOrder: Sendable {
 }
 
 /// The orders whose pages are being asked for, the one asked for last at the end.
+///
+/// Nothing depends on an order being there. The page after one that has gone is read anew from where
+/// its cursor stands: whatever kept its place since is on it or on a later one, and once.
 final class KeptOrders: Sendable {
-    /// How many entries are kept for all runs together (12 MB), how many runs, and how many of one
-    /// filter. The run asked for last always stays. Of the others those go first of which only one
-    /// short page was asked for, as a shelf or a list of suggestions does and never goes on; then
-    /// those that have waited longest, for a client that stops half way says nothing.
-    static let entriesMost = 500_000
-    /// As many as a core remembers the questions of (`QueryCursors`).
+    /// How many entries are kept for all runs together: 24 MB, ten lists of 100,000 items. A list
+    /// that is longer by itself is given out and not kept.
+    static let entriesMost = 1_000_000
+    /// How many runs are kept, however short: as many as a core remembers the questions of
+    /// (`QueryCursors`).
     static let runsMost = 1000
-    static let runsOfOneFilter = 4
+    /// How many runs of one filter are kept of which only the first page was asked for. Somebody who
+    /// asks one question again and again takes no room from whoever goes through its list.
+    static let begunOfOneFilter = 4
     /// How many rows a first page has that is taken for the beginning of the whole list.
     static let longPage = 1000
-    /// How long a run is kept that nobody asks for.
-    static let time = Duration.seconds(60)
+    /// How long a run is kept after a page of it was last asked for. An agent looks at a page and
+    /// thinks before it asks for the next.
+    static let time = Duration.seconds(600)
 
     private struct Kept {
         var order: KeptOrder
+        /// More than its first page was asked for.
         var goesOn: Bool
         var askedAt: ContinuousClock.Instant
     }
@@ -65,7 +71,9 @@ final class KeptOrders: Sendable {
         /// Whether a look at what was kept too long is due.
         var isTimed = false
 
-        /// Takes out the run to go first, of `filter`'s or of all.
+        /// Takes out the run to go first, of `filter`'s or of all, and never the one asked for last:
+        /// the oldest of those that were only begun, which a shelf or a list of suggestions never
+        /// goes on with, and then the oldest.
         mutating func dropOne(of filter: ItemFilter? = nil) {
             let others = kept.indices.dropLast().filter {
                 filter == nil || kept[$0].order.filter == filter
@@ -77,25 +85,38 @@ final class KeptOrders: Sendable {
 
     private let state = Mutex(State())
     private let time: Duration
+    /// Tells when macOS runs short of memory. Only ever set up and cancelled here.
+    nonisolated(unsafe) private let memoryIsShort: any DispatchSourceProtocol
 
-    init(time: Duration = KeptOrders.time) { self.time = time }
+    /// `memoryIsShort`: a stand-in in tests.
+    init(
+        time: Duration = KeptOrders.time,
+        memoryIsShort: any DispatchSourceProtocol = DispatchSource.makeMemoryPressureSource(
+            eventMask: [.warning, .critical], queue: .global(qos: .utility))
+    ) {
+        self.time = time
+        self.memoryIsShort = memoryIsShort
+        memoryIsShort.setEventHandler { [weak self] in self?.letGo() }
+        memoryIsShort.activate()
+    }
+
+    deinit { memoryIsShort.cancel() }
 
     func order(of run: Int) -> KeptOrder? {
         state.withLock { $0.kept.first { $0.order.run == run }?.order }
     }
 
-    /// Keeps a run's order for its next page, in place of the one before. `goesOn`: more than a first
-    /// short page was asked for.
+    /// Keeps a run's order for its next page, in place of the one before. `goesOn`: more than its
+    /// first page was asked for.
     func keep(_ order: KeptOrder, goesOn: Bool) {
         let begins = state.withLock { state -> Bool in
             state.kept.removeAll { $0.order.run == order.run }
+            guard order.size <= Self.entriesMost else { return false }
             state.kept.append(Kept(order: order, goesOn: goesOn, askedAt: .now))
-            let same = state.kept.count { $0.order.filter == order.filter }
-            if same > Self.runsOfOneFilter { state.dropOne(of: order.filter) }
+            let begun = state.kept.count { !$0.goesOn && $0.order.filter == order.filter }
+            if begun > Self.begunOfOneFilter { state.dropOne(of: order.filter) }
             if state.kept.count > Self.runsMost { state.dropOne() }
-            while state.kept.count > 1,
-                state.kept.reduce(0, { $0 + $1.order.size }) > Self.entriesMost
-            {
+            while state.kept.reduce(0, { $0 + $1.order.size }) > Self.entriesMost {
                 state.dropOne()
             }
             let begins = !state.isTimed
@@ -109,6 +130,9 @@ final class KeptOrders: Sendable {
     func end(_ run: Int) {
         state.withLock { $0.kept.removeAll { $0.order.run == run } }
     }
+
+    /// Lets go of all of them.
+    func letGo() { state.withLock { $0.kept = [] } }
 
     /// Lets go what was not asked for in `time`. Only while something is kept: a library nobody asks
     /// anything wakes nobody.
@@ -241,7 +265,7 @@ extension LibraryStore {
             if next == nil {
                 keptOrders.end(run)
             } else {
-                keptOrders.keep(kept, goesOn: cursor != nil || limit >= KeptOrders.longPage)
+                keptOrders.keep(kept, goesOn: cursor != nil)
             }
         }
         return ItemPage(rows: page.map(\.row), total: kept.total, next: next)
@@ -327,8 +351,11 @@ extension LibraryStore {
         } else {
             keptOrders.keep(
                 KeptOrder(run: run, filter: filter, seq: seq, entries: [], total: total),
-                goesOn: true)
+                goesOn: cursor != nil)
         }
         return total
     }
+
+    /// Lets go what is kept for the pages of lists: nobody has looked at one for a while.
+    public func letGoOfLists() { keptOrders.letGo() }
 }

@@ -25,6 +25,8 @@ public final class LibraryStore: Sendable {
         package var prepare: (@Sendable (Database) throws -> Void)?
         /// Test hook: run at each step of making a library.
         var atCreateStep: (@Sendable (CreateStep) -> Void)?
+        /// Test hook: how long the order of a list is kept for its next page.
+        var orderTime = KeptOrders.time
 
         /// The places in making a library where a test looks or meddles.
         enum CreateStep: Sendable {
@@ -61,7 +63,7 @@ public final class LibraryStore: Sendable {
     /// The files adds were bringing in when Squurl last ended, until they are looked at.
     let unfinishedAdds: Mutex<[IncomingNote]>
     /// The orders whose pages are being asked for (`orderedPage`).
-    let keptOrders = KeptOrders()
+    let keptOrders: KeptOrders
     let clock: @Sendable () -> Date
     let lock: LibraryLock
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
@@ -105,6 +107,7 @@ public final class LibraryStore: Sendable {
         self.warnings = package.warnings()
         self.pool = pool
         self.appClientID = appClientID
+        self.keptOrders = KeptOrders(time: options.orderTime)
         self.clock = options.clock
         self.lastWrite = LastWrite(clock: options.clock)
         self.dailySnapshotAtStart = options.dailySnapshot
