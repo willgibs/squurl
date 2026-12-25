@@ -94,10 +94,11 @@ import Testing
         let root = try Self.fill(
             h.dir,
             [
-                "In/a.gif", "In/.b.gif", "In/Lib.eaglelib/images/c.gif", "In/Tool.app/d.gif",
-                "In/noending",
+                "In/a.gif", "In/.b.gif", "In/Work.library/images/K1.info/c.gif",
+                "In/Tool.app/d.gif", "In/noending",
             ])
         let folder = root.appending(path: "In")
+        try Data("{}".utf8).write(to: folder.appending(path: "Work.library/metadata.json"))
         try Data("words".utf8).write(to: folder.appending(path: "e.txt"))
         try Data("words".utf8).write(to: folder.appending(path: "words"))
         try Data("words".utf8).write(to: folder.appending(path: ".gone.gif.icloud"))
@@ -113,6 +114,38 @@ import Testing
             move.leftOut
                 == API.MoveLeftOut(
                     other: 2, cloud: 1, cloudFolders: 0, links: 1, packages: 2, unreadable: 1))
+    }
+
+    @Test func anEagleLibraryIsNoFolderOfFolders() async throws {
+        let h = try Harness()
+        let root = try Self.fill(
+            h.dir, ["Work.library/images/K1.info/a.gif", "Work.library/images/K2.info/b.gif"])
+        let library = root.appending(path: "Work.library")
+        // Called one, and a folder like any other.
+        #expect(!FolderWalk.isEagleLibrary(library.path))
+        let plain = try await Self.ready(h, library)
+        #expect(plain.found.images == 2)
+
+        let list = library.appending(path: "metadata.json")
+        try FileManager.default.createDirectory(at: list, withIntermediateDirectories: true)
+        #expect(!FolderWalk.isEagleLibrary(library.path), "a folder is no list")
+        try FileManager.default.removeItem(at: list)
+        try Data().write(to: list)
+        let move = try await Self.ready(h, library)
+        #expect(move.blocked == .nothingFound)
+        #expect(move.leftOut.packages == 1)
+        #expect(move.found == API.MoveFound(images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0))
+        await #expect(throws: CoreError.self) {
+            _ = try await h.core.moves.start(move.id, by: Self.caller(h))
+        }
+
+        // Its list is only in iCloud, as an older macOS leaves it.
+        try FileManager.default.moveItem(
+            at: list, to: library.appending(path: ".metadata.json.icloud"))
+        #expect(FolderWalk.isEagleLibrary(library.path))
+        let other = root.appending(path: "Work")
+        try FileManager.default.moveItem(at: library, to: other)
+        #expect(!FolderWalk.isEagleLibrary(other.path))
     }
 
     @Test func tooManyFilesAreRefusedAndNotListed() async throws {

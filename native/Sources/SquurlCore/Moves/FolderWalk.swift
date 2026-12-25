@@ -89,6 +89,11 @@ struct FolderWalk: Sendable {
                 _ = take((path as NSString).lastPathComponent, info, in: index)
                 continue
             }
+            // Its folders are Eagle's own, one for each picture.
+            guard !Self.isEagleLibrary(path) else {
+                leftOut.packages += 1
+                continue
+            }
             // Its own files, and the folders that wait, with the names on the way to each.
             var waiting: [(path: String, names: [String])] = [(path, [])]
             let own = Self.title((path as NSString).lastPathComponent)
@@ -234,10 +239,23 @@ struct FolderWalk: Sendable {
     private static func isPackage(_ path: String, _ name: String) -> Bool {
         let ext = (name as NSString).pathExtension.lowercased()
         guard !ext.isEmpty else { return false }
-        // The Finder knows an Eagle library as one only where Eagle is installed.
-        if ext == "eaglelib" || ext == "squurllibrary" { return true }
+        // The Finder need not know either as one.
+        if ext == "squurllibrary" || isEagleLibrary(path) { return true }
         let url = URL(fileURLWithPath: path, isDirectory: true)
         return (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
+    }
+
+    /// Whether a folder is a library of Eagle's: `Name.library`, with its list of folders in
+    /// `metadata.json` and a folder for each picture in `images`. Others may be called that as well.
+    static func isEagleLibrary(_ path: String) -> Bool {
+        guard (path as NSString).pathExtension.lowercased() == "library" else { return false }
+        func isThere(_ name: String, _ kind: mode_t) -> Bool {
+            var info = stat()
+            return lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == kind
+        }
+        // The second is how an older macOS leaves a file that is only in iCloud.
+        return isThere("images", S_IFDIR)
+            && (isThere("metadata.json", S_IFREG) || isThere(".metadata.json.icloud", S_IFREG))
     }
 
     /// The older of the two dates, made and changed, in milliseconds; 0 when neither says anything:
