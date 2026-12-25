@@ -289,11 +289,13 @@ import UniformTypeIdentifiers
         #expect(own["CFBundleTypeIconFile"] as? String == "CollectionFile")
         for document in documents.dropFirst() {
             #expect(document["CFBundleTypeRole"] as? String == "Viewer")
-            #expect(document["LSHandlerRank"] as? String == "Alternate")
         }
-        // Then what shows as a picture, and folders, which the Dock icon takes.
+        // Then what shows as a picture, and folders, which the Dock icon takes. An Eagle library is
+        // taken there alone: a double click on one is never Squurl's, whatever else is installed.
         let given = documents.dropFirst().map { $0["LSItemContentTypes"] as? [String] }
-        #expect(given == [Self.mediaTypes, ["public.folder"]])
+        #expect(given == [Self.mediaTypes, ["public.folder"], [FileIntakeTests.libraryType]])
+        let ranks = documents.dropFirst().map { $0["LSHandlerRank"] as? String }
+        #expect(ranks == ["Alternate", "Alternate", "None"])
         #expect(plist["CFBundleURLTypes"] == nil)
         let service = try #require((plist["NSServices"] as? [[String: Any]])?.first)
         #expect(service["NSMessage"] as? String == "addToSquurl")

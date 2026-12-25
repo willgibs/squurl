@@ -70,6 +70,21 @@
 				<string>public.folder</string>
 			</array>
 		</dict>
+		<!-- An Eagle library where Eagle is installed: macOS makes this name out of the ending "library"
+		     on a folder that it shows as a file, which is no public.folder. The rank None takes it on the
+		     Dock icon, and never opens it: a double click is Eagle's. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Library</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>dyn.ah62d4qmuhk2x45dmqm3gc6x3</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
