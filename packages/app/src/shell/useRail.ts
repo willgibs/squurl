@@ -22,7 +22,7 @@ export interface RailPlace {
   over: Over;
   /** It can be seen, beside the page or over it. */
   shown: boolean;
-  onToggle(): void;
+  onToggle(byKey: boolean): void;
 }
 
 /**
@@ -77,23 +77,27 @@ export function useRail(
     if (slide && shell.current) slide(shell.current, grid.current?.controller, turn);
     else turn();
   }, [shell, grid, folds, isOver, ask, shows, besides, store]);
-  // A toggle that was clicked is gone once the rail turns: the other one takes the focus.
-  const onToggle = useCallback(() => {
-    toggle();
-    // Over the page the keys go to its rows (railOver.ts).
-    if (folds && !shown) return;
-    requestAnimationFrame(() => {
-      if (!focusIsFree()) return;
-      const other = shell.current?.querySelector<HTMLElement>(
-        shown ? ".sq-shell-rail-show" : ".sq-shell-rail-hide",
-      );
-      other?.focus({ preventScroll: true });
-    });
-  }, [shell, toggle, folds, shown]);
+  // A toggle that was pressed is gone once the rail turns: the other one takes the focus. It is
+  // ringed and says its hint only for one who came by the keys.
+  const onToggle = useCallback(
+    (byKey: boolean) => {
+      toggle();
+      // Over the page the keys go to its rows (railOver.ts).
+      if (folds && !shown) return;
+      requestAnimationFrame(() => {
+        if (!focusIsFree()) return;
+        const other = shell.current?.querySelector<HTMLElement>(
+          shown ? ".sq-shell-rail-show" : ".sq-shell-rail-hide",
+        );
+        other?.focus({ preventScroll: true, ...(byKey ? {} : { focusVisible: false }) });
+      });
+    },
+    [shell, toggle, folds, shown],
+  );
   // Turned by a key or the palette, the same where the toggle had the focus. A row that had it went
   // with the rail, and the page takes it (focusKept.ts).
   const turn = useCallback(() => {
-    if (document.activeElement?.closest(".sq-shell-rail-hide, .sq-shell-rail-show")) onToggle();
+    if (document.activeElement?.closest(".sq-shell-rail-hide, .sq-shell-rail-show")) onToggle(true);
     else toggle();
   }, [toggle, onToggle]);
 
