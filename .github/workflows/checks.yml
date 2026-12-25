@@ -165,7 +165,7 @@ jobs:
       # that they are HEIC on a real one is a test only a real Mac can pass (PipelineTests).
       - name: just swift
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'swift') }}
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: .github/watch.sh just swift
         env:
           # Three cores: side by side, the Swift tests that work a processor hard (a debug build of
