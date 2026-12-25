@@ -55,8 +55,12 @@ export interface LibraryView extends OrderedQuery {
    * closes, which shows the page it was over.
    */
   visits: number;
-  /** What the last `go` left to do on arrival; taken once. */
-  takeReveal(): Reveal | null;
+  /**
+   * What the last `go` with something to reveal left to do on arrival, once the window has gone there;
+   * null before that. It waits until it is `done`.
+   */
+  toReveal(): Reveal | null;
+  revealed(): void;
   search: SearchState;
 }
 
@@ -94,9 +98,10 @@ export function useLibraryView(o: {
   });
 
   // Not state: it is taken by the grid's own report that a view has loaded, and draws nothing.
-  const waiting = useRef<Reveal | null>(null);
+  const waiting = useRef<{ what: Reveal; visit: number } | null>(null);
   const setSearch = search.set;
   const [visits, setVisits] = useState(0);
+  const lastVisit = useRef(0);
   // A kept search with a condition this version cannot read finds nothing, as the core says of it:
   // the chips that can be read would find more than was asked for.
   const kept = searchOf(view);
@@ -108,8 +113,8 @@ export function useLibraryView(o: {
   const go = useCallback(
     (to: Destination) => {
       const closes = to.board === null && Object.keys(to).length === 1;
-      if (!closes) setVisits((n) => n + 1);
-      if (to.reveal) waiting.current = to.reveal;
+      if (!closes) setVisits(++lastVisit.current);
+      if (to.reveal) waiting.current = { what: to.reveal, visit: lastVisit.current };
       if (to.view) showView(to.view);
       if (to.mode) setMode(to.mode);
       // What a kept search asks for belongs to it, and stays behind with it.
@@ -122,10 +127,13 @@ export function useLibraryView(o: {
     },
     [showView, setSearch, begin],
   );
-  const takeReveal = useCallback(() => {
-    const r = waiting.current;
+  // The view that is left still tells of its rows until the next is drawn: they are not what was meant.
+  const toReveal = () => {
+    const to = waiting.current;
+    return to && to.visit <= visits ? to.what : null;
+  };
+  const revealed = useCallback(() => {
     waiting.current = null;
-    return r;
   }, []);
 
   return {
@@ -135,7 +143,8 @@ export function useLibraryView(o: {
     go,
     become: setView,
     visits,
-    takeReveal,
+    toReveal,
+    revealed,
     search,
     ...ordered,
   };

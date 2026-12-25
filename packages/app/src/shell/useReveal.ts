@@ -1,7 +1,7 @@
 // Shows saves where they are: at once when the grid that shows holds them, else by going to the view
 // that does and waiting for it to load.
 import type { Item, ItemID } from "@squurl/api/types";
-import type { RefObject } from "react";
+import { type RefObject, useEffect } from "react";
 import { type GridHandle, Selection } from "../grid/index.ts";
 import { useEvent } from "./hooks.ts";
 import type { LibraryView, Reveal } from "./useLibraryView.ts";
@@ -20,12 +20,14 @@ export interface Revealer {
 
 export function useReveal(o: {
   view: LibraryView;
+  /** The grid's rows are the view's own, not still those of the one before it. */
+  isHere: boolean;
   grid: RefObject<GridHandle<ItemID, Item> | null>;
   samples: SampleRun;
   /** The focused view on a save, or its step to it when it is open. */
   open(id: ItemID): void;
 }): Revealer {
-  const { view, grid, samples } = o;
+  const { view, isHere, grid, samples } = o;
   /** Does it in the grid as it is; false, and nothing done, when the save to open or show is not there. */
   const reveal = (what: Reveal): boolean => {
     const ctl = grid.current?.controller;
@@ -58,9 +60,19 @@ export function useReveal(o: {
     view.go({ view: at, search: NO_SEARCH, reveal: what });
   });
   const onLoaded = () => {
-    const what = view.takeReveal();
+    const what = isHere ? view.toReveal() : null;
+    if (!what) return;
+    view.revealed();
     // The save to show may have gone meanwhile; the others are selected all the same.
-    if (what && !reveal(what) && what.select) reveal({ select: what.select });
+    if (!reveal(what) && what.select) reveal({ select: what.select });
   };
+  // The view that was gone to showed already, and took the save in before this was drawn: it has
+  // nothing more to tell of.
+  const look = useEvent(() => {
+    const what = isHere ? view.toReveal() : null;
+    if (what && reveal(what)) view.revealed();
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each visit.
+  useEffect(() => look(), [view.visits]);
   return { openSave, showOwn, onLoaded };
 }

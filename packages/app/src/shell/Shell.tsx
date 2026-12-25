@@ -759,7 +759,13 @@ export function Shell({
     onBrowser: () => openSettings("browser"),
     onFolder: () => openSettings("capture"),
   });
-  const reveal = useReveal({ view: at, grid, samples, open: showSave });
+  const reveal = useReveal({
+    view: at,
+    isHere: rows.isCurrent,
+    grid,
+    samples,
+    open: showSave,
+  });
   const { openSave, onLoaded, showOwn: showOwnNow } = reveal;
   const showOwn = useCallback<typeof showOwnNow>(
     (...where) => {

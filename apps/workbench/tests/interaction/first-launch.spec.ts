@@ -398,6 +398,15 @@ test("opening and leaving the samples close the focused view", async ({ page }) 
   await expect.poll(() => total(page)).toBe(12);
 });
 
+/** The ids of the saves that are selected in the grid. */
+const selected = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    if (!ctl) return [];
+    const s = ctl.selection;
+    return (s.all ? s.toArray(ctl.rows.rows.map((r) => r[0])) : s.toArray(s.set)).map(String);
+  });
+
 test("Show in Squurl for a save of the person's while the samples show: they leave and it is focused", async ({
   page,
 }) => {
@@ -411,16 +420,7 @@ test("Show in Squurl for a save of the person's while the samples show: they lea
   await expect.poll(() => total(page)).toBeGreaterThan(100);
   await page.evaluate((x) => window.__firstLaunch?.showItem?.(x as never), id);
   await expect(note(page)).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const ctl = window.__squurlShell?.grid?.controller;
-        if (!ctl) return [];
-        const s = ctl.selection;
-        return (s.all ? s.toArray(ctl.rows.rows.map((r) => r[0])) : s.toArray(s.set)).map(String);
-      }),
-    )
-    .toEqual([id]);
+  await expect.poll(() => selected(page)).toEqual([id]);
   expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
 });
 
@@ -509,6 +509,43 @@ for (const [where, back] of [
     );
     await inSight(page, id);
     await expect(page.locator(".sq-grid-card[aria-selected='true']")).toHaveCount(1);
+  });
+}
+
+for (const from of ["All", "Inbox"] as const) {
+  test(`Show in Squurl right after a save shows it, from ${from} on a busy Mac`, async ({
+    page,
+  }) => {
+    await open(page, "many-saves");
+    const inbox = page.getByRole("link", { name: /^Inbox/ });
+    if (from === "Inbox") {
+      await inbox.click();
+      await expect(inbox).toHaveAttribute("aria-current", "page");
+      await expect.poll(() => total(page)).toBeGreaterThan(0);
+    }
+    const id = await page.evaluate(async (from) => {
+      const hooks = window.__firstLaunch;
+      if (!hooks) throw new Error("no story");
+      const { client } = hooks;
+      const { call } = client;
+      let late = 1;
+      // All takes the save in before the Inbox is there; or the Inbox itself has it late.
+      client.call = async (command, ...rest) => {
+        const { filter, ids } = { ...rest[0] } as { filter?: { scope?: string }; ids?: unknown };
+        const isLate = from === "All" ? filter?.scope === "unsorted" : command !== "items.add";
+        if (isLate && (from === "All" || (ids ?? filter)) && late-- > 0)
+          await new Promise((r) => setTimeout(r, 300));
+        return call.call(client, command, ...rest) as never;
+      };
+      const inputs = [{ kind: "note" as const, text: "Right after", title: "Right after" }];
+      const { outcomes } = await client.call("items.add", { inputs });
+      const { id } = outcomes[0] as { id: string };
+      hooks.showItem?.(id as never);
+      return id;
+    }, from);
+    await expect(inbox).toHaveAttribute("aria-current", "page");
+    await inSight(page, id);
+    await expect.poll(() => selected(page)).toEqual([id]);
   });
 }
 
