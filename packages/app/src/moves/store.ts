@@ -45,6 +45,8 @@ export interface MovesHooks {
   after(ms: number, run: () => void): () => void;
 }
 
+const GIVEN = { folders: "folder", eagle: "Eagle library", collection: "file" } as const;
+
 const reasonOf = (e: unknown): unknown =>
   e instanceof CoreError ? e.error.details?.reason : undefined;
 
@@ -188,7 +190,7 @@ export class MovesStore {
       const gone = reasonOf(e) === "folder_gone";
       this.hooks.onFailed(
         gone
-          ? `The ${this.moves.get(id)?.from === "eagle" ? "Eagle library" : "folder"} is not there. Connect its disk, then try again`
+          ? `The ${GIVEN[this.moves.get(id)?.from ?? "folders"]} is not there. Connect its disk, then try again`
           : `Could not bring it in: ${errorText(e)}`,
       );
       void this.read();
