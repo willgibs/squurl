@@ -17,8 +17,9 @@ enum PDFHandlers {
             throw CoreError.notFound("item", params.id.rawValue)
         }
         guard found.isPDF else {
-            // Nor has an SVG any; the person who opens one that could not be drawn has it tried again.
-            if call.caller.kind == .app { try await call.core.ingest.drawOnceMore(params.id) }
+            // Nothing else has any. The person who opens a picture, a video or an SVG that was given up
+            // on has it tried again.
+            if call.caller.kind == .app { try await call.core.ingest.makeOnceMore(params.id) }
             return nothing(.none)
         }
         var known = found.pages

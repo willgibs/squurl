@@ -111,3 +111,9 @@ export const isSvg = (item: Item): boolean => item.mime === "image/svg+xml";
 /** An SVG that is not drawn (yet): the core gives a color with the first picture of one, and the file
  * itself is never shown. It stands as a file does. */
 export const isUndrawn = (item: Item): boolean => isSvg(item) && item.color === undefined;
+
+/** A picture or a video of which no preview is made: not yet, or because it could not be. */
+export const isWithoutPreview = (item: Item): boolean =>
+  !isSvg(item) &&
+  (item.kind === "image" || item.kind === "gif" || item.kind === "video") &&
+  item.color === undefined;

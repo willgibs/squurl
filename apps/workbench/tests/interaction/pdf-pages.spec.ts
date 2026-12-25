@@ -375,6 +375,24 @@ test("one that does not open is tried once for each opening, whatever changes", 
   await expect(page.locator(".sq-focus-page")).toContainText("This PDF cannot be opened here");
 });
 
+test("a picture without a preview is asked about once for each opening, and one that has it never", async ({
+  page,
+}) => {
+  const opened = () => page.evaluate(() => window.__pdfOpened);
+  // The core tries once more to make it when it is asked (`IngestWorker.makeOnceMore`).
+  await open(page, "Bare picture");
+  await expect.poll(opened).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await card(page, "Bare picture").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(opened).toBe(2);
+  await open(page, "Drawn picture");
+  await expect(page.locator(".sq-focus-page, .sq-morph-image").first()).toBeAttached();
+  await page.waitForTimeout(200);
+  expect(await opened()).toBe(0);
+});
+
 test("a file replaced outside Squurl is counted and drawn anew where it is open", async ({
   page,
 }) => {

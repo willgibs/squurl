@@ -296,21 +296,31 @@ public actor IngestWorker {
         try await tryNow(pagesSpec(id, .init(once: true)))
     }
 
-    /// An SVG that was given up on is tried once more in each run when the person opens it, and one that
-    /// still waits is the next.
-    public func drawOnceMore(_ id: ItemID) async throws {
+    /// An SVG, a picture or a video that was given up on is tried once more in each run when the person
+    /// opens it, as a PDF is, and an SVG that still waits is the next.
+    public func makeOnceMore(_ id: ItemID) async throws {
         if try await store.tryNext(id) { return gate.wake() }
         guard let target = try await store.ingestTarget(id), target.isGivenUpOn,
-            let url = target.originalURL, MediaProbe.isNamedSVG(url), triedAgain.insert(id).inserted
+            let url = target.originalURL, triedAgain.insert(id).inserted
         else { return }
+        if MediaProbe.isNamedSVG(url) {
+            return try await tryNow(
+                IngestPipeline.spec(
+                    .drawing, id, payload: .init(force: true, again: true, once: true)))
+        }
+        // Perhaps it was given up on because it ends Squurl. It has no helper that would end in its place,
+        // so doing that once more is its last.
         try await tryNow(
-            IngestPipeline.spec(.drawing, id, payload: .init(force: true, again: true, once: true)))
+            IngestPipeline.spec(
+                .probe, id,
+                payload: .init(
+                    force: true, once: true, isFirst: true, stops: configuration.maxAttempts - 1)))
     }
 
     /// Queues what the person who opened it waits for, before all others.
     private func tryNow(_ spec: JobSpec) async throws {
         var spec = spec
-        spec.priority = 40
+        spec.priority = max(40, spec.priority)
         try await store.enqueue([spec], replacingQueued: true)
         gate.wake()
         progress.wake()
