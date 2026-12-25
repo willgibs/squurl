@@ -59,7 +59,12 @@ export { type SettingsPage, SettingsSurface } from "./components/Settings.tsx";
 export { SwatchButton } from "./components/Swatch.tsx";
 export { Tag } from "./components/Tag.tsx";
 export { type TagsOrder, TagsPage } from "./components/TagsPage.tsx";
-export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
+export {
+  createToastManager,
+  type ToastAlso,
+  ToastProvider,
+  useToast,
+} from "./components/Toast.tsx";
 export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
 export { cleanUntrustedText, tileLetter } from "./components/untrusted.ts";
 export { Icon } from "./components/util.tsx";
