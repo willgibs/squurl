@@ -230,12 +230,13 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
     if (focusWasInside) onFocusLeaving?.();
   }, [focusWasInside, onFocusLeaving]);
   // A menu closing after the bar did hands focus back to its trigger, which is inert by now: the
-  // grid gets it instead (the same place as when the bar closes first).
+  // grid gets it instead (the same place as when the bar closes first), unless the person has gone on
+  // to something else meanwhile: a menu that has just opened would close again.
   const openNow = useRef(open);
   openNow.current = open;
-  const menuFinalFocus = () => {
+  const menuFinalFocus = (_: unknown, movedOn: boolean) => {
     if (openNow.current) return undefined;
-    onFocusLeaving?.();
+    if (!movedOn) onFocusLeaving?.();
     return false;
   };
   return (
