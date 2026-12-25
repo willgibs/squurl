@@ -102,7 +102,7 @@ final class StandInDisks: Volumes {
             held.wait()
             held.signal()
         }
-        [own] + disks.withLock { $0.values.filter(\.isThere) }.map(volume)
+        return [own] + disks.withLock { $0.values.filter(\.isThere) }.map(volume)
     }
 
     func volume(of path: String) -> Volume? {
