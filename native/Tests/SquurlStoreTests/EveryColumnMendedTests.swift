@@ -18,6 +18,11 @@ import Testing
         }
     }
 
+    /// Which migrations ran is not guessed at, and SQLite reads its own tables itself.
+    private static func isNotAsked(_ table: String) -> Bool {
+        table == "grdb_migrations" || table.hasPrefix("sqlite_")
+    }
+
     // MARK: Faults
 
     enum Fault: String, CaseIterable {
@@ -126,8 +131,7 @@ import Testing
             try db.execute(sql: Self.more)
             var reached: [Fault: Set<String>] = [:]
             var (every, ruled, numbers) = (Set<String>(), Set<String>(), Set<String>())
-            for (table, columns) in try LibraryStore.ourTables(db) where table != "grdb_migrations"
-            {
+            for (table, columns) in try LibraryStore.ourTables(db) where !Self.isNotAsked(table) {
                 for column in columns {
                     let name = "\(table).\(column.name)"
                     every.insert(name)
@@ -185,7 +189,7 @@ import Testing
                 return try Self.withoutTriggers(db) {
                     var spoilt = 0
                     for (table, columns) in try LibraryStore.ourTables(db)
-                    where table != "grdb_migrations" {
+                    where !Self.isNotAsked(table) {
                         guard let spot = try Spot(table, db) else { continue }
                         // The rest of the row would be looked for by another key.
                         for column in columns where !column.isKey {
