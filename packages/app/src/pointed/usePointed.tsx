@@ -452,8 +452,13 @@ export function usePointed(p: PointedOnStage): Pointed {
       (r) => {
         took(itemKey, (all) => [...all.filter((d) => d.id !== r.detail.id), r.detail]);
         if (now.current.hand === sent) set({ hand: null });
-        // It shows where it lands, past a list that is folded too.
-        if (props.current.itemKey === itemKey) set({ fresh: r.detail.id, open: true });
+        // It shows where it lands: a list that would fold it away opens. One with room for it stays
+        // as it is, so that what an agent adds after it does not unfold the list.
+        if (props.current.itemKey === itemKey) {
+          const before = live.current.details.filter((d) => d.id !== r.detail.id).length;
+          const hides = before >= rowsShown(before + 1, false);
+          set({ fresh: r.detail.id, open: now.current.open || hides });
+        }
         announce("Added the detail");
       },
       (e: unknown) => {

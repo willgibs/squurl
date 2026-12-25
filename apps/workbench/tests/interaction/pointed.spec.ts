@@ -686,6 +686,24 @@ test("a sixth unfolds the list, so that it shows where it landed", async ({ page
   await expect(page.getByRole("button", { name: "Show Less" })).toBeVisible();
 });
 
+test("many by an agent after the person's own fold the list", async ({ page }) => {
+  await open(page, "Plain poster");
+  await page.getByRole("button", { name: "Add a Detail" }).click();
+  await drag(page, [0.1, 0.3], [0.2, 0.35]);
+  await page.keyboard.press("Enter");
+  await expect(rows(page)).toHaveCount(1);
+  await page.evaluate(async () => {
+    const p = window.__pointed;
+    for (let i = 0; i < 7; i++)
+      await p?.agent.call("details.add", {
+        itemId: p.ids["Plain poster"] as never,
+        place: { x: 0.1 * i, y: 0.6, width: 0.05, height: 0.05 },
+      });
+  });
+  await expect(page.getByRole("button", { name: "Show All · 8 details" })).toBeVisible();
+  await expect(rows(page)).toHaveCount(4);
+});
+
 test("with the Inspector hidden the line says what to do, and the words stand under their part", async ({
   page,
 }) => {
