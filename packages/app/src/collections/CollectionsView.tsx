@@ -1,14 +1,20 @@
 // The Collections page: one shelf for each collection, its pictures whole, running off the
 // window's edge; a collection inside another follows it, smaller. Collections are made, renamed,
-// recolored, given a cover, moved and deleted here; a press on a shelf opens its own page.
+// recolored, given a cover, moved and deleted here; a press on a shelf opens its own page. After
+// them stand the kept searches, each a shelf of what it finds now.
 //
 // Every shelf's place is worked out, never measured (shelfLayout.ts), and only the shelves in
 // view have elements and are read from the core.
-import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, ItemID, KeptSearch } from "@squurl/api/types";
 import {
   applyReorder,
+  type Catalog,
   type CollectionMark,
+  isSearchShelf,
   reorderPlan,
+  type SearchClock,
+  type ShelfID,
+  type Shelved,
   siblingIndex,
   siblingPlace,
 } from "@squurl/data";
@@ -18,6 +24,7 @@ import {
   type ReactElement,
   type PointerEvent as ReactPointerEvent,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -28,11 +35,15 @@ import {
 import { autoscrollVelocity, scrollSpeed } from "../grid/window.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { onResize } from "../resize.ts";
+import { about } from "../searches/about.ts";
+import { SearchMenu } from "../searches/SearchMenu.tsx";
+import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { isMenuKey } from "../shell/keys.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { LoadingState } from "../shell/States.tsx";
 import type { CardSize } from "../shell/views.ts";
 import { CollectionMenu, ColorPicker } from "./CollectionMenu.tsx";
+import { CollectionPicturesContext } from "./CollectionPicture.tsx";
 import { NameField } from "./NameField.tsx";
 import { type MenuAnchor, Shelf, type ShelfActions } from "./Shelf.tsx";
 import {
@@ -42,6 +53,7 @@ import {
   SHELF_NAME,
   SHELVES_TOP,
   type ShelfPlace,
+  searchesInOrder,
   shelfAt,
   shelvesBetween,
   shelvesInOrder,
@@ -60,6 +72,15 @@ const SETTLE_MS = 90;
 
 export interface CollectionsViewProps {
   collections: readonly Collection[];
+  searches: readonly KeptSearch[];
+  /** What can be done with a kept search. */
+  kept: KeptSearches;
+  /** A shelf to show at the top of the page, until it stands there. */
+  goTo: ShelfID | null;
+  onThere(): void;
+  /** By which what a kept search asks for is named. */
+  catalog: Catalog;
+  clock: SearchClock;
   status: "loading" | "ready" | "error";
   ctl: CollectionsController;
   size: CardSize;
@@ -70,16 +91,16 @@ export interface CollectionsViewProps {
   /** Collections an agent app changed: a dot by their names. */
   marks: ReadonlyMap<CollectionID, CollectionMark>;
   mediaOf: MediaOf;
-  /** A new board of everything in a collection. */
-  onNewBoard(id: CollectionID): void;
-  /** Opens a collection's own page, at the item that was pressed. */
-  onOpen(id: CollectionID, item?: ItemID): void;
+  /** A new board of everything in a collection, or of what a search finds now. */
+  onNewBoard(of: Shelved): void;
+  /** Opens a shelf's own page, at the item that was pressed. */
+  onOpen(id: ShelfID, item?: ItemID): void;
 }
 
 export function CollectionsView(p: CollectionsViewProps): ReactElement {
   const shelves = p.ctl.shelves;
   if (p.status === "loading" || !shelves) return <LoadingState />;
-  if (p.collections.length === 0 && !p.ctl.creating) {
+  if (p.collections.length + p.searches.length === 0 && !p.ctl.creating) {
     return (
       <div className="sq-shell-state sq-collections-none" role="status">
         <h2 className="sq-shell-state-title">No collections yet</h2>
@@ -113,7 +134,7 @@ function useLinger(on: boolean, ms: number): boolean {
 }
 
 interface Drag {
-  id: CollectionID;
+  id: ShelfID;
   /** Where it would land in the list without it. */
   to: number;
   /** Its name's top as the pointer holds it, in the page. */
@@ -121,12 +142,12 @@ interface Drag {
 }
 
 interface MenuState {
-  collection: Collection;
+  of: Shelved;
   anchor: MenuAnchor;
 }
 
 function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactElement {
-  const { ctl, onOpen, shelves, collections, size } = p;
+  const { ctl, onOpen, shelves, collections, size, kept } = p;
   const { sort } = ctl;
   // The order of the collections' own pages: a shelf starts as its page does.
   const [itemOrder] = usePreference(PREFERENCES.order);
@@ -138,10 +159,18 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   // A drag in progress shows the order the drop would make, before it is sent.
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dragId, dragTo] = drag ? [drag.id, drag.to] : [null, 0];
-  const shown = useMemo(() => {
-    const plan = dragId ? reorderPlan(base, dragId, dragTo) : null;
-    return plan ? applyReorder(base, plan) : base;
-  }, [base, dragId, dragTo]);
+  const found = useMemo(() => searchesInOrder(p.searches, sort), [p.searches, sort]);
+  const shown = useMemo((): Shelved[] => {
+    const held = dragId ? found.find((s) => s.id === dragId) : undefined;
+    if (held) {
+      const rest = found.filter((s) => s !== held);
+      return [...base, ...rest.slice(0, dragTo), held, ...rest.slice(dragTo)];
+    }
+    const plan = dragId ? reorderPlan(base, dragId as CollectionID, dragTo) : null;
+    return [...(plan ? applyReorder(base, plan) : base), ...found];
+  }, [base, found, dragId, dragTo]);
+  /** The first search's place among the shelves. */
+  const searchesAt = base.length;
 
   // ------------------------------------------------------------------ the view
 
@@ -150,21 +179,27 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   // An empty collection is one low row, and a whole shelf to aim at while something may drop on
   // it. A page of empty ones has one full shelf, the first, so it is not a list of slots.
   const open = useLinger(p.receiving, DROP_LINGER_MS);
-  const isEmpty = (c: Collection) => (shelves.store.get(c.id)?.total ?? c.itemCount) === 0;
+  // A search with nothing takes nothing in, so it stays low.
+  const isEmpty = (c: Shelved) =>
+    (shelves.store.get(c.id)?.total ?? (isSearchShelf(c) ? undefined : c.itemCount)) === 0;
   const empty = shown.map(isEmpty);
   const allEmpty = !empty.includes(false);
-  const low = empty.map((x, i) => (x && !open && !(allEmpty && i === 0) ? "1" : "0")).join("");
+  const low = empty
+    .map((x, i) => (x && (i >= searchesAt || (!open && !(allEmpty && i === 0))) ? "1" : "0"))
+    .join("");
   const layout = useMemo(() => {
-    const ids = new Set(shown.map((c) => c.id));
+    const ids = new Set<ShelfID>(shown.map((c) => c.id));
     const kinds = shown.map((c, i) => ({
-      inside: !!c.parentId && ids.has(c.parentId),
+      inside: !isSearchShelf(c) && !!c.parentId && ids.has(c.parentId),
       low: low[i] === "1",
     }));
-    // The one being named holds nothing yet: only its name shows.
-    if (ctl.creating) kinds.push({ inside: false, low: true });
-    return placeShelves(kinds, size, view.height);
-  }, [shown, low, ctl.creating, size, view]);
-  const { places } = layout;
+    // The one being named holds nothing yet: only its name shows, after the other collections.
+    if (ctl.creating) kinds.splice(searchesAt, 0, { inside: false, low: true });
+    const { places, height } = placeShelves(kinds, size, view.height);
+    const [newPlace] = ctl.creating ? places.splice(searchesAt, 1) : [];
+    return { places, newPlace, height };
+  }, [shown, searchesAt, low, ctl.creating, size, view]);
+  const { places, newPlace } = layout;
   const [from, to] = shelvesBetween(places, top - NEAR, top + view.height + NEAR);
 
   useLayoutEffect(() => {
@@ -181,6 +216,15 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   }, [view, shelves]);
   const placesNow = useRef(places);
   placesNow.current = places;
+  // A shelf asked for from the sidebar comes to the top, and is the page's Tab stop.
+  const { goTo, onThere } = p;
+  useLayoutEffect(() => {
+    const at = placesNow.current[shown.findIndex((c) => c.id === goTo)];
+    if (!goTo || !at || !restored.current || !root.current) return;
+    root.current.scrollTop = at.y - SHELVES_TOP;
+    setActiveId(goTo);
+    onThere();
+  });
   const pace = useRef({ top: 0, t: 0, timer: 0 });
   const [fast, setFast] = useState(false);
   useEffect(() => () => clearTimeout(pace.current.timer), []);
@@ -234,23 +278,37 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     if (view.height > 0 && !fast) shelves.store.want(wanted);
   }, [shelves, wantedKey, view.height, fast]);
   useLayoutEffect(() => {
-    shelves.store.follow(collections, itemOrder, p.hiddenCount);
-  }, [shelves, collections, itemOrder, p.hiddenCount]);
+    shelves.store.follow(collections, itemOrder, p.hiddenCount, p.searches);
+  }, [shelves, collections, itemOrder, p.hiddenCount, p.searches]);
+  // What a search is found to hold here gives it its picture.
+  const { searches: marks } = useContext(CollectionPicturesContext);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` says that a shelf was read.
+  useEffect(() => {
+    for (const s of p.searches) {
+      const shelf = shelves.store.get(s.id);
+      if (shelf)
+        marks?.found(
+          s.id,
+          shelf.rows.map((r) => r[0]),
+          shelf.rows.length >= shelf.total,
+        );
+    }
+  }, [marks, shelves, p.searches, version]);
   // Out of sight, nothing is read.
   useEffect(() => () => shelves.store.want([]), [shelves]);
 
   // ------------------------------------------------------------------ focus
 
   // The shelf that holds the page's one Tab stop (roving), and whether to move focus to it.
-  const [activeId, setActiveId] = useState<CollectionID | null>(shelves.place.opened);
+  const [activeId, setActiveId] = useState<ShelfID | null>(shelves.place.opened);
   const focusWanted = useRef(false);
-  const [renaming, setRenaming] = useState<CollectionID | null>(null);
+  const [renaming, setRenaming] = useState<ShelfID | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [colorFor, setColorFor] = useState<Collection | null>(null);
   const active = shown.some((c) => c.id === activeId) ? activeId : (shown[0]?.id ?? null);
 
   const linkOf = useCallback(
-    (id: CollectionID | null) =>
+    (id: ShelfID | null) =>
       id ? (list.current?.querySelector<HTMLElement>(`[data-collection="${id}"]`) ?? null) : null,
     [],
   );
@@ -263,7 +321,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     if (el.scrollTop > high) el.scrollTop = high;
     else if (el.scrollTop < low) el.scrollTop = Math.min(low, high);
   }, []);
-  const focusShelf = useCallback((id: CollectionID | null) => {
+  const focusShelf = useCallback((id: ShelfID | null) => {
     setActiveId(id);
     focusWanted.current = true;
   }, []);
@@ -282,7 +340,6 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       ctl.clearCreated();
     }
   }, [ctl, collections, focusShelf]);
-  const newPlace = ctl.creating ? places[shown.length] : undefined;
   const newAt = newPlace?.y;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the new shelf appears.
   useLayoutEffect(() => {
@@ -291,22 +348,28 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
 
   // Keyboard and menu moves step among the collections that share a parent, so a parent passes
   // over another's children (and takes its own along) instead of landing inside a family.
-  const moveBy = (c: Collection, delta: number) => {
+  const moveBy = (c: Shelved, delta: number) => {
     if (sort !== "custom") return;
+    if (isSearchShelf(c)) {
+      focusShelf(c.id);
+      kept.move(c.id, delta);
+      return;
+    }
     const at = siblingIndex(base, c.id, delta);
     if (at === null) return;
     focusShelf(c.id);
     void ctl.move(c, base, at);
   };
 
-  const remove = (c: Collection) => {
+  const remove = (c: Shelved) => {
     // Focus moves to the next shelf that survives (the collections inside `c` go with it).
     const i = shown.findIndex((x) => x.id === c.id);
-    const survives = (x: Collection) => x.id !== c.id && x.parentId !== c.id;
+    const survives = (x: Shelved) => x.id !== c.id && (isSearchShelf(x) || x.parentId !== c.id);
     const next =
       shown.slice(i + 1).find(survives) ?? [...shown.slice(0, i)].reverse().find(survives) ?? null;
     if (next) focusShelf(next.id);
-    void ctl.remove(c, collections);
+    if (isSearchShelf(c)) kept.remove(c.id);
+    else void ctl.remove(c, collections);
   };
 
   const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -329,7 +392,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       if (next) focusShelf(next.id);
     } else if (e.key === "F2") setRenaming(c.id);
     else if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey) remove(c);
-    else if (isMenuKey(e)) setMenu({ collection: c, anchor: linkOf(c.id) ?? row });
+    else if (isMenuKey(e)) setMenu({ of: c, anchor: linkOf(c.id) ?? row });
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -344,14 +407,17 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
   const stopDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => stopDrag.current?.(), []);
 
-  const onPointerDown = (e: ReactPointerEvent<HTMLElement>, c: Collection) => {
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>, c: Shelved) => {
     const el = root.current;
     if (e.button !== 0 || sort !== "custom" || renaming || !el) return;
     const start = { x: e.clientX, y: e.clientY };
     const own = places[shown.findIndex((x) => x.id === c.id)]?.y ?? 0;
     const grabbed = own - (start.y + el.scrollTop);
     let point = start.y;
-    let landing = base.findIndex((x) => x.id === c.id);
+    // A collection moves among the collections, and a search among the searches.
+    const among: readonly Shelved[] = isSearchShelf(c) ? found : base;
+    const first = isSearchShelf(c) ? searchesAt : 0;
+    let landing = among.findIndex((x) => x.id === c.id);
     let dragging = false;
     let frame = 0;
     let last = 0;
@@ -359,10 +425,10 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       const y = point + el.scrollTop + grabbed;
       const now = shownNow.current;
       const at = now.findIndex((x) => x.id === c.id);
-      const over = shelfAt(placesNow.current.slice(0, now.length), y);
+      const over = first + shelfAt(placesNow.current.slice(first, first + among.length), y);
       const target = now[over];
       if (target && over !== at) {
-        const rest = base.filter((x) => x.id !== c.id);
+        const rest = among.filter((x) => x.id !== c.id);
         landing = rest.findIndex((x) => x.id === target.id) + (over > at ? 1 : 0);
       }
       setDrag({ id: c.id, to: landing, y });
@@ -399,7 +465,9 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       setDrag(null);
       focusShelf(c.id);
       // A consent panel that appeared mid-drag owns the window: the drop does nothing.
-      if (drop && !modalOpen()) void ctl.move(c, base, landing);
+      if (!drop || modalOpen()) return;
+      if (isSearchShelf(c)) kept.moveTo(c.id, landing);
+      else void ctl.move(c, base, landing);
     };
     const end = (ev: PointerEvent) => finish(ev.type === "pointerup");
     const onEscape = (ev: globalThis.KeyboardEvent) => {
@@ -431,9 +499,11 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       if (!left) focusShelf(c.id);
       // `c` is the collection as it is now: another client may have renamed it while the field
       // was open, and an untouched field never puts the old name back.
-      if (name !== null) void ctl.rename(c, name);
+      if (name === null) return;
+      if (isSearchShelf(c)) kept.renameTo(c.id, name);
+      else void ctl.rename(c, name);
     },
-    onMenu: (c, anchor) => setMenu({ collection: c, anchor }),
+    onMenu: (c, anchor) => setMenu({ of: c, anchor }),
   };
   // One set of handlers for the page's life, so a shelf is drawn again only for its own changes.
   const latest = useRef(live);
@@ -446,13 +516,14 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     onMenu: (c, anchor) => latest.current.onMenu(c, anchor),
   }));
 
+  const menuOf = menu?.of;
   // In view, and those something holds on to: the Tab stop, an open field or menu, a drag.
-  const held = new Set([active, renaming, menu?.collection.id, colorFor?.id, dragId]);
+  const held = new Set([active, renaming, menu?.of.id, colorFor?.id, dragId]);
   const near = (i: number) => i >= from && i < to;
   const drawn = shown.flatMap((c, i) => (near(i) || held.has(c.id) ? [i] : []));
   const tops = new Map(
     drawn.map((i) => {
-      const id = (shown[i] as Collection).id;
+      const id = (shown[i] as Shelved).id;
       return [id, drag?.id === id ? drag.y : (places[i] as ShelfPlace).y];
     }),
   );
@@ -475,20 +546,22 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
         {view.height === 0
           ? null
           : drawn.map((i) => {
-              const c = shown[i] as Collection;
+              const c = shown[i] as Shelved;
+              const own = isSearchShelf(c) ? null : c;
               const place = places[i] as ShelfPlace;
               return (
                 <Shelf
                   key={c.id}
                   c={c}
-                  parent={c.parentId ? shown.find((x) => x.id === c.parentId) : undefined}
+                  parent={own?.parentId ? base.find((x) => x.id === own.parentId) : undefined}
+                  about={isSearchShelf(c) ? about(c, p.catalog, p.clock) : undefined}
                   index={i}
                   count={shown.length}
                   place={place}
                   width={view.width}
                   emptyWidth={Math.round((SHELF_HEIGHTS[size].own * 4) / 3)}
                   items={shelves.store.get(c.id)}
-                  mark={p.marks.get(c.id)}
+                  mark={own ? p.marks.get(own.id) : undefined}
                   tabbable={c.id === active}
                   renaming={renaming === c.id}
                   draggable={sort === "custom"}
@@ -530,24 +603,37 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
           if (!open) setMenu(null);
         }}
       >
-        {menu ? (
-          <CollectionMenu
-            state={menu}
+        {menuOf && isSearchShelf(menuOf) ? (
+          <SearchMenu
+            kept={menuOf}
+            anchor={menu?.anchor ?? null}
             keys
             canMove={sort === "custom"}
-            {...siblingPlace(base, menu.collection.id)}
-            finalFocus={() => linkOf(menu.collection.id)}
-            onOpen={() => actions.onOpen(menu.collection)}
-            onRename={() => setRenaming(menu.collection.id)}
-            onColor={() => setColorFor(menu.collection)}
-            onResetCover={() => void ctl.setCover(menu.collection, null)}
-            onNewBoard={
-              menu.collection.itemCount > 0 ? () => p.onNewBoard(menu.collection.id) : undefined
-            }
-            onMove={(d) => moveBy(menu.collection, d)}
+            index={found.findIndex((s) => s.id === menuOf.id)}
+            count={found.length}
+            finalFocus={() => linkOf(menuOf.id)}
+            onOpen={() => actions.onOpen(menuOf)}
+            onRename={() => setRenaming(menuOf.id)}
+            onNewBoard={isEmpty(menuOf) ? undefined : () => p.onNewBoard(menuOf)}
+            onMove={(d) => moveBy(menuOf, d)}
+            onDelete={() => remove(menuOf)}
+          />
+        ) : menu && menuOf ? (
+          <CollectionMenu
+            state={{ collection: menuOf, anchor: menu.anchor }}
+            keys
+            canMove={sort === "custom"}
+            {...siblingPlace(base, menuOf.id)}
+            finalFocus={() => linkOf(menuOf.id)}
+            onOpen={() => actions.onOpen(menuOf)}
+            onRename={() => setRenaming(menuOf.id)}
+            onColor={() => setColorFor(menuOf)}
+            onResetCover={() => void ctl.setCover(menuOf, null)}
+            onNewBoard={menuOf.itemCount > 0 ? () => p.onNewBoard(menuOf) : undefined}
+            onMove={(d) => moveBy(menuOf, d)}
             all={collections}
-            onNest={(parent) => void ctl.nest(menu.collection, parent)}
-            onDelete={() => remove(menu.collection)}
+            onNest={(parent) => void ctl.nest(menuOf, parent)}
+            onDelete={() => remove(menuOf)}
           />
         ) : null}
       </Menu>

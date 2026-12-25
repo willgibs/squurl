@@ -1,6 +1,7 @@
 // The list under the search capsule: what a typed form offers, a color said in plain words, or an
 // empty search's recent ones and conditions. The capsule decides what stands in it and takes the
 // keys, and this draws it: a part (parts.ts), since nothing of it is on the first screen.
+import type { KeptSearch } from "@squurl/api/types";
 import {
   type Choice,
   FORM_LABELS,
@@ -24,6 +25,8 @@ import {
   X,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { fullName } from "../collections/names.ts";
+import { SearchMark } from "../searches/SearchMark.tsx";
 import { marked, type PickList } from "./PickList.tsx";
 import { CHOOSE } from "./SearchCapsule.tsx";
 import { type ChipContext, chipIcon, chipName, chipText } from "./searchChip.tsx";
@@ -75,6 +78,8 @@ export interface SearchListProps {
   choosing: boolean;
   colorChoosing: boolean;
   said: SaidColor | null;
+  /** Kept searches, over the recent ones. */
+  keptOnes: readonly KeptSearch[];
   recent: readonly Search[];
   /** An empty search: its recent ones, then the conditions. */
   empty: boolean;
@@ -93,6 +98,7 @@ export function SearchList({
   choosing,
   colorChoosing,
   said,
+  keptOnes,
   recent,
   empty,
   onForget,
@@ -189,6 +195,17 @@ export function SearchList({
             <span className="sq-menu-label">{CHOOSE_COLOR}</span>
           </Option>
         ) : null}
+        {keptOnes.length > 0 ? (
+          <div className="sq-menu-group-label" role="presentation">
+            Searches
+          </div>
+        ) : null}
+        {keptOnes.map((s, i) => (
+          <Option key={s.id} id={`${list.id}-${i}`} on={i === at} row={rows[i]} list={list} i={i}>
+            <SearchMark id={s.id} />
+            <bdi className="sq-menu-label">{fullName(s)}</bdi>
+          </Option>
+        ))}
         {recent.length > 0 ? (
           <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
             Recent
@@ -208,7 +225,7 @@ export function SearchList({
           </div>
         ) : null}
         {recent.map((s, j) => {
-          const i = offered.length + j;
+          const i = keptOnes.length + j;
           return (
             <Option
               key={rows[i]?.key}
@@ -252,13 +269,15 @@ export function SearchList({
         })}
         {empty ? (
           <>
-            {recent.length > 0 ? <div className="sq-menu-separator" role="presentation" /> : null}
+            {keptOnes.length + recent.length > 0 ? (
+              <div className="sq-menu-separator" role="presentation" />
+            ) : null}
             <div className="sq-menu-group-label" role="presentation">
               Add a condition
             </div>
             <div className="sq-shell-suggest-forms" role="presentation">
               {FORMS.map((form, j) => {
-                const i = recent.length + j;
+                const i = keptOnes.length + recent.length + j;
                 return (
                   <Option
                     key={form}
@@ -280,7 +299,11 @@ export function SearchList({
       </div>
       {said ? null : (
         <div className="sq-shell-suggest-foot" aria-hidden="true">
-          {at < recent.length ? (
+          {at < keptOnes.length ? (
+            <>
+              <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">esc</Kbd> Close
+            </>
+          ) : at < keptOnes.length + recent.length ? (
             <>
               <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">⌘</Kbd>
               <Kbd variant="key">⌫</Kbd> Remove from Recent <Kbd variant="key">esc</Kbd> Close

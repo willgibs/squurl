@@ -21,6 +21,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   // File
   "collection.new": one("New Collection"),
   "board.new": { titles: ["New Board", "New Board from Selection"] },
+  "search.keep": { titles: ["Keep Search", "Keep Change to Search"] },
   "library.add": one("Add…"),
   "library.bringIn": one("Bring In a Folder…"),
   "item.openFocused": one("Open"),

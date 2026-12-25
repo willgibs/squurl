@@ -1,10 +1,33 @@
 // The rail's rows as Core API queries, and the words the library's views say about them.
-import type { CollectionID, ItemFilter, ItemKind, ItemSort, RGB24, TagID } from "@squurl/api/types";
-import { type Condition, colorOf, holdsWords, likeOf, type ViewQuery } from "@squurl/data";
+import type {
+  CollectionID,
+  ItemFilter,
+  ItemKind,
+  ItemSort,
+  RGB24,
+  SearchID,
+  TagID,
+} from "@squurl/api/types";
+import {
+  type Condition,
+  colorOf,
+  type SearchOrder,
+  searchOrders,
+  type ViewQuery,
+} from "@squurl/data";
+
+export { SEARCH_ORDERS, type SearchOrder, searchOrders } from "@squurl/data";
 
 export type FixedView = "all" | "inbox" | "hidden" | "trash";
-/** `tag:` is the library narrowed to one tag (opened from the command palette). */
-export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
+/**
+ * `tag:` is the library narrowed to one tag (opened from the command palette). `search:` is the
+ * library under a kept search, whose words and conditions are the search field's own.
+ */
+export type ViewId =
+  | FixedView
+  | `collection:${CollectionID}`
+  | `tag:${TagID}`
+  | `search:${SearchID}`;
 /**
  * The window's modes, in the switcher's order, which is also the order of their keys (Cmd+1,
  * Cmd+2, Cmd+3). The switcher, the keys and the palette's "Go to" commands are all made from this list; a
@@ -55,9 +78,6 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
  * waits until the contract counts views (1.1.0): no command of 1.0.0 records one.
  */
 export const ORDERS = ["newest", "oldest", "by_color"] as const satisfies readonly ItemSort[];
-/** The orders that belong to a search, which brings them (`searchOrders`). */
-export const SEARCH_ORDERS = ["nearest_color", "best_match"] as const satisfies readonly ItemSort[];
-export type SearchOrder = (typeof SEARCH_ORDERS)[number];
 export const ORDER_LABELS: Record<(typeof ORDERS)[number] | SearchOrder, string> = {
   nearest_color: "Closest Color",
   best_match: "Best Match",
@@ -75,20 +95,6 @@ export const ALIKE_ORDERS = ORDERS.filter((o) => o !== "by_color");
 /** Under a "Like" chip the Order holds "Most Alike" first. */
 export type ViewOrder = ItemSort | "alike";
 export const ALIKE_LABEL = "Most Alike";
-/**
- * The orders a search brings, which the Order holds above the window's own, the one it starts in
- * first. A Color chip brings "Closest Color", which tells more of its finds apart than words do;
- * words bring "Best Match". Under a "Like" chip "Most Alike" rules, and neither is there.
- */
-export function searchOrders(chips: readonly Condition[], text: string): readonly SearchOrder[] {
-  if (likeOf(chips) !== null) return [];
-  const orders: SearchOrder[] = [];
-  if (colorOf(chips) !== null) orders.push("nearest_color");
-  // As `queryFor` sends them.
-  if (holdsWords(text.trim())) orders.push("best_match");
-  return orders;
-}
-
 /** An order chosen in the View menu under a search: for that color only, or while it has words. */
 export interface ChosenSort {
   color: RGB24 | null;
@@ -147,6 +153,12 @@ export function tagOf(view: ViewId): TagID | null {
   return view.startsWith("tag:") ? (view.slice(4) as TagID) : null;
 }
 
+export const searchView = (id: SearchID): ViewId => `search:${id}`;
+
+export function searchOf(view: ViewId): SearchID | null {
+  return view.startsWith("search:") ? (view.slice(7) as SearchID) : null;
+}
+
 /**
  * The query behind a view, with the window's order and kinds (one choice for every view of the
  * library). The Inbox is the library items in no collection (`unsorted`).
@@ -186,7 +198,7 @@ export function viewLine(view: ViewId): string | null {
  */
 export function placeName(view: ViewId, collectionName: string): string {
   if (collectionOf(view)) return collectionName;
-  if (tagOf(view) || view === "all") return "the library";
+  if (tagOf(view) || searchOf(view) || view === "all") return "the library";
   if (view === "inbox") return "the Inbox";
   if (view === "trash") return "the Trash";
   return [...FIXED_VIEWS, ...FOOT_VIEWS].find((v) => v.id === view)?.label ?? "the library";

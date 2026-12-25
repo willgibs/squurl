@@ -26,6 +26,8 @@ export interface SearchFieldProps {
   children?: ReactNode;
   /** Run by the clear button after the text; given, the button shows without text too (a token). */
   onClear?: (() => void) | undefined;
+  /** Between the text and the clear button: what can be done with the search. */
+  action?: ReactNode;
   className?: string;
   inputRef?: Ref<HTMLInputElement>;
   "data-preview"?: string | undefined;
@@ -44,6 +46,7 @@ export function SearchField({
   shortcut,
   children,
   onClear,
+  action,
   className,
   inputRef,
   "data-preview": preview,
@@ -93,6 +96,7 @@ export function SearchField({
         autoComplete="off"
         spellCheck={false}
       />
+      {action}
       {text || onClear ? (
         <button
           type="button"

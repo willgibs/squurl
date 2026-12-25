@@ -127,6 +127,8 @@ export interface RailLinkProps {
   onMenu?: ((anchor: RailMenuAnchor) => void) | undefined;
   /** Its menu is open. */
   menuOpen?: boolean;
+  /** What is dropped on the row is refused: it does not light up. */
+  refuses?: boolean;
   "data-preview"?: string | undefined;
   /** Marks the row as a place saves can be dropped on (what a drop means is the app's). */
   "data-drop"?: string | undefined;
@@ -161,6 +163,7 @@ export function RailLink({
   onNavigate,
   onMenu,
   menuOpen = false,
+  refuses = false,
   "data-preview": preview,
   "data-drop": drop,
 }: RailLinkProps): ReactElement {
@@ -180,6 +183,7 @@ export function RailLink({
       data-preview={preview}
       data-drop={drop}
       data-menu-open={menuOpen ? "" : undefined}
+      data-refuses={refuses ? "" : undefined}
       onContextMenu={
         onMenu
           ? (e: MouseEvent) => {

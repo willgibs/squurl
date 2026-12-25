@@ -3,10 +3,14 @@
 // words found inside a picture and what asks for them, the ways in at a new library's foot, the end
 // of More Like This, and the questions with the dialog they stand in. One chunk (./parts.ts),
 // because each file more is a request more where the demo runs.
-export { PictureTextMatches } from "@squurl/data";
+export { PictureTextMatches, SearchPictures } from "@squurl/data";
 export { CollectionsView } from "../collections/CollectionsView.tsx";
 export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
 export { Shelves } from "../collections/shelves.ts";
+export { dropWords, giveTo } from "../searches/give.ts";
+export { searchActions } from "../searches/keeping.ts";
+export { GoneCondition, NewerSearch, NothingYet } from "../searches/SearchEmpty.tsx";
+export { SearchHead } from "../searches/SearchHead.tsx";
 export { AgentsPanel } from "./AgentsPanel.tsx";
 export { offerAnyApp } from "./anyAppOffer.ts";
 export { CollectionHead } from "./CollectionHead.tsx";

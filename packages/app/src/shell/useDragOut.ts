@@ -1,4 +1,4 @@
-import type { Board, BoardID, Collection, Item, ItemID } from "@squurl/api/types";
+import type { Board, BoardID, Collection, Item, ItemID, KeptSearch } from "@squurl/api/types";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { DRAG_OUT_MAX, dragOutSaves } from "../grid/drop.ts";
@@ -12,7 +12,7 @@ import {
 import type { HostServices } from "../host.ts";
 import { useEvent } from "./hooks.ts";
 import { errorText, missingWords } from "./messages.ts";
-import { dropLabel, railDrop } from "./Rail.tsx";
+import { dropLabel, type RailDrop, railDrop } from "./Rail.tsx";
 import type { Act } from "./useItemActions.ts";
 import type { GridSelection } from "./useSelection.ts";
 import type { Toast } from "./useUndoLog.ts";
@@ -69,7 +69,10 @@ export function useDragOut(o: {
   selection: GridSelection;
   collections: readonly Collection[];
   boards: readonly Board[];
+  searches: readonly KeptSearch[];
   addToBoard(id: BoardID, ids: ItemID[]): void;
+  /** Gives them what a kept search asks for, if it can be given. */
+  giveTo(kept: KeptSearch, ids: ItemID[]): void;
   dragOut: HostServices["dragOut"];
   isMissing(id: ItemID): boolean;
   /** Items are being dragged; and no more, a moment after: what took them has changed by then. */
@@ -79,6 +82,8 @@ export function useDragOut(o: {
 }): DragOut {
   const { grid, selection, dragOut, isMissing, act, toast } = o;
   const addToBoard = useEvent(o.addToBoard);
+  const giveTo = useEvent(o.giveTo);
+  const labelOf = useEvent((d: RailDrop, count: number) => dropLabel(d, count, o.collections));
   const { idsIn, records: recordsOf } = selection;
   const stack = useRef<DragStackHandle>(null);
   const { onDragging } = o;
@@ -100,7 +105,7 @@ export function useDragOut(o: {
   }, []);
   // The collections as they are when the drag passes over them, not as it started.
   const dropOn = useEvent((el: HTMLElement | null) =>
-    el ? railDrop(el.dataset.drop, o.collections, o.boards) : null,
+    el ? railDrop(el.dataset.drop, o.collections, o.boards, o.searches) : null,
   );
 
   const begin = useCallback(
@@ -145,7 +150,7 @@ export function useDragOut(o: {
       return followDrop(document, {
         move(x, y, target) {
           const d = targets ? dropOn(target) : null;
-          stack.current?.move(x, y, d ? dropLabel(d, count) : null, inRail(x, y));
+          stack.current?.move(x, y, d ? labelOf(d, count) : null, inRail(x, y));
         },
         drop(target) {
           over();
@@ -153,6 +158,7 @@ export function useDragOut(o: {
           // A consent panel that appeared mid-drag owns the window: the drop does nothing.
           if (!d || modalOpen()) return;
           if (d.kind === "board") addToBoard(d.id, ids());
+          else if (d.kind === "search") giveTo(d.kept, ids());
           else void act(d, ids());
         },
         cancel: over,
@@ -185,7 +191,7 @@ export function useDragOut(o: {
         },
       });
     },
-    [dropOn, act, addToBoard, dragOut, toast, isMissing, carry, onDragging],
+    [dropOn, act, addToBoard, giveTo, labelOf, dragOut, toast, isMissing, carry, onDragging],
   );
   const onStart = useCallback<DragOut["onStart"]>(
     (info, e) =>

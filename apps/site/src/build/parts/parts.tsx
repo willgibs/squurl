@@ -166,7 +166,9 @@ function Caption({ f }: { f: Facts }): ReactElement | null {
 
 function sort(f: Facts, { core, store, state }: Sorted): ReactElement {
   return (
-    <CollectionPicturesContext.Provider value={{ pictures: store.pictures, mediaOf }}>
+    <CollectionPicturesContext.Provider
+      value={{ pictures: store.pictures, searches: null, mediaOf }}
+    >
       <SortPage
         // Only a press asks the session for anything.
         session={{} as SortPageProps["session"]}
@@ -221,6 +223,7 @@ async function board(f: Facts): Promise<HTMLElement> {
         keepRecents: false,
         tags: [],
         collections: [],
+        searches: [],
         posts: false,
         mediaOf,
         files: {

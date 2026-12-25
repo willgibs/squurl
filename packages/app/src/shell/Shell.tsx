@@ -25,12 +25,19 @@ import type {
   Item,
   ItemID,
   ItemKind,
+  KeptSearch,
   NodeID,
   RGB24,
 } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
-import type { Condition, FoundWords, LibraryStoreOptions } from "@squurl/data";
+import {
+  type Condition,
+  type FoundWords,
+  isSearchID,
+  type LibraryStoreOptions,
+  type ShelfID,
+} from "@squurl/data";
 import { closeMenus, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
@@ -64,6 +71,8 @@ import { useRecent } from "../palette/recent.ts";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
+import { useKeptSearches } from "../searches/useKeptSearches.ts";
+import { useSearchPictures } from "../searches/useSearchPictures.ts";
 import { useSort } from "../sort/useSort.ts";
 import type { WallHandle } from "../wall/KeepAsPicture.tsx";
 import { BoardAgents } from "./AgentAtWork.tsx";
@@ -151,6 +160,8 @@ import {
   collectionView,
   MODES,
   type Mode,
+  searchOf,
+  searchView,
   tagOf,
   tagView,
   type ViewId,
@@ -197,6 +208,7 @@ declare global {
 }
 
 const NO_COLLECTIONS: readonly Collection[] = [];
+const NO_SEARCHES: readonly KeptSearch[] = [];
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -242,12 +254,21 @@ export function Shell({
   const closed = snap?.status === "error";
   const mediaOf = useMedia(host, store);
   const pageMedia = usePageMedia(host, store);
+  const searchPictures = useSearchPictures(client, store, !!snap?.searches.length, searchClock);
   const collectionPictures = useMemo(
-    () => ({ pictures: store?.pictures ?? null, mediaOf }),
-    [store, mediaOf],
+    () => ({
+      pictures: store?.pictures ?? null,
+      searches: searchPictures,
+      mediaOf,
+    }),
+    [store, searchPictures, mediaOf],
   );
   // The samples' marks are theirs for the run alone, like everything in them.
-  useKeptPicks(store?.pictures ?? null, samples.session ? undefined : snap?.info?.id);
+  useKeptPicks(
+    store?.pictures ?? null,
+    searchPictures,
+    samples.session ? undefined : snap?.info?.id,
+  );
   // The parts the first screen does not draw are fetched once it is drawn, just after it.
   const [drawn, setDrawn] = useState(false);
   const After = usePart(afterPart, drawn);
@@ -305,16 +326,19 @@ export function Shell({
   );
   const showView = useCallback((to: ViewId) => go({ view: to }), [go]);
   // A shelf opens at the picture that was pressed, and the keyboard goes on from there.
-  const openShelf = useCallback(
-    (id: CollectionID, item?: ItemID) => {
-      // Asked for first, so the grid stands where it opens before the flight measures it.
-      requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
-      showView(collectionView(id));
-      flight()?.open(id);
-    },
-    [flight, showView],
-  );
+  const openShelf = useEvent((id: ShelfID, item?: ItemID) => {
+    // Asked for first, so the grid stands where it opens before the flight measures it.
+    requestAnimationFrame(() => (item ? grid.current?.startAt(item) : grid.current?.focus()));
+    showRow(isSearchID(id) ? searchView(id) : collectionView(id));
+    flight()?.open(id);
+  });
   const showCollections = useCallback(() => go({ mode: "collections" }), [go]);
+  // To the first of the kept searches' shelves.
+  const [goToShelf, setGoToShelf] = useState<ShelfID | null>(null);
+  const showSearches = useEvent(() => {
+    showCollections();
+    setGoToShelf(snap?.searches[0]?.id ?? null);
+  });
   const inTrash = mode === "library" && view === "trash";
   const openId = collectionOf(view);
   const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
@@ -395,7 +419,13 @@ export function Shell({
     place: `${mode} ${view}`,
     notice,
   });
-  const collectionsPage = useCollections({ client, store, toast, showCollections });
+  const collectionsPage = useCollections({
+    client,
+    store,
+    toast,
+    clock: searchClock,
+    showCollections,
+  });
   const { startCreate, sort: shelfOrder, setSort: setShelfOrder } = collectionsPage;
   // The saves a new collection is being named for.
   const [newFor, setNewFor] = useState<ItemID[]>([]);
@@ -630,14 +660,13 @@ export function Shell({
 
   // Sort stands over the Inbox and ends as anything else is shown: another view by itself, and by
   // these where the view stays the Inbox. Rediscover lies over any view, and ends the same way.
-  const showRow = useCallback(
-    (to: ViewId) => {
-      if (to === "inbox") leaveSort();
-      showView(to);
-    },
-    [leaveSort, showView],
-  );
-  const rowMenu = useRowMenu({ collections, ctl: collectionsPage, boards, showRow, focusGrid });
+  // A kept search brings its own words and conditions along (useKeptSearches.ts).
+  const showRow = useEvent((to: ViewId) => {
+    const search = searchOf(to);
+    if (to === "inbox") leaveSort();
+    if (search) kept.open(search);
+    else showView(to);
+  });
   const { on: inRediscover, open: beginRediscover, leave: leaveRediscover } = rediscover;
   const openRediscover = useCallback(() => {
     leaveSort();
@@ -663,7 +692,7 @@ export function Shell({
         ? shownItem && !shownItem.hiddenAt && !shownItem.trashedAt && !sorting && !rediscover.on
           ? shownItem.id
           : null
-        : (at.board ?? (mode === "library" ? collectionOf(view) : null)),
+        : (at.board ?? (mode === "library" ? (collectionOf(view) ?? searchOf(view)) : null)),
   });
   const palettePlace: Place =
     stage.id !== null
@@ -735,10 +764,13 @@ export function Shell({
     selection,
     collections,
     boards: boardList.boards,
+    searches: snap?.searches ?? NO_SEARCHES,
     addToBoard: (id, ids) => {
       const board = boardList.boards.find((b) => b.id === id);
       if (board) addToBoard(board, ids);
     },
+    giveTo: (to, ids) =>
+      void smallPart.load().then((s) => s.giveTo({ client, toast }, to, collections, ids)),
     dragOut: useAnyAppOffer(host, toasts, () => openSettings("general")),
     isMissing: files.isMissing,
     onDragging: setDragging,
@@ -867,6 +899,30 @@ export function Shell({
     mediaOf,
     remove: search.remove,
   });
+  const kept = useKeptSearches({
+    client,
+    store,
+    snap,
+    view: at,
+    rows,
+    likeTitle: likeChip?.title,
+    pictures: searchPictures,
+    undo,
+    notice,
+  });
+  const rowMenu = useRowMenu({
+    collections,
+    ctl: collectionsPage,
+    searches: snap?.searches ?? NO_SEARCHES,
+    kept,
+    boards,
+    showRow,
+    focusGrid,
+  });
+  const { keep: keepSearch } = kept;
+  const keepNow = useEvent(keepSearch);
+  const { searching: canKeep, offered: keepOffered, gone: goneFromSearch } = kept;
+  const isKept = kept.shown !== null;
   // The live session's batch, kept the same object while its values are (the line is rebuilt on
   // every render), so the capsule's conditions change only when the count or time does.
   const lineBatch = changed.line?.batch;
@@ -885,8 +941,24 @@ export function Shell({
         client.call("library.colors").then((answer) => answer.colors.map((c) => c.color)),
       sampleColor: host.sampleColor,
       liveBatch,
+      gone: goneFromSearch,
+      kept: isKept,
+      keeping: canKeep ? { offered: keepOffered, onKeep: keepNow } : null,
     }),
-    [search.props, toResults, manageTags, likeChip, client, host.sampleColor, liveBatch],
+    [
+      search.props,
+      toResults,
+      manageTags,
+      likeChip,
+      client,
+      host.sampleColor,
+      liveBatch,
+      goneFromSearch,
+      isKept,
+      canKeep,
+      keepOffered,
+      keepNow,
+    ],
   );
   const { words, kinds, chips, setKinds } = search;
   // The kind chip's remove button: every kind again, focus back in the field it sat in.
@@ -966,6 +1038,20 @@ export function Shell({
     if (!everything.open) go({ mode: "library" });
     focusSearch();
   };
+  // The library is what the keys act on, and nothing is being written but the search itself.
+  const keepsSearch = () => {
+    const on = document.activeElement;
+    return (
+      mode === "library" &&
+      at.board === null &&
+      stage.id === null &&
+      !sorting &&
+      !rediscover.on &&
+      !start.whole &&
+      !closed &&
+      (!isTextField(on) || on === searchField.current || !!on?.closest(".sq-palette-layer"))
+    );
+  };
   const trashSelection = () => void actOnSelection({ kind: "trash" });
   useShellKeys({
     view: at,
@@ -985,6 +1071,9 @@ export function Shell({
     board: at.board ? { view: boardView, tidy: tidyBoard, close: closeBoard } : null,
     everything,
     searchLibrary,
+    keepSearch: () => {
+      if (keepsSearch()) keepSearch();
+    },
     undoLatest: undoNow,
     redoLatest: redoNow,
     trash: trashSelection,
@@ -1011,6 +1100,12 @@ export function Shell({
       inLibrary: () => mode === "library" && at.board === null,
       newCollection: startCreate,
       newBoard,
+      search: {
+        can: keepsSearch,
+        changed: kept.changed,
+        keep: keepSearch,
+        keepAsNew: kept.keepAsNew,
+      },
       selected: () => chosen,
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
@@ -1063,6 +1158,7 @@ export function Shell({
         on: mode === "library" && !at.board && chosen > 0,
       },
       "everything.see": { checked: everything.open },
+      "search.keep": { on: kept.changed },
       "focus.inspector": { on: inspectorState === "shown" },
       "selection.openFile": { title: openInTitle(sole?.app) },
       "selection.hide": { on: view === "hidden" },
@@ -1212,6 +1308,7 @@ export function Shell({
       keepRecents: !samples.session,
       tags: snap?.tags ?? [],
       collections,
+      searches: snap?.searches ?? NO_SEARCHES,
       posts,
       mediaOf,
       files,
@@ -1249,6 +1346,8 @@ export function Shell({
         selection={selection}
         collection={openCollection}
         collections={collections}
+        kept={kept}
+        onSearchMenu={rowMenu.onPage}
         agentLine={openId ? changed.line : null}
         problem={problem}
         trashCount={trashCount + boardList.trashed.length}
@@ -1273,6 +1372,12 @@ export function Shell({
       ) : (
         <Small.CollectionsView
           collections={collections}
+          searches={snap?.searches ?? NO_SEARCHES}
+          kept={kept}
+          goTo={goToShelf}
+          onThere={() => setGoToShelf(null)}
+          catalog={search.props.catalog}
+          clock={search.props.clock}
           status={snap?.status ?? "loading"}
           ctl={collectionsPage}
           size={size}
@@ -1281,7 +1386,7 @@ export function Shell({
           receiving={receiving}
           marks={changed.marks}
           mediaOf={mediaOf}
-          onNewBoard={(collectionId) => createBoard({ collectionId })}
+          onNewBoard={rowMenu.newBoard}
           onOpen={openShelf}
         />
       ),
@@ -1435,9 +1540,11 @@ export function Shell({
             staying={staying}
             marks={changed.marks}
             onLeaveSamples={samples.session ? samples.leave : undefined}
+            searches={snap?.searches ?? NO_SEARCHES}
             onRowMenu={rowMenu.open}
             menuOf={rowMenu.menuOf}
             naming={rowMenu.naming}
+            onAllSearches={showSearches}
             boards={boardList.boards}
             onBoard={showBoard}
             mode={mode}
@@ -1648,6 +1755,7 @@ export function Shell({
           mediaOf={mediaOf}
           openItem={openSave}
           openCollection={(c) => showView(collectionView(c.id))}
+          openSearch={(s) => kept.open(s.id)}
           openTag={(t) => showView(tagView(t.id))}
           recent={recent}
           boards={boardList.boards}

@@ -1,17 +1,23 @@
-import type { Collection } from "@squurl/api/types";
+import type { Collection, KeptSearch } from "@squurl/api/types";
+import { isSearchID, isSearchShelf, type Shelved } from "@squurl/data";
 import type { RailMenuAnchor } from "@squurl/ui";
 import { type ReactElement, useCallback, useState } from "react";
 import type { Boards } from "../boards/useBoards.ts";
 import type { CollectionsController } from "../collections/useCollections.ts";
 import { usePart } from "../lazy.ts";
+import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { smallPart } from "./parts.ts";
 import { isBoardID, type RailItem } from "./Rail.tsx";
 import type { RowMenuAt } from "./RowMenu.tsx";
-import { collectionView, type ViewId } from "./views.ts";
+import { collectionView, searchView, type ViewId } from "./views.ts";
 
 export interface RowMenus {
   /** Opens the menu of a row in the sidebar. */
   open(of: RailItem, anchor: RailMenuAnchor): void;
+  /** The same menu beside the name of the kept search that shows. */
+  onPage(of: KeptSearch, anchor: RailMenuAnchor): void;
+  /** A new board of everything in a collection, or of what a search finds now. */
+  newBoard(of: Shelved): void;
   /** The row whose menu is open. */
   menuOf: RailItem["id"] | null;
   /** The row whose name is being written, and its field. */
@@ -23,17 +29,25 @@ export interface RowMenus {
 export function useRowMenu(o: {
   collections: readonly Collection[];
   ctl: CollectionsController;
+  searches: readonly KeptSearch[];
+  kept: KeptSearches;
   boards: Boards;
   showRow(view: ViewId): void;
   focusGrid(): void;
 }): RowMenus {
-  const { ctl, boards } = o;
+  const { ctl, kept, boards } = o;
   const [at, setAt] = useState<RowMenuAt | null>(null);
   const [named, setNamed] = useState<RailItem | null>(null);
   const Small = usePart(smallPart, at !== null || named !== null);
+  const newBoard = (of: Shelved) =>
+    isSearchShelf(of)
+      ? void kept.newBoard(of, boards.create)
+      : boards.create({ collectionId: of.id });
   return {
     open: useCallback((of, anchor) => setAt({ of, anchor }), []),
-    menuOf: at?.of.id ?? null,
+    onPage: useCallback((of, anchor) => setAt({ of, anchor, onPage: true }), []),
+    newBoard,
+    menuOf: at && !at.onPage ? at.of.id : null,
     naming:
       named && Small
         ? {
@@ -43,6 +57,7 @@ export function useRowMenu(o: {
                 key={named.id}
                 of={named}
                 ctl={ctl}
+                kept={kept}
                 boards={boards}
                 onDone={() => setNamed(null)}
               />
@@ -55,13 +70,15 @@ export function useRowMenu(o: {
         onClose={() => setAt(null)}
         collections={o.collections}
         ctl={ctl}
+        searches={o.searches}
+        kept={kept}
         boards={boards}
         onOpen={(of) => {
           if (isBoardID(of.id)) boards.show(of.id);
-          else o.showRow(collectionView(of.id));
+          else o.showRow(isSearchID(of.id) ? searchView(of.id) : collectionView(of.id));
         }}
         onRename={setNamed}
-        onNewBoard={(of) => boards.create({ collectionId: of.id })}
+        onNewBoard={newBoard}
         focusGrid={o.focusGrid}
       />
     ) : null,

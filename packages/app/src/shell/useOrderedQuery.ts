@@ -1,7 +1,14 @@
 // What a search asks the core, in the order it is shown: for the library's page and for the library
 // beside a board.
-import type { ItemID, ItemSort, RGB24 } from "@squurl/api/types";
-import { colorOf, LIKE_FIRST, type LikeAsk, likeOf, type ViewQuery } from "@squurl/data";
+import type { ItemFilter, ItemID, ItemSort, RGB24 } from "@squurl/api/types";
+import {
+  type Condition,
+  colorOf,
+  LIKE_FIRST,
+  type LikeAsk,
+  likeOf,
+  type ViewQuery,
+} from "@squurl/data";
 import { useCallback, useMemo, useState } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import type { SearchState } from "./useSearchConditions.tsx";
@@ -21,6 +28,10 @@ export interface OrderedQuery {
   setOrder(order: ViewOrder): void;
   /** Another order for as long as this view is looked at, null for no other; the window's own stays. */
   visitOrder(order: ItemSort | null): void;
+  /** The order chosen under a search in the place of the one it brings, which is kept with it. */
+  chosen: ItemSort | undefined;
+  /** Another search begins, in the order it was kept with or in its own. */
+  begin(chips: readonly Condition[], sort: ItemSort | undefined): void;
   /** The window's own order, which a search leaves alone. */
   stored: ItemSort;
   /** A "Like" chip rules the order ("Most Alike" is offered). */
@@ -40,12 +51,21 @@ export interface OrderedQuery {
   like: LikeAsk | null;
 }
 
+/** Another order for a while, and what it began under. */
+interface Visit extends ChosenSort {
+  came: number;
+  /** A search that brings an order of its own. */
+  under: boolean;
+}
+
 export function useOrderedQuery(
   search: SearchState,
   view: ViewId,
   on: boolean,
   /** Another number each time a view is gone to, also the one that shows. */
   came = 0,
+  /** What is asked in the place of what the chips say, where they cannot say all of it. */
+  instead?: ItemFilter,
 ): OrderedQuery {
   // One order for every view of the library, remembered. A "Like" chip, a Color chip and words each
   // bring one of their own: another order chosen under a search re-sorts what it found and leaves
@@ -60,8 +80,13 @@ export function useOrderedQuery(
   const own = searchOrder(chips, text, chosen);
   // Once the search has another color, or no longer the order chosen, that choice is forgotten.
   if (chosen !== null && (own !== chosen.sort || chosen.color !== color)) setChosen(null);
-  const [visit, setVisit] = useState<{ came: number; sort: ItemSort } | null>(null);
-  const sent: ItemSort = own ?? (visit?.came === came ? visit.sort : stored);
+  // A visit's order lies over all of these: one chosen for the search, or kept with it, is there
+  // again after it. It goes with the search it began under, as what is chosen does.
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const under = orders.length > 0;
+  if (visit?.under && (!under || visit.color !== color)) setVisit(null);
+  const passes = visit?.came === came && visit.under === under && visit.color === color;
+  const sent: ItemSort = passes ? visit.sort : (own ?? stored);
   const [likeAsk, setLikeAsk] = useState<LikeAsk | null>(null);
   const like = useMemo<LikeAsk | null>(
     () =>
@@ -76,22 +101,25 @@ export function useOrderedQuery(
     (order: ViewOrder) => {
       if (like) setLikeAsk({ ...like, sort: order === "alike" ? null : order });
       else if (order === "alike") return;
-      else if (orders.length > 0) setChosen({ color, sort: order });
       else {
         setVisit(null);
-        setStored(order);
+        if (under) setChosen({ color, sort: order });
+        else setStored(order);
       }
     },
-    [like, orders, color, setStored],
+    [like, under, color, setStored],
   );
   const visitOrder = useCallback(
     (sort: ItemSort | null) => {
-      // Under a search the order chosen is that search's alone already.
       if (like) setLikeAsk({ ...like, sort });
-      else if (orders.length > 0) setChosen(sort && { color, sort });
-      else setVisit(sort && { came, sort });
+      else setVisit(sort && { came, under, color, sort });
     },
-    [like, orders, color, came],
+    [like, under, color, came],
+  );
+  const begin = useCallback(
+    (list: readonly Condition[], sort: ItemSort | undefined) =>
+      setChosen(sort ? { color: colorOf(list), sort } : null),
+    [],
   );
   const setLikeLimit = (limit: number) => like && setLikeAsk({ ...like, limit });
 
@@ -104,16 +132,19 @@ export function useOrderedQuery(
   );
   const showColor = useCallback((color: RGB24) => add({ type: "color", color }), [add]);
 
-  const query = useMemo(
-    () => (on ? queryFor(view, text, sent, kinds, filter) : null),
-    [on, view, text, sent, kinds, filter],
-  );
+  const query = useMemo(() => {
+    if (!on) return null;
+    const asks = queryFor(view, text, sent, kinds, filter);
+    return instead ? { ...asks, filter: instead } : asks;
+  }, [on, view, text, sent, kinds, filter, instead]);
   const words = text.trim();
   const searched = words || chips.length > 0 ? JSON.stringify([words, chips]) : "";
   return {
     order: like ? (like.sort ?? "alike") : sent,
     setOrder,
     visitOrder,
+    chosen: own !== null && own !== orders[0] ? own : undefined,
+    begin,
     stored,
     alike: like !== null,
     orders,
@@ -122,6 +153,6 @@ export function useOrderedQuery(
     setLikeLimit,
     query,
     searched,
-    like,
+    like: instead ? null : like,
   };
 }

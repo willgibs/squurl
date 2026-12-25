@@ -16,6 +16,7 @@ import type { ReactElement, ReactNode } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { roomOn } from "../grid/tile.ts";
 import { KIND_ICONS } from "./kindIcons.ts";
+import { tagName } from "./labels.ts";
 import { agentName } from "./messages.ts";
 import { kindsChip } from "./views.ts";
 
@@ -24,6 +25,11 @@ export interface ChipContext {
   catalog: Catalog;
   /** Today, the time zone and the locale the dates are read and named by. */
   clock: SearchClock;
+  /**
+   * What the search asks for that is deleted, by id, with the last name it is known by: a kept search
+   * shows a chip for it, and finds nothing until it is taken away.
+   */
+  gone?: ReadonlyMap<string, string | undefined> | undefined;
   /** The picture a "Like" chip stands for (round 14): its title and its card image. */
   like?: { title: string | null; src: string | undefined; color: string } | null | undefined;
 }
@@ -72,8 +78,24 @@ export function chipIcon(c: Condition, ctx: ChipContext): ReactElement {
   }
 }
 
+/** What a chip is called whose tag, collection or picture is deleted. */
+const GONE = { tag: "Deleted tag", collection: "Deleted collection", like: "Deleted picture" };
+type Named = Extract<Condition, { type: keyof typeof GONE }>;
+
+/** Whether what a condition asks for is deleted, as a kept search says it. */
+export const isGone = (c: Condition, gone: ChipContext["gone"]): boolean =>
+  c.type in GONE && gone?.has((c as Named).id) === true;
+
+/** A chip's tooltip: its words whole, the digits of its color, or the name of what is deleted. */
+export function chipTip(c: Condition, name: string, ctx: ChipContext): string {
+  const was = isGone(c, ctx.gone) ? ctx.gone?.get((c as Named).id) : undefined;
+  if (was) return `“${tagName({ name: was })}” was deleted`;
+  return c.type === "color" ? `#${colorHex(c.color)}` : chipText(c, name);
+}
+
 /** A condition's name, or null when its tag or collection no longer exists. */
 export function chipName(c: Condition, ctx: ChipContext): string | null {
+  if (isGone(c, ctx.gone)) return GONE[(c as Named).type];
   switch (c.type) {
     case "like":
       return `Like ${ctx.like?.title || LIKE_UNTITLED}`;
@@ -106,10 +128,6 @@ export function chipText(c: Condition, name: string): string {
       return name;
   }
 }
-
-/** What a chip's tooltip says: its words whole, or the digits of its color. */
-export const chipTip = (c: Condition, name: string): string =>
-  c.type === "color" ? `#${colorHex(c.color)}` : chipText(c, name);
 
 /** The chips to draw, in their order: a tag or a collection that no longer exists has none. */
 export function shownChips(list: readonly Condition[], ctx: ChipContext): ShownChip[] {

@@ -20,6 +20,8 @@ import { checkedSource, type FileCheck } from "./useMissingFiles.ts";
 export interface LibraryRows {
   /** The live query; null outside the library, and until its effect has made it. */
   items: ItemQuery | null;
+  /** What `status` answers, as `askedOf` says it: an answer to another search is none to this. */
+  asked: string;
   source: GridSource<ItemID, Item> | null;
   status: GridStatus;
   /** The rows are those of what is searched for now, not still of the search before it. */
@@ -35,6 +37,10 @@ export interface LibraryRows {
   /** Loads on after an error; nothing without one. */
   retry(): void;
 }
+
+/** What a query asks for, to tell one from another; its order is no part of it. */
+export const askedOf = (query: ViewQuery | null, like: LikeAsk | null): string =>
+  JSON.stringify([query?.filter ?? null, like?.id ?? null]);
 
 /** About as many as a window shows at once. */
 const FIRST_SCREEN = 24;
@@ -59,6 +65,10 @@ export function useLibraryRows(o: {
     () => items && { ...checkedSource(items, files), search: o.searched },
     [items, files],
   );
+
+  const now = askedOf(o.query, like);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as for the source.
+  const asked = useMemo(() => now, [items]);
 
   // The loading belongs to one query: another starts from nothing, in the same render.
   const [load, setLoad] = useState<Load>(() => starting(items));
@@ -162,6 +172,7 @@ export function useLibraryRows(o: {
 
   return {
     items,
+    asked,
     source,
     status,
     answered: source?.search === o.searched && !waitingForRows(status),

@@ -163,6 +163,7 @@ describe("windowCommands", () => {
       inLibrary: () => true,
       newCollection: vi.fn(),
       newBoard: vi.fn(),
+      search: { can: () => true, changed: false, keep: vi.fn(), keepAsNew: vi.fn() },
       selected: () => 2,
       inTrash: () => false,
       clearSelection: vi.fn(),

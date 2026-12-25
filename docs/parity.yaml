@@ -200,9 +200,25 @@ features:
       - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/rail-nested.spec.ts
       - apps/workbench/tests/interaction/rail-menu.spec.ts
+  - id: organize.searches
+    area: organize
+    does: "Keep a search under a name, with Keep beside it, Command-S or File › Keep Search. It stands in the sidebar and on the Collections page, shows its own chips when it is opened, and finds anew each time. A changed one offers to keep the change or to put it back. Rename, move and delete it like a collection, make a board of what it finds, and drop items on one that asks only for tags and collections to give them those."
+    tests:
+      - packages/api/conformance/scenarios/153-kept-searches.yaml
+      - packages/api/conformance/scenarios/154-kept-searches-refused.yaml
+      - packages/api/conformance/scenarios/155-kept-searches-and-what-is-gone.yaml
+      - packages/api/conformance/scenarios/156-kept-searches-taken-back.yaml
+      - native/Tests/SquurlStoreTests/SearchTests.swift
+      - native/Tests/SquurlStoreTests/SearchHistoryTests.swift
+      - native/Tests/SquurlStoreTests/FixtureLibraryTests.swift
+      - packages/data/src/searches.test.ts
+      - packages/data/src/searchPictures.test.ts
+      - packages/data/src/shelves.test.ts
+      - packages/app/src/searches/give.test.ts
+      - apps/workbench/tests/interaction/kept-searches.spec.ts
   - id: organize.marks
     area: organize
-    does: "Beside its name a collection shows its cover, or a picture in it with clear color, which stays as the collection grows. A board shows its largest picture with two more beside it. An empty one shows an icon."
+    does: "Beside its name a collection shows its cover, or a picture in it with clear color, which stays as the collection grows. A board shows its largest picture with two more beside it, and a kept search a round one of what it finds. An empty one shows an icon."
     tests:
       - packages/data/src/collectionPictures.test.ts
       - packages/app/src/boards/boards.test.ts

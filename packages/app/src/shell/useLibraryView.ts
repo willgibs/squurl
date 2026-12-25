@@ -1,17 +1,18 @@
 // Where the window is and what it asks the library for: the mode, the library's view, the search
 // and the order. Everything that moves the window calls `go`; what the core answers is
 // useLibraryRows.ts.
-import type { BoardID, ItemID } from "@squurl/api/types";
+import type { BoardID, ItemID, ItemSort } from "@squurl/api/types";
 import type { LibrarySnapshot } from "@squurl/data";
 import { useCallback, useRef, useState } from "react";
 import { type OrderedQuery, useOrderedQuery } from "./useOrderedQuery.ts";
 import {
+  NO_SEARCH,
   type SearchClockOptions,
   type SearchState,
   useSearchConditions,
   type ViewSearch,
 } from "./useSearchConditions.tsx";
-import type { Mode, ViewId } from "./views.ts";
+import { type Mode, searchOf, type ViewId } from "./views.ts";
 
 const NONE: never[] = [];
 
@@ -31,6 +32,8 @@ export interface Destination {
   /** A view is the library's: naming one goes to the library. */
   view?: ViewId;
   search?: ViewSearch;
+  /** The order the search was kept with; it begins in its own without one. */
+  sort?: ItemSort | undefined;
   /** A board over whatever else shows. Going anywhere without naming one closes the one that is. */
   board?: BoardID | null;
   /** Done once the items there have loaded. */
@@ -45,6 +48,8 @@ export interface LibraryView extends OrderedQuery {
   /** The board that is open over the page, or null. */
   board: BoardID | null;
   go(to: Destination): void;
+  /** The page that shows is another view's from now on: nothing in it moves, and nothing closes. */
+  become(view: ViewId): void;
   /**
    * Goes up with each `go`: what lies over the page (Rediscover) makes way. Not when a board
    * closes, which shows the page it was over.
@@ -92,6 +97,14 @@ export function useLibraryView(o: {
   const waiting = useRef<Reveal | null>(null);
   const setSearch = search.set;
   const [visits, setVisits] = useState(0);
+  // A kept search with a condition this version cannot read finds nothing, as the core says of it:
+  // the chips that can be read would find more than was asked for.
+  const kept = searchOf(view);
+  const newer = kept ? o.snap?.searches.find((s) => s.id === kept && s.newer)?.filter : undefined;
+  const ordered = useOrderedQuery(search, view, mode === "library", came, newer);
+  const { begin } = ordered;
+  const shown = useRef(view);
+  shown.current = view;
   const go = useCallback(
     (to: Destination) => {
       const closes = to.board === null && Object.keys(to).length === 1;
@@ -99,10 +112,15 @@ export function useLibraryView(o: {
       if (to.reveal) waiting.current = to.reveal;
       if (to.view) showView(to.view);
       if (to.mode) setMode(to.mode);
-      if (to.search) setSearch(to.search);
+      // What a kept search asks for belongs to it, and stays behind with it.
+      const leaves = to.view && to.view !== shown.current && searchOf(shown.current) !== null;
+      const next = to.search ?? (leaves ? NO_SEARCH : undefined);
+      const kept = to.view !== undefined && searchOf(to.view) !== null;
+      if (next) setSearch(next, kept);
+      if (next && (kept || leaves)) begin(next.chips, to.sort);
       setBoard(to.board ?? null);
     },
-    [showView, setSearch],
+    [showView, setSearch, begin],
   );
   const takeReveal = useCallback(() => {
     const r = waiting.current;
@@ -110,12 +128,12 @@ export function useLibraryView(o: {
     return r;
   }, []);
 
-  const ordered = useOrderedQuery(search, view, mode === "library", came);
   return {
     mode,
     view,
     board,
     go,
+    become: setView,
     visits,
     takeReveal,
     search,

@@ -21,6 +21,7 @@ import {
 import { useCallback, useMemo, useState } from "react";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { plural } from "../shell/messages.ts";
+import type { SearchClockOptions } from "../shell/useSearchConditions.tsx";
 import type { CollectionSort } from "../shell/views.ts";
 import { displayName, typedName } from "./names.ts";
 import type { Shelves } from "./shelves.ts";
@@ -70,6 +71,8 @@ export interface CollectionsOptions {
   client: CoreClient;
   store: LibraryStore | null;
   toast: Toast;
+  /** The search's clock, for the shelves of kept searches. */
+  clock: SearchClockOptions | undefined;
   /** Switches the shell to the Collections mode. */
   showCollections(): void;
 }
@@ -78,9 +81,10 @@ export function useCollections({
   client,
   store,
   toast,
+  clock,
   showCollections,
 }: CollectionsOptions): CollectionsController {
-  const shelves = useShelves(client, store);
+  const shelves = useShelves(client, store, clock);
   const [sort, setSort] = usePreference(PREFERENCES.collectionOrder);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CollectionID | null>(null);

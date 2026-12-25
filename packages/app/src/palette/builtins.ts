@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   ListFilter,
   PanelRight,
+  SearchCheck,
   SquareX,
   SunMoon,
   Trash2,
@@ -43,6 +44,8 @@ export interface WindowCommandActions {
   newCollection(): void;
   /** ⇧⌘N's new board: of what is selected, or empty. */
   newBoard(): void;
+  /** ⌘S: keeps the search that is on, or the change to the kept one that shows. */
+  search: { can(): boolean; changed: boolean; keep(): void; keepAsNew(): void };
   /** How many saves are selected, and whether the Trash is shown (where ⌫ trashes nothing). */
   selected(): number;
   inTrash(): boolean;
@@ -101,6 +104,25 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       icon: LayoutDashboard,
       run: a.newBoard,
       order: 90.5,
+    },
+    {
+      id: "search.keep",
+      label: a.search.changed ? "Keep Change to Search" : "Keep Search",
+      keywords: ["save", "smart", "filter", "remember"],
+      shortcut: ["⌘", "S"],
+      icon: SearchCheck,
+      available: a.search.can,
+      run: a.search.keep,
+      order: 90.7,
+    },
+    {
+      id: "search.keepNew",
+      label: "Keep as New Search",
+      keywords: ["save", "smart", "duplicate", "copy"],
+      icon: SearchCheck,
+      available: () => a.search.can() && a.search.changed,
+      run: a.search.keepAsNew,
+      order: 90.8,
     },
     {
       id: "selection.reveal",

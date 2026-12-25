@@ -1,6 +1,6 @@
 // Where everything on the Collections page stands, worked out from the collections and the items'
 // sizes alone, so shelves out of sight need no elements and nothing is measured while scrolling.
-import type { Collection, CollectionID } from "@squurl/api/types";
+import type { Collection, CollectionID, KeptSearch } from "@squurl/api/types";
 import { coreOrder, type ViewRow } from "@squurl/data";
 import { naturalSize } from "../grid/layout.ts";
 import type { CardSize, CollectionSort } from "../shell/views.ts";
@@ -83,6 +83,14 @@ export function shelvesBetween(
   let to = from;
   while (to < places.length && (places[to] as ShelfPlace).y < bottom) to++;
   return [from, to];
+}
+
+/** The kept searches as the page has them: in their own order, or as the collections are sorted. */
+export function searchesInOrder(list: readonly KeptSearch[], sort: CollectionSort): KeptSearch[] {
+  if (sort === "custom") return [...list];
+  return [...list].sort((a, b) =>
+    sort === "name" ? a.name.localeCompare(b.name) : a.updatedAt < b.updatedAt ? 1 : -1,
+  );
 }
 
 /** The shelf whose middle a dragged shelf at `y` (its name's top, in the page) has passed. */

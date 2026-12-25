@@ -101,6 +101,22 @@
   letter-spacing: 0;
   color: var(--sq-text-secondary);
 }
+/* A kept search: what it asks for, where its name does not say it, and the lens before the name. */
+.sq-collection-about {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: var(--sq-type-ui);
+  letter-spacing: 0;
+  color: var(--sq-text-secondary);
+}
+.sq-collection-lens {
+  display: flex;
+  flex: none;
+  align-self: center;
+  color: var(--sq-text-secondary);
+}
 /* A collection's color, when it has one. */
 .sq-collection-dot {
   flex: none;

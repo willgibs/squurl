@@ -37,6 +37,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | stretch | The part of a video that goes round, between two ends | loop, range, selection, in and out points |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
 | Sort Into Collections | Going through the Inbox one item at a time | sort, alone: beside the grid that is an order |
+| kept search | A search somebody gave a name to come back to; it finds anew each time. In the window simply a search: "Keep This Search", "Delete Search", under "Searches" | smart folder, smart collection, saved search |
 | tag | A word on an item | label (labels are what analysis saw) |
 | Hidden; Hide, Unhide | Out of sight, still in the library | show, for putting back |
 | the Trash | Deleted after 30 days. No article in a command or its report: "Move to Trash", "Moved 3 items to Trash" | trash |

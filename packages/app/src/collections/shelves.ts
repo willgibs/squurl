@@ -1,9 +1,16 @@
 // What the Collections page keeps while the window is up: the shelves read so far with their
 // items' records, and where the page and each shelf were scrolled to, so coming back to the page
 // finds it as it was left. The page itself comes and goes with the mode.
-import type { CollectionID, Item, ItemID } from "@squurl/api/types";
+import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { chunk, LIMITS, type LibraryStore, ShelfStore } from "@squurl/data";
+import {
+  chunk,
+  LIMITS,
+  type LibraryStore,
+  type SearchClock,
+  type ShelfID,
+  ShelfStore,
+} from "@squurl/data";
 import { RecordCache } from "../grid/source.ts";
 
 /** Records and shown pictures remembered: many screens of shelves, never the whole library. */
@@ -15,8 +22,8 @@ export class Shelves {
   /** Where the page and each shelf stand, in px scrolled, and the shelf last opened. */
   readonly place = {
     top: 0,
-    lefts: new Map<CollectionID, number>(),
-    opened: null as CollectionID | null,
+    lefts: new Map<ShelfID, number>(),
+    opened: null as ShelfID | null,
   };
   /** Addresses whose picture has been drawn once: they show again without fading in. */
   private readonly drawn = new Set<string>();
@@ -28,8 +35,8 @@ export class Shelves {
   private retry: ReturnType<typeof setTimeout> | undefined;
   private version = 0;
 
-  constructor(client: CoreClient, library: LibraryStore) {
-    this.store = new ShelfStore(client, library);
+  constructor(client: CoreClient, library: LibraryStore, today: () => SearchClock) {
+    this.store = new ShelfStore(client, library, undefined, today);
     this.records = new RecordCache<ItemID, Item>(
       {
         page: () => Promise.reject(new Error("the shelves ask for records only")),

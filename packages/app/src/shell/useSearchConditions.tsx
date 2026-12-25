@@ -62,6 +62,13 @@ export interface SearchClockOptions {
   locale?: string;
 }
 
+/** The day by such a clock, read now. */
+export const readClock = (c: SearchClockOptions | undefined): SearchClock => ({
+  now: c?.now?.() ?? new Date(),
+  ...(c?.timeZone ? { timeZone: c.timeZone } : {}),
+  ...(c?.locale ? { locale: c.locale } : {}),
+});
+
 /** One whole search. The kinds are apart from the other conditions: the View menu holds them too. */
 export interface ViewSearch {
   /** The words as typed. */
@@ -86,12 +93,12 @@ export function viewSearch(s: Search): ViewSearch {
 export interface SearchState extends ViewSearch {
   /** The words the core is asked: once typing rests, without a typed form still being written. */
   text: string;
-  /** The words the core is asked are those that stand in the field. */
-  rests: boolean;
   /** The chips' part of the filter. */
   filter: ItemFilter;
-  /** Replaces the whole search. */
-  set(search: ViewSearch): void;
+  /** The words rest, and `text` is what they come to. */
+  rests: boolean;
+  /** Replaces the whole search, which is asked at once. `asWords`: no typed form is read in it. */
+  set(search: ViewSearch, asWords?: boolean): void;
   setWords(words: string): void;
   setKinds(kinds: readonly ItemKind[]): void;
   /** Adds a chip to those there now, in the place of one it excludes (one color, one "Like"). */
@@ -117,20 +124,15 @@ export function useSearchConditions(o: {
   clock?: SearchClockOptions | undefined;
 }): SearchState {
   const [words, setWords] = useState(o.initial.words);
+  /** The words a whole search was set with: only typing waits for a rest. */
+  const [given, setGiven] = useState(o.initial.words);
   const [kinds, setKinds] = useState(o.initial.kinds);
   const [chips, setChipsNow] = useState(o.initial.chips);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const day = useDay();
   const c = o.clock;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `day` reads the clock again.
-  const clock = useMemo<SearchClock>(
-    () => ({
-      now: c?.now?.() ?? new Date(),
-      ...(c?.timeZone ? { timeZone: c.timeZone } : {}),
-      ...(c?.locale ? { locale: c.locale } : {}),
-    }),
-    [c, day],
-  );
+  const clock = useMemo(() => readClock(c), [c, day]);
   // `day` works the ranges out again: the clock is read again on each new one.
   const filter = useMemo(() => conditionsFilter(chips, clock), [chips, clock]);
   const catalog = useMemo<Catalog>(
@@ -181,8 +183,10 @@ export function useSearchConditions(o: {
     [setChips],
   );
   const set = useCallback(
-    (s: ViewSearch) => {
+    (s: ViewSearch, asWords = false) => {
       setWords(s.words);
+      setGiven(s.words);
+      setDismissed(asWords ? s.words : null);
       setKinds(s.kinds);
       setChips(s.chips);
     },
@@ -257,9 +261,23 @@ export function useSearchConditions(o: {
   );
   // The core never sees a typed form still being written; Escape keeps it as words.
   const debounced = useDebounced(words, 150);
-  const raw = words.trim() === "" ? "" : debounced;
+  const latest = words === given ? given : debounced;
+  const rests = words.trim() === "" || latest === words;
+  const raw = words.trim() === "" ? "" : latest;
   const asked = raw !== "" && raw === dismissed ? raw : searchWords(raw, catalog);
   const text = asked.trim() === "" ? "" : asked;
-  const rests = words.trim() === "" || debounced === words;
-  return { words, kinds, chips, text, rests, filter, set, setWords, setKinds, add, remove, props };
+  return {
+    words,
+    kinds,
+    chips,
+    text,
+    rests,
+    filter,
+    set,
+    setWords,
+    setKinds,
+    add,
+    remove,
+    props,
+  };
 }

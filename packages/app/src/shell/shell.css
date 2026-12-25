@@ -276,6 +276,10 @@
   min-width: 0;
   max-width: 60%;
 }
+/* The offer to keep the search has its room beside them (KEEP_ROOM), there or not. */
+.sq-shell-search-keeps .sq-shell-tag-token {
+  max-width: calc(60% - 54px);
+}
 .sq-shell-tag-token-text {
   min-width: 0;
   overflow: hidden;
@@ -1449,7 +1453,11 @@ button.sq-first-days-way:hover {
   z-index: calc(var(--sq-layer-modal) + 2);
 }
 /* w4, w8: the row under the pointer takes the current row's fill and a 1.5 px ink edge. */
-.sq-shell-rail .sq-rail-row[data-drop-target] {
+/* One that takes nothing stays as it was, also under the pointer that brings something. */
+.sq-shell-rail .sq-rail-row[data-drop-target][data-refuses]:not([aria-current]) {
+  background: none;
+}
+.sq-shell-rail .sq-rail-row[data-drop-target]:not([data-refuses]) {
   background: var(--sq-fill-current);
   color: var(--sq-text-primary);
   font-weight: var(--sq-weight-medium);
@@ -2786,4 +2794,61 @@ button.sq-focus-pages-sign:focus-visible,
 }
 .sq-shell-colors-pick {
   align-self: flex-start;
+}
+
+/* A kept search's mark: a picture from it, round, as through a lens. */
+.sq-search-mark.sq-picture-mark {
+  border-radius: 50%;
+}
+
+/* The offer to keep a search, at the end of its words. */
+.sq-shell-search-keep {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+}
+.sq-shell-search-keep[data-sign] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+}
+.sq-shell-search-keep:hover {
+  background: var(--sq-fill-control);
+}
+
+/* The name of a kept search, written where it stands: the letters do not move as the field comes. */
+.sq-search-name-field {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  min-width: 220px;
+  max-width: calc(100% + 10px);
+  height: calc(1lh + 8px);
+  margin: -4px -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  outline: none;
+  background: var(--sq-fill-control);
+  box-shadow: var(--sq-focus-ring);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-display);
+  letter-spacing: var(--sq-type-display-tracking);
+  caret-color: var(--sq-accent);
+  pointer-events: auto;
+}
+.sq-search-title {
+  display: flex;
+  gap: 6px;
+}
+/* On the middle of the name's first line, however long it is. */
+.sq-search-more {
+  flex: none;
+  margin-top: calc((1lh - 24px) / 2);
+  font: var(--sq-type-display);
+  pointer-events: auto;
 }

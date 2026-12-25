@@ -1,8 +1,8 @@
-// The menu of a row in the sidebar, a collection's or a board's: what the menu on its own page has,
-// less the keys, which act there. A row is renamed in its place, so asking for it takes nobody from
-// what they look at.
-import type { Board, Collection } from "@squurl/api/types";
-import { coreOrder, siblingIndex, siblingPlace } from "@squurl/data";
+// The menu of a row in the sidebar, a collection's, a kept search's or a board's, and of a kept
+// search's name over its grid: what the menu on its own page has, less the keys, which act there. A
+// row is renamed in its place, so asking for it takes nobody from what they look at.
+import type { Board, Collection, KeptSearch } from "@squurl/api/types";
+import { coreOrder, isSearchShelf, siblingIndex, siblingPlace } from "@squurl/data";
 import { Menu, Popover, type RailMenuAnchor } from "@squurl/ui";
 import { type ReactElement, useState } from "react";
 import { BoardCardMenu } from "../boards/BoardCardMenu.tsx";
@@ -11,11 +11,15 @@ import { CollectionMenu, ColorPicker } from "../collections/CollectionMenu.tsx";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import type { CollectionsController } from "../collections/useCollections.ts";
+import { SearchMenu } from "../searches/SearchMenu.tsx";
+import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { isBoardID, type RailItem, rowOf } from "./Rail.tsx";
 
 export interface RowMenuAt {
   of: RailItem;
   anchor: RailMenuAnchor;
+  /** On the page of the search that shows: its name is written there. */
+  onPage?: boolean;
 }
 
 export interface RowMenuProps {
@@ -23,23 +27,26 @@ export interface RowMenuProps {
   onClose(): void;
   collections: readonly Collection[];
   ctl: CollectionsController;
+  searches: readonly KeptSearch[];
+  kept: KeptSearches;
   boards: Boards;
   onOpen(of: RailItem): void;
   onRename(of: RailItem): void;
-  onNewBoard(of: Collection): void;
+  onNewBoard(of: Collection | KeptSearch): void;
   focusGrid(): void;
 }
 
 const isBoard = (x: RailItem): x is Board => isBoardID(x.id);
 
 export function RowMenu(p: RowMenuProps): ReactElement {
-  const { at, ctl } = p;
+  const { at, ctl, kept } = p;
   const [colorFor, setColorFor] = useState<Collection | null>(null);
-  // Back to the row, or to the grid where it is gone.
-  const back = () => {
+  // Back to the row, or to the name's button; to the grid where neither is there any more, as where
+  // the name has become a field, which has the focus then.
+  const back = (_: unknown, movedOn: boolean) => {
     const from = at?.anchor instanceof HTMLElement ? at.anchor : at && rowOf(at.of.id);
     if (from?.isConnected) return from;
-    p.focusGrid();
+    if (!movedOn) p.focusGrid();
     return null;
   };
   const of = at?.of;
@@ -55,6 +62,19 @@ export function RowMenu(p: RowMenuProps): ReactElement {
             onOpen={() => p.onOpen(of)}
             onRename={() => p.onRename(of)}
             onTrash={() => p.boards.trash(of)}
+          />
+        ) : isSearchShelf(of) ? (
+          <SearchMenu
+            kept={of}
+            anchor={at.anchor}
+            index={p.searches.findIndex((s) => s.id === of.id)}
+            count={p.searches.length}
+            finalFocus={back}
+            onOpen={kept.shown?.id === of.id ? undefined : () => p.onOpen(of)}
+            onRename={() => (at.onPage ? kept.rename(of.id) : p.onRename(of))}
+            onNewBoard={() => p.onNewBoard(of)}
+            onMove={(by) => kept.move(of.id, by)}
+            onDelete={() => kept.remove(of.id)}
           />
         ) : (
           <CollectionMenu
@@ -98,6 +118,7 @@ export function RowMenu(p: RowMenuProps): ReactElement {
 export function RowName(p: {
   of: RailItem;
   ctl: CollectionsController;
+  kept: KeptSearches;
   boards: Boards;
   onDone(): void;
 }): ReactElement {
@@ -112,6 +133,7 @@ export function RowName(p: {
         if (!left) requestAnimationFrame(() => rowOf(of.id)?.focus());
         if (name === null) return;
         if (isBoard(of)) p.boards.rename(of, name);
+        else if (isSearchShelf(of)) p.kept.renameTo(of.id, name);
         else void p.ctl.rename(of, name);
       }}
     />

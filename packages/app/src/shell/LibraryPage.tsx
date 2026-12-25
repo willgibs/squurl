@@ -1,4 +1,4 @@
-import type { Collection, Item, ItemID } from "@squurl/api/types";
+import type { Collection, Item, ItemID, KeptSearch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   batchOf,
@@ -27,6 +27,7 @@ import { usePart } from "../lazy.ts";
 import type { VisitsBoard } from "../links/board.ts";
 import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
+import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { SORT_LABEL } from "../sort/words.ts";
 import type { CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
@@ -55,6 +56,7 @@ import {
   NoResults,
   ViewLine,
 } from "./States.tsx";
+import { isGone } from "./searchChip.tsx";
 import { siteAfterName } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
 import { useFoundSaid } from "./useFoundSaid.ts";
@@ -167,6 +169,10 @@ export interface LibraryPageProps {
   /** The collection that shows, or null; and all of them, for those inside it. */
   collection: Collection | null;
   collections: readonly Collection[];
+  /** The kept search that shows, and what is done with it. */
+  kept: KeptSearches;
+  /** Opens its menu. */
+  onSearchMenu(kept: KeptSearch, from: Element): void;
   /** What an agent just did in the collection that shows, or null. */
   agentLine: CollectionLineView | null;
   /** The error that shows in place of the grid's saves, and what can be done about it. */
@@ -262,7 +268,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const byColor = at.query?.sort === "by_color" && !closest;
   const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
   const ColorStrip = usePart(smallPart, byColor)?.ColorStrip;
-  const headed = collection !== null || withBoards;
+  const kept = p.kept.shown;
+  const headed = collection !== null || kept !== null || withBoards;
   const Heads = usePart(smallPart, headed);
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
@@ -273,8 +280,12 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
-  // A new grid for each form of what stands over it, and for each swap of the samples.
-  const gridKey = `${headed ? "headed" : ownLine ? "lined" : "plain"}:${p.generation}`;
+  // A new grid for each form of what stands over it, and for each swap of the samples. A search that
+  // is kept goes on in the grid it was made in: its cards move down under its name.
+  const over = kept ? "plain" : headed ? "headed" : ownLine ? "lined" : "plain";
+  const gridKey = `${over}:${p.generation}`;
+  // What it asks for is deleted, a tag or a picture: nothing is found, or the core refuses to look.
+  const gone = kept ? search.chips.find((c) => isGone(c, p.kept.gone)) : undefined;
   const says = deleting ? (
     <span className="sq-shell-deleting">{deleting}</span>
   ) : nearLine ? (
@@ -323,6 +334,25 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             />
           ) : null}
         </Heads.CollectionHead>
+      ) : kept && Heads ? (
+        <Heads.SearchHead
+          key={kept.id}
+          kept={kept}
+          // Of pictures like one there are always the nearest fifty: that says nothing of the search.
+          total={status.state === "ready" && !error && !at.like && !closest ? status.total : null}
+          changed={p.kept.changed}
+          naming={p.kept.naming}
+          onNamed={(name, left) => {
+            p.kept.onNamed(name);
+            if (!left) requestAnimationFrame(() => grid.current?.focus());
+          }}
+          onKeepChange={p.kept.onKeepChange}
+          onPutBack={p.kept.onPutBack}
+          onMenu={(from) => p.onSearchMenu(kept, from)}
+          says={nearLine ? says : null}
+          area={area}
+          onRoom={setHeadRoom}
+        />
       ) : line && lineShown && withBoards && Heads ? (
         <Heads.TrashHead area={area} onRoom={setHeadRoom} line={says} action={emptyTrash}>
           {trashedBoards}
@@ -396,10 +426,33 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       {likeLine && LikeEndLine ? (
         <LikeEndLine end={likeLine} area={area} onMore={at.setLikeLimit} />
       ) : null}
-      {error ? (
+      {kept?.newer && Heads ? (
+        <Heads.NewerSearch
+          // What can be read of it goes on as a search in the library, and the kept one stays.
+          onLeaveOut={
+            search.words.trim() || search.chips.length > 0 || search.kinds.length > 0
+              ? () => {
+                  at.become("all");
+                  requestAnimationFrame(() => grid.current?.focus());
+                }
+              : undefined
+          }
+        />
+      ) : gone && kept && Heads ? (
+        <Heads.GoneCondition
+          kept={kept}
+          onLeaveOut={() => {
+            search.remove(gone);
+            requestAnimationFrame(() => grid.current?.focus());
+          }}
+        />
+      ) : error ? (
         <ErrorState {...remedies} message={errorText(error)} />
       ) : waitingForRows(status) ? (
         <LoadingState silent={loaded.current} />
+      ) : status.state !== "loading" && status.total === 0 && kept && !p.kept.changed ? (
+        // Pictures are still being read: the line at the end stands alone, as in any search.
+        Heads && likeAnswer?.state !== "pending" && <Heads.NothingYet />
       ) : status.state !== "loading" && status.total === 0 && !withBoards ? (
         <Nothing
           view={at}
