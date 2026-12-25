@@ -58,6 +58,8 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         /// How long the closing of a library is waited for before its disk may go. macOS asks the
         /// person after ten seconds.
         var closes: DispatchTimeInterval = .seconds(8)
+        /// How much of that what a person is typing may take to be saved.
+        var saves: Duration = .seconds(3)
 
         public init(
             usual: URL, notes: LibraryPlaceFile?, volumes: any Volumes = SystemVolumes(),
@@ -85,6 +87,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         var earlier: LibraryRecord?
         var serving: (any LibraryServing)?
         var changed: (@Sendable (API.Event) -> Void)?
+        var save: (@Sendable (Duration) async -> Void)?
         /// What was said last.
         var told: API.PlaceGetResult?
         var waiting: [CheckedContinuation<Void, Never>] = []
@@ -192,6 +195,12 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
     /// Hears `place.changed` from now on.
     public func onChange(_ tell: @escaping @Sendable (API.Event) -> Void) {
         state.withLock { $0.changed = tell }
+    }
+
+    /// Before an open library is let go of while it can still be written to, `save` saves what a
+    /// person has not finished typing. It is told how long it has, and is waited for no longer.
+    public func beforeLettingGo(_ save: @escaping @Sendable (Duration) async -> Void) {
+        state.withLock { $0.save = save }
     }
 
     /// Closes the library for good, for a quit.
@@ -331,6 +340,14 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         await state.withLock { $0.serving }?.attach(library.core)
     }
 
+    private func saveFirst() async {
+        guard now != nil, let save = state.withLock({ $0.save }) else { return }
+        let limit = configuration.saves
+        if await !endsWithin(limit, { await save(limit) }) {
+            configuration.log("what was being typed was not saved in time")
+        }
+    }
+
     /// Lets the open library go. Nothing new reaches it once this begins, and no other opens before
     /// it is closed, however long that takes: the same one could not, and what serves it would hear of
     /// the two in the wrong order.
@@ -412,12 +429,15 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
             case .here(let url)
             where trimmed(url.path(percentEncoded: false)) != record.path
                 || !library.core.store.isInPlace:
+                await saveFirst()
                 await leave(.moving)
                 await open(at: url, as: record)
             case .here: return
             // Its folder was moved. It knows its pictures by their path, so nothing works any more.
             case .gone(let found):
                 guard !library.core.store.isInPlace else { return }
+                // What is open of it can still be written to, wherever it lies now.
+                await saveFirst()
                 await leave(.notThere, found: found)
             }
         case .failed:
@@ -483,7 +503,10 @@ extension LibrarySeat: VolumeWatcher {
         state.withLock { $0.going = (top, .now + alone) }
         let done = DispatchSemaphore(value: 0)
         Task {
-            await inTurn { await leave(.diskAway) }
+            await inTurn {
+                await saveFirst()
+                await leave(.diskAway)
+            }
             done.signal()
             // When it is still there by then, somebody else has kept it.
             try? await Task.sleep(for: alone)

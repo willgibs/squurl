@@ -39,10 +39,13 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: root) }
 
         /// A start of Squurl.
-        func start(leftAlone: Duration = .seconds(20)) -> Seat {
+        func start(
+            leftAlone: Duration = .seconds(20), saves: Duration = .seconds(3)
+        ) -> Seat {
             var configuration = Seat.Configuration(
                 usual: usual, notes: notes, volumes: disks, home: home)
             configuration.leftAlone = leftAlone
+            configuration.saves = saves
             return Seat(configuration) { try TestLibrary($0, making: $1) }
         }
 
@@ -326,6 +329,51 @@ import Testing
         _ = try await place(of: seat) { $0.state == .open }
         #expect(try await seat.library().core.store.manifest.id == id)
         #expect(serving.heard.withLock { $0.last } == "attach \(id.rawValue)")
+        await seat.close()
+    }
+
+    /// What somebody is typing as they eject the disk is saved while the library still takes it.
+    @Test func whatIsBeingTypedIsSavedBeforeTheDiskGoes() async throws {
+        let mac = try Mac()
+        _ = try await onDisk(mac)
+        let seat = mac.start()
+        let library = try await seat.library()
+        let wasOpen = Mutex<[Bool]>([])
+        seat.beforeLettingGo { [weak seat] _ in
+            // As a page that takes a moment to answer.
+            try? await Task.sleep(for: .milliseconds(50))
+            wasOpen.withLock { $0.append(!library.isClosed && seat?.now === library) }
+        }
+        await mac.disks.ask("T7")
+        #expect(wasOpen.withLock { $0 } == [true])
+        #expect(library.isClosed)
+        await seat.close()
+    }
+
+    @Test func aPageThatDoesNotAnswerHoldsNoDisk() async throws {
+        let mac = try Mac()
+        _ = try await onDisk(mac)
+        let seat = mac.start(saves: .milliseconds(100))
+        let library = try await seat.library()
+        let (never, end) = AsyncStream.makeStream(of: Void.self)
+        defer { end.finish() }
+        seat.beforeLettingGo { _ in for await _ in never {} }
+        await mac.disks.ask("T7")
+        #expect(library.isClosed)
+        await seat.close()
+    }
+
+    /// Then there is nothing to save to any more.
+    @Test func afterAPulledCableNothingIsAskedOfThePage() async throws {
+        let mac = try Mac()
+        _ = try await onDisk(mac)
+        let seat = mac.start()
+        _ = try await seat.library()
+        let asked = Mutex(0)
+        seat.beforeLettingGo { _ in asked.withLock { $0 += 1 } }
+        try mac.disks.take("T7")
+        _ = try await place(of: seat) { $0.state == .diskAway }
+        #expect(asked.withLock { $0 } == 0)
         await seat.close()
     }
 
