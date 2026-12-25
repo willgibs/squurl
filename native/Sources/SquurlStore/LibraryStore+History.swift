@@ -363,7 +363,13 @@ extension LibraryStore {
             let isMove = try Self.commandUndone(db, row) == Self.moveKind
             try Self.checkUnchanged(
                 db, isMove ? MovedThings.held(journal.inserted) : journal.inserted, of: target)
-            if isMove { try MovedThings(row, journal.inserted, force: force).check(db) }
+            if isMove {
+                let things = MovedThings(row, journal.inserted, force: force)
+                try things.check(db)
+                for one in MovedThings.changed(undoneBy: journal.inverse) {
+                    try things.check(db, one, by: target.rawValue)
+                }
+            }
             let inverse = journal.inverse
             var tx = WriteTx(
                 db: db, activityID: .generate(at: now), client: context.client, now: now.millis)
