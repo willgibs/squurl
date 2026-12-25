@@ -20,7 +20,8 @@ export function FocusFullSize(p: {
           </button>
         }
       />
-      <PopoverContent side="top" align="center" sideOffset={14} className="sq-focus-full">
+      {/* Toward the left: to the right of it stands the Inspector. */}
+      <PopoverContent side="top" align="end" sideOffset={14} className="sq-focus-full">
         <p className="sq-focus-full-why">This picture is too large to show at 100% here.</p>
         {words && open ? (
           <Button
