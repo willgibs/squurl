@@ -297,6 +297,7 @@ export function seedGiven(
     const at = now - item.age;
     const id = ids.make("itm", at) as ItemID;
     idOf.set(item, id);
+    const twin = item.file !== undefined && pictures.has(item.file);
     if (item.file) pictures.set(item.file, { id, width: item.width, height: item.height });
     tables.item.set(id, {
       id,
@@ -313,7 +314,8 @@ export function seedGiven(
       addedAt: at,
       updatedAt: at,
       viewCount: 0,
-      contentKey: `given:${i}`,
+      // The same picture is the same content in another library, but no twin of itself in one.
+      contentKey: twin ? `given:${i}` : `given:${item.file ?? i}`,
       rev: 0,
     });
     for (const name of item.collections ?? []) {

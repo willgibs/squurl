@@ -25,6 +25,7 @@ export {
   type MockOptions,
 } from "./library.ts";
 export { MOCK_GIVEN, type MockFile, MockMoves } from "./moves.ts";
+export { OPENED_COMMANDS, openedLibrary } from "./opened.ts";
 export type { MockPdf } from "./pdf.ts";
 export { type LatePictures, MockPictures } from "./pictures.ts";
 export { MOCK_DISKS, type MockDisk, MockPlace } from "./place.ts";
