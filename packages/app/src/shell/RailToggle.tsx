@@ -12,13 +12,14 @@ export function RailToggle({
   onToggle,
 }: {
   hidden: boolean;
-  onToggle(): void;
+  /** `byKey`: Return or Space, not a pointer. */
+  onToggle(byKey: boolean): void;
 }): ReactElement {
   const label = menuTitle("rail.toggle", hidden);
   // The second click of a double click does nothing: a double click hides once, never hides
   // and shows again.
   const click = (e: MouseEvent) => {
-    if (e.detail <= 1) onToggle();
+    if (e.detail <= 1) onToggle(e.detail === 0);
   };
   // A held Return or Space repeats its key, and the other toggle has the focus by then: only the
   // first press turns the rail.

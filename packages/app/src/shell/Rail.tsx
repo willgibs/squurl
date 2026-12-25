@@ -59,7 +59,7 @@ const ICONS: Record<FixedView, LucideIcon> = {
 
 export interface RailProps {
   /** Hides the rail (round 15, R15-1): its toggle sits at the right of the rail's top row. */
-  onHide?(): void;
+  onHide?(byKey: boolean): void;
   /** It lies over the page, or slides away from there. */
   over: Over;
   view: ViewId;

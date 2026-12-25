@@ -2,7 +2,7 @@
 // remembered as the card size is. A stand-in for the Mac host records what the page tells the
 // menu bar and the window buttons (`window.__menuMock`); the story's preferences are in memory.
 // Keys are the page's own (Playwright's), never a key posted to the Mac.
-import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -421,7 +421,7 @@ test("chosen in the palette it slides as well, and leaves nothing behind", async
   expect(await slides()).toBe(1);
 });
 
-test("pressed with the pointer, no toggle says a hint while the sidebar goes or comes, nor after", async ({
+test("pressed with the pointer, no toggle says a hint or has a ring as the sidebar goes or comes; by keys the next has both", async ({
   page,
 }) => {
   await open(page, SHOWN, 800, 1440);
@@ -431,7 +431,11 @@ test("pressed with the pointer, no toggle says a hint while the sidebar goes or 
   await expect(hint).toHaveText(/^Hide Sidebar/);
   await page.mouse.move(700, 500);
   await expect(hint).toHaveCount(0);
-  for (const toggle of [hideToggle(page), showToggle(page)]) {
+  const ringed = (toggle: Locator) => toggle.evaluate((el) => el.matches(":focus-visible"));
+  for (const [toggle, other] of [
+    [hideToggle(page), showToggle(page)],
+    [showToggle(page), hideToggle(page)],
+  ] as const) {
     await toggle.click();
     // As long as the slide and a hint's delay after it take.
     const seen = await page.evaluate(async () => {
@@ -444,6 +448,11 @@ test("pressed with the pointer, no toggle says a hint while the sidebar goes or 
       return [...said];
     });
     expect(seen).toEqual([]);
+    await expect(other).toBeFocused();
+    expect(await ringed(other)).toBe(false);
   }
-  await expect(rail(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(showToggle(page)).toBeFocused();
+  expect(await ringed(showToggle(page))).toBe(true);
+  await expect(hint).toHaveText(/^Show Sidebar/);
 });
