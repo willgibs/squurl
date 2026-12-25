@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect } from "react";
+import { onResize } from "../resize.ts";
 
 /**
  * Tells a scroller how much of what it holds is past its top and its foot, so that it fades out
@@ -21,27 +22,21 @@ export function useFades(
       set("above", el.scrollTop, above);
       set("below", rest, below);
     };
-    mark();
     el.addEventListener("scroll", mark, { passive: true });
-    if (typeof ResizeObserver === "undefined") return () => el.removeEventListener("scroll", mark);
-    const watch = new ResizeObserver(mark);
-    watch.observe(el);
+    let ends = () => {};
+    // Anew with whatever comes or goes in it: a line that has left is let go, and none is watched, or
+    // still watched as it grows, while sizes are being told (resize.ts).
     const watchLines = () => {
-      for (const line of el.children) watch.observe(line);
-      mark();
+      ends();
+      ends = onResize([el, ...el.children], mark);
     };
     watchLines();
-    const lines = new MutationObserver((changes) => {
-      // One that has left counts as of no size, high up in the page, where a frame cannot tell of it.
-      for (const { removedNodes } of changes)
-        for (const gone of removedNodes) if (gone instanceof Element) watch.unobserve(gone);
-      watchLines();
-    });
-    lines.observe(el, { childList: true });
+    const lines = new MutationObserver(watchLines);
+    lines.observe(el, { childList: true, subtree: true });
     return () => {
       el.removeEventListener("scroll", mark);
-      watch.disconnect();
       lines.disconnect();
+      ends();
     };
   }, [ref, above, below]);
 }
