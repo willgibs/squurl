@@ -202,6 +202,43 @@ import Testing
         #expect(store.keptOrders.runs == [])
     }
 
+    /// The newest row's number goes to what is added after it was deleted forever. Of several saved at
+    /// one moment the ids tell where a page begins, and the new item's says nothing of its place.
+    @Test(arguments: [ItemSort.newest, .oldest, .bestMatch])
+    func aNewItemTakesTheNumberOfADeletedOne(_ sort: ItemSort) async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        // By row; the last one stands in the middle of the list.
+        let ids = [9, 8, 7, 6, 4, 3, 2, 1, 5].map {
+            ItemID(unchecked: String(format: "itm_%026d", $0))
+        }
+        try await store.pool.write { db in
+            for id in ids {
+                try db.execute(
+                    sql: """
+                        INSERT INTO items (id, kind, note, added_at, updated_at, rev)
+                        VALUES (?, 'note', 'ink', 5, 0, 0)
+                        """, arguments: [id.rawValue])
+            }
+        }
+        let filter = ItemFilter(text: "ink")
+        let first = try await store.queryLayout(filter, sort: sort, run: 1, limit: 2)
+        clock.advance(1)
+        _ = try await store.setItemState(.trashed, true, ids: [ids[8]])
+        _ = try await store.deleteForever([ids[8]])
+        _ = try await store.addItems([NewItem(.note("ink, new"))])
+        let rows = try await store.pool.read {
+            try Int.fetchOne($0, sql: "SELECT MAX(rid) FROM items")
+        }
+        #expect(rows == ids.count)
+        let rest = try await store.queryLayout(
+            filter, sort: sort, run: 1, after: first.next, limit: 20)
+        let old = ids.dropLast().sorted { sort == .oldest ? $0 < $1 : $0 > $1 }
+        #expect(first.rows.map(\.id) + rest.rows.map(\.id) == old)
+        #expect(rest.total == old.count && rest.next == nil)
+    }
+
     private static func order(_ run: Int, _ count: Int, _ text: String? = nil) -> KeptOrder {
         KeptOrder(
             run: run, filter: ItemFilter(text: text ?? "\(run)"), seq: 0,
