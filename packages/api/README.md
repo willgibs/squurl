@@ -618,8 +618,8 @@ outcome is an answer and never an error of the request, because the title can ha
   becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
   redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
   `sso` as one of its parts): such a page speaks of something else.
-- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. Any other still or moving
-  picture macOS can read, and one that is larger than a link can carry, is drawn anew first.
+- **The picture** is stored as one sent with a link: a still PNG, JPEG or WebP. A GIF, an
+  AVIF and one that is larger than a link can carry are drawn anew first; any other kind is not used.
 - **How many.** `VISITS_AT_ONCE` visits run at once in one library, one at a time to a host, apart from
   the downloads of url inputs. The others wait their turn, and each one's time starts when it begins. A
   host that answers 429 or 503 is left alone for a minute: visits to it answer `failed` with that status
