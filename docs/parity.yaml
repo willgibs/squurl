@@ -285,6 +285,19 @@ features:
       - packages/app/src/shell/pick.test.ts
       - packages/app/src/collections/itemMenuRows.test.ts
       - apps/workbench/tests/interaction/pick-color.spec.ts
+  - id: view.details
+    area: view
+    does: "Point at a part of the open picture and say why: a drag draws the frame after + Detail, D or Add Detail in the palette, and the arrows place it without a pointer. The Inspector lists the parts with a crop and their words, the picture shows their corners under the pointer, and a press goes there and back. Words, frame and removal can be undone. It works on pictures, SVGs, pages of links and pages of PDFs; a video shows those an agent made."
+    by_hand: "The glide under a trackpad's pinch and scroll in the app, a frame drawn with a trackpad, and VoiceOver on the list and while the arrows move a frame."
+    tests:
+      - packages/app/src/pointed/places.test.ts
+      - packages/app/src/pointed/ink.test.ts
+      - packages/api/conformance/scenarios/130-details.yaml
+      - packages/api/conformance/scenarios/131-details-refused.yaml
+      - packages/api/conformance/scenarios/133-details-with-their-item.yaml
+      - native/Tests/SquurlStoreTests/DetailTests.swift
+      - packages/data/src/index.test.ts
+      - apps/workbench/tests/interaction/pointed.spec.ts
   - id: view.quick-look
     area: view
     does: "Space opens the Mac's Quick Look on the selection, and closes it."
@@ -295,7 +308,7 @@ features:
       - apps/mac-ui/src/hosts.test.ts
   - id: view.inspector
     area: view
-    does: "The Inspector shows and edits an item: title, source, tags, collections, note, palette, the text in the picture, similar pictures and the file's details. An item in the Trash can be restored from it."
+    does: "The Inspector shows and edits an item: title, source, tags, collections, note, details, palette, the text in the picture, similar pictures and the file's details. An item in the Trash can be restored from it."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/more-like-this.spec.ts
@@ -372,8 +385,10 @@ features:
       - apps/workbench/tests/interaction/any-app-settings.spec.ts
   - id: search.words
     area: search
-    does: "Words find items by title, note, source, file name, tags, the text in a picture and what it shows, in every script."
+    does: "Words find items by title, note, source, file name, tags, the words of a detail, the text in a picture and what it shows, in every script."
     tests:
+      - packages/api/conformance/scenarios/132-details-found.yaml
+      - apps/workbench/tests/interaction/pointed.spec.ts
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
       - packages/api/conformance/scenarios/40-text-search-history.yaml

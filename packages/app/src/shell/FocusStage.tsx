@@ -437,10 +437,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     isUp.current = up;
     latest.current.props.picture()?.image?.toggleAttribute("data-away", up);
   }, []);
-  const onPagesGlide = useCallback((way: Travel) => {
-    until.current = performance.now() + way.duration;
-    pointed.current?.rides(way);
-  }, []);
+  const onPagesGlide = useCallback((way: Travel) => pointed.current?.rides(way), []);
   const itemId = props.itemKey;
   const onAt = useCallback((at: PagesAt) => setWhere({ ...at, key: itemId }), [itemId]);
   useLayoutEffect(() => {

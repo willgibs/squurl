@@ -623,6 +623,7 @@ test("every control has a name, and Tab reaches them in reading order", async ({
     "Remove the tag type",
     "Add to a Collection",
     "Add a Tag",
+    "Add a Detail",
     "Note",
     "#2E3FA8",
     "#F05A28",

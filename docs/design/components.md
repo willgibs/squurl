@@ -261,12 +261,12 @@ A label beside the picture, as a museum sets one: text on the bare ground, with 
 .inspector { position: absolute; right: 24px; top: 74px; width: var(--label-width); color: var(--text-primary); }
 .inspector h1 { font: var(--type-label-title); }
 .chip { height: 26px; border-radius: 13px; background: var(--fill-control); }
-.offer { color: var(--text-secondary); }        /* "+ Collection", "+ Tag", "+ Note" */
+.offer { color: var(--text-secondary); }        /* "+ Collection", "+ Tag", "+ Note", "+ Detail" */
 .strip { display: flex; height: 28px; }         /* each color as wide as its share, 16 px at the least */
 .inspector .glass { opacity: 0; }               /* comes under the text only while a zoomed picture passes there */
 ```
 
-In order: title, source, collections and tags in one row of chips, what can be added, the note, the palette, More Like This as whole pictures in one line, Text in Picture, and the facts at the foot.
+In order: title, source, collections and tags in one row of chips, what can be added, the note, the details, the palette, More Like This as whole pictures in one line, Text in Picture, and the facts at the foot.
 
 - What an item does not have is not named.
 - "+ Collection" and "+ Tag" turn their row into a field in the same place, and "+ Note" opens the note under it, so nothing above moves.
@@ -276,6 +276,22 @@ In order: title, source, collections and tags in one row of chips, what can be a
 - While it is hidden, one line under the picture gives its name and source, and recedes with the controls.
 - Close and the Inspector's button share a capsule at the top right that never recedes.
 - A note's words, a link's address and a file's type are set large on the ground, each saying only what the label does not.
+
+**Details** (the parts of a picture somebody pointed at, `packages/app/src/pointed`):
+
+```css
+.mark i { width: 12px; height: 12px; border: 1.5px; border-radius: 3px; }  /* a corner, 4 px outside the part; 18 px in the hand */
+.crop { width: 72px; height: 40px to 72px; border-radius: 6px; }           /* as its part is shaped, never less than all of it */
+.row { padding: 6px; border-radius: 10px; }                                /* fill-control under the pointer, fill-current once there */
+```
+
+- At rest the picture is alone. The list has no heading: a crop of each part, and its words in the note's type. Past 5 it shows 4 and "Show All · 50 details".
+- With the pointer on the picture each part has four thin corners, each in the light or the dark ink by what lies under it, at 0.72. The one under the pointer is at full strength, and its row lights up. Past 12, the six nearest to the pointer at most. They recede with the controls.
+- Where no row says its words, because the label is hidden or the list folded, they stand under the part as a tooltip.
+- A press on a crop or inside the corners takes the picture there, until the part has about half of the room and never past 200%. The same press or Escape goes back to the view before. The corners travel with the picture on its own spring and keep their size, and it can be turned round at any point of the way. With Reduce Motion it is there at once.
+- "+ Detail", D and Add Detail in the palette ask for a frame. The row of offers says what to do, with Cancel, or the line under the picture where the label is hidden. A frame in the hand has a hairline between its corners, and then a field for its words under it, or over it at the picture's foot. Return and a press elsewhere keep it, Escape drops it.
+- Only a removed one has a toast. "…" on a row lies over the end of its words, which fade under it.
+- A card found by the words of a detail quotes them, after a sign of four corners.
 
 **The lens** (a color picked from the picture): 11 by 11 of the picture's own pixels, 9 px each, in a ring of the color in the middle, and the value over it in a glass capsule.
 
