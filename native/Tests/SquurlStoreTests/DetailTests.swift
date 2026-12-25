@@ -389,4 +389,18 @@ import Testing
         #expect(try await match("chair")?.detail == nil)
         try await expectIndexWhole(store)
     }
+
+    /// Words come from anyone, so they can hold a character that ends a text for SQLite.
+    @Test func aSnippetHoldsTheWordWhateverStandsBeforeIt() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let id = try await picture(store, dir)
+        let far = String(repeating: "far ", count: 20)
+        let words = "Cut\u{0} here, \u{1}\(far)\u{0}and the hinge\u{2} at last"
+        let made = try await store.addDetail(to: id, at: try place(), words: words).detail
+        #expect(made.words == words)
+        let match = try #require(try await store.textMatches("hinge", ids: [id])[id])
+        #expect(match.detail?.snippet.contains("and the hinge\u{2} at last") == true)
+        #expect(match.detail?.snippet.contains("Cut") == false)
+    }
 }
