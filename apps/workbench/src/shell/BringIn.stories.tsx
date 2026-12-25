@@ -373,6 +373,191 @@ export const TooMany: Story = {
     patch: () => ({ blocked: "too_many_files" }),
   },
 };
+// ------------------------------------------------------- an Eagle library
+
+interface EagleItem {
+  folders?: string[];
+  tags?: string[];
+  annotation?: string;
+  star?: number;
+  isDeleted?: boolean;
+  comments?: object[];
+}
+
+/** An Eagle library as it lies on a disk, after Eagle's public description of its data. */
+function eagle(name: string, items: readonly EagleItem[], more: object = {}): MockFile[] {
+  const folders = ["Posters", "Chairs", "Interiors"].map((folder) => ({
+    id: folder,
+    name: folder,
+    children: [],
+  }));
+  const at = `${name}.library`;
+  return [
+    {
+      path: `${at}/metadata.json`,
+      text: JSON.stringify({
+        folders: [...folders, { id: "Private", name: "Private", password: "x", children: [] }],
+        ...more,
+      }),
+    },
+    ...items.flatMap((item, i): MockFile[] => {
+      const id = `K${String(i).padStart(4, "0")}`;
+      const file = `${i + 1}`;
+      return [
+        {
+          path: `${at}/images/${id}.info/metadata.json`,
+          text: JSON.stringify({
+            id,
+            name: file,
+            ext: "jpg",
+            modificationTime: Date.UTC(2019, 2, 12) + i * 86_400_000,
+            ...item,
+          }),
+        },
+        { path: `${at}/images/${id}.info/${file}.jpg`, size: 2_600_000 },
+      ];
+    }),
+  ];
+}
+const EAGLE: readonly EagleItem[] = [
+  { folders: ["Posters"], tags: ["swiss"], annotation: "Seen in Basel.", star: 5 },
+  { folders: ["Posters", "Interiors"], tags: ["swiss", "grid"], star: 4 },
+  { folders: ["Chairs"], tags: ["seating"], star: 5 },
+  { folders: ["Chairs"], isDeleted: true },
+  { folders: ["Private"], tags: ["secret"] },
+  { comments: [{ id: "c", x: 1, y: 1, width: 4, height: 4, annotation: "This corner" }] },
+];
+const SMART = { smartFolders: [{ id: "S", name: "Red", conditions: [] }] };
+const left = (over: Partial<Move["leftOut"]> = {}): Move["leftOut"] => ({
+  other: 0,
+  cloud: 0,
+  cloudFolders: 0,
+  links: 0,
+  packages: 0,
+  unreadable: 0,
+  trashed: 0,
+  locked: 0,
+  ...over,
+});
+/** The panel for a library that counts as `over` says. */
+const counted = (name: string, over: Partial<Move>): Scene => ({
+  disk: eagle(name, EAGLE),
+  give: [`${name}.library`],
+  patch: () => ({ leftOut: left(), noPlace: { stars: 0, comments: 0, smartFolders: 0 }, ...over }),
+});
+const YEARS_IN_EAGLE: Partial<Move> = {
+  found: {
+    images: 8_126,
+    videos: 286,
+    pdfs: 0,
+    folders: 63,
+    bytes: 31_000_000_000,
+    tagged: 6_940,
+    noted: 412,
+  },
+  leftOut: left({ trashed: 120, locked: 85, other: 41 }),
+  noPlace: { stars: 1_204, comments: 37, smartFolders: 6 },
+};
+
+export const EagleAsks: Story = { args: counted("Work", YEARS_IN_EAGLE) };
+export const EagleAsksPlain: Story = {
+  args: counted("Work", {
+    found: {
+      images: 640,
+      videos: 0,
+      pdfs: 0,
+      folders: 9,
+      bytes: 1_900_000_000,
+      tagged: 212,
+      noted: 0,
+    },
+  }),
+};
+export const EagleAsksStarsOnly: Story = {
+  args: counted("Work", {
+    ...YEARS_IN_EAGLE,
+    leftOut: left(),
+    noPlace: { stars: 18, comments: 0, smartFolders: 0 },
+  }),
+};
+export const EagleAsksOneOfEach: Story = {
+  args: counted("Tiny", {
+    found: { images: 1, videos: 0, pdfs: 0, folders: 1, bytes: 2_400_000, tagged: 1, noted: 1 },
+    leftOut: left({ trashed: 1, locked: 1, other: 1, cloud: 1, unreadable: 1 }),
+    noPlace: { stars: 1, comments: 1, smartFolders: 1 },
+  }),
+};
+export const EagleAsksWithoutFolders: Story = {
+  args: counted("Loose", {
+    found: {
+      images: 74,
+      videos: 3,
+      pdfs: 2,
+      folders: 0,
+      bytes: 480_000_000,
+      tagged: 0,
+      noted: 0,
+    },
+  }),
+};
+export const EagleAsksLongName: Story = { args: counted(LONG, YEARS_IN_EAGLE) };
+/** Just under what comes in at once, and with everything that can stay out. */
+export const EagleAsksMost: Story = {
+  args: counted("Everything since 2009", {
+    found: {
+      images: 91_206,
+      videos: 6_114,
+      pdfs: 2_480,
+      folders: 1_312,
+      bytes: 684_000_000_000,
+      tagged: 88_000,
+      noted: 9_100,
+    },
+    leftOut: left({
+      trashed: 12_408,
+      locked: 3_077,
+      other: 5_190,
+      cloud: 2_204,
+      unreadable: 118,
+    }),
+    noPlace: { stars: 40_118, comments: 2_902, smartFolders: 88 },
+  }),
+};
+export const EagleTooMany: Story = {
+  args: counted("Archive", { blocked: "too_many_files" }),
+};
+export const EagleDamaged: Story = {
+  args: {
+    disk: eagle("Work", EAGLE).map((f, i) => (i === 0 ? { ...f, text: "" } : f)),
+    give: ["Work.library"],
+  },
+};
+export const EagleInCloud: Story = {
+  args: {
+    disk: eagle("Work", EAGLE).map((f, i) => (i === 0 ? { ...f, cloud: true } : f)),
+    give: ["Work.library"],
+  },
+};
+export const EagleNothing: Story = {
+  args: {
+    disk: eagle(
+      "Old",
+      EAGLE.map((item, i) => (i % 2 ? { ...item, isDeleted: true } : { folders: ["Private"] })),
+    ),
+    give: ["Old.library"],
+  },
+};
+export const EagleBesideFolders: Story = {
+  args: {
+    disk: [...eagle("Work", EAGLE), ...files("Posters", 12)],
+    give: ["Work.library", "Posters"],
+  },
+};
+/** A small one, whole on the mock's disk: Bring In does what it says. */
+export const EagleArriving: Story = {
+  args: { film: true, disk: eagle("Work", EAGLE, SMART), give: ["Work.library"] },
+};
+
 export const HomeFolder: Story = { args: { disk: files("a", 1), give: ["/Users/you"] } };
 
 // ---------------------------------------------------------------- the line
@@ -463,6 +648,37 @@ export const TakenBackButThree: Story = {
 };
 export const NotTakenBack: Story = {
   args: { moves: [move(), ended()], press: "Undo", refuseUndo: true },
+};
+
+const work = { ...YEARS_IN_EAGLE, from: "eagle", names: ["Work"] } satisfies Partial<Move>;
+export const EagleComingIn: Story = {
+  args: { moves: [move({ ...work, progress: counts(8_412, 1_204) })] },
+};
+/** Four were hidden in Eagle after the panel had counted them. */
+export const EagleEndedWithFour: Story = {
+  args: {
+    moves: [
+      move({ ...work, progress: counts(8_412, 1_204) }),
+      ended({ ...work, progress: counts(8_408, 8_408, 31) }),
+    ],
+    there: names(31),
+  },
+};
+export const EagleGone: Story = {
+  args: {
+    moves: [
+      move({ ...work, progress: counts(8_412, 1_204) }),
+      ended({ ...work, end: "folder_gone", progress: counts(8_412, 1_204) }),
+    ],
+  },
+};
+export const EagleTakenBack: Story = {
+  args: {
+    moves: [
+      move({ ...work, state: "taking_back", progress: counts(8_412, 8_412), back: back(1_204) }),
+      ended({ ...work, end: "taken_back", back: back(2_418) }),
+    ],
+  },
 };
 
 // ------------------------------------------------------------- the first page

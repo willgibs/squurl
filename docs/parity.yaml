@@ -100,10 +100,14 @@ features:
   - id: capture.eagle
     area: capture
     does: "A library of the app Eagle comes in with the folders, tags, notes, addresses and dates its items have there, from `squurl bring-in` too. It is only read, as a stranger's: nothing outside it is opened, and what is damaged is counted. Its trash and its locked folders stay out, what Squurl has no place for is said, its stars become tags when asked, and the undo of the move takes all of it back."
-    by_hand: "A real Eagle library: ours are made after Eagle's public documentation. On a Mac with Eagle on it, dropping one, and choosing one with Bring In a Folder…, where the Mac may show it as one file. One that is only in iCloud."
+    by_hand: "A real Eagle library: ours are made after Eagle's public documentation. On a Mac with Eagle on it, where the Mac may show one as a file: dropping it on the window and on Squurl's icon in the Dock, and choosing it with Add and with Bring In a Folder…. One that is only in iCloud."
     tests:
       - packages/api/conformance/scenarios/134-eagle-library.yaml
       - packages/api/conformance/scenarios/135-eagle-library-refused.yaml
+      - apps/workbench/tests/interaction/bring-in.spec.ts
+      - packages/app/src/moves/words.test.ts
+      - packages/app/src/moves/store.test.ts
+      - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - native/Tests/SquurlCoreTests/EagleLibraryTests.swift
       - native/Tests/SquurlLinkTests/CLIBringInTests.swift
   - id: capture.folders
@@ -640,12 +644,14 @@ features:
       - native/Tests/SquurlCoreTests/BoardPictureTests.swift
   - id: agents.activity
     area: agents
-    does: "Activity lists what agents and the command line searched, looked at and changed, for 30 days. One change or a whole session can be undone, unless the same thing was changed since."
+    does: "Activity lists what agents and the command line searched, looked at and changed, for 30 days. One change or a whole session can be undone, unless the same thing was changed since. Folders that came in are one row there and one line of `squurl history`, whoever brought them, and go back whole; the window keeps their names for as long as the row."
     tests:
       - apps/workbench/tests/interaction/activity.spec.ts
       - apps/workbench/tests/interaction/activity-reads.spec.ts
       - apps/workbench/tests/interaction/agents-at-work.spec.ts
       - packages/data/src/activity.test.ts
+      - packages/app/src/moves/names.test.ts
+      - native/Tests/SquurlLinkTests/CLIBringInTests.swift
       - packages/api/conformance/scenarios/11-undo-batch.yaml
       - packages/api/conformance/scenarios/50-activity-who.yaml
       - packages/api/conformance/scenarios/51-activity-touched.yaml

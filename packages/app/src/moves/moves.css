@@ -16,6 +16,62 @@
   color: var(--sq-text-secondary);
   text-wrap: pretty;
 }
+.sq-move-left-out > p {
+  margin: 0;
+}
+.sq-move-left-out > p + p {
+  margin-top: 4px;
+}
+.sq-move-stays {
+  display: grid;
+}
+.sq-move-stays > span {
+  grid-area: 1 / 1;
+}
+.sq-move-stays > [data-off] {
+  visibility: hidden;
+}
+/* The one thing to choose. */
+.sq-move-stars {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-primary);
+}
+.sq-move-check {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 4.5px;
+  background: var(--sq-fill-control);
+  box-shadow: inset 0 0 0 1px var(--sq-text-secondary);
+}
+.sq-move-check:checked {
+  background: var(--sq-accent);
+  box-shadow: none;
+}
+.sq-move-check::before {
+  width: 8px;
+  height: 4px;
+  border: solid var(--sq-switch-thumb);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.sq-move-check:checked::before {
+  content: "";
+}
+.sq-move-check:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
 
 /* -------------------------------------------------------------------- line */
 

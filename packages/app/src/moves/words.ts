@@ -1,9 +1,9 @@
-// What a person reads as they bring in folders: the panel that asks, and the line at the window's
-// foot. Kept apart from both, so the words are tested without a window. A folder is only ever its
-// name here, and a name is text from outside.
+// What a person reads as they bring in folders, or a library of the app Eagle: the panel that asks,
+// and the line at the window's foot. Kept apart from both, so the words are tested without a window.
+// A folder is only ever its name here, and a name is text from outside.
 
 import { MOVE_FILES_MAX, MOVE_WHOLE_MAX } from "@squurl/api/limits";
-import type { Move, MoveFound, MoveLeftOut } from "@squurl/api/types";
+import type { Move, MoveFound, MoveLeftOut, MoveNoPlace } from "@squurl/api/types";
 import { byteWords } from "../shell/details.ts";
 import { cleanName } from "../shell/labels.ts";
 import { plural } from "../shell/messages.ts";
@@ -30,6 +30,7 @@ export const folderWords = ({ names, given }: Pick<Move, "names" | "given">): st
   given > 2 ? `${n(given)} folders` : listed(names.map(quoted));
 
 const totalOf = (found: MoveFound): number => found.images + found.videos + found.pdfs;
+const isEagle = (move: Pick<Move, "from">): boolean => move.from === "eagle";
 
 /** "2,418 pictures and videos": the kinds that are there, under one count. */
 export function savesWords(count: number, found: MoveFound): string {
@@ -44,7 +45,10 @@ export function savesWords(count: number, found: MoveFound): string {
 
 /** What stays out, and why, in one sentence; empty when nothing does. */
 export function leftOutWords(left: MoveLeftOut): string {
+  const { trashed = 0, locked = 0 } = left;
   const parts = [
+    trashed > 0 && `${n(trashed)} in Eagle’s trash`,
+    locked > 0 && `${n(locked)} in ${locked === 1 ? "a locked folder" : "locked folders"}`,
     left.other > 0 && `${n(left.other)} other ${left.other === 1 ? "file" : "files"}`,
     left.cloud > 0 && `${n(left.cloud)} that ${left.cloud === 1 ? "is" : "are"} only in iCloud`,
     left.cloudFolders > 0 &&
@@ -54,6 +58,17 @@ export function leftOutWords(left: MoveLeftOut): string {
     left.unreadable > 0 && `${n(left.unreadable)} that could not be read`,
   ].filter((part) => part !== false);
   return parts.length > 0 ? `Left out: ${listed(parts)}.` : "";
+}
+
+/** What Squurl has no place for, in one sentence; empty when there is none of it. */
+function staysWords({ stars, smartFolders, comments }: MoveNoPlace): string {
+  const parts = [
+    stars > 0 && "stars",
+    smartFolders > 0 && "smart folders",
+    comments > 0 && "comments on parts of a picture",
+  ].filter((part) => part !== false);
+  const all = listed(parts);
+  return all && `${all[0]?.toUpperCase()}${all.slice(1)} stay in Eagle.`;
 }
 
 /** Where it goes, in the panel's second sentence. */
@@ -70,6 +85,10 @@ export interface PanelWords {
   text: string;
   /** What stays out. */
   leftOut?: string;
+  /** What Squurl has no place for, and the same once the stars are kept as tags. */
+  stays?: { plain: string; withStars: string };
+  /** The box that keeps the stars as tags; absent when there are none. */
+  stars?: string;
   /** Another one is still coming in, or going. */
   waits?: string;
   /** It can be brought in; else there is nothing to answer but OK. */
@@ -83,6 +102,24 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
   const { found, leftOut, room, blocked } = move;
   const name = folderWords(move);
   const left = leftOutWords(leftOut);
+  if (blocked === "library_unreadable") {
+    return {
+      title: `${name} could not be read`,
+      text:
+        leftOut.cloud > 0
+          ? "Its list of folders is only in iCloud. Choose Download Now in Finder, then bring it in again."
+          : "Its list of folders is damaged, or has not finished syncing. Open it in Eagle once, then bring it in again.",
+      can: false,
+    };
+  }
+  if (blocked === "nothing_found" && isEagle(move) && left) {
+    return {
+      title: `Nothing to bring in from ${name}`,
+      text: `Nothing in it can come in.${leftOut.cloud > 0 ? " For what is only in iCloud, choose Download Now in Finder, then bring it in again." : ""}`,
+      leftOut: left,
+      can: false,
+    };
+  }
   if (blocked === "nothing_found") {
     const away = leftOut.cloud + leftOut.cloudFolders > 0;
     return {
@@ -92,6 +129,13 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
         : leftOut.unreadable > 0 && leftOut.other === 0
           ? "macOS did not let Squurl look inside. System Settings › Privacy & Security › Files and Folders says which folders it may see."
           : `${move.given > 1 ? "They hold" : "It holds"} no pictures, videos or PDFs.`,
+      can: false,
+    };
+  }
+  if (blocked === "too_many_files" && isEagle(move)) {
+    return {
+      title: `${name} holds too many files`,
+      text: `At most ${n(MOVE_FILES_MAX)} come in at once. Smaller Eagle libraries can come in one after another.`,
       can: false,
     };
   }
@@ -113,6 +157,9 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
     };
   }
   const total = totalOf(found);
+  const waits = running && {
+    waits: `${folderWords(running)} ${running.given > 1 ? "are" : "is"} ${running.state === "taking_back" ? "being undone" : "still coming in"}. This follows.`,
+  };
   const inFolders = found.folders > 1 ? ` in ${n(found.folders)} folders` : "";
   const becomes =
     found.folders > 1 ? "The folders become collections" : "The folder becomes a collection";
@@ -121,23 +168,60 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
     : into.nested
       ? `Everything goes into ${quoted(into.name)}.`
       : `${becomes} in ${quoted(into.name)}.`;
+  if (isEagle(move)) {
+    const { tagged = 0, noted = 0 } = found;
+    const its = total === 1 ? "its" : "their";
+    const words = listed(
+      [tagged > 0 && "tags", noted > 0 && (total === 1 ? "note" : "notes")].filter(
+        (part) => part !== false,
+      ),
+    );
+    const noPlace = move.noPlace ?? { stars: 0, comments: 0, smartFolders: 0 };
+    const stays = staysWords(noPlace);
+    // What is in no folder there goes into a collection with the library's name.
+    const own = `${total === 1 ? "It goes" : "They go"} into a collection called ${name}`;
+    const goes =
+      found.folders > 0 || into?.nested
+        ? where
+        : `${own}${into ? ` in ${quoted(into.name)}` : ""}.`;
+    return {
+      title: `Bring in the Eagle library ${name}?`,
+      lead: `${savesWords(total, found)}${inFolders}${words ? `, with ${its} ${words}` : ""}, ${byteWords(found.bytes)}.`,
+      text: `${goes} ${total === 1 ? "The file is" : "The files are"} copied, and your Eagle library stays as it is.`,
+      ...(left ? { leftOut: left } : {}),
+      ...(stays
+        ? { stays: { plain: stays, withStars: staysWords({ ...noPlace, stars: 0 }) } }
+        : {}),
+      ...(noPlace.stars > 0 ? { stars: "Keep stars as tags, such as “5 stars”" } : {}),
+      ...waits,
+      can: true,
+    };
+  }
   return {
     title: `Bring in ${name}?`,
     lead: `${savesWords(total, found)}${inFolders}, ${byteWords(found.bytes)}.`,
     text: `${where} ${total === 1 ? "The file is copied, and stays where it is." : "The files are copied, and stay where they are."}`,
     ...(left ? { leftOut: left } : {}),
-    ...(running
-      ? {
-          waits: `${folderWords(running)} ${running.given > 1 ? "are" : "is"} ${running.state === "taking_back" ? "being undone" : "still coming in"}. This follows.`,
-        }
-      : {}),
+    ...waits,
     can: true,
   };
 }
 
-/** What the panel says when the core would not even count, by the refusal's `details.reason`. */
-export function refusedWords(reason: unknown): PanelWords | null {
+/** What the panel says when the core would not even count `paths`, by the refusal's `details.reason`. */
+export function refusedWords(reason: unknown, paths: readonly string[] = []): PanelWords | null {
   switch (reason) {
+    case "one_library": {
+      const libraries = paths.flatMap((path) => /([^/]+)\.library\/*$/i.exec(path)?.[1] ?? []);
+      const [name] = libraries;
+      return {
+        title:
+          name === undefined || libraries.length > 1
+            ? "Bring in one Eagle library at a time"
+            : `Bring in ${quoted(name)} by itself`,
+        text: "An Eagle library comes in alone, so that its folders stay its own.",
+        can: false,
+      };
+    }
     case "home_folder":
       return {
         title: "Choose a folder inside your home folder",
@@ -216,6 +300,8 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
   const { progress: p, found } = move;
   const name = folderWords(move);
   const of = (done: number, total: number) => `${n(done)} of ${n(total)}`;
+  // What was hidden in Eagle since it was counted is counted no more.
+  const hidden = isEagle(move) ? Math.max(0, totalOf(found) - p.total) : 0;
   switch (showing.is) {
     case "looking": {
       const so = totalOf(found);
@@ -231,7 +317,7 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
       return {
         title: `Bringing in ${name}`,
         count: of(p.done, p.total),
-        widest: of(p.total, p.total),
+        widest: of(p.total + hidden, p.total + hidden),
         part: p.total > 0 ? p.done / p.total : 0,
         acts: ["stop"],
         said: `Bringing in ${name}`,
@@ -273,7 +359,9 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
       const note = [
         stayed > 0 &&
           `${n(stayed)} ${stayed === 1 ? "was changed meanwhile and stays" : "were changed meanwhile and stay"}.`,
-        `Your own ${many ? "folders were" : "folder was"} not touched.`,
+        isEagle(move)
+          ? "Your Eagle library was not touched."
+          : `Your own ${many ? "folders were" : "folder was"} not touched.`,
       ]
         .filter(Boolean)
         .join(" ");
@@ -310,14 +398,20 @@ export function lineWords(showing: Showing, colors: Colors = "none"): LineWords 
           : "";
       const failed = p.failed > 0 ? `${n(p.failed)} could not be read` : "";
       const { given, names, into } = move;
-      const alone = given === 1 && found.folders === 1 && !into ? quoted(names[0] ?? "") : "";
-      const note =
+      // The one collection that has the name of what was given.
+      const isOne = found.folders === (isEagle(move) ? 0 : 1);
+      const alone = given === 1 && isOne && !into ? quoted(names[0] ?? "") : "";
+      const note = [
+        hidden > 0 &&
+          move.end === "done" &&
+          `${n(hidden)} ${hidden === 1 ? "was" : "were"} hidden in Eagle meanwhile.`,
         p.added === 0 && p.there > 0
           ? // What there is to undo: each is filed in its folder's collection.
             `${p.there === 1 ? "It is" : "They are"} in ${alone || (p.there === 1 ? "its collection" : "their collections")} now.`
-          : colors === "reading"
-            ? "Reading their colors…"
-            : "";
+          : colors === "reading" && "Reading their colors…",
+      ]
+        .filter(Boolean)
+        .join(" ");
       const undo: LineAct[] = p.added + p.there > 0 ? ["undo"] : [];
       return {
         title,
@@ -358,7 +452,11 @@ function endWords(move: Move): { title: string; passing: boolean } {
     case "no_room":
       return { title: `The library’s disk is full. ${came}`, passing: false };
     case "folder_gone":
-      return { title: `${name} is no longer there. ${came}`, passing: false };
+      // An Eagle library is gone as well when its list of folders cannot be read any more.
+      return {
+        title: `${name} ${isEagle(move) ? "can no longer be read" : "is no longer there"}. ${came}`,
+        passing: false,
+      };
     case "failed":
       return { title: `The library could not be written to. ${came}`, passing: false };
     default:

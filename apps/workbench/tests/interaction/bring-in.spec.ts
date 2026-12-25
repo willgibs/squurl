@@ -375,3 +375,68 @@ for (const come of ["half of them", "none"] as const)
     for (const go of waiting.slice(0, Math.ceil(waiting.length * 0.7))) await go();
     expect(await gone).toBeLessThan(5000);
   });
+
+const tagsOf = (page: Page) =>
+  page.evaluate(
+    async () =>
+      (await window.__bringIn?.client.call("tags.list", {}))?.tags.map((t) => t.name) ?? [],
+  );
+const box = (page: Page) =>
+  page.getByRole("checkbox", { name: "Keep stars as tags, such as “5 stars”" });
+
+test("an Eagle library says what it brings, and keeps its stars when it is asked to", async ({
+  page,
+}) => {
+  await openStory(page, story("eagle-arriving"));
+  await expect(panel(page)).toContainText("Bring in the Eagle library “Work”?");
+  await expect(panel(page)).toContainText("4 pictures in 3 folders, with their tags and notes");
+  await expect(panel(page)).toContainText("Left out: 1 in Eagle’s trash and 1 in a locked folder.");
+  const all = "Stars, smart folders and comments on parts of a picture stay in Eagle.";
+  const less = "Smart folders and comments on parts of a picture stay in Eagle.";
+  await expect(page.getByText(all)).toBeVisible();
+  await expect(box(page)).not.toBeChecked();
+  const height = async () => (await panel(page).boundingBox())?.height;
+  const before = await height();
+  // By its words as well as by the box itself.
+  await page.getByText("Keep stars as tags").click();
+  await expect(box(page)).toBeChecked();
+  await expect(page.getByText(less, { exact: true })).toBeVisible();
+  await expect(page.getByText(all)).toBeHidden();
+  expect(await height()).toBe(before);
+  // Return answers from the box, as in the Mac's own panels.
+  await box(page).press("Enter");
+  await expect(line(page)).toContainText("4 pictures are in your library.", ENDS);
+  expect(await tagsOf(page)).toEqual(expect.arrayContaining(["4 stars", "5 stars", "swiss"]));
+  expect(await tagsOf(page)).not.toContain("secret");
+  await line(page).getByRole("button", { name: "Undo" }).click();
+  await expect(line(page)).toContainText("Your Eagle library was not touched.");
+  expect(await tagsOf(page)).not.toContain("5 stars");
+});
+
+test("stars that nobody asked for make no tags", async ({ page }) => {
+  await openStory(page, story("eagle-arriving"));
+  await bringIn(page);
+  await expect(line(page)).toContainText("4 pictures are in your library.", ENDS);
+  expect(await tagsOf(page)).toContain("swiss");
+  expect((await tagsOf(page)).filter((name) => /star/.test(name))).toEqual([]);
+});
+
+for (const [name, title] of [
+  ["eagle-damaged", "“Work” could not be read"],
+  ["eagle-in-cloud", "“Work” could not be read"],
+  ["eagle-beside-folders", "Bring in “Work” by itself"],
+  ["eagle-nothing", "Nothing to bring in from “Old”"],
+  ["eagle-too-many", "“Archive” holds too many files"],
+] as const)
+  test(`${name}: says why, and has nothing to answer but OK`, async ({ page }) => {
+    await openStory(page, story(name));
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+    await expect(panel(page).getByRole("button")).toHaveText(["OK"]);
+    await expect(box(page)).toHaveCount(0);
+  });
+
+test("no box where there are no stars", async ({ page }) => {
+  await openStory(page, story("eagle-asks-plain"));
+  await expect(panel(page)).toContainText("640 pictures in 9 folders, with their tags, 1.9 GB.");
+  await expect(panel(page).getByRole("checkbox")).toHaveCount(0);
+});

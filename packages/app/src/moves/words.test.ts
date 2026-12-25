@@ -101,6 +101,125 @@ describe("the panel", () => {
   });
 });
 
+describe("an Eagle library", () => {
+  const found = {
+    images: 8_126,
+    videos: 286,
+    pdfs: 0,
+    folders: 63,
+    bytes: 31_000_000_000,
+    tagged: 6_940,
+    noted: 412,
+  };
+  const out = { ...nothing, trashed: 0, locked: 0 };
+  const noPlace = { stars: 0, comments: 0, smartFolders: 0 };
+  const eagle = (over: Partial<Move> = {}) =>
+    move({ from: "eagle", names: ["Work"], found, leftOut: out, noPlace, ...over });
+
+  test("says what comes in, what stays out, and what has no place here", () => {
+    const words = panelWords(
+      eagle({
+        leftOut: { ...out, trashed: 120, locked: 85, other: 41 },
+        noPlace: { stars: 9, comments: 3, smartFolders: 2 },
+      }),
+    );
+    expect(words).toEqual({
+      title: "Bring in the Eagle library “Work”?",
+      lead: "8,412 pictures and videos in 63 folders, with their tags and notes, 31 GB.",
+      text: "The folders become collections. The files are copied, and your Eagle library stays as it is.",
+      leftOut: "Left out: 120 in Eagle’s trash, 85 in locked folders and 41 other files.",
+      stays: {
+        plain: "Stars, smart folders and comments on parts of a picture stay in Eagle.",
+        withStars: "Smart folders and comments on parts of a picture stay in Eagle.",
+      },
+      stars: "Keep stars as tags, such as “5 stars”",
+      can: true,
+    });
+  });
+  test("says nothing of what is not there", () => {
+    const words = panelWords(eagle({ found: { ...found, noted: 0 } }));
+    expect(words.lead).toBe("8,412 pictures and videos in 63 folders, with their tags, 31 GB.");
+    expect(Object.keys(words).sort()).toEqual(["can", "lead", "text", "title"]);
+    const none = panelWords(eagle({ found: { ...found, tagged: 0, noted: 0 } }));
+    expect(none.lead).toBe("8,412 pictures and videos in 63 folders, 31 GB.");
+  });
+  test("one of each", () => {
+    const one = { images: 1, videos: 0, pdfs: 0, folders: 1, bytes: 900, tagged: 1, noted: 1 };
+    const words = panelWords(eagle({ found: one, leftOut: { ...out, trashed: 1, locked: 1 } }));
+    expect(words.lead).toBe("1 picture, with its tags and note, 900 bytes.");
+    expect(words.text).toMatch(/^The folder becomes a collection\. The file is copied, /);
+    expect(words.leftOut).toBe("Left out: 1 in Eagle’s trash and 1 in a locked folder.");
+  });
+  test("without folders there is a collection with its name, and it goes where it was dropped", () => {
+    const loose = eagle({ found: { ...found, folders: 0 } });
+    expect(panelWords(loose).text).toMatch(/^They go into a collection called “Work”\. /);
+    expect(panelWords(loose, { name: "Rooms", nested: false }).text).toMatch(
+      /^They go into a collection called “Work” in “Rooms”\. /,
+    );
+    expect(panelWords(loose, { name: "Rooms", nested: true }).text).toMatch(
+      /^Everything goes into “Rooms”\. /,
+    );
+    expect(panelWords(eagle(), { name: "Rooms", nested: false }).text).toMatch(
+      /^The folders become collections in “Rooms”\. /,
+    );
+  });
+  test("what is against it, and what a person can do", () => {
+    const blocked = (over: Partial<Move>) => panelWords(eagle(over));
+    const unread = { blocked: "library_unreadable" } as const;
+    expect(blocked(unread)).toEqual({
+      title: "“Work” could not be read",
+      text: "Its list of folders is damaged, or has not finished syncing. Open it in Eagle once, then bring it in again.",
+      can: false,
+    });
+    expect(blocked({ ...unread, leftOut: { ...out, cloud: 1 } }).text).toMatch(/Download Now/);
+    const many = blocked({ blocked: "too_many_files" });
+    expect(many.another).toBeUndefined();
+    expect(many.text).not.toMatch(/folders inside/);
+    const nothingIn = { blocked: "nothing_found" } as const;
+    expect(blocked(nothingIn).text).toBe("It holds no pictures, videos or PDFs.");
+    // An item that cannot be read is no matter of what macOS lets Squurl see.
+    expect(blocked({ ...nothingIn, leftOut: { ...out, unreadable: 2, trashed: 3 } })).toEqual({
+      title: "Nothing to bring in from “Work”",
+      text: "Nothing in it can come in.",
+      leftOut: "Left out: 3 in Eagle’s trash and 2 that could not be read.",
+      can: false,
+    });
+    expect(blocked({ ...nothingIn, leftOut: { ...out, cloud: 2 } }).text).toMatch(/Download Now/);
+  });
+  test("beside others it is named, when it is clear which one it is", () => {
+    const beside = (...paths: string[]) => refusedWords("one_library", paths)?.title;
+    expect(beside("/a/Work.library/", "/a/Posters")).toBe("Bring in “Work” by itself");
+    expect(beside("/a/Work.library", "/a/Home.LIBRARY")).toBe(
+      "Bring in one Eagle library at a time",
+    );
+    expect(beside()).toBe("Bring in one Eagle library at a time");
+  });
+  test("fewer than were counted is explained, and the line keeps its width", () => {
+    const over = { state: "ended", end: "done", progress: counts(8_408, 8_408) } as const;
+    const line = lineWords({ is: "ended", move: eagle(over) }, "reading");
+    expect(line.title).toBe("8,408 pictures and videos are in your library.");
+    expect(line.note).toBe("4 were hidden in Eagle meanwhile. Reading their colors…");
+    const on = eagle({ state: "moving", progress: counts(9_998, 5) });
+    expect(
+      lineWords({ is: "moving", move: { ...on, found: { ...found, images: 9_714 } } }).widest,
+    ).toBe("10,000 of 10,000");
+    // Folders have no such reason.
+    expect(lineWords({ is: "ended", move: { ...eagle(over), from: "folders" } }).note).toBe(
+      undefined,
+    );
+  });
+  test("gone, and taken back, in words that are true of a library", () => {
+    const gone = eagle({ state: "ended", end: "folder_gone", progress: counts(8_412, 100) });
+    expect(lineWords({ is: "ended", move: gone }).title).toBe(
+      "“Work” can no longer be read. 100 of 8,412 came in.",
+    );
+    const back = eagle({ state: "ended", end: "taken_back" });
+    expect(lineWords({ is: "taken_back", move: back }).note).toBe(
+      "Your Eagle library was not touched.",
+    );
+  });
+});
+
 describe("the line", () => {
   const ended = (over: Partial<Move> = {}) =>
     move({ state: "ended", end: "done", progress: counts(2_418, 2_418), ...over });
