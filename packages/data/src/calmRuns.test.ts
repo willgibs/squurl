@@ -48,9 +48,7 @@ function handClock() {
 }
 
 /** A window over a small library: its lists, and a grid for each query; and an agent beside it. */
-async function open(
-  queries: { filter: ItemFilter; sort: ItemSort }[] = [{ filter: {}, sort: "newest" }],
-) {
+async function openWith(queries: { filter: ItemFilter; sort: ItemSort }[]) {
   const lib = new MockLibrary({ items: 60, agentAccess: true });
   const person = createCoreClient(inProcessTransport(lib.connect({ kind: "app" })));
   const agent = createCoreClient(inProcessTransport(lib.connect({ kind: "agent" })));
@@ -125,14 +123,22 @@ async function open(
 
 const id = (q: ItemQuery, i: number) => q.rows()[i]?.[0] as ItemID;
 
-describe("a run of edits by an agent", () => {
+// A plain list reads the saves that changed; one that goes by more than their records say, its pages.
+describe.each([
+  ["a plain list", "newest", "items.get"],
+  ["a list of the core's own order", "most_viewed", "pages"],
+] as const)("a run of edits by an agent, over %s", (_, sort, read) => {
+  const open = () => openWith([{ filter: {}, sort }]);
+  /** What one read of the grid costs, in calls. */
+  const once = (t: Awaited<ReturnType<typeof open>>) => (read === "pages" ? t.whole() : 1);
+
   it("shows the first at once, keeps a calm pace, and ends on what is there", async () => {
     const t = await open();
     const add = (i: number) =>
       t.agent.call("items.add", { inputs: [{ kind: "note", text: `Found ${i}` }] });
     await add(0);
     await quiet();
-    expect(t.reads()).toMatchObject({ pages: t.whole(), "library.info": 1, inbox: 1 });
+    expect(t.reads()).toMatchObject({ [read]: once(t), "library.info": 1, inbox: 1 });
     expect(t.grid.rows()).toEqual(await t.held(t.grid));
     expect(t.shown()).toEqual(await t.lists());
     t.reads();
@@ -147,7 +153,8 @@ describe("a run of edits by an agent", () => {
       most = Math.max(most, behind);
     }
     const during = t.reads();
-    expect(during.pages).toBeLessThanOrEqual(5 * t.whole());
+    expect(during[read]).toBeLessThanOrEqual(5 * once(t));
+    if (read !== "pages") expect(during.pages).toBeUndefined();
     for (const list of ["library.info", "collections.list", "inbox"]) {
       expect(during[list]).toBeGreaterThan(2);
     }
@@ -177,7 +184,7 @@ describe("a run of edits by an agent", () => {
     t.reads();
     await t.person.call("items.add", { inputs: [{ kind: "note", text: "Mine" }] });
     await quiet();
-    expect(t.reads().pages).toBe(t.whole());
+    expect(t.reads()[read]).toBe(once(t));
     expect(t.grid.rows()).toEqual(await t.held(t.grid));
 
     await t.agent.call("items.trash", { ids: [id(t.grid, 5)] }, { batchId });
@@ -202,7 +209,7 @@ describe("a run of edits by an agent", () => {
     }
     t.reads();
     await t.wait(3_600_000);
-    expect(t.reads().pages).toBe(t.whole());
+    expect(t.reads()[read]).toBe(once(t));
     expect(t.grid.rows()).toEqual(await t.held(t.grid));
     expect(t.shown()).toEqual(await t.lists());
     t.close();
@@ -232,14 +239,15 @@ describe("a run of edits by an agent", () => {
     await quiet();
     await t.agent.call("items.trash", { ids: [id(t.grid, 1)] });
     const call = t.grid.client.call;
-    let lost = 0;
+    let isLost = true;
     (t.grid as { client: CoreClient }).client = {
       ...t.grid.client,
       call: ((...args: Parameters<typeof call>) =>
-        lost++ === 0 ? Promise.reject(new Error("lost")) : call(...args)) as typeof call,
+        isLost ? Promise.reject(new Error("lost")) : call(...args)) as typeof call,
     };
     await t.wait(CALM_MS);
     expect(t.grid.total).not.toBe((await t.held(t.grid)).length);
+    isLost = false;
     await t.wait(CALM_MOST_MS);
     expect(t.grid.rows()).toEqual(await t.held(t.grid));
     t.close();
@@ -261,7 +269,7 @@ describe("two clients at once", () => {
     const look = createCoreClient(inProcessTransport(first.connect({ kind: "app" })));
     const collection = (await look.call("collections.list")).collections[0]?.id as CollectionID;
     const tag = (await look.call("tags.list")).tags[0]?.id as TagID;
-    const t = await open([
+    const t = await openWith([
       { filter: {}, sort: "newest" },
       { filter: {}, sort: "oldest" },
       { filter: {}, sort: "most_viewed" },
