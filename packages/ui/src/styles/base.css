@@ -22,6 +22,18 @@
     flex: none;
   }
 
+  /* What goes on past an edge fades out there: a cut would read as a fault (fades.ts). */
+  [data-fades] {
+    --sq-fade: linear-gradient(
+      transparent,
+      #000 var(--sq-fade-above),
+      #000 calc(100% - var(--sq-fade-below)),
+      transparent
+    );
+    -webkit-mask-image: var(--sq-fade);
+    mask-image: var(--sq-fade);
+  }
+
   .sq-numeric {
     font-variant-numeric: var(--sq-numeric);
   }
