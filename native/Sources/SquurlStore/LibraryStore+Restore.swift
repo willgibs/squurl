@@ -80,6 +80,15 @@ extension LibraryStore {
             try? queue.close()
             throw error
         }
+        try putInPlace(staging, package, afterStep: afterStep)
+        Snapshots.pruneSafety(package, .prerestore)
+    }
+
+    /// Lets a database that lies ready beside the library's take its place. One rename decides, and
+    /// from then on the next open finishes what is cut short.
+    static func putInPlace(
+        _ staging: URL, _ package: LibraryPackage, afterStep: () throws -> Void = {}
+    ) throws {
         // Never older than what it replaces, even when the clock was ahead as that was written
         // (`finishRestore` compares them).
         if let written = DatabaseFiles.lastWritten(package.databaseURL),
@@ -93,7 +102,6 @@ extension LibraryStore {
         DatabaseFiles.syncFolder(package.root)
         try afterStep()
         try finishRestore(package, afterStep: afterStep)
-        Snapshots.pruneSafety(package, .prerestore)
     }
 
     /// Puts the database a restore decided on in place, if one is waiting. Safe to cut short and
