@@ -190,7 +190,9 @@ import Testing
         #expect(try await Self.row(opened, ["name"], from: "collections") == ["'Untitled'"])
         #expect(try await Self.row(opened, ["position"], from: "collection_items") == ["0.0"])
         let mended = try #require(try await opened.mended())
-        #expect((mended.read, mended.reset, mended.removed) == (0, 6, 0))
+        // The number of its last change is Squurl's own affair.
+        #expect((mended.read, mended.reset, mended.removed) == (0, 5, 0))
+        #expect(mended.again == 1)
         try await opened.close()
     }
 

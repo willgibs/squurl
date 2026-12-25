@@ -104,6 +104,16 @@ import Testing
         return try DatabaseQueue(path: package.databaseURL.path, configuration: .searchWords)
     }
 
+    /// Runs `body` while the library has no triggers: a fault of a disk sets none off.
+    private static func withoutTriggers<T>(_ db: Database, _ body: () throws -> T) throws -> T {
+        let triggers = try Row.fetchAll(
+            db, sql: "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")
+        for one in triggers { try db.execute(sql: "DROP TRIGGER \(one["name"] as String)") }
+        let result = try body()
+        for one in triggers { try db.execute(sql: one["sql"]) }
+        return result
+    }
+
     // MARK: Tests
 
     /// Each column by itself, so that none hides behind another that took its row away.
@@ -128,7 +138,9 @@ import Testing
                             try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
                             try db.execute(sql: "PRAGMA ignore_check_constraints = ON")
                             let spot = try #require(try Spot(table, db), "\(table) is empty")
-                            let isSpoilt = try spot.spoil(column, fault, db)
+                            let isSpoilt = try Self.withoutTriggers(db) {
+                                try spot.spoil(column, fault, db)
+                            }
                             try db.execute(sql: "PRAGMA ignore_check_constraints = OFF")
                             guard isSpoilt else {
                                 if fault == .type { numbers.insert(name) }
@@ -170,16 +182,18 @@ import Testing
             let spoilt = try await queue.writeWithoutTransaction { db in
                 try db.execute(
                     sql: "PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON")
-                var spoilt = 0
-                for (table, columns) in try LibraryStore.ourTables(db)
-                where table != "grdb_migrations" {
-                    guard let spot = try Spot(table, db) else { continue }
-                    // The rest of the row would be looked for by another key.
-                    for column in columns where !column.isKey {
-                        if try spot.spoil(column, fault, db) { spoilt += 1 }
+                return try Self.withoutTriggers(db) {
+                    var spoilt = 0
+                    for (table, columns) in try LibraryStore.ourTables(db)
+                    where table != "grdb_migrations" {
+                        guard let spot = try Spot(table, db) else { continue }
+                        // The rest of the row would be looked for by another key.
+                        for column in columns where !column.isKey {
+                            if try spot.spoil(column, fault, db) { spoilt += 1 }
+                        }
                     }
+                    return spoilt
                 }
-                return spoilt
             }
             try queue.close()
             #expect(spoilt >= (fault == .type ? 40 : 2), "\(name)")
