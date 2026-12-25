@@ -55,8 +55,22 @@ import Testing
             ("inbox.updateFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "after": "trash"]),
             ("inbox.removeFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
             ("inbox.restoreFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
+            ("place.get", [:]),
+            ("place.open", ["path": "/tmp/Main.squurllibrary"]),
+            ("place.openNew", [:]),
+            ("place.openEarlier", [:]),
+            ("place.forgetEarlier", [:]),
         ]
-        #expect(Set(calls.map(\.0)) == ClientService.commands)
+        // In the contract, and not answered here yet: nobody gets anything from them.
+        let notYet: Set<String> = ["place.look", "place.move", "place.stop"]
+        #expect(Set(calls.map(\.0)).union(notYet) == ClientService.commands)
+        #expect(notYet.isDisjoint(with: calls.map(\.0)))
+        for command in notYet {
+            for caller in [agent, cli] {
+                #expect((await f.call(command, [:], as: caller)).code == "UNKNOWN_COMMAND")
+            }
+            #expect((await f.call(command, [:], as: ext)).reason == "command_not_allowed")
+        }
         for (command, params) in calls {
             for caller in [agent, cli] {
                 let r = await f.call(command, params, as: caller)
