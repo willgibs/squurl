@@ -38,12 +38,15 @@ import Testing
         }
         deinit { try? FileManager.default.removeItem(at: root) }
 
+        var configuration: Seat.Configuration {
+            Seat.Configuration(usual: usual, notes: notes, volumes: disks, home: home)
+        }
+
         /// A start of Squurl.
         func start(
             leftAlone: Duration = .seconds(20), saves: Duration = .seconds(3)
         ) -> Seat {
-            var configuration = Seat.Configuration(
-                usual: usual, notes: notes, volumes: disks, home: home)
+            var configuration = configuration
             configuration.leftAlone = leftAlone
             configuration.saves = saves
             return Seat(configuration) { try TestLibrary($0, making: $1) }
@@ -558,8 +561,30 @@ import Testing
         try mac.disks.bring("T7")
         _ = try await place(of: seat) { $0.state == .open }
         await seat.close()
-        #expect(heard.withLock { $0.prefix(2) } == [.diskAway, .open])
-        #expect(heard.withLock { $0.count } <= 3)
+        // Nor is a quit told: the window would begin anew for it.
+        #expect(heard.withLock { $0 } == [.diskAway, .open])
+    }
+
+    /// Whoever has the library has also been told where it is, so no older news can follow.
+    @Test func theNewsComesBeforeTheLibrary() async throws {
+        let mac = try Mac()
+        _ = try await onDisk(mac)
+        let (opens, open) = AsyncStream.makeStream(of: Void.self)
+        let seat = Seat(mac.configuration) { url, making in
+            for await _ in opens { break }
+            return try TestLibrary(url, making: making)
+        }
+        let heard = Mutex<[API.PlaceState]>([])
+        seat.onChange { event in
+            guard case .placeChanged(let change) = event else { return }
+            // Long enough for the library to be handed out meanwhile, if it were.
+            Thread.sleep(forTimeInterval: 0.1)
+            heard.withLock { $0.append(change.place.state) }
+        }
+        open.yield()
+        _ = try await seat.library()
+        #expect(heard.withLock { $0 } == [.open])
+        await seat.close()
     }
 
     /// A quit while the library is still opening, or before that has begun, leaves nobody waiting and
