@@ -314,11 +314,18 @@ test("a color's plain name is offered, and Return still searches for the word", 
   expect(word.length).toBeGreaterThan(0);
   await expect.poll(async () => (await shown(page)).toSorted()).toEqual(word.toSorted());
   await page.keyboard.press("Enter");
+  // It goes to the first picture found and chooses none, so no bar of commands comes up.
+  await expect(page.locator(".sq-grid [role='option']").first()).toBeFocused();
+  await expect(page.locator(".sq-grid [aria-selected='true']")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-selection[data-open]")).toHaveCount(0);
   await expect(offer(page)).toHaveCount(0);
   await expect(chip(page)).toHaveCount(0);
   await expect(input(page)).toHaveValue("orange");
   expect((await shown(page)).toSorted()).toEqual(word.toSorted());
-  // An arrow key goes back to it, and then Return takes it.
+  // Back in the field it is offered again. An arrow key goes to it, and then Return takes it.
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(input(page)).toBeFocused();
+  await expect(offer(page)).toHaveAttribute("aria-selected", "false");
   await page.keyboard.press("ArrowDown");
   await expect(offer(page)).toHaveAttribute("aria-selected", "true");
   await expect(offer(page)).toHaveText("Color Orange↵");
@@ -334,6 +341,18 @@ test("a color's plain name is offered, and Return still searches for the word", 
   await input(page).fill("teal");
   await page.waitForTimeout(600);
   await expect(offer(page)).toHaveCount(0);
+});
+
+test("down and Return take a color's name right after its last letter", async ({ page }) => {
+  await open(page, "in-words");
+  await input(page).click();
+  await page.keyboard.type("orange");
+  await page.keyboard.press("ArrowDown");
+  await expect(offer(page)).toHaveAttribute("aria-selected", "true");
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(chip(page)).toHaveText("Orange");
+  await expect(input(page)).toHaveValue("");
 });
 
 test("the words beside a color stay words", async ({ page }) => {
