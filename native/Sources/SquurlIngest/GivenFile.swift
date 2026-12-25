@@ -82,16 +82,51 @@ public enum GivenFile: Sendable, Hashable {
 
     /// Whether a folder is a library of the app Eagle: `Name.library`, with its list of folders in
     /// `metadata.json` and a folder for each picture in `images`. Others may be called that as well.
+    /// One whose list is gone is known by those folders: without it nobody could say which of them lie
+    /// in its trash.
     public static func isEagleLibrary(_ path: String) -> Bool {
         let path = path.hasSuffix("/") ? String(path.dropLast()) : path
-        guard (path as NSString).pathExtension.lowercased() == "library" else { return false }
-        func isThere(_ name: String, _ kind: mode_t) -> Bool {
-            var info = stat()
-            return lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == kind
+        guard (path as NSString).pathExtension.lowercased() == "library",
+            isThere(path + "/images", S_IFDIR)
+        else { return false }
+        return hasEagleRecord(path) || hasEagleItems(path + "/images")
+    }
+
+    /// Whether a folder is that of one picture in such a library: `Id.info`, with its record. It can be
+    /// in the trash there, or locked, which only the whole library says.
+    public static func isEagleItem(_ path: String) -> Bool {
+        (path as NSString).pathExtension.lowercased() == "info" && hasEagleRecord(path)
+    }
+
+    /// The second name is how an older macOS leaves a file that is only in iCloud.
+    private static func hasEagleRecord(_ folder: String) -> Bool {
+        isThere(folder + "/metadata.json", S_IFREG)
+            || isThere(folder + "/.metadata.json.icloud", S_IFREG)
+    }
+
+    private static func isThere(_ path: String, _ kind: mode_t) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT == kind
+    }
+
+    /// Whether one of the first entries of a folder is called as an item's folder is. In a library
+    /// nearly all of them are.
+    private static func hasEagleItems(_ path: String) -> Bool {
+        guard let folder = opendir(path) else { return false }
+        defer { closedir(folder) }
+        for _ in 0..<1000 {
+            guard let entry = readdir(folder) else { return false }
+            guard [UInt8(DT_DIR), UInt8(DT_UNKNOWN)].contains(entry.pointee.d_type) else {
+                continue
+            }
+            let length = Int(entry.pointee.d_namlen)
+            let isItem = withUnsafeBytes(of: &entry.pointee.d_name) { bytes in
+                String(decoding: bytes.prefix(length), as: UTF8.self).lowercased()
+                    .hasSuffix(".info")
+            }
+            if isItem { return true }
         }
-        // The second is how an older macOS leaves a file that is only in iCloud.
-        return isThere("images", S_IFDIR)
-            && (isThere("metadata.json", S_IFREG) || isThere(".metadata.json.icloud", S_IFREG))
+        return false
     }
 
     private static let atOnce = 8

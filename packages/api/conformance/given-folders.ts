@@ -33,6 +33,26 @@ function eagleItem(
 
 const at = (time: string): number => Date.parse(time);
 
+/** A picture of a color of its own, filed as `record` says. */
+const eaglePicture = (library: string, id: string, record: Record<string, unknown>): GivenFile[] =>
+  eagleItem(library, id, { name: id, ext: "gif", ...record }, { color: colorOf(library + id) });
+
+function colorOf(text: string): string {
+  let sum = 7;
+  for (const char of text) sum = (sum * 31 + (char.codePointAt(0) as number)) % 0xffffff;
+  return `#${sum.toString(16).padStart(6, "0")}`;
+}
+
+/** Libraries that are not known as one by their name and their list. */
+const HIDDEN: readonly GivenFile[] = [
+  // Without its list; and with it, called something else.
+  { path: "Attic/chair.gif", color: "#334455" },
+  ...eaglePicture("Attic/Gone.library", "K1", { isDeleted: true }),
+  { path: "Attic/Renamed/metadata.json", text: '{ "folders": [] }' },
+  ...eaglePicture("Attic/Renamed", "K1", { isDeleted: true }),
+  ...eaglePicture("Attic/Renamed", "K2", {}),
+];
+
 /** Made after Eagle's public description of its data, with nothing of Eagle's in it. */
 const EAGLE: readonly GivenFile[] = [
   {
@@ -124,6 +144,7 @@ const EAGLE: readonly GivenFile[] = [
   ...eagleItem("Work.library", "K8", { name: "lost", ext: "gif" }, null),
   { path: "Work.library/images/K9.info/metadata.json", text: '{ "id": "K9", "name": ' },
   { path: "Work.library/images/K9.info/half.gif", color: "#000030" },
+  ...HIDDEN,
   { path: "Damaged.library/metadata.json", text: "" },
   ...eagleItem("Damaged.library", "K1", { name: "a", ext: "gif" }, { color: "#111111" }),
   { path: "Shelf/shelf.gif", color: "#77aa33" },

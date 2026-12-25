@@ -146,15 +146,18 @@ import Testing
         let root = try Self.fill(
             h.dir, ["Work.library/images/K1.info/a.gif", "Work.library/images/K2.info/b.gif"])
         let library = root.appending(path: "Work.library")
-        // Called one, and a folder like any other.
-        #expect(!GivenFile.isEagleLibrary(library.path))
-        let plain = try await Self.ready(h, library)
+        // Its list of folders is not there, or is none. A name alone makes no library.
+        #expect(GivenFile.isEagleLibrary(library.path))
+        #expect(try await Self.ready(h, library).blocked == .libraryUnreadable)
+        let named = try Self.fill(h.dir, ["Other.library/images/a.gif", "Other.library/b.gif"])
+        let plain = try await Self.ready(h, named.appending(path: "Other.library"))
         #expect(plain.found.images == 2)
         #expect(plain.from == nil)
 
         let list = library.appending(path: "metadata.json")
         try FileManager.default.createDirectory(at: list, withIntermediateDirectories: true)
-        #expect(!GivenFile.isEagleLibrary(library.path), "a folder is no list")
+        #expect(GivenFile.isEagleLibrary(library.path))
+        #expect(try await Self.ready(h, library).blocked == .libraryUnreadable)
         try FileManager.default.removeItem(at: list)
         try Data().write(to: list)
         let move = try await Self.ready(h, library)

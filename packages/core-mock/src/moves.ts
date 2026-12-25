@@ -15,7 +15,7 @@ import type {
   MoveID,
   MoveLeftOut,
 } from "@squurl/api/types";
-import { isEagle, readEagle } from "./eagle.ts";
+import { isEagle, isEagleItem, readEagle } from "./eagle.ts";
 import type { MockClient, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt } from "./media.ts";
 import { prefixUnits, sentence } from "./sentences.ts";
@@ -394,12 +394,14 @@ export class MockMoves {
       const name = nameOf(path);
       const within = inside.slice(0, -1);
       if (inside.some((part) => part.startsWith("."))) continue;
+      const upTo = (n: number) => [given, ...within.slice(0, n)].join("/");
       const bundle = within.findIndex(
-        (part, i) =>
-          PACKAGE.test(part) || isEagle([given, ...within.slice(0, i + 1)].join("/"), disk),
+        (part, i) => PACKAGE.test(part) || isEagle(upTo(i + 1), disk),
       );
-      if (bundle >= 0) {
-        packages.add(within.slice(0, bundle + 1).join("/"));
+      // The insides of an Eagle library that is not known as one count once.
+      const item = [...within.keys(), within.length].find((n) => isEagleItem(upTo(n), disk));
+      if (bundle >= 0 || item !== undefined) {
+        packages.add(bundle >= 0 ? upTo(bundle + 1) : upTo(Math.max(0, (item ?? 0) - 1)));
         continue;
       }
       const kind = this.kindOf(name);

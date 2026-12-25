@@ -1,0 +1,47 @@
+name: what is hidden in an Eagle library
+description: >-
+  What lies in the trash of an Eagle library stays out, also when the library is given by a way round:
+  without its list of folders, by the folder its pictures lie in, or called something else.
+covers: [moves.look, moves.start]
+steps:
+  - call: moves.look
+    note: without its list it is one all the same, by the folders of its items
+    params: { paths: ["${given}/Attic/Gone.library"] }
+    expect: { result: { move: { from: eagle, names: [Gone] } } }
+  - call: moves.list
+    within: 10000
+    expect:
+      { result: { moves: [{ state: ready, blocked: library_unreadable, found: { images: 0 } }] } }
+  - call: moves.look
+    note: within a given folder; the second is called something else
+    params: { paths: ["${given}/Attic"] }
+  - call: moves.list
+    within: 10000
+    expect:
+      { result: { moves: [{ state: ready, found: { images: 1 }, leftOut: { packages: 2 } }] } }
+  - call: moves.look
+    params: { paths: ["${given}/Work.library/images"] }
+  - call: moves.list
+    within: 10000
+    expect:
+      {
+        result:
+          {
+            moves:
+              [
+                {
+                  state: ready,
+                  blocked: nothing_found,
+                  found: { images: 0 },
+                  leftOut: { packages: 1 },
+                },
+              ],
+          },
+      }
+  - call: moves.look
+    note: one item of it
+    params: { paths: ["${given}/Work.library/images/K5.info"] }
+  - call: moves.list
+    within: 10000
+    expect:
+      { result: { moves: [{ state: ready, blocked: nothing_found, leftOut: { packages: 1 } }] } }

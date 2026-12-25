@@ -1297,11 +1297,14 @@ than the start, so `newest` shows the pictures of one move in the order of their
 **An Eagle library.** The app Eagle keeps a library as a folder: `Work.library`, with its list of
 folders in `metadata.json`, and in `images` a folder for each item, which holds the file, perhaps a
 preview, and a `metadata.json` of its own. A folder with that ending, that list and that `images` is
-one, whatever else is in it. It is only read, and nothing outside it is ever opened. What is known of
-it comes from Eagle's public documentation, so a field that is missing or has another shape is passed
-over, and never keeps an item out. Given by itself it makes a move with `from: "eagle"`, its name in
-`names` without the ending. Within a given folder it is passed over, and counted under
-`leftOut.packages`.
+one, whatever else is in it; without the list it is one when `images` holds folders that end in
+`.info`. It is only read, and nothing outside it is ever opened. What is known of it comes from Eagle's
+public documentation, so a field that is missing or has another shape is passed over, and never keeps an
+item out. Given by itself it makes a move with
+`from: "eagle"`, its name in `names` without the ending. Within a given folder it is passed over, and
+counted under `leftOut.packages`. So is an item's folder that is come upon in any other way, in a
+library that is called something else or one whose `images` was given: only the whole library says what
+is hidden in it.
 
 - An item comes into the collection of each folder it is in there. Folders nest as those on a disk do
   (see "Collections"): the third level goes into the second, and `into` puts all of it one level down.
