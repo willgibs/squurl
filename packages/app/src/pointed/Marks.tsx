@@ -1,6 +1,6 @@
 // The corners around a detail on its picture: four thin ones, each in the ink that reads where it
 // stands. In the hand they are longer, with a hairline between them.
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 import type { Rect } from "../shell/zoom.ts";
 import type { CornerInk } from "./ink.ts";
 import { type Frame, OUT, rectOn } from "./places.ts";
@@ -36,6 +36,8 @@ export function Mark(p: {
 }): ReactElement {
   const r = rectOn(p.frame, p.on);
   const { x, y, width, height } = p.frame;
+  const had = useRef(p.inks);
+  if (p.inks) had.current = p.inks;
   return (
     <div
       className="sq-pointed-mark"
@@ -48,7 +50,7 @@ export function Mark(p: {
         />
       ) : null}
       {CORNERS.map((c, i) => {
-        const ink = p.inks?.[i];
+        const ink = had.current?.[i];
         return (
           <i
             key={`${c.x} ${c.y}`}
