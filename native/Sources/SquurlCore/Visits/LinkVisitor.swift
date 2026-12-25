@@ -234,69 +234,91 @@ actor VisitPlaces {
     var load: (running: Int, waiting: Int) { (busy.count, waiters.count) }
 }
 
+/// Goes up when a visit is stopped. What the visit brought is written only while it is down.
+final class StopSign: Sendable {
+    private let up = Mutex(false)
+    var isUp: Bool { up.withLock { $0 } }
+    fileprivate func put() { up.withLock { $0 = true } }
+}
+
 /// The visits asked for and not answered yet, by the session and the batch they were asked in, so
 /// that a person, the end of a session and the end of the core can stop them.
 final class Visits: Sendable {
+    typealias Outcome = Result<Core.VisitTurn<Core.Visit>, any Error>
+    private struct Running: Sendable {
+        let task: Task<Outcome, Never>
+        let sign: StopSign
+        func stop() {
+            sign.put()
+            task.cancel()
+        }
+    }
     private struct State {
-        var running: [UUID: [BatchID: [UUID: Task<Outcome, Never>]]] = [:]
+        var running: [UUID: [BatchID: [UUID: Running]]] = [:]
         var closed: Set<UUID> = []
         var stopped = false
     }
-    typealias Outcome = Result<Core.VisitTurn<Core.Visit>, any Error>
     private let state = Mutex(State())
 
-    /// Runs `work` as a visit of that batch; nil when it never began. Stopping it cancels its task.
-    func run(
-        session: UUID, batch: BatchID, _ work: @escaping @Sendable () async -> Outcome
-    ) async -> Outcome? {
-        let id = UUID()
+    /// Runs `work` as a visit of that batch, and then `keep` with what came; nil when it never began.
+    /// It can be stopped until `keep` has ended: the task of `work` is cancelled, and the sign goes up
+    /// that `keep` was given.
+    func run<Kept: Sendable>(
+        session: UUID, batch: BatchID, _ work: @escaping @Sendable () async -> Outcome,
+        keep: (Outcome, StopSign) async throws -> Kept
+    ) async throws -> Kept? {
+        let (id, sign) = (UUID(), StopSign())
         // Asked, begun and entered under the one lock that stopping takes, so that none is missed.
         let task = state.withLock { s -> Task<Outcome, Never>? in
             guard !s.stopped, !s.closed.contains(session) else { return nil }
             let task = Task { await work() }
-            s.running[session, default: [:]][batch, default: [:]][id] = task
+            s.running[session, default: [:]][batch, default: [:]][id] = Running(
+                task: task, sign: sign)
             return task
         }
         guard let task else { return nil }
+        defer {
+            state.withLock { s in
+                s.running[session]?[batch]?[id] = nil
+                if s.running[session]?[batch]?.isEmpty == true { s.running[session]?[batch] = nil }
+                if s.running[session]?.isEmpty == true { s.running[session] = nil }
+            }
+        }
         let outcome = await withTaskCancellationHandler {
             await task.value
         } onCancel: {
+            sign.put()
             task.cancel()
         }
-        state.withLock { s in
-            s.running[session]?[batch]?[id] = nil
-            if s.running[session]?[batch]?.isEmpty == true { s.running[session]?[batch] = nil }
-            if s.running[session]?.isEmpty == true { s.running[session] = nil }
-        }
-        return outcome
+        return try await keep(outcome, sign)
     }
 
     /// Stops the visits of a batch; answers how many there were.
     func stop(session: UUID, batch: BatchID) -> Int {
-        let tasks = state.withLock { s in
+        let its = state.withLock { s in
             s.running[session]?.removeValue(forKey: batch).map { Array($0.values) } ?? []
         }
-        for task in tasks { task.cancel() }
-        return tasks.count
+        for one in its { one.stop() }
+        return its.count
     }
 
     /// Stops a closed session's; it begins no more.
     func close(session: UUID) {
-        let tasks = state.withLock { s in
+        let its = state.withLock { s in
             s.closed.insert(session)
             return s.running.removeValue(forKey: session)?.values.flatMap(\.values) ?? []
         }
-        for task in tasks { task.cancel() }
+        for one in its { one.stop() }
     }
 
     /// Stops all of them, for good.
     func stopAll() {
-        let tasks = state.withLock { s in
+        let all = state.withLock { s in
             s.stopped = true
             defer { s.running.removeAll() }
             return s.running.values.flatMap { $0.values.flatMap(\.values) }
         }
-        for task in tasks { task.cancel() }
+        for one in all { one.stop() }
     }
 
     /// How many are running or waiting, for tests.

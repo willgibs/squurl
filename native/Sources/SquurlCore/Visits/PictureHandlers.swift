@@ -29,12 +29,12 @@ enum PictureHandlers {
         do {
             turn = try await call.core.visit(
                 params.id, session: call.session.token, batch: call.batch
-            ) { visit -> API.ItemsFetchPictureResult in
+            ) { visit, sign -> API.ItemsFetchPictureResult in
                 switch visit.brought {
                 case .failed(let failure):
                     return without(.failed, told(failure, visit.link))
                 case .page(let title, let picture):
-                    return try await keep(call, visit.link, title: title, picture)
+                    return try await keep(call, visit, title: title, picture, unless: sign)
                 }
             }
         } catch StoreError.notFound {
@@ -67,26 +67,29 @@ enum PictureHandlers {
         return error
     }
 
-    /// Gives the link what its page brought, in one change.
+    /// Gives the link what its page brought, in one change, unless the visit was stopped by then.
     private static func keep(
-        _ call: Call, _ link: LinkTarget, title: String?, _ brought: Visited.Picture
+        _ call: Call, _ visit: Core.Visit, title: String?, _ brought: Visited.Picture,
+        unless sign: StopSign
     ) async throws -> API.ItemsFetchPictureResult {
+        let link = visit.link
         var error: API.ApiError?
         var picture: NewLinkPicture?
         switch brought {
         case .none: break
         case .failed(let failure): error = failure.apiError
-        case .bytes(let bytes):
-            switch await call.core.ingest.offeredPicture(bytes) {
-            case .unreadable: error = FetchFailure.notMedia.apiError
-            case .failed: error = FetchFailure.timedOut.apiError
-            case let known: picture = known
+        case .bytes:
+            switch visit.picture {
+            case .unreadable?: error = FetchFailure.notMedia.apiError
+            case .failed?, nil: error = FetchFailure.timedOut.apiError
+            case let known?: picture = known
             }
         }
         let given: GivenPicture
         do {
             given = try await call.store.give(
-                link.id, picture: picture, title: title, context: call.context)
+                link.id, picture: picture, title: title, isStopped: { sign.isUp },
+                context: call.context)
         } catch StoreError.notFound {
             // Deleted forever while its page was read.
             throw CoreError.notFound("item", link.id.rawValue)
@@ -133,34 +136,41 @@ extension Core {
         /// Where its place is held.
         var host: String
         var brought: Visited
+        /// The picture that came, as a link carries it.
+        var picture: NewLinkPicture?
     }
 
     /// Visits a link's page when it is its host's turn. `keep` is given what came while the host's place
-    /// is still held, so that a second visit to the same link sees what the first one brought.
+    /// is still held, so that a second visit to the same link sees what the first one brought. What was
+    /// stopped it does not keep: it throws `StoreError.stopped`.
     func visit<Kept: Sendable>(
-        _ id: ItemID, session: UUID, batch: BatchID, keep: (Visit) async throws -> Kept
+        _ id: ItemID, session: UUID, batch: BatchID,
+        keep: (Visit, StopSign) async throws -> Kept
     ) async throws -> VisitTurn<Kept> {
         let places = visitor.places
         // Entered before its link is looked up, so that a stop which comes meanwhile finds it.
-        let turn = await visits.run(session: session, batch: batch) { [self] in
+        let turn = try await visits.run(session: session, batch: batch) { [self] in
             do { return .success(try await visit(id)) } catch {
                 return Task.isCancelled ? .success(.stopped) : .failure(error)
             }
-        }
-        switch try turn?.get() {
-        case .visited(let visit)?:
-            do {
-                let kept = try await keep(visit)
-                await places.give(back: visit.host)
-                return .visited(kept)
-            } catch {
-                await places.give(back: visit.host)
-                throw error
+        } keep: { outcome, sign -> VisitTurn<Kept> in
+            switch try outcome.get() {
+            case .visited(let visit):
+                do {
+                    let kept = try await keep(visit, sign)
+                    await places.give(back: visit.host)
+                    return .visited(kept)
+                } catch {
+                    await places.give(back: visit.host)
+                    if case StoreError.stopped = error { return .stopped }
+                    throw error
+                }
+            case .rests(let status): return .rests(status)
+            case .kept: return .kept
+            case .stopped: return .stopped
             }
-        case .rests(let status)?: return .rests(status)
-        case .kept?: return .kept
-        case .stopped?, nil: return .stopped
         }
+        return turn ?? .stopped
     }
 
     /// The part of a visit that a stop cuts off. After `visited` the place at its host is still held.
@@ -187,8 +197,13 @@ extension Core {
             let isThrownAway = link.isTrashed && !asked.isTrashed
             if !link.hasPicture, !isThrownAway, !Task.isCancelled {
                 let brought = await visitor.visit(link.url)
+                var picture: NewLinkPicture?
+                if case .page(_, .bytes(let bytes)) = brought, !Task.isCancelled {
+                    picture = await ingest.offeredPicture(bytes)
+                }
                 if !Task.isCancelled {
-                    return .visited(Visit(link: link, host: host, brought: brought))
+                    return .visited(
+                        Visit(link: link, host: host, brought: brought, picture: picture))
                 }
             }
             await places.give(back: host)
