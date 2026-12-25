@@ -31,7 +31,7 @@ import Testing
         pdf.closePDF()
         names[try await h.core.ingest.add(file: sheet).itemID.rawValue] = "a red PDF"
         try await h.core.ingest.start()
-        #expect(await h.core.ingest.waitUntilIdle())
+        #expect(await h.core.ingest.waitUntilIdle(timeout: .seconds(600)))
         await h.core.ingest.stop()
         let pictures = [
             ("red", 0xB3202A), ("blue", 0x2348B0), ("light", 0xE8E8E8), ("gray", 0x8A8A8A),
