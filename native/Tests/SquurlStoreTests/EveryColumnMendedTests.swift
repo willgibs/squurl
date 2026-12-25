@@ -224,6 +224,12 @@ import Testing
             let clock = TestClock(Date())
             let package = try Made.copy(ofFixture: name, in: dir)
             try? FileManager.default.removeItem(at: package.cleanCloseURL)
+            // Nor is anything in it made again, which takes a while in a large one.
+            let queue = try DatabaseQueue(
+                path: package.databaseURL.path, configuration: .searchWords)
+            let sound = try await queue.writeWithoutTransaction { try LibraryStore.check($0) }
+            try queue.close()
+            #expect(sound.missing.isEmpty && !sound.isUnreadable, "\(name)")
             let before = try LibraryStore.snapshots(libraryAt: package.root).map(\.url)
             let store = try LibraryStore.open(at: package.root, options: clock.options)
             #expect(try await store.mended() == nil, "\(name)")
