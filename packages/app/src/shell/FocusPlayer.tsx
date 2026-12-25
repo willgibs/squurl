@@ -32,7 +32,7 @@ export interface PlayerHandle {
   /** What shows the frame that is seen; "still" for a picture that does not move, null while none
    * is, and false where it cannot be played. */
   frame(): HTMLVideoElement | HTMLCanvasElement | "still" | null | false;
-  /** To a moment of a video, in seconds; it goes on as it was. */
+  /** To a moment of a video, in seconds, where it stands still. */
   seek(at: number): void;
 }
 
@@ -360,6 +360,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     (): PlayerHandle => ({
       seek(to) {
         const v = video.current;
+        v?.pause();
         const at = active && v ? seek(to) : null;
         if (v && at !== null) say(clockOf(at, v.duration));
       },
