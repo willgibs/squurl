@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// Errors the store reports. Messages are for logs; clients switch on the case.
 public enum StoreError: Error, Hashable, Sendable {
@@ -50,6 +51,15 @@ public enum StoreError: Error, Hashable, Sendable {
     /// A change would leave more characters in the texts of a board than they hold together (the
     /// most is attached).
     case boardFullOfWords(Int)
+    /// The item has no picture to point at a part of (its id is attached).
+    case noPicture(String)
+    /// A detail's place is outside the picture, or names a page or a moment the item does not have.
+    case placeRefused([API.ValidationIssue])
+    /// A change would leave more details on an item than one holds (the most is attached).
+    case detailsFull(Int)
+    /// A change would leave more characters in the words of an item's details than they hold
+    /// together (the most is attached).
+    case detailsFullOfWords(Int)
     /// Invalid input, such as an empty name.
     case invalid(String)
     /// The batch already holds another client's activities; nothing was written.

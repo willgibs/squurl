@@ -120,6 +120,18 @@ steps:
     expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${c}" } } }
   - call: history.undo
     params: { target: { kind: activity, id: "${tagging}" } }
+  - call: details.add
+    params:
+      itemId: "${c}"
+      place: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
+      words: The curve of the arm
+    save: { pointing: result.activityId }
+  - call: history.undo
+    note: and a part of its picture somebody pointed at
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${c}" } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${pointing}" } }
   - call: items.add
     params: { inputs: [{ kind: note, text: Mine }] }
     save: { mine: result.outcomes.0.id, adding: result.activityId }

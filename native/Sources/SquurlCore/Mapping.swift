@@ -10,7 +10,8 @@ enum Entities {
     /// settings, jobs...) are bookkeeping and never reach clients.
     static let byTable: [String: API.ChangeEntity] = [
         "items": .item, "item_media": .itemMedia, "item_tags": .itemTag,
-        "item_colors": .itemColor, "item_text": .itemText, "collections": .collection,
+        "item_colors": .itemColor, "item_details": .itemDetail, "item_text": .itemText,
+        "collections": .collection,
         "collection_items": .collectionItem, "tags": .tag, "boards": .board,
         "board_nodes": .boardNode, "external_refs": .externalRef, "clients": .client,
     ]
@@ -47,7 +48,17 @@ extension API.Item {
                     origin: API.TagOrigin(rawValue: $0.origin.rawValue) ?? .user,
                     confidence: $0.confidence)
             },
-            collectionIds: record.collectionIDs)
+            collectionIds: record.collectionIDs,
+            details: record.details.isEmpty ? nil : record.details.map(API.ItemDetail.init))
+    }
+}
+
+extension API.ItemDetail {
+    init(_ record: DetailRecord) {
+        self.init(
+            id: record.id, place: API.DetailPlace(record.place), words: record.words,
+            madeBy: record.madeBy, createdAt: record.createdAt, updatedAt: record.updatedAt,
+            rev: Int(record.rev))
     }
 }
 

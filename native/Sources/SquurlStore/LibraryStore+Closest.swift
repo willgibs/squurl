@@ -112,8 +112,13 @@ extension LibraryStore {
     private static func wholeFit(_ phrase: String) -> (sql: String, arguments: StatementArguments) {
         let own = "SELECT rowid FROM item_search WHERE item_search MATCH ?"
         return (
-            "CASE WHEN rid IN (\(own)) THEN 0 WHEN rid IN (\(own)) THEN 2 ELSE 4 END",
-            ["{title note tags} : \"\(phrase)\"", "source : \"\(phrase)\""]
+            """
+            CASE WHEN rid IN (\(own)) THEN 0 WHEN rid IN (\(own)) OR rid IN (\(detailed)) THEN 2 \
+            ELSE 4 END
+            """,
+            [
+                "{title note tags} : \"\(phrase)\"", "source : \"\(phrase)\"", "\"\(phrase)\"",
+            ]
         )
     }
 }

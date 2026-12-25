@@ -7,7 +7,7 @@ extension LibraryStore {
     /// How well a row of `items` fits the phrases a search asks for, the smallest best: an SQL
     /// expression, for rows the search finds. Each phrase counts by the first place where it stands:
     /// 0 and 1 in the title, the note and the tags, 2 and 3 in what came with the item (the index's
-    /// `source`: author, file name, addresses), 4 and 5 in what was read in its picture or its PDF;
+    /// `source`: author, file name, addresses) or is said of a part of its picture, 4 and 5 in what was read in its picture or its PDF;
     /// the first of the two for a whole word, the second for the beginning of one.
     ///
     /// Each set of rows is read from the index once for the whole statement, however many rows ask.
@@ -20,11 +20,12 @@ extension LibraryStore {
             let (whole, begun) = ("\"\(phrase)\"", "\"\(phrase)\"*")
             arguments += [
                 "{title note tags} : \(begun)", "{title note tags} : \(whole)",
-                "source : \(begun)", "source : \(whole)", "body : \(whole)", whole,
+                "source : \(begun)", begun, "source : \(whole)", whole, "body : \(whole)", whole,
             ]
             return """
                 CASE WHEN rid IN (\(own)) THEN rid NOT IN (\(own))
-                     WHEN rid IN (\(own)) THEN 2 + (rid NOT IN (\(own)))
+                     WHEN rid IN (\(own)) OR rid IN (\(detailed))
+                     THEN 2 + (rid NOT IN (\(own)) AND rid NOT IN (\(detailed)))
                      WHEN rid IN (\(own)) OR rid IN (\(paged)) THEN 4
                      ELSE 5 END
                 """

@@ -146,6 +146,19 @@ extension Core {
             return conflict(
                 "board_full", "the texts of a board hold at most \(most) characters together",
                 ["of": .string("words"), "limit": .number(Double(most))])
+        case .noPicture(let id):
+            return conflict("no_picture", "item \(id) has no picture to point at")
+        case .placeRefused(let issues):
+            return CoreError.invalid("the place is not one on this picture", issues: issues).error
+        case .detailsFull(let most):
+            return conflict(
+                "details_full", "an item holds at most \(most) details",
+                ["of": .string("details"), "limit": .number(Double(most))])
+        case .detailsFullOfWords(let most):
+            return conflict(
+                "details_full",
+                "the words of an item’s details hold at most \(most) characters together",
+                ["of": .string("words"), "limit": .number(Double(most))])
         case .staleRevision(let rev):
             return conflict(
                 "stale_rev", "the record is at revision \(rev)", ["rev": .number(Double(rev))])

@@ -19,6 +19,7 @@ interface Pairs {
     sourceUrl?: string;
     text?: string;
     labels?: string[];
+    details?: string[];
     palette?: [color: number, share: number][];
   }[];
   searches: { text: string; closest?: ClosestAnswer; finds: string[] }[];
@@ -35,7 +36,7 @@ test("the table both cores read", () => {
     title: item.title,
     groups: [
       [item.title, item.note, ...(item.tags ?? [])],
-      [item.author, item.sourceUrl],
+      [item.author, item.sourceUrl, ...(item.details ?? [])],
       [item.text, ...(item.labels ?? [])],
     ],
     palette: item.palette?.map(([color, share]) => ({ color, share })),

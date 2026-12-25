@@ -365,25 +365,27 @@ extension LibraryStore {
 
     // MARK: Searching
 
-    /// The rows of `items` that hold every phrase: each in the item's own texts or on some page of
-    /// its PDF. The first half alone answers for a library without a PDF's words; the second starts
-    /// from the pages any phrase is on.
+    /// The rows of `items` that hold every phrase: each in the item's own texts, on some page of its
+    /// PDF or in one of its details. The first half alone answers for a library without the last two;
+    /// the second starts from the pages and the details any phrase is in.
     static func searchClause(_ phrases: [String]) -> (sql: String, arguments: StatementArguments) {
         let own = "SELECT rowid FROM item_search WHERE item_search MATCH ?"
         let paged =
             "SELECT rowid / \(Schema.pagesApart) FROM page_search WHERE page_search MATCH ?"
-        var arguments: StatementArguments = [
-            phrases.joined(separator: " "), phrases.joined(separator: " OR "),
-        ]
+        let any = phrases.joined(separator: " OR ")
+        var arguments: StatementArguments = [phrases.joined(separator: " "), any, any]
         var each = ""
         if phrases.count > 1 {
             for phrase in phrases {
-                each += " AND (i.rid IN (\(own)) OR i.rid IN (\(paged)))"
-                arguments += [phrase, phrase]
+                each += " AND (i.rid IN (\(own)) OR i.rid IN (\(paged) UNION ALL \(detailed)))"
+                arguments += [phrase, phrase, phrase]
             }
         }
         return (
-            "rid IN (\(own) UNION SELECT i.rid FROM items i WHERE i.rid IN (\(paged))\(each))",
+            """
+            rid IN (\(own) UNION SELECT i.rid FROM items i \
+            WHERE i.rid IN (\(paged) UNION ALL \(detailed))\(each))
+            """,
             arguments
         )
     }

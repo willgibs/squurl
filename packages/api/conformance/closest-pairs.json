@@ -41,7 +41,11 @@
     { "title": "Wax", "tags": ["seal"], "palette": [[15722972, 930], [8134444, 70]] },
     { "title": "Mill", "author": "Glass & Sons" },
     { "title": "Vase", "tags": ["glass"] },
-    { "title": "Hallway", "labels": ["lamp", "interior design"] }
+    { "title": "Hallway", "labels": ["lamp", "interior design"] },
+    { "title": "Staircase", "details": ["brass rail", "the newel"] },
+    { "title": "Newel drawing" },
+    { "title": "Ticket", "text": "MAGENTA" },
+    { "title": "Carpet", "details": ["Magenta edge"] }
   ],
   "searches": [
     {
@@ -258,6 +262,17 @@
         "Seats, a survey",
         "Shop window"
       ]
+    },
+    { "text": "brass newel", "finds": ["Staircase"] },
+    {
+      "text": "brass newel oak",
+      "closest": { "words": 3, "most": 2, "missing": [], "colors": [] },
+      "finds": ["Staircase", "Sling seat", "Kitchen", "Newel drawing"]
+    },
+    {
+      "text": "magenta newel",
+      "closest": { "words": 2, "most": 1, "missing": [], "colors": [] },
+      "finds": ["Newel drawing", "Staircase", "Carpet", "Ticket"]
     }
   ]
 }

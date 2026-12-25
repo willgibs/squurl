@@ -74,7 +74,7 @@ import Testing
             for table in try String.fetchAll(
                 db, sql: "SELECT name FROM sqlite_master WHERE type = 'table'")
             where !derived.contains(table) && !table.hasPrefix("item_search")
-                && !table.hasPrefix("page_search")
+                && !table.hasPrefix("page_search") && !table.hasPrefix("detail_search")
             {
                 all[table] = try Row.fetchAll(db, sql: "SELECT * FROM \(table)").map { row in
                     row.filter { column, _ in

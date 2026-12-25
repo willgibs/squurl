@@ -131,6 +131,16 @@ import Testing
             #expect(try await $0.pageTexts(id, pages: [1, 2]).count == 2)
             #expect(try await $0.textMatches("wombat", ids: [id])[id]?.page?.page == 1)
         },
+        Work("a detail made, changed, found and removed") {
+            let id = Library.id(42)
+            let place = try DetailPlace(API.DetailPlace(x: 0.1, y: 0.1, width: 0.2, height: 0.2))
+            let made = try await $0.addDetail(to: id, at: place, words: "the bilby").detail
+            _ = try await $0.updateDetail(made.id, words: .set("the numbat's tail"))
+            #expect(try await $0.queryLayout(ItemFilter(text: "numbat")).rows.map(\.id) == [id])
+            #expect(try await $0.textMatches("numbat", ids: [id])[id]?.detail?.detail == made.id)
+            #expect(try await $0.items([id]).first?.details.count == 1)
+            _ = try await $0.removeDetail(made.id)
+        },
         Work("the next PDF to read, with none left") {
             let next = try await $0.nextUnreadPDF()
             #expect(next == nil)
@@ -277,6 +287,10 @@ import Testing
                     SELECT id, 'm', x'00', 0, 0 FROM items;
                     INSERT INTO page_text (rid, item_id, page, text)
                     SELECT rid * :apart + 1, id, 1, 'poster' FROM items WHERE rid % 8 = 0;
+                    INSERT INTO item_details (id, item_id, x, y, w, h, words, made_by,
+                                              created_at, updated_at, rev)
+                    SELECT 'det_' || id, id, 0, 0, 1, 1, 'poster', 'cli_1', 0, 0, 0
+                    FROM items WHERE rid % 8 = 1;
                     """,
                 arguments: [
                     "tag": Self.bigTag.rawValue, "batch": Self.batch.rawValue,
