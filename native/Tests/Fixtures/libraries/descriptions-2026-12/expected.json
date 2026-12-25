@@ -1,0 +1,210 @@
+{
+  "items": [
+    "itm_01MAWNVF2708QYXFBE72PHJZ8D",
+    "itm_01MAWNVF2C79MZDBVNGXVB2J6R",
+    "itm_01MAWNVF2G4N7G2KZ3YRCZQYG2",
+    "itm_01MAWNVF2G4N7G2KZ3YRCZQYG3",
+    "itm_01MAWNVF2H9R6A1APFWWHPV6JJ",
+    "itm_01MAWNVF2H9R6A1APFWWHPV6JK",
+    "itm_01MAWNVF2H9R6A1APFWWHPV6JM",
+    "itm_01MAWNVF2J6BA7Q031DGEVTVRF",
+    "itm_01MAWNVF2J6BA7Q031DGEVTVRG"
+  ],
+  "collections": [
+    "col_01MAWNVF2S3E3QXP9459PCSCHF",
+    "col_01MAWNVF2V3DM2DXPM78JAEGM2"
+  ],
+  "tags": [
+    "tag_01MAWNVF3373HRXX5MP4EKS5HS"
+  ],
+  "activity": [
+    "act_01MAWNVF2NAVP2X6ESEQYSZN3R",
+    "act_01MAWNVF2S3E3QXP9459PCSCHG",
+    "act_01MAWNVF2V3DM2DXPM78JAEGM3",
+    "act_01MAWNVF2X0JM1E0C1S3RYKWPM",
+    "act_01MAWNVF2Z66WMSMB4YT5FCMX6",
+    "act_01MAWNVF329BX32SNJKVHRQN3G",
+    "act_01MAWNVF348712DX6FC9AC9XTM",
+    "act_01MAWNVF8Y96HJJXVW18PSPNG9",
+    "act_01MAWNVF923ETHYVYP4DR4E599",
+    "act_01MAWNVF933E6905J4SD5TZS3B",
+    "act_01MAWNVF966VW3BKVV3SKQ3WK8",
+    "act_01MAWNVF9A4AYTEK1KW7SP04E7",
+    "act_01MAWNVF9B5VBH827X7W9G37DY",
+    "act_01MAWNVF9CBEPE7HHMQ6ZPKTC9"
+  ],
+  "nested": {
+    "col_01MAWNVF2V3DM2DXPM78JAEGM2": "col_01MAWNVF2S3E3QXP9459PCSCHF"
+  },
+  "trashed": [
+    "itm_01MAWNVF2G4N7G2KZ3YRCZQYG2"
+  ],
+  "hidden": [
+    "itm_01MAWNVF2H9R6A1APFWWHPV6JK"
+  ],
+  "search": {
+    "text": "kiln",
+    "finds": [
+      "itm_01MAWNVF2C79MZDBVNGXVB2J6R"
+    ]
+  },
+  "boards": [
+    {
+      "id": "brd_01MAWNVF348712DX6FC9AC9XTK",
+      "name": "Studio pages",
+      "trashed": false,
+      "nodes": [
+        {
+          "h": 363.11,
+          "id": "nod_01MAWNVF348712DX6FC9AC9XTN",
+          "item": {
+            "itemId": "itm_01MAWNVF2C79MZDBVNGXVB2J6R"
+          },
+          "w": 314.45,
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAWNVF348712DX6FC9AC9XTP",
+          "item": {
+            "itemId": "itm_01MAWNVF2708QYXFBE72PHJZ8D"
+          },
+          "w": 363.1,
+          "x": 330.45,
+          "y": 0,
+          "z": 2
+        },
+        {
+          "h": 363.11,
+          "id": "nod_01MAWNVF348712DX6FC9AC9XTQ",
+          "item": {
+            "itemId": "itm_01MAWNVF2G4N7G2KZ3YRCZQYG3"
+          },
+          "w": 314.45,
+          "x": 709.55,
+          "y": 0,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "itm_01MAWNVF2C79MZDBVNGXVB2J6R",
+      "side": 64
+    },
+    {
+      "id": "itm_01MAWNVF2G4N7G2KZ3YRCZQYG2",
+      "side": 40
+    }
+  ],
+  "pdfs": [
+    {
+      "id": "itm_01MAWNVF2H9R6A1APFWWHPV6JM",
+      "count": 4,
+      "word": "straw",
+      "page": 2
+    },
+    {
+      "id": "itm_01MAWNVF2J6BA7Q031DGEVTVRF",
+      "count": 1,
+      "word": "loom",
+      "page": 1
+    },
+    {
+      "id": "itm_01MAWNVF2J6BA7Q031DGEVTVRG",
+      "count": 0
+    }
+  ],
+  "takenAway": {
+    "activity": "act_01MAWNVF8Y96HJJXVW18PSPNG9",
+    "id": "itm_01MAWNVF2G4N7G2KZ3YRCZQYG3",
+    "side": 56
+  },
+  "descriptions": {
+    "kept": [
+      {
+        "item": "itm_01MAWNVF2708QYXFBE72PHJZ8D",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAWNVF94DBE0Y61431PXNRF8",
+            "clientKind": "agent",
+            "clientName": "Curator"
+          },
+          "origin": "agent",
+          "words": "Bands of indigo over a brick red ground, printed on rough paper",
+          "writtenAt": "2026-12-27T21:17:37.958Z"
+        }
+      },
+      {
+        "item": "itm_01MAWNVF2C79MZDBVNGXVB2J6R",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAWNVF1H4PARSZHVXW2MR8Q3",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "origin": "user",
+          "words": "The studio where we bought the blue bowls",
+          "writtenAt": "2026-12-27T21:17:37.963Z"
+        }
+      },
+      {
+        "item": "itm_01MAWNVF2G4N7G2KZ3YRCZQYG2",
+        "description": {
+          "language": "en",
+          "madeBy": {
+            "clientId": "cli_01MAWNVF1H4PARSZHVXW2MR8Q3",
+            "clientKind": "app",
+            "clientName": "Fixture"
+          },
+          "origin": "user",
+          "words": "Kept in the Trash with its item",
+          "writtenAt": "2026-12-27T21:17:37.964Z"
+        }
+      }
+    ],
+    "search": {
+      "text": "bowl",
+      "finds": [
+        "itm_01MAWNVF2C79MZDBVNGXVB2J6R"
+      ]
+    },
+    "covered": "pottery",
+    "removed": {
+      "activity": "act_01MAWNVF9CBEPE7HHMQ6ZPKTC9",
+      "item": "itm_01MAWNVF2H9R6A1APFWWHPV6JM",
+      "words": "A plain sheet of typewritten lines",
+      "word": "typewritten"
+    }
+  },
+  "migrations": [
+    "v1",
+    "v2",
+    "v3",
+    "v4_ingest",
+    "v5_bus",
+    "v6_link_url",
+    "v7_source_search",
+    "v8_tag_search",
+    "v9_analysis",
+    "v10_trash",
+    "v11_activity_record",
+    "v12_activity_reads",
+    "v13_who_and_twins",
+    "v14_search_scripts",
+    "v15_search_composed",
+    "v16_boards",
+    "v17_link_pictures",
+    "v18_incoming",
+    "v19_pdf_pages",
+    "v20_original_reads",
+    "v21_details",
+    "v22_searches",
+    "v23_descriptions"
+  ]
+}

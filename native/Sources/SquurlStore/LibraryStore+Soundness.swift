@@ -28,6 +28,7 @@ extension LibraryStore {
         (name: "item_search", rows: "SELECT rid FROM items"),
         (name: "page_search", rows: "SELECT rid FROM page_text"),
         (name: "detail_search", rows: "SELECT rid FROM item_details WHERE words IS NOT NULL"),
+        (name: "description_search", rows: "SELECT rid FROM (\(standingDescriptions))"),
     ]
 
     static var searchIndexNames: [String] { searchIndexes.map(\.name) }
@@ -134,14 +135,22 @@ extension LibraryStore {
     /// Makes search indexes again from what they are for.
     static func makeAgain(_ db: Database, searchIndexes: [String]) throws {
         for index in searchIndexes where try db.tableExists(index) {
-            guard index == "item_search" else {
+            switch index {
+            case "item_search":
+                // It keeps a text of its own, which may be what is wrong. In a library from before this
+                // migration, that and the next ones make it from the items in a moment.
+                if try Schema.migrator().appliedIdentifiers(db).contains("v15_search_composed") {
+                    try Schema.v15SearchComposed(db)
+                }
+            case "description_search":
+                // It keeps no words and names no table that has them, so SQLite cannot rebuild it.
+                try db.execute(
+                    sql: """
+                        INSERT INTO description_search (description_search) VALUES ('delete-all');
+                        INSERT INTO description_search (rowid, words) \(standingDescriptions);
+                        """)
+            default:
                 try db.execute(sql: "INSERT INTO \(index) (\(index)) VALUES ('rebuild')")
-                continue
-            }
-            // It keeps a text of its own, which may be what is wrong. In a library from before this
-            // migration, that and the next ones make it from the items in a moment.
-            if try Schema.migrator().appliedIdentifiers(db).contains("v15_search_composed") {
-                try Schema.v15SearchComposed(db)
             }
         }
     }

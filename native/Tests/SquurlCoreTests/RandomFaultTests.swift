@@ -24,8 +24,10 @@ import Testing
         }
     }
 
-    /// The newest, and two that a migration goes through first.
-    static let fixtures = ["searches-2026-12", "reads-2026-12", "pages-2026-12"]
+    /// The newest, and three that a migration goes through first.
+    static let fixtures = [
+        "descriptions-2026-12", "searches-2026-12", "reads-2026-12", "pages-2026-12",
+    ]
     static let folder = URL(filePath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().appending(path: "Fixtures/libraries")
 
@@ -39,6 +41,7 @@ import Testing
         ("item_tags", ["item_id", "tag_id"], ["item_id", "tag_id"]), ("boards", ["id"], []),
         ("board_nodes", ["id"], ["board_id", "parent_id", "item_id"]), ("searches", ["id"], []),
         ("item_details", ["id"], ["item_id"]), ("activity", ["id"], []),
+        ("item_descriptions", ["item_id", "layer"], ["item_id"]),
     ]
     /// What Squurl keeps of its own in these rows, and makes again.
     static let ours = ["ingest_state", "rev", "placeholder"]
@@ -130,6 +133,9 @@ import Testing
             ids += (answer.result["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
         }
         try await app.send("items.query", ["filter": ["text": "a"]])
+        for description in ["written", "wanted"] {
+            try await app.send("items.query", ["filter": ["description": description]])
+        }
         for command in [
             "collections.list", "tags.list", "boards.list", "searches.list", "sync.changes",
             "library.info", "library.colors",

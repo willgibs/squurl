@@ -535,10 +535,10 @@ extension LibraryStore {
 
     /// The items a batch's changes added or changed, read from each activity's `forward`
     /// journal as `touched(_:)` counts them: an `items` row by its `id`, a `collection_items`,
-    /// `item_tags` or `item_details` row by its `item_id` (an insert carries the row, an update or a delete its
-    /// key). A read's journal is `[]`, and so is a deletion forever's and a sealed activity's.
-    /// Only the batch's activities are opened, by the `activity_batch` index. One argument: the
-    /// batch id.
+    /// `item_tags`, `item_details` or `item_descriptions` row by its `item_id` (an insert carries the
+    /// row, an update or a delete its key). A read's journal is `[]`, and so is a deletion forever's
+    /// and a sealed activity's. Only the batch's activities are opened, by the `activity_batch` index.
+    /// One argument: the batch id.
     static let batchItemIDs = """
         SELECT CASE json_extract(op.value, '$.table')
                  WHEN 'items' THEN coalesce(json_extract(op.value, '$.row.id'),
@@ -549,7 +549,8 @@ extension LibraryStore {
         FROM activity a, json_each(a.forward) one, json_each(one.value) op
         WHERE a.batch_id = ?
           AND json_extract(op.value, '$.table')
-              IN ('items', 'collection_items', 'item_tags', 'item_details')
+              IN ('items', 'collection_items', 'item_tags', 'item_details',
+                  'item_descriptions')
         """
 
     /// The items a filter admits (its color aside), for a statement to read:
@@ -707,9 +708,15 @@ extension LibraryStore {
         if let picture = filter.picture {
             parts.append(picture ? Self.analysable : "NOT (\(Self.analysable))")
         }
+        switch filter.description {
+        case .written: parts.append(Self.described)
+        case .wanted: parts.append(Self.wantsDescription)
+        case nil: break
+        }
         if let text = filter.text {
-            if let phrases = Self.ftsPhrases(text) {
-                let found = Self.searchClause(phrases)
+            if let phrases = Self.asked(text) {
+                let found = Self.searchClause(
+                    phrases, inDescriptions: !filter.passesOverDescriptions)
                 // Where another list names the items (the part, a batch), the `+` has each of them
                 // asked whether the words found it. Without it SQLite tries every item the words
                 // found for each item of that list.
@@ -748,28 +755,23 @@ extension LibraryStore {
         ftsPhrases(text).map(every)
     }
 
-    /// The phrases `ftsQuery` joins, each as `begun` writes it, or nil when the text has no words.
-    /// `items.matches` asks for any of them where the search asks for all.
-    static func ftsPhrases(_ text: String) -> [String]? {
+    /// The phrases `ftsQuery` joins, each as `PhraseQuery` writes it, or nil when the text has no
+    /// words. `items.matches` asks for any of them where the search asks for all.
+    static func ftsPhrases(_ text: String) -> [String]? { asked(text)?.map(\.text) }
+
+    /// The phrases of a search, or nil when the text has no words.
+    static func asked(_ text: String) -> [PhraseQuery]? {
         let phrases = SearchWords.phrases(text)
         guard !phrases.isEmpty else { return nil }
-        return phrases.map(begun)
-    }
-
-    /// The FTS5 query for a phrase of `SearchWords`: its last word a prefix, or the plural or the
-    /// singular of a word (`OneOrMany`). Those that begin with that word are found by the prefix.
-    static func begun(_ phrase: String) -> String {
-        let last = phrase.split(separator: " ").last ?? ""
-        let others = OneOrMany.others(of: last).filter { !$0.hasPrefix(last) }
-        guard !others.isEmpty else { return "\"\(phrase)\"*" }
-        let before = phrase.dropLast(last.count)
-        return
-            "(\"\(phrase)\"* OR \(others.map { "\"\(before)\($0)\"" }.joined(separator: " OR ")))"
+        return phrases.map { PhraseQuery($0) }
     }
 
     /// The query that asks for every one of `phrases`. FTS5 takes a space for "and" only between
     /// phrases without brackets.
     static func every(_ phrases: [String]) -> String { phrases.joined(separator: " AND ") }
+
+    /// The query that asks for any of them.
+    static func any(_ phrases: [String]) -> String { phrases.joined(separator: " OR ") }
 
     // MARK: Records
 
@@ -815,6 +817,9 @@ extension LibraryStore {
                         origin: TagOrigin(rawValue: row["origin"]) ?? .user,
                         confidence: row["confidence"])
                     byID[row["item_id"]]?.tags.append(tag)
+                }
+                for (id, description) in try Self.descriptions(db, of: chunk) {
+                    byID[id]?.description = description
                 }
                 for detail in try Self.details(db, of: chunk) {
                     byID[detail.itemID.rawValue]?.details.append(detail)

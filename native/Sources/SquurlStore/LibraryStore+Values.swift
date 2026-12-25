@@ -556,8 +556,9 @@ extension LibraryStore {
     private struct Reference {
         let table: String
         let column: String
-        /// The table of the other one.
+        /// The table of the other one, and the column of it that is named.
         let names: String
+        let namesColumn: String
         /// The row stands without it.
         let isLoose: Bool
         /// In SQL: that nothing is there.
@@ -572,7 +573,7 @@ extension LibraryStore {
                 guard let to = row["to"] as String? else { return nil }
                 let (column, other): (String, String) = (row["from"], row["table"])
                 return Reference(
-                    table: table, column: column, names: other,
+                    table: table, column: column, names: other, namesColumn: to,
                     isLoose: (row["on_delete"] as String) == "SET NULL",
                     isLost: """
                         \(column.quotedDatabaseIdentifier) IS NOT NULL
@@ -589,10 +590,12 @@ extension LibraryStore {
         try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") != nil
     }
 
-    /// Does with such rows what happens to them when the other one is deleted.
+    /// Gives such rows back where that is certain, and does with the rest what happens to them when the
+    /// other one is deleted.
     private static func mendReferences(_ db: Database) throws -> Mended {
         let references = try references(db)
         var mended = Mended()
+        mended.read += try giveBack(references, db)
         // One that goes can have been what another names.
         while true {
             var changed = 0
@@ -616,11 +619,83 @@ extension LibraryStore {
         }
     }
 
+    /// Gives rows back to the one they name, where a letter of its id is another one now. Returns how many.
+    ///
+    /// Where one is there already in its place, that one stays. It is the same tag, the same place in a
+    /// collection, the same file of a post, or a description that was written again since the other could not
+    /// be seen; a detail has a key of its own and never meets another.
+    private static func giveBack(_ references: [Reference], _ db: Database) throws -> Int {
+        let references = references.filter { !madeAgain.contains($0.table) }
+        // One fault leaves one name that is lost. With many it is what they name that is gone, and to look for
+        // each would only keep the person waiting.
+        var lost = Set<String>()
+        for reference in references {
+            lost.formUnion(
+                try String.fetchAll(
+                    db,
+                    sql: """
+                        SELECT DISTINCT CAST(\(reference.column.quotedDatabaseIdentifier) AS TEXT)
+                        FROM \(reference.table.quotedDatabaseIdentifier) NOT INDEXED
+                        WHERE \(reference.isLost) LIMIT 101
+                        """))
+            guard lost.count <= 100 else { return 0 }
+        }
+        guard !lost.isEmpty else { return 0 }
+        let tables = try ourTables(db)
+        var (given, known) = (0, [String: [String]]())
+        for reference in references {
+            guard let columns = tables.first(where: { $0.table == reference.table })?.columns else {
+                continue
+            }
+            let place = try Place(reference.table, columns, db)
+            for row in try place.rows(where: [reference.isLost], db) {
+                guard case .string(let id) = (row[reference.column] as DatabaseValue).storage else {
+                    continue
+                }
+                let found = try known["\(reference.names) \(id)"] ?? near(id, reference, db)
+                known["\(reference.names) \(id)"] = found
+                guard found.count == 1,
+                    try place.set([(reference.column, found[0].databaseValue)], row, db)
+                else { continue }
+                given += 1
+            }
+        }
+        return given
+    }
+
+    /// The ids that are `id` but for one letter. The last four letters are left as they are: ids made in the
+    /// same millisecond count up there, so what differs in one of them can as well be the neighbour of one
+    /// that is gone, and nothing of a person's may come to another picture than it was made for.
+    private static func near(_ id: String, _ reference: Reference, _ db: Database) throws
+        -> [String]
+    {
+        let letters = Array(id)
+        var near: [String] = []
+        for at in letters.indices.dropLast(4) {
+            for letter in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz"
+            where letter != letters[at] {
+                var other = letters
+                other[at] = letter
+                near.append(String(other))
+            }
+        }
+        let named = reference.namesColumn.quotedDatabaseIdentifier
+        return try String.fetchAll(
+            db,
+            sql: """
+                SELECT \(named) FROM \(reference.names.quotedDatabaseIdentifier)
+                WHERE \(named) IN (SELECT value FROM json_each(?))
+                """, arguments: [try jsonList(near)])
+    }
+
     // MARK: What takes its place
 
     /// What nobody but Squurl knows of.
     private static func isOurs(_ column: String, in table: String) -> Bool {
         column == "rev" || table == "clients" && column == "kind"
+            // Which picture it was, without which the item wants a description again, and the layer,
+            // which the origin says too.
+            || table == "item_descriptions" && ["picture", "layer"].contains(column)
     }
 
     /// What comes in the place of a value that cannot be read: what stands for it, or none, or what the
@@ -629,6 +704,14 @@ extension LibraryStore {
         for column: TypedColumn, in table: String, _ row: Row, _ values: [(String, DatabaseValue)],
         _ db: Database, _ now: Date
     ) throws -> DatabaseValue? {
+        if table == "item_descriptions", column.name == "layer" {
+            // A part of the key, with which the words would go. Whose they are says where they lay.
+            switch (row["origin"] as DatabaseValue).storage {
+            case .string("user"): return "own".databaseValue
+            case .string("agent"), .string("auto"): return "written".databaseValue
+            default: return nil
+            }
+        }
         guard !column.isKey else { return nil }
         // What the app did would be told as an agent's otherwise.
         if table == "clients", column.name == "kind",
@@ -638,6 +721,17 @@ extension LibraryStore {
                 arguments: [row["id"] as DatabaseValue]) == true
         {
             return "app".databaseValue
+        }
+        if table == "item_descriptions" {
+            // It is nothing without them, and none would say that the person wants none there.
+            if column.name == "words" { return nil }
+            // The person's own are written by the app alone.
+            if column.name == "made_by",
+                case .string("own") = (row["layer"] as DatabaseValue).storage
+            {
+                return try DatabaseValue.fetchOne(
+                    db, sql: "SELECT value FROM settings WHERE key = 'app.client_id'")
+            }
         }
         let other: DatabaseValue? =
             if let known = standIn(for: column.name, in: table, row, values, now) {
@@ -681,6 +775,9 @@ extension LibraryStore {
             let lost: DatabaseValue = row[column]
             if case .blob = lost.storage { return DatabaseValue.null }
             return now.millis.databaseValue
+        // Whose a description is, the layer it lies in says too.
+        case "origin" where table == "item_descriptions":
+            return (text("layer") == "own" ? "user" : "agent").databaseValue
         // The least that is trusted. Whoever it is says so again as they connect.
         case "kind" where table == "clients": return "agent".databaseValue
         default: return nil

@@ -56,6 +56,15 @@ enum ActivitySentence {
         return n == 0 ? "Added \(given)" : "\(added(n, to: collection)), and \(given)"
     }
     static let editedItem = "Edited 1 item"
+    static func described(_ written: Int, removed: Int) -> String {
+        func pictures(_ n: Int) -> String { "\(n) picture\(n == 1 ? "" : "s")" }
+        guard written > 0 else { return "Removed the description of \(pictures(removed))" }
+        let said = "Described \(pictures(written))"
+        return removed == 0 ? said : "\(said), and removed the description of \(removed)"
+    }
+    static func removedDescriptions(_ n: Int) -> String {
+        "Removed \(n) description\(n == 1 ? "" : "s")"
+    }
     static let addedDetail = "Added a detail to 1 item"
     static let editedDetail = "Edited a detail of 1 item"
     static let removedDetail = "Removed a detail from 1 item"
@@ -194,7 +203,8 @@ extension LibraryStore {
             case "collections": collections.formUnion([id("id")].compactMap { $0 })
             case "searches": searches.formUnion([id("id")].compactMap { $0 })
             case "tags": tags.formUnion([id("id")].compactMap { $0 })
-            case "item_details": items.formUnion([id("item_id")].compactMap { $0 })
+            case "item_details", "item_descriptions":
+                items.formUnion([id("item_id")].compactMap { $0 })
             case "collection_items":
                 items.formUnion([id("item_id")].compactMap { $0 })
                 collections.formUnion([id("collection_id")].compactMap { $0 })

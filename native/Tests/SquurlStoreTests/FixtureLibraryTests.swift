@@ -52,6 +52,25 @@ import Testing
                 var name: String
             }
         }
+        /// What its pictures show, from the first build that keeps it.
+        var descriptions: Descriptions?
+        struct Descriptions: Decodable {
+            var kept: [Kept]
+            var search: Search
+            /// A word of what an agent wrote and the person wrote over.
+            var covered: String
+            var removed: Removed
+            struct Kept: Decodable {
+                var item: ItemID
+                var description: API.ItemDescription
+            }
+            struct Removed: Decodable {
+                var activity: ActivityID
+                var item: ItemID
+                var words: String
+                var word: String
+            }
+        }
         /// Parts of its pictures somebody pointed at, from the first build that keeps them.
         var details: Details?
         struct Details: Decodable {
@@ -108,7 +127,7 @@ import Testing
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
         "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12", "details-2026-12",
-        "searches-2026-12",
+        "searches-2026-12", "descriptions-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
@@ -344,6 +363,28 @@ import Testing
             #expect(now.first { $0.id == searches.deleted.id }?.name == searches.deleted.name)
             let whole = try #require(now.first { $0.id == searches.gone.id })
             for case .tag(let tag) in whole.conditions { #expect(tag.gone == nil) }
+        }
+        // Every description that stood stands, whose it was; what lay under it is not found, and one
+        // that the person took away comes back as the agent wrote it.
+        for (id, was) in (expected.descriptions?.kept ?? []).map({ ($0.item, $0.description) }) {
+            let now = try #require(try await store.items([id]).first?.description)
+            #expect(now.words == was.words && now.origin == was.origin.rawValue)
+            #expect(now.madeBy == was.madeBy && now.writtenAt == was.writtenAt)
+            #expect(now.language == was.language && !now.isOfEarlierPicture)
+        }
+        if let descriptions = expected.descriptions {
+            #expect(descriptions.kept.count == 3)
+            func finds(_ text: String) async throws -> [String] {
+                try await store.queryLayout(ItemFilter(text: text)).rows.map(\.id.rawValue)
+            }
+            #expect(try await finds(descriptions.search.text) == descriptions.search.finds)
+            #expect(try await finds(descriptions.covered) == [])
+            let removed = descriptions.removed
+            #expect(try await finds(removed.word) == [])
+            try await store.undo(removed.activity)
+            #expect(
+                try await store.items([removed.item]).first?.description?.words == removed.words)
+            #expect(try await finds(removed.word) == [removed.item.rawValue])
         }
         // And what an earlier build did can still be taken back.
         if let undo = expected.undo {

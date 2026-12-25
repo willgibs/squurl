@@ -55,6 +55,8 @@ enum Routes {
             Route.make(C.SearchesUpdate.self, SearchHandlers.update),
             Route.make(C.SearchesReorder.self, SearchHandlers.reorder),
             Route.make(C.SearchesDelete.self, SearchHandlers.delete),
+            Route.make(C.DescriptionsWrite.self, DescriptionHandlers.write),
+            Route.make(C.DescriptionsRemoveAll.self, DescriptionHandlers.removeAll),
             Route.make(C.BoardsList.self, BoardHandlers.list),
             Route.make(C.BoardsGet.self, BoardHandlers.get),
             Route.make(C.BoardsCreate.self, BoardHandlers.create),
@@ -83,9 +85,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = [
-        "descriptions.write", "descriptions.removeAll",
-    ]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -166,11 +166,12 @@ enum Handlers {
             page = try await call.store.queryLayout(
                 ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
                 run: queryID, client: call.caller.id, after: after, limit: limit)
-            if page.total == 0, params.cursor == nil, params.closest == true {
+            if params.cursor == nil, params.closest == true,
+                let near = try await Closest.beyond(page, call, query.filter, limit: limit)
+            {
                 query.closest = true
                 queryID = cursors.remember(query)
-                (page, closest) = try await Closest.page(
-                    call, query.filter, after: nil, limit: limit)
+                (page, closest) = near
             }
         }
         // One amount per row, and none at all on a page without a note.
@@ -233,7 +234,7 @@ enum Handlers {
                     page: match.page.map { API.PageMatch(page: $0.page, snippet: $0.snippet) },
                     detail: match.detail.map {
                         API.DetailMatch(id: $0.detail, snippet: $0.snippet)
-                    }))
+                    }, description: match.description))
         }
         return result
     }
