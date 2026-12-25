@@ -156,6 +156,8 @@ final class KeptPictureDesk {
         return true
     }
 
+    var file: URL? { made?.file }
+
     /// The file, which stays from now on: what it is given to may read it long after.
     func take() throws -> URL {
         guard let file = made?.file else { throw BridgeError.unavailable("no picture was given") }
@@ -170,6 +172,11 @@ final class KeptPictureDesk {
         }
         made = nil
     }
+}
+
+extension ShellHost {
+    /// The file made of the picture the page gave last, while its panel is open. For the checks.
+    package var keptPicture: URL? { native?.keptPictures.file }
 }
 
 extension NativeCommands {
