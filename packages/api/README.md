@@ -509,7 +509,9 @@ inside those roots, after resolving links, and nowhere else.
   `data` input (the same duplicate check by content, so an outcome may be `duplicate`; the same
   ingest), with the input's details; `sourceUrl` defaults to `url`, and `fileName` is the last
   path segment of the final address. Otherwise that input's outcome is `failed` with code
-  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected.
+  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected. When the Mac is too
+  busy to look into the bytes in time, what begins as an image or a video is stored, and judged in
+  the library as any other file; it is never `not_media` for that.
 
 | `details.reason` | When | `retryable` |
 |---|---|---|

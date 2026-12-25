@@ -1,10 +1,10 @@
 import Foundation
-import SquurlIngest
 import SquurlModels
 import Synchronization
 import Testing
 
 @testable import SquurlCore
+@testable import SquurlIngest
 @testable import SquurlStore
 
 /// What a client hears of a sound file that the Mac had no time for.
@@ -87,5 +87,42 @@ import Testing
         let jobs = try await h.core.store.claimJobs(
             prefix: "ingest.", limit: 9, priorities: 100..<Int.max)
         #expect(jobs.count == 1)
+    }
+
+    /// A download that is there whole and begins as a picture, which nobody had time to look at. It is
+    /// taken as a dropped file is that was not measured in time, and never said to be no picture.
+    @Test func aDownloadThatWasNotLookedAtInTimeIsTaken() async throws {
+        let hold = Hold()
+        defer { hold.letGo() }
+        let dir = try TempDir()
+        let limits = FetchLimits(probeTimeout: .milliseconds(50))
+        let decodes = Decodes(most: .seconds(60), begins: { hold.wait() })
+        try await IngestExecutor.$decodes.withValue(decodes) {
+            let media = try await fetch(
+                serving(FakeFetchTransport.png), "https://cdn.example/a", limits: limits, in: dir
+            ).get()
+            #expect(media.mime == "image/png" && media.file.pathExtension == "png")
+            // What does not begin as one needs no time to be known.
+            let page = Data("<!doctype html><p>hi</p>".utf8)
+            #expect(
+                await fetch(serving(page), "https://cdn.example/b", limits: limits, in: dir)
+                    == .failure(.notMedia))
+        }
+        #expect(leftovers(dir).count == 1)
+
+        let h = try Harness(
+            fetcher: MediaFetcher(transport: serving(FakeFetchTransport.png), limits: limits),
+            adjust: { $0.headerProbeLimit = .milliseconds(50) })
+        try await h.core.start()
+        let app = try await h.session()
+        let id = try await IngestExecutor.$decodes.withValue(decodes) {
+            try await ContactSheetTests.add(
+                app, [["kind": "url", "expect": "media", "url": "https://media.squurl.test/a"]])[0]
+        }
+        #expect(
+            try await Self.eventually {
+                try await h.core.store.ingestTarget(ItemID(unchecked: id))?.state == .ready
+            })
+        await h.core.stop()
     }
 }
