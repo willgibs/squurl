@@ -54,7 +54,6 @@ import {
   touch,
 } from "./board-rows.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { layoutSize } from "./noteText.ts";
 import { sentence } from "./sentences.ts";
 import { MockError, type RowOp, type Tx } from "./store.ts";
 
@@ -90,7 +89,7 @@ function named(name: string): string {
 function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined): LayoutThing {
   const row = lib.tables.item.get(itemId);
   if (!row) return newItem(0, 0);
-  const { width, height } = layoutSize(row);
+  const { width, height } = lib.sizeOf(row);
   // A page's card is never cropped: it shows the page from its top, over its foot.
   if (!crop || isPage(row)) return arriving(row.kind, width, height);
   return newItem(width * crop.w, height * crop.h);
@@ -100,7 +99,7 @@ function shapeOf(lib: MockLibrary, itemId: ItemID, crop: BoardCrop | undefined):
 function thingOf(lib: MockLibrary, n: BoardNodeRow): LayoutThing {
   const row = n.itemId ? lib.tables.item.get(n.itemId) : undefined;
   if (row && isPage(row)) return { ...newPage(row.width, row.height), area: n.w * n.h };
-  const { width, height } = row ? layoutSize(row) : { width: 0, height: 0 };
+  const { width, height } = row ? lib.sizeOf(row) : { width: 0, height: 0 };
   const crop = n.item?.crop;
   const ratio =
     width > 0 && height > 0 ? (width * (crop?.w ?? 1)) / (height * (crop?.h ?? 1)) : n.w / n.h;
