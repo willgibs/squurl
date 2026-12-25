@@ -69,7 +69,7 @@ public enum StoreError: Error, Hashable, Sendable {
     case batchOfAnotherClient(String)
     /// A file input lies outside the folders the caller may add from (its name is attached).
     case outsideFileRoots(String)
-    /// The file is a collection saved as one file, which this Squurl does not open (`CollectionFile`).
+    /// The file is a collection saved as one file, which is opened and is no item (`CollectionFile`).
     case collectionFile
     /// The file came from elsewhere and is a program, a script, an installer, a disk image or the
     /// location of another file (`FileKinds`).

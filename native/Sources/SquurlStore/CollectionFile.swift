@@ -1,18 +1,19 @@
 import Darwin
 import Foundation
 
-/// A collection saved as one file, "Smart ring.squurl". This Squurl opens none, and never keeps one
-/// as a file it does not know: a later Squurl would then have to look for them in the library.
+/// A collection saved as one file, "Smart ring.squurl" (docs/protocols/collection-file.md). It is opened,
+/// looked around in and added as a collection, and never kept as an item.
 ///
 /// It is known by its ending. A mail program or a server may take that away or put another behind it,
 /// so its first bytes tell too: it is a ZIP whose first entry is named `squurl.json`. Those bytes are
-/// a promise (docs/compatibility.md). Nothing behind them is read, since a stranger wrote it.
+/// a promise (docs/compatibility.md). What is behind them is read by `CollectionFileReader` alone, in
+/// SquurlCore, since a stranger wrote it.
 public enum CollectionFile {
     static let ending = "squurl"
     private static let firstEntry = Array("squurl.json".utf8)
     /// A ZIP names its first entry behind the 30 bytes that describe it.
     private static let nameAt = 30
-    static let headBytes = nameAt + firstEntry.count
+    public static let headBytes = nameAt + firstEntry.count
 
     /// `reason` in what `items.add` and `sync.upsert` answer for one.
     public static let reason = "collection_file"
@@ -34,7 +35,7 @@ public enum CollectionFile {
             && Array(head[nameAt...]) == firstEntry
     }
 
-    static func head(of descriptor: Int32) -> Data {
+    public static func head(of descriptor: Int32) -> Data {
         var bytes = [UInt8](repeating: 0, count: headBytes)
         let count = pread(descriptor, &bytes, headBytes, 0)
         return Data(bytes.prefix(max(count, 0)))

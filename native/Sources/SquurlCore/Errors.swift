@@ -96,7 +96,7 @@ extension Core {
         case .collectionFile:
             return CoreError(
                 .invalid,
-                "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
+                "a collection saved as a file is no item; open it in Squurl to add it",
                 details: ["reason": .string(CollectionFile.reason)]
             ).error
         case .program:

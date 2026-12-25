@@ -45,7 +45,7 @@ enum EagleJSON {
         return .success(object)
     }
 
-    private static func parsed(_ data: Data) -> [String: Any]? {
+    static func parsed(_ data: Data) -> [String: Any]? {
         try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 

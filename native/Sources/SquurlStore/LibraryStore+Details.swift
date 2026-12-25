@@ -264,8 +264,7 @@ extension LibraryStore {
 
     /// The columns of a place on this item: a page only on a PDF, and always there, a moment only
     /// in a video, neither past the end where that is known.
-    private static func placed(_ tx: WriteTx, _ item: ItemID, _ place: DetailPlace) throws -> SQLRow
-    {
+    static func placed(_ tx: WriteTx, _ item: ItemID, _ place: DetailPlace) throws -> SQLRow {
         guard
             let row = try Row.fetchOne(
                 tx.db,
