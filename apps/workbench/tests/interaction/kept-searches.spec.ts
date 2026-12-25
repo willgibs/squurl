@@ -1,7 +1,7 @@
 // A search somebody keeps (packages/app/src/searches): offered once it has found something, kept with
 // one press, named in place, changed where it was made, and undone like everything else.
-import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { boxAtRest, openStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 
@@ -359,15 +359,6 @@ const toTheEnd = (page: Page) =>
   page.locator(".sq-collections").evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-/** Where something is once it stands still: the shelves over a shelf take their heights as they are read. */
-async function atRest(what: Locator) {
-  for (let was = await what.boundingBox(); ; ) {
-    await what.page().waitForTimeout(100);
-    const now = await what.boundingBox();
-    if (now && was?.y === now.y) return now;
-    was = now;
-  }
-}
 const shelf = (page: Page, text: string) =>
   page.locator(".sq-collection").filter({ has: page.getByText(text, { exact: true }) });
 
@@ -429,7 +420,7 @@ test("a shelf is renamed, moved and deleted with the keys the collections have",
 test("a shelf is dragged among the searches and never into the collections", async ({ page }) => {
   await open(page, "shelves");
   await toTheEnd(page);
-  const from = await atRest(link(page, "Poster art"));
+  const from = await boxAtRest(link(page, "Poster art"));
   await page.mouse.move(from.x + 10, from.y + 8);
   await page.mouse.down();
   await page.mouse.move(from.x + 10, from.y - 20, { steps: 3 });

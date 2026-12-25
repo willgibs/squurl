@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { boxAtRest, openStory } from "../helpers/story.ts";
 
 // The Collections page as shelves: what is out of sight costs nothing, a shelf and the page each
 // keep their own scrolling, and the order, the sizes and the places are kept.
@@ -207,8 +207,8 @@ test("a drag shows the order it would make; Escape puts the shelf back and sends
   await page.mouse.move(from.x + 10, from.y + 8);
   await page.mouse.down();
   await page.mouse.move(from.x + 14, from.y + 30, { steps: 3 });
-  await page.mouse.move(from.x + 14, to.y + 20, { steps: 8 });
-  // The family moves whole, past the next one.
+  // Half way to where the next one stands: the family moves whole, past it and no further.
+  await page.mouse.move(from.x + 14, (from.y + to.y) / 2, { steps: 8 });
   await expect
     .poll(async () => (await names(page)).slice(0, 3))
     .toEqual(["Interiors", "Typography", "Motion"]);
@@ -220,6 +220,117 @@ test("a drag shows the order it would make; Escape puts the shelf back and sends
     () => window.__collectionsMock?.calls("collections.reorder") ?? -1,
   );
   expect(sent).toBe(0);
+});
+
+/** The names once the page has drawn what it was told last. */
+const drawn = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    const titles = document.querySelectorAll(".sq-collections-list .sq-collection-title");
+    return [...titles].map((t) => t.textContent ?? "");
+  });
+/** Takes a shelf by its name and moves it a little, so that it is held. */
+async function hold(page: Page, name: string): Promise<{ x: number; y: number }> {
+  // The shelves glide to their places.
+  const box = await boxAtRest(link(page, name));
+  const at = { x: box.x + 10, y: box.y + 8 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y + 8, { steps: 2 });
+  return at;
+}
+
+test("a shelf with one inside it passes each of the others once each way, pixel by pixel", async ({
+  page,
+}) => {
+  await open(page, "board");
+  const order = await names(page);
+  const [typography, motion, interiors, posters, ...rest] = order;
+  expect([typography, motion]).toEqual(["Typography", "Motion"]);
+  const orders = [
+    order,
+    [interiors, typography, motion, posters, ...rest],
+    [interiors, posters, typography, motion, ...rest],
+  ];
+  const at = await hold(page, "Typography");
+  // Past the middles of two, and pixel by pixel over where the one inside it stands by then.
+  const way = [...Array(30).keys()]
+    .map((i) => 10 * i)
+    .concat([...Array(100).keys()].map((i) => 300 + i));
+  const shown: (string | undefined)[][] = [order];
+  const step = async (y: number) => {
+    await page.mouse.move(at.x, y);
+    const now = await drawn(page);
+    if (now.join() !== shown.at(-1)?.join()) shown.push(now);
+  };
+  for (const y of way) await step(at.y + y);
+  expect(shown).toEqual(orders);
+  for (const y of way.toReversed()) await step(at.y + y);
+  expect(shown).toEqual([...orders, orders[1], order]);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("let go one pixel further, a shelf lands in the same place", async ({ page }) => {
+  await open(page, "board");
+  const order = await names(page);
+  const kept = (page: Page) =>
+    page.evaluate(async () => {
+      const answer = await window.__collectionsMock?.client.call("collections.list");
+      return (answer?.collections ?? []).map((c) => c.id);
+    });
+  const before = await kept(page);
+  const landed: string[][] = [];
+  for (const more of [0, 1]) {
+    const at = await hold(page, "Typography");
+    for (let y = at.y + 340; y <= at.y + 360 + more; y++) {
+      await page.mouse.move(at.x, y);
+      await drawn(page);
+    }
+    await page.mouse.up();
+    // Once the core has the move, and not only the page.
+    await expect.poll(() => kept(page)).not.toEqual(before);
+    landed.push(await names(page));
+    await page.keyboard.press("Meta+z");
+    await expect.poll(() => kept(page)).toEqual(before);
+    await expect.poll(() => names(page)).toEqual(order);
+  }
+  expect(landed[1]).toEqual(landed[0]);
+  expect(landed[0]).not.toEqual(order);
+});
+
+test("an empty shelf is dragged past a full one, also while the page scrolls under it", async ({
+  page,
+}) => {
+  await open(page, "odd-shelves");
+  const order = await names(page);
+  await link(page, "Album covers").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const at = await hold(page, "Album covers");
+  const shown: string[][] = [await drawn(page)];
+  const look = async () => {
+    const now = await drawn(page);
+    if (now.join() !== shown.at(-1)?.join()) shown.push(now);
+  };
+  const before = await pageTop(page);
+  // Up past the full ones by the wheel, the pointer still; then on by the pointer.
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, -40);
+    await look();
+  }
+  expect(await pageTop(page)).toBeLessThan(before);
+  for (let y = at.y + 8; y >= at.y - 120; y -= 1) {
+    await page.mouse.move(at.x, y);
+    await look();
+  }
+  // It has gone up from place to place and never back.
+  const places = shown.map((names) => names.indexOf("Album covers"));
+  expect(places).toEqual([...places].sort((a, b) => b - a));
+  expect(new Set(places).size).toBe(places.length);
+  expect(places.at(-1)).toBeLessThan(order.indexOf("Album covers"));
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await names(page)).indexOf("Album covers"))
+    .toBe(places.at(-1) ?? -1);
 });
 
 test("on a page of empty collections only the first has a whole shelf", async ({ page }) => {

@@ -1,7 +1,7 @@
 // Where everything on the Collections page stands, worked out from the collections and the items'
 // sizes alone, so shelves out of sight need no elements and nothing is measured while scrolling.
 import type { Collection, CollectionID, KeptSearch } from "@squurl/api/types";
-import { coreOrder, type ViewRow } from "@squurl/data";
+import { coreOrder, isSearchShelf, type ShelfID, type Shelved, type ViewRow } from "@squurl/data";
 import { naturalSize } from "../grid/layout.ts";
 import type { CardSize, CollectionSort } from "../shell/views.ts";
 
@@ -93,15 +93,47 @@ export function searchesInOrder(list: readonly KeptSearch[], sort: CollectionSor
   );
 }
 
-/** The shelf whose middle a dragged shelf at `y` (its name's top, in the page) has passed. */
-export function shelfAt(places: readonly ShelfPlace[], y: number): number {
-  let at = 0;
-  while (at + 1 < places.length) {
-    const next = places[at + 1] as ShelfPlace;
-    if (y < (places[at] as ShelfPlace).y + (next.y - (places[at] as ShelfPlace).y) / 2) break;
-    at++;
+/** A place that a dragged shelf can take. */
+export interface ShelfSlot {
+  /** Its name's top there. */
+  y: number;
+  /** Its index among the others, as `reorderPlan` takes it. */
+  to: number;
+}
+
+/**
+ * The places that `moving` can take in its own level of `list`, top down. They are worked out as a
+ * drag begins, from the heights then and with the shelf taken out, and never from the order that is
+ * drawn meanwhile: that one follows the last answer, so another shelf would lie under the pointer
+ * than before, and the two would take turns at every step.
+ */
+export function shelfSlots(
+  /** The collections, each followed by those in it, or the kept searches. */
+  list: readonly Shelved[],
+  places: ReadonlyMap<ShelfID, ShelfPlace>,
+  moving: Shelved,
+): ShelfSlot[] {
+  const parentOf = (c: Shelved) => (isSearchShelf(c) ? null : (c.parentId ?? null));
+  const level = parentOf(moving);
+  const top = list.find((c) => parentOf(c) === level) ?? moving;
+  let y = places.get(top.id)?.y ?? 0;
+  const slots: ShelfSlot[] = [{ y, to: 0 }];
+  for (const [i, c] of list.filter((x) => x.id !== moving.id).entries()) {
+    const own = parentOf(c) === level;
+    // What stands in one of the others is passed with it; what stands in this one goes along.
+    if (!own && (level !== null || parentOf(c) === moving.id)) continue;
+    y += SHELF_NAME + (places.get(c.id)?.h ?? 0) + SHELF_GAP;
+    if (!own) slots.pop();
+    slots.push({ y, to: i + 1 });
   }
-  return at;
+  return slots;
+}
+
+/** The place nearest to a dragged shelf, whose name's top is at `y` in the page. */
+export function nearestSlot(slots: readonly ShelfSlot[], y: number): number {
+  let nearest = slots[0];
+  for (const s of slots) if (nearest && Math.abs(s.y - y) < Math.abs(nearest.y - y)) nearest = s;
+  return nearest?.to ?? 0;
 }
 
 export interface PicturePlace {
