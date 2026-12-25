@@ -178,6 +178,25 @@ test("a sidebar that goes and comes back leaves no frame behind", async ({ page 
   holds(await seen(page, CARDS, press("Show Sidebar")));
 });
 
+for (const [story, from, to] of [
+  ["app-reading--long-list", 360, 340],
+  ["app-rail-foot--place-and-reading", 500, 480],
+] as const) {
+  test(`the reading note is folded in the frame in which it has to be (${story})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: from });
+    await openStory(page, story);
+    const note = page.locator(".sq-shell-reading");
+    await expect(note).not.toHaveAttribute("data-folded");
+    const what = ".sq-shell-rail-list, .sq-shell-reading";
+    holds(await seen(page, what, () => page.setViewportSize({ width: 1100, height: to })));
+    await expect(note).toHaveAttribute("data-folded");
+    holds(await seen(page, what, () => page.setViewportSize({ width: 1100, height: from })));
+    await expect(note).not.toHaveAttribute("data-folded");
+  });
+}
+
 for (const [name, story, what] of [
   ["the shelves of the Collections page", "app-collections--many", ".sq-shelf-picture"],
   ["the start's pictures", "app-first-launch--empty", ".sq-shell-start-picture"],
