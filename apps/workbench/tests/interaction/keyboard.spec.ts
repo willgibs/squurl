@@ -110,7 +110,7 @@ async function tabTo(page: Page, browserName: string, target: Locator, max = 60)
   await expect(target).toBeFocused();
 }
 
-/** To a link of a list that is one stop: Tab to the list, then its arrows from the first. */
+/** To one of a group that is one stop: Tab to the group, then its arrows from the first. */
 async function rowTo(
   page: Page,
   browserName: string,
@@ -144,6 +144,8 @@ async function arrowTo(page: Page, item: Locator): Promise<void> {
 
 const grid = (page: Page) => page.getByRole("listbox", { name: "Library" });
 const card = (page: Page, n: number) => page.locator(`.sq-grid [aria-posinset='${n}']`);
+/** The toolbar's buttons, which are one stop. */
+const actions = (page: Page) => page.getByRole("toolbar", { name: "Library actions" });
 
 async function shell(page: Page, story = "app-shell--playground"): Promise<void> {
   await openStory(page, story);
@@ -257,7 +259,7 @@ test("menus: opened by Return and Shift-F10, worked by arrows, Escape back to th
 }) => {
   await shell(page);
   const view = page.getByRole("button", { name: "View", exact: true });
-  await tabTo(page, browserName, view);
+  await rowTo(page, browserName, actions(page), view, "ArrowRight");
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -410,10 +412,7 @@ test("the Agents popover: opened by Return, every control reached, Escape back t
   await page.evaluate(() => window.__agentsMock?.app("Claude Desktop"));
   const agentsButton = page.locator("#sq-agents-button");
   await expect(agentsButton).toHaveAccessibleName(/is connected$/);
-  // The agents button is in the toolbar's roving group: Tab to the group, an arrow to the agents button.
-  await tabTo(page, browserName, page.getByRole("button", { name: "View", exact: true }));
-  await page.keyboard.press("ArrowRight");
-  await expect(agentsButton).toBeFocused();
+  await rowTo(page, browserName, actions(page), agentsButton, "ArrowRight");
   await page.keyboard.press("Enter");
   const popover = page.getByRole("dialog", { name: "Agents" });
   await expect(popover.getByRole("button", { name: "Pause All" })).toBeFocused();

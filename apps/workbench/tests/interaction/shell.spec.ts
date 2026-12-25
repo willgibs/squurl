@@ -246,13 +246,25 @@ test("the rail filters the grid; Enter opens the focused view and Escape closes 
 
 test("the toolbar actions are one Tab stop", async ({ page }) => {
   const bar = page.getByRole("toolbar", { name: "Library actions" });
+  const button = (name: string) => bar.getByRole("button", { name, exact: true });
+  /** The names of the buttons Tab comes to. */
   const stops = () =>
-    bar.evaluate((el) => [...el.querySelectorAll("button")].map((b) => b.tabIndex));
-  expect(await stops()).toEqual([0, -1, -1]);
-  await bar.getByRole("button", { name: "View", exact: true }).focus();
+    bar.evaluate((el) =>
+      [...el.querySelectorAll("button")]
+        .filter((b) => b.tabIndex === 0)
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    );
+  expect(await stops()).toHaveLength(1);
+  await button("View").focus();
+  expect(await stops()).toEqual(["View"]);
   await page.keyboard.press("End");
-  await expect(bar.getByRole("button", { name: "Add" })).toBeFocused();
-  expect(await stops()).toEqual([-1, -1, 0]);
+  await expect(button("Add")).toBeFocused();
+  expect(await stops()).toEqual(["Add"]);
+  // A button that goes with its page passes the stop on.
+  await button("See Everything").focus();
+  await page.getByRole("link", { name: "Collections", exact: true }).click();
+  await expect(button("See Everything")).toHaveCount(0);
+  await expect.poll(stops).toHaveLength(1);
 });
 
 /** Pastes a PNG (and its name as text, as Finder does) with the event aimed at `selector`. */
