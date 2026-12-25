@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ImageIO
 import SquurlModels
 import Synchronization
 import Testing
@@ -39,8 +40,9 @@ import UniformTypeIdentifiers
     }
 
     /// A PNG signature and header declaring `width` x `height`, and nothing else.
-    static func pngBomb(width: UInt32, height: UInt32) -> Data {
-        let body = Array("IHDR".utf8) + be32(width) + be32(height) + [8, 6, 0, 0, 0]
+    static func pngBomb(width: UInt32, height: UInt32, interlaced: Bool = false) -> Data {
+        let body =
+            Array("IHDR".utf8) + be32(width) + be32(height) + [8, 6, 0, 0, interlaced ? 1 : 0]
         let chunk = be32(13) + body + be32(crc32(body))
         return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk)
     }
@@ -72,6 +74,56 @@ import UniformTypeIdentifiers
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())
         for id in ids { #expect(try await h.store.ingestTarget(id)?.state == .failed) }
+    }
+
+    /// What ImageIO says of a small picture of this kind, from its header.
+    private func properties(_ type: UTType, _ side: Int, _ written: [CFString: Any] = [:]) throws
+        -> [CFString: Any]
+    {
+        let url = scratch.file("\(UUID()).picture")
+        let picture = try #require(
+            CGImageDestinationCreateWithURL(
+                url as CFURL, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(
+            picture, Fixtures.image(width: side, height: side), written as CFDictionary)
+        try #require(CGImageDestinationFinalize(picture))
+        let source = try #require(MediaProbe.imageSource(url)?.source)
+        return try #require(
+            CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
+    /// What a decoder has to hold at once has the lower ceiling, whatever the format: all of a PNG
+    /// that comes in passes, and a tile of what is made of tiles. Told from the headers of real files.
+    @Test func whatIsHeldAtOnceHasACeilingOfItsOwn() throws {
+        func fits(_ type: UTType, _ side: Int, _ properties: [CFString: Any]) -> Bool {
+            (try? MediaProbe.checkPixelBudget(
+                type: type.identifier, width: side, height: side, properties: properties)) != nil
+        }
+        let plain = try properties(.png, 40)
+        #expect(fits(.png, 30_000, plain))
+        let passes = try properties(
+            .png, 40, [kCGImagePropertyPNGDictionary: [kCGImagePropertyPNGInterlaceType: 1]])
+        #expect(fits(.png, 8000, passes) && !fits(.png, 8001, passes))
+        // A JPEG is made small as it is read, also one that comes in passes.
+        let progressive = try properties(
+            .jpeg, 40, [kCGImagePropertyJFIFDictionary: [kCGImagePropertyJFIFIsProgressive: true]])
+        #expect(fits(.jpeg, 30_000, progressive))
+
+        // One larger than a tile is written in tiles, a smaller one is a tile of its own.
+        let photo = try properties(.heic, 1200)
+        #expect(fits(.heic, 30_000, photo))
+        let one = try properties(.heic, 400)
+        let tiles = one[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        #expect(tiles?[kCGImagePropertyTIFFTileWidth] as? Int == 400)
+        func whole(_ side: Int) -> [CFString: Any] {
+            [
+                kCGImagePropertyTIFFDictionary: [
+                    kCGImagePropertyTIFFTileWidth: side, kCGImagePropertyTIFFTileLength: side,
+                ]
+            ]
+        }
+        #expect(fits(.heic, 8000, whole(8000)) && !fits(.heic, 8001, whole(8001)))
+        #expect(!fits(.heic, 30_000, whole(.max)))
     }
 
     @Test func markupIsStoredWithoutPreviewNotFailed() async throws {
