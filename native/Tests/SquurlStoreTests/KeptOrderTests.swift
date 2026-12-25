@@ -253,6 +253,43 @@ import Testing
         }
     }
 
+    /// A client that goes away takes its question back. Whatever a search was at then, nothing is kept
+    /// of it, and the next one on the same connection finds everything.
+    @Test func aSearchThatIsCancelled() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
+                    INSERT INTO items (id, kind, note, added_at, updated_at, rev)
+                    SELECT printf('itm_%026d', i), 'note', 'ink', i, 0, 0 FROM n
+                    """)
+        }
+        let filter = ItemFilter(text: "ink")
+        let whole = try await store.queryLayout(filter, sort: .bestMatch, limit: 5000)
+        #expect(whole.total == 6000)
+        var stopped = 0
+        for number in 0..<60 {
+            let asked = Task {
+                try await store.queryLayout(filter, sort: .bestMatch, run: number, limit: 5000)
+            }
+            try await Task.sleep(for: .microseconds(number * 300))
+            asked.cancel()
+            switch await asked.result {
+            case .success(let page):
+                #expect(page == whole)
+                store.keptOrders.end(number)
+            case .failure:
+                stopped += 1
+                #expect(!store.keptOrders.runs.contains(number))
+            }
+            let next = try await store.queryLayout(filter, sort: .bestMatch, limit: 5000)
+            #expect(next == whole)
+        }
+        #expect(stopped > 0)
+    }
+
     /// What is kept takes the room it is said to take.
     @Test func anOrderTakesNoMoreRoomThanItsEntries() async throws {
         let dir = try TempDir()
