@@ -98,8 +98,16 @@ export function extOf(name: string | undefined): string {
   return name && dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
-/** A data input: added by its MIME type (or its name's extension), then probed by its bytes. */
-export function probeData(bytes: Uint8Array, mime: string, fileName?: string): Probed {
+/**
+ * A data input: added by its MIME type (or its name's extension), then probed by its bytes. What
+ * another app calls a video is a picture all the same if its bytes are one (`isFromElsewhere`).
+ */
+export function probeData(
+  bytes: Uint8Array,
+  mime: string,
+  fileName?: string,
+  isFromElsewhere = false,
+): Probed {
   const known = extOfMime(mime);
   // The type's own extension, else the name's (application/octet-stream and unknown types have none).
   const ext = known ?? extOf(fileName);
@@ -119,7 +127,10 @@ export function probeData(bytes: Uint8Array, mime: string, fileName?: string): P
   }
   if (image) {
     const { animated, ...rest } = image;
-    return { ...rest, kind: animated ? "gif" : kind === "file" ? "image" : kind };
+    return {
+      ...rest,
+      kind: animated ? "gif" : kind === "file" || isFromElsewhere ? "image" : kind,
+    };
   }
   const markup = ext === "svg" ? new TextDecoder().decode(bytes) : "";
   if (/^\s*</.test(markup)) {

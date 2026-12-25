@@ -145,6 +145,20 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// They are kept as they are called, and that is all: nothing says that they are what they are
+    /// called.
+    @Test func whatNoBytesTellIsNeitherOpenedNorAProgram() {
+        for ending in FileKinds.unsigned {
+            let bytes = FileBytes(Self.words)
+            #expect(!FileKinds.opens(ending: ending, bytes), "\(ending)")
+            #expect(!FileKinds.isProgram(ending: ending, mime: nil, bytes), "\(ending)")
+            let type = UTType(filenameExtension: ending)
+            #expect(
+                ![UTType.executable, .script, .diskImage, .internetLocation, .application]
+                    .contains { type?.conforms(to: $0) == true }, "\(ending)")
+        }
+    }
+
     // MARK: From elsewhere
 
     @Test func theEndingIsWhatTheBytesBearOut() {
@@ -171,6 +185,11 @@ import UniformTypeIdentifiers
         check([], Self.film("avif"), "avif")
         check(["dng"], Data([0x49, 0x49, 0x2A, 0]), "dng")
         check(["PNG"], Self.png, "png")
+        // No bytes tell these, and their owner opens them from Finder. What the bytes do tell wins.
+        check(["", "c4d"], Self.words, "c4d")
+        check(["GLTF"], Data("{}".utf8), "gltf")
+        check(["", "lottie"], Self.zip, "lottie")
+        check(["obj"], Self.png, "png")
     }
 
     @Test func programsAreKnownByNameAndType() {

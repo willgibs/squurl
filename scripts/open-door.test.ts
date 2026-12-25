@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { PROGRAMS } from "../packages/core-mock/src/programs.ts";
 
 // A library holds files from strangers, and to open one can be to run it. So one function alone
 // hands a file to macOS, and it takes only what `FileToOpen` has looked at (BRIDGE.md, "Files that
@@ -40,4 +41,14 @@ it("one function opens files, another web addresses, and nothing else opens anyt
 it("a file to open is made where it is looked at, and nowhere else", () => {
   const makers = sayers(/\bFileToOpen\(/).map((line) => line.split(":")[0]);
   expect(new Set(makers)).toEqual(new Set(["Sources/SquurlShell/Native/FileCommands.swift"]));
+});
+
+it("both cores refuse the same endings from other apps", () => {
+  const swift = readFileSync(join(NATIVE, "Sources/SquurlStore/FileKinds.swift"), "utf8");
+  const list = /let programs: Set<String> = \[([\s\S]*?)\n {4}\]/.exec(swift)?.[1] ?? "";
+  const endings = [...list.replace(/\/\/.*/g, "").matchAll(/"([^"]+)"/g)].map(
+    ([, ending]) => ending,
+  );
+  expect(endings.length).toBeGreaterThan(80);
+  expect([...PROGRAMS].sort()).toEqual(endings.sort());
 });
