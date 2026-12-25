@@ -432,7 +432,7 @@ export const commandTable = {
     summary: "List the kept searches in their order: what somebody looked for, under a name. Each has its words and conditions, and the filter they come to today, ready for items.query; one that asks for pictures like another also has likeId, for items.similar.",
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   },
   "searches.create": {

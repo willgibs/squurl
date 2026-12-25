@@ -655,7 +655,7 @@ export const commands = [
     result: SearchesListResult,
     scope: "read",
     mutates: false,
-    mcp: false,
+    mcp: true,
     layer: "core",
   }),
   command({

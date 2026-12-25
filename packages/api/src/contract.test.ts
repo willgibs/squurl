@@ -453,6 +453,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "items.trash",
       "items.restore",
       "collections.list",
+      "searches.list",
       "collections.create",
       "collections.update",
       "collections.delete",
