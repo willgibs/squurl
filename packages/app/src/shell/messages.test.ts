@@ -383,7 +383,7 @@ describe("Settings' General and About words", () => {
       `Deleted ${TRASH_DAYS_BEFORE_DELETION} days after they were moved there.`,
     );
     expect(ACTIVITY_KEPT_LINE).toBe(
-      `Kept for ${ACTIVITY_KEEP_DAYS} days on the Agents and Activity pages, for review and undo.`,
+      `Kept for ${ACTIVITY_KEEP_DAYS} days on the Activity page, for review and undo.`,
     );
   });
 

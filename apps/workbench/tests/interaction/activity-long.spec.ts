@@ -41,7 +41,7 @@ test("only what is in view is drawn, in a list as high as all of it", async ({ p
   expect(await rows(page).count()).toBeLessThan(80);
   const high = () => scroller(page).evaluate((el) => el.scrollHeight);
   const all = await high();
-  expect(all).toBeGreaterThan(5000 * 44);
+  expect(all).toBeGreaterThan(5000 * 48);
   for (const part of [0.2, 0.5, 0.9]) {
     await scrollTo(page, all * part);
     expect(await rows(page).count()).toBeLessThan(80);
@@ -98,7 +98,7 @@ test("Tab finds the next Undo beyond any number of reads", async ({ page, browse
   await openStory(page, "settings-activity--long");
   // The session's five newest changes, then sixty reads, then changes again.
   const [before, after] = [4595, 4534];
-  await scrollTo(page, 400 * 44);
+  await scrollTo(page, 400 * 48);
   await undoOf(page, before).focus();
   await page.keyboard.press(tab);
   await expect(undoOf(page, after)).toBeFocused();

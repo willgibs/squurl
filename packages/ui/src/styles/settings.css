@@ -1001,7 +1001,7 @@
     align-items: stretch;
     justify-content: center;
     gap: 0;
-    padding: 6px 7px;
+    padding: 6px 16px 6px 7px;
   }
   .sq-tags-edit {
     display: flex;
