@@ -85,3 +85,36 @@ test("a part that leaves the Inspector as the picture opens raises no page error
   }
   expect(errors).toEqual([]);
 });
+
+for (const what of ["comes to", "grows in"] as const) {
+  test(`a line that ${what} what fades at its ends, as a size is told, raises no page error`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await openStory(page, "app-inspector--image");
+    await expect(page.locator(".sq-shell-inspector-body > .sq-shell-details")).toBeVisible();
+    await page.evaluate(async (what) => {
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      // Deeper than any line, and out of the page's own size, or the page would be told before it.
+      const deep = Array.from({ length: 30 }, () => document.createElement("div"));
+      deep.reduce((outer, inner) => outer.appendChild(inner) && inner, document.body);
+      const [root, box] = [deep.at(0), deep.at(-1)] as [HTMLElement, HTMLElement];
+      root.style.cssText = "position:fixed;top:0;left:0;width:9px";
+      await frame();
+      box.style.height = "1px";
+      await new Promise<void>((done) => {
+        new ResizeObserver(() => {
+          const line = document.createElement("p");
+          line.style.height = "40px";
+          const body = document.querySelector(".sq-shell-inspector-body");
+          (what === "comes to" ? body : body?.querySelector(".sq-shell-details"))?.append(line);
+          done();
+        }).observe(box);
+      });
+      await frame();
+      await frame();
+    }, what);
+    expect(errors).toEqual([]);
+  });
+}
