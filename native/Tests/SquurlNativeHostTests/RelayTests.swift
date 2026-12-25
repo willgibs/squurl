@@ -165,6 +165,34 @@ import Testing
         await host.close()
     }
 
+    /// The library is on its way to another place for longer than anything on this road waits. Each
+    /// capture is kept the moment it comes, so nobody waits for the end, and none is given up.
+    @Test func aLongMoveKeepsEveryCapture() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        defer { app.stop() }
+        app.app.session.locked.withLock { $0 = "moving" }
+        var config = place.host().config
+        config.handshakeTimeout = .milliseconds(300)
+        let host = NativeHost(config: config)
+        for n in 1...4 {
+            let reply = json(
+                await host.handle(add("x-\(n)", [["kind": "url", "url": "https://e.com/\(n)"]])))
+            #expect(reply["host"] as? String == "queued" && reply["why"] as? String == "moving")
+            #expect(place.entries().count == n)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        // Asked once each: what is kept is the app's to bring in, and is not sent as well.
+        #expect(app.app.session.seen.withLock { $0.count } == 4)
+        app.app.session.locked.withLock { $0 = nil }
+        let next = json(await host.handle(add("x-5", [["kind": "url", "url": "https://e.com/5"]])))
+        #expect(next["status"] as? String == "ok")
+        #expect(place.entries().count == 4)
+        await host.close()
+    }
+
     /// Where the app's answer can be held back, or its connection end, for one capture.
     enum Point: CaseIterable {
         /// It takes the connection and never answers `hello`.
