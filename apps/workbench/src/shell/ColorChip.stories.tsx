@@ -81,6 +81,8 @@ async function run(drive: Drive): Promise<void> {
     field.focus();
     type(field, drive === "typed" ? "color:F05A28" : "orange");
     await find(".sq-shell-suggest [role='option']");
+    // The offer to keep the search comes with its answer, a moment after the last letter.
+    await find(".sq-shell-search-keep");
   } else {
     (await find("button[aria-label='View']")).click();
     await find(".sq-shell-view-menu");
