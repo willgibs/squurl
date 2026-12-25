@@ -19,6 +19,13 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* A picture is opened, moved or taken along, never chosen as text (choosing.ts), and is not colored
+   as chosen when the words around it are. */
+.sq-shell :is(img, video, canvas) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* A board's picture (boards/still.ts) has no shell around it and may have a scheme of its own. */
 .sq-shell,
 .sq-still {
@@ -1462,6 +1469,12 @@ button.sq-first-days-way:hover {
 .sq-focus-stage {
   position: absolute;
   inset: 0;
+}
+/* Its ground is no text, nor is a PDF's (choosing.ts). */
+.sq-focus-stage,
+.sq-pdf {
+  user-select: none;
+  -webkit-user-select: none;
 }
 .sq-focus-stage[data-movable] {
   cursor: grab;
