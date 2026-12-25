@@ -19,7 +19,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func everyFormatGetsThumbnailsPosterColoursAndFacts() async throws {
-        let h = try Harness()
+        let h = try Harness(heic: .patient)
         defer { Task { await h.finish() } }
         let picture = Fixtures.image(width: 2000, height: 1000)
         var files = [

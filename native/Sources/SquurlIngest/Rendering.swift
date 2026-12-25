@@ -70,7 +70,12 @@ enum Rendering {
         let width = max(1, Int((Double(image.width) * scale).rounded()))
         let height = max(1, Int((Double(image.height) * scale).rounded()))
         let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? srgb
-        guard let context = bitmapContext(width: width, height: height, space: space) else {
+        // On a sheet that could be clear, a photograph would count as a picture that may be, and be a
+        // PNG where there is no HEIC (`DerivedEncoder.write`), of several times its size.
+        guard
+            let context = bitmapContext(
+                width: width, height: height, space: space, isClear: hasAlpha(image))
+        else {
             throw IngestError.encodeFailed("cannot allocate \(width)x\(height) bitmap")
         }
         context.interpolationQuality = .high
@@ -113,10 +118,14 @@ enum Rendering {
         return result
     }
 
-    static func bitmapContext(width: Int, height: Int, space: CGColorSpace) -> CGContext? {
+    static func bitmapContext(
+        width: Int, height: Int, space: CGColorSpace, isClear: Bool = true
+    ) -> CGContext? {
         CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            space: space,
+            bitmapInfo: (isClear
+                ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast).rawValue)
     }
 
     static func hasAlpha(_ image: CGImage) -> Bool {
@@ -128,8 +137,8 @@ enum Rendering {
 }
 
 /// Writes derived images: HEIC (which keeps alpha and the colour profile and which WebKit
-/// decodes), or, when HEIC encoding is unavailable or fails, PNG for images with transparency
-/// and JPEG for opaque ones. Images are normalised first (`Rendering.normalized`).
+/// decodes), or, when HEIC encoding is unavailable, fails or does not come to it (`HEICEncoder`),
+/// PNG for images with transparency and JPEG for opaque ones. Images are normalised first (`Rendering.normalized`).
 enum DerivedEncoder {
     /// Not on a virtual Mac. It has no video encoder of its own and hands each HEIC to its host's:
     /// a process that ends while one is being written then never finishes ending, and no process on
@@ -150,37 +159,40 @@ enum DerivedEncoder {
     /// caller's to remove.
     static func write(
         _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
-        quality: Double, forceFallback: Bool = false, awaited: Awaited = Awaited()
+        quality: Double, heic: HEICEncoder? = .standard,
+        awaited: Awaited = Awaited()
     ) throws -> String {
         let image = try Rendering.normalized(image)
         let (folder, temporaries) = try awaited.leave {
             (try layout.prepareFolder(for: id), try layout.prepareTemporaryFolder())
         }
         let base = folder.appending(path: variant.rawValue)
-        func encode(_ type: UTType, _ ext: String) throws -> String {
-            try Self.encode(
-                image, as: type, ext: ext, base: base, temporaries: temporaries, quality: quality,
-                awaited)
+        func save(_ bytes: Data, _ ext: String) throws -> String {
+            let final = base.appendingPathExtension(ext)
+            let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try bytes.write(to: temporary)
+            try awaited.leave {
+                guard rename(temporary.path, final.path) == 0 else {
+                    throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
+                }
+            }
             return ext
         }
-        if heicAvailable, !forceFallback {
-            if let ext = try? encode(.heic, "heic") { return ext }
-            // Not for want of the encoder.
-            if awaited.isOver { throw CancellationError() }
-        }
-        return try Rendering.hasAlpha(image) ? encode(.png, "png") : encode(.jpeg, "jpg")
+        if let bytes = heic?(image, quality: quality) { return try save(bytes, "heic") }
+        // Nobody waits for it any more.
+        if awaited.isOver { throw CancellationError() }
+        return try Rendering.hasAlpha(image)
+            ? save(bytes(of: image, as: .png, quality: quality), "png")
+            : save(bytes(of: image, as: .jpeg, quality: quality), "jpg")
     }
 
-    private static func encode(
-        _ image: CGImage, as type: UTType, ext: String, base: URL, temporaries: URL,
-        quality: Double, _ awaited: Awaited
-    ) throws {
-        let final = base.appendingPathExtension(ext)
-        let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
-        defer { try? FileManager.default.removeItem(at: temporary) }
+    static func bytes(of image: CGImage, as type: UTType, quality: Double) throws -> Data {
+        let bytes = NSMutableData()
+        let ext = type.preferredFilenameExtension ?? type.identifier
         guard
-            let destination = CGImageDestinationCreateWithURL(
-                temporary as CFURL, type.identifier as CFString, 1, nil)
+            let destination = CGImageDestinationCreateWithData(
+                bytes, type.identifier as CFString, 1, nil)
         else { throw IngestError.encodeFailed("no \(ext) encoder") }
         CGImageDestinationAddImage(
             destination, image,
@@ -188,11 +200,7 @@ enum DerivedEncoder {
         guard CGImageDestinationFinalize(destination) else {
             throw IngestError.encodeFailed("\(ext) encoding failed")
         }
-        try awaited.leave {
-            guard rename(temporary.path, final.path) == 0 else {
-                throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
-            }
-        }
+        return bytes as Data
     }
 }
 

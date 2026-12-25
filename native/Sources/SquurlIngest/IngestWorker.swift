@@ -30,6 +30,8 @@ public struct IngestConfiguration: Sendable {
     package var hasTime: @Sendable () async -> Bool = Decodes.macHasTime
     /// Called before each decode for an item, on its thread. Tests hold it back there.
     package var decodeBegins: (@Sendable (ItemID) -> Void)?
+    /// Writes the previews. Tests hold it back.
+    package var heic = HEICEncoder.standard
     /// The longest an add waits for the image header probe (`measure`). Past it the item is
     /// added unsized and the worker sizes it, so a slow or loaded machine only delays the size.
     public var headerProbeLimit: Duration
@@ -131,7 +133,7 @@ public actor IngestWorker {
             drawings: SVGReader(
                 configuration.drawings, calm: true, rest: .seconds(5), log: configuration.log),
             drawingLimit: configuration.drawingLimit, limit: configuration.decodeLimit,
-            decodeBegins: configuration.decodeBegins,
+            decodeBegins: configuration.decodeBegins, heic: configuration.heic,
             isQuiet: configuration.isQuiet)
         self.conditions = MachineWatch(gate)
         store.onWrite { [written] in written.wake() }

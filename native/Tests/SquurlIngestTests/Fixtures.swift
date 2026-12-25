@@ -63,9 +63,11 @@ enum Fixtures {
         var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.8]
         if let orientation { properties[kCGImagePropertyOrientation] = orientation }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
-            throw FixtureError.encode(type.identifier)
-        }
+        let isWritten =
+            type == .heic
+            ? HEICEncoder.inTurn { CGImageDestinationFinalize(destination) }
+            : CGImageDestinationFinalize(destination)
+        guard isWritten else { throw FixtureError.encode(type.identifier) }
         return url
     }
 
@@ -326,6 +328,22 @@ enum Fixtures {
 
 enum FixtureError: Error { case encode(String) }
 
+extension HEICEncoder {
+    /// The Mac's own, for the few tests that are about HEIC: one after another, and however long it has
+    /// others to serve. Nil where there is none.
+    static let patient: HEICEncoder? = {
+        guard DerivedEncoder.heicAvailable else { return nil }
+        return HEICEncoder(patience: .seconds(600), rest: .zero) { image, quality in
+            inTurn { try? DerivedEncoder.bytes(of: image, as: .heic, quality: quality) }
+        }
+    }()
+
+    private static let turns = DispatchQueue(label: "squurl.tests.heic")
+    static func inTurn<T>(_ encode: () throws -> T) rethrows -> T {
+        try turns.sync(execute: encode)
+    }
+}
+
 /// An open library with a worker tuned for tests.
 struct Harness {
     let scratch: Scratch
@@ -337,7 +355,7 @@ struct Harness {
         maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20),
         pdfs: PDFTool = .standard, drawings: PDFTool = .drawing,
         drawingLimit: Duration = .seconds(10), decodeLimit: Duration? = nil,
-        laterPauses: [Duration]? = nil,
+        laterPauses: [Duration]? = nil, heic: HEICEncoder? = .standard,
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         scratch = try Scratch()
@@ -350,6 +368,7 @@ struct Harness {
         (configuration.drawings, configuration.drawingLimit) = (drawings, drawingLimit)
         configuration.tilesStart = .zero
         configuration.hasTime = { false }
+        configuration.heic = heic
         if let decodeLimit { configuration.decodeLimit = decodeLimit }
         if let laterPauses { configuration.laterPauses = laterPauses }
         worker = IngestWorker(store: store, configuration: configuration)
