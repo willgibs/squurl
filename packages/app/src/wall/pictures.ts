@@ -1,5 +1,6 @@
 // The small pictures of the wall, a row of cells at a time: which are asked for first, and who makes them.
 import type { Item, ItemID } from "@squurl/api/types";
+import { type HostServices, SMALL_MOST, SMALL_SIDE } from "../host.ts";
 import { type CellRow, layRow, type RowAsk } from "./cells.ts";
 import type { FromCells, ToCells } from "./cells.worker.ts";
 
@@ -10,6 +11,8 @@ export interface CellAsk {
   ids: readonly ItemID[];
   aspects: readonly number[];
   grounds: readonly number[];
+  /** Of the whole pictures, as width over height; 0 where it is not known. */
+  shapes: readonly number[];
   cell: number;
 }
 
@@ -19,10 +22,26 @@ export interface CellMaker {
   close(): void;
 }
 
+/** Two rows of the same things, each with some of the pictures. */
+function together(a: CellRow, b: CellRow): CellRow {
+  const canvas = new OffscreenCanvas(a.picture.width, a.picture.height);
+  const at = canvas.getContext("2d");
+  at?.drawImage(a.picture, 0, 0);
+  at?.drawImage(b.picture, 0, 0);
+  a.picture.close();
+  b.picture.close();
+  return {
+    picture: canvas.transferToImageBitmap(),
+    there: a.there.map((is, i) => is || !!b.there[i]),
+  };
+}
+
 /** Makes a row of cells from the pictures' own addresses. */
 export function cellsFrom(o: {
   get(ids: readonly ItemID[]): Promise<readonly Item[]>;
   urlOf(item: Item, cell: number): string | undefined;
+  /** One address for many, where the host has it. */
+  small?: HostServices["smallPictures"] | undefined;
 }): CellMaker {
   const waiting = new Map<number, { ask: RowAsk; resolve(row: Promise<CellRow>): void }>();
   let last = 0;
@@ -59,20 +78,43 @@ export function cellsFrom(o: {
     }
     return workers?.[id % workers.length] ?? null;
   };
+  const lay = async (ask: RowAsk): Promise<CellRow> => {
+    const id = ++last;
+    const hand = worker(id);
+    if (!hand) return layRow(ask);
+    hand.postMessage({ id, ask } satisfies ToCells);
+    return new Promise<CellRow>((resolve) => waiting.set(id, { ask, resolve }));
+  };
+  let refused = false;
   return {
-    async row({ ids, aspects, grounds, cell }, signal) {
-      const items = new Map((await o.get(ids)).map((item) => [item.id, item]));
-      signal.throwIfAborted();
-      const urls = ids.map((id) => {
-        const item = items.get(id);
-        return item && o.urlOf(item, cell);
-      });
-      const ask = { urls, aspects, grounds, cell };
-      const id = ++last;
-      const hand = worker(id);
-      if (!hand) return layRow(ask);
-      hand.postMessage({ id, ask } satisfies ToCells);
-      return new Promise<CellRow>((resolve) => waiting.set(id, { ask, resolve }));
+    async row(ask, signal) {
+      const { ids, shapes, cell } = ask;
+      const none = ids.map(() => undefined);
+      let known: CellRow | null = null;
+      if (o.small && !refused && cell <= SMALL_SIDE && ids.length <= SMALL_MOST) {
+        const small = { url: o.small(ids, cell), side: cell, shapes };
+        known = await lay({ ...ask, urls: none, small }).catch(() => null);
+        signal.throwIfAborted();
+        // A host that does not answer is not asked again and again.
+        refused = !known;
+      }
+      const left = ids.filter((_, i) => !known?.there[i]);
+      if (known && left.length === 0) return known;
+      try {
+        const items = new Map((await o.get(left)).map((item) => [item.id, item]));
+        signal.throwIfAborted();
+        const urls = ids.map((id) => {
+          const item = items.get(id);
+          return item && o.urlOf(item, cell);
+        });
+        if (known && urls.every((url) => !url)) return known;
+        const own = await lay({ ...ask, urls });
+        return known ? together(known, own) : own;
+      } catch (error) {
+        // What came together does not go with what could not be read by itself.
+        if (!known || signal.aborted) throw error;
+        return known;
+      }
     },
     close() {
       stop();
@@ -115,6 +157,8 @@ export async function bringPictures(o: {
   idAt(thing: number): ItemID;
   aspectAt(thing: number): number;
   groundAt(thing: number): number;
+  /** The shape of its whole picture, 0 where it is not known. */
+  shapeAt(thing: number): number;
   make: CellMaker["row"];
   bring(run: readonly number[], row: CellRow): void;
   /** Resolves when there is time for another: not while something flies. */
@@ -132,6 +176,7 @@ export async function bringPictures(o: {
           ids: run.map(o.idAt),
           aspects: run.map(o.aspectAt),
           grounds: run.map(o.groundAt),
+          shapes: run.map(o.shapeAt),
           cell: o.cell,
         };
         const row = await o.make(ask, o.signal);

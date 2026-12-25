@@ -30,9 +30,11 @@ interface Setup {
   /** That many of the museum's. */
   few?: number;
   order?: string;
+  /** The host answers for many small pictures at once; a test stands in for it at `/small/`. */
+  small?: boolean;
 }
 
-function EverythingStory({ many, few, order }: Setup): ReactElement {
+function EverythingStory({ many, few, order, small }: Setup): ReactElement {
   const [env, setEnv] = useState<{ client: CoreClient; host: HostServices }>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once per story.
   useEffect(() => {
@@ -46,6 +48,7 @@ function EverythingStory({ many, few, order }: Setup): ReactElement {
         const file = item.sourceUrl && FILES.get(item.sourceUrl);
         return file ? samplePicture(file, use, size) : undefined;
       },
+      ...(small ? { smallPictures: (ids, side) => `/small/${side}?ids=${ids.join()}` } : {}),
       preferences: storyPreferences({
         "grid.cardSize": '"small"',
         ...(order ? { "library.order": JSON.stringify(order) } : {}),
@@ -95,5 +98,7 @@ export const Museum: Story = {};
 export const ByColor: Story = { args: { order: "by_color" } };
 /** All of them are in the window as it is. */
 export const Few: Story = { args: { few: 4 } };
+/** So many that the small pictures of all come from one address. */
+export const Small: Story = { args: { many: 2000, small: true } };
 export const EightThousand: Story = { args: { many: 8000 } };
 export const FiftyThousand: Story = { args: { many: 50_000 } };

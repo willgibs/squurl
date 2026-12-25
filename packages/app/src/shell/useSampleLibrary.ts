@@ -19,6 +19,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     boardPicture: _boardPicture,
     boardPDF: _boardPDF,
     pageUrl: _pageUrl,
+    smallPictures: _smallPictures,
     reveal: _reveal,
     revealItems: _revealItems,
     copyPicture: _copyPicture,
