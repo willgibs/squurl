@@ -236,6 +236,42 @@ test("the home folder is refused with words of its own", async () => {
   w.stop();
 });
 
+test("stars are kept as tags when that was asked, also for the one that waits its turn", async () => {
+  const eagle = (name: string): MockFile[] => [
+    { path: `${name}.library/metadata.json`, text: '{ "folders": [] }' },
+    {
+      path: `${name}.library/images/K1.info/metadata.json`,
+      text: JSON.stringify({ id: "K1", name, ext: "jpg", star: name === "Work" ? 5 : 3 }),
+    },
+    { path: `${name}.library/images/K1.info/${name}.jpg` },
+  ];
+  const w = window([...many("Years", 150), ...eagle("Work"), ...eagle("Home")]);
+  await w.give("Years");
+  await w.asked();
+  w.store.bringIn();
+  await w.line("moving");
+  await w.give("Work.library");
+  expect((await w.asked()).move.noPlace?.stars).toBe(1);
+  w.store.bringIn({ starsAsTags: true });
+  w.library.moves.step();
+  w.library.moves.step();
+  // It begins by itself after the first.
+  await expect.poll(() => w.store.get().line?.move.names).toEqual(["Work"]);
+  w.library.moves.step();
+  const tags = async () => (await w.client.call("tags.list", {})).tags.map((t) => t.name);
+  await expect.poll(tags).toEqual(["5 stars"]);
+  // The answer was for that one alone.
+  await w.line("ended");
+  await w.give("Home.library");
+  await w.asked();
+  w.store.bringIn();
+  await w.line("moving");
+  w.library.moves.step();
+  await w.line("ended");
+  expect(await tags()).toEqual(["5 stars"]);
+  w.stop();
+});
+
 test("a small one is taken back to its end also when the line had gone", async () => {
   const w = window([...many("Years", 120), ...many("Type", 3)]);
   await w.give("Years");

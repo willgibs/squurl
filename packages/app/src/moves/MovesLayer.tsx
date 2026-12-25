@@ -169,7 +169,7 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
         <MovePanel
           words={shown}
           open={words !== null}
-          onBringIn={() => store.bringIn()}
+          onBringIn={(answer) => store.bringIn(answer)}
           onAnother={
             p.onChoose &&
             (() => {

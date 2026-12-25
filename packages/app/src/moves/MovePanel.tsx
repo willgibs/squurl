@@ -1,7 +1,8 @@
 // The panel that asks before folders come in: what they hold, what becomes of them, what stays out.
-// When nothing can come in it says why, and what would do instead.
+// When nothing can come in it says why, and what would do instead. For an Eagle library with stars it
+// has one thing to choose: whether they are kept as tags.
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
-import { type ReactElement, useRef } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import type { PanelWords } from "./words.ts";
 
 export function MovePanel({
@@ -14,13 +15,16 @@ export function MovePanel({
 }: {
   words: PanelWords;
   open: boolean;
-  onBringIn(): void;
+  onBringIn(answer: { starsAsTags: boolean }): void;
   /** Asks for another folder; absent where there is no picker. */
   onAnother?: (() => void) | undefined;
   onClose(): void;
   onClosed(): void;
 }): ReactElement {
   const first = useRef<HTMLButtonElement>(null);
+  const [stars, setStars] = useState(false);
+  const starsAsTags = words.stars !== undefined && stars;
+  const bringIn = () => onBringIn({ starsAsTags });
   return (
     <Dialog
       open={open}
@@ -48,7 +52,7 @@ export function MovePanel({
           words.can ? (
             <>
               <DialogClose render={<Button>Cancel</Button>} />
-              <Button variant="ink" ref={first} onClick={onBringIn}>
+              <Button variant="ink" ref={first} onClick={bringIn}>
                 Bring In
               </Button>
             </>
@@ -68,7 +72,39 @@ export function MovePanel({
           )
         }
       >
-        {words.leftOut ? <p className="sq-move-left-out">{words.leftOut}</p> : null}
+        {words.leftOut || words.stays ? (
+          <div className="sq-move-left-out">
+            {words.leftOut ? <p>{words.leftOut}</p> : null}
+            {words.stays ? (
+              // Both stand in one place, so that the box moves nothing.
+              <p className="sq-move-stays">
+                <span data-off={starsAsTags || undefined} aria-hidden={starsAsTags || undefined}>
+                  {words.stays.plain}
+                </span>
+                <span data-off={!starsAsTags || undefined} aria-hidden={!starsAsTags || undefined}>
+                  {words.stays.withStars}
+                </span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {words.stars ? (
+          <label className="sq-move-stars">
+            <input
+              type="checkbox"
+              className="sq-move-check"
+              checked={stars}
+              onChange={(e) => setStars(e.currentTarget.checked)}
+              onKeyDown={(e) => {
+                // As in the Mac's own panels: Return answers, wherever the focus is.
+                if (e.key !== "Enter" || e.repeat) return;
+                e.preventDefault();
+                bringIn();
+              }}
+            />
+            {words.stars}
+          </label>
+        ) : null}
         {words.waits ? <p className="sq-shell-confirm-note">{words.waits}</p> : null}
       </DialogContent>
     </Dialog>

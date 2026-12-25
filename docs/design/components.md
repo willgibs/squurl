@@ -415,6 +415,7 @@ A card is drawn first in its picture's own color, or on its tile (§4), at its f
 `packages/app/src/moves`: the panel that asks, and the line meanwhile.
 
 - **The panel** is the ordinary dialog. In ink: how many, in how many folders, how large. In gray: what becomes of them. Small under it: what stays out, in one sentence. When nothing can come in, the title says so and there is OK.
+- **For an Eagle library** it says two things more, small and under what stays out: what Squurl has no place for, and, when there are stars, a box that keeps them as tags. The box is 16 px with a corner of 4.5, unticked, Ember when it is ticked; its words are part of it. Ticking it takes the stars out of the sentence above, and nothing moves. Return on it is Bring In.
 - **The line** is one glass capsule, 40 px high, in the toast's place about the middle of the page: a 16 px ring in ink, the words, the figures in gray, and one thing to do. Figures keep the room of the widest, so it does not twitch. A second row holds what is said in passing and the two groups that can be seen by name.
 - **From one state to the next** it goes from size to size (`--dur-bar-in`) while the new words fade in.
 - **It stands over** the selection's bar and under a toast. Under an open board, a picture shown large, Sort and Rediscover it waits, and its time does not run.

@@ -60,6 +60,8 @@ export class MovesStore {
   private refused: PanelWords | null = null;
   /** Answered with Bring In while another was coming in. */
   private next: MoveID | null = null;
+  /** The Eagle libraries whose stars are to be kept as tags. */
+  private readonly stars = new Set<MoveID>();
   /** The move whose end, colors or undo the line tells. */
   private told: Showing | null = null;
   /** Its end was read, and its colors were not ready yet: they are said once. */
@@ -127,17 +129,18 @@ export class MovesStore {
       // What was heard of it before this answer is newer.
       this.changed(move.id, this.moves.get(move.id) ?? move);
     } catch (e) {
-      this.refused = refusedWords(reasonOf(e));
+      this.refused = refusedWords(reasonOf(e), paths);
       if (!this.refused) this.hooks.onFailed(`Could not look through the folder: ${errorText(e)}`);
       this.draw();
     }
   }
 
   /** Bring In: at once, or after the one that is coming in. */
-  bringIn(): void {
+  bringIn({ starsAsTags = false } = {}): void {
     const id = this.asking;
     this.asking = null;
     if (!id) return;
+    if (starsAsTags) this.stars.add(id);
     this.beginNext(id);
   }
 
@@ -165,7 +168,12 @@ export class MovesStore {
     this.owed = null;
     this.draw();
     try {
-      const { move } = await this.client.call("moves.start", { id });
+      const starsAsTags = this.stars.has(id);
+      const { move } = await this.client.call("moves.start", {
+        id,
+        ...(starsAsTags ? { starsAsTags } : {}),
+      });
+      this.stars.delete(id);
       const known = this.moves.get(id);
       if (known?.state !== "moving" && known?.state !== "ended") this.changed(id, move);
     } catch (e) {
@@ -179,7 +187,7 @@ export class MovesStore {
       const gone = reasonOf(e) === "folder_gone";
       this.hooks.onFailed(
         gone
-          ? "The folder is not there. Connect its disk, then try again"
+          ? `The ${this.moves.get(id)?.from === "eagle" ? "Eagle library" : "folder"} is not there. Connect its disk, then try again`
           : `Could not bring it in: ${errorText(e)}`,
       );
       void this.read();
@@ -302,6 +310,7 @@ export class MovesStore {
     const before = this.moves.get(id);
     if (!move) {
       this.moves.delete(id);
+      this.stars.delete(id);
       if (this.asking === id) this.asking = null;
       if (this.next === id) this.next = null;
       // Its undo was undone: what the line says of it is no longer so.
