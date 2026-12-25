@@ -21,6 +21,11 @@ public protocol CoreLink: Sendable {
     /// connected: it returns the latest session facts (batch, pause, scopes).
     func connect() async -> LinkState
 
+    /// What this client may do as the service has it this moment, for before it is refused by the
+    /// session's copy, which can be a moment old when the person has just allowed more. Nothing is asked
+    /// of the library.
+    func scopesNow() async -> [API.Scope]
+
     /// Flow B (`socket.md`): asks the app to pair this client and waits for the user, at most
     /// `timeout`. Only called after `connect()` returned `.unpaired(canRequest: true)`.
     func requestPairing(scopes: [API.Scope], timeout: Duration) async -> LinkState
@@ -37,6 +42,14 @@ public protocol CoreLink: Sendable {
 
     /// Closes the connection. Later calls may reconnect.
     func close() async
+}
+
+extension CoreLink {
+    /// For a link whose session is never old.
+    public func scopesNow() async -> [API.Scope] {
+        guard case .connected(let session) = await connect() else { return [] }
+        return session.scopes
+    }
 }
 
 /// Where the connection to the app stands.

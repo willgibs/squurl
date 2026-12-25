@@ -141,6 +141,8 @@ final class FakeLink: CoreLink {
     let pairings = Mutex(0)
     let cancelled = Mutex<[String]>([])
     let closed = Mutex(false)
+    /// The level as the service has it, where the session's copy is older.
+    let scopesAtService = Mutex<[API.Scope]?>(nil)
 
     /// `answer` returns a result object, or `["$error": ApiError]` for an error envelope.
     init(
@@ -166,6 +168,12 @@ final class FakeLink: CoreLink {
     var commands: [String] { sent.withLock { $0.map(\.command) } }
 
     func connect() async -> LinkState { stateValue.withLock { $0 } }
+
+    func scopesNow() async -> [API.Scope] {
+        if let now = scopesAtService.withLock({ $0 }) { return now }
+        guard case .connected(let session) = await connect() else { return [] }
+        return session.scopes
+    }
 
     func requestPairing(scopes: [API.Scope], timeout: Duration) async -> LinkState {
         pairings.withLock { $0 += 1 }

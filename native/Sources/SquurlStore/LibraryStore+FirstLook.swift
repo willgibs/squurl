@@ -272,7 +272,9 @@ extension LibraryStore {
             // First, since the check runs what tables say of their columns.
             try checkHoldsOnlyOurs(db, extraMigrations: options.extraMigrations)
             let sound = try check(db)
-            // In a person's own these are mended. What somebody else made stays as it is.
+            // In a person's own these are mended. What somebody else made stays as it is, but for one
+            // thing: a row that names nothing goes in a copy, where a migration is due (`mendInACopy`).
+            // None ends while there is one, and the library would never open.
             let mixed = options.firstLook == .stranger ? try tablesOfMixedValues(db) : []
             guard mixed.isEmpty else {
                 throw StoreError.integrityCheckFailed(
