@@ -327,7 +327,7 @@ enum WriteTools {
     static let syncUpsert = Tool(
         name: "sync_upsert", title: "Sync records",
         description:
-            "Create or update up to 200 items mirrored from an outside system (system is its slug, such as raindrop), keyed by externalId. Items edited in Squurl since the last sync come back as conflicts and are left alone. \(undoNotice)",
+            "Create or update up to 200 items mirrored from an outside system (system is its slug, such as raindrop), keyed by externalId. Items edited in Squurl since the last sync, and without the organize scope any that you did not bring yourself, come back as conflicts and are left alone. \(undoNotice)",
         inputSchema: Schema.object(
             [
                 "system": Schema.contract("SystemSlug"),

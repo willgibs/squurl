@@ -1,0 +1,59 @@
+name: programs-from-elsewhere
+description: >-
+  A program, a script, an installer, a disk image or the location of a file is refused when another
+  app sends it, by its ending or by the type it is said to have. A picture is one whatever it is called.
+covers: [items.add, sync.upsert]
+clients:
+  agent: { kind: agent, scopes: [read, add] }
+  extension: { kind: extension }
+steps:
+  - call: items.add
+    note: the words "words" under endings and types of programs, and once under none
+    as: agent
+    params:
+      inputs:
+        - { kind: data, mime: application/octet-stream, fileName: Chair.command, base64: d29yZHM= }
+        - { kind: data, mime: image/png, fileName: Chair.PKG, base64: d29yZHM= }
+        - { kind: data, mime: application/x-apple-diskimage, base64: d29yZHM= }
+        - { kind: data, mime: text/plain, fileName: words.txt, base64: d29yZHM= }
+    expect:
+      result:
+        outcomes:
+          - { status: failed, index: 0, error: { code: INVALID, details: { reason: program } } }
+          - { status: failed, index: 1, error: { code: INVALID, details: { reason: program } } }
+          - { status: failed, index: 2, error: { code: INVALID, details: { reason: program } } }
+          - { status: added, index: 3 }
+  - call: items.add
+    note: a picture saved from linear.app is a picture
+    as: extension
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          fileName: linear.app
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    expect: { result: { outcomes: [{ status: added, index: 0 }] } }
+  - call: items.add
+    note: and one that is sent as a video is a picture from the first moment
+    as: agent
+    params:
+      inputs:
+        - kind: data
+          mime: video/mp4
+          fileName: chair.mp4
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAMAAAAFCAIAAAAPE8H1AAAAA3RFWHRuADK8frTyAAAAEElEQVR4nGM4EaUBQQxEsgDtBxNXcH1jiQAAAABJRU5ErkJggg==
+    save: { called: result.outcomes.0.id }
+  - call: items.get
+    params: { ids: ["${called}"] }
+    expect: { result: { items: [{ kind: image, mime: image/png }] } }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: somewhere
+      records:
+        - externalId: one
+          input: { kind: data, mime: application/octet-stream, fileName: a.dmg, base64: d29yZHM= }
+    expect:
+      result:
+        outcomes:
+          - { status: failed, index: 0, error: { code: INVALID, details: { reason: program } } }

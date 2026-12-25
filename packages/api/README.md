@@ -500,7 +500,10 @@ last read. `sync.upsert` is idempotent by
 `(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
 `edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites, and needs the organize scope as well as add: without it the whole request
 fails with SCOPE_DENIED before anything is applied), and
-`linked_elsewhere` when its content belongs to another record of the same system.
+`linked_elsewhere` when its content belongs to another record of the same system. A client that may
+only add (an agent or the command line without organize) changes only what it brought itself: an item
+that was there, or that another client brought, answers `edited_locally`, also once one of its own
+records is linked to it.
 
 **Inputs the core reads.** A `url` input (and an item's `url`), every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
 portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:

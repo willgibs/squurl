@@ -118,11 +118,29 @@ public enum FileKinds {
     // MARK: What a file is called
 
     /// The ending a file from elsewhere is stored under: the first of those that were said that its
-    /// bytes bear out, else the one its bytes have, else none.
+    /// bytes bear out, else the one its bytes have, else one that no bytes can tell (`unsigned`),
+    /// else none.
     static func ending(said: [String], _ bytes: FileBytes) -> String {
-        said.first { bears($0, bytes) }?.lowercased()
-            ?? signs.first { $0.own != nil && $0.isIn(bytes) }?.own ?? ""
+        if let borne = said.first(where: { bears($0, bytes) }) { return borne.lowercased() }
+        let own = signs.first { $0.own != nil && $0.isIn(bytes) }
+        // Some of them are a ZIP inside.
+        if let own, own.kind != .archive { return own.own ?? "" }
+        return said.map { $0.lowercased() }.first(where: unsigned.contains) ?? own?.own ?? ""
     }
+
+    /// Kinds of file that designers keep, that begin in no way of their own and that run nothing.
+    /// They are kept as they are called, so that their owner can open them from Finder, and are
+    /// never opened from here, since nothing tells whether they are what they are called.
+    static let unsigned: Set<String> = [
+        // Shapes and scenes.
+        "c4d", "skp", "3dm", "3ds", "obj", "mtl", "stl", "step", "stp", "iges", "igs", "ply", "dae",
+        "abc", "gltf", "usd", "usda", "usdc", "dwg", "dxf", "f3d", "ztl", "spp", "sbsar",
+        // Things that move.
+        "lottie", "riv", "prproj", "mogrt", "srt", "vtt",
+        // Colors, brushes and drawings.
+        "aco", "act", "abr", "pat", "grd", "cube", "gpl", "clr", "tga", "drawio", "excalidraw",
+        "penpot", "graffle", "xmp",
+    ]
 
     /// Whether the bytes bear the ending out.
     public static func bears(_ ending: String, _ bytes: FileBytes) -> Bool {

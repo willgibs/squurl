@@ -303,7 +303,7 @@ enum Handlers {
 
     /// Whether what this client adds may change an item that is there. An agent or a command-line
     /// client needs organize for that; the app, the extension and a phone are the person's own.
-    static func mayGivePictures(_ caller: API.CallerInfo) -> Bool {
+    static func mayChangeItems(_ caller: API.CallerInfo) -> Bool {
         switch caller.kind {
         case .agent, .cli: caller.scopes.contains(.organize)
         case .app, .extension, .phone: true
@@ -390,7 +390,7 @@ enum Handlers {
             try await call.store.addItemsReportingPutBacks(
                 accepted, collection: params.collectionId, tags: params.tags ?? [],
                 tagOrigin: call.tagOrigin, measure: call.core.measure,
-                givesPictures: mayGivePictures(call.caller), context: call.context)
+                givesPictures: mayChangeItems(call.caller), context: call.context)
         call.wrote(activity)
         await call.core.queueIngest(
             accepted.indices.compactMap { index in
@@ -828,7 +828,8 @@ enum Handlers {
         let (outcomes, activity, putBacks, pictures) = try await call.store.upsertReportingPutBacks(
             system: params.system, checked.compactMap { try? $0.get() },
             collection: params.collectionId, force: params.force ?? false,
-            tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
+            changesOthers: mayChangeItems(call.caller), tagOrigin: call.tagOrigin,
+            measure: call.core.measure, context: call.context)
         call.wrote(activity)
         let accepted = checked.compactMap { try? $0.get() }
         await call.core.queueIngest(

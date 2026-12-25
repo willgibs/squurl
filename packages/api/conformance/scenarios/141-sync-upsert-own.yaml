@@ -1,0 +1,72 @@
+name: sync-upsert-own
+description: >-
+  A client that may only add changes, by sync.upsert, what it brought itself. An item that was there,
+  or that another client brought, counts as edited in Squurl; organize may still change it.
+covers: [sync.upsert]
+clients:
+  one: { kind: agent, scopes: [read, add] }
+  two: { kind: agent, scopes: [read, add] }
+  organizer: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://example.com/mine", title: Mine }] }
+    save: { mine: result.outcomes.0.id }
+  - call: sync.upsert
+    note: a record that says nothing of the item is linked to it
+    as: one
+    params:
+      system: pinboard
+      records: [{ externalId: "1", input: { kind: url, url: "https://example.com/mine" } }]
+    expect: { result: { outcomes: [{ status: unchanged, id: "${mine}" }] } }
+  - call: sync.upsert
+    note: which makes it nobody else's
+    as: one
+    params:
+      system: pinboard
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/mine", title: Theirs, note: Theirs }
+          tags: [theirs]
+    expect:
+      result: { outcomes: [{ status: conflict, id: "${mine}", reason: edited_locally }] }
+  - call: sync.upsert
+    as: one
+    params:
+      system: pinboard
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/one", title: One }
+    expect: { result: { outcomes: [{ status: created }] } }
+    save: { first: result.outcomes.0.id }
+  - call: sync.upsert
+    note: another client that names the same record
+    as: two
+    params:
+      system: pinboard
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/one", title: Two }
+    expect:
+      result: { outcomes: [{ status: conflict, id: "${first}", reason: edited_locally }] }
+  - call: sync.upsert
+    note: its own it goes on changing
+    as: one
+    params:
+      system: pinboard
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/one", title: One renamed }
+    expect: { result: { outcomes: [{ status: updated, id: "${first}" }] } }
+  - call: items.get
+    params: { ids: ["${mine}", "${first}"] }
+    expect:
+      result: { items: [{ title: Mine, tags: { $len: 0 } }, { title: One renamed }] }
+  - call: sync.upsert
+    note: who may organize may change what another client brought
+    as: organizer
+    params:
+      system: pinboard
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/one", title: Organized }
+    expect: { result: { outcomes: [{ status: updated, id: "${first}" }] } }

@@ -64,6 +64,7 @@ import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
+import { isProgram } from "./programs.ts";
 import { checkSearches, searchHandlers } from "./searches.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
@@ -435,7 +436,10 @@ function pictureFacts(
 }
 
 /** The new item a valid input describes, without id and times. */
-function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt" | "rev"> {
+function describe(
+  input: AddInput,
+  isFromElsewhere: boolean,
+): Omit<ItemRow, "id" | "addedAt" | "updatedAt" | "rev"> {
   const details: Partial<ItemRow> & { viewCount: number } = { viewCount: 0 };
   for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
     const v = clean(input[k]);
@@ -487,7 +491,7 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
       };
     case "data": {
       const bytes = base64Bytes(input.base64);
-      const { mime, ...probed } = probeData(bytes, input.mime, input.fileName);
+      const { mime, ...probed } = probeData(bytes, input.mime, input.fileName, isFromElsewhere);
       return {
         ...probed,
         ...(mime ? { mime } : {}),
@@ -526,6 +530,13 @@ function checkInput(ctx: Context, input: AddInput): void {
       "INVALID",
       "a collection saved as a file, made by a newer Squurl; update Squurl to open it",
       { reason: "collection_file" },
+    );
+  }
+  if (ctx.client.kind !== "app" && isProgram(input)) {
+    throw new MockError(
+      "INVALID",
+      "a program, script, installer, disk image or file location is not saved from another app; send a picture, a video, a PDF or a link",
+      { reason: "program" },
     );
   }
 }
@@ -669,7 +680,7 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
   const id = ctx.lib.makeId<ItemID>("itm");
   const row = tx.put("item", id, {
     id,
-    ...describe(input),
+    ...describe(input, ctx.client.kind !== "app"),
     addedAt: tx.now,
     updatedAt: tx.now,
     rev: 0,
@@ -681,7 +692,7 @@ function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
 }
 
 /** Whether this client may change an item that is there with what it adds. */
-function mayGivePicture({ client }: Context): boolean {
+function mayChangeItems({ client }: Context): boolean {
   return (client.kind !== "agent" && client.kind !== "cli") || client.scopes.includes("organize");
 }
 
@@ -690,7 +701,7 @@ function givePicture(ctx: Context, tx: Tx, row: ItemRow, input: AddInput): AddPi
   const bytes = pictureBytes(input);
   if (!bytes) return undefined;
   if (isPage(row)) return "kept";
-  if (!mayGivePicture(ctx)) return "not_allowed";
+  if (!mayChangeItems(ctx)) return "not_allowed";
   const facts = pictureFacts(bytes);
   if (!facts) return "unreadable";
   ctx.lib.analysis.begin(tx.put("item", row.id, { ...row, ...facts, updatedAt: tx.now }), bytes);
@@ -725,7 +736,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
         if (!("kind" in input)) return { status: "failed", index, error: input };
         let described: ReturnType<typeof describe>;
         try {
-          described = describe(input);
+          described = describe(input, ctx.client.kind !== "app");
         } catch (error) {
           if (!(error instanceof MockError)) throw error;
           const { code, message, details } = error;
@@ -796,7 +807,7 @@ export function bringing(lib: MockLibrary): Bringing {
     existing: ({ key }) => findByContent(lib, keyOf(key))?.id,
     insert(tx, { path, key, at, addedAt, ...details }) {
       const id = lib.makeId<ItemID>("itm");
-      const described = describe({ kind: "file", path, capturedAt: iso(at), ...details });
+      const described = describe({ kind: "file", path, capturedAt: iso(at), ...details }, false);
       const row = tx.put("item", id, {
         id,
         ...described,
@@ -1506,6 +1517,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
   }
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
+  const changesOthers = mayChangeItems(ctx);
   let changed = 0;
   const created: ItemID[] = [];
   const { value: outcomes, activityId } = ctx.write(
@@ -1522,7 +1534,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
               "sync.upsert never fetches; send expect link or the bytes",
             );
           }
-          described = describe(record.input);
+          described = describe(record.input, ctx.client.kind !== "app");
         } catch (error) {
           if (!(error instanceof MockError)) throw error;
           const { code, message, details } = error;
@@ -1534,13 +1546,15 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
         }
         const ref = tx.get("external_ref", refKey);
         let item = ref ? tx.get("item", ref.itemId) : undefined;
-        const link = (row: ItemRow) =>
+        // An item that was there is linked, and is not this record's to change.
+        const link = (row: ItemRow, asSynced = true) =>
           tx.put("external_ref", refKey, {
             system: p.system,
             externalId: record.externalId,
             itemId: row.id,
             ...(record.externalUrl ? { url: record.externalUrl } : {}),
-            syncedRev: row.rev,
+            clientId: ctx.client.id,
+            syncedRev: asSynced ? row.rev : null,
             rev: 0,
           });
         const applyTags = (id: ItemID) => {
@@ -1571,11 +1585,13 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
           if (described[k] !== undefined) (wanted as Record<string, unknown>)[k] = described[k];
         const differs = DETAIL_KEYS.some((k) => wanted[k] !== undefined && wanted[k] !== item[k]);
         if (!differs) {
-          if (!ref || ref.itemId !== item.id) link(item);
+          if (!ref || ref.itemId !== item.id) link(item, changesOthers);
           return { status: "unchanged", index, id: item.id };
         }
-        // An item this record never wrote (adopted by content) counts as edited here too.
-        if ((!ref || ref.syncedRev !== item.rev) && !p.force) {
+        // An item this record never wrote (adopted by content) counts as edited here too, and for a
+        // client that may only add, one that another client brought.
+        const isOwn = changesOthers || ref?.clientId === ctx.client.id;
+        if ((!ref || !isOwn || ref.syncedRev !== item.rev) && !p.force) {
           return { status: "conflict", index, id: item.id, reason: "edited_locally" };
         }
         const updated = tx.put("item", item.id, { ...item, ...wanted, updatedAt: tx.now });
