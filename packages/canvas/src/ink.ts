@@ -104,10 +104,46 @@ export function inkOver(pixels: Uint8ClampedArray, own: Ink, poor: number) {
   return judge(places, own, poor);
 }
 
+const linear = (v: number) =>
+  v <= 0.04045 * 255 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+/** WCAG's relative luminance, and its contrast between two of them. */
+const luminance = ([r = 0, g = 0, b = 0]: readonly number[]) =>
+  0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+
+/** As long as white has this much on a color, it is the ink there. */
+const WHITE_HOLDS = 4;
+
+/**
+ * The ink on a color that a person has chosen, for whatever is written or drawn on it. The formula
+ * flatters black on middle and strong colors, where the eye finds white as clear: so white goes on
+ * past the place where the two are even. With `more`, the Mac's Increase Contrast, the number decides.
+ */
+export function inkOnColor(hex: string, more: boolean): Ink {
+  const under = luminance(channels(hex));
+  const [white, black] = [contrast(1, under), contrast(0, under)];
+  return white >= black || (!more && white >= WHITE_HOLDS) ? "light" : "dark";
+}
+
+/** Small words need this much to be read without effort (WCAG 2.2, 1.4.3). */
+const SMALL_WORDS = 4.5;
+
+/** What a color's own hex is written in, on that color: soft where that reads well, else full. */
+export function hexInk(hex: string, more: boolean): string {
+  const ground = channels(hex);
+  const [v, soft] = inkOnColor(hex, more) === "light" ? [255, 0.88] : [0, 0.72];
+  const softly = luminance(ground.map((c) => c + (v - c) * soft));
+  const isEnough = !more && contrast(softly, luminance(ground)) >= SMALL_WORDS;
+  return `rgb(${v} ${v} ${v} / ${isEnough ? soft : 1})`;
+}
+
 /** A part of the board words can lie on, and nothing shows through. */
 export interface Ground extends Box {
   /** How light it is at a point: null where it looks as the appearance does. */
   at(x: number, y: number): number | null;
+  /** The ink on it is known, whatever its lightness says: it is one color. */
+  ink?: Ink;
 }
 
 const asBoard = (b: Box): Ground => ({ x: b.x, y: b.y, w: b.w, h: b.h, at: () => null });
@@ -118,10 +154,12 @@ export function groundsOf(
   doc: BoardDoc,
   sampleOf: SampleOf,
   isWhole: (item: BoardItem) => boolean = () => false,
+  more = false,
 ): Ground[] {
   if (n.color) {
-    const { light } = labOf(n.color.color);
-    return [{ x: n.x, y: n.y, w: n.w, h: n.h, at: () => light }];
+    const { color } = n.color;
+    const { light } = labOf(color);
+    return [{ x: n.x, y: n.y, w: n.w, h: n.h, at: () => light, ink: inkOnColor(color, more) }];
   }
   if (n.frame) return [asBoard(n)];
   const item = doc.itemOf(n);
@@ -173,6 +211,13 @@ export function runOf(n: BoardNode, h: number): Box {
   return { x: n.x + (n.w - w) * share, y: n.y, w, h };
 }
 
+type Said = Pick<Part, "ink" | "soft">;
+const AS_BOARD: Said = { ink: null, soft: false };
+
+/** The ink on one thing: `known`, or what its places say. */
+const inkOf = (known: Ink | undefined, places: readonly number[], own: Ink, poor: number): Said =>
+  known ? { ink: known, soft: false } : judge(places, own, poor);
+
 /** The most places looked at under one text. */
 const COLS = 16;
 const ROWS = 6;
@@ -203,16 +248,14 @@ export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink
   if (all.length === 0) return PLAIN;
   // Thin strokes are lost on less.
   const poor = font < SIZES.l.font ? 0.05 : 0.12;
-  const one = bare === 0 ? judge(all, own, poor) : null;
+  // One ink for several things, where it reads on all of them.
+  const shared = bare === 0 && seen.filter((s) => s.places.length > 0).length > 1;
+  const one = shared ? judge(all, own, poor) : null;
   const parts = seen.flatMap(({ places, own: asBoard }, i): Part[] => {
     if (places.length + asBoard === 0) return [];
+    const { x, y, w, h, ink } = under[i] as Ground;
     const said =
-      places.length === 0
-        ? { ink: null, soft: false }
-        : one && !one.soft
-          ? one
-          : judge(places, own, poor);
-    const { x, y, w, h } = under[i] as Ground;
+      places.length === 0 ? AS_BOARD : one && !one.soft ? one : inkOf(ink, places, own, poor);
     return [{ x: x - box.x, y: y - box.y, w, h, ...said }];
   });
   const soft = parts.filter((p) => p.soft);
@@ -228,9 +271,6 @@ export interface Stroke extends Piece {
   /** As for words: it needs a soft shade. */
   soft: boolean;
 }
-
-type Said = Pick<Stroke, "ink" | "soft">;
-const AS_BOARD: Said = { ink: null, soft: false };
 
 /** An arrow in the appearance's own ink. */
 export const WHOLE: readonly Stroke[] = [{ t0: 0, t1: 1, head: true, ...AS_BOARD }];
@@ -273,7 +313,7 @@ export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly
   for (const { on } of runs) {
     if (inks.has(on)) continue;
     const there = places.flatMap((p) => (p.on === on ? (p.light as number) : []));
-    inks.set(on, judge(there, own, POOR_LINE));
+    inks.set(on, inkOf(under[on]?.ink, there, own, POOR_LINE));
   }
   const strokes: Stroke[] = [];
   for (const run of runs) {
@@ -288,13 +328,18 @@ export function inkAlong(a: Arrow, under: readonly Ground[], own: Ink): readonly
     strokes.push({ t0, t1: at(run.to), head: false, ...said });
   }
   const line = strokes.at(-1);
-  const on = runs.at(-1)?.on;
-  const said = headInk(
-    head.map((p) => p.light),
-    own,
-    // The line comes to it over the same thing.
-    head.every((p) => p.on === on) ? (line?.ink ?? null) : null,
-  );
+  const on = head[0]?.on ?? -1;
+  const isOnOne = head.every((p) => p.on === on);
+  // The line comes to it over the same thing.
+  const goesOn = isOnOne && on === runs.at(-1)?.on;
+  const known = isOnOne ? under[on]?.ink : undefined;
+  const said: Said = known
+    ? { ink: known, soft: false }
+    : headInk(
+        head.map((p) => p.light),
+        own,
+        goesOn ? (line?.ink ?? null) : null,
+      );
   if (line?.ink === said.ink && line.soft === said.soft)
     return [...strokes.slice(0, -1), { ...line, t1: 1, head: true }];
   return [...strokes, { t0: tip, t1: 1, head: true, ...said }];

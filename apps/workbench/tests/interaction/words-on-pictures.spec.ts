@@ -237,3 +237,23 @@ test("a title that is typed reads as well, and is typed as before", async ({ pag
   await expect(title(page, "on-light")).toHaveText("Hall");
   await titleReads(page, "on-light", "dark");
 });
+
+test("on a chosen color its hex and words take one ink, and Increase Contrast another", async ({
+  page,
+}) => {
+  await openStory(page, STORY, "light");
+  const hex = () =>
+    node(page, "blue")
+      .locator(".sq-node__face")
+      .evaluate((el) => getComputedStyle(el).color);
+  // Black has a little more contrast on it, and white reads as well.
+  await elsewhere(page, [{ op: "set", id: "blue", set: { color: { color: "#c8562f" } } }]);
+  await expect.poll(hex).toBe("rgb(255, 255, 255)");
+  await reads(page, "on-blue", "light");
+  await page.emulateMedia({ contrast: "more" });
+  await expect.poll(hex).toBe("rgb(0, 0, 0)");
+  await reads(page, "on-blue", "dark");
+  await page.emulateMedia({ contrast: "no-preference" });
+  await expect.poll(hex).toBe("rgb(255, 255, 255)");
+  await reads(page, "on-blue", "light");
+});
