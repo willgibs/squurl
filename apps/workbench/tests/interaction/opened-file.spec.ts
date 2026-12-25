@@ -44,28 +44,65 @@ test("it stands over the library, says what it holds, and Escape leaves nothing 
   expect(await library(page)).toEqual({ ...before, moves: 0 });
 });
 
-/** How far its ground and its own things have come at every 10 ms of the movement that is under way. */
-const sampleMovement = () => {
-  const el = document.querySelector(".sq-opened") as HTMLElement;
-  const all = el
-    .getAnimations({ subtree: true })
-    .filter((a) => a instanceof CSSAnimation && a.animationName.startsWith("sq-fade"));
-  const own = [...el.children].filter((c) => c.matches(".sq-opened-area, .sq-opened-bar"));
-  const seen = (of: Element, part?: string) => Number(getComputedStyle(of, part).opacity);
-  const at = Array.from({ length: 40 }, (_, i) => {
-    for (const a of all) {
+type Come = { ground: number; own: number };
+/** Works in the page, in the very task its page comes, or is told to go. */
+const inPage = () => {
+  const el = () => document.querySelector(".sq-opened") as HTMLElement;
+  const ways = () =>
+    el()
+      .getAnimations({ subtree: true })
+      .filter((a) => {
+        const effect = a.effect as KeyframeEffect;
+        const isOwn = effect.target === el() || effect.target?.parentElement === el();
+        return isOwn && effect.getKeyframes().some((k) => "opacity" in k);
+      });
+  const now = (): Come => {
+    const seen = (of: Element, part?: string) => Number(getComputedStyle(of, part).opacity);
+    const own = [...el().children].filter((c) => c.matches(".sq-opened-area, .sq-opened-bar"));
+    return { ground: seen(el(), "::before"), own: Math.max(...own.map((c) => seen(c))) };
+  };
+  /** Holds it so many ms after its start. */
+  const holdAt = (ms: number): Come => {
+    for (const a of ways()) {
       a.pause();
-      a.currentTime = i * 10;
+      a.currentTime = ms;
     }
-    return { ground: seen(el, "::before"), own: Math.max(...own.map((c) => seen(c))) };
-  });
-  for (const a of all) a.play();
-  return at;
+    return now();
+  };
+  return {
+    now,
+    holdAt,
+    /** How far its ground and its own things have come at every 10 ms, and lets it go on. */
+    course: () => {
+      const all = ways();
+      const at = Array.from({ length: 40 }, (_, i) => holdAt(i * 10));
+      for (const a of all) a.play();
+      return at;
+    },
+    /** What `then` finds as soon as `what` is there, or as it is there after `act`. */
+    asSoonAs: <T>(what: string, then: () => T, act?: () => void) =>
+      new Promise<T>((done) => {
+        new MutationObserver((_, self) => {
+          if (!document.querySelector(what)) return;
+          self.disconnect();
+          done(then());
+        }).observe(document.body, { subtree: true, childList: true, attributes: true });
+        act?.();
+      }),
+    escape: () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    },
+  };
 };
-const movement = (page: Page) => page.evaluate(sampleMovement);
+type InPage = ReturnType<typeof inPage>;
+declare global {
+  interface Window {
+    __way: InPage;
+    __came: Promise<Come[] | Come>;
+  }
+}
 /** Whether what is behind was ever seen through the pictures of this page. */
-const isBlended = (at: ReturnType<typeof sampleMovement>) =>
-  at.some(({ ground, own }) => own > 0 && ground < 1);
+const isBlended = (at: Come[]) => at.some(({ ground, own }) => own > 0 && ground < 1);
 
 test("it and the library are never seen through one another, on the way in and back", async ({
   page,
@@ -76,32 +113,28 @@ test("it and the library are never seen through one another, on the way in and b
   await expect(page$(page)).toHaveCount(0);
   // The keys are the library's again, at a card.
   await expect(page.locator(".sq-shell-grid-area .sq-grid-card:focus")).toHaveCount(1);
-  // Held at its first frame, whenever that is.
-  const hold = await page.addStyleTag({
-    content: ".sq-opened, .sq-opened * , .sq-opened::before { animation-play-state: paused; }",
-  });
+  await page.evaluate((make) => {
+    window.__way = new Function(`return (${make})()`)();
+    window.__came = window.__way.asSoonAs(".sq-opened", window.__way.course);
+  }, String(inPage));
   await dropIt(page);
-  await expect(page$(page)).toHaveCount(1);
-  const inwards = await movement(page);
+  const inwards = (await page.evaluate(() => window.__came)) as Come[];
   expect([inwards[0], inwards.at(-1)]).toEqual([
     { ground: 0, own: 0 },
     { ground: 1, own: 1 },
   ]);
   expect(isBlended(inwards)).toBe(false);
-  await hold.evaluate((el) => (el as HTMLElement).remove());
   await expect(cards(page).first()).toBeVisible();
-  // In the very task the page is told to go: it is gone a quarter of a second later.
-  const back = await page.evaluate(
-    (sample) =>
-      new Promise<{ ground: number; own: number }[]>((done) => {
-        new MutationObserver((_, self) => {
-          if (!document.querySelector(".sq-opened[data-leaving]")) return;
-          self.disconnect();
-          done(new Function(`return (${sample})()`)());
-        }).observe(document.body, { subtree: true, attributes: true });
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      }),
-    String(sampleMovement),
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => null)),
+    ),
+  );
+  const back = await page.evaluate(() =>
+    window.__way.asSoonAs(".sq-opened[data-leaving]", window.__way.course, window.__way.escape),
   );
   expect([back[0], back.at(-1)]).toEqual([
     { ground: 1, own: 1 },
@@ -110,6 +143,37 @@ test("it and the library are never seen through one another, on the way in and b
   expect(isBlended(back)).toBe(false);
   await expect(page$(page)).toHaveCount(0);
 });
+
+for (const [part, ms] of [
+  ["its ground", 40],
+  ["its things", 170],
+] as const) {
+  test(`left while ${part} still comes, it goes back from where it stands`, async ({ page }) => {
+    await openStory(page, "shell-collection-file--opened");
+    await expect(cards(page).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page$(page)).toHaveCount(0);
+    await page.evaluate(
+      ([make, at]) => {
+        window.__way = new Function(`return (${make})()`)();
+        window.__came = window.__way.asSoonAs(".sq-opened", () => window.__way.holdAt(Number(at)));
+      },
+      [String(inPage), String(ms)],
+    );
+    await dropIt(page);
+    const stood = (await page.evaluate(() => window.__came)) as Come;
+    const halfway = part === "its ground" ? stood.ground : stood.own;
+    expect(halfway).toBeGreaterThan(0.1);
+    expect(halfway).toBeLessThan(0.9);
+    const back = await page.evaluate(() =>
+      window.__way.asSoonAs(".sq-opened[data-leaving]", window.__way.course, window.__way.escape),
+    );
+    expect(back[0]?.ground).toBeCloseTo(stood.ground, 2);
+    expect(back[0]?.own).toBeCloseTo(stood.own, 2);
+    expect(back.at(-1)).toEqual({ ground: 0, own: 0 });
+    await expect(page$(page)).toHaveCount(0);
+  });
+}
 
 test("an item is seen large and closed again, and only then does Escape leave the file", async ({
   page,

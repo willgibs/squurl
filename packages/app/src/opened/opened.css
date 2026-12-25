@@ -10,27 +10,32 @@
   outline: none;
 }
 /* Two pages full of pictures are never seen through one another. What was there goes under the ground
-   before anything of this page comes up on it, and this page has gone from it before it goes itself. */
+   before anything of this page comes up on it, and this page has gone from it before it goes itself.
+   Transitions, so that one who leaves while it is still coming goes back from where it stands. */
 .sq-opened::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: var(--sq-ground);
-  animation: sq-fade-in var(--sq-dur-select) var(--sq-ease-standard);
-}
-.sq-opened[data-over]::before {
-  animation: none;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
 }
 .sq-opened > :is(.sq-opened-area, .sq-opened-bar) {
-  animation: sq-fade-in var(--sq-dur-image-fade) var(--sq-ease-standard) var(--sq-dur-select) both;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard) var(--sq-dur-select);
 }
-.sq-opened[data-leaving] > :is(.sq-opened-area, .sq-opened-bar, .sq-morph) {
-  animation: sq-fade-out var(--sq-dur-hover-out) var(--sq-ease-standard) both;
+@starting-style {
+  .sq-opened:not([data-over])::before,
+  .sq-opened > :is(.sq-opened-area, .sq-opened-bar) {
+    opacity: 0;
+  }
 }
 .sq-opened[data-leaving]::before {
-  animation: sq-fade-out var(--sq-dur-crossfade) var(--sq-ease-standard) var(--sq-dur-hover-out)
-    both;
+  opacity: 0;
+  transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard) var(--sq-dur-hover-out);
+}
+.sq-opened[data-leaving] > :is(.sq-opened-area, .sq-opened-bar, .sq-morph) {
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
 }
 .sq-shell
   .sq-opened[data-by-pointer]
@@ -47,6 +52,7 @@
 .sq-opened-area {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 .sq-opened-bar {
   position: absolute;
