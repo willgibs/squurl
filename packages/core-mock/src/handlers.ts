@@ -1142,6 +1142,31 @@ function withoutTagsInUse(lib: MockLibrary, target: ActivityRow): ActivityRow {
   return ops.length === target.ops.length ? target : { ...target, ops };
 }
 
+/**
+ * A move's activity without what went already with another part of the move, which was undone by
+ * itself: what the move brought and an undo took away is no reason to keep the rest.
+ */
+function withoutWhatWent(lib: MockLibrary, target: ActivityRow): ActivityRow {
+  if (commandUndone(lib, target) !== "moves.start") return target;
+  const isOfTheMove = (by: ActivityRow | undefined): boolean => {
+    let at = by;
+    while (at?.command === "history.undo") {
+      const { undoes }: ActivityRow = at;
+      at = lib.tables.activities.find((a) => a.id === undoes);
+      if (at?.batchId === target.batchId) return true;
+    }
+    return false;
+  };
+  const ops = target.ops.filter((op) => {
+    if (op.before || lib.tables.table(op.entity).has(op.key as never)) return true;
+    const last = lib.tables.activities.findLast((a) =>
+      a.ops.some((o) => o.entity === op.entity && o.key === op.key),
+    );
+    return !isOfTheMove(last);
+  });
+  return ops.length === target.ops.length ? target : { ...target, ops };
+}
+
 /** The activity that last wrote a row, if any (seeded rows have none). */
 function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow | undefined {
   const acts = lib.tables.activities;
@@ -1271,7 +1296,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   const tx = new Tx(lib.tables, lib.now());
   const ranges: { target: ActivityRow; from: number; to: number; boards: BoardChange[] }[] = [];
   for (const undone of targets) {
-    const target = withoutTagsInUse(lib, undone);
+    const target = withoutTagsInUse(lib, withoutWhatWent(lib, undone));
     const conflicts = undoConflicts(lib.tables, target);
     if (conflicts.length > 0) {
       // Never forceable: undo does not overwrite later edits.
