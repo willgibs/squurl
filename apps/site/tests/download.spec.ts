@@ -329,6 +329,19 @@ for (const width of [1440, 390]) {
   });
 }
 
+test("at 390 the page of a release is no wider than its window, and its command is read whole", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(`${FIXTURE}/download`);
+  const command = page.locator(".code-line code");
+  await expect(command).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await command.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await context.close();
+});
+
 test("at 390, “Save these steps as a picture” is one line of its own under its sentence", async ({
   browser,
 }) => {

@@ -643,14 +643,18 @@
     padding: 16px;
   }
 
-  /* A command is read whole. */
+  /* A command is read whole: a long one goes on in a second line. */
   .code-line {
     gap: 8px;
-    padding: 0 7px 0 12px;
+    height: auto;
+    min-height: 48px;
+    padding: 7px 7px 7px 12px;
+    white-space: normal;
   }
 
   .code-line code {
     font-size: 12px;
+    overflow-wrap: anywhere;
   }
 
   .guide-wide {

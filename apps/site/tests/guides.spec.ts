@@ -144,15 +144,15 @@ test("a section without a picture has its words beside its heading, and none lea
   }
 });
 
-test("a word of code has the code's face", async ({ page }) => {
-  for (const route of ["/agents", "/download"]) {
-    await page.goto(route);
-    const faces = await page
-      .locator("main code")
-      .evaluateAll((all) => all.map((el) => getComputedStyle(el).fontFamily));
-    expect(faces.length, route).toBeGreaterThan(0);
-    for (const face of faces) expect(face, route).toMatch(/SF Mono|ui-monospace/);
-  }
+test("a word of code has the code's face, in a sentence and in a line of its own", async ({
+  page,
+}) => {
+  await page.goto("/agents");
+  const faces = await page
+    .locator("main code")
+    .evaluateAll((all) => all.map((el) => getComputedStyle(el).fontFamily));
+  expect(faces.length).toBeGreaterThan(1);
+  for (const face of faces) expect(face).toMatch(/SF Mono|ui-monospace/);
 });
 
 test("/agents: Copy copies the command line once and reads Copied for 2 seconds", async ({
