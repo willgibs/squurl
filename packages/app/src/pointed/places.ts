@@ -69,7 +69,7 @@ export function viewOf(f: Frame, n: Size, s: Stage): View {
   const m = usable(n);
   const room = stageRect(s);
   const { k: opens } = openingView(n, s);
-  const most = n.paper ? maxZoom(n, s) : Math.max(NEAREST, opens);
+  const most = n.paper ? maxZoom(n, s) : Math.min(maxZoom(n, s), Math.max(NEAREST, opens));
   const fills = Math.min((SHARE * room.w) / (f.width * m.w), (SHARE * room.h) / (f.height * m.h));
   const k = clamp(fills, opens, most);
   const middle = (from: number, long: number, at: number, all: number, px: number) =>

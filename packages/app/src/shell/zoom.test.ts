@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   clampView,
+  clampZoom,
+  closestOf,
   fitScale,
   isTall,
   MAX_ZOOM,
+  maxZoom,
   openingRect,
   openingView,
   type Size,
   type Stage,
+  stopsShort,
 } from "./zoom.ts";
 import {
   fitView,
@@ -263,5 +267,48 @@ describe("an SVG", () => {
     );
     const page: Size = { w: 200, h: 80, paper: { most: MAX_ZOOM, pages: 3 } };
     expect(zoomAbout(fitView(page, S), 1, { x: 0, y: 0 }, page, S).k).toBe(fitScale(page, S));
+  });
+});
+
+describe("a picture of more pixels than a window may hold", () => {
+  const s: Stage = { w: 1440, h: 900, inspector: 304 };
+  const at = (w: number, h: number, ratio: number): Size => ({
+    w,
+    h,
+    closest: closestOf({ w, h }, ratio),
+  });
+
+  it("is seen no closer than WebKit reads at half its size, or a quarter of a very large one", () => {
+    expect(at(14_000, 10_000, 2).closest).toBe(1 / 4);
+    expect(at(14_000, 10_000, 1).closest).toBe(1 / 2);
+    expect(at(30_000, 30_000, 2).closest).toBe(1 / 8);
+  });
+
+  it("steps from Fit to there and stops, however it is asked for", () => {
+    const map = at(14_000, 10_000, 2);
+    const fit = fitScale(map, s);
+    expect(openingView(map, s).k).toBeCloseTo(fit, 9);
+    expect(zoomStep(fit, 1, map, s)).toBe(1 / 4);
+    expect(zoomStep(1 / 4, 1, map, s)).toBe(1 / 4);
+    expect(clampZoom(1, map, s)).toBe(1 / 4);
+    expect(stopsShort(map, s)).toBe(true);
+  });
+
+  it("is always seen whole, also on a stage larger than that", () => {
+    const wide = at(60_000, 2_000, 2);
+    const wall: Stage = { w: 20_000, h: 9_000, inspector: 0 };
+    expect(wide.closest).toBeLessThan(fitScale(wide, wall));
+    expect(maxZoom(wide, wall)).toBe(fitScale(wide, wall));
+  });
+
+  it("is not what a camera makes", () => {
+    // The largest photograph of a medium format camera, and a common phone's.
+    for (const [w, h] of [
+      [11_656, 8_742],
+      [8_064, 6_048],
+    ] as const) {
+      expect(maxZoom(at(w, h, 2), s)).toBe(MAX_ZOOM);
+      expect(stopsShort(at(w, h, 2), s)).toBe(false);
+    }
   });
 });

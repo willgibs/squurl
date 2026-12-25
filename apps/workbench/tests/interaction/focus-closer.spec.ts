@@ -528,3 +528,36 @@ test("Space closes the view after a click on one of its buttons, or in a menu th
   await expect(layer(page)).toHaveCount(0);
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
+
+test("a picture too large for 100% stops before it, and says so with a way to see it", async ({
+  page,
+}) => {
+  await openStory(page, "app-focused-view--too-large-for-full");
+  const why = page.getByText("This picture is too large to show at 100% here.");
+  await expect(why).toBeVisible();
+  // Escape leaves the words, not the picture.
+  await page.keyboard.press("Escape");
+  await expect(why).toBeHidden();
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await page.keyboard.press("Meta+0");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  const fitted = await box(page);
+  // Half the size of 14,000 by 10,000 is as close as it comes, by the keys and by a double-click.
+  const closer = page.getByRole("button", { name: "Zoom In" });
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Meta+=");
+  await expect(closer).toHaveAttribute("aria-disabled", "true");
+  await expect(readout(page)).toHaveText("50%");
+  expect((await box(page)).width).toBeCloseTo(7000, 0);
+  await page.keyboard.press("Meta+0");
+  await expect.poll(() => box(page)).toEqual(fitted);
+  await page.mouse.dblclick(fitted.x + fitted.width / 2, fitted.y + fitted.height / 2);
+  await expect(readout(page)).toHaveText("50%");
+  await page.keyboard.press("Meta+1");
+  await expect(why).toBeVisible();
+  await page.getByRole("button", { name: "Open in Preview" }).click();
+  await expect(why).toBeHidden();
+  await expect(page.locator("body")).toHaveAttribute("data-opened-elsewhere", "");
+  // Its segment says it to a hand as well.
+  await seg(page, "100%").click();
+  await expect(why).toBeVisible();
+});

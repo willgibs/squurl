@@ -42,6 +42,7 @@ import { onResize } from "../resize.ts";
 import { isSvg } from "./details.ts";
 import { FocusCaption } from "./FocusCaption.tsx";
 import { FocusCorner, type InspectorSwitch } from "./FocusCorner.tsx";
+import { FocusFullSize } from "./FocusFullSize.tsx";
 import {
   FilePage,
   LinkPage,
@@ -77,6 +78,7 @@ import { movesWindow } from "./windowPress.ts";
 import {
   clampView,
   clampZoom,
+  closestOf,
   fitArea,
   fitScale,
   footMargin,
@@ -91,6 +93,7 @@ import {
   type Size,
   type Stage,
   stageRect,
+  stopsShort,
   usable,
   type View,
   viewRect,
@@ -265,7 +268,9 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const [where, setWhere] = useState<(PagesAt & { key: string }) | null>(null);
   const seen = doc && where?.key === props.itemKey ? where : null;
   const page = seen?.page ?? 1;
-  const n = doc ? sizeOf(doc, page) : props.natural;
+  const own = props.natural;
+  // Asked of the screen the window is on now.
+  const n = doc ? sizeOf(doc, page) : { ...own, closest: closestOf(own, window.devicePixelRatio) };
   const [win, setWin] = useState(windowSize);
   const s: Stage = {
     w: win.w,
@@ -279,8 +284,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const opening = openingView(n, s);
   const v = seen?.view ?? (held ? clampView(held, n, s) : opening);
 
-  const latest = useRef({ v, n, s, held, props, doc, page });
-  latest.current = { v, n, s, held, props, doc, page };
+  // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
+  // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
+  // the counter and the corner keep their places.
+  const zooms = !frame && props.missing === undefined && props.page === undefined;
+  /** What stands in the capsule for 100% says why the picture is not shown at it. */
+  const short = zooms && stopsShort(n, s);
+  const latest = useRef({ v, n, s, held, props, doc, page, short });
+  latest.current = { v, n, s, held, props, doc, page, short };
 
   // ------------------------------------------------------------------ the picture
 
@@ -535,7 +546,15 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   };
   const step = (dir: 1 | -1): void => {
     const L = latest.current;
-    zoomTo(zoomStep(L.v.k, dir, L.n, L.s));
+    const k = zoomStep(L.v.k, dir, L.n, L.s);
+    // At either end it stands as it stood, also where it opened by itself.
+    if (!near(k, L.v.k)) zoomTo(k);
+  };
+  /** 100%, or why this picture is not shown at it. */
+  const toFull = (): void => {
+    const L = latest.current;
+    if (L.short) setAsked(L.props.itemKey);
+    else zoomTo(1);
   };
   const say = (): void => {
     const L = latest.current;
@@ -552,10 +571,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   const [idle, setIdle] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** The picture of which it is said why it is not shown at 100%. */
+  const [asked, setAsked] = useState<ItemID | null>(null);
   const controls = useRef<HTMLDivElement>(null);
   const hovering = useRef(false);
   const menuRef = useRef(false);
-  menuRef.current = menuOpen;
+  menuRef.current = menuOpen || asked === props.itemKey;
   // A paused video or loop keeps the controls, as the pointer on them does.
   const paused = useRef(false);
   const player = useRef<PlayerHandle>(null);
@@ -817,6 +838,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     if (!near(v.k, fitScale(L.n, L.s))) return toFit();
     const fit = fitScale(L.n, L.s);
     const o = openingView(L.n, L.s);
+    if (L.short && near(maxZoom(L.n, L.s), fit)) return toFull();
     zoomTo(fit < 1 || minZoom(L.n, L.s) < fit ? 1 : Math.max(o.k, fit), p, v);
   };
 
@@ -945,8 +967,11 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         if (meta && !e.altKey) {
           const k = e.key;
           if (k === "0") toFit();
-          else if (k === "1") zoomTo(1);
-          else if (k === "=" || k === "+") step(1);
+          else if (k === "1") {
+            toFull();
+            // What opens then is read out by itself.
+            if (L.short) return true;
+          } else if (k === "=" || k === "+") step(1);
           else if (k === "-" || k === "_" || k === "−") step(-1);
           // The app's own Cmd+2 and Cmd+3 do not act behind the focused view.
           else if (k === "2" || k === "3") return true;
@@ -1038,10 +1063,6 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     const layer = surface.current?.closest<HTMLElement>(".sq-morph");
     return () => layer?.removeAttribute("data-under");
   }, []);
-  // Only what can zoom has the zoom capsule (looks pass, fault 1): a missing file and a save
-  // drawn as a page have none, not a greyed one. The other capsules are placed on their own, so
-  // the counter and the corner keep their places.
-  const zooms = !frame && props.missing === undefined && props.page === undefined;
   const seg = (on: boolean) => ({
     className: "sq-unbutton sq-focus-seg",
     "aria-pressed": on,
@@ -1073,7 +1094,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           <MenuItem shortcut="⌘0" onClick={said(() => toFit())}>
             Fit
           </MenuItem>
-          <MenuItem shortcut="⌘1" onClick={said(() => zoomTo(1))}>
+          <MenuItem shortcut="⌘1" onClick={short ? toFull : said(() => zoomTo(1))}>
             100%
           </MenuItem>
           <MenuSeparator />
@@ -1345,9 +1366,20 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               Fit
             </button>
             {r.on === "readout" && !r.after ? readoutButton : null}
-            <button type="button" {...seg(r.on === "100")} onClick={said(() => zoomTo(1))}>
-              100%
-            </button>
+            {short ? (
+              <FocusFullSize
+                file={props.file}
+                open={asked === props.itemKey}
+                onOpenChange={(o) => {
+                  setAsked(o ? props.itemKey : null);
+                  if (!o) wake();
+                }}
+              />
+            ) : (
+              <button type="button" {...seg(r.on === "100")} onClick={said(() => zoomTo(1))}>
+                100%
+              </button>
+            )}
             {r.on === "readout" && r.after ? readoutButton : null}
             <Tooltip content="Zoom In" keys={["⌘", "+"]}>
               <IconButton
