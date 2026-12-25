@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 /// Why a url download failed: `details.reason` of FETCH_FAILED.
 public enum FetchFailure: Error, Hashable, Sendable {
     case blockedAddress
+    /// The same refusal, for a name that the network answered with an address on it. Nobody but the
+    /// person's own app is told of it: to any other client it would say what stands in this network.
+    case privateAddress
     case unreachable
     case timedOut
     case httpStatus(Int)
@@ -26,7 +29,7 @@ public enum FetchFailure: Error, Hashable, Sendable {
         switch self {
         case .afterUpgrade(let inner): inner.reason
         case .storage: "storage"
-        case .blockedAddress: "blocked_address"
+        case .blockedAddress, .privateAddress: "blocked_address"
         case .unreachable: "unreachable"
         case .timedOut: "timed_out"
         case .httpStatus: "http_status"
@@ -59,7 +62,7 @@ public enum FetchFailure: Error, Hashable, Sendable {
         let message: String
         var retryable = false
         switch self {
-        case .blockedAddress: message = "that address is not allowed"
+        case .blockedAddress, .privateAddress: message = "that address is not allowed"
         case .unreachable:
             message = "the address could not be reached"
             retryable = true
@@ -307,11 +310,11 @@ struct Following: Sendable {
             }
             // A response from a refused address is never used, not even its size or Location,
             // and the failure says nothing else about it.
-            if guarded,
-                exchange.connectedAddresses.isEmpty
-                    || exchange.connectedAddresses.contains(where: AddressPolicy.refuses)
-            {
-                return .failure(.blockedAddress)
+            if guarded {
+                if exchange.connectedAddresses.isEmpty { return .failure(.blockedAddress) }
+                if exchange.connectedAddresses.contains(where: AddressPolicy.refuses) {
+                    return .failure(.privateAddress)
+                }
             }
             if sink.writeFailed { return .failure(.storage) }
             if sink.overflowed { return .failure(.tooLarge) }

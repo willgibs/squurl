@@ -70,7 +70,10 @@ public final class NetworkTransport: FetchTransport {
             }
             try Task.checkCancellation()
             guard !addresses.isEmpty else { throw FetchFailure.unreachable }
-            if addresses.contains(where: refuses) { throw FetchFailure.blockedAddress }
+            if addresses.contains(where: refuses) {
+                throw target.literal == nil
+                    ? FetchFailure.privateAddress : FetchFailure.blockedAddress
+            }
             var seen = Set<IPAddress>()
             hosts = addresses.filter { seen.insert($0).inserted }.prefix(Self.maxAddresses)
                 .map(Self.endpointHost)
@@ -93,7 +96,7 @@ public final class NetworkTransport: FetchTransport {
             let connected = wire.remoteAddress
             if guarded {
                 guard let connected, !refuses(connected) else {
-                    throw FetchFailure.blockedAddress
+                    throw FetchFailure.privateAddress
                 }
                 // `preferNoProxies` still falls back to a system proxy when a direct connection
                 // fails (a network that requires one). Through a proxy the address reached is

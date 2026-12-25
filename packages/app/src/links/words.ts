@@ -27,7 +27,7 @@ export function whyNone(
 ): { sentence: string; short: string } | null {
   const site = siteOf(url, SITE_MAX) || "This site";
   const say = (sentence: string, short: string) => ({ sentence, short });
-  const { reason, status } = (error?.details ?? {}) as { reason?: unknown; status?: unknown };
+  const { reason, status, address } = (error?.details ?? {}) as Record<string, unknown>;
   if (outcome === "none") return say("This page offers no picture.", site);
   if (outcome !== "failed" && outcome !== "unusable" && outcome !== "refused") return null;
   if (error?.code === "INTERNAL")
@@ -40,10 +40,17 @@ export function whyNone(
     case "timed_out":
       return say(`${site} took too long to answer.`, "Took too long");
     case "blocked_address":
-      return say(
-        "This address is on this Mac or its network. Squurl gets pictures only from the web.",
-        "Not on the web",
-      );
+      if (address === "local")
+        return say(
+          "This address is on this Mac or its network. Squurl gets pictures only from the web.",
+          "Not on the web",
+        );
+      if (address === "private")
+        return say(
+          "Your network gives this page a private address, and Squurl visits none.",
+          "Private address",
+        );
+      return say("This link leads to an address that Squurl does not visit.", "Not visited");
     case "http_status":
       if (status === 404 || status === 410)
         return say("This page is not there any more.", "Not there any more");

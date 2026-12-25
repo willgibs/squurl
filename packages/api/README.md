@@ -613,7 +613,10 @@ outcome is an answer and never an error of the request, because the title can ha
   credentials, Referer, language or version, and never the part of an address after `#`.
 - **Where to.** The addresses refused above are refused here for the app as well, in the link, in every
   redirect and in the picture: a link can have come from anybody. Plain http is never requested: an http
-  address on the default port is asked for over https, in a redirect and for the picture too.
+  address on the default port is asked for over https, in a redirect and for the picture too. Of a page
+  refused this way (`blocked_address`) `details.address` says why, where it can: `local`, the link is
+  itself an address on this Mac or its network, or `private`, the network answered the name of its site,
+  or of one it redirects to, with one, as some VPNs do.
 - **The title.** With the picture, or without one, the page's title (`og:title`, else its `title`)
   becomes the link's when it has none as the answer is written; `titled` says so. Not when the visit was
   redirected to another site (`www.` aside) or to a form to sign in (a path with `login`, `signin` or
