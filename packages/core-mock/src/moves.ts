@@ -176,6 +176,17 @@ export class MockMoves {
     return true;
   }
 
+  /** The collection file this mock saved at a path, to be put on another's disk with `write`. */
+  fileAt(path: string): SavedCollection | undefined {
+    return structuredClone(this.written.get(path));
+  }
+
+  /** What came out of the collection file of a move that is looked at (opened.ts). */
+  openedOf(id: MoveID): SavedCollection | undefined {
+    const kept = this.kept.find((k) => k.move.id === id);
+    return kept?.move.state === "ready" ? structuredClone(kept.saved) : undefined;
+  }
+
   look(client: MockClient, p: ParamsOf<"moves.look">): ResultOf<"moves.look"> {
     this.personOnly(client);
     if (p.paths.some((path) => this.isCollection(path))) return this.lookAtFile(p);
@@ -256,7 +267,15 @@ export class MockMoves {
     const saved = structuredClone(this.written.get(path) ?? readSaved(file?.collection));
     for (const other of this.kept.filter((k) => /^(looking|ready|ended)$/.test(k.move.state)))
       this.putAway(other);
-    const kept: Kept = {
+    const kept = this.keptFile(saved);
+    this.kept.unshift(kept);
+    const answer = structuredClone(kept.move);
+    this.later(kept, () => this.countSaved(kept, saved));
+    return { move: answer };
+  }
+
+  private keptFile(saved: SavedCollection): Kept {
+    return {
       move: {
         id: this.lib.makeId<MoveID>("mov"),
         state: "looking",
@@ -279,10 +298,19 @@ export class MockMoves {
       there: [],
       failed: [],
     };
+  }
+
+  /** Brings in all of a collection file at once: a library that is made to look around in it. */
+  fill(client: MockClient, saved: SavedCollection): void {
+    const kept = this.keptFile(saved);
+    Object.assign(kept, { client, target: { name: saved.name, made: new Map() } });
+    Object.assign(kept.move, { state: "moving", startedAt: this.lib.iso(this.lib.now()) });
     this.kept.unshift(kept);
-    const answer = structuredClone(kept.move);
-    this.later(kept, () => this.countSaved(kept, saved));
-    return { move: answer };
+    const { held } = this;
+    this.held = true;
+    while (kept.move.state === "moving") this.partOfFile(kept, saved);
+    this.held = held;
+    this.putAway(kept);
   }
 
   private countSaved(kept: Kept, saved: SavedCollection): void {
