@@ -160,7 +160,7 @@ public final class AppService: Sendable {
         self.browser = browser
         var configuration = ClientService.Configuration(
             folder: paths.supportFolder, extensionOrigins: { browser.origins() },
-            log: { Self.log.error("\($0, privacy: .public)") },
+            log: { Self.log.error("\(LogLine.clean($0), privacy: .public)") },
             helperPath: paths.helper.path(percentEncoded: false))
         configuration.browsers = BrowserSwitch.Setup(
             root: paths.browserRoot, nativeHost: paths.nativeHost,
@@ -205,7 +205,7 @@ public final class AppService: Sendable {
                     opened: opened, paths: paths, developmentExtension: developmentExtension,
                     lock: lock)
             } catch {
-                log.error("not serving the socket: \(error, privacy: .public)")
+                log.error("not serving the socket: \(LogLine.clean(error), privacy: .public)")
                 return nil
             }
         }

@@ -63,11 +63,11 @@ public final class LibraryHost: Sendable {
         var ingest = IngestConfiguration()
         ingest.isQuiet = { !PersonAtWork.shared.isAtWork }
         let core = Core(store: store, ingest: ingest, analysis: analysis) { message in
-            Self.log.error("core: \(message, privacy: .public)")
+            Self.log.error("core: \(LogLine.clean(message), privacy: .public)")
         }
         do { try await core.start() } catch {
             // The library still answers; thumbnails wait for the next launch.
-            log.error("ingest did not start: \(String(describing: error), privacy: .public)")
+            log.error("ingest did not start: \(LogLine.clean(error), privacy: .public)")
         }
         log.notice("opened the library")
         return LibraryHost(url: url, store: store, core: core)
@@ -83,7 +83,11 @@ public final class LibraryHost: Sendable {
             return (step, "\(error.domain) \(error.code)")
         }
         switch storeError {
-        case .unsafeFolder, .folderIsAFile, .folderNotUsable: return (step, storeError.description)
+        case .unsafeFolder(let name), .folderIsAFile(let name), .folderNotUsable(let name):
+            // The library's own name is a person's.
+            if LibraryOpenFailure.packageFolders.contains(name) {
+                return (step, storeError.description)
+            }
         default: break
         }
         return (step, Mirror(reflecting: storeError).children.first?.label ?? "\(storeError)")
@@ -136,7 +140,7 @@ public final class LibraryHost: Sendable {
         await core.stop()
         do { try await store.close() } catch {
             Self.log.error(
-                "closing the library failed: \(String(describing: error), privacy: .public)")
+                "closing the library failed: \(LogLine.clean(error), privacy: .public)")
         }
         Self.log.notice("closed the library")
     }
