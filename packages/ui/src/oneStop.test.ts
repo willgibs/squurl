@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { along, inRows } from "./oneStop.ts";
+import { inRows } from "./inRows.ts";
+import { along } from "./oneStop.ts";
 
 test("two arrows, Home and End go through a list, which stays at its ends", () => {
   const go = along("ArrowUp", "ArrowDown");

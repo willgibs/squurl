@@ -6,7 +6,8 @@ import { factWords } from "./details.ts";
 import { addedLine, fileWords, fromLine } from "./factLines.ts";
 import { useOnce } from "./InspectorSource.tsx";
 import { cleanName, itemName } from "./labels.ts";
-import { daysLeft, missingFileRow } from "./messages.ts";
+import { daysLeft } from "./messages.ts";
+import { missingFileRow } from "./partWords.ts";
 
 export function InspectorFacts({
   item,

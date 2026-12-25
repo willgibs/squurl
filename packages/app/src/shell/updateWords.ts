@@ -1,7 +1,7 @@
 // Settings' Updates group in words. The rail's note and the shared state are in updates.ts.
 import { lastUsed, type UpdateRowView } from "@squurl/ui";
 import type { UpdateState } from "../host.ts";
-import { shownVersion } from "./messages.ts";
+import { shownVersion } from "./partWords.ts";
 import { squurl } from "./updateNote.ts";
 
 /** What Settings shows: the rows in order, the switch among them while updates can run. */

@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { inRows, useOneStop } from "../oneStop.ts";
+import { inRows } from "../inRows.ts";
+import { useOneStop } from "../oneStop.ts";
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Kbd } from "./Kbd.tsx";

@@ -5,6 +5,7 @@
 // has since changed is dropped, so an older answer never replaces a newer one.
 import type { Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { holdsWords } from "./holdsWords.ts";
 
 /** The saves shown for one piece of text. */
 export interface PaletteSaves {
@@ -43,9 +44,6 @@ export function paletteText(raw: string): string {
   if (text.length <= TEXT_MAX) return text;
   return Array.from(text).slice(0, TEXT_MAX).join("");
 }
-
-/** Whether a text is a filter to the core: white space alone, by Unicode, is none. */
-export const holdsWords = (text: string): boolean => /\P{White_Space}/u.test(text);
 
 /**
  * One palette's search for saves. `setText` on every keystroke; `getSnapshot` is the answer the

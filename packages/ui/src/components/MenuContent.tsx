@@ -8,7 +8,8 @@ import {
   type ReactNode,
   useCallback,
 } from "react";
-import { type FinalFocus, useFinalFocus, usePopupLayerClass, useRootOpen } from "../modal.ts";
+import type { FinalFocus } from "../modal.ts";
+import { useFinalFocus, usePopupLayerClass, useRootOpen } from "../popupRoot.ts";
 import { useMenuRoot } from "./Menu.tsx";
 import { cx, Icon } from "./util.tsx";
 

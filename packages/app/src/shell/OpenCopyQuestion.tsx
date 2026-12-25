@@ -2,7 +2,7 @@
 
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef } from "react";
-import { copyLoss } from "./messages.ts";
+import { copyLoss } from "./partWords.ts";
 import type { OfferedCopy } from "./States.tsx";
 
 /** The confirmation before a copy replaces the damaged database; its action acts once. */

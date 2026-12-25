@@ -25,7 +25,7 @@ import type {
   TagID,
 } from "@squurl/api/types";
 import { dayText, type SearchClock } from "./days.ts";
-import { holdsWords } from "./palette.ts";
+import { holdsWords } from "./holdsWords.ts";
 
 export { ordered } from "@squurl/api/search-days";
 

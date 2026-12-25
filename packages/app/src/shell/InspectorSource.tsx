@@ -15,13 +15,13 @@ import {
 } from "react";
 import {
   addressParts,
-  foundOnPage,
   hostOpensAddresses,
   httpAddress,
   linkAddress,
   openAddress,
   siteOf,
 } from "./address.ts";
+import { foundOnPage } from "./foundOnPage.ts";
 import { cleanName } from "./labels.ts";
 import { sourceWords } from "./source.ts";
 

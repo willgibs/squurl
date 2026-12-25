@@ -15,7 +15,8 @@ import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { useGridScroll } from "./headScroll.ts";
-import { itemsShown, plural } from "./messages.ts";
+import { plural } from "./messages.ts";
+import { itemsShown } from "./partWords.ts";
 import { collectionView } from "./views.ts";
 
 /** Between the head's foot and the first cards. */

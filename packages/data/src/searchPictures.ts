@@ -19,14 +19,8 @@ import type { CoreClient } from "@squurl/core-client";
 import type { SearchClock } from "./days.ts";
 import type { ItemChange, LibraryStore } from "./library.ts";
 import { chunk, LIMITS } from "./limits.ts";
-import {
-  CLEAR,
-  near,
-  recognized,
-  SEARCH_PICKS_MOST,
-  type SearchPicks,
-  showable,
-} from "./markPick.ts";
+import { CLEAR, recognized, SEARCH_PICKS_MOST, type SearchPicks, showable } from "./markPick.ts";
+import { near } from "./near.ts";
 import { type Clock, systemClock } from "./reading.ts";
 import { searchQuery } from "./searchQuery.ts";
 

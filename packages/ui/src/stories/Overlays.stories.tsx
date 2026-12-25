@@ -5,16 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "../components/Button.tsx";
 import { Dialog, DialogClose, DialogContent } from "../components/Dialog.tsx";
 import { Glass } from "../components/Glass.tsx";
-import {
-  Menu,
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuSeparator,
-  MenuSubmenu,
-  MenuTrigger,
-} from "../components/Menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../components/Menu.tsx";
+import { MenuGroup, MenuGroupLabel, MenuSeparator, MenuSubmenu } from "../components/MenuParts.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/Popover.tsx";
 import { SwatchButton } from "../components/Swatch.tsx";
 import { ToastProvider, useToast } from "../components/Toast.tsx";

@@ -1,6 +1,6 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
-import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
+import { PLACE_TEXT, PLACE_TITLE } from "./partWords.ts";
 
 /**
  * The card at the foot of the rail while the app runs from a temporary place (board R11-4, w4):

@@ -19,15 +19,8 @@ import {
 import type { AgentsNotice } from "./AgentsPage.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { PathText } from "./GeneralPage.tsx";
-import {
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  Menu as MenuRoot,
-  MenuSeparator,
-  MenuTrigger,
-} from "./Menu.tsx";
+import { MenuContent, MenuItem, Menu as MenuRoot, MenuTrigger } from "./Menu.tsx";
+import { MenuGroup, MenuGroupLabel, MenuSeparator } from "./MenuParts.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 import { cleanUntrustedText } from "./untrusted.ts";
 import { Icon } from "./util.tsx";

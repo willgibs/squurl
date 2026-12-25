@@ -489,7 +489,7 @@ function Body({ t, size, w, h, clear, missing }: WordsProps): ReactElement {
 /** The foot's inset at its top and bottom, around a line of title and the site's. */
 const FOOT_Y: Record<CardSize, number> = { small: 6, medium: 8, large: 10 };
 
-const tallness = (width: number, height: number): number =>
+export const tallness = (width: number, height: number): number =>
   Math.min(PAGE_TALL, Math.max(PAGE_LOW, height / width));
 const pagePicture = (w: number, width: number, height: number): number =>
   Math.round(w * tallness(width, height));
@@ -500,31 +500,6 @@ export const PAGE_RULE = Object.fromEntries(
     return [size, { foot: 2 * FOOT_Y[size] + nameLine + metaLine, picture: pagePicture }];
   }),
 ) as Record<CardSize, PageRule>;
-
-/** From this height words are set as on a card at Medium. */
-export const WORDS_MEDIUM = 200;
-/** Lower than this a foot would leave no room for the picture, which then stands alone. */
-const FOOT_FROM = 130;
-
-/** The foot of a page's card that is `h` high, 0 where its picture stands alone. */
-export const pageFootAt = (h: number): number =>
-  h < FOOT_FROM ? 0 : PAGE_RULE[h < WORDS_MEDIUM ? "small" : "medium"].foot;
-
-/** How wide a page's card of this height is, its picture as whole as any card shows it. */
-export const pageWidthAt = (h: number, width: number, height: number): number =>
-  Math.round((h - pageFootAt(h)) / tallness(width, height));
-
-/** What a tile that shows a page needs besides its picture: its attributes, and its foot. */
-export function pageTile(item: Item | undefined, h: number) {
-  if (!item || !isPage(item)) return { at: {}, style: {}, foot: null, page: false };
-  const foot = pageFootAt(h);
-  return {
-    page: true,
-    at: { "data-page": "" },
-    style: { "--sq-card-foot-height": `${foot}px` } as CSSProperties,
-    foot: foot > 0 ? <PageFoot item={item} size={h < WORDS_MEDIUM ? "small" : "medium"} /> : null,
-  };
-}
 
 /** What the foot says: the title over the site, or the site over the rest of its address. */
 function footWords(t: Extract<CardText, { kind: "link" }>): { name: string; site: string } {

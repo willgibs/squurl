@@ -45,8 +45,8 @@ export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
 export { Calm } from "./calm.ts";
 export { countWord, type NamedLine } from "./chain.ts";
 export { tileOf } from "./clearGround.ts";
+export { boardsOf, levelOf, setupText } from "./clientAccess.ts";
 export {
-  boardsOf,
   type ClientChange,
   type ClientsChanging,
   type ClientsSnapshot,
@@ -55,8 +55,6 @@ export {
   type ClientView,
   clientView,
   isAgentClient,
-  levelOf,
-  setupText,
 } from "./clients.ts";
 export {
   type CollectionLine,
@@ -91,6 +89,7 @@ export {
 } from "./collections.ts";
 export { type FoldersSnapshot, FoldersStore } from "./folders.ts";
 export { followItem } from "./followItem.ts";
+export { holdsWords } from "./holdsWords.ts";
 export {
   IMAGE_TEXTS_KEPT,
   type ImageTextState,
@@ -132,7 +131,6 @@ export {
   scopesFor,
 } from "./pairingRequest.ts";
 export {
-  holdsWords,
   matchByName,
   type PaletteSaves,
   PaletteSearch,

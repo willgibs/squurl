@@ -92,23 +92,7 @@ export function MenuContent(props: Of<"MenuContent">): ReactElement | null {
   const popups = usePopups();
   return popups ? <popups.MenuContent {...props} /> : null;
 }
-export function MenuGroup(props: Of<"MenuGroup">): ReactElement | null {
-  const popups = usePopups();
-  return popups ? <popups.MenuGroup {...props} /> : null;
-}
-export function MenuGroupLabel(props: Of<"MenuGroupLabel">): ReactElement | null {
-  const popups = usePopups();
-  return popups ? <popups.MenuGroupLabel {...props} /> : null;
-}
 export function MenuItem(props: Of<"MenuItem">): ReactElement | null {
   const popups = usePopups();
   return popups ? <popups.MenuItem {...props} /> : null;
-}
-export function MenuSeparator(): ReactElement | null {
-  const popups = usePopups();
-  return popups ? <popups.MenuSeparator /> : null;
-}
-export function MenuSubmenu(props: Of<"MenuSubmenu">): ReactElement | null {
-  const popups = usePopups();
-  return popups ? <popups.MenuSubmenu {...props} /> : null;
 }

@@ -17,24 +17,6 @@ export const along =
     return round ? (to + count) % count : Math.min(count - 1, Math.max(0, to));
   };
 
-/** Rows of `across` controls each: up and down keep to one column. At an edge it stays. */
-export const inRows =
-  (across: number): Steps =>
-  (key, at, count) => {
-    const inRow = at % across;
-    const to: Record<string, number | undefined> = {
-      ArrowUp: at - across,
-      ArrowDown: at + across,
-      ArrowLeft: inRow > 0 ? at - 1 : at,
-      ArrowRight: inRow < across - 1 ? at + 1 : at,
-      Home: inRow,
-      End: count - across + inRow,
-    };
-    const next = to[key];
-    if (next === undefined) return null;
-    return next < 0 || next >= count ? at : next;
-  };
-
 /**
  * Makes everything in `box` that `items` (a selector) finds one stop. Tab comes to the page that
  * shows (`aria-current`), where there is one, else to the control that had the focus last. A
