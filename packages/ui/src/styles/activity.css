@@ -105,6 +105,9 @@
     gap: 2px;
     min-width: 0;
   }
+  .sq-activity-words {
+    max-width: 100%;
+  }
   .sq-activity-row[data-undone] .sq-activity-words {
     color: var(--sq-text-secondary);
   }
@@ -192,8 +195,11 @@
   .sq-activity-page .sq-activity-who {
     gap: 8px;
   }
+  /* The words keep their room: a note that does not fit beside them goes under them, where a row
+     has the height for it. */
   .sq-activity-page .sq-activity-text {
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 2px 12px;
   }
   .sq-activity-page .sq-activity-app {
     flex-shrink: 0;
@@ -210,5 +216,25 @@
   }
   .sq-activity-page .sq-activity-text .sq-agents-sub {
     flex-shrink: 0;
+    max-width: 100%;
+  }
+  /* In a narrow page every note is under its words, so that the rows are alike, and words without
+     one may take its line. */
+  @container sq-agents (width < 516px) {
+    .sq-activity-page .sq-activity-row {
+      min-height: 48px;
+    }
+    .sq-activity-page .sq-activity-text {
+      flex-flow: column nowrap;
+      align-items: stretch;
+    }
+    .sq-activity-page .sq-activity-words:only-child {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
   }
 }
