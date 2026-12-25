@@ -164,6 +164,21 @@ import Testing
         #expect(reason.hasPrefix("timedOut:"))
     }
 
+    /// The PDFs that have no picture, and what their jobs say: a helper that this Mac had no time for
+    /// leaves "passing: ...", one that was ended over the PDF, or took too long, leaves no job. Either
+    /// looks like a PDF without colors to all that is asked below.
+    private func undrawn(_ h: Harness) async throws -> [String] {
+        try await h.core.store.pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT concat_ws(' ', i.original_name, i.ingest_state, ifnull(j.last_error, 'no job'))
+                    FROM items i LEFT JOIN jobs j ON j.item_id = i.id
+                    WHERE i.ingest_state != 'ready' ORDER BY i.rid
+                    """)
+        }
+    }
+
     /// The real reading: found by its color, laid out by it, and like the picture that looks like it.
     @Test func itIsFoundByItsColorsAndItsLikeness() async throws {
         let h = try Harness(analysis: AnalysisVisionTests.vision())
@@ -176,6 +191,8 @@ import Testing
         let locked = try await added(
             Data("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n".utf8), "broken.pdf", app)
         #expect(await h.core.waitUntilIngestIdle())
+        let without = try await undrawn(h)
+        #expect(without == ["broken.pdf failed unreadable: not a valid PDF"], "\(without)")
         #expect(try await h.waitUntilAnalysed())
         let color: [String: Any] = ["filter": ["color": 0xD96B14]]
         #expect(Set(try await rows(color, app)) == [orange, same])
