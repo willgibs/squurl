@@ -27,6 +27,7 @@ import {
   carriesSaves,
   type DropInto,
   draggedFiles,
+  draggedItems,
   droppedLinks,
   dropTarget,
   dropWords,
@@ -47,6 +48,8 @@ export interface Incoming {
   native?: (() => Promise<HostFiles>) | undefined;
   /** The collection a drop went to. */
   into?: DropInto | null;
+  /** That one lit up under the pointer, and is not just the one that is open. */
+  isAimed?: boolean;
   /** Used when the host gave nothing. */
   links?: readonly IngestLink[];
 }
@@ -55,6 +58,8 @@ export interface Incoming {
 export interface Given {
   readonly paths: readonly string[];
   readonly into?: CollectionID | undefined;
+  /** For a collection saved as a file: the one it was dropped on, which it is to join. */
+  readonly joins?: CollectionID | undefined;
   /** They have been opened, or cannot be: a copy that was made for this may go. */
   taken?(): void;
 }
@@ -162,7 +167,7 @@ export function useIntake(o: IntakeOptions): Intake {
   // moment later, and where it goes. What saves it (adding.ts) may not be here yet.
   const bring = useCallback(
     <R,>(
-      { files: read, native, links }: Incoming,
+      { files: read, native, links, isAimed }: Incoming,
       run: (doing: Doing, came: Came) => Promise<R>,
     ) => {
       const before = files?.mark() ?? 0;
@@ -171,7 +176,7 @@ export function useIntake(o: IntakeOptions): Intake {
       let begun = false;
       return doWith(doingPart, (doing) => {
         begun = true;
-        return run(doing, { files: read, links, named, before });
+        return run(doing, { files: read, links, named, before, isAimed });
       }).finally(() => {
         // Never begun, its temporary copies are of no more use.
         if (!begun) named?.then((n) => n.done?.()).catch(() => {});
@@ -235,7 +240,7 @@ export function useIntake(o: IntakeOptions): Intake {
     }
     const { el, into } = targetOf(e.target);
     light(el);
-    const words = el && into ? dropWords(into, draggedFiles(e.dataTransfer?.items)) : null;
+    const words = el && into ? dropWords(into, draggedItems(e.dataTransfer?.items)) : null;
     setDragging((d) =>
       d?.label === words && d?.into?.id === into?.id ? d : { into, label: words, over: !!el },
     );
@@ -258,7 +263,10 @@ export function useIntake(o: IntakeOptions): Intake {
     const links = droppedLinks(e.dataTransfer);
     const board = onBoard()?.current;
     if (board) toBoard(board, { files, native: host?.drop, links }, pointOf(e));
-    else void add({ files, native: host?.drop, into: targetOf(e.target).into, links });
+    else {
+      const { el, into } = targetOf(e.target);
+      void add({ files, native: host?.drop, into, isAimed: el !== null, links });
+    }
   });
   const toBoard = (board: BoardIntake, incoming: Incoming, at: BoardPoint | null) => {
     const { files = [], links = [] } = incoming;

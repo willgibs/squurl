@@ -25,6 +25,8 @@ export interface Came {
   named: Promise<HostFiles> | null;
   /** When it came, for the files found again since. */
   before: number;
+  /** Its collection lit up under the pointer, and is not just the one that is open. */
+  isAimed?: boolean | undefined;
 }
 
 export interface SaveOptions {
@@ -38,7 +40,7 @@ export interface SaveOptions {
 /** Saves what came in. Null when nothing was: it was refused by `fits`, or failed and was said. */
 export async function save(
   { real, files, toast, bringIn, opensFiles }: SaveOptions,
-  { files: dropped = [], links: pageLinks = [], named: answer, before }: Came,
+  { files: dropped = [], links: pageLinks = [], named: answer, before, isAimed }: Came,
   collectionId?: CollectionID,
   fits: (count: number) => boolean = () => true,
 ): Promise<Saved | null> {
@@ -59,7 +61,7 @@ export async function save(
         readers--;
         if (readers <= 0) done?.();
       };
-      if (isOne) bringIn({ paths: sent, taken: read });
+      if (isOne) bringIn({ paths: sent, joins: isAimed ? collectionId : undefined, taken: read });
       else toast("Open a collection file by itself, one at a time");
       if (!goesOn) {
         if (!isOne) read();

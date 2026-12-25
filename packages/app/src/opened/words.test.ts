@@ -56,6 +56,15 @@ test("a collection of its name that has all of it leaves nothing to add", () => 
   expect(having(30)).toBe("col_1");
   expect(having(29)).toBeUndefined();
   expect(allIn(move(30))).toBeUndefined();
+  // It was dropped on one: that another has all of it is not the question.
+  const sameName = [
+    { id: "col_1", items: 30, shared: 30 },
+    { id: "col_2", items: 4, shared: 4 },
+  ];
+  const two = { collection: { items: 30, sameName } } as never;
+  expect(allIn(two, "col_1" as never)).toBe("col_1");
+  expect(allIn(two, "col_2" as never)).toBeUndefined();
+  expect(allIn(two, "col_3" as never)).toBeUndefined();
 });
 
 test("a refusal names the file as its sender did, and holds it to one plain line", () => {

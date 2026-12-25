@@ -14,7 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { displayName } from "../collections/names.ts";
+import { displayName, fullName } from "../collections/names.ts";
 import type { HostServices } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { useEvent } from "../shell/hooks.ts";
@@ -125,6 +125,8 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
     onFile(isOpen);
   }, [onFile, isOpen]);
   const covered = p.covered || isOpen;
+  // As the library has it now: renamed it goes by its new name, and deleted it is no place to go to.
+  const joins = p.collections.find((c) => c.id === page?.file.joins);
 
   // ---------------------------------------------------------------- the panel
 
@@ -181,6 +183,7 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
           file={page.file}
           collection={inFile}
           size={p.size}
+          joins={joins && { id: joins.id, name: fullName(joins) }}
           over={page.over}
           leaving={!isOpen}
           onLeft={() => setPage(null)}

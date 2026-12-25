@@ -8,7 +8,14 @@ import {
   failureMessage,
   withMissing,
 } from "./addedWords.ts";
-import { draggedFiles, dropLabelAt, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
+import {
+  draggedFiles,
+  draggedItems,
+  dropLabelAt,
+  droppedLinks,
+  dropWords,
+  pastedAddress,
+} from "./dropIn.ts";
 import { addressIn } from "./messages.ts";
 
 const data = (entries: Record<string, string>) =>
@@ -324,6 +331,11 @@ describe("the words of a save by hand", () => {
     expect(draggedFiles(kinds("file"))).toBe(1);
     expect(draggedFiles(kinds("file", "string", "file", "file"))).toBe(3);
     expect(draggedFiles(undefined)).toBe(0);
+    const files = (...types: string[]) => types.map((type) => ({ kind: "file", type }));
+    expect(draggedItems(files("image/png", "video/mp4"))).toBe(2);
+    expect(draggedItems(files("image/png", ""))).toBe(0);
+    expect(draggedItems([{ kind: "string", type: "" }, ...files("image/png")])).toBe(1);
+    expect(draggedItems(undefined)).toBe(0);
   });
 });
 

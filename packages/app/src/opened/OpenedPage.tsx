@@ -25,6 +25,7 @@ import type { AddTo, OpenedFile } from "../moves/store.ts";
 import { playsOf } from "../plays.ts";
 import { CollectionHead } from "../shell/CollectionHead.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "../shell/cardWords.tsx";
+import type { DropInto } from "../shell/dropIn.ts";
 import { waitingForRows } from "../shell/firstFrame.ts";
 import { GAP, HEAD_ROOM, PAD } from "../shell/gridRoom.ts";
 import { useEvent, useLibrary } from "../shell/hooks.ts";
@@ -49,6 +50,8 @@ export interface OpenedPageProps {
   /** What is in it, the same for as long as the page stands. */
   collection: OpenedCollection;
   size: CardSize;
+  /** The collection it was dropped on, while the library has it: what is in it goes there. */
+  joins: DropInto | undefined;
   /** It comes in place of another one's page, on whose ground it stands. */
   over: boolean;
   /** It is on its way out: what is behind it is in use already. */
@@ -80,7 +83,7 @@ const NO_ROOM = () => 0;
 const once = (act: () => void) => (e: { detail: number }) => e.detail <= 1 && act();
 
 export function OpenedPage(p: OpenedPageProps): ReactElement {
-  const { file, collection: of, size, leaving, announce } = p;
+  const { file, collection: of, size, joins, leaving, announce } = p;
   const { move, adding } = file;
   const { client } = of;
   const page = useRef<HTMLElement>(null);
@@ -172,9 +175,11 @@ export function OpenedPage(p: OpenedPageProps): ReactElement {
   };
 
   const add = useRef<HTMLElement>(null);
+  const toAdd = useRef<HTMLButtonElement>(null);
   const join = useRef<HTMLButtonElement>(null);
   const { asks } = file;
-  const all = allIn(move);
+  const all = allIn(move, joins?.id);
+  const addWords = joins ? `Add to ${joins.name}` : "Add to Library";
   const [first] = asks ?? [];
   // It says what it said while it goes.
   const asked = useRef(first && whereWords(move, [first]));
@@ -250,17 +255,30 @@ export function OpenedPage(p: OpenedPageProps): ReactElement {
             Library
           </Button>
           <Glass ref={add} className="sq-opened-add">
+            {joins && !all ? (
+              <Button
+                variant="quiet"
+                aria-disabled={adding || undefined}
+                onClick={once(() => !adding && p.onAdd({ asNew: true }))}
+              >
+                Make a New One
+              </Button>
+            ) : null}
             <Button
+              ref={toAdd}
               variant="ink"
               aria-disabled={adding || undefined}
-              aria-haspopup={!all && move.collection?.sameName?.length ? "dialog" : undefined}
+              aria-haspopup={
+                !all && !joins && move.collection?.sameName?.length ? "dialog" : undefined
+              }
+              title={joins && !all && !adding ? addWords : undefined}
               onClick={once(() => {
                 if (adding) return;
                 if (all) p.onShow(all);
-                else p.onAdd();
+                else p.onAdd(joins && { into: joins.id });
               })}
             >
-              {adding ? "Adding…" : all ? "Show Collection" : "Add to Library"}
+              <span>{adding ? "Adding…" : all ? "Show Collection" : addWords}</span>
             </Button>
           </Glass>
         </div>
@@ -276,7 +294,7 @@ export function OpenedPage(p: OpenedPageProps): ReactElement {
             className="sq-opened-question"
             anchor={() => add.current}
             initialFocus={join}
-            finalFocus={() => add.current?.querySelector("button")}
+            finalFocus={toAdd}
             title={asked.current?.title ?? ""}
           >
             <p>{asked.current?.text}</p>

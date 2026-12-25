@@ -288,6 +288,34 @@ test("a drop on a collection before its code is here goes there, wherever the wi
   expect(sent[0]?.[1].collectionId).toBe(interiorsId);
 });
 
+test("collection files given before their code is here open as they were given, the last one on top", async ({
+  page,
+}) => {
+  const letGo = await hold(page, DOING);
+  // One is given to the app as it starts.
+  await open(page, "shell-collection-file--opened");
+  await drawn(page);
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".sq-shell-rail .sq-rail-row")];
+    const row = rows.find((r) => r.textContent?.includes("Objects"));
+    if (!row) throw new Error("No Objects");
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["PK"], "Early.squurl"));
+    for (const type of ["dragenter", "dragover", "drop"])
+      row.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await frames(page);
+  const opened = page.locator(".sq-opened");
+  await expect(opened).toHaveCount(0);
+
+  await letGo();
+  await expect(opened.locator(".sq-opened-add button")).toHaveText([
+    "Make a New One",
+    "Add to Objects",
+  ]);
+});
+
 test("an act whose code never comes says that it was not done", async ({ page }) => {
   await page.route(DOING, (route) => route.abort());
   await open(page, "app-capture--playground");

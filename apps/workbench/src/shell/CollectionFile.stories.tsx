@@ -86,6 +86,20 @@ interface Opened {
   held?: boolean;
   /** What lies at the path instead of a collection that opens. */
   broken?: "newer" | "damaged";
+  /** The collection on whose row in the sidebar it is dropped; without one it opens from Finder. */
+  row?: string;
+}
+
+/** Drops a file on the row of `name`, as a hand does; false while the row is not there. */
+function dropOn(name: string): boolean {
+  const rows = [...document.querySelectorAll(".sq-shell-rail .sq-rail-row")];
+  const row = rows.find((el) => el.textContent?.includes(name));
+  if (!row) return false;
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([new Uint8Array([1])], `${NAME}.squurl`));
+  for (const type of ["dragenter", "dragover", "drop"])
+    row.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+  return true;
 }
 
 /** What a sender's library saves as a file. */
@@ -131,7 +145,12 @@ function OpenedStory(p: Opened): ReactElement | null {
       host: {
         ...sampleOf(host),
         preferences: storyPreferences({}),
-        intake: { drop: early, paste: nothing, choose: nothing, opened: early },
+        intake: {
+          drop: early,
+          paste: nothing,
+          choose: nothing,
+          opened: p.row ? nothing : early,
+        },
         opened: (id) => {
           const looks = openedLibrary(library, id);
           if (!looks) throw new Error("nothing is open");
@@ -165,10 +184,30 @@ function OpenedStory(p: Opened): ReactElement | null {
       setEnv(mounted);
     });
   }, []);
-  return env ? (
-    <App client={env.client} host={env.host} />
-  ) : (
-    <span data-settling="" data-story-driving="" hidden />
+  // The window is at rest before what it was given has opened: its code and its library come after.
+  const [isSeen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!env || isSeen) return;
+    const { row } = p;
+    let frame = 0;
+    const seen = () => {
+      if (document.querySelector(".sq-opened, .sq-move-panel")) setSeen(true);
+      else frame = requestAnimationFrame(seen);
+    };
+    const look = () => {
+      const isReady = !document.querySelector("[data-settling]:not([data-story-driving])");
+      frame = requestAnimationFrame(row && !(isReady && dropOn(row)) ? look : seen);
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [env, isSeen, p]);
+  const coming = <span data-settling="" data-story-driving="" hidden />;
+  if (!env) return coming;
+  return (
+    <>
+      <App client={env.client} host={env.host} />
+      {isSeen ? null : coming}
+    </>
   );
 }
 
@@ -285,6 +324,7 @@ const meta = {
   title: "Shell/Collection File",
   component: OpenedStory,
   parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
 } satisfies Meta<typeof OpenedStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -324,6 +364,8 @@ export const OpenedMany: Story = { args: { count: 90, name: "Everything for the 
 export const AlreadyHere: Story = { args: { inside: true, already: 12 } };
 /** Add to Library asks where it goes. */
 export const SameName: Story = { args: { inside: true, already: 12, same: 12 } };
+/** Dropped on a collection in the sidebar: that is where it goes. */
+export const OnRow: Story = { args: { inside: true, row: "Objects" } };
 /** A collection of its name has all of it: there is nothing to add. */
 export const AllHere: Story = { args: { inside: true, already: 30, same: 30 } };
 /** For the tests: a move goes on when they say so. */

@@ -44,6 +44,8 @@ export interface OpenedFile {
   readonly asks: readonly MoveSameName[] | null;
   /** It is being added: nothing can be answered any more. */
   readonly adding: boolean;
+  /** The collection it was dropped on, which it is to join. */
+  readonly joins: CollectionID | null;
 }
 
 /** Where a file's collection goes when the library has one of its name. */
@@ -91,6 +93,7 @@ export class MovesStore {
   private opened: MoveID | null = null;
   private asks: readonly MoveSameName[] | null = null;
   private adding: "no" | "yes" | "long" = "no";
+  private readonly joins = new Map<MoveID, CollectionID>();
   private pending: number | null = null;
   private readonly listeners = new Set<() => void>();
   private snap: MovesSnap = {
@@ -141,7 +144,7 @@ export class MovesStore {
   // ---------------------------------------------------------------- the panel
 
   /** Has the folders counted, and then asks about them. */
-  async look({ paths, into, taken }: Given): Promise<void> {
+  async look({ paths, into, joins, taken }: Given): Promise<void> {
     if (this.next) {
       // Counting another would put the one that waits away.
       taken?.();
@@ -154,6 +157,7 @@ export class MovesStore {
         ...(into ? { into } : {}),
       });
       this.mine.add(move.id);
+      if (joins) this.joins.set(move.id, joins);
       this.hooks.after(LOOK_QUIET_MS, () => {
         this.slow.add(move.id);
         this.draw();
@@ -187,7 +191,7 @@ export class MovesStore {
     }
   }
 
-  /** Add to Library: asks first where it goes, when there is a collection of its name. */
+  /** Adds it. Without `to` it asks first where it goes, when there is a collection of its name. */
   async add(to: AddTo | null = null): Promise<void> {
     const id = this.opened;
     const move = id && this.moves.get(id);
@@ -435,6 +439,7 @@ export class MovesStore {
     if (!move) {
       this.moves.delete(id);
       this.stars.delete(id);
+      this.joins.delete(id);
       if (this.asking === id) this.asking = null;
       if (this.opened === id) this.opened = null;
       if (this.next === id) this.next = null;
@@ -491,7 +496,14 @@ export class MovesStore {
       running: busy,
       line,
       colors: line?.is === "ended" ? this.colors(line.move) : "none",
-      opened: opened ? { move: opened, asks: this.asks, adding: this.adding !== "no" } : null,
+      opened: opened
+        ? {
+            move: opened,
+            asks: this.asks,
+            adding: this.adding !== "no",
+            joins: this.joins.get(opened.id) ?? null,
+          }
+        : null,
     };
     for (const l of this.listeners) l();
   }

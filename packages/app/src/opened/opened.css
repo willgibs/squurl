@@ -79,6 +79,13 @@
   border-radius: var(--sq-radius-capsule);
 }
 
+/* The name of the collection it goes to can be long. */
+.sq-opened-add > .sq-button > span {
+  overflow: hidden;
+  max-width: 260px;
+  text-overflow: ellipsis;
+}
+
 .sq-popover.sq-opened-question {
   display: flex;
   flex-flow: row wrap;

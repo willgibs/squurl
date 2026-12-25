@@ -68,6 +68,15 @@ export function draggedFiles(items: ArrayLike<{ kind: string }> | undefined): nu
   return Array.from(items ?? []).filter((item) => item.kind === "file").length;
 }
 
+/**
+ * The same for the words by the pointer. 0, so no number, when the page cannot tell what one of them
+ * is: a folder, or a collection saved as a file, is not one item.
+ */
+export function draggedItems(items: ArrayLike<{ kind: string; type: string }> | undefined): number {
+  const files = Array.from(items ?? []).filter((item) => item.kind === "file");
+  return files.every((file) => file.type !== "") ? files.length : 0;
+}
+
 /** The words by the pointer over a collection: "Add 3 items to Interiors", or with no count given. */
 export function dropWords(into: DropInto, count: number): string {
   return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
