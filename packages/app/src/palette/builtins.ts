@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileOutput,
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
@@ -49,6 +50,8 @@ export interface WindowCommandActions {
   newBoard(): void;
   /** ⌘S: keeps the search that is on, or the change to the kept one that shows. */
   search: { can(): boolean; changed: boolean; keep(): void; keepAsNew(): void };
+  /** Saves the collection that is open as one file; absent where the host writes none. */
+  saveCollection?: { can(): boolean; run(): void } | undefined;
   /** How many saves are selected, and whether the Trash is shown (where ⌫ trashes nothing). */
   selected(): number;
   inTrash(): boolean;
@@ -126,6 +129,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       available: () => a.search.can() && a.search.changed,
       run: a.search.keepAsNew,
       order: 90.8,
+    },
+    {
+      id: "collection.saveFile",
+      label: "Save Collection as File…",
+      keywords: ["export", "send", "share", "mail", "airdrop", "squurl"],
+      icon: FileOutput,
+      available: () => a.inLibrary() && (a.saveCollection?.can() ?? false),
+      run: () => a.saveCollection?.run(),
+      order: 90.9,
     },
     {
       id: "selection.reveal",

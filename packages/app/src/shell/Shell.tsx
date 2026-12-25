@@ -107,6 +107,7 @@ import {
   chosenPart,
   doingPart,
   everythingPart,
+  filePart,
   linksPart,
   movesPart,
   otherLibrariesPart,
@@ -869,6 +870,11 @@ export function Shell({
       out && ({ ...out, dragOut: (...of) => carry(() => out.dragOut(...of)) } satisfies typeof out)
     );
   }, [host.boardPicture, carry]);
+  const collectionFile = useMemo(() => {
+    const out = host.collectionFile;
+    if (!out) return undefined;
+    return { ...out, dragOut: (...of) => carry(() => out.dragOut(...of)) } satisfies typeof out;
+  }, [host.collectionFile, carry]);
   const boardIntake = useRef<BoardIntake | null>(null);
   // Folders just given: counted and asked about by their own part, which follows every move.
   const [given, bringIn] = useState<Given | null>(null);
@@ -1003,6 +1009,7 @@ export function Shell({
     kept,
     boards,
     showRow,
+    onSaveFile: host.collectionFile && ((id, shelf) => setSaving({ id, shelf })),
     focusGrid,
   });
   const { keep: keepSearch } = kept;
@@ -1222,6 +1229,11 @@ export function Shell({
         keep: keepSearch,
         keepAsNew: kept.keepAsNew,
       },
+      saveCollection: host.collectionFile && {
+        can: () =>
+          !rediscover.on && !everything.open && !sorting && (openCollection?.itemCount ?? 0) > 0,
+        run: () => openCollection && setSaving({ id: openCollection.id, shelf: null }),
+      },
       selected: () => chosen,
       inTrash: () => view === "trash",
       clearSelection: selection.clear,
@@ -1427,6 +1439,13 @@ export function Shell({
   const offerRediscover = rediscoverRow ? openRediscover : undefined;
   const boardsInTrash = inTrash && boardList.trashed.length > 0;
   const BoardPart = usePart(boardPart, mode === "boards" || at.board !== null || boardsInTrash);
+  // The collection that is saved as a file, and what its panel stands at: a shelf, a row of the
+  // sidebar, or its own name.
+  const [saving, setSaving] = useState<{ id: CollectionID; shelf: HTMLElement | null } | null>(
+    null,
+  );
+  const savedOne = saving && collections.find((c) => c.id === saving.id);
+  const FilePart = usePart(filePart, saving !== null);
   const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
@@ -1522,6 +1541,7 @@ export function Shell({
           marks={changed.marks}
           mediaOf={mediaOf}
           onNewBoard={rowMenu.newBoard}
+          onSaveFile={host.collectionFile && ((id, shelf) => setSaving({ id, shelf }))}
           onOpen={openShelf}
         />
       ),
@@ -1922,6 +1942,18 @@ export function Shell({
             over={moveTells}
             onOpenItem={openOwn}
             onStop={pictures.onStop}
+          />
+        ) : null}
+        {savedOne && collectionFile && FilePart ? (
+          <FilePart
+            key={savedOne.id}
+            collection={savedOne}
+            client={client}
+            mediaOf={mediaOf}
+            out={collectionFile}
+            toast={toast}
+            shelf={saving.shelf}
+            onClosed={() => setSaving(null)}
           />
         ) : null}
         <IntakeLayer intake={intake} starting={start.showing} />

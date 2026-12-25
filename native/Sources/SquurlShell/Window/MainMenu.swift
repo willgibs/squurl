@@ -225,6 +225,8 @@ public enum MainMenu {
             page("search.keep", "Keep Search", "s", symbol: "text.magnifyingglass"),
             page("library.add", "Add…", symbol: "plus"),
             page("library.bringIn", "Bring In a Folder…", symbol: "square.and.arrow.down"),
+            page(
+                "collection.saveFile", "Save Collection as File…", symbol: "square.and.arrow.up"),
         ],
         [
             page("item.openFocused", "Open", symbol: "arrow.up.forward.square"),

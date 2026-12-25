@@ -7,6 +7,8 @@ import {
   type Appearance,
   type BoardPDFOut,
   type BoardPictureOut,
+  type CollectionFileAnswer,
+  type CollectionFileOut,
   type HostAnyApp,
   type HostFiles,
   type HostIntake,
@@ -217,6 +219,20 @@ export function macBoardPDF(bridge: SquurlBridge): BoardPDFOut {
     stop: () => ask("shell.stopBoardPDF", {}),
     onDrawn: (listener) =>
       bridge.subscribe("shell.boardPDFDrawn", (payload) => listener(JSON.parse(payload))),
+  };
+}
+
+/** A collection's file out of the app (BRIDGE.md, "A collection as one file"). */
+export function macCollectionFile(bridge: SquurlBridge): CollectionFileOut {
+  const ask = async (command: string, payload: unknown): Promise<CollectionFileAnswer> =>
+    JSON.parse(await bridge.request(command, JSON.stringify(payload))) ?? { done: false };
+  return {
+    ready: async (file) => {
+      await ask("shell.readyCollectionFile", file);
+    },
+    save: (file) => ask("shell.saveCollectionFile", file),
+    share: (file, at) => ask("shell.shareCollectionFile", { file, ...at }),
+    dragOut: (file, grab) => ask("shell.dragCollectionFile", { file, grab }),
   };
 }
 
@@ -469,6 +485,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     boardPicture: macBoardPicture(bridge),
     keptPicture: macKeptPicture(bridge),
     boardPDF: macBoardPDF(bridge),
+    collectionFile: macCollectionFile(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
     ...macMenuBar(bridge),

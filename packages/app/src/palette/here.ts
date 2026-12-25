@@ -33,7 +33,7 @@ const HERE: Record<Place, readonly string[]> = {
   board: ["board.present", "selection.all", "library.add", "board.new"],
   boards: ["board.new"],
   collections: ["collection.new"],
-  collection: ["library.add", "view.search", "board.new"],
+  collection: ["library.add", "view.search", "board.new", "collection.saveFile"],
   inbox: ["inbox.sort", "library.add", "view.search"],
   library: ["library.add", "view.search", "view.rediscover"],
 };
