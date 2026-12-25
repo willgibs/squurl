@@ -6,6 +6,7 @@ clients:
   helper: { name: Helper, kind: agent, scopes: [read, add, organize, canvas] }
   line: { name: Line, kind: cli, scopes: [read, organize] }
   looker: { name: Looker, kind: cli, scopes: [read] }
+  browser: { name: Browser, kind: extension }
 covers: [searches.list, searches.create, searches.update, searches.reorder, searches.delete]
 steps:
   - call: searches.create
@@ -50,6 +51,13 @@ steps:
   - call: searches.create
     params: { name: No picture, conditions: [{ type: like, id: itm_00000000000000000000000000 }] }
     expect: { error: { code: NOT_FOUND } }
+  - call: searches.create
+    note: 201 characters
+    params:
+      name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      words: lamp
+      conditions: []
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.name" } } } }
   - call: history.list
     note: none of these wrote anything
     expect: { result: { activities: { $len: 0 } } }
@@ -84,6 +92,15 @@ steps:
     as: helper
     params: { id: "${a}" }
     expect: { error: { code: SCOPE_DENIED, details: { reason: person_only } } }
+
+  - call: searches.create
+    as: browser
+    params: { name: By the extension, words: lamp, conditions: [] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: searches.delete
+    as: browser
+    params: { id: "${a}" }
+    expect: { error: { code: SCOPE_DENIED } }
 
   - call: searches.update
     note: nothing would be left to ask for

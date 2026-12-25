@@ -64,7 +64,7 @@ import type { Context, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
 import { layoutSize, textAmount } from "./noteText.ts";
-import { searchHandlers } from "./searches.ts";
+import { checkSearches, searchHandlers } from "./searches.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
 import {
@@ -1392,6 +1392,7 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   try {
     checkRoom(lib, tx.ops);
     checkDetails(lib, tx.ops);
+    checkSearches(lib, tx.ops);
   } catch (error) {
     tx.rollback();
     throw error;
