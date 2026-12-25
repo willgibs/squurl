@@ -418,9 +418,12 @@ public actor IngestWorker {
         later = LaterTries(pauses: configuration.laterPauses, gap: configuration.laterGap)
         generation += 1
         let mine = generation
-        pipeline.layout.clearTemporaries()
+        let wasEnded = pipeline.layout.wasEnded
         try await store.recoverRunningJobs(
-            prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
+            prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts,
+            wasEnded: wasEnded)
+        pipeline.layout.clearTemporaries()
+        pipeline.layout.beginsWork()
         try await store.tryWaitingOnce()
         let seen = written.count
         try await reconcile()
@@ -470,6 +473,7 @@ public actor IngestWorker {
             drawings.close()
             // Squurl ends by itself, and not because of a decode that is still out.
             try? await store.forgetDecodesOut()
+            pipeline.layout.endsWork()
         }
         stopping = task
         await task.value
@@ -809,18 +813,21 @@ public actor IngestWorker {
 
     /// `turn`: which content of the original the step was at work on; nil when it found none.
     func handleFailure(_ job: JobRecord, _ error: any Error, turn: Int?) async {
+        // Whatever could not be written, a preview, a folder or a row, says nothing of the file.
+        let isFull = LibraryStore.diskIsFull(after: error, at: store.package.root)
+        let error: any Error = isFull ? IngestError.noRoom : error
         var permanent = (error as? IngestError)?.isPermanent ?? false
         var message = (permanent ? "" : LibraryStore.passing) + String(describing: error)
         guard let id = job.itemID else {
-            try? await store.failJob(job.id, error: message)
+            await onceThereIsRoom { try await store.failJob(job.id, error: message) }
             return
         }
         let payload = IngestPipeline.payload(job)
         let isOnlyTry = payload.once == true
         if !permanent, !isOnlyTry, job.attempts < configuration.maxAttempts {
             let index = min(job.attempts, configuration.retryDelays.count) - 1
-            try? await store.retryJob(
-                job.id, error: message, delay: configuration.retryDelays[max(0, index)])
+            let delay = configuration.retryDelays[max(0, index)]
+            await onceThereIsRoom { try await store.retryJob(job.id, error: message, delay: delay) }
             // The others sleep until the next job is due, which is now perhaps this one.
             gate.wake()
             hub.send(.retrying(id, attempt: job.attempts))
@@ -838,7 +845,7 @@ public actor IngestWorker {
         if job.kind == IngestPipeline.Step.pages.rawValue {
             // The pages can still be looked at. That there are no more words to be had is said by the
             // pipeline, which has made sure of it, and never by a job that failed.
-            try? await store.failJob(job.id, error: message)
+            await onceThereIsRoom { try await store.failJob(job.id, error: message) }
             hub.send(.pages(id))
             await announceIdleIfDrained()
             return
@@ -849,9 +856,8 @@ public actor IngestWorker {
             // Other content has come since, and its own step could not be queued behind this one.
             let isStill = try? await store.setIngestState(id, .failed, turn: turn)
             if turn != nil, isStill == false {
-                try? await store.finishJob(
-                    job.id,
-                    enqueueing: [IngestPipeline.spec(.probe, id, payload: .init(force: true))])
+                let anew = IngestPipeline.spec(.probe, id, payload: .init(force: true))
+                await onceThereIsRoom { try await store.finishJob(job.id, enqueueing: [anew]) }
                 gate.wake()
                 await announceIdleIfDrained()
                 return
@@ -862,10 +868,22 @@ public actor IngestWorker {
                 hub.send(.metadata(id))
             }
         }
-        try? await store.failJob(job.id, error: message, isOut: isOut)
+        await onceThereIsRoom { try await store.failJob(job.id, error: message, isOut: isOut) }
         hub.send(
             end.waits ? .retrying(id, attempt: job.attempts) : .failed(id, reason: message))
         await announceIdleIfDrained()
+    }
+
+    /// Writes what became of a job. While the disk is full it waits: a job that stays marked as running
+    /// keeps every other of its item from its turn, and those of all PDFs when there are a few.
+    private func onceThereIsRoom(_ write: () async throws -> Void) async {
+        while true {
+            do { return try await write() } catch {
+                guard LibraryStore.diskIsFull(after: error, at: store.package.root) else { return }
+            }
+            // Squurl is closed: the next start takes up what is marked as running.
+            do { try await Task.sleep(for: configuration.errorWait) } catch { return }
+        }
     }
 
     /// In so many runs a file may be left alone because it had no time on a Mac that has it.

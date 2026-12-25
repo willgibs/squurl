@@ -228,8 +228,12 @@ extension LibraryStore {
 
     /// Whether a library at `url` did not open, or could not be made, for want of room on its
     /// disk. Some errors say so. SQLite's failure to make a file or to write says it only when the
-    /// disk is asked as well.
+    /// disk is asked as well, and only then is it asked: macOS takes its time over the answer.
     public static func diskIsFull(after error: any Error, at url: URL) -> Bool {
+        diskIsFull(after: error, room: room(around: url))
+    }
+
+    private static func room(around url: URL) -> Room {
         // A library that could not be made is not there: its folder's volume.
         var place = url
         while place.pathComponents.count > 1,
@@ -237,18 +241,18 @@ extension LibraryStore {
         {
             place.deleteLastPathComponent()
         }
-        return diskIsFull(after: error, room: Room(at: place))
+        return Room(at: place)
     }
 
-    static func diskIsFull(after error: any Error, room: Room) -> Bool {
+    static func diskIsFull(after error: any Error, room: @autoclosure () -> Room) -> Bool {
         if BackupRecord.Reason(error) == .noRoom { return true }
         if let code = (error as? DatabaseError)?.resultCode {
-            guard [.SQLITE_IOERR, .SQLITE_CANTOPEN].contains(code), let free = room.free,
-                let total = room.total
-            else { return false }
+            guard [.SQLITE_IOERR, .SQLITE_CANTOPEN].contains(code) else { return false }
+            let room = room()
+            guard let free = room.free, let total = room.total else { return false }
             return total > 0 && free < nextToNoRoom
         }
         let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? any Error
-        return underlying.map { diskIsFull(after: $0, room: room) } ?? false
+        return underlying.map { diskIsFull(after: $0, room: room()) } ?? false
     }
 }
