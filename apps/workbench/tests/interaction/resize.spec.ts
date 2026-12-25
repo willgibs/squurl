@@ -1,8 +1,8 @@
 // Resizing the window must not raise a page error. WebKit reports "ResizeObserver loop completed with
 // undelivered notifications" when a box high up in the page comes, or changes, while the sizes of
 // deeper ones are being told. Storybook's own highlight observer on <body> did it
-// (.storybook/preview.tsx), and so did a tooltip that came as the Inspector went, and a page that was
-// drawn in the same frame.
+// (.storybook/preview.tsx), and so did a tooltip that came as the Inspector went, a page that was drawn
+// in the same frame, and a part of the Inspector that had left it and was still watched.
 import { expect, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
@@ -68,6 +68,20 @@ test("a page chosen in the menu bar as a size is told raises no page error", asy
     await expect(grid, command).toHaveCount(0);
     await page.evaluate(() => window.__menuMock?.choose("mode.library"));
     await expect(grid).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a part that leaves the Inspector as the picture opens raises no page error", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // Nothing here is alike, so More Like This is there at first and then goes.
+  for (let i = 0; i < 3; i++) {
+    await openStory(page, "app-inspector--image");
+    await expect(page.locator(".sq-shell-inspector-body > .sq-shell-details")).toBeVisible();
+    await expect(page.locator(".sq-shell-inspector-body > .sq-shell-similar")).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });
