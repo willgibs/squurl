@@ -105,5 +105,15 @@ for (const motion of ["reduce", "no-preference"] as const) {
         expect(toast.length, "full motion moves the toast").toBeGreaterThan(0);
       }
     });
+
+    test("the window that comes round the sample library", async ({ page }) => {
+      await openStory(page, "app-first-launch--empty");
+      const stop = await watch(page, ".sq-shell");
+      await page.getByRole("button", { name: /Sample Library/ }).click();
+      await expect(page.locator(".sq-shell-rail")).toBeVisible();
+      const came = await stop();
+      if (motion === "reduce") expect(came).toEqual([]);
+      else expect(came.length, "full motion opens the toolbar").toBeGreaterThan(0);
+    });
   });
 }
