@@ -53,16 +53,14 @@ import Testing
     static func expectRefusedUntouched(_ url: URL) async throws {
         let before = try fingerprint(url)
         #expect(before["squurl.db"] != nil && before["squurl.lock"] != nil)
-        let library = Task { try await LibraryHost.open(at: url) }
+        let library = AppLibrary.test(at: url)
         do {
-            _ = try await library.value
+            _ = try await library.library()
             Issue.record("a newer library opened")
         } catch {
             #expect(error as? StoreError == .newerFormat(found: 2, supported: 1))
         }
-        let connection = CoreConnection(
-            session: Task { try await library.value.openAppSession() },
-            service: Task { nil })
+        let connection = CoreConnection(library: library, service: Task { nil })
         let reply = try AppServiceTests.object(
             Data(
                 await connection.handle(#"{"v":1,"id":"n-1","command":"library.info","params":{}}"#)

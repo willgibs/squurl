@@ -5,7 +5,9 @@
  * @squurl/ui's recipes).
  */
 import { TooltipProvider } from "@squurl/ui";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
+import { type LeftAt, startAgain } from "./place/leftAt.ts";
+import { usePlace } from "./place/usePlace.ts";
 import { PreferencesProvider } from "./preferences.ts";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
@@ -37,10 +39,14 @@ export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
 export type { CardSize, Mode, ViewId } from "./shell/views.ts";
 
 export function App(props: AppProps): ReactElement {
+  // A window for each library: what was drawn from one that went is never shown with the next.
+  const { now, turn } = usePlace(props.client);
+  // But the same library that comes back is found where it was left.
+  const [left, setLeft] = useState<LeftAt | null>(null);
   return (
     <TooltipProvider>
       <PreferencesProvider host={props.host?.preferences}>
-        <Shell {...props} />
+        <Shell key={turn} {...props} where={now} left={startAgain(left, now)} onLeave={setLeft} />
       </PreferencesProvider>
     </TooltipProvider>
   );

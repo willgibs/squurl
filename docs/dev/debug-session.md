@@ -28,6 +28,7 @@ Cautions:
 
 - Start the browser from this shell, so the host it launches inherits `SQUURL_SUPPORT`. A debug host started without it uses `Squurl Debug`. A manifest pointing at a RELEASE host (an installed app's) uses the real support folder and Inbox.
 - Never copy that manifest into a real browser folder.
+- To start with an empty library, remove the whole support folder. With only `Main.squurllibrary` gone the app says that the library is not where it was, as it does to a person: it makes one by itself only where Squurl never was (`library-place.json` notes which library it is).
 - Quit with Cmd+Q, then `rm -rf "$SQUURL_SUPPORT"`. Tests move the home with `CFFIXED_USER_HOME` (`NSHomeDirectory` ignores `HOME`).
 
 One copy per support folder: a second copy started on the same folder (the same folder through a link counts) brings the first one's window forward and exits 0 before it shows anything; a session on another folder is its own copy and runs beside the installed app. `--off-screen` (debug builds only) makes the window without ever showing it and never takes the focus; `just smoke` runs the Debug app that way.

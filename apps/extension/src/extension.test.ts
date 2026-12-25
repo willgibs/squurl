@@ -264,6 +264,10 @@ describe("state mapping", () => {
       kind: "saved",
       queued: true,
     });
+    // The app is open and its library is on a disk that is away.
+    const away = stateFromSave({ host: "queued", id, entry: "01J", why: "disk_away" }, id);
+    expect(away).toEqual({ kind: "saved", queued: true, away: true });
+    expect(badgeFor(away).title).toBe("Saved. Squurl will add it when its library is back.");
     expect(stateFromSave({ host: "queued", id: "other", entry: "01J" }, id)).toEqual(
       problem("bad_reply"),
     );

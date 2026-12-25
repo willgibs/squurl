@@ -137,6 +137,11 @@ public final class ClientService: Sendable {
     struct Host {
         var hooks = ServiceHooks()
         var inbox: (any InboxCommands)?
+        var place: (any PlaceCommands)?
+        /// The host has let its library go, or none has opened yet.
+        var isClosed = false
+        /// Why, when that is known.
+        var missing: LibraryMissing?
     }
 
     let files: RegistryFiles
@@ -146,8 +151,10 @@ public final class ClientService: Sendable {
     let log: @Sendable (String) -> Void
     let helperPath: String?
     let appBundle: URL?
-    /// `library.storage`'s answers; nil when the host serves no library.
-    let size: LibrarySize?
+    /// `library.storage`'s answers; nil while no library is open.
+    var size: LibrarySize? { sizes.withLock { $0 } }
+    private let sizes: Mutex<LibrarySize?>
+    private let measuring: @Sendable (URL) -> LibrarySize
     /// Which browsers the extension is on in (`extension.*`).
     public let browsers: BrowserSwitch
     /// The folders Squurl watches (`inbox.folders` and the commands that change the list).
@@ -165,11 +172,12 @@ public final class ClientService: Sendable {
         log = configuration.log
         helperPath = configuration.helperPath
         appBundle = configuration.appBundle
-        size = configuration.library.map {
+        measuring = { [configuration] in
             LibrarySize(
                 folder: $0, home: configuration.home, now: configuration.now,
                 walk: configuration.walk)
         }
+        sizes = Mutex(configuration.library.map(measuring))
         let appBundle = configuration.appBundle
         browsers = BrowserSwitch(
             support: configuration.folder.path,
@@ -205,6 +213,17 @@ public final class ClientService: Sendable {
 
     /// Supplies (or removes) the Inbox importer that answers `inbox.*`.
     public func setInbox(_ inbox: (any InboxCommands)?) { host.withLock { $0.inbox = inbox } }
+
+    /// Supplies what answers `place.*`.
+    public func setPlace(_ place: (any PlaceCommands)?) { host.withLock { $0.place = place } }
+
+    /// The library that is open from now on; nil while there is none, and why.
+    public func setLibrary(_ folder: URL?, missing: LibraryMissing? = nil) {
+        sizes.withLock { $0 = folder.map(measuring) }
+        host.withLock { ($0.isClosed, $0.missing) = (folder == nil, missing) }
+        // One that is away is still not to be watched when it is back.
+        if let folder { watched.setLibrary(folder) }
+    }
 
     public var status: RegistryStatus {
         state.withLock { s in s.problem.map { .failedClosed($0) } ?? .ready }

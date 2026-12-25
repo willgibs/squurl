@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import SquurlService
 import Testing
 
 @testable import SquurlShell
@@ -40,14 +41,14 @@ import Testing
     }
 
     /// The reason `shell.libraryFailure` answers and the message every service request gets.
-    static func answers(_ library: Task<LibraryHost, any Error>) async throws -> (
+    static func answers(_ library: AppLibrary) async throws -> (
         [String: String], String
     ) {
         let commands = LibraryFailureCommands(library: library) {}
         let failure = try #require(
             try JSONSerialization.jsonObject(with: Data(await commands.failure().utf8))
                 as? [String: String])
-        let error = await library.result.failure ?? StoreError.closed
+        let error = await library.failure() ?? StoreError.closed
         let reply = try #require(
             try JSONSerialization.jsonObject(
                 with: CoreConnection.openFailure(error, request: #"{"id":"t-1"}"#))
@@ -72,7 +73,7 @@ import Testing
     static func expect(
         _ url: URL, root: URL, _ reason: Reason, folder: String? = nil
     ) async throws {
-        let (failure, message) = try await answers(Task { try await LibraryHost.open(at: url) })
+        let (failure, message) = try await answers(.test(at: url))
         #expect(failure["reason"] == reason.rawValue)
         #expect(failure["folder"] == folder)
         expectPlain(message, reason, root: root)
@@ -159,7 +160,7 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let error = NSError(domain: "made.up", code: 7)
-        let (failure, message) = try await Self.answers(Task { throw error })
+        let (failure, message) = try await Self.answers(.failing(error))
         #expect(failure == ["reason": "other"])
         Self.expectPlain(message, .other, root: root)
     }
@@ -248,8 +249,10 @@ import Testing
             (DatabaseError(resultCode: .SQLITE_FULL), .diskFull, 0),
             (StoreError.integrityCheckFailed(["x"]), .damaged, 1),
         ] as [(any Error, Reason, Int)] {
-            let library = Task { try await LibraryHost.open(at: url) { _ in throw error } }
-            #expect(await LibraryCopies(url: url, library: library).offered().count == copies)
+            let library = AppLibrary.test(at: url) { url, making in
+                try await LibraryHost.open(at: url, making: making) { _, _ in throw error }
+            }
+            #expect(await LibraryCopies(library: library).offered().count == copies)
             let (failure, message) = try await Self.answers(library)
             #expect(failure == ["reason": reason.rawValue])
             Self.expectPlain(message, reason, root: root)
@@ -262,8 +265,8 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "T.squurllibrary", directoryHint: .isDirectory)
-        let library = Task {
-            try await LibraryHost.open(at: url) { url in
+        let library = AppLibrary.test(at: url) { url, making in
+            try await LibraryHost.open(at: url, making: making) { url, _ in
                 var options = LibraryStore.OpenOptions(dailySnapshot: false)
                 options.prepare = { _ in throw DatabaseError(resultCode: .SQLITE_FULL) }
                 return try LibraryStore.create(at: url, name: "T", options: options)
@@ -283,16 +286,15 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try await LibraryOpenFailureTests.linkedLibrary(in: root)
-        let library = Task { try await LibraryHost.open(at: url) }
         let (native, effects) = hostCommands(
-            OpeningLibraryMediaResolver(library: library, url: url))
+            OpeningLibraryMediaResolver(library: .test(at: url)))
         #expect(try await native.revealLibrary() == #"{"shown":true}"#)
         #expect(effects.revealed == [url])
 
         // Nothing at the place: nothing to show.
         let gone = root.appending(path: "Gone.squurllibrary", directoryHint: .isDirectory)
-        let none = Task<LibraryHost, any Error> { throw StoreError.closed }
-        let (other, seen) = hostCommands(OpeningLibraryMediaResolver(library: none, url: gone))
+        let (other, seen) = hostCommands(
+            OpeningLibraryMediaResolver(library: .failing(StoreError.closed, at: gone)))
         await #expect(throws: BridgeError.self) { _ = try await other.revealLibrary() }
         #expect(seen.revealed.isEmpty)
     }
@@ -301,15 +303,15 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try await Self.made(in: root)
-        let library = Task { try await LibraryHost.open(at: url) }
+        let library = AppLibrary.test(at: url)
         let commands = LibraryFailureCommands(library: library) {}
         #expect(await commands.failure() == "{}")
-        await (try library.value).close()
+        await library.close()
     }
 
     @Test func tryAgainAsksTheRelaunchOnce() async throws {
         var relaunched = 0
-        let commands = LibraryFailureCommands(library: Task { throw StoreError.libraryLocked }) {
+        let commands = LibraryFailureCommands(library: .failing(StoreError.libraryLocked)) {
             relaunched += 1
         }
         let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
@@ -324,10 +326,13 @@ import Testing
     }
 }
 
-extension Result {
-    var failure: Failure? {
-        if case .failure(let error) = self { return error }
-        return nil
+extension LibrarySeat {
+    /// Why it did not open.
+    func failure() async -> (any Error)? {
+        do {
+            _ = try await library()
+            return nil
+        } catch { return error }
     }
 }
 
@@ -375,8 +380,7 @@ extension LibraryFailureTests {
             defer { try? FileManager.default.removeItem(at: root) }
             let url = root.appending(path: name, directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            let (failure, message) = try await Self.answers(
-                Task { try await LibraryHost.open(at: url) })
+            let (failure, message) = try await Self.answers(.test(at: url))
             #expect(failure == ["reason": "not-a-library"])
             #expect(message == Self.sentences[.notALibrary])
         }
@@ -385,7 +389,7 @@ extension LibraryFailureTests {
     /// Extra or malformed parameters are not read: the same answers, and one relaunch.
     @Test func oddRequestsAreAnsweredTheSame() async throws {
         var relaunched = 0
-        let commands = LibraryFailureCommands(library: Task { throw StoreError.libraryLocked }) {
+        let commands = LibraryFailureCommands(library: .failing(StoreError.libraryLocked)) {
             relaunched += 1
         }
         let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })

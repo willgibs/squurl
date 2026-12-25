@@ -20,17 +20,22 @@ enum Reply {
         return encode(["status": "error", "id": id ?? NSNull(), "error": error])
     }
 
-    static func queued(_ id: String, entry: String) -> Data {
-        encode(["host": "queued", "id": id, "entry": entry])
+    /// `why`: the app is open and its library is not (`disk_away`, `not_there`, `moving`).
+    static func queued(_ id: String, entry: String, why: String? = nil) -> Data {
+        var reply = ["host": "queued", "id": id, "entry": entry]
+        if let why { reply["why"] = why }
+        return encode(reply)
     }
 
     static func status(
-        running: Bool, paired: Bool, library: (id: String, name: String)?, spooled: Int
+        running: Bool, paired: Bool, library: (id: String, name: String)?, spooled: Int,
+        why: String? = nil
     ) -> Data {
         var reply: [String: Any] = [
             "host": "status", "app": running ? "running" : "closed", "paired": paired,
             "spooled": spooled, "appVersion": AppVersion.current,
         ]
+        if let why { reply["why"] = why }
         if let library { reply["library"] = ["id": library.id, "name": library.name] }
         return encode(reply)
     }

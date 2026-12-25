@@ -42,6 +42,26 @@ import UniformTypeIdentifiers
         #expect(try await paths(opened) == [])
     }
 
+    /// While the library's disk is away, whoever asks gets nothing: the window begins anew with the
+    /// library, and it is that one which gets what was given meanwhile.
+    @Test func whatIsGivenWhileTheLibraryIsAwayWaitsForTheNextWindow() async throws {
+        let (opened, _) = makeOpened()
+        let asked = Task { try json(await opened.ask())["paths"] as? [String] }
+        for _ in 0..<100 where opened.askingCount == 0 { await Task.yield() }
+        opened.libraryWent()
+        #expect(try await asked.value == [])
+        #expect(opened.receive([URL(filePath: "/tmp/a.png")]))
+        #expect(try await paths(opened) == [])
+        opened.libraryOpened()
+        #expect(try await paths(opened) == ["/tmp/a.png"])
+        // And again, once it has been open.
+        opened.libraryWent()
+        #expect(opened.receive([URL(filePath: "/tmp/b.png")]))
+        #expect(try await paths(opened) == [])
+        opened.libraryOpened()
+        #expect(try await paths(opened) == ["/tmp/b.png"])
+    }
+
     // The page's start ask can come before the library opens (smoke-debug.sh saw it): it waits,
     // since the event that would tell the page later never reaches a window that has not drawn.
     @Test func anAskWhileTheLibraryOpensWaitsForIt() async throws {

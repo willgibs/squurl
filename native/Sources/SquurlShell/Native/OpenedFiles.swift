@@ -105,10 +105,17 @@ public final class OpenedFiles {
 
     /// The library is open: anything held can be taken.
     public func libraryOpened() {
-        guard state == .waiting else { return }
+        guard state != .open else { return }
         state = .open
         // A waiting ask takes the hold; the event is for a page that has not asked.
         if asking.isEmpty, !batches.isEmpty { onAvailable?() }
+        answerAsking()
+    }
+
+    /// The library is away: what comes now is held until it is back. Whoever asks meanwhile gets
+    /// nothing, for the page begins anew with the library, and asks again.
+    public func libraryWent() {
+        state = .waiting
         answerAsking()
     }
 

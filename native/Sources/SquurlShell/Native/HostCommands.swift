@@ -1,4 +1,5 @@
 import AppKit
+import SquurlIPC
 
 /// The effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
 /// test and the smoke run hand `NativeCommands` a fake instead, so no gate opens a browser,
@@ -311,12 +312,12 @@ public final class LibraryCopyCommands {
 /// Registered only when the app opens a library.
 @MainActor
 public final class LibraryFailureCommands {
-    let library: Task<LibraryHost, any Error>
+    let library: AppLibrary
     /// Quits and starts Squurl again (`AppDelegate.relaunch`); tests count the calls.
     let relaunch: @MainActor () -> Void
     private var relaunching = false
 
-    public init(library: Task<LibraryHost, any Error>, relaunch: @escaping @MainActor () -> Void) {
+    public init(library: AppLibrary, relaunch: @escaping @MainActor () -> Void) {
         self.library = library
         self.relaunch = relaunch
     }
@@ -326,10 +327,13 @@ public final class LibraryFailureCommands {
         bridge.register("shell.relaunch") { [self] _ in again() }
     }
 
-    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open.
+    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open, and when it is
+    /// missing, of which `place.get` tells.
     func failure() async -> String {
         do {
-            _ = try await library.value
+            _ = try await library.library()
+            return "{}"
+        } catch is LibraryMissing {
             return "{}"
         } catch {
             let failure = LibraryOpenFailure(error)

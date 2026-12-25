@@ -265,6 +265,12 @@ export interface HostServices {
    */
   chooseFolder?(): Promise<string | null>;
   /**
+   * The Mac's open panel for a Squurl library (`shell.chooseLibrary`): its path, or `null` when the
+   * person canceled. For the app's own interface only, never a Core API command. Absent in a
+   * browser, where the page leaves its button out.
+   */
+  chooseLibrary?(): Promise<string | null>;
+  /**
    * The Mac's own color sampler (the search's "Pick a Color on Screen…"): the color picked, or
    * `null` when the person canceled. Absent in a browser, where the button is left out.
    */

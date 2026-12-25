@@ -25,17 +25,13 @@ import Testing
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = try await Self.linkedLibrary(in: root)
-        let library = Task { try await LibraryHost.open(at: url) }
+        let library = AppLibrary.test(at: url)
         var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
         paths.judgesAppPlace = false
         let service = try #require(
             await AppService.start(library: library, paths: paths, developmentExtension: true)
                 .value)
-        guard case .failure(let error) = service.library else {
-            Issue.record("the library opened")
-            return
-        }
-        #expect(error as? StoreError == .unsafeFolder("snapshots"))
+        #expect(await library.failure() as? StoreError == .unsafeFolder("snapshots"))
         #expect(service.importer == nil)
         #expect(FileManager.default.fileExists(atPath: paths.socket.primarySocket))
 
@@ -59,13 +55,20 @@ import Testing
             #expect(error.reason == "library_closed")
         }
 
-        // The page's own service commands are answered with the open failure, as before.
-        let connection = CoreConnection(
-            session: Task { try await library.value.openAppSession() }, service: Task { service })
-        let reply = try AppServiceTests.object(
-            Data(
-                await connection.handle(#"{"v":1,"id":"t-1","command":"clients.list","params":{}}"#)
-                    .utf8))
+        // The page's commands about this Mac are answered; those about the library say why not.
+        let connection = CoreConnection(library: library, service: Task { service })
+        func ask(_ command: String) async throws -> [String: Any] {
+            try AppServiceTests.object(
+                Data(
+                    await connection.handle(
+                        #"{"v":1,"id":"t-1","command":"\#(command)","params":{}}"#
+                    ).utf8))
+        }
+        let clients = try await ask("clients.list")["result"] as? [String: Any]
+        #expect((clients?["clients"] as? [Any])?.count == 1)
+        let place = try await ask("place.get")["result"] as? [String: Any]
+        #expect((place?["place"] as? [String: Any])?["state"] as? String == "failed")
+        let reply = try await ask("library.info")
         let answer = reply["error"] as? [String: Any]
         #expect(answer?["code"] as? String == "INTERNAL")
         #expect(

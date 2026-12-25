@@ -9,6 +9,7 @@ import { MOVE_WHOLE_MAX } from "@squurl/api/limits";
 import type {
   AppInfoResult,
   ClientRecord,
+  EarlierLibrary,
   LibraryInfoResult,
   LibraryStorageResult,
   PairingRequestID,
@@ -44,6 +45,7 @@ import {
   CapturePage,
   type CapturePhoneView,
   cleanUntrustedText,
+  type EarlierLibraryView,
   EXTENSION_URL,
   GeneralPage,
   LicensesPage,
@@ -70,6 +72,8 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { useBrought } from "../moves/names.ts";
+import type { WhereItIs } from "../place/usePlace.ts";
+import { earlierWords } from "../place/words.ts";
 import { openAddress } from "./address.ts";
 import { ACTIVITY_KEPT } from "./agentDid.ts";
 import { useActivity, useClients } from "./agentStores.ts";
@@ -79,7 +83,7 @@ import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { tagName } from "./labels.ts";
 import { sizeWords, storageAgainMs } from "./librarySize.ts";
-import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
+import { errorText, PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
 import { usePairingSnapshot } from "./pairingStore.ts";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
 import { stopWatchingAll } from "./resetFollowUp.ts";
@@ -272,6 +276,23 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
   };
 }
 
+/** The library that was missing, and the way back to it. */
+function earlierRow(
+  earlier: EarlierLibrary,
+  client: CoreClient,
+  refused: (why: string) => void,
+): EarlierLibraryView {
+  const run = (command: "place.openEarlier" | "place.forgetEarlier") => () => {
+    client.call(command, {}).catch((error: unknown) => refused(errorText(error)));
+  };
+  const words = earlierWords(earlier);
+  return {
+    ...words,
+    onOpen: earlier.there ? run("place.openEarlier") : undefined,
+    forget: { ...words.forget, onForget: run("place.forgetEarlier") },
+  };
+}
+
 export interface SettingsProps {
   client: CoreClient;
   host: HostServices;
@@ -302,6 +323,8 @@ export interface SettingsProps {
   copyDetails?: (text: string) => Promise<boolean>;
   /** Copy details reads "Copied" from the start and keeps it (stories). */
   initialDetailsCopied?: boolean;
+  /** Where the library is, and the one that was missing when it was opened; null until known. */
+  where?: WhereItIs | null;
   /** Items in the library (`library.info`) and in the Inbox, as the rail counts them. */
   itemCount?: number | null;
   inboxCount?: number | null;
@@ -338,6 +361,7 @@ export function Settings({
   initialLicenses = false,
   copyDetails = copyToClipboard,
   initialDetailsCopied = false,
+  where = null,
   itemCount = null,
   inboxCount = null,
   onChanged,
@@ -431,6 +455,8 @@ export function Settings({
   const { brought } = useBrought(ownId);
   const activity = useActivity(client, mounted);
   const anyApp = useAnyApp(host.anyApp, open);
+  // Then there is nothing of it to show in Finder.
+  const isMissing = where?.place.state === "disk_away" || where?.place.state === "not_there";
   const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
   const update = useUpdateState(host);
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
@@ -707,8 +733,15 @@ export function Settings({
       {page === "general" ? (
         <GeneralPage
           headingRef={heading}
-          location={facts.storage?.displayPath ?? null}
-          onShowLocation={revealLibrary ? () => void revealLibrary().catch(() => {}) : undefined}
+          location={facts.storage?.displayPath ?? where?.place.displayPath ?? null}
+          onShowLocation={
+            revealLibrary && !isMissing ? () => void revealLibrary().catch(() => {}) : undefined
+          }
+          earlier={
+            where?.earlier
+              ? earlierRow(where.earlier, client, (why) => toasts.add({ title: why }))
+              : undefined
+          }
           contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
           size={sizeWords(facts.storage)}
           appearance={{ value: appearance, onChange: chooseAppearance }}

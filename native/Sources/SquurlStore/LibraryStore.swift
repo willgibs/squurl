@@ -131,6 +131,16 @@ public final class LibraryStore: Sendable {
         options.atCreateStep?(.removed)
     }
 
+    /// The id of the library at `url`, without opening it; nil when none can be read there.
+    public static func id(ofLibraryAt url: URL) -> LibraryID? {
+        try? LibraryPackage(root: url).readManifest().id
+    }
+
+    /// Where the manifest of the library at `url` lies.
+    public static func manifest(ofLibraryAt url: URL) -> String {
+        LibraryPackage(root: url).manifestURL.path(percentEncoded: false)
+    }
+
     /// Opens an existing library: finishes a restore that was cut short, refuses a newer format,
     /// runs `quick_check` (at most once a day, or after an unclean close), snapshots before any
     /// pending migration, and migrates.

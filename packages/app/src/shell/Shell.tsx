@@ -61,6 +61,8 @@ import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useRecent } from "../palette/recent.ts";
 import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
+import type { LeftAt } from "../place/leftAt.ts";
+import { isAway, type WhereItIs } from "../place/usePlace.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useRediscover } from "../rediscover/useRediscover.ts";
 import { useSort } from "../sort/useSort.ts";
@@ -84,6 +86,7 @@ import { useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
+  awayPart,
   boardPart,
   chosenPart,
   movesPart,
@@ -102,7 +105,7 @@ import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
-import { ErrorState, PageComing } from "./States.tsx";
+import { ErrorState, LoadingState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
 import { useUpdateState } from "./updates.ts";
 import { useAnyAppOffer } from "./useAnyAppOffer.ts";
@@ -146,6 +149,8 @@ export interface InitialState {
   /** A board open over the window. */
   board?: BoardID;
   search?: string;
+  /** How far the grid is scrolled, once its view has loaded. */
+  scrollTop?: number;
   /** Select the first n items once they are laid out. */
   select?: number;
   /** The kinds the library shows (not remembered between launches); none is every kind. */
@@ -169,6 +174,15 @@ export interface AppProps {
   pageRetryMs?: number;
 }
 
+export interface ShellProps extends AppProps {
+  /** Where the library is; null until that is known. */
+  where: WhereItIs | null;
+  /** Where the person stood in this library before it went, when it did. */
+  left: LeftAt | null;
+  /** The window ends, since its library went: where the person stood in it. */
+  onLeave(left: LeftAt): void;
+}
+
 /** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
 export interface ShellProbe {
   grid: GridHandle<ItemID, Item> | null;
@@ -188,12 +202,17 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
 export function Shell({
   client: real,
   host: realHost = browserHost,
-  initial,
+  initial: asked,
   library,
   agents: agentOptions,
   search: searchClock,
   pageRetryMs,
-}: AppProps): ReactElement {
+  where,
+  left,
+  onLeave,
+}: ShellProps): ReactElement {
+  // Once: what the window began with.
+  const [initial] = useState(left?.start ?? asked);
   const shell = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLElement>(null);
   const grid = useRef<GridHandle<ItemID, Item>>(null);
@@ -221,8 +240,11 @@ export function Shell({
   useEffect(() => connectHost(host, notice), [host, notice]);
   const { store, snap } = useLibrary(client, library);
   const collections = snap?.collections ?? NO_COLLECTIONS;
-  const libraryError = snap?.status === "error" ? snap.error : null;
   const closed = snap?.status === "error";
+  // The library is somewhere else, or on its way: nothing failed.
+  const away =
+    where && where.place.state !== "open" && where.place.state !== "failed" ? where : null;
+  const libraryError = closed && !isAway(snap.error) ? snap.error : null;
   const mediaOf = useMedia(host, store);
   const pageMedia = usePageMedia(host, store);
   const collectionPictures = useMemo(
@@ -296,7 +318,7 @@ export function Shell({
   const inTrash = mode === "library" && view === "trash";
   const openId = collectionOf(view);
   const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
-  const error = libraryError ?? rows.error;
+  const error = libraryError ?? (isAway(rows.error) ? null : rows.error);
 
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
   const columns = useColumns(area, size, mode);
@@ -304,6 +326,7 @@ export function Shell({
   const settings = useSettingsControls(realHost);
   const { open: openSettings } = settings;
   const partsHere = usePreload(SHELL_PARTS, drawn);
+  const AwayPart = usePart(awayPart, away !== null);
   // Something can be chosen as soon as there are cards.
   const Chosen = usePart(chosenPart, drawn);
   const chooseFolders = useRef<(() => void) | undefined>(undefined);
@@ -668,14 +691,46 @@ export function Shell({
     [leaveSort, showOwnNow],
   );
   const initialSelect = useRef(initial?.select ?? 0);
+  const initialScroll = useRef(initial?.scrollTop ?? 0);
   const onGridLoaded = () => {
     onLoaded();
     const ctl = grid.current?.controller;
+    const down = initialScroll.current;
+    initialScroll.current = 0;
+    if (down > 0) ctl?.scrollBy(down);
     if (!ctl || ctl.rows.count === 0 || initialSelect.current === 0) return;
     const first = ctl.rows.rows.slice(0, initialSelect.current).map((r) => r[0]);
     initialSelect.current = 0;
     ctl.setSelection(ctl.selection.union(first));
   };
+  // Another library in the same place has nothing of what was looked at in the one before.
+  const libraryId = snap?.info?.id;
+  const isAnother = left !== null && libraryId !== undefined && libraryId !== left.libraryId;
+  const { go: goTo } = at;
+  useEffect(() => {
+    if (!isAnother) return;
+    initialScroll.current = 0;
+    goTo({ mode: "library", view: "all", search: NO_SEARCH });
+  }, [isAnother, goTo]);
+  const leave = useEvent(() => {
+    if (!where || away || !libraryId || samples.session) return;
+    const { words, kinds, chips } = at.search;
+    onLeave({
+      libraryId,
+      displayPath: where.place.displayPath,
+      start: {
+        mode,
+        view,
+        search: words,
+        kinds: [...kinds],
+        conditions: [...chips],
+        scrollTop: grid.current?.controller.scrollTop ?? 0,
+        ...(at.board && { board: at.board }),
+      },
+    });
+  });
+  // Before the page is taken apart, while the grid still knows how far it is scrolled.
+  useLayoutEffect(() => () => leave(), [leave]);
   // Show in Squurl, from the browser extension (the window has already come forward).
   useEffect(
     () =>
@@ -733,7 +788,8 @@ export function Shell({
   const MovesLayer = usePart(movesPart, partsHere || given !== null);
   const intake = useIntake({
     real,
-    host: host.intake,
+    // What is given to the app while the library is away is for the window that opens with it.
+    host: away ? undefined : host.intake,
     samplesOpen: samples.isOpen,
     files: files.own,
     collections,
@@ -1025,7 +1081,7 @@ export function Shell({
   );
   useFirstFrame(
     firstScreen({
-      error: !!error,
+      error: !!error || (away !== null && AwayPart !== null),
       mode,
       libraryReady: snap?.status === "ready" && !start.undecided,
       grid: rows.status,
@@ -1038,6 +1094,7 @@ export function Shell({
   const settled =
     partsHere &&
     (!!error ||
+      (away !== null && AwayPart !== null) ||
       mode !== "library" ||
       (rows.status.state !== "loading" &&
         snap?.status === "ready" &&
@@ -1256,7 +1313,15 @@ export function Shell({
         {...start.attributes}
       >
         <main ref={area} className="sq-shell-grid-area">
-          {pages[mode]()}
+          {away ? (
+            AwayPart && away.place.state !== "opening" ? (
+              <AwayPart place={away.place} client={real} chooseLibrary={realHost.chooseLibrary} />
+            ) : (
+              <LoadingState />
+            )
+          ) : (
+            pages[mode]()
+          )}
           {start.layer}
         </main>
         {rail.hidden ? (
@@ -1292,35 +1357,41 @@ export function Shell({
             onAllBoards={showBoards}
           />
         ) : null}
-        <div className="sq-shell-toolbar-wrap">
-          <ShellToolbar
-            mode={mode}
-            onMode={showMode}
-            search={words}
-            onSearch={search.setWords}
-            searchRef={searchField}
-            view={viewChoices[mode]()}
-            kinds={kinds}
-            onKinds={setKinds}
-            onClearKinds={clearKinds}
-            onAdd={inTrash ? undefined : intake.choose}
-            libraryControls={mode === "library"}
-            addOnly={start.whole}
-            create={
-              mode === "collections"
-                ? { label: "New Collection", run: startCreate }
-                : mode === "boards"
-                  ? { label: "New Board", run: newBoard }
-                  : undefined
-            }
-            tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
-            onClearTag={clearTag}
-            agents={boards.open ? { ...agents, open: false } : agents}
-            onOpenAgents={openFromAgents}
-            conditions={searchConditions}
-            closed={!!libraryError}
-          />
-        </div>
+        {/* The toolbar holds nothing that works without a library; the window is dragged by its
+            top all the same. */}
+        {away ? (
+          <div className="sq-shell-away-drag" data-drag-region="" aria-hidden="true" />
+        ) : (
+          <div className="sq-shell-toolbar-wrap">
+            <ShellToolbar
+              mode={mode}
+              onMode={showMode}
+              search={words}
+              onSearch={search.setWords}
+              searchRef={searchField}
+              view={viewChoices[mode]()}
+              kinds={kinds}
+              onKinds={setKinds}
+              onClearKinds={clearKinds}
+              onAdd={inTrash ? undefined : intake.choose}
+              libraryControls={mode === "library"}
+              addOnly={start.whole}
+              create={
+                mode === "collections"
+                  ? { label: "New Collection", run: startCreate }
+                  : mode === "boards"
+                    ? { label: "New Board", run: newBoard }
+                    : undefined
+              }
+              tag={tagId ? (tag ? tagName(tag) : "Tag") : null}
+              onClearTag={clearTag}
+              agents={boards.open ? { ...agents, open: false } : agents}
+              onOpenAgents={openFromAgents}
+              conditions={searchConditions}
+              closed={!!libraryError}
+            />
+          </div>
+        )}
         {mode === "library" && Chosen ? (
           <Chosen.SelectionBar
             count={selection.count}
@@ -1555,6 +1626,7 @@ export function Shell({
           client={real}
           host={settings.host}
           pairing={pairing}
+          where={where}
           onChanged={settingsChanged}
           onTookBack={undo.tookBack}
           ownId={ownId}

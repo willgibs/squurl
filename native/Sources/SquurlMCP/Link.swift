@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 
 /// What the shim needs from the running app: one connection to the app's socket as a client of
@@ -48,8 +49,11 @@ public enum LinkState: Sendable, Hashable {
     case unpaired(canRequest: Bool)
     /// The app refused this client (`refused` with `reason`), with a sentence written by the app
     /// for a person. Reasons include `revoked`, `denied`, `agents_off`, `client_mismatch`,
-    /// `pairing_busy`, `pairing_timeout`, `label_taken`, `library_closed`.
+    /// `pairing_busy`, `pairing_timeout`, `label_taken`.
     case refused(reason: String, message: String)
+    /// Squurl is open and no library is (`refused library_closed`): `why` when the app says it, and
+    /// its sentence for a person.
+    case noLibrary(why: LibraryMissing?, message: String)
 }
 
 /// The facts of a connected session (`welcome`, updated by control lines).

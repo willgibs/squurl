@@ -163,6 +163,7 @@ enum Control {
             "control": "refused", "reason": refusal.reason, "message": refusal.message,
         ]
         if let supported = refusal.supported { object["supported"] = supported }
+        if let why = refusal.why { object["why"] = why }
         return serialize(object)
     }
 

@@ -1,0 +1,29 @@
+/* The window while the library is on a disk that is away, or not where it was. */
+.sq-away > .sq-icon {
+  margin-bottom: 6px;
+  color: var(--sq-text-secondary);
+  stroke-width: 1.25;
+}
+/* A disk can have a long name. */
+.sq-away > .sq-shell-state-title {
+  max-width: 440px;
+  text-wrap: balance;
+}
+.sq-away > .sq-shell-state-text {
+  max-width: 380px;
+  text-wrap: balance;
+}
+/* Its room is kept, so that nothing moves as it comes. */
+.sq-away-refused {
+  min-height: 2lh;
+  max-width: 380px;
+  margin: var(--sq-space-1) 0 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+  text-wrap: balance;
+}
+.sq-shell-away-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
+}

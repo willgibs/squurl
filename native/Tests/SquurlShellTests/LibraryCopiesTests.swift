@@ -93,7 +93,7 @@ import Testing
         } catch { Issue.record("the open failed with \(error)") }
 
         let copies = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await copies.openFailedDamaged())
         #expect(LibraryStore.snapshotPassesCheck(daily))
         let offered = await copies.offered()
@@ -121,7 +121,7 @@ import Testing
         try await Self.copied(folder)
         // Locked: the library is open elsewhere.
         let locked = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await locked.offered().isEmpty)
         await host.close()
         // A newer format.
@@ -131,7 +131,7 @@ import Testing
         json["formatVersion"] = 99
         try JSONSerialization.data(withJSONObject: json).write(to: manifest)
         let newer = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         #expect(await newer.offered().isEmpty)
         #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
     }
@@ -146,7 +146,7 @@ import Testing
             try? FileManager.default.removeItem(at: URL(filePath: folder.database.path + suffix))
         }
         let copies = LibraryCopies(
-            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+            library: .test(at: folder.library))
         return (daily, copies)
     }
 

@@ -66,6 +66,13 @@ export class MockPlace {
     return this.at ?? this.lib.libraryPath;
   }
 
+  /** The library lies at `path`, as a story has it from the start; `disk` names one that is new. */
+  put(path: string, disk?: MockDisk): void {
+    if (disk) this.disks.push(disk);
+    this.at = path;
+    this.tell();
+  }
+
   /** Takes a disk off the Mac, by its name. */
   disconnect(name: string): void {
     this.away.add(name);

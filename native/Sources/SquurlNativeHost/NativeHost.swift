@@ -136,18 +136,18 @@ final class NativeHost: Sendable {
                 await relay.forget(client)
                 return Self.reply(id, error)
             }
-        case .closed:
+        case .closed(let why):
             guard SpoolCommand(rawValue: command) != nil else {
                 return Reply.error(id, .appNotRunning, Reply.closedMessage, retryable: true)
             }
-            return spool(envelope, id: id, command: command)
+            return spool(envelope, id: id, command: command, why: why)
         case .failed(let error):
             return Self.reply(id, error)
         }
     }
 
     /// Writes the capture to the spool; `queued` means it is on disk.
-    private func spool(_ envelope: Data, id: String, command: String) -> Data {
+    private func spool(_ envelope: Data, id: String, command: String, why: String?) -> Data {
         struct Envelope: Decodable { var params: API.JSONValue? }
         // Nesting is already bounded at the contract's 64, so this decode cannot run deep.
         guard let decoded = try? JSONDecoder().decode(Envelope.self, from: envelope) else {
@@ -156,7 +156,7 @@ final class NativeHost: Sendable {
         do throws(SpoolWriteError) {
             let draft = try SpoolDraft(
                 request: command, params: decoded.params ?? .object([:]), browser: config.browser)
-            return Reply.queued(id, entry: try config.spool.write(draft))
+            return Reply.queued(id, entry: try config.spool.write(draft), why: why)
         } catch {
             switch error {
             case .full, .unwritable:
@@ -207,8 +207,9 @@ final class NativeHost: Sendable {
             let library = client.welcome.library
             return Reply.status(
                 running: true, paired: true, library: (library.id, library.name), spooled: spooled)
-        case .closed:
-            return Reply.status(running: false, paired: true, library: nil, spooled: spooled)
+        case .closed(let why):
+            return Reply.status(
+                running: false, paired: true, library: nil, spooled: spooled, why: why)
         case .failed(let error):
             // The app answered but refused this client: running, and not usable as paired.
             let paired = !(error.code == .accessDenied)

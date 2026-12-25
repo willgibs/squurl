@@ -3,6 +3,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlStore
+import Synchronization
 
 /// Carries whole Core API envelopes between the page and the app's one `Session`.
 ///
@@ -15,14 +16,52 @@ public final class CoreConnection: Sendable {
     public static let requestCommand = "core.request"
     public static let eventName = "core.event"
 
-    private let session: Task<Session, any Error>
+    /// The session on the library that is open, or why there is none.
+    private let session: @Sendable () async throws -> Session
+    /// That one, and each on a library that opens after it.
+    private let sessions: @Sendable () -> AsyncStream<Session>
+    private let isOnOtherDisk: @Sendable () -> Bool
+    /// The page was told that no library is open.
+    private let hasRefused = Mutex(false)
     /// The app-level service, which answers the page's `layer: service` commands (the same
     /// one the socket uses). Nil, or a task that ends in nil, leaves them to the session.
     private let service: Task<AppService?, Never>?
 
-    /// `session` is still opening when the window loads; requests wait for it.
+    /// One session and no other. It may still be opening when the window loads; requests wait for it.
     public init(session: Task<Session, any Error>, service: Task<AppService?, Never>? = nil) {
-        self.session = session
+        self.session = { try await session.value }
+        isOnOtherDisk = { false }
+        sessions = {
+            AsyncStream { stream in
+                Task {
+                    if let session = try? await session.value { stream.yield(session) }
+                    stream.finish()
+                }
+            }
+        }
+        self.service = service
+    }
+
+    /// The app's own: a session on whichever library is open.
+    public init(library: AppLibrary, service: Task<AppService?, Never>? = nil) {
+        let app = AppSessions(library: library)
+        session = { try await app.session(on: try await library.library()) }
+        isOnOtherDisk = { library.isOnOtherDisk }
+        sessions = {
+            AsyncStream { stream in
+                let following = Task {
+                    for await stand in library.stands() {
+                        if case .open(let library) = stand,
+                            let session = try? await app.session(on: library)
+                        {
+                            stream.yield(session)
+                        }
+                    }
+                    stream.finish()
+                }
+                stream.onTermination = { _ in following.cancel() }
+            }
+        }
         self.service = service
     }
 
@@ -35,9 +74,12 @@ public final class CoreConnection: Sendable {
         }
         let session: Session
         do {
-            session = try await self.session.value
+            session = try await self.session()
         } catch {
-            return String(decoding: Self.openFailure(error, request: envelope), as: UTF8.self)
+            hasRefused.withLock { $0 = true }
+            let answer = Self.openFailure(
+                error, onOtherDisk: isOnOtherDisk(), request: envelope)
+            return String(decoding: answer, as: UTF8.self)
         }
         let response = await session.handle(body)
         return String(decoding: response, as: UTF8.self)
@@ -85,7 +127,7 @@ public final class CoreConnection: Sendable {
         _ emit: @escaping @MainActor (String, String) -> Void,
         missed: @escaping @MainActor () -> Void = {}
     ) -> Task<Void, Never> {
-        let session = self.session
+        let sessions = self.sessions
         let service = self.service
         // The core session's events and the service's own (presence and pairing), each stream in
         // the order it was raised. Cancelling the task ends both.
@@ -96,10 +138,20 @@ public final class CoreConnection: Sendable {
                 await Self.forward(running.events, dropped: { drops.take() }, emit, missed)
             }
             await withTaskCancellationHandler {
-                if let session = try? await session.value {
-                    await Self.forward(
-                        session.events, dropped: { session.takeDroppedEvents() }, emit, missed)
+                var forwarding: Task<Void, Never>?
+                for await session in sessions() {
+                    // The page has read from another library, or was told that there is none: it
+                    // reads again.
+                    if forwarding != nil || self.hasRefused.withLock({ $0 }) { missed() }
+                    self.hasRefused.withLock { $0 = false }
+                    forwarding?.cancel()
+                    forwarding = Task { @MainActor in
+                        await Self.forward(
+                            session.events, dropped: { session.takeDroppedEvents() }, emit, missed)
+                    }
                 }
+                if Task.isCancelled { forwarding?.cancel() }
+                await forwarding?.value
                 await fromService.value
             } onCancel: {
                 fromService.cancel()
@@ -108,15 +160,23 @@ public final class CoreConnection: Sendable {
     }
 
     /// A response envelope for a request that reached no session.
-    static func openFailure(_ error: any Error, request: String) -> Data {
+    static func openFailure(_ error: any Error, onOtherDisk: Bool = false, request: String) -> Data
+    {
         // Scanned, not parsed: this runs before any session checks the request's size or depth.
         let id = JSONGuard.topLevelID(Data(request.utf8))
+        if let missing = error as? LibraryMissing {
+            return envelope(missing.refusal.error, id: id)
+        }
         // One sentence per way the open fails (`LibraryOpenFailure`); the code is unchanged.
-        let failure = LibraryOpenFailure(error)
+        let failure = LibraryOpenFailure(error, onOtherDisk: onOtherDisk)
         let apiError =
             failure.reason == .locked
             ? API.ApiError(code: .libraryLocked, message: failure.sentence, retryable: true)
             : API.ApiError(code: .internal, message: failure.sentence)
+        return envelope(apiError, id: id)
+    }
+
+    private static func envelope(_ apiError: API.ApiError, id: String?) -> Data {
         let envelope = API.ResponseEnvelope<API.LibraryInfoParams>.error(
             API.ResponseError(
                 id: id.flatMap { (1...64).contains($0.count) ? $0 : nil }, error: apiError))
@@ -124,5 +184,24 @@ public final class CoreConnection: Sendable {
             ?? Data(
                 #"{"status":"error","id":null,"error":{"code":"INTERNAL","message":"encoding failed"}}"#
                     .utf8)
+    }
+}
+
+/// The app's one session on each library, made when it is first asked for.
+private final class AppSessions: Sendable {
+    private let library: AppLibrary
+    private let last = Mutex<(library: ObjectIdentifier, session: Task<Session, any Error>)?>(nil)
+
+    init(library: AppLibrary) { self.library = library }
+
+    func session(on library: LibraryHost) async throws -> Session {
+        try await last.withLock { last in
+            let key = ObjectIdentifier(library)
+            if let last, last.library == key { return last.session }
+            // Held by the task, so that no other library can come to have its identity.
+            let session = Task { try await library.openAppSession() }
+            last = (key, session)
+            return session
+        }.value
     }
 }

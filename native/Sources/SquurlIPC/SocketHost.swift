@@ -109,10 +109,14 @@ public struct SocketRefusal: Error, Sendable, Hashable {
     public var message: String
     /// Only with `protocol_unsupported`.
     public var supported: [Int]?
+    /// Only with `library_closed`, when the app knows why (`LibraryMissing`): `disk_away`,
+    /// `not_there` or `moving`. Then `message` says it for a person or an agent.
+    public var why: String?
 
-    public init(reason: String, message: String, supported: [Int]? = nil) {
+    public init(reason: String, message: String, supported: [Int]? = nil, why: String? = nil) {
         self.reason = reason
         self.message = message
         self.supported = supported
+        self.why = why
     }
 }

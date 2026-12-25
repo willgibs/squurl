@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 
 /// A tool execution error: a fixed sentence for the agent (written by the shim, never from
@@ -37,6 +38,8 @@ struct ToolError: Error, Sendable {
     enum Sentence {
         static let appNotRunning =
             "Squurl is not open. Ask the user to open Squurl, then try again."
+        static let noLibrary =
+            "Squurl has no library open. Ask the user to look at Squurl, then try again."
         static let pairingPending =
             "Squurl needs the user to allow this agent. A prompt is showing in Squurl."
         static let notAllowed =
@@ -65,6 +68,15 @@ struct ToolError: Error, Sendable {
     static let appNotRunning = ToolError(
         sentence: Sentence.appNotRunning, code: "APP_NOT_RUNNING", message: "Squurl is not open.",
         retryable: true)
+
+    /// The person's disk is away, or the library is not where it was. Neither the disk's name nor a
+    /// path is said to an agent.
+    static func noLibrary(_ why: LibraryMissing?, message: String) -> ToolError {
+        ToolError(
+            sentence: why?.forAgent ?? Sentence.noLibrary, code: "APP_NOT_RUNNING",
+            message: message, retryable: true,
+            details: ["reason": .string(why?.rawValue ?? "library_closed")])
+    }
 
     static let noIdentity = ToolError(
         sentence: Sentence.noIdentity, code: "ACCESS_DENIED",

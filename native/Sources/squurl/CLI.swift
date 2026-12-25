@@ -29,8 +29,14 @@ struct CLI: Sendable {
         var error: Data?
         /// The answer was waited for in vain; the app may still be at it.
         var isTimeout = false
+        /// Squurl itself is open, though this ended with 3.
+        var isOpen = false
 
-        init(code: Int32, message: String, issues: [String] = [], error: [String: Any]? = nil) {
+        init(
+            code: Int32, message: String, issues: [String] = [], isOpen: Bool = false,
+            error: [String: Any]? = nil
+        ) {
+            self.isOpen = isOpen
             self.code = code
             self.message = message
             self.issues = issues
@@ -131,6 +137,7 @@ struct CLI: Sendable {
                 code: 4, message: Self.notPaired,
                 error: Self.apiError("ACCESS_DENIED", Self.notPaired, reason: "not_paired"))
         case .refused(let reason, let message): throw Self.refusal(reason, message)
+        case .noLibrary(let why, let message): throw Self.noLibrary(why, message)
         }
     }
 
@@ -140,13 +147,16 @@ struct CLI: Sendable {
     }
 
     static func refusal(_ reason: String, _ message: String) -> Failure {
-        if reason == "library_closed" {
-            return Failure(
-                code: 3, message: notOpen,
-                error: apiError("APP_NOT_RUNNING", notOpen, reason: reason))
-        }
-        return Failure(
+        Failure(
             code: 4, message: message, error: apiError("ACCESS_DENIED", message, reason: reason))
+    }
+
+    /// Squurl is open and no library is.
+    static func noLibrary(_ why: LibraryMissing?, _ message: String) -> Failure {
+        Failure(
+            code: 3, message: message, isOpen: true,
+            error: apiError(
+                "APP_NOT_RUNNING", message, reason: why?.rawValue ?? "library_closed"))
     }
 
     static func apiError(_ code: String, _ message: String, reason: String? = nil) -> [String: Any]

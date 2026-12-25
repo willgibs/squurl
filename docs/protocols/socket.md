@@ -34,7 +34,8 @@ Any process running as the same macOS user can reach the socket, read the token 
 
 - **Single instance.** At launch the app takes `run/app.lock` with `flock(LOCK_EX | LOCK_NB)`. If that fails another copy is running: activate it (`NSRunningApplication`) and quit.
 - **Libraries.** One open library at a time, one socket. Pairings belong to the app, not to a library, so an agent paired once works in every library. On a library switch the app closes every session with `bye` reason `library_changed`; clients reconnect and see the new library in `welcome`. A client that must not write to the wrong library sends `library` in `hello` and is refused with `library_mismatch`.
-- **No library open** (first run, a failed open): `hello` is refused with `library_closed`. The same refusal answers a `hello` when the core session cannot be opened.
+- **No library open** (first run, a failed open, its disk away): `hello` is refused with `library_closed`. The same refusal answers a `hello` when the core session cannot be opened. When the app knows why, the refusal has `why`: `disk_away` (the library is on a disk that is not connected), `not_there` (its disk is there and it is not) or `moving` (it is about to open at another place). `message` then says the same for a person. Neither ever names the disk or a path: a client that may only read is not told what the person's disks are called.
+- **A library whose disk goes** leaves as one that is switched: no new session is opened, every connection gets `bye` `library_changed`, what was being imported ends, and the library is closed. When the disk is back the next `hello` is welcomed. The app keeps the lock and the socket all along.
 
 ## Framing
 
@@ -100,7 +101,7 @@ A refusal is followed by close:
 | `revoked` | the token's record is revoked, or the label has a revoked record and no active one (see below) | `message` |
 | `denied` | the user declined this label's pairing | `message` |
 | `agents_off` | kind `agent` while agent access is off in Settings | `message` |
-| `library_closed`, `library_mismatch` | see above | `message` |
+| `library_closed` (with `why`), `library_mismatch` | see above | `message` |
 | `pairing_timeout`, `pairing_busy`, `label_taken` | see Pairing | `message` |
 
 A hello with no valid token whose label belongs to a revoked record is answered `refused revoked`, so the revoked app cannot raise a new prompt; so is `pair` for that label. This comes before `agents_off`, `denied` and `label_taken`. A label keeps at most one revoked record: revoking replaces an older revoked record with the same label (a registry written before this rule is tidied when read, and so on its next write). The label is free again once `clients.remove` deletes that record (or `clients.resetRegistry` clears them all), or once the app sets it up again with `clients.create`, after which it belongs to the new record.

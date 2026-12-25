@@ -4,6 +4,7 @@
     import SquurlIPC
     import SquurlModels
     import SquurlService
+    import SquurlStore
 
     /// `squurl rpc --stdio --library <dir> --service <folder>`: the rpc host plus the app-level
     /// service on a real socket, for the socket conformance adapter. `<folder>` stands in for
@@ -28,8 +29,40 @@
                         folder: folder, extensionOrigins: { origins }, log: RPCHost.log,
                         helperPath: Bundle.main.executablePath),
                     interface: interface))
+            composition.service.setPlace(OnePlace(library: core.store.package.root))
             await composition.launchBrowsers(development: false)
             return composition
+        }
+
+        /// This host has its one library open from the first line to the last. What becomes of one
+        /// that is away is the seat's (`LibrarySeat`), which no scenario can bring about.
+        private struct OnePlace: PlaceCommands {
+            let library: URL
+
+            func get() async -> API.PlaceGetResult {
+                let path = library.path(percentEncoded: false)
+                let disk = SystemVolumes().volume(of: path)
+                return API.PlaceGetResult(
+                    place: API.LibraryPlace(
+                        state: .open,
+                        displayPath: displayPath(
+                            of: library, home: FileManager.default.homeDirectoryForCurrentUser),
+                        disk: disk.map { API.PlaceDisk(name: $0.name, own: $0.own) }))
+            }
+
+            private func refused() -> ServiceError {
+                ServiceError(
+                    .conflict, "A library is open.",
+                    details: ["reason": .string("library_open")])
+            }
+            func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult {
+                throw refused()
+            }
+            func openNew() async throws -> API.PlaceResult { throw refused() }
+            func openEarlier() async throws -> API.PlaceResult {
+                throw ServiceError(.notFound, "No library was missing.")
+            }
+            func forgetEarlier() async throws {}
         }
     }
 #endif

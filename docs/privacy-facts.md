@@ -4,7 +4,7 @@ Every way Squurl, its helpers and its Chrome extension can reach a network, with
 
 `scripts/privacy-facts.test.ts` holds it to that. It fails when a name cited here is no longer in the file beside it, and when a file that can reach a network is not cited here.
 
-Squurl has no account, no analytics and no telemetry. The library, its search index and the record of what agents did are files in the library's folder on this Mac, `~/Pictures/Squurl` (`LibraryChoice.defaultLibrary` in `native/Sources/SquurlShell/Library/LibraryLocation.swift`).
+Squurl has no account, no analytics and no telemetry. The library, its search index and the record of what agents did are files in the library's folder on this Mac, `~/Pictures/Squurl` (`LibraryChoice.defaultLibrary` in `native/Sources/SquurlShell/Library/LibraryLocation.swift`), or wherever the person keeps their library, such as another disk (`LibrarySeat.open` in `native/Sources/SquurlService/LibrarySeat.swift`).
 
 ## Requests Squurl makes
 
@@ -41,6 +41,16 @@ Squurl makes no request here. It asks macOS, or another app, to act.
 - **A file still in iCloud** is downloaded by macOS, at Squurl's request, when it appears in a folder the person told Squurl to watch. The iPhone's folder is one: its shortcut saves to the person's own iCloud Drive. This happens without a click. Code: `FolderWatcher.look` and `Configuration.download` in `native/Sources/SquurlCore/Inbox/FolderWatcher.swift`.
 - **Sharing or opening an item in another app** gives that app the file or the address, when a person chooses it. Code: `NativeCommands.share` in `native/Sources/SquurlShell/Native/NativeCommands.swift`; `SystemHostEffects.openFile` in `native/Sources/SquurlShell/Native/FileCommands.swift`.
 - **An agent app** gets what it asks Squurl for, over a socket on this Mac, and may send it to its own service. It can ask only after the person turns on Allow agents and allows that app; the command line needs its own permission. Code: `Registry.agentAccess` in `native/Sources/SquurlIPC/Service/Registry.swift`; `SocketServer` in `native/Sources/SquurlIPC/SocketServer.swift`.
+
+## What an agent learns of this Mac
+
+An agent app that the person has allowed, and the command line, are told where the library is: the full path of its folder as they connect, and the full path of every picture they ask to look at. They need it to read the pictures. The path holds the name of the person's account on this Mac and, when the library is on another disk, that disk's name. This is so with Read alone.
+
+- `squurl mcp`, which most agents use, keeps those paths to itself: it reads the pictures and gives the agent the pictures. An agent that runs commands on this Mac can ask in other ways.
+- While the library is on a disk that is away, a program is told that it is away, and neither the disk's name nor a path.
+- The commands that say where the library is or bring it elsewhere are the app's own; no agent and no command line can be given them.
+
+Code: `Control.welcome` in `native/Sources/SquurlIPC/Control.swift`; `ImageReader.bytes` in `native/Sources/SquurlMCP/Images.swift`; `LibraryMissing.message` in `native/Sources/SquurlIPC/Service/ServiceTypes.swift`.
 
 ## What Activity shows of an agent
 

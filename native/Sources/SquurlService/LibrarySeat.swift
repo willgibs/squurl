@@ -1,0 +1,643 @@
+import Foundation
+import SquurlCore
+import SquurlIPC
+import SquurlModels
+import SquurlStore
+import Synchronization
+
+/// A library that is open, with the one `Core` over it.
+public protocol OpenedLibrary: AnyObject, Sendable {
+    var url: URL { get }
+    var core: Core { get }
+    /// Ends what the core does and closes the files. Twice is fine.
+    func close() async
+}
+
+/// Who serves the library to others, and has to know when it goes and when one comes.
+public protocol LibraryServing: Sendable {
+    func attach(_ core: Core) async
+    /// Returns once nothing more is brought in; the library is closed after that.
+    func detach(_ why: LibraryMissing) async
+    /// None is open still, for another reason.
+    func missing(_ why: LibraryMissing?)
+}
+
+/// The place of the one library in the running app: it opens it, says why none is open, lets it go
+/// with its disk and takes it back when the disk comes, and opens another when a person says so.
+///
+/// Which library it is stands in `library-place.json` (`LibraryPlaceFile`). Squurl makes a library
+/// by itself only at its first start on this Mac. In every other case where none is found it says
+/// so and waits, since a new, empty one would look like a loss of everything.
+///
+/// Every change of the library happens in `turn`, one after the other.
+public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
+    public enum Stand: Sendable {
+        case opening
+        case open(Library)
+        case missing(LibraryMissing, found: API.PlaceFound?)
+        /// It is there and did not open.
+        case failed(any Error)
+        /// Squurl is quitting.
+        case closed
+    }
+
+    public struct Configuration: Sendable {
+        /// The library to open when none is noted.
+        public var usual: URL
+        /// Where it is noted. Nil for one that was named for this run only: nothing is noted then,
+        /// and it is made when it is not there.
+        public var notes: LibraryPlaceFile?
+        public var volumes: any Volumes
+        public var home: URL
+        /// Why a library did not open, for a person.
+        public var sentence: @Sendable (any Error) -> String
+        public var log: @Sendable (String) -> Void
+        /// How long a disk that somebody wants to eject is left alone. It may stay, when another
+        /// app does not let go of it, and nothing tells that.
+        var leftAlone: Duration = .seconds(20)
+        /// How long the closing of a library is waited for before its disk may go. macOS asks the
+        /// person after ten seconds.
+        var closes: DispatchTimeInterval = .seconds(8)
+
+        public init(
+            usual: URL, notes: LibraryPlaceFile?, volumes: any Volumes = SystemVolumes(),
+            home: URL = FileManager.default.homeDirectoryForCurrentUser,
+            sentence: @escaping @Sendable (any Error) -> String = { "\($0)" },
+            log: @escaping @Sendable (String) -> Void = { _ in }
+        ) {
+            self.usual = usual
+            self.notes = notes
+            self.volumes = volumes
+            self.home = home
+            self.sentence = sentence
+            self.log = log
+        }
+    }
+
+    /// Opens the library at a place; makes one there first only when the second is true.
+    public typealias Opening = @Sendable (URL, Bool) async throws -> Library
+
+    private struct State {
+        var stand = Stand.opening
+        /// The library Squurl knows of: the one that is open, or that is missing.
+        var record: LibraryRecord?
+        /// The one that was missing when a person opened another.
+        var earlier: LibraryRecord?
+        var serving: (any LibraryServing)?
+        var changed: (@Sendable (API.Event) -> Void)?
+        /// What was said last.
+        var told: API.PlaceGetResult?
+        var waiting: [CheckedContinuation<Void, Never>] = []
+        var followers: [UUID: AsyncStream<Stand>.Continuation] = [:]
+        /// The disks are being looked at, and once more after that.
+        var looking = false
+        var again = false
+        /// The top of a disk that is about to go, and until when it is left alone.
+        var going: (top: String, until: ContinuousClock.Instant)?
+        var watch: (any Sendable)?
+    }
+
+    private let state = Mutex(State())
+    private let turn = AsyncGate()
+    private let configuration: Configuration
+    private let whereabouts: LibraryWhereabouts
+    private let opening: Opening
+    /// Read before this run has written anything.
+    private let wasHereBefore: Bool
+
+    /// Begins to open the library at once.
+    public init(_ configuration: Configuration, opening: @escaping Opening) {
+        self.configuration = configuration
+        self.opening = opening
+        whereabouts = LibraryWhereabouts(volumes: configuration.volumes)
+        wasHereBefore = configuration.notes?.wasHereBefore() ?? false
+        Task { await start() }
+    }
+
+    // MARK: The library
+
+    public var stand: Stand { state.withLock { $0.stand } }
+
+    /// The one that is open; nil while none is.
+    public var now: Library? {
+        guard case .open(let library) = stand else { return nil }
+        return library
+    }
+
+    /// The library, once it is known whether it opens. Throws why none is open: `LibraryMissing`, or
+    /// what its opening threw.
+    public func library() async throws -> Library {
+        await settled()
+        switch stand {
+        case .open(let library): return library
+        case .missing(let why, _): throw why
+        case .failed(let error): throw error
+        case .opening, .closed: throw StoreError.closed
+        }
+    }
+
+    /// Where the library is, or was last.
+    public var lastPlace: URL? {
+        state.withLock { $0.record }.map { URL(filePath: $0.path, directoryHint: .isDirectory) }
+    }
+
+    /// The library is, or was last, on another disk than the person's home folder.
+    public var isOnOtherDisk: Bool {
+        state.withLock { $0.record?.disk }.map { !$0.own } ?? false
+    }
+
+    /// Returns once it is known whether the library opens.
+    public func settled() async {
+        await withCheckedContinuation { waiting in
+            let known = state.withLock { s in
+                guard case .opening = s.stand else { return true }
+                s.waiting.append(waiting)
+                return false
+            }
+            if known { waiting.resume() }
+        }
+    }
+
+    /// What is so now, once that is known, and every change of it.
+    public func stands() -> AsyncStream<Stand> {
+        let (stream, follower) = AsyncStream.makeStream(of: Stand.self)
+        let key = UUID()
+        follower.onTermination = { [weak self] _ in
+            self?.state.withLock { _ = $0.followers.removeValue(forKey: key) }
+        }
+        let isOver = state.withLock { s in
+            if case .closed = s.stand { return true }
+            s.followers[key] = follower
+            if case .opening = s.stand { return false }
+            follower.yield(s.stand)
+            return false
+        }
+        if isOver { follower.finish() }
+        return stream
+    }
+
+    /// Waits until the library has opened or not, and lets `make` build what serves it: from then on
+    /// that hears of each change, and none falls between the two.
+    public func serve<Serving: LibraryServing>(
+        _ make: @Sendable (Stand) async throws -> Serving
+    ) async throws -> Serving {
+        await settled()
+        return try await inTurn {
+            let serving = try await make(stand)
+            state.withLock { $0.serving = serving }
+            return serving
+        }
+    }
+
+    /// Hears `place.changed` from now on.
+    public func onChange(_ tell: @escaping @Sendable (API.Event) -> Void) {
+        state.withLock { $0.changed = tell }
+    }
+
+    /// Closes the library for good, for a quit.
+    public func close() async {
+        await inTurn {
+            let library = now
+            become(.closed)
+            await library?.close()
+        }
+    }
+
+    // MARK: The start
+
+    private func start() async {
+        await inTurn {
+            // A quit can come before this has begun.
+            guard case .opening = stand else { return }
+            let watch = configuration.volumes.watch(self)
+            state.withLock { $0.watch = watch }
+            await seek(first: true)
+        }
+    }
+
+    /// Finds the library and opens it, or says why not. Makes one only when `first`.
+    private func seek(first: Bool = false) async {
+        let usual = configuration.usual
+        let path = trimmed(usual.path(percentEncoded: false))
+        let isThere = LibraryWhereabouts.isThere(path)
+        guard let notes = configuration.notes else {
+            if let record = state.withLock({ $0.record }) {
+                return await take(record)
+            }
+            if isThere || first { await open(at: usual, making: !isThere) }
+            return
+        }
+        switch notes.load() {
+        case .library(let record, let earlier):
+            state.withLock { $0.earlier = earlier }
+            await take(record)
+        case .newer(let record?):
+            await take(record)
+        case .making where first && !isThere:
+            await makeFirst()
+        case .unusable:
+            // What lies at the usual place may be the one that was left when the library was moved.
+            state.withLock { $0.record = LibraryRecord(id: nil, path: path, disk: nil) }
+            become(.missing(.notThere, found: isThere ? .anotherLibrary : .nothing))
+        case .nothing, .making, .newer(nil):
+            if isThere { return await open(at: usual) }
+            if first, !wasHereBefore, notes.load() == .nothing,
+                !LibraryWhereabouts.isTaken(path)
+            {
+                return await makeFirst()
+            }
+            let disk = LibraryWhereabouts.awayDisk(behind: path)
+            state.withLock {
+                $0.record = LibraryRecord(
+                    id: nil, path: path,
+                    disk: disk.map {
+                        LibraryRecord.Disk(uuid: nil, name: $0, own: false, below: "")
+                    })
+            }
+            become(
+                disk == nil
+                    ? .missing(.notThere, found: .nothing) : .missing(.diskAway, found: nil))
+        }
+    }
+
+    /// The first start on this Mac. That is noted before anything is made: a start that ended in the
+    /// middle of it has left its traces, and yet nothing is missing.
+    private func makeFirst() async {
+        do {
+            try configuration.notes?.save(
+                .making(trimmed(configuration.usual.path(percentEncoded: false))))
+        } catch { configuration.log("the first library was not announced: \(error)") }
+        await open(at: configuration.usual, making: true)
+    }
+
+    /// Opens the library that is noted, where it is now, or says that it is missing.
+    private func take(_ record: LibraryRecord) async {
+        state.withLock { $0.record = record }
+        switch whereabouts.find(record, usual: configuration.usual) {
+        case .here(let url):
+            guard !isGoing(url) else { return become(.missing(.diskAway, found: nil)) }
+            await open(at: url, as: record)
+        case .away: become(.missing(.diskAway, found: nil))
+        case .gone(let found): become(.missing(.notThere, found: found))
+        }
+    }
+
+    private func open(at url: URL, as record: LibraryRecord? = nil, making: Bool = false) async {
+        let library: Library
+        do { library = try await opening(url, making) } catch {
+            // Its disk may have gone in this moment.
+            if let record {
+                switch whereabouts.find(record, usual: configuration.usual) {
+                case .away: return become(.missing(.diskAway, found: nil))
+                case .gone(let found): return become(.missing(.notThere, found: found))
+                case .here: break
+                }
+            } else {
+                state.withLock { $0.record = whereabouts.record(nil, at: url) }
+            }
+            return become(.failed(error))
+        }
+        let id = library.core.store.manifest.id
+        if let wanted = record?.id, wanted != id {
+            await library.close()
+            return become(.missing(.notThere, found: .anotherLibrary))
+        }
+        let here = whereabouts.record(id, at: url)
+        note(here)
+        await seat(library, as: here)
+    }
+
+    /// Notes the library that is open, when anything about it is new. Without the note the next start
+    /// goes by the last one, which was good enough for this one.
+    private func note(_ record: LibraryRecord) {
+        guard let notes = configuration.notes else { return }
+        let content = LibraryPlaceFile.Content.library(
+            record, earlier: state.withLock { $0.earlier })
+        let old = notes.load()
+        if case .newer = old { return }
+        guard old != content else { return }
+        do { try notes.save(content) } catch {
+            configuration.log("where the library is was not noted: \(error)")
+        }
+    }
+
+    private func seat(_ library: Library, as record: LibraryRecord) async {
+        state.withLock {
+            $0.record = record
+            $0.going = nil
+        }
+        become(.open(library))
+        await state.withLock { $0.serving }?.attach(library.core)
+    }
+
+    /// Lets the open library go. Nothing new reaches it once this begins, and no other opens before
+    /// it is closed, however long that takes: the same one could not, and what serves it would hear of
+    /// the two in the wrong order.
+    private func leave(_ why: LibraryMissing) async {
+        guard let library = now else { return }
+        become(.missing(why, found: nil))
+        await state.withLock { $0.serving }?.detach(why)
+        await library.close()
+    }
+
+    private func become(_ stand: Stand) {
+        let (waiting, followers, serving, wasOpen) = state.withLock { s in
+            let wasOpen = if case .open = s.stand { true } else { false }
+            s.stand = stand
+            var waiting: [CheckedContinuation<Void, Never>] = []
+            swap(&waiting, &s.waiting)
+            let followers = Array(s.followers.values)
+            if case .closed = stand { s.followers = [:] }
+            return (waiting, followers, s.serving, wasOpen)
+        }
+        for one in waiting { one.resume() }
+        for follower in followers { follower.yield(stand) }
+        switch stand {
+        case .open: break
+        case .closed: for follower in followers { follower.finish() }
+        // With an open one `leave` tells whoever serves it, which takes a while.
+        case .missing(let why, _): if !wasOpen { serving?.missing(why) }
+        case .failed: serving?.missing(nil)
+        case .opening: break
+        }
+        tell()
+    }
+
+    /// Says where the library is, when that is not what was said last.
+    private func tell() {
+        let now = API.PlaceGetResult(place: place(), earlier: earlier())
+        let changed = state.withLock { s in
+            defer { s.told = now }
+            return s.told == now ? nil : s.changed
+        }
+        changed?(
+            .placeChanged(
+                API.PlaceChangedEvent(at: Date(), place: now.place, earlier: now.earlier)))
+    }
+
+    private func inTurn<Result: Sendable>(
+        _ work: @Sendable () async throws -> Result
+    ) async rethrows -> Result {
+        await turn.acquire()
+        defer { turn.release() }
+        return try await work()
+    }
+
+    // MARK: Its disk
+
+    /// Whether `url` is on a disk that somebody is ejecting.
+    private func isGoing(_ url: URL) -> Bool {
+        guard let going = state.withLock({ $0.going }) else { return false }
+        guard ContinuousClock.now < going.until,
+            configuration.volumes.volume(of: url.path(percentEncoded: false))?.top == going.top
+        else {
+            state.withLock { $0.going = nil }
+            return false
+        }
+        return true
+    }
+
+    /// What the disks say is held against what is open.
+    private func look() async {
+        switch stand {
+        case .opening, .closed: return
+        case .missing: await seek()
+        case .open:
+            guard let record = state.withLock({ $0.record }), record.disk?.own == false else {
+                return
+            }
+            switch whereabouts.find(record) {
+            case .away: await leave(.diskAway)
+            case .here(let url) where trimmed(url.path(percentEncoded: false)) != record.path:
+                // The disk has got another name, and with it every path on it.
+                await leave(.moving)
+                await open(at: url, as: record)
+            case .here, .gone: return
+            }
+        case .failed:
+            guard let record = state.withLock({ $0.record }), record.disk?.own == false,
+                whereabouts.find(record) == .away
+            else { return }
+            become(.missing(.diskAway, found: nil))
+        }
+    }
+}
+
+extension LibrarySeat: VolumeWatcher {
+    /// While the library is missing: whether it is back. No disk tells of a folder that was put back.
+    public func lookAgain() {
+        if case .missing = stand { volumesChanged() }
+    }
+
+    public func volumesChanged() {
+        let begins = state.withLock { s in
+            guard !s.looking else {
+                s.again = true
+                return false
+            }
+            s.looking = true
+            return true
+        }
+        guard begins else { return }
+        Task {
+            var more = true
+            while more {
+                await inTurn {
+                    await look()
+                    // The one that was missing earlier may have come or gone.
+                    tell()
+                }
+                more = state.withLock { s in
+                    if !s.again { s.looking = false }
+                    defer { s.again = false }
+                    return s.again
+                }
+            }
+        }
+    }
+
+    public func letGo(of top: String) {
+        // Also one that is still opening, which `turn` waits for.
+        let path: String? = state.withLock { s in
+            switch s.stand {
+            case .open(let library): library.url.path(percentEncoded: false)
+            case .opening: s.record?.path
+            default: nil
+            }
+        }
+        guard let path, let volume = configuration.volumes.volume(of: path), !volume.own,
+            volume.top == top
+        else { return }
+        let alone = configuration.leftAlone
+        state.withLock { $0.going = (top, .now + alone) }
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            await inTurn { await leave(.diskAway) }
+            done.signal()
+            // When it is still there by then, somebody else has kept it.
+            try? await Task.sleep(for: alone)
+            volumesChanged()
+        }
+        if done.wait(timeout: .now() + configuration.closes) == .timedOut {
+            configuration.log("the library was not closed in time for its disk to go")
+        }
+    }
+}
+
+// MARK: What the app asks
+
+extension LibrarySeat: PlaceCommands {
+    public func get() async -> API.PlaceGetResult {
+        API.PlaceGetResult(place: place(), earlier: earlier())
+    }
+
+    public func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult {
+        try await inTurn {
+            try refuseWhileOpen()
+            let url = URL(filePath: params.path, directoryHint: .isDirectory).standardizedFileURL
+            // One whose manifest cannot be read is opened, which says what is wrong with it.
+            guard params.path.hasPrefix("/"),
+                LibraryWhereabouts.isThere(LibraryStore.manifest(ofLibraryAt: url))
+            else {
+                throw ServiceError(
+                    .invalid, "There is no Squurl library there.",
+                    details: ["reason": .string("not_a_library")])
+            }
+            try await replace(with: url, making: false, earlier: state.withLock { $0.record })
+            return API.PlaceResult(place: place())
+        }
+    }
+
+    public func openNew() async throws -> API.PlaceResult {
+        try await inTurn {
+            try refuseWhileOpen()
+            let missing = state.withLock { $0.record }
+            try await replace(with: freePlace(), making: true, earlier: missing)
+            return API.PlaceResult(place: place())
+        }
+    }
+
+    public func openEarlier() async throws -> API.PlaceResult {
+        try await inTurn {
+            guard let earlier = state.withLock({ $0.earlier }) else {
+                throw ServiceError(.notFound, "No library was missing.")
+            }
+            switch whereabouts.find(earlier) {
+            case .away: throw LibraryMissing.diskAway.refusal
+            case .gone: throw LibraryMissing.notThere.refusal
+            case .here(let url):
+                try await replace(with: url, making: false, as: earlier.id, earlier: nil)
+            }
+            return API.PlaceResult(place: place())
+        }
+    }
+
+    public func forgetEarlier() async throws {
+        try await inTurn {
+            let (record, earlier) = state.withLock { ($0.record, $0.earlier) }
+            guard let earlier else { return }
+            state.withLock { $0.earlier = nil }
+            if let record, record.id != nil, let notes = configuration.notes {
+                do { try notes.save(.library(record, earlier: nil)) } catch {
+                    state.withLock { $0.earlier = earlier }
+                    throw ServiceError(.internal, "That could not be noted.", retryable: true)
+                }
+            }
+            tell()
+        }
+    }
+
+    private func refuseWhileOpen() throws {
+        switch stand {
+        case .open:
+            throw ServiceError(
+                .conflict, "A library is open.", details: ["reason": .string("library_open")])
+        case .closed: throw StoreError.closed
+        case .opening, .missing, .failed: return
+        }
+    }
+
+    /// Opens another library, notes it, and only then lets go of the one that is open. Whatever
+    /// fails before the note, everything is as it was; what stopped after it goes on with the new one.
+    private func replace(
+        with url: URL, making: Bool, as wanted: LibraryID? = nil, earlier: LibraryRecord?
+    ) async throws {
+        let library: Library
+        do { library = try await opening(url, making) } catch {
+            throw ServiceError(
+                .conflict, configuration.sentence(error),
+                details: ["reason": .string("not_opened")])
+        }
+        let record = whereabouts.record(library.core.store.manifest.id, at: url)
+        let earlier = earlier.flatMap { isWorthKeeping($0, beside: record) ? $0 : nil }
+        do {
+            if let wanted, wanted != record.id { throw LibraryMissing.notThere }
+            try configuration.notes?.save(.library(record, earlier: earlier))
+        } catch {
+            await library.close()
+            if let missing = error as? LibraryMissing { throw missing.refusal }
+            throw ServiceError(
+                .conflict,
+                error is LibraryPlaceFile.WrittenByNewer
+                    ? "A newer version of Squurl was used on this Mac. Update Squurl first."
+                    : "Squurl could not note where that library is, so it did not open it.",
+                details: ["reason": .string("not_opened")])
+        }
+        await leave(.moving)
+        state.withLock { $0.earlier = earlier }
+        await seat(library, as: record)
+    }
+
+    /// Not one that turned out to be this very library, and not a place of which nothing is known
+    /// and where nothing lies.
+    private func isWorthKeeping(_ missing: LibraryRecord, beside new: LibraryRecord) -> Bool {
+        if let id = missing.id { return id != new.id }
+        return missing.path != new.path
+            && (missing.disk != nil || LibraryWhereabouts.isThere(missing.path))
+    }
+
+    /// The usual place, or one beside it when anything is there, a link that leads nowhere too.
+    private func freePlace() -> URL {
+        let usual = configuration.usual
+        let name = usual.deletingPathExtension().lastPathComponent
+        let folder = usual.deletingLastPathComponent()
+        var (url, number) = (usual, 1)
+        while true {
+            let path = trimmed(url.path(percentEncoded: false))
+            if !LibraryWhereabouts.isTaken(path) { return url }
+            number += 1
+            url = folder.appending(
+                path: "\(name) \(number).\(usual.pathExtension)", directoryHint: .isDirectory)
+        }
+    }
+
+    private func place() -> API.LibraryPlace {
+        let (stand, record) = state.withLock { ($0.stand, $0.record) }
+        let (now, found): (API.PlaceState, API.PlaceFound?) =
+            switch stand {
+            case .opening, .closed: (.opening, nil)
+            case .open: (.open, nil)
+            case .missing(.diskAway, _): (.diskAway, nil)
+            case .missing(.moving, _): (.opening, nil)
+            case .missing(.notThere, let found): (.notThere, found ?? .nothing)
+            case .failed: (.failed, nil)
+            }
+        let shown =
+            record?.path ?? trimmed(configuration.usual.path(percentEncoded: false))
+        return API.LibraryPlace(
+            state: now, displayPath: display(shown),
+            disk: record?.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) }, found: found)
+    }
+
+    private func earlier() -> API.EarlierLibrary? {
+        guard let earlier = state.withLock({ $0.earlier }) else { return nil }
+        let there = if case .here = whereabouts.find(earlier) { true } else { false }
+        return API.EarlierLibrary(
+            displayPath: display(earlier.path),
+            disk: earlier.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) }, there: there)
+    }
+
+    private func display(_ path: String) -> String {
+        displayPath(of: URL(filePath: path), home: configuration.home)
+    }
+}

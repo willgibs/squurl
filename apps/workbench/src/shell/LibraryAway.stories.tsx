@@ -1,0 +1,78 @@
+import { App, type HostServices } from "@squurl/app";
+import "@squurl/app/styles.css";
+import { samplePicture } from "@squurl/app/sample";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useState } from "react";
+import museum from "../../museum/library.json";
+import { storyHost, storyMediaUrl } from "./fakeHost.ts";
+
+declare global {
+  interface Window {
+    /** The story's core, and the path the panel for a library answers with. */
+    __away?: { library: MockLibrary; chosen: string | null };
+  }
+}
+
+const PICTURES = new Map(museum.items.map((item) => [item.sourceUrl, item.file]));
+
+interface Setup {
+  /** The disk the library is on. */
+  disk?: string;
+  path?: string;
+  /** Its disk is away, or it is not where it was. */
+  is: "open" | "away" | "gone" | "another";
+}
+
+/** The library on a disk that goes and comes: `window.__away.library.service.place` does both. */
+function AwayStory({ disk = "T7", path, is }: Setup): ReactElement {
+  const [env] = useState(() => {
+    const library = new MockLibrary({ library: museum, name: "Library" });
+    const { place } = library.service;
+    const known = place.disks.some((d) => d.name === disk);
+    place.put(
+      path ?? `/Volumes/${disk}/Pictures/Main.squurllibrary`,
+      known ? undefined : { name: disk, at: `/Volumes/${disk}`, free: 1e12 },
+    );
+    if (is === "away") place.disconnect(disk);
+    if (is === "gone") place.lose();
+    if (is === "another") place.lose("another_library");
+    const mine = { library, chosen: null };
+    window.__away = mine;
+    const client: CoreClient = createCoreClient(inProcessTransport(library.connect()));
+    const host: HostServices = storyHost({
+      mediaUrl: (item, use, size) => {
+        const work = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
+        return work ? samplePicture(work, use, size) : storyMediaUrl(item, use, size);
+      },
+      revealLibrary: async () => {},
+      chooseLibrary: async () => window.__away?.chosen ?? null,
+    });
+    return { client, host };
+  });
+  return <App client={env.client} host={env.host} />;
+}
+
+export default {
+  title: "App/Library away",
+  component: AwayStory,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
+} satisfies Meta<typeof AwayStory>;
+type Story = StoryObj<typeof AwayStory>;
+
+export const DiskAway: Story = { args: { is: "away" } };
+export const LongName: Story = {
+  args: {
+    is: "away",
+    disk: "Studio Archive 2019–2026 (Backup of the Backup, do not erase)",
+  },
+};
+export const NotThere: Story = { args: { is: "gone" } };
+export const OnThisMac: Story = {
+  args: { is: "gone", path: "~/Pictures/Squurl/Main.squurllibrary" },
+  tags: ["no-snap"],
+};
+export const AnotherInItsPlace: Story = { args: { is: "another" } };
+export const Open: Story = { args: { is: "open" }, tags: ["no-snap"] };

@@ -467,6 +467,12 @@ export function macHost(bridge: SquurlBridge): HostServices {
       };
       return typeof answer.path === "string" ? answer.path : null;
     },
+    chooseLibrary: async () => {
+      const answer = JSON.parse(await bridge.request("shell.chooseLibrary", "{}")) as {
+        path?: unknown;
+      };
+      return typeof answer.path === "string" ? answer.path : null;
+    },
     sampleColor: async () => {
       const answer = JSON.parse(await bridge.request("shell.sampleColor", "{}")) as {
         cancelled?: unknown;

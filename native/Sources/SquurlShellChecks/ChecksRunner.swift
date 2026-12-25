@@ -1,5 +1,6 @@
 import AppKit
 import SquurlCore
+import SquurlService
 import SquurlShell
 
 /// Runs the checks one copy of the app was started for (`LaunchMode`). The app asks it, along its
@@ -15,6 +16,8 @@ public final class ChecksRunner {
     private var servesFrom: ServicePaths?
     /// The smoke run's library is in a folder of its own.
     private var smokeFolder: URL?
+    /// The disk that folder stands for.
+    private var smokeDisk: SmokeDisk?
     /// The smoke run's checks, reported once the quit it ends with has stopped the service.
     private var smokeResult: ShellSmoke.Result?
     private var picturesFailed = false
@@ -66,6 +69,15 @@ public final class ChecksRunner {
         return .library(folder.appending(path: "Smoke.squurllibrary"))
     }
 
+    /// The disks as the smoke run has them: its library lies on one that the run takes away and brings
+    /// back, of which this Mac knows nothing. Nil for the real ones.
+    public func volumes(of library: URL) -> (any Volumes)? {
+        guard mode.isSmoke, let folder = smokeFolder else { return nil }
+        let disk = SmokeDisk(folder)
+        smokeDisk = disk
+        return disk
+    }
+
     /// How the pictures of its library are read; nil as a person's are.
     public var reading: AnalysisConfiguration? {
         mode.isSmoke ? ShellSmoke.reading.configuration : nil
@@ -104,7 +116,7 @@ public final class ChecksRunner {
 
     /// Starts the run once the host has. `library` and `service` are the app's own, still opening.
     public func hostStarted(
-        _ host: ShellHost, library: Task<LibraryHost, any Error>?,
+        _ host: ShellHost, library: AppLibrary?,
         service: Task<AppService?, Never>?, at libraryFolder: URL?
     ) {
         switch mode {
@@ -135,7 +147,7 @@ public final class ChecksRunner {
     // MARK: The runs
 
     private func runSmoke(
-        _ host: ShellHost, library: Task<LibraryHost, any Error>?,
+        _ host: ShellHost, library: AppLibrary?,
         service: Task<AppService?, Never>?
     ) {
         // A watchdog off the main thread, so a wedged main thread still fails the run. Ingest on a
@@ -148,7 +160,7 @@ public final class ChecksRunner {
         }
         Task {
             var opened: LibraryHost?
-            do { opened = try await library?.value } catch {
+            do { opened = try await library?.library() } catch {
                 print("smoke: FAIL the library did not open: \(error)")
             }
             var result = await ShellSmoke.run(host: host, library: opened)
@@ -156,6 +168,10 @@ public final class ChecksRunner {
                 result.checks += await ServiceSmoke.run(
                     service, page: { try await ShellSmoke.evaluate(in: host, $0, $1) },
                     setStep: { ShellSmoke.begin($0) })
+                // The last, since the window begins anew with a library that comes back.
+                if let library, let smokeDisk {
+                    result.checks += await ShellSmoke.checkDisk(host, library, service, smokeDisk)
+                }
             } else {
                 result.checks.append(("service started", false, "not serving the socket"))
             }
@@ -173,6 +189,7 @@ public final class ChecksRunner {
             servesFrom.map { FileManager.default.fileExists(atPath: $0.socket.primarySocket) }
             ?? true
         if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
+        smokeDisk?.remove()
         try? FileManager.default.removeItem(at: serviceFolder)
         guard var result = smokeResult else {
             print("smoke: FAIL \(ShellSmoke.gaveUp ?? "the app quit before the checks finished")")
@@ -218,7 +235,7 @@ public final class ChecksRunner {
 
     /// Seeds the library and writes the pictures, then quits as a logout does.
     private func runPictures(
-        _ host: ShellHost, into folder: URL, library: Task<LibraryHost, any Error>?, at url: URL?
+        _ host: ShellHost, into folder: URL, library: AppLibrary?, at url: URL?
     ) {
         let limit = ShellPictures.watchdogSeconds
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
@@ -228,7 +245,7 @@ public final class ChecksRunner {
         }
         Task {
             var ok = false
-            if let library = try? await library?.value, let url {
+            if let library = try? await library?.library(), let url {
                 ok = await ShellPictures.run(
                     host: host, folder: folder, library: url,
                     ingestIdle: { await library.waitUntilIngestIdle(timeout: .seconds(300)) })

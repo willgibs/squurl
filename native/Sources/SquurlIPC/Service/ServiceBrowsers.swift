@@ -67,6 +67,14 @@ extension ClientService {
         }) ?? false
     }
 
+    /// A library has opened after a time without one: when the last browser was turned off in that
+    /// time, what the extension had queued is imported now, and then its client goes.
+    package func libraryCame() async {
+        try? await browsers.serially {
+            if !browsers.anyOn { await extensionOff() }
+        }
+    }
+
     /// Makes the `extension` client and its token unless an active one exists.
     func makeExtensionClient() throws {
         let active = state.withLock { s in
@@ -79,7 +87,10 @@ extension ClientService {
 
     /// Imports what the extension queued, then revokes the `extension` client (its token goes and
     /// its connections close) and removes its record; a record left revoked by a quit goes too.
+    /// While no library is open nothing can be imported, and what is queued needs its client to be:
+    /// the client stays until a library has opened. No browser can use it, for its manifest is gone.
     func extensionOff() async {
+        guard !host.withLock({ $0.isClosed }) else { return }
         await importWaitingSaves()
         removeExtensionRecords()
     }

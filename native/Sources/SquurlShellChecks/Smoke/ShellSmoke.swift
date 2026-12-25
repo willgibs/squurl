@@ -99,6 +99,7 @@ enum ShellSmoke {
     nonisolated static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
         + 2 * ceilingMilliseconds / 1000 + boardPictureSeconds + ServiceSmoke.worstCaseSeconds
+        + diskSeconds
     /// Three of them, each waited for this long.
     nonisolated static let boardPictureSeconds = 3 * onePictureSeconds
     nonisolated static let onePictureSeconds = 30

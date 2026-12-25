@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 ///   picture, or the addresses alone (`DropContent`).
 /// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files and folders.
 /// - `shell.chooseFolders`: the same for folders alone (Bring In a Folder…).
+/// - `shell.chooseLibrary`: one Squurl library, while none is open.
 /// - `shell.pasteFiles`: the files on the general pasteboard, or pasted image data written to a
 ///   temporary file, which `shell.releasePasted` removes once the add is done.
 ///
@@ -99,6 +100,9 @@ final class FileIntake {
         }
         bridge.register("shell.chooseFolder") { [weak self] _ in
             try await self?.chooseFolder() ?? Self.folder(nil)
+        }
+        bridge.register("shell.chooseLibrary") { [weak self] _ in
+            try await self?.chooseFolder(library: true) ?? Self.folder(nil)
         }
         bridge.register("shell.pasteFiles") { [weak self] _ in
             try await self?.pasteFiles() ?? Self.paths([])
@@ -301,7 +305,10 @@ final class FileIntake {
 
     /// The open panel for one folder, as a sheet (Settings → Capture's "Add Folder…" and
     /// "Locate…"): `{path}`, null when canceled. The page then asks the core to watch it.
-    func chooseFolder() async throws -> String {
+    ///
+    /// For a `library`, only folders of that kind can be chosen. The system takes the choice for the
+    /// person's word that Squurl may use it, so it does not ask about its disk once more.
+    func chooseFolder(library: Bool = false) async throws -> String {
         guard let window = webView?.window else {
             throw BridgeError.unavailable("the interface has no window")
         }
@@ -314,6 +321,14 @@ final class FileIntake {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        if library, let kind = UTType("com.squurl.library") {
+            // A library is a package: to the panel it is a file.
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowedContentTypes = [kind]
+            panel.message = "Choose a Squurl library."
+            panel.prompt = "Open"
+        }
         let response = await panel.beginSheetModal(for: window)
         return Self.folder(response == .OK ? panel.url : nil)
     }

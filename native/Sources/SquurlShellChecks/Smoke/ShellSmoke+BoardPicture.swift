@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SquurlCore
 import SquurlModels
+import SquurlService
 import SquurlShell
 import Synchronization
 

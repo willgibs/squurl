@@ -41,6 +41,14 @@ public enum LibraryChoice: Equatable, Sendable {
         return .library(defaultLibrary(home: home))
     }
 
+    /// Whether a library was named for this run (`--library`, `SQUURL_LIBRARY`).
+    public static func isNamed(arguments: [String], environment: [String: String]) -> Bool {
+        if case .library(let url) = resolve(arguments: arguments, environment: environment) {
+            return url != defaultLibrary()
+        }
+        return false
+    }
+
     private static func url(_ path: String) -> URL {
         URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
             .standardizedFileURL

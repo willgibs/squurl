@@ -1,13 +1,4 @@
 {
   "mock": [],
-  "swift": [
-    "place.forgetEarlier",
-    "place.get",
-    "place.look",
-    "place.move",
-    "place.open",
-    "place.openEarlier",
-    "place.openNew",
-    "place.stop"
-  ]
+  "swift": ["place.look", "place.move", "place.stop"]
 }

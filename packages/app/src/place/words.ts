@@ -1,0 +1,74 @@
+import type { EarlierLibrary, LibraryPlace } from "@squurl/api/types";
+import { cleanUntrustedText } from "@squurl/ui";
+
+/** A disk's or a folder's name inside a sentence, which its letters cannot turn around. */
+const named = (name: string): string => `\u2068${cleanUntrustedText(name)}\u2069`;
+
+/** The folder the library is in, by its path as the app shows it; null at the top of its disk. */
+function folderOf(displayPath: string): string | null {
+  const parts = displayPath.split("/").filter((part) => part !== "");
+  const folder = parts.at(-2);
+  // "/Volumes/T7/Main.squurllibrary" lies in no folder.
+  const isDisk = displayPath.startsWith("/Volumes/") && parts.length === 3;
+  return folder === undefined || folder === "~" || isDisk ? null : folder;
+}
+
+function whereabouts({ displayPath, disk }: Pick<LibraryPlace, "displayPath" | "disk">): string {
+  const on = disk && !disk.own ? named(disk.name) : "this Mac";
+  const folder = folderOf(displayPath);
+  return folder === null ? `on ${on}` : `in the folder “${named(folder)}” on ${on}`;
+}
+
+export interface AwayWords {
+  title: string;
+  text: string;
+}
+
+export function awayWords(place: LibraryPlace): AwayWords {
+  if (place.state === "disk_away") {
+    return {
+      title: place.disk
+        ? `Your library is on ${named(place.disk.name)}`
+        : "Your library’s disk is away",
+      text: "Connect the disk, and it opens by itself. What the browser and the iPhone save until then is kept, and comes in when it opens.",
+    };
+  }
+  return {
+    title: "Your library is not where it was",
+    text:
+      place.found === "another_library"
+        ? `There is another library ${whereabouts(place)}, and Squurl left it closed. Choose it if it is yours, or show Squurl where yours is.`
+        : `It was ${whereabouts(place)}. Show Squurl where it is now, or put it back and it opens by itself.`,
+  };
+}
+
+/** What becomes of the missing one when a new library is made. */
+export function newLibraryText(place: LibraryPlace): string {
+  const other =
+    place.state === "disk_away" && place.disk
+      ? `The one on ${named(place.disk.name)} stays as it is`
+      : "The missing one is not forgotten";
+  return `It starts empty, on this Mac. ${other}: once it can be opened, Settings › General leads back to it.`;
+}
+
+export interface EarlierWords {
+  title: string;
+  detail: string;
+  /** Asked before it is forgotten. */
+  forget: { title: string; text: string };
+}
+
+/** The row in Settings › General. */
+export function earlierWords(earlier: EarlierLibrary): EarlierWords {
+  const { disk, there } = earlier;
+  const other = disk && !disk.own ? named(disk.name) : null;
+  const away = other ? `${other} is not connected.` : "It is not there now.";
+  return {
+    title: other ? `The library on ${other}` : "The library before this one",
+    forget: {
+      title: other ? `Forget the library on ${other}?` : "Forget the library before this one?",
+      text: "It stays where it is, with everything in it. Squurl no longer leads back to it.",
+    },
+    detail: there ? "It was missing, and can be opened again. This one stays where it is." : away,
+  };
+}

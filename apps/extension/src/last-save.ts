@@ -159,7 +159,7 @@ export function finished(record: LastSave, state: State): LastSave {
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
 const KINDS = new Set<string>(["image", "link", "page", "capture", "whole"]);
-const CONNECTIONS = new Set<string>(["connected", "closed", "not_connected", "unknown"]);
+const CONNECTIONS = new Set<string>(["connected", "closed", "away", "not_connected", "unknown"]);
 
 const count = (raw: unknown): raw is number =>
   typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0;

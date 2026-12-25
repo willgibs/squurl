@@ -23,6 +23,7 @@ import { flushSync } from "react-dom";
 import { fullName } from "../collections/names.ts";
 import { dragOutSaves } from "../grid/drop.ts";
 import { roomOn } from "../grid/tile.ts";
+import { isAway } from "../place/usePlace.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
 import { cleanName, itemLabel, itemName, SEARCH_BY, tagName } from "../shell/labels.ts";
@@ -265,7 +266,13 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
       <div className="sq-any-body" ref={body}>
         {failed || empty ? (
           <Message
-            {...(failed ? { title: "The library could not be opened" } : nothing(shown.text))}
+            {...(failed
+              ? {
+                  title: isAway(library.error)
+                    ? "The library is away"
+                    : "The library could not be opened",
+                }
+              : nothing(shown.text))}
           />
         ) : null}
         <div

@@ -127,6 +127,27 @@ extension ClientService {
             return await run(API.Commands.LibraryStorage.self, request, id, caller) { _ in
                 try self.libraryStorage()
             }
+        case API.Commands.PlaceGet.info.name:
+            return await run(API.Commands.PlaceGet.self, request, id, caller) { _ in
+                try await self.place().get()
+            }
+        case API.Commands.PlaceOpen.info.name:
+            return await run(API.Commands.PlaceOpen.self, request, id, caller) {
+                try await self.place().open($0)
+            }
+        case API.Commands.PlaceOpenNew.info.name:
+            return await run(API.Commands.PlaceOpenNew.self, request, id, caller) { _ in
+                try await self.place().openNew()
+            }
+        case API.Commands.PlaceOpenEarlier.info.name:
+            return await run(API.Commands.PlaceOpenEarlier.self, request, id, caller) { _ in
+                try await self.place().openEarlier()
+            }
+        case API.Commands.PlaceForgetEarlier.info.name:
+            return await run(API.Commands.PlaceForgetEarlier.self, request, id, caller) { _ in
+                try await self.place().forgetEarlier()
+                return API.PlaceForgetEarlierResult()
+            }
         case API.Commands.ExtensionBrowsers.info.name:
             return await run(API.Commands.ExtensionBrowsers.self, request, id, caller) { _ in
                 self.browsers.list()
@@ -252,8 +273,16 @@ extension ClientService {
         }
     }
 
+    private func place() throws -> any PlaceCommands {
+        guard let place = host.withLock({ $0.place }) else {
+            throw ServiceError(.internal, "This host does not say where its library is.")
+        }
+        return place
+    }
+
     private func inbox() throws -> any InboxCommands {
         guard let inbox = host.withLock({ $0.inbox }) else {
+            if let missing = host.withLock({ $0.missing }) { throw missing.refusal }
             throw ServiceError(
                 .libraryLocked, "The Inbox is not available right now; try again shortly.",
                 details: ["reason": .string("inbox_unavailable")], retryable: true)
@@ -647,7 +676,9 @@ extension ClientService {
     /// Answers at once: the size is the newest measured, and a new measurement starts in the
     /// background when that one is older than `LibrarySize.maxAge`.
     func libraryStorage() throws -> API.LibraryStorageResult {
-        guard let size else { throw NoLibraryToDescribe() }
+        guard let size else {
+            throw host.withLock { $0.missing }?.refusal ?? NoLibraryToDescribe() as any Error
+        }
         let result = API.LibraryStorageResult(displayPath: size.displayPath, bytes: size.bytes())
         var issues: [API.ValidationIssue] = []
         result.validate(at: "$", into: &issues)
