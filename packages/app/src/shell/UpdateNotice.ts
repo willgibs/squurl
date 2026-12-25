@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HostServices } from "../host.ts";
-import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
+import { type UpdateNoteView, updatedToast, updateNote } from "./updateNote.ts";
+import { useUpdateState } from "./updates.ts";
 import type { Toasts } from "./useUndoLog.ts";
 
 /**
- * What the window says of Squurl's own updates: the note at the rail's foot, which this returns,
- * and one toast after an update.
+ * What the window says of Squurl's own updates: the note at the rail's foot, which this gives to
+ * `onNote`, and one toast after an update. Draws nothing itself (after.ts).
  */
-export function useUpdateNotice(o: {
+export function UpdateNotice(o: {
   host: HostServices;
   toasts: Toasts;
   announce(text: string): void;
   openWhatsNew(): void;
-}): UpdateNoteView | null {
-  const { host, toasts, announce, openWhatsNew } = o;
+  onNote(note: UpdateNoteView | null): void;
+}): null {
+  const { host, toasts, announce, openWhatsNew, onNote } = o;
   const { updates } = host;
   const update = useUpdateState(host);
   // Notes put away with "Later" in this run, by note and version.
@@ -38,6 +40,7 @@ export function useUpdateNotice(o: {
       },
     };
   }, [key, title, text, act, version, updates]);
+  useLayoutEffect(() => onNote(note), [note, onNote]);
   // Said once when a note appears, as the reading note is.
   const said = note ? `${note.title}. ${note.text}` : null;
   useEffect(() => {
@@ -55,5 +58,5 @@ export function useUpdateNotice(o: {
     });
     void updates.acknowledgeUpdated().catch(() => {});
   }, [updated, updates, toasts, openWhatsNew]);
-  return note;
+  return null;
 }

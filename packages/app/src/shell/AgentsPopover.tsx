@@ -5,15 +5,16 @@
 // Who is connected and pausing come from the clients store; who works from the events this window
 // receives (AgentWatch). A change of state (an app starts working, agents are paused) is announced
 // once.
-import type { UndoTarget } from "@squurl/api/types";
+import type { Event, UndoTarget } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type AgentAtWork,
   type AgentClock,
-  AgentWatch,
+  type AgentWatch,
   type AgentWatchSnapshot,
   type ClientsSnapshot,
   ClientsStore,
+  type CollectionMarks,
   isAgentClient,
 } from "@squurl/data";
 import { cleanUntrustedText } from "@squurl/ui";
@@ -28,7 +29,7 @@ import {
 import { usePart } from "../lazy.ts";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { AGENTS_PAUSED, agentsWorking } from "./messages.ts";
-import { smallPart } from "./parts.ts";
+import { type After, smallPart } from "./parts.ts";
 
 export interface AgentsAtWorkOptions {
   /** Time for "how long ago" and the five seconds after a command (stories pass their own). */
@@ -56,8 +57,10 @@ export interface AgentsAtWork {
   setOpen(open: boolean): void;
   pause(): void;
   resume(): void;
-  /** Who works, from the events this window receives: the collections' marks follow it. */
+  /** Who works, from the events this window receives. */
   watch: AgentWatch | null;
+  /** What they did to collections, from the same events (CollectionMark.tsx). */
+  marks: CollectionMarks | null;
   /** For the popover: the person's own library, and where an undo made there goes. */
   client: CoreClient;
   /** What takes an undo back: the shell's undo log. */
@@ -68,6 +71,7 @@ export interface AgentsAtWork {
 
 const noop = () => () => {};
 const NOTHING: AgentWatchSnapshot = { working: [], rows: [] };
+const NOT_YET: Pick<AgentsAtWork, "watch" | "marks"> = { watch: null, marks: null };
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -101,8 +105,42 @@ function useAgentClients(client: CoreClient): {
   return { store, snap };
 }
 
+/** Follows the agents' events from the first on: they are kept until what reads them is here. */
+function useHeard(
+  client: CoreClient,
+  after: After | null,
+  clock: AgentClock | undefined,
+): Pick<AgentsAtWork, "watch" | "marks"> {
+  const [heard, setHeard] = useState(NOT_YET);
+  const before = useRef<Event[]>([]);
+  useEffect(() => {
+    if (after) return;
+    const kept: Event[] = [];
+    before.current = kept;
+    return client.subscribe((e) => {
+      if (e.event === "agent.activity" || e.event === "client.presence") kept.push(e);
+    });
+  }, [client, after]);
+  useEffect(() => {
+    if (!after) return;
+    const watch = new after.AgentWatch(client, clock ? { clock } : {});
+    const marks = new after.CollectionMarks(client, watch);
+    const kept = before.current.splice(0);
+    watch.start(kept);
+    marks.start(kept);
+    setHeard({ watch, marks });
+    return () => {
+      marks.dispose();
+      watch.dispose();
+      setHeard(NOT_YET);
+    };
+  }, [client, after, clock]);
+  return heard;
+}
+
 export function useAgentsAtWork(
   client: CoreClient,
+  after: After | null,
   options: AgentsAtWorkOptions & {
     announce: (text: string) => void;
     onUndone: AgentsAtWork["onUndone"];
@@ -111,16 +149,7 @@ export function useAgentsAtWork(
 ): AgentsAtWork {
   const { clock, announce, onUndone, notice } = options;
   const clients = useAgentClients(client);
-  const [watch, setWatch] = useState<AgentWatch | null>(null);
-  useEffect(() => {
-    const w = new AgentWatch(client, clock ? { clock } : {});
-    setWatch(w);
-    w.start();
-    return () => {
-      w.dispose();
-      setWatch(null);
-    };
-  }, [client, clock]);
+  const { watch, marks } = useHeard(client, after, clock);
   const snap = useSyncExternalStore(
     watch ? watch.subscribe : noop,
     () => watch?.getSnapshot() ?? NOTHING,
@@ -190,6 +219,7 @@ export function useAgentsAtWork(
     pause: () => setPaused(true),
     resume: () => setPaused(false),
     watch,
+    marks,
     client,
     onUndone,
     notice,

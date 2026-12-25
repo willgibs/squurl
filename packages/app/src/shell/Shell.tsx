@@ -86,6 +86,7 @@ import { useMedia, usePageMedia } from "./media.ts";
 import { AT_ONCE, errorText, foundWords } from "./messages.ts";
 import { usePairingStore } from "./pairingStore.ts";
 import {
+  afterPart,
   boardPart,
   chosenPart,
   everythingPart,
@@ -108,10 +109,10 @@ import { ShellToolbar } from "./ShellToolbar.tsx";
 import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
+import type { UpdateNoteView } from "./updateNote.ts";
 import { useUpdateState } from "./updates.ts";
 import { useAnyAppOffer } from "./useAnyAppOffer.ts";
 import { useAppPlace } from "./useAppPlace.ts";
-import { useArrivalNotices } from "./useArrivalNotices.ts";
 import { useDragOut } from "./useDragOut.ts";
 import { EVERYTHING_MOST, everythingDraws, useEverything } from "./useEverything.ts";
 import { useFileCommands } from "./useFileCommands.ts";
@@ -140,7 +141,6 @@ import { useStart } from "./useStart.tsx";
 import { useToResults } from "./useToResults.ts";
 import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
-import { useUpdateNotice } from "./useUpdateNotice.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
 import type { ViewChoices } from "./ViewMenus.tsx";
 import {
@@ -245,7 +245,10 @@ export function Shell({
   );
   // The samples' marks are theirs for the run alone, like everything in them.
   useKeptPicks(store?.pictures ?? null, samples.session ? undefined : snap?.info?.id);
-  const files = useFileCheck(real, realHost.reveal !== undefined, samples.session !== null);
+  // The parts the first screen does not draw are fetched once it is drawn, just after it.
+  const [drawn, setDrawn] = useState(false);
+  const After = usePart(afterPart, drawn);
+  const files = useFileCheck(real, After, realHost.reveal !== undefined, samples.session !== null);
   const openBoard = useRef<BoardID | null>(null);
   const boardNow = useCallback(() => openBoard.current, []);
   const undo = useUndoLog({ toasts, real, shown: client, board: boardNow, announce });
@@ -257,8 +260,6 @@ export function Shell({
 
   // ------------------------------------------------------ where the window is
 
-  // The parts the first screen does not draw are fetched once it is drawn, just after it.
-  const [drawn, setDrawn] = useState(false);
   const posts = useHasPosts(client, snap?.info?.itemCount, drawn);
   const at = useLibraryView({
     initial: {
@@ -724,13 +725,7 @@ export function Shell({
     [realHost, real, showOwn, openSave, leaveSort],
   );
   const ownId = samples.session ? undefined : snap?.info?.id;
-  useArrivalNotices({
-    real,
-    ownId,
-    toasts,
-    undo,
-    onShow: (ids) => showOwn("inbox", { select: ids }),
-  });
+  const showArrived = useEvent((ids: readonly ItemID[]) => showOwn("inbox", { select: ids }));
   const dragOut = useDragOut({
     grid,
     selection,
@@ -808,20 +803,20 @@ export function Shell({
 
   const manageTags = useCallback(() => openSettings("tags"), [openSettings]);
   // One pairing store for the panel and for Settings, whose "Review Request" brings the panel up.
-  const pairing = usePairingStore(real);
+  const pairing = usePairingStore(real, After);
   // A request can come at any time: its panel is here just after the first screen.
   const PairingPrompt = usePart(pairingPromptPart, partsHere);
   const SortPage = usePart(sortPart, sorting)?.SortPage;
   // The agents button, the collection marks and Settings act on the person's own library. An undo
   // made there is a change too, on the same log; they show its result themselves, with no toast.
   const { record } = undo;
-  const agents = useAgentsAtWork(real, {
+  const agents = useAgentsAtWork(real, After, {
     clock: agentOptions?.clock,
     announce,
     onUndone: record,
     notice,
   });
-  const changed = useCollectionMarks(real, agents.watch, {
+  const changed = useCollectionMarks(real, agents, {
     current: mode === "library" ? openId : null,
     collections,
     announce,
@@ -847,12 +842,7 @@ export function Shell({
   // Settings' Library line counts the person's own library while the samples show.
   const realCounts = useRealCounts(real, !!samples.session, library?.countInbox ?? true);
   useReadingNote(store, snap?.reading ?? null, announce);
-  const updateNote = useUpdateNotice({
-    host,
-    toasts,
-    announce,
-    openWhatsNew: settings.openWhatsNew,
-  });
+  const [updateNote, setUpdateNote] = useState<UpdateNoteView | null>(null);
   const { updates } = host;
   const phase = useUpdateState(host)?.phase;
   // Settings, General says what the check found. A frame later, once what asked for it has closed.
@@ -1666,6 +1656,24 @@ export function Shell({
             toggleSamples: () => (samples.session ? samples.leave() : samples.open()),
           }}
         />
+        {After ? (
+          <>
+            <After.ArrivalNotices
+              real={real}
+              ownId={ownId}
+              toasts={toasts}
+              undo={undo}
+              onShow={showArrived}
+            />
+            <After.UpdateNotice
+              host={host}
+              toasts={toasts}
+              announce={announce}
+              openWhatsNew={settings.openWhatsNew}
+              onNote={setUpdateNote}
+            />
+          </>
+        ) : null}
         {PairingPrompt ? (
           <PairingPrompt store={pairing} onError={toast} announce={announce} />
         ) : null}

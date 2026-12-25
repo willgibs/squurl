@@ -1,6 +1,6 @@
 import { Button } from "@squurl/ui";
 import { type ReactElement, useId } from "react";
-import type { UpdateNoteView } from "./updates.ts";
+import type { UpdateNoteView } from "./updateNote.ts";
 
 /**
  * The note at the foot of the rail when an update is ready, or could not be installed (round 18,

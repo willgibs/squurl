@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { BackupNote } from "./BackupNote.tsx";
 import { PlaceNote } from "./PlaceNote.tsx";
 import { UpdateNote } from "./UpdateNote.tsx";
-import type { UpdateNoteView } from "./updates.ts";
+import type { UpdateNoteView } from "./updateNote.ts";
 import type { Toasts } from "./useUndoLog.ts";
 
 export interface StayingNoteProps {

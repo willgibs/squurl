@@ -20,7 +20,12 @@ import type {
   PairingRequest,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type PairingLevel, type PairingRequestView, requestView, scopesFor } from "./pairing.ts";
+import {
+  type PairingLevel,
+  type PairingRequestView,
+  requestView,
+  scopesFor,
+} from "./pairingRequest.ts";
 import { markWorking, systemClock, WORKING_MS } from "./working.ts";
 
 /** A paired app as the store shows it: `paused` is always there (absent on the wire is false). */

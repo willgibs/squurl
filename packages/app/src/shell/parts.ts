@@ -6,6 +6,12 @@
 import { popupPart } from "@squurl/ui";
 import { lazyPart } from "../lazy.ts";
 
+/** What listens and what speaks by itself, from the first screen on. */
+export const afterPart = lazyPart(() => import("./after.ts"));
+export type After = typeof import("./after.ts");
+/** What an empty library shows. There it is the first screen, which waits for it (useStart.tsx). */
+export const startPart = lazyPart(() => import("./startPart.ts"));
+
 export const palettePart = lazyPart(() => import("../palette/Palette.tsx").then((m) => m.Palette));
 /** Settings, and the notes that stay at the rail's foot: one leads there, in the same words. */
 export const settingsPart = lazyPart(() => import("./Settings.tsx"));
@@ -49,6 +55,7 @@ const alivePart = lazyPart(() => import("../alive.ts").then((m) => m.bringAlive(
 
 /** All of them, what a person is likeliest to ask for first: the menus, popovers, hints and toasts. */
 export const SHELL_PARTS = [
+  afterPart,
   popupPart,
   chosenPart,
   palettePart,
@@ -64,4 +71,5 @@ export const SHELL_PARTS = [
   movesPart,
   linksPart,
   alivePart,
+  startPart,
 ] as const;

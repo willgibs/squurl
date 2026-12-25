@@ -1,7 +1,8 @@
 import type { Event, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { describe, expect, it } from "vitest";
-import { keptAsFile, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+import { keptAsFile } from "./keptAsFile.ts";
+import { MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
 
 const id = (n: number) => `itm_${n}` as ItemID;
 const rec = (n: number, kind: Item["kind"] = "image") => ({ id: id(n), kind });

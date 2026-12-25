@@ -8,7 +8,8 @@ import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import type { Toasts, UndoLog } from "./useUndoLog.ts";
 
-export function useArrivalNotices(o: {
+/** Draws nothing: it stands in the window from just after the first screen (after.ts). */
+export function ArrivalNotices(o: {
   /** The person's own library: nothing arrives in the samples. */
   real: CoreClient;
   /** Its id, once it is open and while it shows. */
@@ -17,7 +18,7 @@ export function useArrivalNotices(o: {
   undo: UndoLog;
   /** Show: the Inbox, with these selected (none for what arrived while Squurl was closed). */
   onShow(ids: readonly ItemID[]): void;
-}): void {
+}): null {
   const { real, ownId, toasts, undo } = o;
   // Kept while the samples show in its place: what arrives meanwhile is still said.
   const [libraryId, setLibraryId] = useState(ownId);
@@ -103,4 +104,5 @@ export function useArrivalNotices(o: {
       document.removeEventListener("visibilitychange", seenAgain);
     };
   }, [real, libraryId, toasts, offering, onOfferGone]);
+  return null;
 }

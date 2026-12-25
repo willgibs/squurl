@@ -6,7 +6,6 @@ import {
   type ItemQuery,
   type LibraryStore,
   type LikeAsk,
-  type MissingFiles,
   SimilarQuery,
   type ViewQuery,
 } from "@squurl/data";
@@ -16,7 +15,7 @@ import type { GridHandle } from "../grid/index.ts";
 import type { GridSource } from "../grid/source.ts";
 import { GRID_LOADING, type GridStatus, progressed, waitingForRows } from "./firstFrame.ts";
 import { useItemQuery } from "./hooks.ts";
-import { checkedSource } from "./useMissingFiles.ts";
+import { checkedSource, type FileCheck } from "./useMissingFiles.ts";
 
 export interface LibraryRows {
   /** The live query; null outside the library, and until its effect has made it. */
@@ -51,7 +50,7 @@ export function useLibraryRows(o: {
   searched: string;
   like: LikeAsk | null;
   /** What asks whether the files of loaded saves are there; read at each page. */
-  files: () => MissingFiles | null;
+  files: FileCheck["files"];
 }): LibraryRows {
   const { client, store, grid, like, files } = o;
   const items = useItemQuery(client, o.query, like);
