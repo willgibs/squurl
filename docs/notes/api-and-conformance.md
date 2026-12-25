@@ -26,3 +26,7 @@
 - The runner stops a scenario at its first failing step and cannot assert that an event did not arrive; prove absence in each core's unit tests.
 - An `await` step consumes the event it matched: one await per expected event.
 - On the socket the temporary home sits under `/var`, a link to `/private/var`: assert `displayPath`, not `path`.
+
+## Random series
+- A test that lets a refusal pass can be green because nothing was done. In a series of random changes the first undo took back the making of the collection, and every filing after it was refused unheard, so a wrong rule for the Inbox went by. Have each step say what it did, and expect every kind to have been done (`KINDS` in `packages/data/src/anyChange.fixture.ts`).
+- Then break by hand each rule such a test holds, and see it red. One that stays green tells more than all the green ones.
