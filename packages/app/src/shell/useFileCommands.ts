@@ -15,7 +15,7 @@ import {
 import { hasFile, type ItemMenuActions } from "../collections/index.ts";
 import type { GridHandle } from "../grid/index.ts";
 import type { HostServices, OpensIn } from "../host.ts";
-import { copyPictures } from "./clipboard.ts";
+import { copyPictures } from "./copyPictures.ts";
 import { isTextField } from "./keys.ts";
 import { AT_ONCE, missingWords, onlyFirst } from "./messages.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
