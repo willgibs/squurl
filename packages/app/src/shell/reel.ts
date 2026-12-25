@@ -501,6 +501,9 @@ export class FilmReel extends Reel {
   /** It was taken to another time by the bar or a key. */
   moved(to: number): void {
     this.settled = false;
+    // The engine names its frame only once the picture is there, and a step may come before that.
+    this.named = to;
+    this.any = true;
     if (this.times) this.frame = frameAt(this.times, to);
     if (this.slowly) {
       this.turn++;
