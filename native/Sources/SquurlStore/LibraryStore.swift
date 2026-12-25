@@ -400,8 +400,18 @@ public final class LibraryStore: Sendable {
             pool.writeWithoutTransaction { db in store.lastWrite.start(db) }
             return store
         } catch {
-            try? pool.close()
-            if let error = error as? DatabaseError, let damaged = damaged(error) { throw damaged }
+            defer { try? pool.close() }
+            guard let error = error as? DatabaseError else { throw error }
+            if let damaged = damaged(error) { throw damaged }
+            guard error.resultCode == .SQLITE_ERROR else { throw error }
+            // A name in the schema that a fault changed is an unknown one to SQLite, and no more.
+            do {
+                try pool.read { db in
+                    try checkHoldsOnlyOurs(db, extraMigrations: options.extraMigrations)
+                }
+            } catch StoreError.notOurs(let what) {
+                throw StoreError.integrityCheckFailed(["\(what) is not as it was made"])
+            } catch {}
             throw error
         }
     }
