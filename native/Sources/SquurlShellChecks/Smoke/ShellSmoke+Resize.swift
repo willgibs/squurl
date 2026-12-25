@@ -21,82 +21,121 @@ extension ShellSmoke {
         return JSON.stringify({ back: left && !!back });
         """#
 
-    /// The grid area's width and the grid's columns at the end of each frame the area changes
-    /// size in: an observer made after the page's own runs after theirs in the same frame, so it
-    /// reads what that frame paints.
+    /// What each frame painted, from here on: whether the sidebar stands beside the page, the grid's
+    /// columns and a card's width. The width is the window's as the frame began; the rest is read in
+    /// the first task after it, when all that observes a size has had its turn.
     static let resizeProbe = #"""
-        const area = document.querySelector(".sq-shell-grid-area");
-        const columns = () => document.querySelector("[data-columns]")?.dataset.columns ?? null;
-        if (!area) return JSON.stringify({});
-        const probe = { start: area.clientWidth, seen: [], frameAt: performance.now(), live: true };
-        // When each frame's work began, so the resize frame's own work can be told (rAF runs
-        // first in a frame, resize observers last).
+        const shell = document.querySelector(".sq-shell");
+        if (!shell) return JSON.stringify({});
+        if (window.__squurlResizeProbe) window.__squurlResizeProbe.live = false;
+        const laid = () => ({
+          sidebar: !shell.hasAttribute("data-rail-hidden"),
+          cols: document.querySelector("[data-columns]")?.dataset.columns ?? null,
+          card: document.querySelector(".sq-grid-card")?.offsetWidth ?? null,
+        });
+        const probe = { start: { w: innerWidth, ...laid() }, frames: [], live: true };
+        const after = new MessageChannel();
+        let began = { w: 0, at: 0 };
+        after.port1.onmessage = () =>
+          probe.frames.push({
+            w: began.w, ms: Math.round(performance.now() - began.at), ...laid(),
+          });
         const tick = () => {
-          probe.frameAt = performance.now();
-          if (probe.live) requestAnimationFrame(tick);
+          if (!probe.live) return after.port1.close();
+          began = { w: innerWidth, at: performance.now() };
+          after.port2.postMessage(0);
+          requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-        probe.ro = new ResizeObserver(() =>
-          probe.seen.push({
-            w: area.clientWidth,
-            cols: columns(),
-            ms: Math.round(performance.now() - probe.frameAt),
-          }),
-        );
-        probe.ro.observe(area);
         window.__squurlResizeProbe = probe;
-        return JSON.stringify({ w: area.clientWidth, cols: columns() });
+        return JSON.stringify(probe.start);
         """#
 
-    /// Waits for the first frame at another width, then three more; what that first frame drew
-    /// and what the grid settled on.
+    /// Waits for the first frame at another width and for the page to rest; then what that first
+    /// frame painted, what the page rests on, and the frames between that painted anything else.
     static let resizeResult = #"""
         const probe = window.__squurlResizeProbe;
-        const moved = () => probe.seen.find((e) => e.w !== probe.start);
-        const end = Date.now() + 5000;
-        while (!moved() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-        // A frame, or 1 s: with the display asleep no frame comes, and the check fails, not hangs.
-        const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 1000); });
-        await frame(); await frame(); await frame();
-        probe.ro.disconnect();
+        const laid = ({ sidebar, cols, card }) => JSON.stringify([sidebar, cols, card]);
+        const since = () => probe.frames.filter((f) => f.w !== probe.start.w);
+        const rests = () => {
+          const last = since().slice(-20);
+          return last.length === 20 && last.every((f) => laid(f) === laid(last[0]));
+        };
+        // With the display asleep no frame comes, and the check fails, not hangs.
+        for (const end = Date.now() + 5000; !rests() && Date.now() < end;) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
         probe.live = false;
-        const settled = document.querySelector("[data-columns]")?.dataset.columns ?? null;
-        return JSON.stringify({ first: moved() ?? null, settled });
+        const seen = since();
+        const settled = seen.at(-1) ?? null;
+        const wrong = seen.filter((f) => laid(f) !== laid(settled));
+        return JSON.stringify({ first: seen[0] ?? null, settled, rests: rests(), wrong });
         """#
 
-    /// A resize that changes the grid's columns, as the window's zoom or tiling does it (in one
-    /// step, not a live drag): the first frame the page draws at the new size must already have
-    /// the columns it settles on, never the old size's (lane FR1). The window goes back after.
-    static func checkResize(_ host: ShellHost) async -> (ok: Bool, detail: String) {
+    /// Resizes that change the grid's columns, as the window's zoom or tiling does it (in one step,
+    /// not a live drag): from the first frame the page draws at the new size, everything must
+    /// already stand as it settles, never as the old size had it. `widths` are the window's, one
+    /// after another; `folds` says that the sidebar goes or comes with each step. An
+    /// unseen window lies past every screen, so none is too wide for it. It goes back after.
+    static func checkResize(_ host: ShellHost, through widths: [Double], folds: Bool) async
+        -> (ok: Bool, detail: String)
+    {
         guard let window = host.window, window.isVisible else { return (false, "no window shown") }
         let before = window.frame
         defer { window.setFrame(before, display: true) }
+        func words(_ page: [String: Any]?) -> String {
+            guard let page else { return "nothing" }
+            func text(_ key: String) -> String { page[key].map { "\($0)" } ?? "?" }
+            let sidebar = page["sidebar"] as? Bool == true ? "beside" : "without"
+            return "\(text("cols")) columns of \(text("card")) pt \(sidebar) the sidebar"
+        }
+        func same(_ a: [String: Any]?, _ b: [String: Any]?, _ key: String) -> Bool {
+            (a?[key] as? NSObject) == (b?[key] as? NSObject)
+        }
         do {
             let trip = try await evaluate(in: host, backFromBoards, [:])
             guard trip["back"] as? Bool == true else { return (false, "no grid after Boards") }
-            let start = try await evaluate(in: host, resizeProbe, [:])
-            guard let cols = start["cols"] as? String, let width = start["w"] as? Double else {
-                return (false, "no grid to measure")
+            var steps: [String] = []
+            for (at, width) in widths.enumerated() {
+                let start = try await evaluate(in: host, resizeProbe, [:])
+                guard start["cols"] is String, let old = start["w"] as? Double else {
+                    return (false, "no grid to measure")
+                }
+                var frame = before
+                frame.size.width = width
+                // How long AppKit's resize held the main thread: about nothing when WebKit sends
+                // the new size to the page without waiting for its frame (then the window can show
+                // one frame of the page's old layers at the new size).
+                let clock = ContinuousClock.now
+                window.setFrame(frame, display: true)
+                let took = (ContinuousClock.now - clock).components
+                let held = took.seconds * 1000 + took.attoseconds / 1_000_000_000_000_000
+                // The first width is only where the steps begin.
+                if at == 0, old == width { continue }
+                let after = try await evaluate(in: host, resizeResult, [:])
+                if at == 0 { continue }
+                let first = after["first"] as? [String: Any]
+                let settled = after["settled"] as? [String: Any]
+                let wrong = after["wrong"] as? [[String: Any]] ?? []
+                steps.append(
+                    "\(Int(old)) pt, \(words(start)), to \(settled?["w"] ?? "?") pt: "
+                        + "first frame \(words(first)), settled \(words(settled)); the page's work "
+                        + "in that frame \(first?["ms"] ?? "?") ms; the resize held the window "
+                        + "\(held) ms")
+                func fails(_ why: String) -> (ok: Bool, detail: String) {
+                    (false, steps.joined(separator: "; ") + " (\(why))")
+                }
+                guard settled?["w"] as? Double == width else { return fails("not that wide") }
+                guard after["rests"] as? Bool == true else { return fails("does not rest") }
+                guard !same(start, settled, "cols") else { return fails("no change") }
+                guard same(start, settled, "sidebar") != folds else {
+                    return fails("the sidebar \(folds ? "stays" : "changes")")
+                }
+                if let one = wrong.first {
+                    return fails("\(wrong.count) frames otherwise, such as \(words(one))")
+                }
             }
-            var frame = before
-            frame.size.width = max(window.minSize.width, (before.width * 0.6).rounded())
-            // How long AppKit's resize held the main thread: about nothing when WebKit sends the
-            // new size to the page without waiting for its frame (then the window can show one
-            // frame of the page's old layers at the new size, the fault seen in round 4).
-            let clock = ContinuousClock.now
-            window.setFrame(frame, display: true)
-            let took = (ContinuousClock.now - clock).components
-            let held = took.seconds * 1000 + took.attoseconds / 1_000_000_000_000_000
-            let after = try await evaluate(in: host, resizeResult, [:])
-            let first = after["first"] as? [String: Any]
-            let drawn = first?["cols"] as? String
-            let settled = after["settled"] as? String
-            let detail =
-                "\(Int(width)) pt, \(cols) columns, to \(first?["w"] ?? "?") pt: "
-                + "first frame \(drawn ?? "?"), settled \(settled ?? "?"); the page's work in "
-                + "that frame \(first?["ms"] ?? "?") ms; the resize held the window \(held) ms"
-            guard first != nil, settled != cols else { return (false, detail + " (no change)") }
-            return (drawn == settled, detail)
+            return (true, steps.joined(separator: "; "))
         } catch {
             return (false, "\(error)")
         }

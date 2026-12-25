@@ -517,10 +517,15 @@ enum ShellSmoke {
                 parts["video"] as? String == "at once", text(parts["video"]))
 
             begin("resizing the window across a column")
-            let resized = await checkResize(host)
+            let resized = await checkResize(host, through: [1320, 960], folds: false)
             check(
                 "the first frame after a resize is laid out for the new size", resized.ok,
                 resized.detail)
+            // Under 900 the sidebar folds: it and the columns change in one frame.
+            let folded = await checkResize(host, through: [1320, 720, 1320], folds: true)
+            check(
+                "so is the first frame after one across the width at which the sidebar folds",
+                folded.ok, folded.detail)
 
             begin("running the host commands")
             // The appearance goes back to the system's however the commands end, even on a throw.
