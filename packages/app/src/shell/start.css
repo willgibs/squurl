@@ -269,7 +269,8 @@ body:has(
     --sq-start-arrive: var(--sq-dur-reduced);
     --sq-start-wait: 0s;
   }
-  .sq-shell[data-start-gone] .sq-toolbar-actions > :is(.sq-icon-button, .sq-divider-v) {
+  .sq-shell[data-start-gone] .sq-toolbar-actions > .sq-icon-button:not(.sq-shell-agents-button),
+  .sq-shell[data-start-gone] .sq-toolbar-actions > .sq-divider-v {
     animation-name: sq-start-arrive;
     animation-duration: var(--sq-dur-reduced);
   }
