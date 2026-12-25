@@ -166,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configuration.boardPicture = { try await library.value.core.pictureForApp($0) }
             configuration.boardPDF = { try await library.value.core.pdfForApp($0, drawn: $1) }
             configuration.panelSession = { try await library.value.openAppSession() }
+            configuration.windowStaysClosed = { try? await library.value.store.letGoOfLists() }
         }
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = checks?.isTemporary == true || sessionLibrary != nil
