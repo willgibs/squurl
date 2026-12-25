@@ -342,6 +342,14 @@ export function Shell({
   const inTrash = mode === "library" && view === "trash";
   const openId = collectionOf(view);
   const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
+  // Deleted while it shows, a collection gives way to the library, with what was searched for in it.
+  const { become } = at;
+  const wasOpen = useRef<CollectionID | null>(null);
+  const isListed = snap?.status === "ready";
+  useEffect(() => {
+    if (openCollection) wasOpen.current = openCollection.id;
+    else if (openId && openId === wasOpen.current && isListed) become("all");
+  }, [openCollection, openId, isListed, become]);
   const error = libraryError ?? rows.error;
 
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
