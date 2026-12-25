@@ -236,10 +236,11 @@ export function Everything(p: EverythingProps): ReactElement {
     const from = e.target as HTMLElement;
     const here = from === list.current;
     // From outside, the arrows start here and Escape goes back, as they do in the grid.
-    const elsewhere = "[role='toolbar'], nav, [role='menu'], [role='dialog']";
-    if (!here && (isTextField(from) || from.closest?.(elsewhere))) return;
+    if (!here && (isTextField(from) || from.closest?.("[role='menu'], [role='dialog']"))) return;
     const way = MOVES[e.key];
-    if (way && (here || e.key.startsWith("Arrow"))) {
+    // In a bar or a list of links the arrows are its own.
+    const barred = !here && !!from.closest?.("[role='toolbar'], nav");
+    if (way && !barred && (here || e.key.startsWith("Arrow"))) {
       list.current?.focus({ preventScroll: true });
       now.move(way);
     } else if (here && (e.key === "Enter" || e.key === " ") && on) {
