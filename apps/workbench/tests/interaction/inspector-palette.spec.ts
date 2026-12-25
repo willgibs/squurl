@@ -302,7 +302,7 @@ test("Show items of this color closes the focused view and shows the grid under 
     .click();
   await expect(panel(page)).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Color: F05A28. Remove", exact: true }),
+    page.getByRole("button", { name: "Color: Orange. Remove", exact: true }),
   ).toBeVisible();
   expect(await copied(page)).toEqual([]);
 });

@@ -69,7 +69,7 @@ test("two clicks open a picture without the bar, and closed its ring stands alon
   await expect(card(page, 1)).toHaveAttribute("aria-selected", "true");
   await page.waitForTimeout(400);
   expect((await seen(page)).stood).toHaveLength(0);
-  await expect(bar(page)).toHaveCount(0);
+  await expect(stands(page)).toHaveCount(0);
 
   // The same one, chosen again.
   await card(page, 1).click();

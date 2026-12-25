@@ -205,7 +205,7 @@ test("Closest color leads the Order; another order re-sorts the same set, not th
   page,
 }) => {
   await open(page, "chip");
-  const color = hexNumber(`#${((await chip(page).textContent()) ?? "").slice(6)}`);
+  const color = hexNumber((await libraryColors(page))[0] as string);
   const nearest = await answer(page, { color }, "nearest_color");
   await expect.poll(() => shown(page)).toEqual(nearest);
   const stored = () =>
