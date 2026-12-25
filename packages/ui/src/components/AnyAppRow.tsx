@@ -87,7 +87,7 @@ export function AnyAppRow(props: AnyAppRowProps): ReactElement {
           Press Keys…
         </button>
       ) : keys ? (
-        <>
+        <span className="sq-settings-actions">
           <span className="sq-settings-keys" data-off={props.works ? undefined : ""}>
             <KeyCombo keys={[...keys]} label={spoken(keys)} />
           </span>
@@ -97,9 +97,9 @@ export function AnyAppRow(props: AnyAppRowProps): ReactElement {
           <Button size="sm" onClick={props.onClear}>
             Turn Off
           </Button>
-        </>
+        </span>
       ) : (
-        <>
+        <span className="sq-settings-actions">
           <Button ref={change} size="sm" variant="quiet" onClick={() => onRecord(true)}>
             Choose Shortcut…
           </Button>
@@ -110,7 +110,7 @@ export function AnyAppRow(props: AnyAppRowProps): ReactElement {
           >
             Use {props.suggestion.keys.join(" ")}
           </Button>
-        </>
+        </span>
       )}
     </div>
   );

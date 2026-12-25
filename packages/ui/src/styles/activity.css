@@ -1,9 +1,9 @@
 /*
- * What agents did (board R8-6): "Recent activity" in the Agents page's right-hand column and the
- * Activity page. Values the board introduces stay literal: session header 12 / 12 / 6 / 14 (page
- * 14 / 16 / 6 / 18), app tile 20 px / radius 5, rows 44 px inset 4 px with radius 8, time 36 px
- * (66 px on a 12-hour clock, which "12:59 AM" fills), the "Undone" tag 18 px, the column's
- * buttons 24 px, the empty panel 240 px high.
+ * What agents did (board R8-6): the last session on the Agents page and all of them on the Activity
+ * page, drawn alike: the app's name with its time under it, and a change with its note under it, so
+ * that both hold in a narrow window. Values the board introduces stay literal: app tile 20 px /
+ * radius 5, rows inset 4 px with radius 8, time 36 px (66 px on a 12-hour clock, which "12:59 AM"
+ * fills), the "Undone" tag 18 px, the empty panel 240 px high.
  * The app tile keeps the built letter tile's colors (not the board's lighter dark tile).
  */
 @layer components {
@@ -28,9 +28,9 @@
   .sq-activity-head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--sq-space-2);
     min-width: 0;
-    padding: 12px 12px 6px 14px;
+    padding: 14px 16px 6px;
   }
   .sq-activity-tile {
     display: flex;
@@ -60,16 +60,16 @@
     text-overflow: ellipsis;
   }
   .sq-activity-app {
-    font: var(--sq-type-caption);
+    font: var(--sq-type-ui);
     font-weight: var(--sq-weight-semibold);
   }
   .sq-activity-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 44px;
+    min-height: 48px;
     margin: 0 4px;
-    padding: 0 12px 0 14px;
+    padding: 0 12px;
     border-radius: var(--sq-radius-row);
   }
   .sq-activity-row:hover,
@@ -129,8 +129,6 @@
   }
   .sq-activity .sq-button[data-size="sm"] {
     flex-shrink: 0;
-    height: 24px;
-    padding: 0 10px;
   }
   .sq-activity-tag {
     display: inline-flex;
@@ -150,9 +148,6 @@
     color: var(--sq-text-primary);
     cursor: default;
   }
-  .sq-activity-kept {
-    margin: 10px 4px 0;
-  }
   .sq-activity-empty {
     display: flex;
     flex-direction: column;
@@ -164,7 +159,6 @@
     text-align: center;
   }
 
-  /* The Activity page: the header and app on one line, the words and their note on one line. */
   .sq-activity-filter {
     flex-shrink: 1;
     align-self: flex-start;
@@ -184,51 +178,9 @@
     top: 0;
     z-index: 1;
   }
-  .sq-activity-page .sq-activity-head {
-    padding: 14px 16px 6px 18px;
-  }
-  .sq-activity-page .sq-activity-who,
-  .sq-activity-page .sq-activity-text {
-    flex-direction: row;
-    align-items: baseline;
-  }
-  .sq-activity-page .sq-activity-who {
-    gap: 8px;
-  }
-  /* The words keep their room: a note that does not fit beside them goes under them, where a row
-     has the height for it. */
-  .sq-activity-page .sq-activity-text {
-    flex-wrap: wrap;
-    gap: 2px 12px;
-  }
-  .sq-activity-page .sq-activity-app {
-    flex-shrink: 0;
-    max-width: 50%;
-    font: var(--sq-type-ui);
-    font-weight: var(--sq-weight-semibold);
-  }
-  .sq-activity-page .sq-activity-row {
-    padding: 0 16px 0 18px;
-  }
-  .sq-activity-page .sq-button[data-size="sm"] {
-    height: 28px;
-    padding: 0 12px;
-  }
-  .sq-activity-page .sq-activity-text .sq-agents-sub {
-    flex-shrink: 0;
-    max-width: 100%;
-  }
-  /* In a narrow page every note is under its words, so that the rows are alike, and words without
-     one may take its line. */
+  /* In a narrow page words without a note under them may take its line. */
   @container sq-agents (width < 516px) {
-    .sq-activity-page .sq-activity-row {
-      min-height: 48px;
-    }
-    .sq-activity-page .sq-activity-text {
-      flex-flow: column nowrap;
-      align-items: stretch;
-    }
-    .sq-activity-page .sq-activity-words:only-child {
+    .sq-activity-words:only-child {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;

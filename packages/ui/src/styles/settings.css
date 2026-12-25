@@ -100,7 +100,7 @@
     justify-content: space-between;
     gap: var(--sq-space-4);
     height: 56px;
-    padding: 0 16px 0 20px;
+    padding: 0 16px;
   }
   .sq-agents-stack {
     display: flex;
@@ -167,7 +167,7 @@
     display: flex;
     align-items: center;
     gap: var(--sq-space-4);
-    padding: 16px 16px 16px 20px;
+    padding: 16px;
   }
   .sq-agents-banner-icon {
     display: flex;
@@ -181,6 +181,8 @@
     color: var(--sq-text-primary);
   }
 
+  /* Down every page headings begin at its edge, and what is in a card 16 px from the card's; words
+     beside a small sign begin at 44. */
   /* Paired apps and the rest, then Recent activity under them as one section follows another. */
   .sq-agents-columns {
     display: grid;
@@ -199,7 +201,6 @@
     align-items: center;
     height: 28px;
     margin: 0 0 var(--sq-space-2);
-    padding: 0 4px;
     font: var(--sq-type-ui);
     font-weight: var(--sq-weight-semibold);
   }
@@ -335,7 +336,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-    padding: 24px;
+    padding: 16px;
   }
   .sq-agents-fault-icon {
     display: flex;
@@ -562,6 +563,7 @@
      Agents page's panel, its rows 44 px high with a title over a caption line. The board's values
      stay literal: the 64 px mark tile (radius 14) with a 16 px gap, and 20 px under the header. */
   .sq-settings-page {
+    container: sq-settings / inline-size;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -614,6 +616,23 @@
     flex: 1;
     flex-direction: column;
     min-width: 0;
+  }
+  /* The controls at a row's end. Two or more stand under the words in a narrow card, so that those
+     have its width. */
+  .sq-settings-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sq-space-2);
+  }
+  @container sq-settings (width < 480px) {
+    .sq-settings-row:has(> .sq-settings-actions > :nth-child(2)) {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .sq-settings-row:has(> .sq-settings-actions > :nth-child(2)) > .sq-settings-row-text {
+      flex: none;
+    }
   }
   .sq-settings-row-title {
     font: var(--sq-type-ui);
@@ -693,21 +712,12 @@
     display: block;
     width: fit-content;
   }
-  /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, its 24 px letter tile (radius 6)
-     beside the name and the state line under both; the note leads the page while the app runs
-     from a temporary place. The tile is the built one, in its size on the board. */
+  /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, built as an app's on the Agents
+     page: the letter tile beside the name and the state line; the note leads the page while the app
+     runs from a temporary place. */
   .sq-browser-row {
     min-height: 60px;
     padding: 8px 16px;
-  }
-  .sq-browser-text {
-    gap: 2px;
-  }
-  .sq-browser-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
   }
   /* A long name ends in an ellipsis before the switch; its tooltip holds the whole name. */
   .sq-browser-name-text {
@@ -715,12 +725,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .sq-agents-tile.sq-browser-tile {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    font-size: 12px;
   }
   /* The state line wraps as the row's other text does (looks pass, fault 4); a browser's name
      with no space in it breaks anywhere rather than pushing the switch out of the row. */
@@ -731,7 +735,7 @@
     margin-top: 24px;
   }
   .sq-browser-off {
-    margin: 12px 4px 0;
+    margin: 12px 0 0;
     font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
@@ -939,7 +943,7 @@
   }
   .sq-tags-none p {
     margin: 0;
-    padding: 20px;
+    padding: 16px;
     font: var(--sq-type-ui);
   }
   .sq-tags-notice {
@@ -997,7 +1001,7 @@
     align-items: stretch;
     justify-content: center;
     gap: 0;
-    padding: 6px 10px;
+    padding: 6px 7px;
   }
   .sq-tags-edit {
     display: flex;
@@ -1036,7 +1040,7 @@
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    margin: 8px 6px 4px;
+    margin: 8px 9px 4px;
     font: var(--sq-type-caption);
     color: var(--sq-text-primary);
   }
