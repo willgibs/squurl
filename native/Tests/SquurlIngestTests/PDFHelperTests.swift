@@ -904,6 +904,18 @@ extension PagePicture {
         }
     }
 
+    /// It can greet and be gone before Squurl has said a word to it.
+    @Test func aHelperThatIsGoneAtOnceDoesNotTakeSquurlAlong() throws {
+        let (own, its) = try PDFChild.line()
+        defer { close(own) }
+        var (isSet, size) = (Int32(0), socklen_t(MemoryLayout<Int32>.size))
+        try #require(getsockopt(own, SOL_SOCKET, SO_NOSIGPIPE, &isSet, &size) == 0 && isSet != 0)
+        close(its)
+        let sent = write(own, "ask", 3)
+        let error = errno
+        #expect(sent == -1 && error == EPIPE)
+    }
+
     /// An answer is no longer than the longest there is to its question, whatever it says and
     /// however much comes.
     @Test func anAnswerWithoutEndIsCutOff() throws {
