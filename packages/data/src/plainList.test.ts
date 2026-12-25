@@ -2,22 +2,22 @@ import type { CollectionID, Item, ItemFilter, ItemID, TagID } from "@squurl/api/
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
+import {
+  anyChange,
+  dice,
+  freshSeed,
+  KINDS,
+  type Kind,
+  plainLists,
+  settled,
+} from "./anyChange.fixture.ts";
 import { LibraryStore } from "./index.ts";
-import { chunk, LIMITS } from "./limits.ts";
+import { LIMITS } from "./limits.ts";
 import { belongs, follow, isPlain } from "./plainList.ts";
 import { ItemQuery, rowOf, rowsOf, type ViewQuery } from "./query.ts";
 
 const signal = new AbortController().signal;
 const quiet = (ms = 12) => new Promise((r) => setTimeout(r, ms));
-
-/** The same numbers for the same seed. */
-function dice(seed: number) {
-  let s = seed;
-  return (n: number) => {
-    s = (Math.imul(s, 1_103_515_245) + 12_345) >>> 0;
-    return (s >>> 8) % n;
-  };
-}
 
 /** A library whose saves were added on many days, several at one moment, and a clock that stands. */
 async function library(count: number) {
@@ -270,79 +270,26 @@ describe("a plain list that follows changes", () => {
   });
 
   // One series is always the same, and one is new each time: its number is in the test's name.
-  const fresh = Number(process.env.SQUURL_SEED) || (Date.now() % 1_000_000) + 1;
-  it.each([1, fresh])(
+  it.each([1, freshSeed()])(
     "ends as a fresh read after each of 300 changes (series %i)",
     async (seed) => {
       const t = await library(120);
       const roll = dice(seed);
-      const { collection, tag } = t;
-      const queries: ViewQuery[] = (["newest", "oldest"] as const).flatMap((sort) => [
-        { filter: {}, sort },
-        { filter: { scope: "unsorted" }, sort },
-        { filter: { scope: "hidden" }, sort },
-        { filter: { scope: "trash" }, sort },
-        { filter: { scope: "all", kinds: ["note"] }, sort },
-        { filter: { collectionIds: [collection] }, sort },
-        { filter: { tagIds: [tag] }, sort },
-        { filter: { untagged: true }, sort },
-      ]);
       const lists: ItemQuery[] = [];
-      for (const query of queries) lists.push(await t.list(query, 2));
+      for (const query of plainLists(t)) lists.push(await t.list(query, 2));
       t.store.onItemsChanged((change) => {
         for (const q of lists) q.changed(change);
       });
       const ids = (await t.held({ filter: { scope: "all" }, sort: "newest" })).map((r) => r[0]);
+      const done = new Set<Kind | null>();
       for (let step = 0; step < 300; step++) {
-        const count = roll(12) === 0 ? 60 : 1 + roll(3);
-        const some = Array.from({ length: count }, () => ids[roll(ids.length)] as ItemID);
-        const itemIds = [...new Set(some)];
-        const { call } = t.core;
-        const doing: (() => Promise<unknown>)[] = [
-          () => call("items.update", { id: itemIds[0] as ItemID, title: `Wall ${step}` }),
-          () => call("items.trash", { ids: itemIds }),
-          () => call("items.restore", { ids: itemIds }),
-          () => call("items.hide", { ids: itemIds }),
-          () => call("items.unhide", { ids: itemIds }),
-          () => call("tags.add", { name: `tag ${roll(3)}`, itemIds }),
-          () => call("tags.remove", { id: tag, itemIds }),
-          () => call("collections.addItems", { id: collection, itemIds }),
-          () => call("collections.removeItems", { id: collection, itemIds }),
-          async () => {
-            const inputs = Array.from({ length: count }, (_, i) => ({
-              kind: "note" as const,
-              text: `Note ${step}.${i}`,
-            }));
-            for (const part of chunk(inputs, LIMITS.addInputs))
-              for (const made of (await call("items.add", { inputs: part })).outcomes)
-                if ("id" in made && made.id) ids.push(made.id);
-          },
-          async () => {
-            const { activities } = await call("history.list", { limit: 5 });
-            const last = activities[roll(activities.length)];
-            if (last) await call("history.undo", { target: { kind: "activity", id: last.id } });
-          },
-        ];
-        // What cannot be done now (an undo of what changed since) is refused, and changes nothing.
-        await doing[roll(doing.length)]?.().catch(() => {});
+        done.add(await anyChange(t.core, roll, step, ids, t));
         // Some changes come while the one before is still being read.
         if (roll(3) === 0) continue;
         await quiet(4);
-        for (let waited = 0; waited < 400; waited += 4) {
-          const settled = await Promise.all(
-            lists.map(
-              async (q) => JSON.stringify(q.rows()) === JSON.stringify(await t.held(q.query)),
-            ),
-          );
-          if (settled.every(Boolean)) break;
-          await quiet(4);
-        }
-        for (const q of lists) {
-          const said = { step, query: q.query, rows: q.rows(), total: q.total };
-          const rows = await t.held(q.query);
-          expect(said).toEqual({ step, query: q.query, rows, total: rows.length });
-        }
+        expect(await settled(t.core, lists, 100, () => quiet(4)), `change ${step}`).toEqual([]);
       }
+      expect(KINDS.filter((kind) => !done.has(kind))).toEqual([]);
       expect(t.asked()["items.get"]).toBeGreaterThan(300);
       for (const q of lists) q.dispose();
       t.store.dispose();
