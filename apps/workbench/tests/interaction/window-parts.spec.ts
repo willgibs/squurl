@@ -75,6 +75,8 @@ test("up and down go through the sidebar, over its sections, and stay at its end
   await page.keyboard.press("ArrowUp");
   await expect(link(rows, "All")).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await expect(link(rows, "Go to Collections")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(link(rows, "Typography")).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowDown");
@@ -84,6 +86,18 @@ test("up and down go through the sidebar, over its sections, and stay at its end
   expect(await place(page)).toBe("places");
   await page.keyboard.press(back(tabKey(browserName)));
   await expect(rows.locator("[aria-current='page']")).toBeFocused();
+});
+
+test("on the Collections page F6 comes to its heading in the sidebar", async ({ page }) => {
+  await openStory(page, "app-views--inbox-open");
+  const heading = link(sidebar(page), "Go to Collections");
+  await heading.focus();
+  await page.keyboard.press("Enter");
+  await expect(heading).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("F6");
+  expect(await place(page)).toBe("places");
+  await page.keyboard.press("Shift+F6");
+  await expect(heading).toBeFocused();
 });
 
 test("F6 goes from part to part, Shift F6 back", async ({ page }) => {
