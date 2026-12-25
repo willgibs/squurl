@@ -27,6 +27,7 @@ import { isTextField } from "../shell/keys.ts";
 import { errorText } from "../shell/messages.ts";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import {
+  footMargin,
   MARGIN,
   MARGIN_TOP,
   type Point,
@@ -57,6 +58,7 @@ import {
   pushed,
   rectOn,
   sameFrame,
+  showsCorner,
   viewOf,
 } from "./places.ts";
 import { cancelRides, ride, type Travel } from "./ride.ts";
@@ -318,8 +320,11 @@ export function usePointed(p: PointedOnStage): Pointed {
   const words = useRef("");
   const toStage = () => props.current.root()?.focus({ preventScroll: true });
   const room = (): Rect => {
-    const r = stageRect(props.current.stage);
-    return { x: r.x + 8, y: MARGIN_TOP - 4, w: r.w - 16, h: r.h - MARGIN_TOP - 20 };
+    const { stage } = props.current;
+    const r = stageRect(stage);
+    // Clear of the view's controls, and of what stands at the foot where a picture is sorted.
+    const foot = footMargin(stage) > MARGIN ? footMargin(stage) : MARGIN / 2;
+    return { x: r.x + 8, y: MARGIN_TOP - 4, w: r.w - 16, h: r.h - MARGIN_TOP + 4 - foot };
   };
 
   const ask = (byKeys: boolean): void => {
@@ -574,6 +579,16 @@ export function usePointed(p: PointedOnStage): Pointed {
     else write(h.frame, h.page);
     return true;
   };
+  /** The detail at a point of the window, as the picture is drawn now. */
+  const under = (to: Point): ItemDetail | undefined => {
+    const P = props.current;
+    const on = P.drawn();
+    const seen = stageRect(P.stage);
+    const there = live.current.here.filter(
+      (d) => d.id === now.current.gone || showsCorner(rectOn(d.place, on), seen),
+    );
+    return partAt(to, there, on);
+  };
   const click = (e: ReactMouseEvent): boolean => {
     if (e.detail <= 1) pressed.current = null;
     if (mine.current || making()) {
@@ -582,7 +597,7 @@ export function usePointed(p: PointedOnStage): Pointed {
     }
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !props.current.shows) return false;
     // On its way a picture is pressed where it is seen.
-    const d = partAt(at(e), live.current.here, props.current.drawn());
+    const d = under(at(e));
     if (!d) return false;
     // The second of a double click is not another press.
     if (e.detail > 1) return true;
@@ -614,7 +629,7 @@ export function usePointed(p: PointedOnStage): Pointed {
       }
       return;
     }
-    const d = over && !was.asked ? partAt(to, live.current.here, on) : undefined;
+    const d = over && !was.asked ? under(to) : undefined;
     // With many, how clear each is goes by where the pointer is.
     const many = live.current.here.length > ALL_SHOWN;
     if (!many) now.current.pointer = to;
@@ -630,7 +645,7 @@ export function usePointed(p: PointedOnStage): Pointed {
     if (!to || now.current.hand || now.current.byList) return;
     const free = !!document.elementFromPoint(to.x, to.y)?.closest(".sq-focus-stage");
     const over = free && distanceTo(to, props.current.drawn()) <= OUT;
-    const d = over ? partAt(to, live.current.here, props.current.drawn()) : undefined;
+    const d = over ? under(to) : undefined;
     set({ over, hot: now.current.asked ? null : (d?.id ?? null) });
   });
   /** A press beside the stage is for what is there, and keeps what is in the hand. */
@@ -817,6 +832,8 @@ export function usePointed(p: PointedOnStage): Pointed {
   const row = said ? details.indexOf(said) : -1;
   const inList = p.listed && row < rowsShown(details.length, open);
   const space = room();
+  const footing = footMargin(p.stage);
+  const hintFoot = footing > MARGIN ? footing + 8 : MARGIN / 2;
   const beside =
     (said?.words && !inList && !N.byList) || hand?.field || (hint && !p.listed && !p.lined) ? (
       <div className="sq-pointed">
@@ -843,7 +860,9 @@ export function usePointed(p: PointedOnStage): Pointed {
             onDrop={cancel}
           />
         ) : null}
-        {hint && !p.listed && !p.lined ? <Hint text={hint} stage={p.stage} foot={MARGIN} /> : null}
+        {hint && !p.listed && !p.lined ? (
+          <Hint text={hint} stage={p.stage} foot={hintFoot} />
+        ) : null}
       </div>
     ) : null;
 

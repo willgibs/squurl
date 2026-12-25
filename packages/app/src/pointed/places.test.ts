@@ -17,6 +17,7 @@ import {
   pulled,
   pushed,
   rectOn,
+  showsCorner,
   viewOf,
 } from "./places.ts";
 
@@ -93,6 +94,13 @@ describe("under the pointer", () => {
     expect(partAt({ x: 397, y: 500 }, parts, on)?.id).toBe(2);
     expect(partAt({ x: 390, y: 500 }, parts, on)?.id).toBe(1);
     expect(partAt({ x: 1010, y: 500 }, parts, on)).toBeUndefined();
+  });
+  it("knows a part by its corners: with none in sight it is not there to be pressed", () => {
+    const room = { x: 0, y: 0, w: 500, h: 400 };
+    expect(showsCorner({ x: 100, y: 100, w: 900, h: 900 }, room)).toBe(true);
+    expect(showsCorner({ x: -10, y: -10, w: 900, h: 900 }, room)).toBe(false);
+    // Its side is in sight, and none of its corners.
+    expect(showsCorner({ x: 100, y: -10, w: 900, h: 900 }, room)).toBe(false);
   });
   it("shows all of a dozen, and of more the six nearest at most", () => {
     const row = (n: number) =>

@@ -93,6 +93,15 @@ export function distanceTo(p: Point, r: Rect): number {
   return Math.hypot(gap(p.x, r.x, r.w), gap(p.y, r.y, r.h));
 }
 
+/** Whether any corner of a part is in the room: with none in sight nothing says that it is there. */
+export function showsCorner(part: Rect, room: Rect): boolean {
+  const within = (v: number, from: number, long: number) => v >= from && v <= from + long;
+  return [part.x, part.x + part.w].some(
+    (x) =>
+      within(x, room.x, room.w) && [part.y, part.y + part.h].some((y) => within(y, room.y, room.h)),
+  );
+}
+
 /** The part a point is in, its corners included: of several the smallest, which lies in the others. */
 export function partAt<T extends { place: Frame }>(
   p: Point,

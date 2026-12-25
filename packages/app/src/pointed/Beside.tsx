@@ -118,11 +118,7 @@ export function Field(
 export function Hint(p: { text: string; stage: Stage; foot: number }): ReactElement {
   const r = stageRect(p.stage);
   return (
-    <Glass
-      className="sq-pointed-hint"
-      style={{ left: r.x + r.w / 2, bottom: p.foot / 2 }}
-      role="note"
-    >
+    <Glass className="sq-pointed-hint" style={{ left: r.x + r.w / 2, bottom: p.foot }} role="note">
       <b>{p.text}</b>
       <span>Esc to cancel</span>
     </Glass>
