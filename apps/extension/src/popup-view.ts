@@ -1,7 +1,15 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
 // The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
 // two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
-import { isPicture, type LastSave, plain, type Reading, type Session } from "./last-save.ts";
+import {
+  type ChosenSave,
+  isPicture,
+  type LastSave,
+  MARK,
+  plain,
+  type Reading,
+  type Session,
+} from "./last-save.ts";
 import type { SaveKind } from "./request.ts";
 import type { Connection, FailReason } from "./state.ts";
 import type { Extent } from "./whole-page.ts";
@@ -18,7 +26,7 @@ export interface View {
   title: string;
   lines: string[];
   steps: string[];
-  /** "Save This Page", its switch and the two captures: shown, dimmed, or absent (not
+  /** "Save This Page", its switch, "Choose Pictures…" and the two captures: shown, dimmed, or absent (not
    * connected). */
   rows: "on" | "off" | undefined;
   row: { name: string; detail: string; thumb?: string | undefined } | undefined;
@@ -82,7 +90,7 @@ const STATUS: Record<Connection, View["status"]> = {
   unknown: undefined,
 };
 
-const FOOT = "To save one image or link, right-click it.";
+const FOOT = "To save one image, video or link, right-click it.";
 const IDLE = "Items go to your Inbox in Squurl, on this Mac.";
 const OWN_PAGE = "This is one of the browser’s own pages. Squurl cannot save it.";
 /** What the row says a save is of. */
@@ -93,6 +101,7 @@ const DETAIL: Record<SaveKind, string> = {
   page: "page",
   capture: "picture of the page",
   whole: "picture of the page",
+  pictures: "pictures",
 };
 const NAME_MAX = 44;
 const DETAIL_MAX = 40;
@@ -109,7 +118,8 @@ export function shortenMiddle(text: string, max: number): string {
 function row(last: LastSave): View["row"] {
   const site = plain(last.site);
   const name = plain(last.name) || site;
-  const what = DETAIL[last.kind];
+  const what =
+    last.chosen === undefined ? DETAIL[last.kind] : counted(last.chosen.marks.length, last.chosen);
   const detail = site === "" ? what : `${shortenMiddle(site, DETAIL_MAX)} · ${what}`;
   const shown = { name: shortenMiddle(name, NAME_MAX), detail };
   return (isPicture(last.kind) || last.kind === "page") && last.thumb !== undefined
@@ -132,6 +142,114 @@ function connect(status: View["status"]): View {
 
 function base(status: View["status"], title: string, lines: string[]): View {
   return { status, title, lines, steps: [], rows: "on", row: undefined, actions: [], foot: FOOT };
+}
+
+/** "1 picture", "12 pictures", "3 videos" or, where both were chosen, "4 items". */
+export function counted(count: number, { what }: Pick<ChosenSave, "what">): string {
+  return count === 1 ? `1 ${what}` : `${count} ${what}s`;
+}
+
+/** The same lines for more than one, where they differ. */
+const PLURAL: Partial<Record<keyof typeof REASON_LINES, string>> = {
+  site: "The site did not send them. They may need you to be signed in, or they may have moved.",
+  address: "These addresses cannot be saved.",
+  fileTooLarge:
+    "They are over 64 MB, more than Squurl fetches. Download them and drag them into Squurl.",
+};
+
+/** What became of the pictures of a page that were saved together. */
+function picturesView(
+  status: View["status"],
+  last: LastSave,
+  chosen: ChosenSave,
+  open: Action[],
+  queued: string,
+): View {
+  const of = chosen.marks.length;
+  const count = (mark: string) => chosen.marks.split(mark).length - 1;
+  const [there, waits, failed] = [count(MARK.there), count(MARK.queued), count(MARK.failed)];
+  const kept = count(MARK.saved) + there + waits;
+  const all = counted(of, chosen);
+  const view = (title: string, lines: string[]) => ({
+    ...base(status, title, lines),
+    row: row(last),
+  });
+  if (last.phase === "saving") {
+    return {
+      ...view(`Saving ${all}`, [
+        "You can keep browsing; the icon shows a check when everything is in.",
+      ]),
+      progress: (of - count(MARK.waiting)) / of,
+      actions: ["stop"],
+    };
+  }
+  const line = lineOf(last);
+  const why = (failed > 1 ? PLURAL[line] : undefined) ?? REASON_LINES[line];
+  const retry: Action[] = chosen.again.length > 0 ? ["retry"] : [];
+  if (kept === 0) {
+    return failed === 0
+      ? view("Nothing was saved", ["Stopped before the first one."])
+      : {
+          ...view(`Could not save ${of === 1 ? `this ${chosen.what}` : `these ${all}`}`, [why]),
+          actions: retry,
+        };
+  }
+  const lines: string[] = [];
+  if (waits > 0) lines.push(queued);
+  else if (there < kept)
+    lines.push(`${kept === 1 ? "It is" : "They are"} in your Inbox in Squurl.`);
+  if (there > 0) {
+    const some =
+      there === kept
+        ? kept === 1
+          ? "It was"
+          : "They were"
+        : there === 1
+          ? "1 of them was"
+          : `${there} of them were`;
+    lines.push(`${some} in Squurl already.`);
+  }
+  if (failed > 0) lines.push(`${failed} could not be saved. ${why}`);
+  if (chosen.stopped) lines.push("Stopped before the rest.");
+  const title = waits > 0 ? "Saved for later" : `Saved ${kept < of ? `${kept} of ${all}` : all}`;
+  return { ...view(title, lines), actions: [...open, ...retry] };
+}
+
+/** Why one of several pictures failed, for that picture alone. */
+export function whyFailed(reason: FailReason): string {
+  const line = REASONS[reason] ?? "time";
+  return line === "connect" ? "Turn on this browser in Squurl’s Settings." : REASON_LINES[line];
+}
+
+/**
+ * What became of the pictures that were sent, for the wall's own bar: each number counts others, so
+ * that together they are all that were chosen. Why one failed is said of that picture.
+ */
+export function tally(marks: string): string {
+  const count = (mark: string) => marks.split(mark).length - 1;
+  const were = (n: number) => (n === 1 ? "was" : "were");
+  const [there, failed, unsent] = [count(MARK.there), count(MARK.failed), count(MARK.waiting)];
+  const said = (parts: [number, string][]) => {
+    const some = parts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);
+    return some.length === 0 ? [] : [`${some.join(", ")}.`];
+  };
+  return [
+    ...said([
+      [count(MARK.saved), "saved to your Inbox"],
+      [count(MARK.queued), "saved for later"],
+      [there, `${were(there)} in Squurl already`],
+    ]),
+    ...said([
+      [failed, "could not be saved"],
+      [unsent, `${were(unsent)} not sent`],
+    ]),
+  ].join(" ");
+}
+
+/** The line for why a save failed; the three steps are shown elsewhere. */
+function lineOf(last: LastSave): keyof typeof REASON_LINES {
+  const reason = REASONS[last.reason ?? "unknown"] ?? "time";
+  return reason === "connect" ? "time" : reason;
 }
 
 function noun(kind: Exclude<SaveKind, "capture" | "whole">): string {
@@ -202,6 +320,24 @@ export function viewFor({
   // Show in Squurl needs the item the app saved; while Squurl is closed it can only be opened.
   const done: Action[] = closed ? ["open"] : last.item !== undefined ? ["show"] : [];
   const held = last.kind === "whole" ? heldBy(last.extent) : [];
+  // Kept also when Squurl is open, with no library or with no time to answer.
+  const queued = (one: "this" | "these") =>
+    away
+      ? `Squurl’s library is away. It will add ${one} when the library is back.`
+      : connection === "connected"
+        ? `Squurl is open. It adds ${one} to your Inbox by itself.`
+        : `Squurl is closed. It will add ${one} the next time it opens.`;
+  if (last.chosen !== undefined) {
+    const lost = last.phase === "failed" && REASONS[last.reason ?? "unknown"] === "connect";
+    if (lost && !reachable) return connect(STATUS.not_connected);
+    return picturesView(
+      status,
+      last,
+      last.chosen,
+      last.phase === "queued" ? ["open"] : done,
+      queued(last.chosen.marks.length === 1 ? "this" : "these"),
+    );
+  }
   switch (last.phase) {
     case "saving":
       return {
@@ -238,15 +374,7 @@ export function viewFor({
           };
     case "queued":
       return {
-        ...base(status, "Saved for later", [
-          // Kept also when Squurl is open, with no library or with no time to answer.
-          away
-            ? "Squurl’s library is away. It will add this when the library is back."
-            : connection === "connected"
-              ? "Squurl is open. It adds this to your Inbox by itself."
-              : "Squurl is closed. It will add this the next time it opens.",
-          ...held,
-        ]),
+        ...base(status, "Saved for later", [queued("this"), ...held]),
         row: row(last),
         actions: ["open"],
       };
@@ -254,14 +382,13 @@ export function viewFor({
       const reason = REASONS[last.reason ?? "unknown"] ?? "time";
       // Not connected when it failed; once the browser is connected, Try again is the way on.
       if (reason === "connect" && !reachable) return connect(STATUS.not_connected);
-      const line = REASON_LINES[reason === "connect" ? "time" : reason];
       return {
         ...base(
           status,
           isPicture(last.kind)
             ? "Could not capture this page"
             : `Could not save ${noun(last.kind)}`,
-          [line],
+          [REASON_LINES[lineOf(last)]],
         ),
         row: row(last),
         actions:

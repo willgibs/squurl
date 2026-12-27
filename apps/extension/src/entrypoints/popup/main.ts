@@ -1,7 +1,8 @@
 // The popup: explains the badge from the last save and the connection kept in
 // `chrome.storage.session`. It builds its page with text nodes only (names and sites are text from
 // outside), makes no network request and fetches no picture: the small picture of a capture or a
-// saved page is a `data:` URL the worker made from the bytes it sent.
+// saved page is a `data:` URL the worker made from the bytes it sent. Only the wall of Choose
+// Pictures… loads any, in a frame of its own (wall-panel.ts).
 import { addsPicture, keepAddsPicture } from "../../kept.ts";
 import { type LastSave, readSession, SESSION, type Session } from "../../last-save.ts";
 import { type Action, type TabKind, type View, viewFor } from "../../popup-view.ts";
@@ -61,8 +62,9 @@ function render(view: View, kind: string | undefined): void {
       img.alt = "";
       th.append(img);
     } else {
-      const own = kind === "image" || kind === "video";
-      const glyph = byId(own ? `${kind}-glyph` : "link-glyph") as HTMLTemplateElement;
+      const sign =
+        kind === "image" || kind === "pictures" ? "image" : kind === "video" ? "video" : "link";
+      const glyph = byId(`${sign}-glyph`) as HTMLTemplateElement;
       th.append(glyph.content.cloneNode(true));
     }
     item.append(th);
@@ -172,6 +174,14 @@ byId("capture").addEventListener("click", (event) => {
 });
 byId("whole").addEventListener("click", (event) => {
   if (event.detail <= 1) captureWhole();
+});
+byId("pictures").addEventListener("click", async (event) => {
+  if (event.detail > 1) return;
+  // Inside the press, before anything else; the wall's own code comes only now.
+  const asked = askForPage().catch(() => false);
+  const { openWall } = await import("../../wall-panel.ts");
+  // A press of a key has no place to it.
+  await openWall(asked, askForPage, event.detail === 0);
 });
 withPicture.addEventListener("click", () => {
   turn(!isOn());

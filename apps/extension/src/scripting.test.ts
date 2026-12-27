@@ -10,6 +10,7 @@ import {
   PERMISSIONS,
 } from "./build-check.ts";
 import { inPage } from "./in-page.ts";
+import { picturesInPage } from "./in-page-pictures.ts";
 
 const icons = Object.fromEntries(ICON_SIZES.map((s) => [s, `icon/${s}.png`]));
 const png = Object.fromEntries(Object.values(icons).map((path) => [path, ""]));
@@ -96,6 +97,31 @@ test("what runs in a page reads no text, field or address, and changes no elemen
     "classList",
     "dataset",
     "append",
+  ]) {
+    expect(code.match(new RegExp(`\\b${word}\\b`)), word).toBeNull();
+  }
+  expect(code).not.toMatch(/\.style\b/);
+});
+
+test("what looks for pictures reads no text and no field, sends nothing and changes no element", () => {
+  const code = picturesInPage.toString();
+  for (const word of [
+    "textContent",
+    "innerText",
+    "innerHTML",
+    "outerHTML",
+    "value",
+    "cookie",
+    "localStorage",
+    "fetch",
+    "XMLHttpRequest",
+    "sendBeacon",
+    "postMessage",
+    "dispatchEvent",
+    "setAttribute",
+    "classList",
+    "append",
+    "click",
   ]) {
     expect(code.match(new RegExp(`\\b${word}\\b`)), word).toBeNull();
   }

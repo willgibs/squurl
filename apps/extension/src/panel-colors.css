@@ -1,0 +1,38 @@
+/* The panel's and the wall's colors. Values copied from packages/tokens/src/tokens.css (the tokens
+   choose dark by attribute and the whole file would outweigh the panel): grounds
+   --sq-surface-raised, text --sq-text-primary and --sq-text-secondary, --sq-icon-default,
+   --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent and --sq-accent-on,
+   --sq-focus-gap and --sq-focus-line, the rows' highlight --sq-fill-current, and ink with the text
+   on it, --sq-text-on-ink. */
+:root {
+  color-scheme: light dark;
+  --ground: #ffffff;
+  --ink: #161616;
+  --sec: #5c5c60;
+  --icon: #2c2c2e;
+  --div: rgba(0, 0, 0, 0.12);
+  --ctl: rgba(0, 0, 0, 0.05);
+  --outline: rgba(0, 0, 0, 0.2);
+  --cur: rgba(0, 0, 0, 0.06);
+  --accent: #e5531a;
+  --focus-gap: #ffffff;
+  --focus-line: #7f2a08;
+  --on-ink: #ffffff;
+  --on-accent: #0f0f10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1c1c1e;
+    --ink: #f2f2f3;
+    --sec: #a1a1a6;
+    --icon: #e5e5e7;
+    --div: rgba(255, 255, 255, 0.1);
+    --ctl: rgba(255, 255, 255, 0.08);
+    --outline: rgba(255, 255, 255, 0.2);
+    --cur: rgba(255, 255, 255, 0.09);
+    --accent: #ff7a3d;
+    --focus-gap: #0f0f10;
+    --focus-line: #ff9a66;
+    --on-ink: #0f0f10;
+  }
+}

@@ -6,7 +6,7 @@ import { APP_VERSION_PATTERN } from "./state.ts";
 /** Exactly the permissions the extension is installed with, sorted. */
 export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging", "storage"];
 
-/** The one the extension may ask for, inside the press on Capture Whole Page, and gives back. */
+/** The one the extension may ask for, inside a press that reads the page, and gives back. */
 export const OPTIONAL_PERMISSIONS = ["scripting"];
 
 /** The icon sizes the manifest lists, for the store and the toolbar button (made by `just icons`). */

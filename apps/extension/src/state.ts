@@ -40,6 +40,8 @@ export type State =
       /** With queued: the app is open, and its library is away. */
       away?: boolean;
       item?: string | undefined;
+      /** It was in the library already. */
+      there?: true;
       /** The app put the picture that came with the page on its link. */
       picture?: true;
     }
@@ -269,6 +271,7 @@ export function stateFromSave(reply: unknown, id: string): State {
         kind: "saved",
         queued: false,
         ...(typeof item === "string" && ITEM_ID_PATTERN.test(item) && { item }),
+        ...(outcome["status"] === "duplicate" && { there: true }),
         ...(outcome["picture"] === "added" && { picture: true }),
       };
     }
@@ -291,6 +294,23 @@ export function stateFromSave(reply: unknown, id: string): State {
   }
 
   return problem("bad_reply");
+}
+
+/** The states after an `items.add` request of `count` inputs, in their order. */
+export function statesFromSave(reply: unknown, id: string, count: number): State[] {
+  const result = isObj(reply) ? reply["result"] : undefined;
+  const outcomes: unknown[] =
+    isObj(result) && Array.isArray(result["outcomes"]) ? result["outcomes"] : [];
+  // Anything but an answer to each of them holds for all of them alike.
+  if (!isObj(reply) || outcomes.length !== count) {
+    return new Array<State>(count).fill(
+      outcomes.length > 0 ? problem("bad_reply") : stateFromSave(reply, id),
+    );
+  }
+  return outcomes.map((_, index) => {
+    const own = outcomes.filter((one) => isObj(one) && one["index"] === index);
+    return stateFromSave({ ...reply, result: { outcomes: own } }, id);
+  });
 }
 
 /** Chrome's wording when the host manifest is missing or does not list this extension. */

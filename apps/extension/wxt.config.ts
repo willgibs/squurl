@@ -51,9 +51,9 @@ export default defineConfig({
     // and the one choice src/kept.ts keeps; no install warning. No host permissions: the app fetches
     // what is saved.
     permissions: ["activeTab", "contextMenus", "nativeMessaging", "storage"],
-    // The extension runs nothing in a page, except when a person presses Capture Whole Page: then it
-    // scrolls that page to its end and back. It does not have this permission until that press, and
-    // gives it back when the page is done, stopped or failed (src/scripting.ts).
+    // The extension runs nothing in a page, except when a person presses Capture Whole Page or Choose
+    // Pictures…: it asks for this inside the press and gives it back when the page is done, stopped or
+    // failed (src/scripting.ts).
     optional_permissions: ["scripting"],
     ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
   }),

@@ -6,9 +6,9 @@ import type { AddDataInput, AddUrlInput, ItemsAddParams, RequestEnvelope } from 
 export const MAX_URL_LENGTH = 4096;
 export const MAX_TITLE_CODE_POINTS = 500;
 
-/** What a save is of; `capture` is a picture of what the tab shows and `whole` one of the page from
+/** What a save is of; `pictures` are those chosen in the wall, `capture` is a picture of what the tab shows and `whole` one of the page from
  * top to bottom (the popup's second and third rows). */
-export type SaveKind = "image" | "video" | "link" | "page" | "capture" | "whole";
+export type SaveKind = "image" | "video" | "link" | "page" | "capture" | "whole" | "pictures";
 
 /** What a context-menu click gives us, narrowed to the fields we read. */
 export interface ClickInfo {
@@ -132,6 +132,43 @@ export function buildSave(
     if (title !== undefined) input.sourceTitle = title;
   }
   return { ok: true, request: { v: 1, id, command: "items.add", params: { inputs: [input] } } };
+}
+
+/** One picture or video that was chosen in the wall. */
+export interface Chosen {
+  kind: "image" | "video";
+  address: string;
+}
+
+/** The chosen pictures in a message or in storage; anything else in it is passed over. */
+export function chosenFrom(raw: unknown): Chosen[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((one) => {
+    const { kind, address } = (one ?? {}) as Record<string, unknown>;
+    const target = cleanUrl(address);
+    return (kind === "image" || kind === "video") && "url" in target
+      ? [{ kind, address: target.url }]
+      : [];
+  });
+}
+
+/**
+ * The `items.add` request for several pictures of one page: each as the menu's Save Image to Squurl
+ * sends it, in their order.
+ */
+export function buildPictures(
+  chosen: Chosen[],
+  info: ClickInfo,
+  tabTitle: unknown,
+  id: string = nextRequestId(),
+): BuildResult {
+  const inputs: AddUrlInput[] = [];
+  for (const { kind, address } of chosen) {
+    const one = buildSave(kind, { srcUrl: address, pageUrl: info.pageUrl }, tabTitle, id);
+    if (!one.ok) return one;
+    inputs.push(...(one.request.params.inputs as AddUrlInput[]));
+  }
+  return { ok: true, request: { v: 1, id, command: "items.add", params: { inputs } } };
 }
 
 /** A picture of the visible tab, as bytes the browser gave (never fetched). */

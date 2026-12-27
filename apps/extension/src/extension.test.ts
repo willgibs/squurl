@@ -257,7 +257,10 @@ describe("state mapping", () => {
   test("added and duplicate are saved", () => {
     const saved = { kind: "saved", queued: false };
     expect(stateFromSave(ok({ status: "added", index: 0, id: "itm_1" }), id)).toEqual(saved);
-    expect(stateFromSave(ok({ status: "duplicate", index: 0, id: "itm_1" }), id)).toEqual(saved);
+    expect(stateFromSave(ok({ status: "duplicate", index: 0, id: "itm_1" }), id)).toEqual({
+      ...saved,
+      there: true,
+    });
   });
 
   test("queued is saved, to be added when the app opens", () => {

@@ -4,7 +4,9 @@ import { type PageCamera, pagePicture } from "./page-picture.ts";
 import {
   type BuildResult,
   buildCapture,
+  buildPictures,
   buildSave,
+  type Chosen,
   type ClickInfo,
   type Picture,
   type SaveKind,
@@ -15,10 +17,12 @@ import {
   type Connection,
   connectionFromFailure,
   connectionFromStatus,
+  type FailReason,
   type State,
   stateFromSave,
   stateFromStatus,
   stateFromTransportError,
+  statesFromSave,
   waitingFromStatus,
 } from "./state.ts";
 
@@ -189,6 +193,72 @@ async function sendBuilt(send: Send, built: BuildResult, timeoutMs: number): Pro
   } catch (error) {
     return fromError(error);
   }
+}
+
+/** Pictures in one request: one row in Squurl's Activity, and one answer. */
+export const TOGETHER = 10;
+/** Requests on their way at once; the app fetches two pictures at a time for each. */
+const AT_ONCE = 2;
+/** The host gives a request up after 120 seconds and says so. */
+export const PICTURES_TIMEOUT_MS = 125_000;
+/** What holds for the next request as well: there is no use in sending it. */
+const FOR_ALL = new Set<FailReason>([
+  "not_installed",
+  "not_paired",
+  "revoked",
+  "refused",
+  "spool_full",
+  "app_too_old",
+  "extension_too_old",
+]);
+
+/**
+ * Saves the pictures chosen in the wall, some at a time. `progress` is told what became of each so
+ * far (undefined: nothing yet), and once `signal` is aborted no more are sent. Never rejects; what
+ * was never sent stays undefined.
+ */
+export async function savePictures(
+  send: Send,
+  chosen: Chosen[],
+  info: ClickInfo,
+  tabTitle: unknown,
+  {
+    signal,
+    progress = async () => {},
+    timeoutMs = PICTURES_TIMEOUT_MS,
+  }: {
+    signal?: AbortSignal | undefined;
+    progress?: (states: (State | undefined)[]) => Promise<void>;
+    timeoutMs?: number | undefined;
+  } = {},
+): Promise<(State | undefined)[]> {
+  const states = new Array<State | undefined>(chosen.length).fill(undefined);
+  let next = 0;
+  let all: State | undefined;
+  const some = async () => {
+    while (next < chosen.length && signal?.aborted !== true && all === undefined) {
+      const from = next;
+      const part = chosen.slice(from, from + TOGETHER);
+      next += part.length;
+      const built = buildPictures(part, info, tabTitle);
+      let made: State[];
+      if (!built.ok) made = part.map(() => ({ kind: "problem", reason: built.reason }));
+      else {
+        try {
+          const reply = await withTimeout(send, built.request, timeoutMs);
+          made = statesFromSave(reply, built.request.id, part.length);
+        } catch (error) {
+          made = part.map(() => fromError(error));
+        }
+      }
+      states.splice(from, part.length, ...made);
+      const [first] = made;
+      if (first?.kind === "problem" && FOR_ALL.has(first.reason)) all = first;
+      await progress([...states]).catch(() => undefined);
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, some));
+  return all === undefined ? states : states.map((state) => state ?? all);
 }
 
 /** One status question: what the badge shows and what the popup's header says. */

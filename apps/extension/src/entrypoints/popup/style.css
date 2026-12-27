@@ -1,40 +1,9 @@
-/* Design round 12, board R12-3 option A. Values copied from packages/tokens/src/tokens.css (the
-   tokens choose dark by attribute and the whole file would outweigh this page): grounds
-   --sq-surface-raised, text --sq-text-primary and --sq-text-secondary, --sq-icon-default,
-   --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent, --sq-focus-gap and
-   --sq-focus-line, radii --sq-radius-row and capsule,
-   the rows' highlight --sq-fill-current. Round 17's rows: board 1, option C.
+@import "../../panel-colors.css";
+
+/* Design round 12, board R12-3 option A, with radii --sq-radius-row and capsule. Round 17's rows:
+   board 1, option C.
    Every sign stands centered 24 px from the panel's left edge, with its words at 42; everything at
    the other side ends 14 px from that edge. */
-:root {
-  color-scheme: light dark;
-  --ground: #ffffff;
-  --ink: #161616;
-  --sec: #5c5c60;
-  --icon: #2c2c2e;
-  --div: rgba(0, 0, 0, 0.12);
-  --ctl: rgba(0, 0, 0, 0.05);
-  --outline: rgba(0, 0, 0, 0.2);
-  --cur: rgba(0, 0, 0, 0.06);
-  --accent: #e5531a;
-  --focus-gap: #ffffff;
-  --focus-line: #7f2a08;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #1c1c1e;
-    --ink: #f2f2f3;
-    --sec: #a1a1a6;
-    --icon: #e5e5e7;
-    --div: rgba(255, 255, 255, 0.1);
-    --ctl: rgba(255, 255, 255, 0.08);
-    --outline: rgba(255, 255, 255, 0.2);
-    --cur: rgba(255, 255, 255, 0.09);
-    --accent: #ff7a3d;
-    --focus-gap: #0f0f10;
-    --focus-line: #ff9a66;
-  }
-}
 html,
 body {
   margin: 0;
@@ -262,4 +231,32 @@ button:focus-visible {
   font-size: 12px;
   line-height: 16px;
   color: var(--sec);
+}
+
+/* Choose Pictures…: the panel is as wide as the wall needs, and its rows wait behind the way back. */
+.wall {
+  width: 640px;
+}
+.wall > :not(.hd, .wall-frame),
+.wall .mark,
+.wall .mark + span {
+  display: none;
+}
+.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 0 10px 0 4px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+}
+.back:hover {
+  background: var(--cur);
+}
+.wall-frame {
+  display: block;
+  width: 100%;
+  border: 0;
 }
