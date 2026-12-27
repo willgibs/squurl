@@ -549,6 +549,47 @@ for (const from of ["All", "Inbox"] as const) {
   });
 }
 
+test("Show in Squurl shows a save though a change from before it reaches the view first", async ({
+  page,
+}) => {
+  await open(page, "many-saves");
+  const inbox = page.getByRole("link", { name: /^Inbox/ });
+  await inbox.click();
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+  await expect.poll(() => total(page)).toBeGreaterThan(0);
+  const before = await total(page);
+  const id = await page.evaluate(async () => {
+    const hooks = window.__firstLaunch;
+    const gone = window.__squurlShell?.grid?.controller?.rows.idAt(0);
+    if (!hooks || !gone) throw new Error("no story");
+    const { client } = hooks;
+    const { call } = client;
+    // What became of the one that went is told late, and only then is the save read that came after it.
+    let asked = () => {};
+    const isAsked = new Promise<void>((r) => {
+      asked = r;
+    });
+    client.call = async (command, ...rest) => {
+      const { ids } = { ...rest[0] } as { ids?: readonly unknown[] };
+      if (command === "items.get" && ids?.includes(gone)) {
+        asked();
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return call.call(client, command, ...rest) as never;
+    };
+    await client.call("items.trash", { ids: [gone] } as never);
+    await isAsked;
+    const inputs = [{ kind: "note" as const, text: "Right after", title: "Right after" }];
+    const { outcomes } = await client.call("items.add", { inputs });
+    const { id } = outcomes[0] as { id: string };
+    hooks.showItem?.(id as never);
+    return id;
+  });
+  await expect.poll(() => selected(page)).toEqual([id]);
+  await inSight(page, id);
+  expect(await total(page)).toBe(before);
+});
+
 test("Show on the added toast scrolls to the new save at the end of Oldest First", async ({
   page,
 }) => {

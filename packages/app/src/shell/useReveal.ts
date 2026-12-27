@@ -1,13 +1,19 @@
 // Shows saves where they are: at once when the grid that shows holds them, else by going to the view
 // that does and waiting for it to load.
 import type { Item, ItemID } from "@squurl/api/types";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { type GridHandle, Selection } from "../grid/index.ts";
 import { useEvent } from "./hooks.ts";
 import type { LibraryView, Reveal } from "./useLibraryView.ts";
 import type { SampleRun } from "./useSampleLibrary.ts";
 import { NO_SEARCH } from "./useSearchConditions.tsx";
 import type { ViewId } from "./views.ts";
+
+/**
+ * How long a save to show is waited for after rows came without it, ms. A change from before it can be
+ * read first, and the rows with it follow; one that comes much later was not what was asked for.
+ */
+const FOLLOWS_WITHIN_MS = 2000;
 
 export interface Revealer {
   /** Opens a save from its card: in the view that shows if it is there, else in All. */
@@ -59,12 +65,17 @@ export function useReveal(o: {
     samples.leave();
     view.go({ view: at, search: NO_SEARCH, reveal: what });
   });
+  const missed = useRef<{ what: Reveal; until: number } | null>(null);
   const onLoaded = () => {
     const what = isHere ? view.toReveal() : null;
     if (!what) return;
-    view.revealed();
+    const before = missed.current?.what === what ? missed.current : null;
+    if (before && performance.now() > before.until) return view.revealed();
+    if (reveal(what)) return view.revealed();
+    if (before) return;
+    missed.current = { what, until: performance.now() + FOLLOWS_WITHIN_MS };
     // The save to show may have gone meanwhile; the others are selected all the same.
-    if (!reveal(what) && what.select) reveal({ select: what.select });
+    if (what.select) reveal({ select: what.select });
   };
   // The view that was gone to showed already, and took the save in before this was drawn: it has
   // nothing more to tell of.
