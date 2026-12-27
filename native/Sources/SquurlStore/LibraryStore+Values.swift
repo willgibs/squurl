@@ -708,7 +708,8 @@ extension LibraryStore {
             // A part of the key, with which the words would go. Whose they are says where they lay.
             switch (row["origin"] as DatabaseValue).storage {
             case .string("user"): return "own".databaseValue
-            case .string("agent"), .string("auto"): return "written".databaseValue
+            case .string("agent"), .string("auto"), .string("sender"):
+                return "written".databaseValue
             default: return nil
             }
         }

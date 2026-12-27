@@ -38,6 +38,7 @@ public struct SentCollection: Sendable {
         /// Those a person or an agent gave it.
         public var tags: [String]
         public var details: [DetailRecord]
+        public var description: SentDescription?
     }
 
     public var collection: Collection
@@ -86,6 +87,7 @@ extension LibraryStore {
             }
             let details = Dictionary(
                 grouping: try Self.details(db, of: Array(places.keys)), by: \.itemID.rawValue)
+            let told = try Self.descriptions(db, of: Array(places.keys))
             let items = try Row.fetchAll(
                 db,
                 sql: """
@@ -105,7 +107,8 @@ extension LibraryStore {
                     file: Self.insidePackage(row["original_path"], package),
                     ground: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) },
                     isHidden: row["hidden_at"] as Int64? != nil, places: places[id] ?? [0],
-                    tags: tags[id] ?? [], details: details[id] ?? [])
+                    tags: tags[id] ?? [], details: details[id] ?? [],
+                    description: told[id].flatMap(SentDescription.init))
             }
             return SentCollection(
                 collection: collections[0], inside: Array(collections.dropFirst()), items: items)

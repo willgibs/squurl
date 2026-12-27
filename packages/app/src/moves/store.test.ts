@@ -508,7 +508,7 @@ test("while a folder comes in it can be looked at and not added", async () => {
 test("what cannot be opened says why, and what is empty is not shown", async () => {
   const w = window([
     ring(0),
-    { path: "Late.squurl", collection: { reads: 2, record: {}, entries: {} } },
+    { path: "Late.squurl", collection: { reads: 99, record: {}, entries: {} } },
   ]);
   await w.give("Late.squurl");
   expect(w.store.get().panel).toMatchObject({

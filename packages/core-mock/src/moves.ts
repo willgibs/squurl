@@ -20,6 +20,7 @@ import {
   type MockCollectionFile,
   readSaved,
   type SavedCollection,
+  type SavedDescription,
   type SavedDetail,
   type SavedItem,
   sameName,
@@ -112,6 +113,8 @@ export interface Bringing {
   /** Takes it out of the Trash; false when it is not there. */
   restore(tx: Tx, item: ItemID): boolean;
   point(tx: Tx, item: ItemID, details: readonly SavedDetail[], by: Kept["client"]): void;
+  /** What the file says a new item's picture shows. */
+  describe(tx: Tx, item: ItemID, said: SavedDescription, by: Kept["client"]): void;
 }
 
 const none = (): MoveLeftOut => ({
@@ -332,6 +335,7 @@ export class MockMoves {
       tagged: count((i) => i.tags.length > 0),
       noted: count((i) => i.note !== undefined),
       detailed: count((i) => i.details.length > 0),
+      described: count((i) => i.description !== undefined),
       links: count((i) => i.kind === "link"),
       notes: count((i) => i.kind === "note"),
     };
@@ -683,6 +687,7 @@ export class MockMoves {
           added.push(id);
           for (const tag of item.tags) this.bringing.tag(tx, id, tag);
           this.bringing.point(tx, id, item.details, client);
+          if (item.description) this.bringing.describe(tx, id, item.description, client);
         }
         for (const n of item.in)
           if (this.bringing.file(tx, this.placeOf(tx, kept, saved, n), id)) isChanged = true;

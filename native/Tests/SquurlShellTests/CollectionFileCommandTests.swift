@@ -58,7 +58,7 @@ import WebKit
 
     private func file(_ version: String = "1", name: String = "Smart ring") -> String {
         """
-        {"id":"\(id)","name":"\(name)","notes":true,"details":false,"places":false,"version":"\(version)"}
+        {"id":"\(id)","name":"\(name)","notes":true,"details":false,"descriptions":false,"places":false,"version":"\(version)"}
         """
     }
     private func answer(_ text: String) throws -> [String: Any] {
@@ -125,7 +125,7 @@ import WebKit
 
     @Test func whatNoPageOfOursSendsIsRefused() async throws {
         for payload in [
-            #"{"id":"x","name":"a","notes":true,"details":false,"places":false,"version":"1"}"#,
+            #"{"id":"x","name":"a","notes":true,"details":false,"descriptions":false,"places":false,"version":"1"}"#,
             #"{"id":"\#(id)"}"#, "[]",
         ] {
             await #expect(throws: BridgeError.self) {

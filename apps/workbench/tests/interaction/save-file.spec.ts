@@ -21,7 +21,9 @@ test("it says what goes along, asks nothing it need not, and Return saves", asyn
   await expect(toast(page)).toContainText("Saved “Blue kitchen”");
   await expect(panel(page)).toHaveCount(0);
   expect(await asked(page)).toEqual([
-    expect.stringMatching(/^save .*"notes":false,"details":false,"places":false/),
+    expect.stringMatching(
+      /^save .*"notes":false,"details":false,"descriptions":false,"places":false/,
+    ),
   ]);
   // The keys are with the cards again.
   await page.keyboard.press("ArrowRight");
@@ -31,8 +33,8 @@ test("it says what goes along, asks nothing it need not, and Return saves", asyn
 test("what is private is asked about, off, and stays as it is said", async ({ page }) => {
   await openStory(page, story("making-asks"));
   const all = panel(page).getByRole("switch");
-  await expect(all).toHaveCount(3);
-  for (const name of ["Include notes", "Include details", "Include places"])
+  await expect(all).toHaveCount(4);
+  for (const name of ["Include notes", "Include details", "Include descriptions", "Include places"])
     await expect(panel(page).getByRole("switch", { name })).not.toBeChecked();
   await expect(panel(page)).toContainText(
     "2 pictures stay out, as their places cannot be taken out",
@@ -45,11 +47,14 @@ test("what is private is asked about, off, and stays as it is said", async ({ pa
   await expect(panel(page)).not.toContainText("stay out");
   await expect(panel(page)).toContainText("the camera, the author and the place.");
   await expect(end(page)).toContainText("32 items");
+  await panel(page).getByRole("switch", { name: "Include descriptions" }).click();
   await panel(page).getByRole("button", { name: "Share…" }).click();
   await expect(toast(page)).toContainText("2 videos could not be checked for a place.");
   await expect(panel(page)).toBeVisible();
   expect(await asked(page)).toEqual([
-    expect.stringMatching(/^share .*"notes":false,"details":false,"places":true/),
+    expect.stringMatching(
+      /^share .*"notes":false,"details":false,"descriptions":true,"places":true/,
+    ),
   ]);
 });
 

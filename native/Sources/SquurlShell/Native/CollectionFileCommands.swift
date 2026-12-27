@@ -12,6 +12,7 @@ extension ShellPayload {
         var name: String
         var notes: Bool
         var details: Bool
+        var descriptions: Bool
         var places: Bool
         /// Another one for every change of the collection: a file made for an earlier one is not used.
         var version: String
@@ -32,8 +33,8 @@ extension ShellPayload {
             let request = API.RequestEnvelope(
                 v: 1, id: "shell-collection-file", command: "collections.saveFile",
                 params: API.CollectionsSaveFileParams(
-                    id: id, path: path, notes: notes, details: details, places: places,
-                    replace: replace))
+                    id: id, path: path, notes: notes, details: details,
+                    descriptions: descriptions, places: places, replace: replace))
             let sent = String(decoding: try APICoders.encoder().encode(request), as: UTF8.self)
             let reply = Data(try await core(CoreConnection.requestCommand, sent).utf8)
             switch try APICoders.decoder().decode(

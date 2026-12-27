@@ -60,6 +60,7 @@ import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { fileFacts, type SavedItem, saveFile } from "./collection-file.ts";
 import { colorMatch, libraryColors } from "./color.ts";
 import {
+  describeSent,
   descriptionHandlers,
   descriptionKey,
   descriptionMatch,
@@ -915,6 +916,10 @@ export function bringing(lib: MockLibrary): Bringing {
           rev: 0,
         });
       }
+    },
+    describe(tx, item, said, by) {
+      const row = tx.get("item", item) as ItemRow;
+      if (by && isRead(row)) describeSent(tx, row, said, by);
     },
   };
 }

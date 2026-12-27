@@ -222,7 +222,7 @@ About the app, not the library, so never a Core API command: only the page reach
 
 ## A collection as one file
 
-`collections.saveFile` is a Core API command; the shell says where the file goes, which the page never does. The page names it as `{id, name, notes, details, places, version}`: what the command takes, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the collection. The answer is `{done, refused?, file?}`: `file` is what the command answered (its `path` is always `/`), `refused` the reason it gave (`no_room`, `nothing_to_save`), for the page's own words.
+`collections.saveFile` is a Core API command; the shell says where the file goes, which the page never does. The page names it as `{id, name, notes, details, descriptions, places, version}`: what the command takes, the file's name without its extension (the page's text, cleaned as other names are, "Names") and `version`, another string for every change of the collection. The answer is `{done, refused?, file?}`: `file` is what the command answered (its `path` is always `/`), `refused` the reason it gave (`no_room`, `nothing_to_save`), for the page's own words.
 
 Save asks first and has the core write the file to its place, since it can be gigabytes. A drag and the share picker need a file that is there: the shell keeps one ready, in the process's folder of dragged files, and takes it for both as long as the page asks for the same six fields. The page has it made as the pointer comes near the small file in the panel, unless it is large.
 

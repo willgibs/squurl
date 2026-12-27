@@ -22,7 +22,7 @@ UTF-8, at most 64 levels deep. It begins with these very bytes, `N` being one or
 
 ```json
 {"reads":1,
- "format": 1,
+ "format": 2,
  "name": "Smart ring",
  "color": "#e0c02b",
  "cover": 0,
@@ -32,7 +32,9 @@ UTF-8, at most 64 levels deep. It begins with these very bytes, `N` being one or
      "title": "Movement, seventeen jewels", "author": "Orsund",
      "source": "https://example.com/work", "sourceTitle": "Work",
      "tags": ["brass"], "note": "The bridge.",
-     "details": [{ "x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5, "words": "This curve" }] },
+     "details": [{ "x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5, "words": "This curve" }],
+     "description": { "words": "A watch movement seen from above.", "by": "agent",
+                      "app": "Claude Code", "language": "en" } },
    { "kind": "link", "url": "https://example.com/", "picture": "Smart ring/002 Example.png", "in": [0, 1] },
    { "kind": "note", "text": "Warm metal, cold light.", "title": "Mood" }
  ]}
@@ -41,7 +43,7 @@ UTF-8, at most 64 levels deep. It begins with these very bytes, `N` being one or
 | Field | Rule |
 |---|---|
 | `reads` | The oldest format whose readers can open this file. |
-| `format` | The format it is written in. A later one adds fields and kinds, and leaves `reads` alone where an older reader still gets everything that matters. |
+| `format` | The format it is written in. A later one adds fields and kinds, and leaves `reads` alone where an older reader still gets everything that matters. 2 has `description`, which a reader of 1 passes over. |
 | `name` | What the collection is called. |
 | `color`, `cover` | Its color, and which of `items` (from 0) is its cover. Both may be missing. |
 | `inside` | The collections inside it that hold something, in their order, at most 500. They hold no others. |
@@ -54,6 +56,8 @@ An item has a `kind`:
 - `note`: `text`.
 
 Any of them may have `title`, `author`, `source`, `sourceTitle`, `tags`, and `in`: the collections it is in, 0 for the collection itself and n for the nth of `inside`; without it, `[0]`. A file or a link may have `note` and `details`: places as `DetailPlace` has them, with `words` or none. They are there only when the sender asked for them.
+
+So may `description`, what its picture shows: `words`, one line of at most 300 characters; `by`, who wrote them, `person` for the sender and `agent` for an app of theirs; `app`, what that is called; and `language` (BCP 47). It is there only when the sender asked for it, and never one that was written for a picture the item no longer has. A reader takes any other `by` for `agent`, and leaves out what an agent says when it holds a web or mail address. None of it becomes the words of the person who opens the file: it is shown as the sender's or as the app's, their own lie over it, and an agent of theirs is told whose it is.
 
 A file, or a link with a picture, may have `color`, `#rrggbb`: the color its place has until the reader has drawn the picture itself. It is the average of the picture in linear light, or for one with a clear ground the color of the tile it is seen on, as in the sender's own grid. Anything else there is as if there were none. It is a stand-in and nothing more: a reader puts its own color in its place as soon as it has one, and never writes this one into a library. The shape of a picture is taken from the picture's own head, not from `squurl.json`.
 

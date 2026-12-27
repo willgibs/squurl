@@ -615,7 +615,7 @@ function Descriptions({
             removing.current = false;
             return to ?? home?.current ?? true;
           }}
-          description="What your agents wrote goes. What you wrote yourself stays."
+          description="What agents wrote goes. What people wrote stays."
           actions={
             <>
               <DialogClose render={<Button variant="neutral">Cancel</Button>} />

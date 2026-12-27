@@ -290,6 +290,7 @@ import Testing
             [
                 "in": $0 % 2 == 0 ? [0, 1] : [0], "tags": ["t\($0 % 5)"], "note": "n\($0)",
                 "details": [["x": 0, "y": 0, "width": 1, "height": 1, "words": "d"]],
+                "description": ["words": "shows \($0)", "by": $0 % 2 == 0 ? "agent" : "person"],
             ]
         }
         let open = try await Self.open(h, path)
