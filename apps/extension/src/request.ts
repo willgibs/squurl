@@ -8,7 +8,7 @@ export const MAX_TITLE_CODE_POINTS = 500;
 
 /** What a save is of; `capture` is a picture of what the tab shows and `whole` one of the page from
  * top to bottom (the popup's second and third rows). */
-export type SaveKind = "image" | "link" | "page" | "capture" | "whole";
+export type SaveKind = "image" | "video" | "link" | "page" | "capture" | "whole";
 
 /** What a context-menu click gives us, narrowed to the fields we read. */
 export interface ClickInfo {
@@ -17,7 +17,8 @@ export interface ClickInfo {
   pageUrl?: string | undefined;
 }
 
-export type UrlProblem = "unsupported_url" | "url_too_long";
+/** `streams`: a video that has no file at its address, or no address. */
+export type UrlProblem = "unsupported_url" | "url_too_long" | "streams";
 
 export type BuildResult =
   | { ok: true; request: RequestEnvelope<ItemsAddParams> }
@@ -47,6 +48,22 @@ export function cleanUrl(raw: unknown): { url: string } | { error: UrlProblem } 
   return { url: parsed.href };
 }
 
+/** What the address of a stream ends in: a playlist, or a manifest that names its pieces. */
+const PLAYLIST = /\.(?:m3u8?|mpd|f4m|ism|isml)(?:\/manifest)?$/i;
+
+/**
+ * Whether a video plays from pieces a script or a playlist puts together, so that there is no file
+ * to fetch: it has no address, one that means something only inside its page (`blob:`), or a
+ * playlist's.
+ */
+export function onlyStreams(raw: unknown): boolean {
+  if (typeof raw !== "string" || raw === "" || /^(?:blob|mediastream|mediasource):/i.test(raw)) {
+    return true;
+  }
+  const target = cleanUrl(raw);
+  return "url" in target && PLAYLIST.test(new URL(target.url).pathname);
+}
+
 /** A page title as plain text: control characters removed, at most 500 code points. */
 export function cleanTitle(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -70,17 +87,18 @@ export function nextRequestId(now: number = Date.now()): string {
 }
 
 /**
- * An image is a `url` input with `expect: "media"`: the app's core downloads it during the add
+ * An image or a video is a `url` input with `expect: "media"`: the app's core downloads it during the add
  * and stores the bytes, or fails the input (FETCH_FAILED) and saves nothing. The extension never
  * fetches image bytes itself, and never resends a failed image as a link.
  */
-function imageInput(url: string): AddUrlInput {
+export function imageInput(url: string): AddUrlInput {
   return { kind: "url", url, expect: "media" };
 }
 
 /**
  * The `items.add` request for one save:
- * - image: the image's address, with the page as its source (address and title);
+ * - image, video: the file's address, with the page as its source (address and title); a video that
+ *   only streams is refused;
  * - link: the link's address, with no title (Chrome gives no link text, and the page's title
  *   would mislabel it), and the page it was found on as its source (address and title): since
  *   contract 0.5.0 a link item keeps its own address in `url` beside `sourceUrl`;
@@ -96,13 +114,13 @@ export function buildSave(
   id: string = nextRequestId(),
   picture?: Picture,
 ): BuildResult {
-  const raw = kind === "image" ? info.srcUrl : kind === "link" ? info.linkUrl : info.pageUrl;
-  const target = cleanUrl(raw);
+  const media = kind === "image" || kind === "video";
+  if (kind === "video" && onlyStreams(info.srcUrl)) return { ok: false, reason: "streams" };
+  const target = cleanUrl(media ? info.srcUrl : kind === "link" ? info.linkUrl : info.pageUrl);
   if ("error" in target) return { ok: false, reason: target.error };
   const title = cleanTitle(tabTitle);
 
-  const input: AddUrlInput =
-    kind === "image" ? imageInput(target.url) : { kind: "url", url: target.url };
+  const input: AddUrlInput = media ? imageInput(target.url) : { kind: "url", url: target.url };
   // A page is its own title. Images and links get none: Chrome gives no alt or link text.
   if (kind === "page" && title !== undefined) input.title = title;
   if (kind === "page" && picture !== undefined) input.picture = { base64: picture.base64 };

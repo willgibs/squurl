@@ -104,7 +104,8 @@ export function describeTarget(
   info: ClickInfo,
   tabTitle: unknown,
 ): { name: string; site: string; address: string } {
-  const raw = kind === "image" ? info.srcUrl : kind === "link" ? info.linkUrl : info.pageUrl;
+  const media = kind === "image" || kind === "video";
+  const raw = media ? info.srcUrl : kind === "link" ? info.linkUrl : info.pageUrl;
   const target = cleanUrl(raw);
   const page = cleanUrl(info.pageUrl);
   const url = "url" in target ? new URL(target.url) : undefined;
@@ -117,11 +118,13 @@ export function describeTarget(
       .split("/")
       .filter((s) => s !== "")
       .pop();
-    if (kind === "image") name = last === undefined ? url.hostname : decoded(last);
+    if (media) name = last === undefined ? url.hostname : decoded(last);
     else if (kind === "link") name = readable(url);
     else name = cleanTitle(tabTitle) ?? readable(url);
   } else {
-    name = kind === "page" || isPicture(kind) ? (cleanTitle(tabTitle) ?? address) : address;
+    // A stream's own address is the page's business and says nothing to a person.
+    const named = kind === "page" || kind === "video" || isPicture(kind);
+    name = named ? (cleanTitle(tabTitle) ?? address) : address;
   }
   return { name: plain(name), site, address };
 }
@@ -158,7 +161,7 @@ export function finished(record: LastSave, state: State): LastSave {
 }
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
-const KINDS = new Set<string>(["image", "link", "page", "capture", "whole"]);
+const KINDS = new Set<string>(["image", "video", "link", "page", "capture", "whole"]);
 const CONNECTIONS = new Set<string>(["connected", "closed", "away", "not_connected", "unknown"]);
 
 const count = (raw: unknown): raw is number =>

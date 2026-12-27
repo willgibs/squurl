@@ -39,12 +39,13 @@ export default defineConfig({
   manifest: ({ mode }) => ({
     name: "Squurl",
     // The store's short line too: held equal to store/listing.md by scripts/check-build.ts.
-    description: "Save images, links and pages to Squurl, the free design library on your Mac.",
+    description:
+      "Save images, videos, links and pages to Squurl, the free design library on your Mac.",
     version: VERSION,
     // The solid mark on its tile, made from brand/kit/icon/ by `just icons` (public/icon/).
     icons: ICONS,
     action: { default_title: "Squurl", default_icon: ICONS },
-    // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the address, title
+    // contextMenus: the four menu items. nativeMessaging: the host. activeTab: the address, title
     // and picture of the tab where the menu was just used or the popup opened, and nothing else.
     // storage: `storage.session`, the last save the popup explains (gone when the browser closes),
     // and the one choice src/kept.ts keeps; no install warning. No host permissions: the app fetches

@@ -39,6 +39,9 @@ export const REASON_LINES = {
   captureTooLarge: "This page is too large to capture.",
   pageLeft: "The tab showed something else before the end of the page. Nothing was saved.",
   pageMoved: "The page kept moving. Nothing was saved.",
+  streams:
+    "It only streams, so there is no file to save. Record it with ⌘⇧5 into a watched folder, and Squurl adds it.",
+  fileTooLarge: "It is over 64 MB, more than Squurl fetches. Download it and drag it into Squurl.",
 } as const;
 
 /**
@@ -65,6 +68,9 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
   capture_too_large: "captureTooLarge", // over the contract's limit, even as JPEG
   page_left: "pageLeft",
   page_moved: "pageMoved",
+  streams: "streams",
+  not_media: "site",
+  file_too_large: "fileTooLarge",
   unknown: "time", // GENERAL: any other error from Squurl
 };
 
@@ -82,6 +88,7 @@ const OWN_PAGE = "This is one of the browser’s own pages. Squurl cannot save i
 /** What the row says a save is of. */
 const DETAIL: Record<SaveKind, string> = {
   image: "image",
+  video: "video",
   link: "link",
   page: "page",
   capture: "picture of the page",
@@ -257,7 +264,8 @@ export function viewFor({
           [line],
         ),
         row: row(last),
-        actions: last.address === "" ? ["retry"] : ["retry", "copy"],
+        actions:
+          last.reason === "streams" ? [] : last.address === "" ? ["retry"] : ["retry", "copy"],
       };
     }
   }

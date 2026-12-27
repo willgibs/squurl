@@ -180,6 +180,17 @@ test("no badge at rest, a brief check after a save, through real native messagin
   // Back to rest after about two seconds (generous bound: the machine may be loaded).
   await expect.poll(badge, { timeout: 20_000 }).toEqual({ text: "", title: "Squurl" });
 
+  await menuClick("video", {
+    srcUrl: "https://cdn.example.com/loop.mp4",
+    pageUrl: "https://example.com/work",
+  });
+  expect(received().at(-1).params.inputs[0]).toEqual({
+    kind: "url",
+    url: "https://cdn.example.com/loop.mp4",
+    expect: "media",
+    sourceUrl: "https://example.com/work",
+  });
+
   await menuClick("link", { linkUrl: "https://a.example/x", pageUrl: "https://example.com/w" });
   expect(received().at(-1).params.inputs[0]).toEqual({
     kind: "url",

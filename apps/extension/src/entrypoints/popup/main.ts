@@ -61,7 +61,8 @@ function render(view: View, kind: string | undefined): void {
       img.alt = "";
       th.append(img);
     } else {
-      const glyph = byId(kind === "image" ? "image-glyph" : "link-glyph") as HTMLTemplateElement;
+      const own = kind === "image" || kind === "video";
+      const glyph = byId(own ? `${kind}-glyph` : "link-glyph") as HTMLTemplateElement;
       th.append(glyph.content.cloneNode(true));
     }
     item.append(th);

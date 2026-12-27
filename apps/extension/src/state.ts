@@ -23,6 +23,9 @@ export type FailReason =
   | "capture_too_large" // the picture is over the contract's limit, even as JPEG
   | "page_left" // the tab showed something else before its page was read to the end
   | "page_moved" // the page never stood still for a picture of all of it
+  | "streams" // a video with no file to fetch
+  | "not_media" // the address holds no picture and no video
+  | "file_too_large" // more than the app fetches
   | "unknown";
 
 /**
@@ -68,6 +71,7 @@ export const TITLES = {
   notPaired: "Turn on the browser extension in Squurl Settings.",
   inboxFull: "Could not save. Open Squurl and try again.",
   unsaveable: "Could not save this address.",
+  streams: "This video only streams, so there is no file to save.",
   failed: "Could not save. Try again.",
 } as const;
 
@@ -90,6 +94,9 @@ const PROBLEM_TITLES: Record<FailReason, string> = {
   capture_too_large: TITLES.failed,
   page_left: TITLES.failed,
   page_moved: TITLES.failed,
+  streams: TITLES.streams,
+  not_media: TITLES.unsaveable,
+  file_too_large: TITLES.unsaveable,
   unknown: TITLES.failed,
 };
 
@@ -122,6 +129,8 @@ const HOST_FAIL: Record<string, FailReason> = {
   spool_full: "spool_full",
   spool_unwritable: "spool_full",
   extension_too_old: "extension_too_old",
+  not_media: "not_media",
+  too_large: "file_too_large",
 };
 
 /**
@@ -220,7 +229,8 @@ const BY_CODE: Record<
   // The image could not be downloaded. A refused address (blocked_address) and every other
   // reason that is not retryable will fail the same way again; the rest may work later. The
   // extension never resends it as a link.
-  FETCH_FAILED: (_m, retryable) => (retryable ? "fetch_failed" : "not_fetchable"),
+  FETCH_FAILED: (m, retryable) =>
+    retryable ? "fetch_failed" : m === "not_media" || m === "file_too_large" ? m : "not_fetchable",
 };
 
 /** The state for an error object from a reply (top-level or an outcome's). */
