@@ -8512,6 +8512,73 @@ extension API {
         }
     }
 
+    public struct PlaceAboutParams: APIPayload {
+        public var path: String
+
+        public init(path: String) {
+            self.path = path
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 1, max: 1024, into: &issues)
+        }
+    }
+
+    /// A library that is not open, as far as its folder tells without opening it.
+    public struct PlaceAboutResult: APIPayload {
+        public var displayPath: String
+        public var disk: PlaceDisk?
+        public var changedAt: Date?
+        public var copy: Bool
+        public var currentChangedAt: Date?
+        public var currentRemembered: Bool
+
+        public init(displayPath: String, disk: PlaceDisk? = nil, changedAt: Date? = nil, copy: Bool, currentChangedAt: Date? = nil, currentRemembered: Bool) {
+            self.displayPath = displayPath
+            self.disk = disk
+            self.changedAt = changedAt
+            self.copy = copy
+            self.currentChangedAt = currentChangedAt
+            self.currentRemembered = currentRemembered
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case displayPath
+            case disk
+            case changedAt
+            case copy
+            case currentChangedAt
+            case currentRemembered
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.disk = try c.decodeAbsentOrValue(PlaceDisk.self, forKey: .disk)
+            self.changedAt = try c.decodeAbsentOrValue(Date.self, forKey: .changedAt)
+            self.copy = try c.decode(Bool.self, forKey: .copy)
+            self.currentChangedAt = try c.decodeAbsentOrValue(Date.self, forKey: .currentChangedAt)
+            self.currentRemembered = try c.decode(Bool.self, forKey: .currentRemembered)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encodeIfPresent(disk, forKey: .disk)
+            try c.encodeIfPresent(changedAt, forKey: .changedAt)
+            try c.encode(copy, forKey: .copy)
+            try c.encodeIfPresent(currentChangedAt, forKey: .currentChangedAt)
+            try c.encode(currentRemembered, forKey: .currentRemembered)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, into: &issues)
+            if let v = self.disk {
+                v.validate(at: path + ".disk", into: &issues)
+            }
+        }
+    }
+
     /// A case of `Event` (event = "place.changed").
     public struct PlaceChangedEvent: APIPayload {
         public var at: Date

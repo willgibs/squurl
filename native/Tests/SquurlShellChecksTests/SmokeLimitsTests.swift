@@ -13,7 +13,8 @@ import Testing
         #expect(
             ShellSmoke.worstCaseSeconds
                 == 5 * ceiling + ShellSmoke.ingestSeconds + ShellSmoke.boardPictureSeconds
-                + ServiceSmoke.worstCaseSeconds + ShellSmoke.diskSeconds)
+                + ServiceSmoke.worstCaseSeconds + ShellSmoke.diskSeconds
+                + ShellSmoke.anotherSeconds)
         #expect(ShellSmoke.watchdogSeconds > ShellSmoke.worstCaseSeconds)
 
         let script = URL(filePath: #filePath).deletingLastPathComponent()

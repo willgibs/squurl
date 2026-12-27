@@ -17,7 +17,7 @@ const NOT_BY_ITSELF = `
   anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardPDFDrawn checkForUpdates chooseFolder
   chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
   dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture libraryCopies
-  libraryFailure
+  libraryFailure libraryGiven
   libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy pasteFiles
   pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture readyCollectionFile relaunch
   releasePasted restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF

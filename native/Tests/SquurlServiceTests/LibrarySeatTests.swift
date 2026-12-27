@@ -525,19 +525,12 @@ import Testing
         await seat.close()
     }
 
-    @Test func whileOneIsOpenNoOtherOpens() async throws {
+    @Test func whileOneIsOpenNoNewOneIsMade() async throws {
         let mac = try Mac()
         let seat = mac.start()
         let library = try await seat.library()
-        let other = mac.root.appending(path: "Other.squurllibrary", directoryHint: .isDirectory)
-        try await mac.library(other)
-        for ask in [
-            { _ = try await seat.openNew() },
-            { _ = try await seat.open(.init(path: other.path(percentEncoded: false))) },
-        ] {
-            let error = await #expect(throws: ServiceError.self) { try await ask() }
-            #expect(error.flatMap(reason) == "library_open")
-        }
+        let error = await #expect(throws: ServiceError.self) { _ = try await seat.openNew() }
+        #expect(error.flatMap(reason) == "library_open")
         #expect(seat.now === library && !library.isClosed)
         await seat.close()
     }

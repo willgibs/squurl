@@ -446,6 +446,10 @@ export function macLicenses(bridge: SquurlBridge): NonNullable<HostServices["lic
 }
 
 export function macHost(bridge: SquurlBridge): HostServices {
+  const library = async (command: string) => {
+    const answer = JSON.parse(await bridge.request(command, "{}")) as { path?: unknown };
+    return typeof answer.path === "string" ? answer.path : null;
+  };
   const call = (command: string, payload: unknown) =>
     bridge.request(command, JSON.stringify(payload)).catch(() => {});
   return {
@@ -540,12 +544,9 @@ export function macHost(bridge: SquurlBridge): HostServices {
       };
       return typeof answer.path === "string" ? answer.path : null;
     },
-    chooseLibrary: async () => {
-      const answer = JSON.parse(await bridge.request("shell.chooseLibrary", "{}")) as {
-        path?: unknown;
-      };
-      return typeof answer.path === "string" ? answer.path : null;
-    },
+    chooseLibrary: () => library("shell.chooseLibrary"),
+    givenLibrary: () => library("shell.takeLibrary"),
+    onLibraryGiven: (listener) => bridge.subscribe("shell.libraryGiven", listener),
     sampleColor: async () => {
       const answer = JSON.parse(await bridge.request("shell.sampleColor", "{}")) as {
         cancelled?: unknown;

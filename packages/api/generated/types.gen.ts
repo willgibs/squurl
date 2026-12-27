@@ -1768,6 +1768,20 @@ export interface PaletteEntry {
   share: number;
 }
 
+export interface PlaceAboutParams {
+  path: string;
+}
+
+/** A library that is not open, as far as its folder tells without opening it. */
+export interface PlaceAboutResult {
+  displayPath: string;
+  disk?: PlaceDisk | undefined;
+  changedAt?: Timestamp | undefined;
+  copy: boolean;
+  currentChangedAt?: Timestamp | undefined;
+  currentRemembered: boolean;
+}
+
 export interface PlaceChangedEvent {
   event: "place.changed";
   at: Timestamp;

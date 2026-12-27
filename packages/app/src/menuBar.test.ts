@@ -83,11 +83,11 @@ function registered(): Set<string> {
     posts: no,
   });
   // The rail's toggle (useRail.ts), Sort (useSort.ts), the sign of a PDF's page (PageSign.tsx), an
-  // open board (BoardShow.tsx), the palette (palette/index.tsx) and the text size (Shell.tsx, where
-  // the host has one) register their own.
+  // open board (BoardShow.tsx), another library (OpenAnother.tsx), the palette (palette/index.tsx) and
+  // the text size (Shell.tsx, where the host has one) register their own.
   const own = [
-    ...["rail.toggle", "inbox.sort", "focus.page", "board.present", "palette.open"],
-    ...["text.larger", "text.smaller"],
+    ...["rail.toggle", "inbox.sort", "focus.page", "board.present", "library.openAnother"],
+    ...["palette.open", "text.larger", "text.smaller"],
   ];
   return new Set([...shell, ...window].map((c) => c.id).concat(own));
 }
@@ -165,8 +165,13 @@ it("enables an item exactly when its command can run, never with no library or u
     title: "Show Sidebar",
     enabled: false,
   });
-  const closed = menuStates({ ...view, closed: true }, can, false);
-  expect(Object.values(closed).some((s) => s.enabled)).toBe(false);
+  // With no library there is one thing to do: open another.
+  const enabled = (states: ReturnType<typeof menuStates>) =>
+    Object.keys(states).filter((id) => states[id]?.enabled);
+  expect(enabled(menuStates({ ...view, closed: true }, can, false))).toEqual([
+    "library.openAnother",
+  ]);
+  expect(enabled(menuStates({ ...view, closed: true }, can, true))).toEqual([]);
 });
 
 it("never dims Go's page for being the one that shows (the palette hides its row, as built)", () => {

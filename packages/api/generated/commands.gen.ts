@@ -104,6 +104,7 @@ export const commandNames = [
   "extension.browsers",
   "extension.setBrowser",
   "place.get",
+  "place.about",
   "place.open",
   "place.openNew",
   "place.openEarlier",
@@ -816,9 +817,17 @@ export const commandTable = {
     mcp: false,
     layer: "service",
   },
+  "place.about": {
+    name: "place.about",
+    summary: "What a person has to know of another library before it is opened: where it is, when it was last changed, and whether it is a copy. Nothing is opened, written or remembered. Refused INVALID not_a_library, CONFLICT already_open or not_opened.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
   "place.open": {
     name: "place.open",
-    summary: "Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.",
+    summary: "Opens a library that lies somewhere else, and it is the library from then on. One that is open is left once the other has opened, stays where it is and is remembered, unless nothing is in it. When the other does not open, everything stays as it was. Refused INVALID not_a_library, CONFLICT already_open or not_opened.",
     scope: "settings",
     mutates: false,
     mcp: false,
@@ -942,6 +951,7 @@ export interface CommandMap {
   "extension.browsers": { params: T.ExtensionBrowsersParams; result: T.ExtensionBrowsersResult };
   "extension.setBrowser": { params: T.ExtensionSetBrowserParams; result: T.ExtensionSetBrowserResult };
   "place.get": { params: T.PlaceGetParams; result: T.PlaceGetResult };
+  "place.about": { params: T.PlaceAboutParams; result: T.PlaceAboutResult };
   "place.open": { params: T.PlaceOpenParams; result: T.PlaceResult };
   "place.openNew": { params: T.PlaceOpenNewParams; result: T.PlaceResult };
   "place.openEarlier": { params: T.PlaceOpenEarlierParams; result: T.PlaceResult };

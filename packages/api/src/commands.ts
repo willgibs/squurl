@@ -149,6 +149,8 @@ import {
   MovesStartParams,
 } from "./moves.ts";
 import {
+  PlaceAboutParams,
+  PlaceAboutResult,
   PlaceForgetEarlierParams,
   PlaceForgetEarlierResult,
   PlaceGetParams,
@@ -1165,9 +1167,20 @@ export const commands = [
     layer: "service",
   }),
   command({
+    name: "place.about",
+    summary:
+      "What a person has to know of another library before it is opened: where it is, when it was last changed, and whether it is a copy. Nothing is opened, written or remembered. Refused INVALID not_a_library, CONFLICT already_open or not_opened.",
+    params: PlaceAboutParams,
+    result: PlaceAboutResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
     name: "place.open",
     summary:
-      "Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.",
+      "Opens a library that lies somewhere else, and it is the library from then on. One that is open is left once the other has opened, stays where it is and is remembered, unless nothing is in it. When the other does not open, everything stays as it was. Refused INVALID not_a_library, CONFLICT already_open or not_opened.",
     params: PlaceOpenParams,
     result: PlaceResult,
     scope: "settings",

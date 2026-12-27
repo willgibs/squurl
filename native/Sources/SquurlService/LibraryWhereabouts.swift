@@ -92,6 +92,14 @@ struct LibraryWhereabouts: Sendable {
         return a.uuid == nil && b.uuid == nil ? a.name == b.name : a.uuid == b.uuid
     }
 
+    /// Whether two paths lead to one folder, however each is written.
+    static func isSameFolder(_ one: URL, _ other: URL) -> Bool {
+        var (a, b) = (stat(), stat())
+        return stat(one.path(percentEncoded: false), &a) == 0
+            && stat(other.path(percentEncoded: false), &b) == 0
+            && a.st_dev == b.st_dev && a.st_ino == b.st_ino
+    }
+
     /// Whether something is at `path`, as far as can be told: where Squurl may not look, or the disk
     /// does not answer, there may be. To open it then says what stands in the way.
     static func isThere(_ path: String) -> Bool {

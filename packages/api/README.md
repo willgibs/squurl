@@ -132,7 +132,7 @@ not exactly that level's collections, or a `searches.reorder` whose are not exac
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), `exists` (see "A collection as one file"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
-from `place.*` `library_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
+from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `collections.fileFacts`
@@ -1600,12 +1600,17 @@ Until it is open, a library command is LIBRARY_LOCKED, retryable, with `details.
 `not_there`. The other commands of the service are answered, `inbox.*` as far as they need no library.
 What the extension saves waits in the Inbox, and what arrives in a watched folder waits there.
 
-**Another library.** While none is open, `place.open { path }` opens the one at `path`, which is the
-library from then on. It is checked as any library is that opens, and nothing outside it is opened.
-INVALID `not_a_library` when none is there; CONFLICT `not_opened` when it does not open, with the
-reason in the message, and then the place stays as it was. `place.openNew` makes a new, empty one in the
-usual place, or beside whatever lies there. Both are CONFLICT `library_open` while one is open. The
-missing one is not touched, and is not forgotten: it is in `earlier` in `place.get`, and `there` once it can
+**Another library.** `place.open { path }` opens the one at `path`, which is the library from then on. It
+is checked as any library is that opens, and nothing outside it is opened. INVALID `not_a_library` when
+none is there; CONFLICT `already_open` when it is the one that is open, however its path is written, and
+`not_opened` when it does not open, with the reason in the message. Then the place stays as it was: the one
+that is open is let go only once the other has opened. A person is asked first: `place.about { path }`
+says of a library, with nothing opened or written, where it is, when something in it was last changed (`changedAt`, as
+its last close noted it; after a bad end, when its database was last written), whether it is a `copy` (it has the id of the library in `place.get`), and whether
+that one would be in `earlier` afterwards (`currentRemembered`). It is refused like `place.open`, as far as
+that can be told without opening: a library that somebody else has open, or that is damaged, is found out by
+`place.open`. `place.openNew` makes a new, empty one in the usual place, or beside whatever lies there. It is
+CONFLICT `library_open` while one is open. The missing one is not touched, and is not forgotten: it is in `earlier` in `place.get`, and `there` once it can
 be opened. `place.openEarlier { id }` goes back to it, also while another is open. That one stays where it is,
 and is in `earlier` from then on: whoever goes back to the library on a disk still finds what they saved
 while the disk was away. Squurl forgets none by itself. A library leaves the list when it is opened, or when

@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 ///   picture, or the addresses alone (`DropContent`).
 /// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files and folders.
 /// - `shell.chooseFolders`: the same for folders alone (Bring In a Folder…).
-/// - `shell.chooseLibrary`: one Squurl library, while none is open.
+/// - `shell.chooseLibrary`: one Squurl library.
 /// - `shell.pasteFiles`: the files on the general pasteboard, or pasted image data written to a
 ///   temporary file, which `shell.releasePasted` removes once the add is done.
 ///

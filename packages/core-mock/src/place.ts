@@ -26,6 +26,10 @@ export class MockPlace {
   disks: MockDisk[] = MOCK_DISKS.map((disk) => ({ ...disk }));
   /** Paths where a library lies that place.open can open, beside the one that is open. */
   libraries = new Set<string>();
+  /** What a story has it know of one of them, or of the one that is open: the mock looks at no file. */
+  readonly known = new Map<string, { changedAt?: string; copy?: boolean }>();
+  /** What a person is told of one that does not open, by its path. */
+  readonly refusals = new Map<string, string>();
   /** It is there and did not open: what a person is told. */
   private failure: string | undefined;
   private readonly away = new Set<string>();
@@ -122,14 +126,28 @@ export class MockPlace {
   readonly handlers = {
     "place.get": (): ResultOf<"place.get"> => this.now(),
 
+    "place.about": (p: ParamsOf<"place.about">): ResultOf<"place.about"> => {
+      const path = this.chosen(p.path);
+      const { changedAt, copy = false } = this.known.get(path) ?? {};
+      const { state } = this.place();
+      const isHere = state === "open" || state === "failed";
+      const current = isHere ? this.known.get(this.path)?.changedAt : undefined;
+      return {
+        displayPath: this.display(path),
+        disk: this.view(this.diskAt(path)),
+        ...(changedAt ? { changedAt } : {}),
+        copy,
+        ...(current ? { currentChangedAt: current } : {}),
+        // One that is gone, with another of its id in hand, was moved.
+        currentRemembered: state === "open" ? !this.isEmpty() : !(copy && state === "not_there"),
+      };
+    },
+
     "place.open": (p: ParamsOf<"place.open">): ResultOf<"place.open"> => {
       this.damagedChoice = undefined;
-      this.mustBeClosed();
-      const path = p.path.replace(/\/+$/, "");
-      if (!this.libraries.has(path))
-        throw new MockError("INVALID", "This is not a Squurl library.", {
-          reason: "not_a_library",
-        });
+      const path = this.chosen(p.path);
+      const refusal = this.refusals.get(path);
+      if (refusal !== undefined) throw refuse("not_opened", refusal);
       return this.openAt(path);
     },
 
@@ -178,12 +196,25 @@ export class MockPlace {
         path: left,
         lost: !!this.lost,
       });
+    this.libraries.add(left);
     this.at = path;
     this.lost = undefined;
     this.failure = undefined;
     this.lib.service.storage.displayPath = this.display(path);
     this.tell();
     return { place: this.place() };
+  }
+
+  /** The library at a path that a person chose. */
+  private chosen(given: string): string {
+    const path = given.replace(/\/+$/, "");
+    if (path === this.path && this.place().state === "open")
+      throw refuse("already_open", "That library is open already.");
+    if (!this.libraries.has(path))
+      throw new MockError("INVALID", "There is no Squurl library there.", {
+        reason: "not_a_library",
+      });
+    return path;
   }
 
   private isEmpty(): boolean {

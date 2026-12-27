@@ -643,6 +643,10 @@
     font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
+  .sq-settings-row-more {
+    display: block;
+    margin-top: 2px;
+  }
   .sq-settings-value {
     font: var(--sq-type-ui);
     font-variant-numeric: var(--sq-numeric);

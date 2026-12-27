@@ -2,7 +2,8 @@ import type { EarlierLibrary, LibraryPlace } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
 
 /** A disk's or a folder's name inside a sentence, which its letters cannot turn around. */
-const named = (name: string): string => `\u2068${cleanUntrustedText(name)}\u2069`;
+const named = (name: string, max?: number): string =>
+  `\u2068${cleanUntrustedText(name, max)}\u2069`;
 
 /** The folder the library is in, by its path as the app shows it; null at the top of its disk. */
 function folderOf(displayPath: string): string | null {
@@ -13,10 +14,19 @@ function folderOf(displayPath: string): string | null {
   return folder === undefined || folder === "~" || isDisk ? null : folder;
 }
 
-function whereabouts({ displayPath, disk }: Pick<LibraryPlace, "displayPath" | "disk">): string {
+export function whereabouts({
+  displayPath,
+  disk,
+}: Pick<LibraryPlace, "displayPath" | "disk">): string {
   const on = disk && !disk.own ? named(disk.name) : "this Mac";
   const folder = folderOf(displayPath);
   return folder === null ? `on ${on}` : `in the folder “${named(folder)}” on ${on}`;
+}
+
+/** “Main”: a library by its file, which is all a person has to call it by. */
+export function libraryName(displayPath: string, max?: number): string {
+  const file = displayPath.split("/").at(-1) ?? "";
+  return `“${named(file.replace(/\.squurllibrary$/i, "") || file, max)}”`;
 }
 
 export interface AwayWords {
@@ -42,13 +52,17 @@ export function awayWords(place: LibraryPlace): AwayWords {
   };
 }
 
-/** What becomes of the missing one when a new library is made. */
-export function newLibraryText(place: LibraryPlace): string {
+/** What becomes of the missing one when another library is opened. */
+export function fromMissing(place: LibraryPlace): string {
   const other =
     place.state === "disk_away" && place.disk
       ? `The one on ${named(place.disk.name)} stays as it is`
       : "The missing one is not forgotten";
-  return `It starts empty, on this Mac. ${other}: once it can be opened, Settings › General leads back to it.`;
+  return `${other}: once it can be opened, Settings › General leads back to it.`;
+}
+
+export function newLibraryText(place: LibraryPlace): string {
+  return `It starts empty, on this Mac. ${fromMissing(place)}`;
 }
 
 export interface EarlierWords {
@@ -60,9 +74,7 @@ export interface EarlierWords {
 
 /** “Main” on T7: a library by its file and its disk, which are all a person has to tell it by. */
 export function earlierName({ displayPath, disk }: EarlierLibrary): string {
-  const file = displayPath.split("/").at(-1) ?? "";
-  const name = file.replace(/\.squurllibrary$/, "") || file;
-  return `“${named(name)}” on ${disk && !disk.own ? named(disk.name) : "this Mac"}`;
+  return `${libraryName(displayPath)} on ${disk && !disk.own ? named(disk.name) : "this Mac"}`;
 }
 
 /** What opens each on the page for a missing library: two of one name are told apart by their folder. */

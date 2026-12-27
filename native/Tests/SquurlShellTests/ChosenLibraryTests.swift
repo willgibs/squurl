@@ -199,6 +199,101 @@ import Testing
         await library.close()
     }
 
+    /// With one open, a stranger's is looked through all the same, and the open one stays when that is
+    /// refused. What a person reads names the one they chose.
+    @Test func overAnOpenOneItIsLookedThroughToo() async throws {
+        let mac = try await Mac(isTheirs: false)
+        try FileManager.default.createDirectory(
+            at: mac.usual.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let library = AppLibrary.ofApp(
+            usual: mac.usual, support: mac.root.appending(path: "s"), volumes: OneDisk())
+        let mine = try await library.library()
+        try mac.link("picture.png")
+        let before = try NewerLibraryTests.fingerprint(mac.other)
+        let refused = await #expect(throws: ServiceError.self) {
+            try await choose(library, mac.other)
+        }
+        #expect(refused?.error.message.contains("picture.png") == true)
+        #expect(refused?.error.message.contains("Other") == true)
+        #expect(try NewerLibraryTests.fingerprint(mac.other) == before)
+        #expect(library.now === mine)
+        #expect(try await mine.store.counts().library == 0)
+        await library.close()
+    }
+
+    /// A person goes by the date of each. That Squurl was started, or looked into one, is no change of
+    /// it, and yet it writes to the database.
+    @Test func openingALibraryIsNoChangeOfIt() async throws {
+        let mac = try await Mac(isTheirs: false)
+        // What is made of the note is made.
+        let first = try await LibraryHost.open(at: mac.other, making: false)
+        #expect(await first.waitUntilIngestIdle())
+        await first.close()
+        let day = try #require(LibraryStore.lastChanged(libraryAt: mac.other))
+        try await Task.sleep(for: .milliseconds(20))
+        let host = try await LibraryHost.open(at: mac.other, making: false)
+        let session = try await host.openAppSession()
+        #expect(await host.waitUntilIngestIdle())
+        #expect(try await host.store.lastChanged() == day)
+        session.close()
+        await host.close()
+        #expect(LibraryStore.lastChanged(libraryAt: mac.other) == day)
+        // Without the note of its last close it is when the database was written.
+        try FileManager.default.removeItem(at: LibraryPackage(root: mac.other).cleanCloseURL)
+        #expect(try #require(LibraryStore.lastChanged(libraryAt: mac.other)) > day)
+    }
+
+    /// The note comes with the library, from whoever made it, and so does the file's own date.
+    @Test(arguments: [
+        "yesterday", "", "-1", "0", "9999999999999999", "9223372036854775807",
+        // The last moment of 2019, and three days from now.
+        "1577836799999", "\(Int64((Date().timeIntervalSince1970 + 3 * 86_400) * 1000))",
+    ])
+    func aDateThatCannotBeTrueIsNotTaken(noted: String) async throws {
+        let mac = try await Mac(isTheirs: false)
+        let package = LibraryPackage(root: mac.other)
+        try Data(noted.utf8).write(to: package.cleanCloseURL)
+        let written = Date(timeIntervalSince1970: 1_750_000_000)
+        func date(_ day: Date) throws {
+            for file in try FileManager.default.contentsOfDirectory(atPath: mac.other.path)
+            where file.hasPrefix("squurl.db") {
+                try FileManager.default.setAttributes(
+                    [.modificationDate: day],
+                    ofItemAtPath: mac.other.appending(path: file).path)
+            }
+        }
+        try date(written)
+        #expect(LibraryStore.lastChanged(libraryAt: mac.other) == written)
+        for day in [Date().addingTimeInterval(3 * 86_400), Date(timeIntervalSince1970: 0)] {
+            try date(day)
+            #expect(LibraryStore.lastChanged(libraryAt: mac.other) == nil)
+        }
+        // A clock that is an hour ahead is a clock.
+        let soon = Int64((Date().timeIntervalSince1970 + 3600) * 1000)
+        try Data("\(soon)".utf8).write(to: package.cleanCloseURL)
+        #expect(
+            LibraryStore.lastChanged(libraryAt: mac.other)
+                == Date(timeIntervalSince1970: Double(soon) / 1000))
+    }
+
+    /// The Mac's clock was years ahead as something was saved, and is right again.
+    @Test func aChangeFromDaysToComeSaysNothingOfTheOpenOne() async throws {
+        let mac = try await Mac(isTheirs: false)
+        let path = LibraryPackage(root: mac.other).databaseURL.path(percentEncoded: false)
+        let queue = try DatabaseQueue(path: path)
+        try await queue.write { db in
+            try db.execute(sql: "UPDATE changes SET at = 9999999999999999")
+        }
+        try queue.close()
+        let store = try LibraryStore.open(at: mac.other)
+        #expect(try await store.lastChanged() == nil)
+        try await store.close()
+        let note = try Data(contentsOf: LibraryPackage(root: mac.other).cleanCloseURL)
+        #expect(note.isEmpty)
+        // The file was written now.
+        #expect(try #require(LibraryStore.lastChanged(libraryAt: mac.other)) <= Date())
+    }
+
     /// Whoever opens a pipe waits for the other end of it.
     @Test(.timeLimit(.minutes(2))) func aPipeKeepsNobodyWaiting() async throws {
         let mac = try await Mac(isTheirs: true)

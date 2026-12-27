@@ -324,6 +324,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
     private func open(at url: URL, as record: LibraryRecord? = nil, making: Bool = false) async {
         let library: Library
         do { library = try await opening(url, LibraryOpening(makes: making)) } catch {
+            guard !isGoing(url) else { return become(.missing(.diskAway, found: nil)) }
             // Its disk may have gone in this moment.
             if let record {
                 switch whereabouts.find(record, usual: configuration.usual) {
@@ -589,21 +590,49 @@ extension LibrarySeat: PlaceCommands {
         API.PlaceGetResult(place: place(), earlier: earlier())
     }
 
+    public func about(_ params: API.PlaceAboutParams) async throws -> API.PlaceAboutResult {
+        await settled()
+        await lookWhereItIs()
+        let url = try ChosenLibrary.url(at: params.path, open: now?.url)
+        let id: LibraryID
+        do { id = try LibraryStore.manifest(at: url).id } catch { throw notOpened(error, url) }
+        let (record, stand) = state.withLock { ($0.record, $0.stand) }
+        let chosen = whereabouts.record(id, at: url)
+        var remembered = false
+        if let record { remembered = await isAnother(record, than: chosen) }
+        var current: Date?
+        switch stand {
+        case .open(let library):
+            current = try await library.core.store.lastChanged()
+            if remembered { remembered = try await !library.core.store.isEmpty() }
+        case .failed: current = lastPlace.flatMap(LibraryStore.lastChanged)
+        case .opening, .missing, .closed: break
+        }
+        return API.PlaceAboutResult(
+            displayPath: display(chosen.path),
+            disk: chosen.disk.map { API.PlaceDisk(name: $0.name, own: $0.own) },
+            changedAt: LibraryStore.lastChanged(libraryAt: url), copy: id == record?.id,
+            currentChangedAt: current, currentRemembered: remembered)
+    }
+
     public func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult {
-        try await inTurn {
+        await lookWhereItIs()
+        return try await inTurn {
             forgetChoice()
-            try refuseWhileOpen()
-            let url = URL(filePath: params.path, directoryHint: .isDirectory).standardizedFileURL
-            // One whose manifest cannot be read is opened, which says what is wrong with it.
-            guard params.path.hasPrefix("/"),
-                LibraryWhereabouts.isThere(LibraryStore.manifest(ofLibraryAt: url))
-            else {
-                throw ServiceError(
-                    .invalid, "There is no Squurl library there.",
-                    details: ["reason": .string("not_a_library")])
-            }
-            try await replace(with: url, making: false)
+            if case .closed = stand { throw StoreError.closed }
+            try await replace(
+                with: ChosenLibrary.url(at: params.path, open: now?.url), making: false)
             return API.PlaceResult(place: place())
+        }
+    }
+
+    /// Whoever moves the open library in Finder and opens it there can be faster than the look at where
+    /// it is, and it would stand in its own way.
+    private func lookWhereItIs() async {
+        guard let library = now, !library.core.store.isInPlace else { return }
+        await inTurn {
+            await look()
+            tell()
         }
     }
 
@@ -702,10 +731,7 @@ extension LibrarySeat: PlaceCommands {
             if look != .stranger, case StoreError.integrityCheckFailed = error {
                 state.withLock { $0.damaged = (url, chosen, look != nil) }
             }
-            throw ServiceError(
-                .conflict,
-                configuration.sentence(error, url.deletingPathExtension().lastPathComponent),
-                details: ["reason": .string("not_opened")])
+            throw notOpened(error, url)
         }
         let record = whereabouts.record(library.core.store.manifest.id, at: url)
         var earlier = await remembered(beside: record, without: chosen)
@@ -728,6 +754,8 @@ extension LibrarySeat: PlaceCommands {
                 details: ["reason": .string("not_opened")])
         }
         let left = now
+        // It is the one it was typed into, until the other is there.
+        await saveFirst()
         await leave(.moving)
         // Nothing leads back to one with nothing in it. Asked once it is closed: until then something
         // can still be saved into it.
@@ -741,6 +769,12 @@ extension LibrarySeat: PlaceCommands {
         }
         note(record)
         await seat(library, as: record)
+    }
+
+    private func notOpened(_ error: any Error, _ url: URL) -> ServiceError {
+        ServiceError(
+            .conflict, configuration.sentence(error, url.deletingPathExtension().lastPathComponent),
+            details: ["reason": .string("not_opened")])
     }
 
     /// What the library at `url`, which a person chose, has to be looked through for. No disk is asked but

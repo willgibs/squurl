@@ -56,6 +56,7 @@ import Testing
                 "Open in Default App · pageCommand: · selection.openFile", "-",
                 "Hide · pageCommand: · selection.hide",
                 "Move to Trash · pageCommand: · ⌘⌫ · selection.trash", "-",
+                "Open Another Library… · pageCommand: · library.openAnother", "-",
                 "Close Window · performClose: · ⌘W",
             ])
         #expect(
@@ -500,6 +501,7 @@ import Testing
             "Hide Sidebar": "sidebar.left", "Larger Text": "textformat.size.larger",
             "Smaller Text": "textformat.size.smaller", "Present": "play.rectangle",
             "Command Palette…": "command",
+            "Open Another Library…": "books.vertical",
             "Squurl Help": "questionmark.circle", "What’s New": "sparkles",
             "Sample Library": "photo.on.rectangle",
         ]

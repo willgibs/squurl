@@ -1,7 +1,7 @@
 // The mock's place: a disk that goes and comes, and a library that is gone.
 import type { Event } from "@squurl/api/types";
 import { type CoreError, createCoreClient, inProcessTransport } from "@squurl/core-client";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { MockLibrary } from "./index.ts";
 
 function setUp(items = 4) {
@@ -141,4 +141,44 @@ test("no library that holds something is forgotten, however many are left for an
   const [last] = (await app.call("place.get")).earlier ?? [];
   if (last) await app.call("place.forgetEarlier", { id: last.id });
   expect(await at()).toEqual([second]);
+});
+
+test("another library is asked about with nothing changed, and opens beside the one that is left", async () => {
+  const { app, heard, place } = setUp();
+  place.put(onT7);
+  place.known.set(onT7, { changedAt: "2026-12-12T18:00:00.000Z" });
+  const [studio, copy] = ["/Volumes/T7/Studio.squurllibrary", "/Volumes/T7/Copy.squurllibrary"];
+  place.libraries.add(studio).add(copy);
+  place.known.set(copy, { changedAt: "2026-10-03T09:30:00.000Z", copy: true });
+  // That it was put there is told first.
+  await vi.waitFor(() => expect(heard).toHaveLength(1));
+  expect(await app.call("place.about", { path: `${copy}/` })).toEqual({
+    displayPath: copy,
+    disk: { name: "T7", own: false },
+    changedAt: "2026-10-03T09:30:00.000Z",
+    copy: true,
+    currentChangedAt: "2026-12-12T18:00:00.000Z",
+    currentRemembered: true,
+  });
+  expect(await app.call("place.about", { path: studio })).toMatchObject({ copy: false });
+  const reasonOf = async (path: string) => {
+    const about = await refused(app.call("place.about", { path }));
+    expect(await refused(app.call("place.open", { path }))).toMatchObject({ code: about?.code });
+    return about?.details;
+  };
+  expect(await reasonOf(onT7)).toMatchObject({ reason: "already_open" });
+  expect(await reasonOf("/Volumes/T7/Holiday")).toMatchObject({ reason: "not_a_library" });
+  // One that does not open leaves the open one as it was.
+  place.refusals.set(studio, "It is open elsewhere.");
+  expect(await refused(app.call("place.open", { path: studio }))).toMatchObject({
+    code: "CONFLICT",
+    details: { reason: "not_opened" },
+  });
+  expect((await app.call("place.get")).place).toMatchObject({ state: "open", displayPath: onT7 });
+  expect(heard).toHaveLength(1);
+  place.refusals.clear();
+  await app.call("place.open", { path: studio });
+  const { place: now, earlier } = await app.call("place.get");
+  expect(now).toMatchObject({ state: "open", displayPath: studio });
+  expect(earlier?.map((one) => one.displayPath)).toEqual([onT7]);
 });

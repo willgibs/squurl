@@ -191,12 +191,60 @@ public final class LibraryStore: Sendable {
         let isEmpty = try? DatabaseQueue(
             path: hasWAL ? database.path : database.absoluteString + "?immutable=1",
             configuration: configuration
-        ).read { db in
-            try ["items", "collections", "boards", "searches"].allSatisfy { table in
-                try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table))") == false
-            }
-        }
+        ).read(hasNothing)
         return isEmpty == true
+    }
+
+    /// The same of this one, which is open.
+    public func isEmpty() async throws -> Bool { try await pool.read(Self.hasNothing) }
+
+    private static func hasNothing(_ db: Database) throws -> Bool {
+        try ["items", "collections", "boards", "searches"].allSatisfy { table in
+            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table))") == false
+        }
+    }
+
+    /// Whose the library at `url` is, by its manifest, with nothing opened or written. Throws what its
+    /// opening would throw for that: it is no library, may not be read, or is of a newer Squurl.
+    public static func manifest(at url: URL) throws -> LibraryManifest {
+        let manifest = try LibraryPackage(root: url).readManifest()
+        guard manifest.formatVersion <= Schema.formatVersion else {
+            throw StoreError.newerFormat(
+                found: manifest.formatVersion, supported: Schema.formatVersion)
+        }
+        return manifest
+    }
+
+    /// When something in the library at `url` was last changed, with nothing opened: as its last close
+    /// noted it. Without that note, after a bad end or a close by an earlier Squurl, it is when the
+    /// database was last written, which an opening does too. Nil when there is none, it may not be
+    /// looked at, or neither can be true (`believable`).
+    public static func lastChanged(libraryAt url: URL) -> Date? {
+        let package = LibraryPackage(root: url)
+        // Whoever made the library wrote that: a number of milliseconds, or anything else.
+        let noted = (try? LibraryPackage.read(package.cleanCloseURL, maxBytes: 16))
+            .flatMap { Int64(String(decoding: $0, as: UTF8.self)) }
+        return believable(noted, now: Date())
+            ?? believable(
+                DatabaseFiles.lastWritten(package.databaseURL).map { $0 / 1_000_000 }, now: Date())
+    }
+
+    /// A time in milliseconds at which a library can have been changed: since there is Squurl, and not
+    /// in days to come but for a clock that is a little ahead. Any other number is no date to show, and
+    /// one beyond the calendar could not even be written as one.
+    private static func believable(_ millis: Int64?, now: Date) -> Date? {
+        let first: Int64 = 1_577_836_800_000  // 2020-01-01
+        guard let millis, millis >= first, millis <= now.millis + 86_400_000 else { return nil }
+        return Date(millis: millis)
+    }
+
+    /// The same of this one, which is open. Nil while nothing has ever been changed, too.
+    public func lastChanged() async throws -> Date? {
+        Self.believable(try await pool.read(Self.lastChange), now: clock())
+    }
+
+    private static func lastChange(_ db: Database) throws -> Int64? {
+        try Int64.fetchOne(db, sql: "SELECT at FROM changes ORDER BY seq DESC LIMIT 1")
     }
 
     /// Whether what lies at `url` is, or was, a library: its manifest or its database is there.
@@ -241,11 +289,7 @@ public final class LibraryStore: Sendable {
             try package.checkNothingLeadsOut()
         }
         do {
-            manifest = try package.readManifest()
-            guard manifest.formatVersion <= Schema.formatVersion else {
-                throw StoreError.newerFormat(
-                    found: manifest.formatVersion, supported: Schema.formatVersion)
-            }
+            manifest = try Self.manifest(at: url)
             lock = try LibraryLock.acquire(package)
         } catch {
             // There is no database yet, without which nobody opens it. Whoever has the lock all the
@@ -546,12 +590,16 @@ public final class LibraryStore: Sendable {
     @available(*, noasync, message: "From a task, use `try await close()`.")
     public func close() throws {
         copies.close()
+        let changed = Self.believable(
+            (try? pool.read(Self.lastChange)).flatMap(\.self), now: clock())
         foldLog()
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day. Not in a library that has
         // come to this place since, which was not the one closed: its disk may have been pulled.
         if isInPlace {
-            FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+            // With when it was last changed, for whoever asks before it is opened again.
+            let note = changed.map { Data(String($0.millis).utf8) }
+            FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: note)
         }
         lock.release()
     }

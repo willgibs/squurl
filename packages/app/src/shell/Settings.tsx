@@ -73,6 +73,7 @@ import {
 import type { HostServices, SettingsControls, TextSize } from "../host.ts";
 import { usePart } from "../lazy.ts";
 import { useBrought } from "../moves/names.ts";
+import { paletteCommands } from "../palette/registry.ts";
 import { copyOfChosen } from "../place/copyOfChosen.ts";
 import type { WhereItIs } from "../place/usePlace.ts";
 import { earlierWords } from "../place/words.ts";
@@ -759,6 +760,9 @@ export function Settings({
           location={facts.storage?.displayPath ?? where?.place.displayPath ?? null}
           onShowLocation={
             revealLibrary && !isMissing ? () => void revealLibrary().catch(() => {}) : undefined
+          }
+          onOpenAnother={
+            host.chooseLibrary ? () => paletteCommands.run("library.openAnother") : undefined
           }
           earlier={where?.earlier.map((one) =>
             earlierRow(one, client, (why, opening) => void earlierRefused(why, opening)),
