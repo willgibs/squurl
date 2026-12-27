@@ -126,9 +126,9 @@ test("a board that showed all of itself does so again, in a window of another si
   await open(page);
   await present(page);
   await page.setViewportSize({ width: 900, height: 700 });
+  // The board hears of it a frame later, and stands still until then.
+  await expect.poll(async () => (await where(page, frame(1))).width).toBeCloseTo(900, 0);
   await landed(page);
-  const b = await where(page, frame(1));
-  expect(b.width).toBeCloseTo(900, 0);
   await page.keyboard.press("Escape");
   await landed(page);
   for (const n of [1, 6]) {
