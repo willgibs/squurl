@@ -12,7 +12,7 @@ Once a day and after a crash Squurl reads the whole database to see that it is w
 - **Nor is anything brought in by itself.** What the browser extension queued, and what lies in a watched folder, goes from there once the library has it. In a library that is then found damaged it would be lost to the copy that takes its place, so it waits where it is.
 - **A person's changes go through at once.** Those of agents and the command line wait for it, ten seconds at most, and are then refused as busy. They can read meanwhile.
 - **When it finds damage** what is being typed is saved, the library closes, and the same window offers the copies, as it does for a library that did not open. A mark beside the database, `squurl.damaged`, has the next opening look first. So has a command that fails at a damaged part no look sees: an index that does not name a row. That opening makes every index again.
-- **A search index that disagrees with the library is no damage.** It is made from the library, and is made again behind the opening. Where a part of it cannot be read nothing can be added, and mending needs a closed database: the library closes and opens again at once, with what is being typed saved.
+- **A search index that disagrees with the library is no damage.** It is made from the library, and is made again behind the opening. Where a part of it cannot be read nothing can be added, and mending needs a closed database: the library closes and opens again at once, with what is being typed saved. So it is where an index or a trigger is gone: what the database is made of does not change while it is open.
 
 ## What it costs
 

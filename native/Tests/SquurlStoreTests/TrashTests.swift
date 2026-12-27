@@ -563,6 +563,63 @@ import Testing
         #expect(try await trashed(dir, clock) == 0)
     }
 
+    /// Whoever opens Squurl now and then was not away, whether they save anything or not.
+    @Test func whoOnlyLooksIsNotAway() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        for days in [12, 12] as [TimeInterval] {
+            clock.advance(days * day)
+            #expect(try await trashed(dir, clock) == 1)
+        }
+        clock.advance(7 * day)
+        #expect(try await trashed(dir, clock) == 0)
+    }
+
+    /// Saves one thing on a day, and closes the library.
+    private func saveOne(_ dir: TempDir, _ clock: TestClock, seed: UInt8) async throws {
+        let store = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        _ = try await picture(store, dir, seed: seed)
+        try await store.close()
+    }
+
+    /// What is saved on the day somebody comes back is no sign that they were there before.
+    @Test func aSaveOnTheDayOfTheReturnEmptiesNoTrash() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        clock.advance(60 * day)
+        try await saveOne(dir, clock, seed: 2)
+        clock.advance(day / 4)
+        #expect(try await trashed(dir, clock) == 1, "the same day, opened again")
+        clock.advance(day)
+        #expect(try await trashed(dir, clock) == 0)
+    }
+
+    /// The app looks through a library after it has opened, and the thirty days wait for that. What the
+    /// look writes down is of today, and does not say that the library was open before.
+    @Test func theTrashIsNotKeptForEverWhileLooksAreOwed() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        try await closedLibrary(dir, clock)
+        clock.advance(60 * day)
+        for _ in 0..<2 {
+            let store = try LookTests.opened(dir, clock)
+            store.endLook()
+            #expect(store.lookThrough() == .stopped)
+            try await store.close()
+            clock.advance(day)
+        }
+        for deleted in [0, 1] {
+            let store = try LookTests.opened(dir, clock)
+            #expect(!store.isLookedThrough)
+            #expect(store.lookThrough() == .passed)
+            #expect(try await store.runThirtyDayRules().deleted == deleted)
+            try await store.close()
+            clock.advance(day)
+        }
+    }
+
     /// Opened for a moment every two months, and nothing changed: it waits once, not each time.
     @Test func aLibraryThatIsOnlyLookedAtDoesNotKeepItsTrash() async throws {
         let dir = try TempDir()
@@ -574,15 +631,18 @@ import Testing
         #expect(try await trashed(dir, clock) == 0)
     }
 
-    /// A clock that is a year ahead, is put right, and is ahead once more.
+    /// A clock that is a year ahead, is put right, and is ahead once more, with something saved each time.
     @Test func aClockThatIsAheadEmptiesNoTrash() async throws {
         let dir = try TempDir()
         let clock = TestClock()
         try await closedLibrary(dir, clock)
-        for _ in 0..<2 {
+        for round in UInt8(0)..<2 {
             clock.advance(365 * day)
             #expect(try await trashed(dir, clock) == 1)
+            try await saveOne(dir, clock, seed: 2 + 2 * round)
+            #expect(try await trashed(dir, clock) == 1, "what is saved then says nothing")
             clock.advance(-364 * day)
+            try await saveOne(dir, clock, seed: 3 + 2 * round)
             #expect(try await trashed(dir, clock) == 1)
         }
     }
@@ -596,6 +656,20 @@ import Testing
         clock.advance(60 * day)
         for _ in 0..<2 { #expect(try await store.runThirtyDayRules().deleted == 0) }
         clock.advance(day)
+        #expect(try await store.runThirtyDayRules().deleted == 1)
+        try await store.close()
+    }
+
+    /// The rules of a day run while the library stays open. On the thirtieth nobody was away.
+    @Test func aLibraryThatStaysOpenDoesNotWait() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        try await store.trash([try await picture(store, dir, seed: 1)])
+        for _ in 0..<30 {
+            #expect(try await store.runThirtyDayRules().deleted == 0)
+            clock.advance(day)
+        }
         #expect(try await store.runThirtyDayRules().deleted == 1)
         try await store.close()
     }
