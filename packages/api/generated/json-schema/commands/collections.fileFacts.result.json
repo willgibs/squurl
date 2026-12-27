@@ -40,6 +40,11 @@
       "minimum": 0,
       "type": "integer"
     },
+    "descriptions": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "details": {
       "maximum": 9007199254740991,
       "minimum": 0,
@@ -69,6 +74,7 @@
     "byteSize",
     "notes",
     "details",
+    "descriptions",
     "places",
     "leftOut"
   ],

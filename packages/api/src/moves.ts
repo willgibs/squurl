@@ -40,6 +40,8 @@ export const MoveFound = named(
     noted: Count.optional(),
     /** How many of them have details. Set for a collection file. */
     detailed: Count.optional(),
+    /** How many of them have a description. Set for a collection file. */
+    described: Count.optional(),
     /** Links, and notes that are items of their own. Set for a collection file. */
     links: Count.optional(),
     notes: Count.optional(),

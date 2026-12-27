@@ -52,11 +52,12 @@
       "x-id-prefix": "col"
     },
     "DescriptionOrigin": {
-      "description": "Who wrote a description: the person, on-device intelligence, or an agent or the command line.",
+      "description": "Who wrote a description: the person, on-device intelligence, an agent or the command line, or whoever sent the collection file it came with.",
       "enum": [
         "user",
         "auto",
-        "agent"
+        "agent",
+        "sender"
       ],
       "type": "string"
     },

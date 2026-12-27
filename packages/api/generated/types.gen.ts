@@ -839,6 +839,7 @@ export interface CollectionsFileFactsResult {
   byteSize: number;
   notes: number;
   details: number;
+  descriptions: number;
   places: number;
   leftOut: CollectionFileLeftOut;
 }
@@ -875,6 +876,7 @@ export interface CollectionsSaveFileParams {
   path: string;
   notes?: boolean | undefined;
   details?: boolean | undefined;
+  descriptions?: boolean | undefined;
   places?: boolean | undefined;
   replace?: boolean | undefined;
 }
@@ -932,9 +934,9 @@ export interface DescriptionMatch {
   origin: DescriptionOrigin;
 }
 
-/** Who wrote a description: the person, on-device intelligence, or an agent or the command line. */
-export type DescriptionOrigin = "user" | "auto" | "agent";
-export const DescriptionOriginValues = ["user", "auto", "agent"] as const;
+/** Who wrote a description: the person, on-device intelligence, an agent or the command line, or whoever sent the collection file it came with. */
+export type DescriptionOrigin = "user" | "auto" | "agent" | "sender";
+export const DescriptionOriginValues = ["user", "auto", "agent", "sender"] as const;
 
 export interface DescriptionOutcome {
   id: ItemID;
@@ -1690,6 +1692,7 @@ export interface MoveFound {
   tagged?: number | undefined;
   noted?: number | undefined;
   detailed?: number | undefined;
+  described?: number | undefined;
   links?: number | undefined;
   notes?: number | undefined;
 }
