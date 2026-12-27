@@ -880,8 +880,9 @@ export class GridController<Id, R> {
     this.records.request(this.visible.map((i) => this.rows.idAt(i)));
   }
 
+  /** Undefined also for a card that stands there still while its rows are gone, as another query begins. */
   record(idx: number): R | undefined {
-    return this.records?.get(this.rows.idAt(idx));
+    return idx < this.rows.count ? this.records?.get(this.rows.idAt(idx)) : undefined;
   }
 
   // ------------------------------------------------------------ geometry
