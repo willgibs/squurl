@@ -26,10 +26,14 @@ export const PictureVersion = named("PictureVersion", z.string().min(1).max(64),
     "A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one.",
 });
 
-export const DescriptionOrigin = named("DescriptionOrigin", z.enum(["user", "auto", "agent"]), {
-  description:
-    "Who wrote a description: the person, on-device intelligence, or an agent or the command line.",
-});
+export const DescriptionOrigin = named(
+  "DescriptionOrigin",
+  z.enum(["user", "auto", "agent", "sender"]),
+  {
+    description:
+      "Who wrote a description: the person, on-device intelligence, an agent or the command line, or whoever sent the collection file it came with.",
+  },
+);
 
 export const ItemDescription = named(
   "ItemDescription",
@@ -37,8 +41,12 @@ export const ItemDescription = named(
     /** One line of plain text. How long it may be is asked where it is written. */
     words: z.string().min(1),
     origin: DescriptionOrigin,
-    /** Who wrote it, as an activity names its client. */
+    /**
+     * Who wrote it, as an activity names its client. Of one that came with a collection file `clientId` is
+     * whoever added the file, and the name of an app is as the file has it.
+     */
     madeBy: ClientStamp,
+    /** Of one that came with a collection file, when it came: the file does not say more. */
     writtenAt: Timestamp,
     /** The language it is in, when whoever wrote it said so. */
     language: LanguageTag.optional(),

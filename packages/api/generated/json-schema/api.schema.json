@@ -2965,6 +2965,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "descriptions": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "details": {
           "maximum": 9007199254740991,
           "minimum": 0,
@@ -2994,6 +2999,7 @@
         "byteSize",
         "notes",
         "details",
+        "descriptions",
         "places",
         "leftOut"
       ],
@@ -3107,6 +3113,9 @@
     },
     "CollectionsSaveFileParams": {
       "properties": {
+        "descriptions": {
+          "type": "boolean"
+        },
         "details": {
           "type": "boolean"
         },
@@ -3329,11 +3338,12 @@
       "type": "object"
     },
     "DescriptionOrigin": {
-      "description": "Who wrote a description: the person, on-device intelligence, or an agent or the command line.",
+      "description": "Who wrote a description: the person, on-device intelligence, an agent or the command line, or whoever sent the collection file it came with.",
       "enum": [
         "user",
         "auto",
-        "agent"
+        "agent",
+        "sender"
       ],
       "type": "string"
     },
@@ -6184,6 +6194,11 @@
       "description": "What a move brings in, counted so far while it is looking.",
       "properties": {
         "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "described": {
           "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"

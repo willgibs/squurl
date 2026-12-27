@@ -4072,14 +4072,16 @@ extension API {
         public var byteSize: Int
         public var notes: Int
         public var details: Int
+        public var descriptions: Int
         public var places: Int
         public var leftOut: CollectionFileLeftOut
 
-        public init(items: Int, byteSize: Int, notes: Int, details: Int, places: Int, leftOut: CollectionFileLeftOut) {
+        public init(items: Int, byteSize: Int, notes: Int, details: Int, descriptions: Int, places: Int, leftOut: CollectionFileLeftOut) {
             self.items = items
             self.byteSize = byteSize
             self.notes = notes
             self.details = details
+            self.descriptions = descriptions
             self.places = places
             self.leftOut = leftOut
         }
@@ -4089,6 +4091,7 @@ extension API {
             APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.notes), at: path + ".notes", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.details), at: path + ".details", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.descriptions), at: path + ".descriptions", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.places), at: path + ".places", min: 0, max: 9007199254740991, into: &issues)
             self.leftOut.validate(at: path + ".leftOut", into: &issues)
         }
@@ -4230,14 +4233,16 @@ extension API {
         public var path: String
         public var notes: Bool?
         public var details: Bool?
+        public var descriptions: Bool?
         public var places: Bool?
         public var replace: Bool?
 
-        public init(id: CollectionID, path: String, notes: Bool? = nil, details: Bool? = nil, places: Bool? = nil, replace: Bool? = nil) {
+        public init(id: CollectionID, path: String, notes: Bool? = nil, details: Bool? = nil, descriptions: Bool? = nil, places: Bool? = nil, replace: Bool? = nil) {
             self.id = id
             self.path = path
             self.notes = notes
             self.details = details
+            self.descriptions = descriptions
             self.places = places
             self.replace = replace
         }
@@ -4247,6 +4252,7 @@ extension API {
             case path
             case notes
             case details
+            case descriptions
             case places
             case replace
         }
@@ -4257,6 +4263,7 @@ extension API {
             self.path = try c.decode(String.self, forKey: .path)
             self.notes = try c.decodeAbsentOrValue(Bool.self, forKey: .notes)
             self.details = try c.decodeAbsentOrValue(Bool.self, forKey: .details)
+            self.descriptions = try c.decodeAbsentOrValue(Bool.self, forKey: .descriptions)
             self.places = try c.decodeAbsentOrValue(Bool.self, forKey: .places)
             self.replace = try c.decodeAbsentOrValue(Bool.self, forKey: .replace)
         }
@@ -4267,6 +4274,7 @@ extension API {
             try c.encode(path, forKey: .path)
             try c.encodeIfPresent(notes, forKey: .notes)
             try c.encodeIfPresent(details, forKey: .details)
+            try c.encodeIfPresent(descriptions, forKey: .descriptions)
             try c.encodeIfPresent(places, forKey: .places)
             try c.encodeIfPresent(replace, forKey: .replace)
         }
@@ -4507,11 +4515,12 @@ extension API {
         }
     }
 
-    /// Who wrote a description: the person, on-device intelligence, or an agent or the command line.
+    /// Who wrote a description: the person, on-device intelligence, an agent or the command line, or whoever sent the collection file it came with.
     public enum DescriptionOrigin: String, Codable, Hashable, Sendable, CaseIterable {
         case user = "user"
         case auto = "auto"
         case agent = "agent"
+        case sender = "sender"
     }
 
     public struct DescriptionOutcome: APIPayload {
@@ -8238,10 +8247,11 @@ extension API {
         public var tagged: Int?
         public var noted: Int?
         public var detailed: Int?
+        public var described: Int?
         public var links: Int?
         public var notes: Int?
 
-        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int, tagged: Int? = nil, noted: Int? = nil, detailed: Int? = nil, links: Int? = nil, notes: Int? = nil) {
+        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int, tagged: Int? = nil, noted: Int? = nil, detailed: Int? = nil, described: Int? = nil, links: Int? = nil, notes: Int? = nil) {
             self.images = images
             self.videos = videos
             self.pdfs = pdfs
@@ -8250,6 +8260,7 @@ extension API {
             self.tagged = tagged
             self.noted = noted
             self.detailed = detailed
+            self.described = described
             self.links = links
             self.notes = notes
         }
@@ -8263,6 +8274,7 @@ extension API {
             case tagged
             case noted
             case detailed
+            case described
             case links
             case notes
         }
@@ -8277,6 +8289,7 @@ extension API {
             self.tagged = try c.decodeAbsentOrValue(Int.self, forKey: .tagged)
             self.noted = try c.decodeAbsentOrValue(Int.self, forKey: .noted)
             self.detailed = try c.decodeAbsentOrValue(Int.self, forKey: .detailed)
+            self.described = try c.decodeAbsentOrValue(Int.self, forKey: .described)
             self.links = try c.decodeAbsentOrValue(Int.self, forKey: .links)
             self.notes = try c.decodeAbsentOrValue(Int.self, forKey: .notes)
         }
@@ -8291,6 +8304,7 @@ extension API {
             try c.encodeIfPresent(tagged, forKey: .tagged)
             try c.encodeIfPresent(noted, forKey: .noted)
             try c.encodeIfPresent(detailed, forKey: .detailed)
+            try c.encodeIfPresent(described, forKey: .described)
             try c.encodeIfPresent(links, forKey: .links)
             try c.encodeIfPresent(notes, forKey: .notes)
         }
@@ -8309,6 +8323,9 @@ extension API {
             }
             if let v = self.detailed {
                 APICheck.number(Double(v), at: path + ".detailed", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.described {
+                APICheck.number(Double(v), at: path + ".described", min: 0, max: 9007199254740991, into: &issues)
             }
             if let v = self.links {
                 APICheck.number(Double(v), at: path + ".links", min: 0, max: 9007199254740991, into: &issues)
