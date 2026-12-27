@@ -94,10 +94,26 @@ export function Download({ release }: { release: Release | null }): ReactElement
             Save from Chrome
           </h2>
           <p className="doc-p">
-            Right-click an image, a link or a page and choose Save to Squurl. The extension’s small
-            panel saves the page you are on, with a picture of what the tab shows, or that picture
-            alone. It talks only to Squurl on this Mac.
+            Right-click an image, a video, a link or a page and choose Save to Squurl. The
+            extension’s small panel saves the page you are on, with a picture of what the tab shows,
+            or that picture alone. What you save goes to Squurl on this Mac and nowhere else.
           </p>
+          <p className="doc-p">
+            Choose Pictures shows the page’s pictures and videos, largest first. Press the ones you
+            want, or save them all.
+          </p>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcSet="/still/wall-dark.webp" />
+            <img
+              className="doc-still"
+              src="/still/wall-light.webp"
+              alt="The extension’s panel with the pictures of a page, three of them chosen, and a button that says Save 3"
+              width={640}
+              height={534}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
           {CHROME_STORE_URL ? (
             <div className="doc-row">
               <a className="plain" href={CHROME_STORE_URL}>

@@ -69,7 +69,8 @@ function pageWords(released: boolean): string {
         ]
       : []),
     "Save from Chrome",
-    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, with a picture of what the tab shows, or that picture alone. It talks only to Squurl on this Mac.",
+    "Right-click an image, a video, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, with a picture of what the tab shows, or that picture alone. What you save goes to Squurl on this Mac and nowhere else.",
+    "Choose Pictures shows the page’s pictures and videos, largest first. Press the ones you want, or save them all.",
     ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
   ].join(" ");
 }
@@ -145,7 +146,10 @@ test("before the first release: the sentence, the steps and Chrome, no button an
   await expect(save).toHaveAttribute("download", "");
   const chrome = page.locator("section#chrome");
   await expect(chrome.getByRole("heading", { level: 2 })).toHaveText("Save from Chrome");
-  await expect(chrome).toContainText("It talks only to Squurl on this Mac.");
+  await expect(chrome).toContainText("What you save goes to Squurl on this Mac and nowhere else.");
+  await expect(chrome.getByRole("img")).toHaveAccessibleName(
+    "The extension’s panel with the pictures of a page, three of them chosen, and a button that says Save 3",
+  );
   await expect(chrome.getByRole("link")).toHaveCount(0);
   await expect(chrome).not.toContainText("needs Squurl on this Mac");
   await context.close();
@@ -428,6 +432,14 @@ async function picture(
   });
   const page = await context.newPage();
   await page.goto(url);
+  // A picture further down is fetched only when the page comes near it.
+  for (const img of await page.locator("img[loading=lazy]").all()) {
+    await img.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth))
+      .toBeTruthy();
+  }
+  await page.evaluate(() => scrollTo(0, 0));
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   await context.close();
 }
