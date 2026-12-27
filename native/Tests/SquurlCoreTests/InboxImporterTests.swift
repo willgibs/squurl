@@ -913,6 +913,8 @@ extension InboxImporterTests {
             }
             try await first.start()
             await first.scan()
+            // One that is not in the log is still there however often it is looked at.
+            if stop == .afterCommand { await first.scan() }
             await first.stop()
             if stop == .afterCommand { try files.removeItem(at: log) }
         }
