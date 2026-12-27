@@ -433,6 +433,8 @@ test("Keep as Picture draws all of it and saves it under its name and the day", 
       );
     const along = (n: number, of: (i: number) => boolean) =>
       Array.from({ length: Math.floor(n / 4) }, (_, i) => i * 4).every(of);
+    // JPEG lets a picture's edge shine a little into the rest of its square of eight pixels: the margin
+    // ends where something stands, not where that begins.
     const margin = (n: number, line: (d: number) => boolean) => {
       let d = 0;
       while (d < n && line(d)) d++;
@@ -442,16 +444,16 @@ test("Keep as Picture draws all of it and saves it under its name and the day", 
     for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) if (is(x, y, words, 1)) inWords++;
     return {
       margins: [
-        margin(w, (d) => along(h, (y) => is(d, y, ground, 6))),
-        margin(h, (d) => along(w, (x) => is(x, d, ground, 6))),
-        margin(w, (d) => along(h, (y) => is(w - 1 - d, y, ground, 6))),
-        margin(h, (d) => along(w, (x) => is(x, h - 1 - d, ground, 6))),
+        margin(w, (d) => along(h, (y) => is(d, y, ground, 64))),
+        margin(h, (d) => along(w, (x) => is(x, d, ground, 64))),
+        margin(w, (d) => along(h, (y) => is(w - 1 - d, y, ground, 64))),
+        margin(h, (d) => along(w, (x) => is(x, h - 1 - d, ground, 64))),
       ],
       words: inWords / ((w * h) / 64),
     };
   });
   expect(Math.min(...seen.margins)).toBeGreaterThan(8);
-  expect(Math.max(...seen.margins) - Math.min(...seen.margins)).toBeLessThanOrEqual(4);
+  expect(Math.max(...seen.margins) - Math.min(...seen.margins)).toBeLessThanOrEqual(2);
   expect(seen.words).toBeLessThan(0.002);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save…" }).click();
@@ -499,16 +501,19 @@ test("a word far wider than high stands whole on its tile, in the window and in 
   await expect
     .poll(() => page.locator(".sq-wall canvas").getAttribute("data-pictures").then(Number))
     .toBeGreaterThanOrEqual(17);
-  const shot = await page.locator(".sq-wall canvas").screenshot();
-  const window = await ends(`data:image/png;base64,${shot.toString("base64")}`);
+  // One that is counted is still coming in over its color.
+  await expect
+    .poll(async () => {
+      const shot = await page.locator(".sq-wall canvas").screenshot();
+      const { red, blue } = await ends(`data:image/png;base64,${shot.toString("base64")}`);
+      return Math.min(red, blue);
+    })
+    .toBeGreaterThan(5);
   await page.getByRole("button", { name: "Keep as Picture" }).click();
   const picture = page.getByRole("img", { name: "Everything, by color" });
   await expect(picture).toBeVisible({ timeout: 20_000 });
   const kept = await ends((await picture.getAttribute("src")) ?? "");
-  for (const { red, blue } of [window, kept]) {
-    expect(red).toBeGreaterThan(5);
-    expect(blue).toBeGreaterThan(5);
-  }
+  expect(Math.min(kept.red, kept.blue)).toBeGreaterThan(5);
 });
 
 test("of nothing but notes there is no picture to keep", async ({ page }) => {
