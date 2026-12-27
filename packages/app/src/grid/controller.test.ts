@@ -371,6 +371,18 @@ describe("GridController", () => {
     expect(ctl.record(0)).toEqual({ id: 0 });
   });
 
+  it("knows nothing of a card that still stands there as another query begins", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 400);
+    const first = manualSource(10);
+    ctl.setSource(first.source);
+    await first.deliver(rowsFor(0, 10), null);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(ctl.record(3)).toEqual({ id: 3 });
+    ctl.setSource(manualSource(10).source);
+    expect(ctl.record(3)).toBeUndefined();
+  });
+
   it("selection survives a relayout", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 400);
