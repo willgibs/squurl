@@ -474,7 +474,8 @@
   padding: 14px 16px;
 }
 
-.guide-row-tall .small {
+/* The line under a name; what stands beside the two keeps to the end of the row. */
+.guide-row-tall span .small {
   margin: 0;
 }
 

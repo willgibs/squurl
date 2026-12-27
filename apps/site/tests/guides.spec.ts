@@ -29,6 +29,7 @@ const GUIDES = {
   "/privacy": [
     "Your library stays on your Mac",
     "What stays on your Mac",
+    "Keep it on another disk",
     "The three things Squurl fetches",
     "The Chrome extension",
     "Agents",
