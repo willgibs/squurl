@@ -23,7 +23,7 @@ import { storyPreferences } from "./fakeHost.ts";
 declare global {
   interface Window {
     /** Test hook: the person's own library, and what the host was asked to make of it. */
-    __fileMock?: { library: MockLibrary; client: CoreClient; asked?: string[] };
+    __fileMock?: { library: MockLibrary; client: CoreClient; asked?: string[]; gone?: number[] };
   }
 }
 
@@ -137,9 +137,15 @@ function OpenedStory(p: Opened): ReactElement | null {
       pictureOf: (item) => fileOf.get(item.title ?? ""),
     });
     const first = new Set(items.slice(0, p.made ?? items.length).map((i) => i.title));
-    const early = async () => ({ paths: [PATH], collections: [PATH] });
+    // Each time it is given it is a copy of its own, which goes once nobody reads it any more.
+    const gone: number[] = [];
+    let copies = 0;
+    const early = async () => {
+      const copy = ++copies;
+      return { paths: [PATH], collections: [PATH], done: () => gone.push(copy) };
+    };
     const nothing = async () => ({ paths: [] });
-    window.__fileMock = { library, client };
+    window.__fileMock = { library, client, gone };
     const mounted = {
       client,
       host: {

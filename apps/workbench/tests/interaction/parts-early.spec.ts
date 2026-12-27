@@ -9,6 +9,7 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 const AFTER = /\/after-[^/]*\.js/;
 const START = /\/startPart-[^/]*\.js/;
 const DOING = /\/doing-[^/]*\.js/;
+const MOVES = /\/MovesLayer-[^/]*\.js/;
 
 /** Holds a part back until the answer is called, which then waits for the first loads to be done. */
 async function hold(page: Page, part: RegExp): Promise<() => Promise<void>> {
@@ -314,6 +315,31 @@ test("collection files given before their code is here open as they were given, 
     "Make a New One",
     "Add to Objects",
   ]);
+});
+
+test("of two collection files given before what opens them is here, the first one's copy goes at once", async ({
+  page,
+}) => {
+  const gone = () => page.evaluate(() => window.__fileMock?.gone);
+  const letGo = await hold(page, MOVES);
+  // One is given to the app as it starts, and one is dropped on the window.
+  await open(page, "shell-collection-file--opened");
+  await drawn(page);
+  await frames(page);
+  expect(await gone()).toEqual([]);
+  await page.evaluate(() => {
+    const row = document.querySelector(".sq-shell-rail .sq-rail-row");
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["PK"], "Second.squurl"));
+    for (const type of ["dragenter", "dragover", "drop"])
+      row?.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(gone).toEqual([1]);
+
+  await letGo();
+  await expect(page.locator(".sq-opened")).toBeVisible();
+  // The one that opens has let go of its own, and nothing is let go of twice.
+  await expect.poll(gone).toEqual([1, 2]);
 });
 
 test("an act whose code never comes says that it was not done", async ({ page }) => {
