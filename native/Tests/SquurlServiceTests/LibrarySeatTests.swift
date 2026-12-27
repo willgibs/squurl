@@ -318,8 +318,9 @@ import Testing
     /// opened again under the hands of whoever ejects it.
     @Test func ejectingWaitsUntilTheLibraryIsClosed() async throws {
         let mac = try Mac()
-        let (id, url) = try await onDisk(mac)
-        let seat = mac.start(leftAlone: .milliseconds(400))
+        let (_, url) = try await onDisk(mac)
+        // Not within this test, which has the library open itself: that it comes back is the next one's.
+        let seat = mac.start(leftAlone: .seconds(3600))
         let library = try await seat.library()
         let serving = TestServing()
         serving.library.withLock { $0 = library }
@@ -327,17 +328,33 @@ import Testing
         await mac.disks.ask("T7")
         #expect(library.isClosed)
         #expect(serving.heard.withLock { $0 } == ["detach disk_away"])
+        // Nobody has it any more, from the moment the disk may go.
+        let mine = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
+        try await mine.close()
         // What Disk Arbitration tells while the disk is on its way out opens nothing.
         mac.disks.tell()
         try await Task.sleep(for: .milliseconds(100))
         #expect(await seat.get().place.state == .diskAway)
-        // Nobody has it any more.
-        let mine = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
-        try await mine.close()
-        // Another app would not let go, so the disk stays: the library comes back by itself.
+        let still = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
+        try await still.close()
+        await seat.close()
+    }
+
+    /// Another app would not let go, so the disk stays: the library comes back by itself.
+    @Test func aDiskThatStaysHasItsLibraryOpenedAgain() async throws {
+        let mac = try Mac()
+        let (id, _) = try await onDisk(mac)
+        let seat = mac.start(leftAlone: .milliseconds(100))
+        let library = try await seat.library()
+        let serving = TestServing()
+        serving.library.withLock { $0 = library }
+        _ = try await seat.serve { _ in serving }
+        await mac.disks.ask("T7")
+        #expect(library.isClosed)
         _ = try await place(of: seat) { $0.state == .open }
         #expect(try await seat.library().core.store.manifest.id == id)
-        #expect(serving.heard.withLock { $0.last } == "attach \(id.rawValue)")
+        #expect(
+            serving.heard.withLock { $0 } == ["detach disk_away", "attach \(id.rawValue)"])
         await seat.close()
     }
 
