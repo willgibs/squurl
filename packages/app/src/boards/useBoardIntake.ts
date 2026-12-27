@@ -1,12 +1,14 @@
 // What comes to an open board from outside the window: from Finder or a browser, dropped or pasted.
 // It is saved to the library first and is on the board then; until it is, a place is kept for it.
+
 import type { BoardItem, ItemID, NodeID } from "@squurl/api/types";
 import type { BoardView, Carried } from "@squurl/canvas";
 import type { CoreClient } from "@squurl/core-client";
 import { type ActionResult, changeState } from "@squurl/data";
 import { type RefObject, useImperativeHandle, useState } from "react";
+import { failureMessage } from "../shell/addedWords.ts";
 import { useEvent } from "../shell/hooks.ts";
-import { ADDRESS_REFUSED, failureMessage, plural, refusalText } from "../shell/messages.ts";
+import { ADDRESS_REFUSED, plural, refusalText } from "../shell/messages.ts";
 import type { BoardIntake, BoardPoint, Saved } from "../shell/useIntake.tsx";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { measured } from "./measured.ts";

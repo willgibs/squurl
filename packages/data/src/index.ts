@@ -107,7 +107,6 @@ export {
   addPaths,
   type IngestFile,
   type IngestLink,
-  MEDIA_TYPES,
   mediaType,
   toBase64,
 } from "./ingest.ts";
@@ -124,6 +123,7 @@ export {
 } from "./library.ts";
 export { chunk, LIMITS } from "./limits.ts";
 export { blank, PICTURE_KINDS, recognized } from "./markPick.ts";
+export { MEDIA_TYPES } from "./mediaTypes.ts";
 export { type PairingSnapshot, PairingStore } from "./pairing.ts";
 export {
   type PairingLevel,

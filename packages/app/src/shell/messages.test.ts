@@ -3,6 +3,7 @@ import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limi
 import type { ClientKind, ClientStamp } from "@squurl/api/types";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
+import { failureMessage } from "./addedWords.ts";
 import {
   ACTIVITY_KEPT,
   addedAgo,
@@ -24,7 +25,6 @@ import {
   batchChipTip,
   collectionDot,
   daysLeft,
-  failureMessage,
   READ_ALL,
   readingDone,
   readingTitle,

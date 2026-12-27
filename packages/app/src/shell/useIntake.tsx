@@ -1,12 +1,9 @@
 // Saves that come in by hand: a drop from outside the window, a paste, Add, and files opened with
 // the app. Whatever the way, `add` sends them to the person's own library and says so once.
 import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
-import { type CoreClient, newBatchId } from "@squurl/core-client";
+import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
-  addFiles,
-  addLinks,
-  addPaths,
   type IngestFile,
   type IngestLink,
   MEDIA_TYPES,
@@ -24,8 +21,9 @@ import {
   useState,
 } from "react";
 import type { HostFiles, HostIntake } from "../host.ts";
+import { doWith } from "./acts.ts";
+import type { Came, SaveOptions } from "./adding.ts";
 import {
-  addedToasts,
   carriesSaves,
   type DropInto,
   draggedFiles,
@@ -34,14 +32,12 @@ import {
   dropWords,
   pastedAddress,
   placeDropLabel,
-  withMissing,
 } from "./dropIn.ts";
 import { START_DROP } from "./firstLaunch.ts";
 import { isTextField } from "./keys.ts";
-import { errorText } from "./messages.ts";
 import type { NewerFiles } from "./newerWords.ts";
 import { takeOpenedFiles } from "./opened.ts";
-import { smallPart } from "./parts.ts";
+import { type Doing, doingPart, smallPart } from "./parts.ts";
 import type { Revealer } from "./useReveal.ts";
 import type { Toast, Toasts } from "./useUndoLog.ts";
 
@@ -121,7 +117,7 @@ export interface Intake {
   newerSaid(): void;
 }
 
-export function useIntake(o: {
+export interface IntakeOptions {
   /** The person's own library: every add goes there, also while the samples show. */
   real: CoreClient;
   host: HostIntake | undefined;
@@ -147,7 +143,9 @@ export function useIntake(o: {
   bringIn(given: Given): void;
   /** Get Picture for links that came in alone; undefined where nothing visits a page. */
   pictures(links: readonly ItemID[]): ToastAlso | undefined;
-}): Intake {
+}
+
+export function useIntake(o: IntakeOptions): Intake {
   const { real, host, samplesOpen, files, toast, toasts, showOwn, bringIn, pictures } = o;
   const [dragging, setDragging] = useState<Dragging | null>(null);
   // Where the pointer is, and the words that follow it: moved straight on the element, never by a
@@ -158,92 +156,42 @@ export function useIntake(o: {
   const [newer, setNewer] = useState<NewerFiles | null>(null);
   const newerSaid = useCallback(() => setNewer(null), []);
 
-  /** Saves what came in. Null when nothing was: it was refused by `fits`, or failed and was said. */
-  const save = useCallback(
-    async (
-      { files: dropped = [], native, links: pageLinks = [] }: Incoming,
-      collectionId?: CollectionID,
-      fits: (count: number) => boolean = () => true,
-    ): Promise<Saved | null> => {
-      let fromFiles: AddReport | null = null;
-      let fromLinks: AddReport | null = null;
+  // Everything it needs is taken as it comes in: the files, the host's answer, which may be another's a
+  // moment later, and where it goes. What saves it (adding.ts) may not be here yet.
+  const bring = useCallback(
+    <R,>(
+      { files: read, native, links }: Incoming,
+      run: (doing: Doing, came: Came) => Promise<R>,
+    ) => {
       const before = files?.mark() ?? 0;
-      try {
-        const named = native ? await native() : null;
-        if (named?.folders?.length) {
-          // On a board as well: a folder goes into the library, with what came beside it.
-          bringIn({ paths: named.paths, ...(collectionId ? { into: collectionId } : {}) });
-          named.done?.();
-          return null;
-        }
-        const links = named?.links ?? (named ? [] : pageLinks);
-        const count = named ? named.paths.length || links.length : dropped.length || links.length;
-        if (!fits(count)) {
-          named?.done?.();
-          return null;
-        }
-        const batchId = newBatchId();
-        if (named && named.paths.length > 0) {
-          try {
-            const { paths, source, collections, unsupported } = named;
-            const options = { collectionId, source, batchId, collections, unsupported };
-            fromFiles = await addPaths(real, paths, options);
-          } finally {
-            named.done?.();
-          }
-        } else if (dropped.length > 0) {
-          fromFiles = await addFiles(real, dropped, { collectionId, batchId });
-        }
-        if (links.length > 0 && !fromFiles)
-          fromLinks = await addLinks(real, links, { collectionId, batchId });
-        // A collection saved as a file has a question of its own; the toast speaks of the rest.
-        const names = fromFiles?.failed.flatMap((f) => (f.reason === "collection" ? f.name : []));
-        if (fromFiles && names?.length) {
-          fromFiles = {
-            ...fromFiles,
-            failed: fromFiles.failed.filter((f) => f.reason !== "collection"),
-          };
-          setNewer({ names, others: fromFiles.added.length + (fromLinks?.added.length ?? 0) > 0 });
-        }
-        fromFiles = withMissing(fromFiles, named?.missing);
-      } catch (e) {
-        toast(`Could not add: ${errorText(e)}`);
-        return null;
-      }
-      // Adding the same file as a save whose file is missing puts it back: such a duplicate is asked
-      // about again, and one found since the add began is said as found, not as a duplicate.
-      if (files && fromFiles) {
-        await files.recheck(
-          fromFiles.duplicates.map((d) => d.id).filter((id) => files.isMissing(id)),
-        );
-        const duplicates = fromFiles.duplicates.filter((d) => !files.foundSince(d.id, before));
-        fromFiles = { ...fromFiles, duplicates };
-      }
-      return { files: fromFiles, links: fromLinks };
+      const named = native ? (async () => native())() : null;
+      named?.catch(() => {});
+      let begun = false;
+      return doWith(doingPart, (doing) => {
+        begun = true;
+        return run(doing, { files: read, links, named, before });
+      }).finally(() => {
+        // Never begun, its temporary copies are of no more use.
+        if (!begun) named?.then((n) => n.done?.()).catch(() => {});
+      });
     },
+    [files],
+  );
+  const saving = useMemo<SaveOptions>(
+    () => ({ real, files, toast, bringIn, onNewer: setNewer }),
     [real, files, toast, bringIn],
   );
-
+  const save = (incoming: Incoming, fits: (count: number) => boolean) =>
+    bring(incoming, (doing, came) => doing.save(saving, came, undefined, fits));
   const add = useCallback(
-    async ({ into = null, ...incoming }: Incoming) => {
+    (incoming: Incoming) => {
       // A sample collection is not the person's: nothing is added to one.
-      const target = samplesOpen() ? null : into;
-      const saved = await save(incoming, target?.id);
-      if (!saved) return;
-      // Said for what shows as the add ends: the samples may have opened or gone since.
-      const yours = samplesOpen();
-      const said = addedToasts(saved.files, saved.links, yours ? null : target, yours);
-      if (said?.show) {
-        const ids = said.show;
-        offerShow(toasts, said.title, said.description, () =>
-          showOwn("all", { show: ids[0], select: ids }),
-        );
-      } else if (said) {
-        const also = saved.files ? undefined : pictures(saved.links?.added ?? []);
-        toast(said.title, said.undo, { on: real, description: said.description, also });
-      }
+      const into = samplesOpen() ? null : (incoming.into ?? null);
+      return bring(incoming, (doing, came) =>
+        doing.add({ ...saving, samplesOpen, toasts, showOwn, pictures }, came, into),
+      );
     },
-    [real, samplesOpen, save, toast, toasts, showOwn, pictures],
+    [bring, saving, samplesOpen, toasts, showOwn, pictures],
   );
 
   /** The open board, which takes what comes; undefined while something else does. */
@@ -316,7 +264,7 @@ export function useIntake(o: {
       files,
       count: files.length || links.length || 1,
       at,
-      save: (fits) => save(incoming, undefined, fits),
+      save: (fits) => save(incoming, fits),
     });
   };
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
@@ -402,29 +350,6 @@ const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
   clientY,
   metaKey,
 });
-
-/** A toast whose Show acts once (a double click goes there once), after which it goes. */
-function offerShow(
-  toasts: Toasts,
-  title: string,
-  description: readonly string[] | undefined,
-  onShow: () => void,
-): void {
-  let shown = false;
-  const id = toasts.add({
-    title,
-    ...(description ? { description } : {}),
-    actionProps: {
-      children: "Show",
-      onClick: () => {
-        if (shown) return;
-        shown = true;
-        toasts.close(id);
-        onShow();
-      },
-    },
-  });
-}
 
 /** What shows while a drag from outside is over the window, and the browser's file picker. */
 export function IntakeLayer({

@@ -4,7 +4,7 @@
 import type { CommandName } from "@squurl/api/commands";
 import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { ClientStamp } from "@squurl/api/types";
-import { type AddReport, isAgentClient } from "@squurl/data";
+import { isAgentClient } from "@squurl/data";
 import { cleanUntrustedText, timeOfDay } from "@squurl/ui";
 
 /** The most things a board holds (the contract's `BOARD_NODES_MAX`; messages.test.ts compares them). */
@@ -55,15 +55,6 @@ export function refusalText(error: unknown): string {
   return (typeof reason === "string" ? REFUSALS[reason] : undefined) ?? errorText(error);
 }
 
-const WHAT_CAN = "only pictures, videos and PDFs can be added";
-const REASONS: Record<AddReport["failed"][number]["reason"], [one: string, many: string]> = {
-  too_large: ["it is larger than 20 MB", "they are larger than 20 MB"],
-  unsupported: [WHAT_CAN, WHAT_CAN],
-  unreadable: ["the file could not be read", "the files could not be read"],
-  refused: ["the library refused it", "the library refused them"],
-  collection: ["it is a collection saved as a file", "they are collections saved as files"],
-};
-
 /** The contract's limit on an address (`HttpUrl`). */
 const ADDRESS_MAX = 4096;
 
@@ -92,76 +83,6 @@ export const ADDRESS_REFUSED = "This address cannot be saved.";
  */
 export function unreadColorText(value: string): string {
   return `“${cleanUntrustedText(value, 40)}” is not a color. Try a name like red, or six hex digits like 1E6FD9.`;
-}
-
-/**
- * What a paste or a drop added: "Added a link", "Added 3 links", "Added 3 items", and with a
- * collection "Added a link to Interiors", "Added 3 items to Interiors".
- */
-export function addedTitle(files: number, links: number, collection?: string): string {
-  const what =
-    files === 0 && links === 1
-      ? "a link"
-      : files === 0
-        ? plural(links, "link")
-        : plural(files + links, "item");
-  return collection ? `Added ${what} to ${collection}` : `Added ${what}`;
-}
-
-type Duplicate = AddReport["duplicates"][number];
-
-/** Where a save already is, in the order its line comes: a save in the Trash is said there. */
-const PLACES = ["in your library", "in the Trash", "hidden"] as const;
-const placeOf = (d: Duplicate) => (d.trashed ? PLACES[1] : d.hidden ? PLACES[2] : PLACES[0]);
-
-/**
- * The line for saves already in the library. In one place, one save is named ("Harbor poster is
- * already in the Trash"; a link is "This link") and several are counted ("2 items already in the
- * Trash"). In several places it is one line of numbers, library, Trash, hidden: "Already in
- * Squurl: 2 in your library, 1 in the Trash, 1 hidden". At most one line; none without duplicates.
- */
-export function duplicateTitles(files: Duplicate[], links: Duplicate[]): string[] {
-  const all = [...files.map((d) => ({ d, link: false })), ...links.map((d) => ({ d, link: true }))];
-  const groups = PLACES.map((place) => ({
-    place,
-    group: all.filter((x) => placeOf(x.d) === place),
-  })).filter((g) => g.group.length > 0);
-  if (groups.length > 1) {
-    const parts = groups.map(({ place, group }) => `${group.length.toLocaleString()} ${place}`);
-    return [`Already in Squurl: ${parts.join(", ")}`];
-  }
-  const only = groups[0];
-  const one = only?.group[0];
-  if (!only || !one) return [];
-  if (only.group.length > 1) return [`${plural(only.group.length, "item")} already ${only.place}`];
-  return [`${one.link ? "This link" : one.d.name || "This item"} is already ${only.place}`];
-}
-
-/**
- * One message for every file that could not be added, with the reason when they share one. A
- * failure with no name (a promised file that never arrived, `withMissing`) is counted, never named.
- */
-export function failureMessage(failed: AddReport["failed"]): string {
-  const f = failed[0];
-  const lead = `Could not add ${plural(failed.length, "file")}`;
-  if (failed.length === 1 && f) {
-    const why = f.reason === "refused" && f.message ? f.message : REASONS[f.reason][0];
-    return `${f.name ? `Could not add ${f.name}` : lead}: ${why}`;
-  }
-  const reasons = new Set(failed.map((x) => x.reason));
-  if (reasons.size === 1 && f) return `${lead}: ${REASONS[f.reason][1]}`;
-  const counts = [...reasons].map((r) => {
-    const n = failed.filter((x) => x.reason === r).length;
-    const label = {
-      too_large: "too large",
-      unsupported: "not a picture, video or PDF",
-      unreadable: "unreadable",
-      refused: "refused",
-      collection: "holding a collection",
-    }[r];
-    return `${n.toLocaleString()} ${label}`;
-  });
-  return `${lead} (${counts.join(", ")})`;
 }
 
 /** The most items Copy, Share… and Show in Finder act on at once (the host commands' limit). */

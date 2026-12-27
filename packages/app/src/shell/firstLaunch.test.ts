@@ -3,8 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { shellCommands } from "../palette/shellCommands.ts";
-import { addedToasts } from "./dropIn.ts";
-import { addedToYourLibrary, whichEmpty } from "./firstLaunch.ts";
+import { addedToasts, addedToYourLibrary } from "./addedWords.ts";
+import { whichEmpty } from "./firstLaunch.ts";
 import { Start } from "./Start.tsx";
 import { EmptyState, NoResults } from "./States.tsx";
 

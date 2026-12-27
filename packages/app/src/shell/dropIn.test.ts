@@ -2,15 +2,14 @@ import type { CollectionID, ItemID, UndoTarget } from "@squurl/api/types";
 import type { AddReport } from "@squurl/data";
 import { describe, expect, it } from "vitest";
 import {
+  addedTitle,
   addedToasts,
-  draggedFiles,
-  dropLabelAt,
-  droppedLinks,
-  dropWords,
-  pastedAddress,
+  duplicateTitles,
+  failureMessage,
   withMissing,
-} from "./dropIn.ts";
-import { addedTitle, addressIn, duplicateTitles, failureMessage } from "./messages.ts";
+} from "./addedWords.ts";
+import { draggedFiles, dropLabelAt, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
+import { addressIn } from "./messages.ts";
 
 const data = (entries: Record<string, string>) =>
   ({
