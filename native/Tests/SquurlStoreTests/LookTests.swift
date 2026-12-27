@@ -206,6 +206,23 @@ import Testing
         try await last.close()
     }
 
+    /// It was written down while the clock was ahead. Until its day has come, nothing would be looked through.
+    @Test func oneFromDaysToComeSaysNothing() async throws {
+        let (dir, clock) = try await Self.due()
+        clock.advance(365 * 24 * 3600)
+        let ahead = try Self.opened(dir, clock)
+        #expect(ahead.lookThrough() == .passed)
+        try await ahead.close()
+        clock.advance(-364 * 24 * 3600)
+        let store = try Self.opened(dir, clock)
+        #expect(!store.isLookedThrough && !store.lookMayWait)
+        #expect(store.lookThrough() == .passed)
+        try await store.close()
+        let next = try Self.opened(dir, clock)
+        #expect(next.isLookedThrough)
+        try await next.close()
+    }
+
     @Test func oneThatWaitsForNobodyDoesNotAsk() async throws {
         let (dir, clock) = try await Self.due(items: 5_000)
         clock.advance(24 * 3600)
@@ -338,6 +355,31 @@ import Testing
         let next = try Self.opened(dir, clock)
         #expect(!next.ranIntegrityCheck && next.isLookedThrough)
         #expect(next.searchIndexesMadeAgain.isEmpty)
+        try await next.close()
+    }
+
+    /// Nothing is made while the library is open: the next opening does it, with all that came meanwhile.
+    @Test(arguments: ["TRIGGER item_search_insert", "INDEX items_trashed"])
+    func aPartThatIsGoneIsLeftToTheNextOpening(_ part: String) async throws {
+        let (dir, clock) = (try TempDir(), TestClock(Date()))
+        let package = try await SearchIndexAgainTests.made(dir, clock)
+        try SearchIndexAgainTests.change(package, "DROP \(part)")
+        clock.advance(25 * 3600)
+        let store = try Self.opened(dir, clock)
+        #expect(!store.ranIntegrityCheck)
+        let id = try await store.addItem(fromFile: dir.png("later.png", seed: 9)).itemID
+        _ = try await store.updateItemDetails(id, ItemDetailsPatch(title: .set("ochre")))
+        let before = try await store.pool.read { db in try SchemaObject.all(in: db).count }
+        #expect(store.lookThrough() == .leftToOpening)
+        #expect(Self.isMarked(store) && !store.isLookedThrough)
+        #expect(try await store.pool.read { db in try SchemaObject.all(in: db).count } == before)
+        try await store.close()
+        let next = try Self.opened(dir, clock)
+        #expect(next.ranIntegrityCheck && next.isLookedThrough && !Self.isMarked(next))
+        let missing = try await next.pool.read { db in try LibraryStore.check(db).missing.count }
+        #expect(missing == 0)
+        #expect(try await Self.matches("ochre", in: next) == 1)
+        #expect(try await Self.matches("teal", in: next) == 1)
         try await next.close()
     }
 

@@ -1083,8 +1083,8 @@ deleted item gets `cannotUndo: "needs_deleted_item"`. The undo of a large move h
 reason for either (a batch holding one changes nothing). The core itself deletes forever what has
 been in the trash for `TRASH_DAYS_BEFORE_DELETION` (30) days, as an activity of the app's client
 with command `trash.expire`, and removes activity older than `ACTIVITY_KEEP_DAYS` (30) days;
-both when the library opens and once a day while it is open. After more than thirty days without any
-change it may wait for one day more, since the clock may be ahead. `trash.expire` is the one activity
+both when the library opens and once a day while it is open. After more than thirty days in which
+nobody changed the library or had it open, it waits for one day more, since the clock may be ahead. `trash.expire` is the one activity
 nobody started: it is recorded under the app's own client, is told apart by its command, and has
 a batch of its own (it never joins a person's batch). An activity is removed only when it is
 itself older than thirty days: a younger undo of a removed activity stays in `history.list`, so

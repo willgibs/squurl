@@ -55,7 +55,10 @@ steps:
     save: { moved: result.changes.2.seq }
   - call: library.info
     save: { read: result.latestCursor }
-  - advanceDays: 31
+  - advanceDays: 29
+  - call: library.info
+    note: the day's check, with nothing due yet
+  - advanceDays: 2
   - call: sync.changes
     note: a new reader is told of each thing there is, by its last change
     params: { entities: [board_node, board] }

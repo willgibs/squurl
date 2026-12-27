@@ -16,8 +16,9 @@ public enum LookOutcome: Hashable, Sendable {
     case passed
     case damaged([String])
     /// Something that would keep the library from being used, and nothing worse: a part of a search
-    /// index that cannot be read, with which nothing can be added, or a value that ends the app as it
-    /// is read. The next opening mends it (`mendInACopy`), for which the database has to be closed.
+    /// index that cannot be read, with which nothing can be added, a value that ends the app as it is
+    /// read, or an index or a trigger that is gone. The next opening mends it, for which the database
+    /// has to be closed: what it is made of never changes under an open library.
     case leftToOpening
     /// The library closed before the look had ended, or its disk did not answer. It is owed still.
     case stopped
@@ -91,7 +92,9 @@ extension LibraryStore {
 
     /// Whether the look that is owed gives way to a person's work (`lookWaitsAtMost`).
     public var lookMayWait: Bool {
-        look.last.map { clock().timeIntervalSince($0) < Self.lookWaitsAtMost } ?? false
+        // One from days to come was written while the clock was ahead, and says nothing.
+        look.last.map { (0..<Self.lookWaitsAtMost).contains(clock().timeIntervalSince($0)) }
+            ?? false
     }
 
     /// Looks through the whole database, when that is owed, and writes down that it passed. Holds its
@@ -120,7 +123,7 @@ extension LibraryStore {
                 }
                 try copies.checkOpen()
                 guard !look.isEnded, isInPlace else { return .stopped }
-                guard !sound.isUnreadable, mixed.isEmpty else {
+                guard !sound.isUnreadable, sound.missing.isEmpty, mixed.isEmpty else {
                     // Without the mark the next opening would come to the same again.
                     guard Self.noteDamage(package, nil) else {
                         throw CocoaError(.fileWriteUnknown)

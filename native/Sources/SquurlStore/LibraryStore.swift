@@ -77,9 +77,8 @@ public final class LibraryStore: Sendable {
     let pool: DatabasePool
     /// What the pass at open did, kept until the host reads it once.
     let openingExpiry = Mutex<ExpiryOutcome?>(nil)
-    /// When the library was last seen open, as far as `countsDays` needs to know it: from the last check
-    /// of an earlier opening, then from the first look that found it quiet.
-    let seenOpen: Mutex<Int64?>
+    /// When the library was seen open, for `countsDays`.
+    let seenOpen: Mutex<Sightings>
     /// Test seam: run by a put-back between its read of the row and its rename. Internal only.
     let putBackWillRename = Mutex<(@Sendable () async -> Void)?>(nil)
     /// Test seam: run at each step of an add, where a test ends the process.
@@ -130,7 +129,7 @@ public final class LibraryStore: Sendable {
         look: OwedLook, unfinishedAdds: [IncomingNote], backup: BackupRecord, seenOpen: Int64?
     ) {
         self.look = look
-        self.seenOpen = Mutex(seenOpen)
+        self.seenOpen = Mutex(Sightings(seenOpen))
         self.unfinishedAdds = Mutex(unfinishedAdds)
         self.backup = Mutex(backup)
         self.lock = lock

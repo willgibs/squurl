@@ -144,26 +144,52 @@ extension LibraryStore {
         try await Self.fileWork { try self.expireIfDaysCount() }
     }
 
+    /// When a library was seen open, as far as `countsDays` needs to know it.
+    struct Sightings {
+        /// One from before, and the first one after it.
+        private var last: Int64?
+        private var next: Int64?
+
+        /// `last`: when an earlier opening looked at the database, which each one after a day notes.
+        init(_ last: Int64?) { self.last = last }
+
+        /// Notes one, and answers with the newest that is at least a day old.
+        mutating func see(at now: Int64) -> Int64? {
+            // One from days to come is of a clock that was ahead.
+            if let at = last, at > now { last = nil }
+            if let at = next, at > now { next = nil }
+            let dayAgo = now - LibraryStore.dayMillis
+            if let at = next, at <= dayAgo { (last, next) = (at, nil) }
+            next = next ?? now
+            return last.flatMap { $0 <= dayAgo ? $0 : nil }
+        }
+    }
+
     /// Whether what goes by a date alone may go now. Not on the first day after more than thirty in which
-    /// nothing changed: either the clock is ahead, and nothing is as old as it seems, or somebody was
+    /// nobody was there: either the clock is ahead, and nothing is as old as it seems, or somebody was
     /// away, and finds the Trash as they left it. A day later it may, so a library that is only looked
-    /// at does not keep its Trash for ever.
+    /// at now and then does not keep its Trash for ever.
     ///
-    /// Nothing is written for it. That the day has passed is known from the check of the database, which
-    /// each opening after a day notes anyway, and while the library stays open from memory.
+    /// That somebody was there is told by a change, or by the library having been open. What is of the
+    /// last day, or of days to come, says nothing of it: it may be of this very return, or of a clock that
+    /// is ahead. Of the other changes the last one written counts, not the latest date, so that one from a
+    /// clock that was ahead gives way to what came after.
+    ///
+    /// Nothing is written for it: an opening notes when it looked at the database anyway, and while the
+    /// library stays open it is known from memory.
     public func countsDays() throws -> Bool {
-        let newest = try pool.read { db in
-            try Int64.fetchOne(db, sql: "SELECT at FROM changes ORDER BY seq DESC LIMIT 1")
-        }
         let now = clock().millis
-        let quiet = Int64(Self.trashDays) * Self.dayMillis
-        guard let newest, newest < now - quiet else { return true }
-        return seenOpen.withLock { seen in
-            // Seen on such a day before, in this quiet time.
-            if let at = seen, at > newest + quiet, at <= now { return at <= now - Self.dayMillis }
-            seen = now
-            return false
+        let changed = try pool.read { db in
+            try Int64.fetchOne(
+                db, sql: "SELECT at FROM changes WHERE at <= ? ORDER BY seq DESC LIMIT 1",
+                arguments: [now - Self.dayMillis])
         }
+        let seen = seenOpen.withLock { $0.see(at: now) }
+        let quiet = Int64(Self.trashDays) * Self.dayMillis
+        guard let changed, changed < now - quiet else { return true }
+        // Open within these thirty days, or before that on a day after thirty without a change: that was
+        // the day it waited.
+        return seen.map { $0 > min(changed, now - 2 * quiet) + quiet } ?? false
     }
 
     /// The thirty-day rules, on a day that counts. On another only the files go that a deletion could not
