@@ -1,12 +1,14 @@
 // What the window hears and shows before a part that belongs to it is here (packages/app/src/shell/
 // parts.ts): what agents did, a missing file and a request to pair wait for `after`, and an empty
-// library's first screen for `startPart`. Each part is held back here, so that first moment is there
+// library's first screen for `startPart`. And what a person does before what does it (`doing`) is here: it is done
+// to what was meant as it was asked for, once, and in that order. Each part is held back here, so that first moment is there
 // however quick the machine is.
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 const AFTER = /\/after-[^/]*\.js/;
 const START = /\/startPart-[^/]*\.js/;
+const DOING = /\/doing-[^/]*\.js/;
 
 /** Holds a part back until the answer is called, which then waits for the first loads to be done. */
 async function hold(page: Page, part: RegExp): Promise<() => Promise<void>> {
@@ -185,4 +187,116 @@ test("a library with something in it does not wait for the start", async ({ page
   await open(page, "app-shell--populated");
   await expect.poll(async () => (await first(page)).length).toBe(2);
   await letGo();
+});
+
+type Sent = [command: string, params: { ids?: string[]; collectionId?: string }][];
+/** Notes every change the page asks of the core from here on. */
+const noteChanges = (page: Page) =>
+  page.evaluate(() => {
+    const client = window.__captureMock?.client as unknown as {
+      call(command: string, ...rest: unknown[]): unknown;
+    };
+    const sent: unknown[] = [];
+    Object.assign(window, { __sent: sent });
+    const call = client.call.bind(client);
+    client.call = (command, ...rest) => {
+      if (/^(items\.(add|trash)|collections\.addItems|history\.undo)$/.test(command))
+        sent.push([command, rest[0]]);
+      return call(command, ...rest);
+    };
+  });
+const changes = (page: Page) => page.evaluate(() => (window as unknown as { __sent: Sent }).__sent);
+const total = (page: Page) =>
+  page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
+const idAt = (page: Page, n: number) =>
+  page.evaluate((i) => String(window.__squurlShell?.grid?.controller.rows.rows[i]?.[0]), n);
+/** Selects or lets go of the nth card. */
+const pick = (page: Page, n: number) =>
+  page
+    .locator(".sq-grid-card")
+    .nth(n)
+    .click({ modifiers: ["ControlOrMeta"] });
+const LOST = "This could not be done. Try again.";
+
+test("what is done before its code is here is done to what was chosen then, once and in order", async ({
+  page,
+}) => {
+  const letGo = await hold(page, DOING);
+  await open(page, "app-capture--playground");
+  await drawn(page);
+  await noteChanges(page);
+  const before = await total(page);
+  const [first, second] = [await idAt(page, 0), await idAt(page, 1)];
+  await pick(page, 0);
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await pick(page, 0);
+  await pick(page, 1);
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await page.keyboard.press("ControlOrMeta+z");
+  // Something else is chosen by the time it is done.
+  await pick(page, 1);
+  await pick(page, 2);
+  await frames(page);
+  expect(await changes(page)).toEqual([]);
+
+  await letGo();
+  await expect.poll(async () => (await changes(page)).map(([c]) => c)).toHaveLength(3);
+  const sent = await changes(page);
+  expect(sent.map(([command]) => command)).toEqual(["items.trash", "items.trash", "history.undo"]);
+  expect(sent.slice(0, 2).map(([, params]) => params.ids)).toEqual([[first], [second]]);
+  // The undo took back the second and left the first.
+  await expect.poll(() => total(page)).toBe(before - 1);
+  await expect.poll(() => idAt(page, 0)).toBe(second);
+  await frames(page, 30);
+  expect(await changes(page)).toHaveLength(3);
+});
+
+test("a drop on a collection before its code is here goes there, wherever the window went since", async ({
+  page,
+}) => {
+  const letGo = await hold(page, DOING);
+  await open(page, "app-capture--playground");
+  await drawn(page);
+  await noteChanges(page);
+  const name = await page.evaluate(() => {
+    const row = document.querySelector('.sq-shell-rail a[href^="#col"]') as HTMLElement;
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["%PDF-1.4"], "Early.pdf", { type: "application/pdf" }));
+    const { left, top } = row.getBoundingClientRect();
+    const at = { clientX: left + 20, clientY: top + 8 };
+    for (const type of ["dragenter", "dragover", "drop"])
+      row.dispatchEvent(
+        new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true, ...at }),
+      );
+    // The browser empties what was dropped once the event is over.
+    dataTransfer.items.clear();
+    return row.querySelector(".sq-rail-label, span")?.textContent ?? "";
+  });
+  await page.getByRole("link", { name: "Hidden", exact: true }).click();
+  await frames(page);
+  expect(await changes(page)).toEqual([]);
+
+  await letGo();
+  await expect(page.getByText(/^Added 1 item to /)).toBeVisible();
+  const sent = await changes(page);
+  expect(sent.map(([command]) => command)).toEqual(["items.add"]);
+  const { collections } = await page.evaluate(async () => {
+    const r = await window.__captureMock?.client.call("collections.list", {});
+    return { collections: r?.collections.map((c) => [String(c.id), c.name]) ?? [] };
+  });
+  const into = collections.find(([id]) => id === sent[0]?.[1].collectionId);
+  expect(name).toContain(into?.[1]);
+});
+
+test("an act whose code never comes says that it was not done", async ({ page }) => {
+  await page.route(DOING, (route) => route.abort());
+  await open(page, "app-capture--playground");
+  await drawn(page);
+  await noteChanges(page);
+  const before = await total(page);
+  await pick(page, 0);
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(page.getByText(LOST)).toBeVisible();
+  expect(await changes(page)).toEqual([]);
+  expect(await total(page)).toBe(before);
 });

@@ -64,11 +64,10 @@ import { usePart, usePreload } from "../lazy.ts";
 import { usePictures } from "../links/usePictures.ts";
 import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
 import type { InTheWay } from "../moves/words.ts";
-import { appearanceCommands, windowCommands } from "../palette/builtins.ts";
 import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useRecent } from "../palette/recent.ts";
-import { paletteCommands, usePaletteCommands } from "../palette/registry.ts";
+import { type PaletteCommand, paletteCommands, usePaletteCommands } from "../palette/registry.ts";
 import type { LeftAt } from "../place/leftAt.ts";
 import { isAway, type WhereItIs } from "../place/usePlace.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
@@ -81,7 +80,7 @@ import { BoardAgents } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
-import { afterActs, onLost } from "./acts.ts";
+import { afterActs, doWith, onLost } from "./acts.ts";
 import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
 import { onlyWordsAreChosen } from "./choosing.ts";
@@ -103,6 +102,7 @@ import {
   awayPart,
   boardPart,
   chosenPart,
+  doingPart,
   everythingPart,
   linksPart,
   movesPart,
@@ -227,6 +227,7 @@ declare global {
 
 const NO_COLLECTIONS: readonly Collection[] = [];
 const NO_SEARCHES: readonly KeptSearch[] = [];
+const NO_COMMANDS: readonly PaletteCommand[] = [];
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -839,7 +840,7 @@ export function Shell({
       if (board) addToBoard(board, ids);
     },
     giveTo: (to, ids) =>
-      void smallPart.load().then((s) => s.giveTo({ client, toast }, to, collections, ids)),
+      void doWith(smallPart, (s) => s.giveTo({ client, toast }, to, collections, ids)),
     dragOut: useAnyAppOffer(host, toasts, () => openSettings("general")),
     isMissing: files.isMissing,
     onDragging: setDragging,
@@ -1149,7 +1150,10 @@ export function Shell({
     trash: trashSelection,
   });
   const [appearance, chooseAppearance] = useAppearance(host.setAppearance);
-  usePaletteCommands(appearanceCommands(() => appearance, chooseAppearance));
+  // The commands come with what they do. Their keys are the window's own (useShellKeys) and work before; in
+  // the menu bar their items can be chosen from then on.
+  const Doing = usePart(doingPart, drawn);
+  usePaletteCommands(Doing?.appearanceCommands(() => appearance, chooseAppearance) ?? NO_COMMANDS);
   // Sort has the Inspector away until it is asked for, and forgets that as it closes. While a day of
   // Rediscover goes on, it is there only as the label it brings.
   const day = rediscover.on && rediscover.steps;
@@ -1166,7 +1170,7 @@ export function Shell({
   const { sole } = fileCommands;
   const { reveal: revealFiles, openFile } = fileCommands.menu;
   usePaletteCommands(
-    windowCommands({
+    Doing?.windowCommands({
       inLibrary: () => mode === "library" && at.board === null,
       newCollection: startCreate,
       newBoard,
@@ -1201,7 +1205,7 @@ export function Shell({
       kinds: () => kinds,
       setKinds,
       posts: () => posts,
-    }),
+    }) ?? NO_COMMANDS,
   );
   // The menu bar's items run the registry's commands. A menu left open in the page would stay
   // where it was while the command changes what is under it: it closes first, as another would.

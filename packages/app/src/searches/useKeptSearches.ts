@@ -17,6 +17,7 @@ import {
 } from "@squurl/data";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { BoardStart } from "../boards/useBoards.ts";
+import { doWith } from "../shell/acts.ts";
 import { smallPart } from "../shell/parts.ts";
 import { askedOf, type LibraryRows } from "../shell/useLibraryRows.ts";
 import type { LibraryView } from "../shell/useLibraryView.ts";
@@ -173,15 +174,13 @@ export function useKeptSearches(o: {
     [go],
   );
   const list = () => store?.getSnapshot().searches ?? [];
-  /** What is done comes with the parts that follow the first screen, and is there when it is asked. */
-  const act = (run: (actions: SearchActions) => void) => {
+  /** What is done comes with the parts that follow the first screen; asked for sooner, in its turn. */
+  const act = (run: (actions: SearchActions) => unknown) => {
     if (!store) return;
     const { catalog, clock } = search.props;
-    const go = (part: typeof import("../shell/small.ts")) =>
-      run(part.searchActions({ client, store, undo, notice, catalog, clock }));
-    const here = smallPart.ready();
-    if (here) go(here);
-    else smallPart.load().then(go, () => {});
+    void doWith(smallPart, (part) =>
+      run(part.searchActions({ client, store, undo, notice, catalog, clock })),
+    );
   };
 
   const keepNew = () => {
@@ -190,13 +189,13 @@ export function useKeptSearches(o: {
       show(twin);
       return;
     }
-    act((a) => {
-      void a.keep(asked, o.likeTitle).then((kept) => {
+    act((a) =>
+      a.keep(asked, o.likeTitle).then((kept) => {
         if (!kept) return;
         setNaming(kept.id);
         show(kept);
-      });
-    });
+      }),
+    );
   };
   const keepChange = () => {
     if (!shown || newer) return;
@@ -258,7 +257,10 @@ export function useKeptSearches(o: {
       if (shown?.id !== to) show(kept);
       setNaming(to);
     },
-    move: (what, by) => act((a) => a.move(what, list().findIndex((s) => s.id === what) + by)),
+    move: (what, by) => {
+      const to = list().findIndex((s) => s.id === what) + by;
+      act((a) => a.move(what, to));
+    },
     moveTo: (what, to) => act((a) => a.move(what, to)),
     newBoard: (what, create) => act((a) => a.board(what, create)),
     remove: (what) => act((a) => a.remove(what)),
