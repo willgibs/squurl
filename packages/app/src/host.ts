@@ -364,7 +364,7 @@ export interface HostServices {
    * a fresh in-window core each time, thrown away by `close()`. Absent where the samples cannot
    * open at run time (a browser, the site's demo, `--sample-library`).
    */
-  sampleLibrary?(): SampleSession;
+  sampleLibrary?(): SampleSession | Promise<SampleSession>;
 }
 
 /** The sample library opened at run time: its own client and pictures, until `close()`. */

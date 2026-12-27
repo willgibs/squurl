@@ -56,6 +56,20 @@ export interface SampleRun {
   onSwap(listener: (open: boolean) => void): () => void;
 }
 
+interface Prepared {
+  /** Null while the host makes it. */
+  session: SampleSession | null;
+  /** The session once its core has answered. */
+  answered: Promise<SampleSession>;
+  /** Let go: it is closed as soon as it is there. */
+  over: boolean;
+}
+const end = (one: Prepared | null) => {
+  if (!one) return;
+  one.over = true;
+  one.session?.close();
+};
+
 /**
  * Opens and leaves the samples. They show once their core answers; one that does not start
  * leaves the window on the person's library and says so.
@@ -65,7 +79,7 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
   const [session, setSession] = useState<SampleSession | null>(null);
   const current = useRef<SampleSession | null>(null);
   /** Started ahead: its core has answered, or is about to. */
-  const prepared = useRef<{ session: SampleSession; answered: Promise<unknown> } | null>(null);
+  const prepared = useRef<Prepared | null>(null);
   const opening = useRef(false);
   const alive = useRef(true);
   const listeners = useRef(new Set<(open: boolean) => void>());
@@ -80,29 +94,34 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
       alive.current = false;
       current.current?.close();
       current.current = null;
-      prepared.current?.session.close();
+      end(prepared.current);
       prepared.current = null;
     };
   }, []);
-  /** The prepared core, or one started now. Throws when the host refuses to make one. */
+  /** The prepared core, or one started now. */
   const start = useCallback(() => {
     if (prepared.current || !make) return prepared.current;
-    const session = make();
-    prepared.current = { session, answered: session.client.call("library.info") };
-    return prepared.current;
+    const answer = async () => {
+      const session = await make();
+      mine.session = session;
+      if (mine.over) session.close();
+      await session.client.call("library.info");
+      return session;
+    };
+    const mine: Prepared = { session: null, over: false, answered: Promise.resolve().then(answer) };
+    prepared.current = mine;
+    return mine;
   }, [make]);
   const letGo = useCallback(() => {
     // One being opened is no longer only prepared.
     if (opening.current) return;
-    prepared.current?.session.close();
+    end(prepared.current);
     prepared.current = null;
   }, []);
   const prepare = useCallback(async () => {
-    let mine: typeof prepared.current = null;
+    const mine = start();
     try {
-      mine = start();
-      await mine?.answered;
-      return mine?.session ?? null;
+      return (await mine?.answered) ?? null;
     } catch {
       if (prepared.current === mine) letGo();
       return null;
@@ -111,26 +130,23 @@ export function useSampleLibrary(host: HostServices, failed: (title: string) => 
   const open = useCallback(() => {
     if (!make || current.current || opening.current) return;
     opening.current = true;
-    const refused = () => {
-      opening.current = false;
-      letGo();
-      if (alive.current) failed(SAMPLE_FAILED);
-    };
-    let started: ReturnType<typeof start>;
-    try {
-      started = start();
-    } catch {
-      return refused();
-    }
-    started?.answered.then(() => {
-      opening.current = false;
-      // Let go meanwhile, or the window has closed.
-      if (!alive.current || prepared.current !== started) return started.session.close();
-      prepared.current = null;
-      current.current = started.session;
-      for (const swapped of listeners.current) swapped(true);
-      setSession(started.session);
-    }, refused);
+    const started = start();
+    started?.answered.then(
+      (session) => {
+        opening.current = false;
+        // Let go meanwhile, or the window has closed.
+        if (!alive.current || prepared.current !== started) return end(started);
+        prepared.current = null;
+        current.current = session;
+        for (const swapped of listeners.current) swapped(true);
+        setSession(session);
+      },
+      () => {
+        opening.current = false;
+        letGo();
+        if (alive.current) failed(SAMPLE_FAILED);
+      },
+    );
   }, [make, failed, start, letGo]);
   const leave = useCallback(() => {
     const s = current.current;
