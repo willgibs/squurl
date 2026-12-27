@@ -1,5 +1,6 @@
 // What is done with a kept search: it is kept, changed, moved, deleted, and gives what it asks for to
 // the items dropped on it. Each is undoable through `history.undo`.
+
 import type {
   ActivityID,
   ItemID,
@@ -9,15 +10,10 @@ import type {
   UndoTarget,
 } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
-import {
-  type ActionResult,
-  addTag,
-  addToCollection,
-  PartialChangeError,
-  undoOf,
-} from "./actions.ts";
+import { type ActionResult, addTag, addToCollection, PartialChangeError } from "./actions.ts";
 import { type Condition, RANGES } from "./conditions.ts";
 import type { Asked, Given } from "./searches.ts";
+import { undoOf } from "./undo.ts";
 
 /** Chips as the contract keeps them; null with a "From" chip, whose session is not kept. */
 export function conditionsToKeep(list: readonly Condition[]): SearchCondition[] | null {

@@ -15,7 +15,6 @@ export {
   removePicture,
   removeTag,
   type StateChange,
-  undo,
 } from "./actions.ts";
 export {
   ACTIVITY_PAGE,
@@ -119,7 +118,6 @@ export {
   type LibrarySnapshot,
   LibraryStore,
   type LibraryStoreOptions,
-  withOptimisticCollections,
 } from "./library.ts";
 export { chunk, LIMITS } from "./limits.ts";
 export { blank, PICTURE_KINDS, recognized } from "./markPick.ts";
@@ -147,7 +145,6 @@ export {
   rowsOf,
   type ViewQuery,
   type ViewRow,
-  withOptimisticRemoval,
 } from "./query.ts";
 export {
   type Clock,
@@ -218,6 +215,7 @@ export {
   pictureTextOnly,
 } from "./matches.ts";
 export { type Later, MEDIA_MAX_IDS, MissingFiles } from "./missingFiles.ts";
+export { withOptimisticCollections, withOptimisticRemoval } from "./optimistic.ts";
 export {
   changeSearch,
   conditionsToKeep,
@@ -244,3 +242,4 @@ export {
 export { searchName } from "./searchName.ts";
 export { type SearchPicture, SearchPictures } from "./searchPictures.ts";
 export { type SearchQuery, searchQuery } from "./searchQuery.ts";
+export { undo } from "./undo.ts";

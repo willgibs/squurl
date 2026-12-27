@@ -1,6 +1,7 @@
 // Getting files in: dropped, pasted or picked files become `items.add` data inputs, sent in as
 // few calls as the contract allows (200 inputs and 32 MiB per request, about 20 MB per file). All of
 // one drop's calls are one batch, so one Undo takes them back together.
+
 import type {
   ActivityID,
   AddDataInput,
@@ -12,8 +13,8 @@ import type {
   UndoTarget,
 } from "@squurl/api/types";
 import { type CoreClient, newBatchId } from "@squurl/core-client";
-import { undoOf } from "./actions.ts";
 import { chunk, LIMITS } from "./limits.ts";
+import { undoOf } from "./undo.ts";
 
 /** What the shell hands in: a `File` satisfies it. */
 export interface IngestFile {

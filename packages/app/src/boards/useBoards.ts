@@ -22,7 +22,6 @@ import type { CoreClient } from "@squurl/core-client";
 import {
   type BoardsSnapshot,
   BoardsStore,
-  changeState,
   ItemRecords,
   isAgentClient,
   type LibraryStore,
@@ -38,10 +37,11 @@ import {
 } from "react";
 import { displayName, typedName } from "../collections/names.ts";
 import { onLeaving } from "../leaving.ts";
+import { doWith } from "../shell/acts.ts";
 import { useEvent } from "../shell/hooks.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { agentName, BOARD_THINGS_MOST, plural, refusalText } from "../shell/messages.ts";
-import { boardPart } from "../shell/parts.ts";
+import { boardPart, doingPart } from "../shell/parts.ts";
 import type { FileCheck } from "../shell/useMissingFiles.ts";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import type { CardSize } from "../shell/views.ts";
@@ -459,10 +459,7 @@ export function useBoards(o: {
   });
 
   const restoreItems = useEvent((ids: readonly ItemID[]) => {
-    void changeState(client, "restore", ids).then(
-      (r) => toast(`Restored ${plural(r.changed, "item")}`, r.activityIds),
-      (e: unknown) => toast(`Could not restore ${plural(ids.length, "item")}: ${refusalText(e)}`),
-    );
+    void doWith(doingPart, (d) => d.restoreItems({ client, toast }, ids));
   });
 
   const retry = useCallback(() => void store?.load(), [store]);

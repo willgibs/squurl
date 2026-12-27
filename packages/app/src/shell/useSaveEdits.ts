@@ -1,12 +1,12 @@
 import type { ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { removeTag } from "@squurl/data";
 import { useCallback, useMemo } from "react";
 import { displayName } from "../collections/names.ts";
+import { doWith } from "./acts.ts";
 import type { InspectorProps } from "./Inspector.tsx";
 import type { InspectorEdits } from "./InspectorFiling.tsx";
-import { tagName } from "./labels.ts";
 import { errorText } from "./messages.ts";
+import { doingPart } from "./parts.ts";
 import type { BarAction } from "./SelectionBar.tsx";
 import type { Stage } from "./useStage.ts";
 import type { Toast } from "./useUndoLog.ts";
@@ -74,16 +74,10 @@ export function useSaveEdits(o: {
     return {
       addTag: (name) => run((on) => act({ kind: "tag", name }, [on])),
       removeTag: (tag) =>
-        run(async (on) => {
-          try {
-            const r = await removeTag(client, tag.id, [on]);
-            toast(`Removed the tag “${tagName(tag)}”`, r.activityIds);
-            return true;
-          } catch (e) {
-            toast(`Could not remove the tag “${tagName(tag)}”: ${errorText(e)}`);
-            return false;
-          }
-        }),
+        run(
+          async (on) =>
+            (await doWith(doingPart, (d) => d.untag({ client, toast }, tag, on))) === true,
+        ),
       addToCollection: (c) =>
         run((on) => act({ kind: "collection", id: c.id, name: displayName(c) }, [on])),
       removeFromCollection: (c) =>
