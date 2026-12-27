@@ -9,6 +9,9 @@ import { lazyPart } from "../lazy.ts";
 /** What listens and what speaks by itself, from the first screen on. */
 export const afterPart = lazyPart(() => import("./after.ts"));
 export type After = typeof import("./after.ts");
+/** What is done to the library; asked for before it is here, it is done in its turn (acts.ts). */
+export const doingPart = lazyPart(() => import("./doing.ts"));
+export type Doing = typeof import("./doing.ts");
 /** What an empty library shows. There it is the first screen, which waits for it (useStart.tsx). */
 export const startPart = lazyPart(() => import("./startPart.ts"));
 
@@ -61,6 +64,7 @@ const alivePart = lazyPart(() => import("../alive.ts").then((m) => m.bringAlive(
 export const SHELL_PARTS = [
   afterPart,
   popupPart,
+  doingPart,
   chosenPart,
   palettePart,
   settingsPart,

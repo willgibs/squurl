@@ -86,9 +86,6 @@ const EXT_MIME: Record<string, string> = {
   pdf: "application/pdf",
 };
 
-/** What a browser's file picker offers: what `mediaType` lets through. */
-export const MEDIA_TYPES = "image/*,video/*,application/pdf";
-
 /**
  * The media type of a file that a browser read, as it names it, or by the ending where it names
  * none; null for one that is no picture, video or PDF. The Mac app never asks: there the shell looks

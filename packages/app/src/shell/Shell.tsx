@@ -81,6 +81,7 @@ import { BoardAgents } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
+import { afterActs, onLost } from "./acts.ts";
 import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
 import { onlyWordsAreChosen } from "./choosing.ts";
@@ -258,6 +259,7 @@ export function Shell({
   const toasts = useMemo(() => createToastManager(), []);
   const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
   const [announcer, announce] = useAnnouncer();
+  useEffect(() => onLost(() => notice("This could not be done. Try again.")), [notice]);
 
   // ------------------------------------------------------------ the library
 
@@ -596,11 +598,11 @@ export function Shell({
   const boardEngine = boards.open?.session.engine;
   const { undoLatest, redoLatest } = undo;
   const undoNow = useCallback(
-    () => void (boardEngine?.settled() ?? Promise.resolve()).then(undoLatest),
+    () => afterActs(() => void (boardEngine?.settled() ?? Promise.resolve()).then(undoLatest)),
     [boardEngine, undoLatest],
   );
   const redoNow = useCallback(
-    () => void (boardEngine?.settled() ?? Promise.resolve()).then(redoLatest),
+    () => afterActs(() => void (boardEngine?.settled() ?? Promise.resolve()).then(redoLatest)),
     [boardEngine, redoLatest],
   );
   const trash = useTrash({

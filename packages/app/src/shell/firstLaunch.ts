@@ -1,6 +1,5 @@
 // The first launch (round 14, board R14-2, options A, A and A): the empty library's quiet start,
 // its three ways in, and the words of the sample library opened at run time.
-import { plural } from "./messages.ts";
 
 /** The words by the pointer while something is dragged over the empty library (w4). */
 export const START_DROP = "Add to your library";
@@ -19,9 +18,4 @@ export function whichEmpty(o: {
 }): "no-results" | "no-kinds" | "empty" {
   if (o.searching) return "no-results";
   return o.kinds ? "no-kinds" : "empty";
-}
-
-/** A paste, drop or Add while the samples are open goes to the person's own library (w9). */
-export function addedToYourLibrary(count: number): string {
-  return `Added ${plural(count, "item")} to your library`;
 }

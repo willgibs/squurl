@@ -1,10 +1,12 @@
 // Keep Frame: the frame that is seen becomes a picture of its own in the library, in the video's own
 // size and colors, not as large as it stands on the screen.
+
 import type { Item } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type FramePicture, keepFrame, LIMITS } from "@squurl/data";
+import { duplicateTitles } from "./addedWords.ts";
 import { cleanName, itemName } from "./labels.ts";
-import { duplicateTitles, errorText } from "./messages.ts";
+import { errorText } from "./messages.ts";
 import { moment } from "./playback.ts";
 import type { Toast } from "./useUndoLog.ts";
 

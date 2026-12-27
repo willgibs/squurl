@@ -1,17 +1,9 @@
 // Saves that come in by hand (round 17, R17-2 a and b): what a paste or a drop from outside the
 // window carries, which collection it goes into, and what the toasts then say. Kept apart from
 // the shell so the rules and the words are tested without a window.
-import type { Collection, CollectionID, ItemID, UndoTarget } from "@squurl/api/types";
-import type { AddReport, IngestLink } from "@squurl/data";
-import { addedToYourLibrary } from "./firstLaunch.ts";
-import {
-  ADDRESS_REFUSED,
-  addedTitle,
-  addressIn,
-  duplicateTitles,
-  failureMessage,
-  plural,
-} from "./messages.ts";
+import type { Collection, CollectionID } from "@squurl/api/types";
+import type { IngestLink } from "@squurl/data";
+import { addressIn, plural } from "./messages.ts";
 import { railDrop } from "./Rail.tsx";
 
 /** The collection a drop goes into. */
@@ -79,79 +71,6 @@ export function draggedFiles(items: ArrayLike<{ kind: string }> | undefined): nu
 /** The words by the pointer over a collection: "Add 3 items to Interiors", or with no count given. */
 export function dropWords(into: DropInto, count: number): string {
   return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
-}
-
-/**
- * The add's report with the files a drop promised that never arrived (`HostFiles.missing`) as
- * failures of reason `unreadable`, beside those of the files that did; they have no name, so the
- * toast counts them. A report is made for them when nothing else was added.
- */
-export function withMissing(files: AddReport | null, missing = 0): AddReport | null {
-  if (missing <= 0) return files;
-  const lost = Array.from({ length: missing }, () => ({ name: "", reason: "unreadable" as const }));
-  const report = files ?? { ids: [], added: [], duplicates: [], failed: [], activityIds: [] };
-  return {
-    ...report,
-    ids: [...report.ids, ...lost.map(() => null)],
-    failed: [...report.failed, ...lost],
-  };
-}
-
-/** The one toast of a paste or drop: its title, the lines under it, and its Undo or Show. */
-export interface AddedToast {
-  title: string;
-  /** Each line under the title, in order: duplicates, failed files, a refused address. */
-  description?: string[];
-  undo?: UndoTarget;
-  show?: ItemID[];
-}
-
-/**
- * The one toast for one paste or drop: what was added (with its Undo, or Show with the
- * samples open) as its title and the rest as its lines; with nothing added, the first of the rest
- * is the title. Null when there is nothing to say.
- */
-export function addedToasts(
-  files: AddReport | null,
-  links: AddReport | null,
-  into: DropInto | null,
-  /** The samples are open: what was added went to the person's own library, shown by Show. */
-  yours = false,
-): AddedToast | null {
-  const count = (r: AddReport | null) => (r ? r.added.length + (r.filed ?? 0) : 0);
-  const fileCount = count(files);
-  const linkCount = count(links);
-  // Into a collection, the duplicates were filed there; only those in the Trash are said, unless
-  // the filing fell short (then the duplicate line says they are already in the library).
-  const said = (r: AddReport | null) => {
-    const all = r?.duplicates ?? [];
-    const short = (r?.filed ?? 0) < all.filter((d) => !d.trashed).length;
-    return all.filter((d) => !into || d.trashed || r?.filed === undefined || short);
-  };
-  const lines = [
-    ...duplicateTitles(said(files), said(links)),
-    ...(files && files.failed.length > 0 ? [failureMessage(files.failed)] : []),
-    ...(links && links.failed.length > 0 ? [ADDRESS_REFUSED] : []),
-  ];
-  const under = (rest: string[]) => (rest.length > 0 ? { description: rest } : {});
-  if (fileCount + linkCount === 0) {
-    const [title, ...rest] = lines;
-    return title === undefined ? null : { title, ...under(rest) };
-  }
-  if (yours) {
-    return {
-      title: addedToYourLibrary(fileCount + linkCount),
-      ...under(lines),
-      show: [...(files?.added ?? []), ...(links?.added ?? [])],
-    };
-  }
-  // Files and links of one drop are saved in one batch, so either's Undo is the drop's.
-  const undo = files?.undo ?? links?.undo;
-  return {
-    title: addedTitle(fileCount, linkCount, into?.name),
-    ...under(lines),
-    ...(undo ? { undo } : {}),
-  };
 }
 
 /** The words keep this far from the window's edges. */
