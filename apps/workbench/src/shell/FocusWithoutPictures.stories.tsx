@@ -207,6 +207,8 @@ type Hooks = Pick<
 function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient & Hooks {
   const handlers = new Set<(e: Event) => void>();
   let held: (() => void)[] | null = null;
+  /** What was added while records are held: the list asks where it belongs, and is answered that. */
+  let placed = 0;
   const pass = (command: string, args: unknown[]) =>
     (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
   return {
@@ -219,6 +221,7 @@ function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient & Hooks {
       for (const go of waiting) go();
     },
     add: async (text) => {
+      if (held) placed++;
       const r = (await pass("items.add", [{ inputs: [{ kind: "note", text }] }])) as {
         outcomes: { id?: ItemID }[];
       };
@@ -244,7 +247,7 @@ function standIn(real: CoreClient, missing: Set<ItemID>): CoreClient & Hooks {
         // The mock calls every file's original missing; here only the chosen ones are.
         return Promise.resolve({ media: [], missing: gone, pending: [] });
       }
-      if (command === "items.get" && held) {
+      if (command === "items.get" && held && placed-- <= 0) {
         const wait = held;
         return new Promise<void>((go) => wait.push(go)).then(() => pass(command, args));
       }
