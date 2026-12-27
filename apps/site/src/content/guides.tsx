@@ -156,6 +156,20 @@ function AllowAgents(): ReactElement {
   );
 }
 
+/** Where the library is, as Settings has it (GeneralPage in @squurl/ui). */
+function Location(): ReactElement {
+  return (
+    <div className="guide-row guide-row-tall">
+      <span>
+        <strong>Location</strong>
+        <br />
+        <span className="small">/Volumes/T7/Main.squurllibrary</span>
+      </span>
+      <span className="small">Open Another Library…</span>
+    </div>
+  );
+}
+
 /** Connect an app's list, in the panel's order (ConnectAppPanel in @squurl/ui). */
 const APPS = ["Claude Desktop", "Claude Code", "Cursor", "VS Code"] as const;
 
@@ -438,6 +452,18 @@ export function Privacy(): ReactElement {
           caches folder, outside your library. When you delete a picture for good, its copy is
           deleted too. When you throw a whole library away, its copies go the next time Squurl opens
           a library.
+        </p>
+      </Section>
+      <Section id="another-disk" title="Keep it on another disk" fragment={<Location />}>
+        <p className="doc-p">
+          Quit Squurl, drag your library from the Squurl folder in Pictures to the other disk, and
+          double-click it there. Squurl says where it is and when it was last changed, and opens it
+          once you press Open. Open Another Library, in the File menu, does the same.
+        </p>
+        <p className="doc-p">
+          Finder copies what you drag to another disk, so the first library stays where it was. Look
+          through the new one before you throw the first away. When the disk is not connected,
+          Squurl says so, and opens your library when it is back.
         </p>
       </Section>
       <Section id="fetches" title="The three things Squurl fetches">
