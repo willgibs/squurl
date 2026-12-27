@@ -77,6 +77,8 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         var answers: Duration = .seconds(2)
         /// How much of that what a person is typing may take to be saved.
         var saves: Duration = .seconds(3)
+        /// How long a library that comes back with its disk is tried again while somebody else has it.
+        var heldFor: Duration = .seconds(5)
 
         public init(
             usual: URL, notes: LibraryPlaceFile?, volumes: any Volumes = SystemVolumes(),
@@ -121,6 +123,8 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         /// The disks are being looked at, and once more after that.
         var looking = false
         var again = false
+        /// Somebody waits to close it for good.
+        var isQuitting = false
         /// The top of a disk that is about to go, and until when it is left alone.
         var going: (top: String, until: ContinuousClock.Instant)?
         var watch: (any Sendable)?
@@ -231,6 +235,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
 
     /// Closes the library for good, for a quit.
     public func close() async {
+        state.withLock { $0.isQuitting = true }
         await inTurn {
             let library = now
             become(.closed)
@@ -257,7 +262,7 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         let isThere = LibraryWhereabouts.isThere(path)
         guard let notes = configuration.notes else {
             if let record = state.withLock({ $0.record }) {
-                return await take(record)
+                return await take(record, isBack: !first)
             }
             if isThere || first { await open(at: usual, making: !isThere) }
             return
@@ -265,9 +270,9 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         switch notes.load() {
         case .library(let record, let earlier):
             state.withLock { $0.earlier = earlier }
-            await take(record)
+            await take(record, isBack: !first)
         case .newer(let record?):
-            await take(record)
+            await take(record, isBack: !first)
         case .making where first && !isThere:
             await makeFirst()
         case .unusable:
@@ -306,13 +311,14 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         await open(at: configuration.usual, making: true)
     }
 
-    /// Opens the library that is noted, where it is now, or says that it is missing.
-    private func take(_ record: LibraryRecord) async {
+    /// Opens the library that is noted, where it is now, or says that it is missing. `isBack`: it was,
+    /// until now.
+    private func take(_ record: LibraryRecord, isBack: Bool) async {
         state.withLock { $0.record = record }
         switch whereabouts.find(record, usual: configuration.usual) {
         case .here(let url):
             guard !isGoing(url) else { return become(.missing(.diskAway, found: nil)) }
-            await open(at: url, as: record)
+            await open(at: url, as: record, isBack: isBack)
         case .away:
             // It has gone. When it comes, somebody has connected it again.
             state.withLock { $0.going = nil }
@@ -321,9 +327,15 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         }
     }
 
-    private func open(at url: URL, as record: LibraryRecord? = nil, making: Bool = false) async {
+    private func open(
+        at url: URL, as record: LibraryRecord? = nil, making: Bool = false, isBack: Bool = false
+    ) async {
         let library: Library
-        do { library = try await opening(url, LibraryOpening(makes: making)) } catch {
+        do {
+            library =
+                try await isBack
+                ? onceItIsFree(url) : opening(url, LibraryOpening(makes: making))
+        } catch {
             guard !isGoing(url) else { return become(.missing(.diskAway, found: nil)) }
             // Its disk may have gone in this moment.
             if let record {
@@ -345,6 +357,21 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
         let here = whereabouts.record(id, at: url)
         note(here)
         await seat(library, as: here)
+    }
+
+    /// Opens a library that has just come back. Whoever else saw its disk come can have it in that
+    /// moment, and a person would have to open again what opens by itself: so it is tried again, and is
+    /// missing still until then.
+    private func onceItIsFree(_ url: URL) async throws -> Library {
+        let end = ContinuousClock.now + configuration.heldFor
+        while true {
+            do { return try await opening(url, LibraryOpening()) } catch StoreError.libraryLocked {
+                guard .now < end, !isGoing(url), !state.withLock({ $0.isQuitting }) else {
+                    throw StoreError.libraryLocked
+                }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
     }
 
     /// Notes the library that is open, when anything about it is new. Without the note the next start
