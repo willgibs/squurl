@@ -15,7 +15,6 @@ steps:
           displayPath: { $type: string, $not: { $includes: "${home}" } }
           disk: { name: { $type: string }, own: true }
           found: { $absent: true }
-        relocation: { $absent: true }
         earlier: { $absent: true }
   - call: place.openNew
     expect: { error: { code: CONFLICT, details: { reason: library_open } } }

@@ -132,8 +132,7 @@ not exactly that level's collections, or a `searches.reorder` whose are not exac
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), `exists` (see "A collection as one file"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
-from `place.*` `library_closed`, `library_open`, `not_opened`, `relocation_running`, `not_ready`,
-`too_late` and the words of `RelocationBlock` (see "Where the library is")),
+from `place.*` `library_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `collections.fileFacts`
@@ -141,7 +140,7 @@ or `collections.saveFile`, from a client that is neither the app nor the command
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
-library is on a disk that is not connected, is not where it was, or is about to open at its new place), APP_NOT_RUNNING (raised by transports,
+library is on a disk that is not connected, is not where it was, or is about to open again or to be another one), APP_NOT_RUNNING (raised by transports,
 retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
 agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
 all its connections; a refused request runs and records nothing; the app itself, the extension
@@ -1586,7 +1585,7 @@ background when that value is older than 60 seconds, so no command waits on a la
 
 The library is one folder, and where it lies is a setting of this Mac that the app-level service
 keeps (contract 1.1.0). It can be on another disk, and that disk can be away. The `place` commands
-say where it is, bring it elsewhere, and open one that lies somewhere else. They are the app's alone
+say where it is and open one that lies somewhere else. They are the app's alone
 like every settings command, and also answered while no library is open. A path and a disk's name are
 said here and in `library.storage`, and to nobody else: another client that asks for its library
 meanwhile hears only that it is away.
@@ -1616,30 +1615,7 @@ list once, at the last place known, and not while it is the one that is open. A 
 another library: two with one id are one only when nothing with that id is left at the older place, which a disk
 that is away cannot say.
 
-**To another place.** `place.look { path }` says what it would be to have the library in the folder at
-`path`: it answers a `Relocation` at once, `looking`, and counts behind it. It is then `ready`, and
-nothing has happened. `blocked` says why the library cannot go there, and `place.move` is refused
-CONFLICT with the same word. INVALID `not_a_folder` when nothing is there. A second look puts the first
-away.
-
-`place.move { id }` begins. On the same disk (`way` is `rename`) the folder gets its new place in one
-step. To another disk (`copy`) every file is copied and read back from there while the library stays in
-use; `copied` counts what has been read back. When all of it is there it is `finishing`: changes wait, the
-last of it is copied, the library opens at its new place, and what waited happens there. Before that
-the last step may wait for something else to end (`waits`). At every moment one whole library
-is at one of the two places, and Squurl knows which. The old one then goes to the Mac's Trash (`old`);
-Squurl deletes none. It stays when its disk has no Trash, or when something in it was changed after it
-was copied.
-
-What stands in the way makes it `cut_short`, with `why`, and with `file` when it was one file. The
-library is then where it was, whole, and in use. `place.move` goes on where it stopped. When a
-disk had gone (`disk_away`) it goes on by itself once that is back, as long as Squurl runs; after a
-restart it waits. `place.stop` ends it and removes what was copied: `ended`, `stopped`. Once the
-library is at its new place it is CONFLICT `too_late`. `place.stop` of one that is `ready` or `ended`
-puts it away.
-
-**Telling.** `place.changed { place, relocation? }` goes to the app only: once for each change of
-state, and at most four times a second while something is counted or copied.
+**Telling.** `place.changed { place, earlier? }` goes to the app only, once for each change.
 
 The mock core has no disks and is told of them (`MockPlace`).
 

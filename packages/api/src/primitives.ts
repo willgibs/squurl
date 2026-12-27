@@ -44,7 +44,6 @@ export const EarlierID = prefixedId(
   "ear",
   "A library Squurl remembers beside its own",
 );
-export const RelocationID = prefixedId("RelocationID", "rel", "The library on its way elsewhere");
 
 /** UTC timestamp with exactly millisecond precision, such as 2026-11-13T09:30:00.000Z. */
 export const Timestamp = named("Timestamp", z.iso.datetime({ precision: 3 }), {

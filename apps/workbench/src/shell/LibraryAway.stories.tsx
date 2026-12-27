@@ -49,14 +49,14 @@ function AwayStory({ disk = "T7", path, is, earlier = [] }: Setup): ReactElement
     const known = place.disks.some((d) => d.name === disk);
     place.put(
       path ?? `/Volumes/${disk}/Pictures/Main.squurllibrary`,
-      known ? undefined : { name: disk, at: `/Volumes/${disk}`, free: 1e12 },
+      known ? undefined : { name: disk, at: `/Volumes/${disk}` },
     );
     if (is === "away") place.disconnect(disk);
     if (is === "gone") place.lose();
     if (is === "failed" || is === "damaged") place.fail(SENTENCES[is]);
     if (is === "another") place.lose("another_library");
     if (earlier.length > 0) {
-      place.disks.push({ name: "Archive", at: "/Volumes/Archive", free: 1e12 });
+      place.disks.push({ name: "Archive", at: "/Volumes/Archive" });
       place.disconnect("Archive");
     }
     for (const left of earlier) place.leave(left);

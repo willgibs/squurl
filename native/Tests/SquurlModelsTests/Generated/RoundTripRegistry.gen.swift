@@ -211,17 +211,10 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "PlaceForgetEarlierResult": return try body(API.PlaceForgetEarlierResult.self)
     case "PlaceGetParams": return try body(API.PlaceGetParams.self)
     case "PlaceGetResult": return try body(API.PlaceGetResult.self)
-    case "PlaceLookParams": return try body(API.PlaceLookParams.self)
     case "PlaceOpenEarlierParams": return try body(API.PlaceOpenEarlierParams.self)
     case "PlaceOpenNewParams": return try body(API.PlaceOpenNewParams.self)
     case "PlaceOpenParams": return try body(API.PlaceOpenParams.self)
     case "PlaceResult": return try body(API.PlaceResult.self)
-    case "Relocation": return try body(API.Relocation.self)
-    case "RelocationEnd": return try body(API.RelocationEnd.self)
-    case "RelocationParams": return try body(API.RelocationParams.self)
-    case "RelocationResult": return try body(API.RelocationResult.self)
-    case "RelocationRoom": return try body(API.RelocationRoom.self)
-    case "RelocationWait": return try body(API.RelocationWait.self)
     case "SearchCondition": return try body(API.SearchCondition.self)
     case "SearchResult": return try body(API.SearchResult.self)
     case "SearchesCreateParams": return try body(API.SearchesCreateParams.self)
@@ -433,12 +426,6 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:extension.setBrowser": return try body(API.ResponseEnvelope<API.ExtensionSetBrowserResult>.self)
     case "request:place.get": return try body(API.RequestEnvelope<API.PlaceGetParams>.self)
     case "response:place.get": return try body(API.ResponseEnvelope<API.PlaceGetResult>.self)
-    case "request:place.look": return try body(API.RequestEnvelope<API.PlaceLookParams>.self)
-    case "response:place.look": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
-    case "request:place.move": return try body(API.RequestEnvelope<API.RelocationParams>.self)
-    case "response:place.move": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
-    case "request:place.stop": return try body(API.RequestEnvelope<API.RelocationParams>.self)
-    case "response:place.stop": return try body(API.ResponseEnvelope<API.RelocationResult>.self)
     case "request:place.open": return try body(API.RequestEnvelope<API.PlaceOpenParams>.self)
     case "response:place.open": return try body(API.ResponseEnvelope<API.PlaceResult>.self)
     case "request:place.openNew": return try body(API.RequestEnvelope<API.PlaceOpenNewParams>.self)
@@ -464,7 +451,6 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (LibraryID.prefix, "lib"),
     (API.MoveID.prefix, "mov"),
     (NodeID.prefix, "nod"),
-    (API.RelocationID.prefix, "rel"),
     (SearchID.prefix, "sch"),
     (TagID.prefix, "tag"),
     (API.WatchedFolderID.prefix, "wf"),

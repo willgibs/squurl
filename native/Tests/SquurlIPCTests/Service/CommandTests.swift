@@ -61,16 +61,7 @@ import Testing
             ("place.openEarlier", ["id": "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
             ("place.forgetEarlier", ["id": "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
         ]
-        // In the contract, and not answered here yet: nobody gets anything from them.
-        let notYet: Set<String> = ["place.look", "place.move", "place.stop"]
-        #expect(Set(calls.map(\.0)).union(notYet) == ClientService.commands)
-        #expect(notYet.isDisjoint(with: calls.map(\.0)))
-        for command in notYet {
-            for caller in [agent, cli] {
-                #expect((await f.call(command, [:], as: caller)).code == "UNKNOWN_COMMAND")
-            }
-            #expect((await f.call(command, [:], as: ext)).reason == "command_not_allowed")
-        }
+        #expect(Set(calls.map(\.0)) == ClientService.commands)
         for (command, params) in calls {
             for caller in [agent, cli] {
                 let r = await f.call(command, params, as: caller)

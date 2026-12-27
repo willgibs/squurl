@@ -69,6 +69,11 @@ import Testing
                     as? [String: Any]
             else { continue }
             request["command"] = name
+            // An example is made at random, and with `force` a command can ask for more than by itself.
+            if var params = request["params"] as? [String: Any] {
+                params["force"] = nil
+                request["params"] = params
+            }
             examples[name] = try JSONSerialization.data(withJSONObject: request)
         }
         return examples

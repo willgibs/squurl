@@ -8,7 +8,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there, not_opened or relocation_running.",
+  "description": "Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there or not_opened.",
   "properties": {
     "id": {
       "$ref": "#/$defs/EarlierID"
