@@ -102,7 +102,15 @@ function AwayStory({ disk = "T7", path, is, earlier = [] }: Setup): ReactElement
     });
     return { client, host };
   });
-  return <App client={env.client} host={env.host} />;
+  const app = <App client={env.client} host={env.host} />;
+  // What reads this story does not wait for an opening that has no end.
+  return is === "opening" ? (
+    <div data-never-settles="" style={{ display: "contents" }}>
+      {app}
+    </div>
+  ) : (
+    app
+  );
 }
 
 export default {
