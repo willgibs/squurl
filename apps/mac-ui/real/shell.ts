@@ -37,9 +37,12 @@ const WORDS = {
   keep: "Keep",
   keepChange: "Keep Change",
   mayAdd: "Add",
+  mayOrganize: "Organize",
   /** Of the one detail in the walk: each row says whose its button is. */
   moreForTheRail: "More for “The rail”",
   oldestFirst: "Oldest First",
+  remove: "Remove",
+  removeAll: "Remove All…",
   removeDetail: "Remove Detail",
   restore: "Restore",
   searchName: "Name of the search",
