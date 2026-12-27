@@ -50,6 +50,13 @@ describe("the checks a change needs", () => {
       ["ui-test", "ui-snap", "site-test"],
     ],
     [
+      "the wall, which draws what the core sends",
+      ["packages/app/src/grid/controller.ts"],
+      ["smoke", "real"],
+      ["ui-test", "ui-snap", "site-test"],
+    ],
+    ["a unit test of the wall", ["packages/app/src/grid/controller.test.ts"], [], []],
+    [
       "how the interface looks",
       ["packages/app/src/shell/shell.css", "packages/ui/src/index.tsx"],
       [],

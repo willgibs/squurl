@@ -183,6 +183,9 @@ const RULES: readonly Rule[] = [
   [/^packages\/api\/(codegen|conformance|frozen)\//, ["swift"]], // no bundle reads these
   [/^packages\/api\//, ["swift", ...BUNDLED]],
   [/^packages\/(core-client|data)\//, (_, folder) => [...CORE, ...usersOf(folder)]],
+  // The wall, which few of its files show by a call of their own: it draws what the core sends, piece by
+  // piece. Smoke waits for its first cards, and the walks press them.
+  [/^packages\/(app)\/src\/grid\//, (_, folder) => [...CORE, ...usersOf(folder)]],
   [/^packages\/([^/]+)\//, (path, folder) => [...asksTheCore(path), ...usersOf(folder)]],
   [/^apps\/workbench\/(baselines|tests\/snap)\//, ["ui-snap"]],
   [/^apps\/workbench\/tests\/interaction\//, ["ui-test"]],
