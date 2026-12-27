@@ -944,7 +944,7 @@ export interface DescriptionOutcome {
   reason?: DescriptionReason | undefined;
 }
 
-/** Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than 300 characters. address: it holds a web or mail address. */
+/** Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, or whoever sent the item in a collection file wrote it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than 300 characters. address: it holds a web or mail address. */
 export type DescriptionReason = "by_person" | "by_another" | "earlier_picture" | "no_picture" | "out_of_reach" | "too_long" | "address";
 export const DescriptionReasonValues = ["by_person", "by_another", "earlier_picture", "no_picture", "out_of_reach", "too_long", "address"] as const;
 

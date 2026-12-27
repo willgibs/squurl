@@ -105,8 +105,8 @@ import Testing
         await reader.core.stop()
     }
 
-    /// An agent keeps the sender's words as it does another agent's, and none of them are the person's.
-    @Test func anAgentMayWriteOverTheSendersWhenItIsAsked() async throws {
+    /// The sender is a person: an agent keeps their words, also when it is asked to write over another's.
+    @Test func noAgentWritesOverTheSenders() async throws {
         let h = try Harness()
         let app = try await h.session()
         let path = try Moves.pictures(h.dir, 1) { _ in
@@ -121,10 +121,11 @@ import Testing
                 [(id, "Mine")], language: "en", replace: replace, asPerson: false, context: agent
             ).outcomes.first
         }
-        let kept = try await write(false)
-        #expect(kept?.status == .kept && kept?.reason == .byAnother)
-        #expect(try await write(true)?.status == .written)
-        #expect(try await Self.told(h)["Mine"]?.origin == "agent")
+        for replace in [false, true] {
+            let kept = try await write(replace)
+            #expect(kept?.status == .kept && kept?.reason == .byPerson)
+        }
+        #expect(try await Self.told(h)["Theirs"]?.origin == "sender")
     }
 
     @Test func aStrangersWordsAreHeld() throws {

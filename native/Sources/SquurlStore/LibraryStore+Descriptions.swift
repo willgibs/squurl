@@ -287,10 +287,12 @@ extension LibraryStore {
         if !asPerson {
             if row["is_away"] { return (.refused, .outOfReach) }
             if own != nil { return (.kept, .byPerson) }
-            if let written, !replace, written["made_by"] != .text(client.rawValue),
-                written["picture"] == .of(mark)
-            {
-                return (.kept, .byAnother)
+            if let written, written["picture"] == .of(mark) {
+                // Whoever sent it is a person too, and an agent that added the file did not write it.
+                if written["origin"] == .text("sender") { return (.kept, .byPerson) }
+                if !replace, written["made_by"] != .text(client.rawValue) {
+                    return (.kept, .byAnother)
+                }
             }
         }
         let layer: Layer = asPerson ? .own : .written

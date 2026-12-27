@@ -844,7 +844,8 @@ their language if it was given; it is absent when there is none.
   Words that came with a collection file are never the person's: their `origin` is `agent`, with the name the
   file gives, or `sender`, and they lie where an agent's do.
 - *What another agent wrote* is kept (`by_another`) unless `replace` is set or it is of an earlier
-  picture.
+  picture. What a sender wrote is kept from every agent (`by_person`), with `replace` or without, until
+  the item has another picture.
 - *What is kept of a text.* Every run of white space becomes one space, characters nobody can see go
   (see "Text nobody can see"), and what is left is at most `DESCRIPTION_MAX` (300) characters:
   longer is `too_long`, never cut. From an agent a text with a web or a mail address is refused

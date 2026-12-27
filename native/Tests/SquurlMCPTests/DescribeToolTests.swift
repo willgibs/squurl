@@ -40,7 +40,7 @@ import Testing
         #expect(link.sent.withLock { $0.last?.params } == given)
         #expect(
             result.summary
-                == "Described 1 picture; removed 1 description; 1 said the same already; 1 kept as the user wrote it; 1 with a web or mail address."
+                == "Described 1 picture; removed 1 description; 1 said the same already; 1 kept as a person wrote it; 1 with a web or mail address."
         )
         #expect(result.structured["written"] == 1 && result.structured["removed"] == 1)
         #expect(result.structured["others"]?.array?.count == 3)
