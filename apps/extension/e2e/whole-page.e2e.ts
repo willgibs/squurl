@@ -18,6 +18,7 @@ import {
   type Worker,
 } from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
+import { Panel } from "./panel.ts";
 import { PAGES } from "./whole-pages.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -116,80 +117,7 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-type Target = { type: string; url: string; targetId: string };
-const targets = async () =>
-  ((await cdp.send("Target.getTargets", { filter: [{}] })) as { targetInfos: Target[] })
-    .targetInfos;
-
-/** The panel over the page, opened by Chrome's own action, and pressed as a person presses it: only
- * that lets the extension ask for its permission. */
-class Panel {
-  private next = 1;
-  private readonly waiting = new Map<number, (answer: Record<string, unknown>) => void>();
-  private constructor(private readonly sessionId: string) {
-    cdp.on("Target.receivedMessageFromTarget", (event) => {
-      if (event.sessionId !== sessionId) return;
-      const { id, result, error } = JSON.parse(event.message);
-      this.waiting.get(id)?.(result ?? error);
-    });
-  }
-
-  static async open(url: string): Promise<Panel> {
-    const tab = (await targets()).find((t) => t.type === "tab" && t.url === url);
-    if (tab === undefined) throw new Error("the page's tab is not open");
-    const send = cdp.send.bind(cdp) as unknown as (m: string, p: object) => Promise<unknown>;
-    await send("Extensions.triggerAction", { id: DEV_ID, targetId: tab.targetId });
-    const shown = async () =>
-      (await targets()).find((t) => t.type === "page" && t.url.endsWith("/popup.html"));
-    await expect.poll(async () => (await shown()) !== undefined).toBe(true);
-    const { sessionId } = await cdp.send("Target.attachToTarget", {
-      targetId: ((await shown()) as Target).targetId,
-      flatten: false,
-    });
-    const panel = new Panel(sessionId);
-    await expect.poll(() => panel.ask("document.getElementById('rows').hidden")).toBe(false);
-    return panel;
-  }
-
-  private send(method: string, params: object = {}): Promise<Record<string, unknown>> {
-    const id = this.next++;
-    return new Promise((done) => {
-      this.waiting.set(id, done);
-      const message = JSON.stringify({ id, method, params });
-      cdp.send("Target.sendMessageToTarget", { sessionId: this.sessionId, message }).catch(() => {
-        done({});
-      });
-    });
-  }
-
-  async ask(expression: string): Promise<unknown> {
-    const answer = await this.send("Runtime.evaluate", { expression, returnByValue: true });
-    return (answer["result"] as { value?: unknown } | undefined)?.value;
-  }
-
-  async press(words: string): Promise<void> {
-    const [x, y] = (await this.ask(
-      `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(words)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`,
-    )) as [number, number];
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-    }
-  }
-
-  async key(key: string): Promise<void> {
-    for (const type of ["rawKeyDown", "keyUp"]) {
-      await this.send("Input.dispatchKeyEvent", {
-        type,
-        key,
-        code: key,
-        windowsVirtualKeyCode: 27,
-      });
-    }
-  }
-
-  words = () => this.ask("document.getElementById('body').innerText") as Promise<string>;
-  close = () => this.ask("window.close()");
-}
+const openPanel = (url: string) => Panel.open(cdp, DEV_ID, url);
 
 const stored = (key: string) =>
   worker.evaluate(
@@ -242,7 +170,7 @@ interface Made {
 }
 async function capture(name: string): Promise<Made> {
   const before = (await stored("lastSave"))?.["id"];
-  const panel = await Panel.open(`${origin}/${name}`);
+  const panel = await openPanel(`${origin}/${name}`);
   await panel.press("Capture Whole Page");
   const last = await finished(before);
   await panel.close();
@@ -517,7 +445,7 @@ test.describe("the pages people meet", () => {
       const page = await openPage("sticky");
       await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
       const [before, count] = [await stored("lastSave"), sent()];
-      const panel = await Panel.open(`${origin}/sticky`);
+      const panel = await openPanel(`${origin}/sticky`);
       await panel.press("Capture Whole Page");
       await reached(2);
       expect(await panel.words()).toMatch(/Capturing the whole page[\s\S]*Screen \d of 7/);
@@ -538,11 +466,11 @@ test.describe("the pages people meet", () => {
   test("the panel may close: the page is read on, and the panel opened again says how far", async () => {
     await openPage("sticky");
     const before = (await stored("lastSave"))?.["id"];
-    const panel = await Panel.open(`${origin}/sticky`);
+    const panel = await openPanel(`${origin}/sticky`);
     await panel.press("Capture Whole Page");
     await reached(1);
     await panel.close();
-    const again = await Panel.open(`${origin}/sticky`);
+    const again = await openPanel(`${origin}/sticky`);
     expect(await again.words()).toContain("Capturing the whole page");
     await finished(before);
     await expect
@@ -562,7 +490,7 @@ test.describe("the pages people meet", () => {
       await page.goto(`${origin}/sticky`);
       await page.bringToFront();
       const [before, count] = [(await stored("lastSave"))?.["id"], sent()];
-      const panel = await Panel.open(`${origin}/sticky`);
+      const panel = await openPanel(`${origin}/sticky`);
       await panel.press("Capture Whole Page");
       await reached(2);
       await leave(page);
@@ -578,7 +506,7 @@ test.describe("the pages people meet", () => {
 
   test("a permission left over from a browser that closed is given back at the next start", async () => {
     await openPage("sticky");
-    const panel = await Panel.open(`${origin}/sticky`);
+    const panel = await openPanel(`${origin}/sticky`);
     await panel.press("Capture Whole Page");
     await expect.poll(mayReadPage).toBe(true);
     await context.close();
@@ -640,7 +568,7 @@ test.describe("when something is in the way", () => {
     await launch(1);
     const page = await openPage("sticky");
     await page.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
-    const panel = await Panel.open(`${origin}/sticky`);
+    const panel = await openPanel(`${origin}/sticky`);
     await panel.press("Capture Whole Page");
     await reached(3);
     await worker.evaluate(() => void setTimeout(() => chrome.runtime.reload(), 0));

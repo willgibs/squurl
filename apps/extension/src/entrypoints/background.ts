@@ -2,8 +2,9 @@
 // save the popup explains. There are no content scripts and no `externally_connectable`; the one
 // message listener takes only this extension's own popup page. So nothing a page does reaches this
 // code; requests are built only here, from the browser's own context-menu event or a click in the
-// popup (Save this page, Capture visible page, Capture whole page, Stop, Try again, Show in Squurl,
-// Open Squurl). The one that runs something in a page is Capture whole page (scripting.ts).
+// popup (Save this page, Choose pictures and the ones chosen, Capture visible page, Capture whole
+// page, Stop, Try again, Show in Squurl, Open Squurl). Two of them run something in a page: Choose
+// pictures and Capture whole page (scripting.ts).
 
 import { type CaptureFn, fromDataUrl, makeThumb } from "../capture.ts";
 import { Indicator } from "../indicator.ts";
@@ -11,14 +12,25 @@ import { addsPicture, beginWithPictures } from "../kept.ts";
 import {
   describeTarget,
   finished,
+  finishedPictures,
   isOver,
   type LastSave,
+  marksOf,
   type Reading,
   readSession,
   SESSION,
+  whatOf,
 } from "../last-save.ts";
 import type { PageCamera } from "../page-picture.ts";
-import { type ClickInfo, cleanTitle, type Picture, type SaveKind } from "../request.ts";
+import { type PagePictures, picturesOf } from "../page-pictures.ts";
+import {
+  type Chosen,
+  type ClickInfo,
+  chosenFrom,
+  cleanTitle,
+  type Picture,
+  type SaveKind,
+} from "../request.ts";
 import {
   askHost,
   askStatus,
@@ -28,10 +40,11 @@ import {
   save,
   saveCapture,
   savePage,
+  savePictures,
   saveWhole,
   withExtensionVersion,
 } from "../save.ts";
-import { giveBackPage, mayReadPage, runInPage } from "../scripting.ts";
+import { giveBackPage, lookForPictures, mayReadPage, runInPage } from "../scripting.ts";
 import { BADGE_COLOR, BADGE_TEXT_COLOR, type State } from "../state.ts";
 import { Ended, type Extent, join, readPage, topThumb } from "../whole-page.ts";
 
@@ -209,10 +222,12 @@ async function giveBackIfIdle(): Promise<void> {
 
 /** What a step in the page or a picture may take before the page counts as not answering. */
 const STEP_MS = 8_000;
-function within<T>(work: Promise<T>): Promise<T> {
+/** The same for a page that is scrolled to its end and back for its pictures. */
+const SCROLL_MS = 16_000;
+function within<T>(work: Promise<T>, ms = STEP_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("no answer")), STEP_MS);
+    timer = setTimeout(() => reject(new Error("no answer")), ms);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
@@ -293,6 +308,81 @@ async function captureWhole(): Promise<void> {
   });
 }
 
+/** The page a wall is of, as its tab gave it, and what is in it. */
+interface Wall extends PagePictures {
+  page: ClickInfo;
+  title?: string | undefined;
+}
+
+/**
+ * Choose Pictures…, after the press has asked for the permission: what the page in front shows. It
+ * goes to the panel that asked and is kept nowhere. Undefined when the browser refused, or while
+ * another page is being read.
+ */
+async function pageWall(scroll: boolean): Promise<Wall | undefined> {
+  if (reading !== undefined) return undefined;
+  const own = new AbortController();
+  reading = own;
+  try {
+    const tab = await activeTab();
+    if (tab?.id === undefined) return undefined;
+    const answer = await within(lookForPictures(tab.id, scroll), scroll ? SCROLL_MS : STEP_MS);
+    return { ...picturesOf(answer), page: { pageUrl: tab.url }, title: tab.title };
+  } catch {
+    return undefined;
+  } finally {
+    await giveBackPage().catch(() => undefined);
+    reading = undefined;
+  }
+}
+
+/** The pictures that are being saved; one page's at a time. */
+let saving: AbortController | undefined;
+
+/** Saves the pictures chosen in the wall. The panel may close meanwhile; Stop ends it. */
+async function saveChosen(
+  chosen: Chosen[],
+  info: ClickInfo,
+  title: string | undefined,
+  incognito: boolean,
+): Promise<void> {
+  if (saving !== undefined || chosen.length === 0) return;
+  const own = new AbortController();
+  saving = own;
+  begun = true;
+  const record: LastSave = {
+    id: crypto.randomUUID(),
+    phase: "saving",
+    kind: "pictures",
+    ...describeTarget("pictures", info, title),
+    at: Date.now(),
+    retry: title === undefined ? { info } : { info, title },
+    ...(incognito && { incognito }),
+  };
+  const tell = async (last: LastSave) => {
+    // A later save has taken its place by then, and stays.
+    const now = (await readLast().catch(() => undefined))?.id;
+    if (last.id === now) await session.set({ [SESSION.last]: last }).catch(() => undefined);
+  };
+  const so = (marks: string) => ({ ...record, chosen: { what: whatOf(chosen), marks, again: [] } });
+  try {
+    await session
+      .set({ [SESSION.last]: so(marksOf(new Array(chosen.length).fill(undefined))) })
+      .catch(() => undefined);
+    await run(async () => {
+      const states = await savePictures(send, chosen, info, title, {
+        signal: own.signal,
+        progress: (states) => tell(so(marksOf(states))),
+      });
+      const { last, state } = finishedPictures(record, chosen, states);
+      await tell(last);
+      return state;
+    }, true);
+  } finally {
+    saving = undefined;
+  }
+}
+
 /** What was saved from an incognito window is forgotten when the last of them has closed. */
 async function forgetIncognito(): Promise<void> {
   if (isOver(await readLast(), await chrome.windows.getAll())) await session.remove(SESSION.last);
@@ -332,9 +422,14 @@ async function onPopupMessage(message: unknown): Promise<void> {
     // Reserved before the first await, so a second message for the same save sends nothing.
     retried.add(id);
     const last = await readLast();
-    if (last?.id !== id || last.phase !== "failed" || last.kind === "whole") return;
+    if (last?.id !== id || last.kind === "whole") return;
+    // Of several pictures some may have failed and the others not.
+    if (last.phase !== "failed" && !last.chosen?.again.length) return;
     if (last.kind === "capture") await fromPanel("capture");
-    else {
+    else if (last.kind === "pictures") {
+      const { info, title } = last.retry;
+      await saveChosen(last.chosen?.again ?? [], info, title, last.incognito === true);
+    } else {
       // A page gets a new picture only when it is still the one in front.
       const tab = last.kind === "page" ? await activeTab() : undefined;
       const { info, title } = last.retry;
@@ -348,8 +443,14 @@ async function onPopupMessage(message: unknown): Promise<void> {
     await fromPanel("capture");
   } else if (type === "whole") {
     await captureWhole();
+  } else if (type === "take") {
+    const { pictures, page, title } = message as Record<string, unknown>;
+    const { pageUrl } = (page ?? {}) as ClickInfo;
+    const tab = await activeTab();
+    await saveChosen(chosenFrom(pictures), { pageUrl }, cleanTitle(title), tab?.incognito === true);
   } else if (type === "stop") {
     reading?.abort();
+    saving?.abort();
   } else if (type === "show" && typeof id === "string") {
     const last = await readLast();
     if (last?.id === id && last.item !== undefined) {
@@ -419,10 +520,14 @@ export default defineBackground(() => {
   chrome.windows.onRemoved.addListener(() => void forgetIncognito().catch(() => undefined));
   // A click on the icon opens the popup (`action.default_popup`); the popup says it opened.
   const popupUrl = chrome.runtime.getURL("/popup.html");
-  chrome.runtime.onMessage.addListener((message, sender) => {
-    if (sender.id === chrome.runtime.id && sender.url?.split(/[?#]/)[0] === popupUrl) {
-      void onPopupMessage(message).catch(() => undefined);
+  chrome.runtime.onMessage.addListener((message, sender, answer) => {
+    if (sender.id !== chrome.runtime.id || sender.url?.split(/[?#]/)[0] !== popupUrl) return false;
+    if (message?.type === "pictures") {
+      // The one message with an answer: the panel shows it, and it is kept nowhere.
+      void pageWall(message.scroll === true).then(answer, () => answer(undefined));
+      return true;
     }
+    void onPopupMessage(message).catch(() => undefined);
     return false;
   });
 

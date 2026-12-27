@@ -70,6 +70,23 @@ features:
       - native/Tests/SquurlCoreTests/LinkPictureCoreTests.swift
       - native/Tests/SquurlSpoolTests/CommandParamsTests.swift
       - apps/workbench/tests/interaction/saved-pages.spec.ts
+  - id: capture.choose-pictures
+    area: capture
+    does: "Choose Pictures… in the Chrome extension's panel shows the pictures and videos of the page, largest first, each once and in the largest file the page offers. The ones pressed, or all, are saved with the page's address and title; one that is there already is not added again, and one that fails says why. The page is read inside the press, the permission is given back, and the browser loads the pictures without its cookies."
+    tests:
+      - apps/extension/src/page-pictures.test.ts
+      - apps/extension/src/pictures-save.test.ts
+      - apps/extension/src/wall-rows.test.ts
+      - apps/extension/e2e/wall.e2e.ts
+      - apps/extension/e2e/wall-pictures.e2e.ts
+  - id: capture.web-video
+    area: capture
+    does: "Save Video to Squurl in the right-click menu saves a video from its address, with the page's address and title. A video that only streams has no file: it is not saved and never recorded, and the panel names a screen recording into a watched folder."
+    by_hand: "Save Video to Squurl from the right-click menu, in a person's own Chrome: no script opens Chrome's menu."
+    tests:
+      - apps/extension/src/video.test.ts
+      - apps/extension/e2e/native-host.e2e.ts
+      - apps/extension/e2e/popup.e2e.ts
   - id: capture.get-picture
     area: capture
     does: "Get Picture visits the page of a saved link once, when the person asks, and gives the link the picture that page offers for sharing, and its title if it has none. Undo takes both away. It asks for the head of the page and one picture, over https alone, sends nothing that names the person or the Mac, and never goes to an address on this Mac or its network. Many links are visited four at a time and one at a time to a site, and Stop ends them. No agent can ask for it, and nothing does it by itself."

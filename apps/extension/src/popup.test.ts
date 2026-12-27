@@ -55,7 +55,7 @@ describe("what the popup shows for each result of a save", () => {
     expect(view.lines).toEqual(["It is in your Inbox in Squurl."]);
     expect(view.row).toEqual({ name: "harbor-poster.png", detail: "journal.example.org · image" });
     expect(view.actions).toEqual([]);
-    expect(view.foot).toBe("To save one image or link, right-click it.");
+    expect(view.foot).toBe("To save one image, video or link, right-click it.");
   });
 
   test("no answer yet (the badge says so after three seconds)", () => {
