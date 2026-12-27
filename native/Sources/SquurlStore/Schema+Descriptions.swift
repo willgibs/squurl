@@ -5,10 +5,10 @@ extension Schema {
     /// What an item's picture shows, in a sentence or two (API 1.1.0).
     ///
     /// An item has at most two rows: `written`, by an agent or by whoever sent the item in a collection
-    /// file, and `own`, the person's, which lies over it. The person's without words says that there is to be none. `picture` is what the item's
-    /// picture was then (`LibraryStore.pictureMark`), so that one written for an earlier picture is
-    /// known. A description is somebody's work: it is written through the write path, is in the change
-    /// feed and in undo, and goes with its item.
+    /// file, and `own`, the person's, which lies over it. The person's without words says that there is
+    /// to be none. `picture` is what the item's picture was then (`LibraryStore.pictureMark`), so that
+    /// one written for an earlier picture is known. A description is somebody's work: it is written
+    /// through the write path, is in the change feed and in undo, and goes with its item.
     ///
     /// `description_search` holds the words that stand, under the item's own `rid`, so a search
     /// reads its rows as it reads those of `item_search`, without the table between. It keeps no

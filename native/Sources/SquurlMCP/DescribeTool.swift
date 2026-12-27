@@ -91,7 +91,7 @@ enum DescribeTool {
     /// Why one was not written, for a sentence, in the order it is said in.
     private static let reasons: [(String, String)] = [
         ("unchanged", "said the same already"),
-        ("by_person", "kept as the user wrote it"),
+        ("by_person", "kept as a person wrote it"),
         ("by_another", "kept as another agent wrote it"),
         (
             "earlier_picture",

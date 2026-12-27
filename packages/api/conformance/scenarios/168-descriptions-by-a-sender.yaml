@@ -1,0 +1,85 @@
+name: descriptions-by-a-sender
+description: >-
+  What whoever sent a collection file wrote of a picture is a person's: an agent neither writes over it
+  nor takes it away, with replace either. Once the item has another picture, the agent is asked for it.
+covers: [descriptions.write, collections.saveFile, moves.look, moves.start]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize] }
+steps:
+  - call: collections.create
+    params: { name: Woods }
+    save: { woods: result.collection.id }
+  - call: items.add
+    params:
+      collectionId: "${woods}"
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==,
+            }
+    save: { sent: result.outcomes.0.id }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${sent}" }, variants: { $contains: large } } }
+  - call: descriptions.write
+    params: { descriptions: [{ id: "${sent}", words: A page about ferns }] }
+  - call: collections.saveFile
+    params: { id: "${woods}", path: "${given}/Woods.squurl", descriptions: true }
+    expect: { result: { items: 1 } }
+  - call: items.trash
+    params: { ids: ["${sent}"] }
+  - call: items.deleteForever
+    params: { ids: ["${sent}"] }
+  - call: moves.look
+    params: { paths: ["${given}/Woods.squurl"] }
+    save: { id: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${id}", state: ready, found: { described: 1 } }] } }
+  - call: moves.start
+    params: { id: "${id}", into: "${woods}" }
+  - await: move.changed
+    expect: { event: { moveId: "${id}", move: { state: ended, end: done } } }
+  - call: items.query
+    params: {}
+    expect: { result: { total: 1 } }
+    save: { link: result.rows.0.0 }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect: { result: { items: [{ description: { words: A page about ferns, origin: sender } }] } }
+  - call: descriptions.write
+    as: helper
+    params: { replace: true, descriptions: [{ id: "${link}", words: Something else }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_person }], activityId: null } }
+  - call: descriptions.write
+    as: helper
+    params: { replace: true, descriptions: [{ id: "${link}", words: null }] }
+    expect: { result: { outcomes: [{ status: kept, reason: by_person }], activityId: null } }
+  - call: items.update
+    params: { id: "${link}", picture: null }
+  - call: items.add
+    params:
+      inputs:
+        - kind: url
+          url: "https://example.com/page"
+          picture:
+            {
+              base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=,
+            }
+    expect: { result: { outcomes: [{ id: "${link}", picture: added }] } }
+  - await: media.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${link}" }, variants: { $contains: large } } }
+  - call: items.query
+    params: { filter: { description: wanted } }
+    expect: { result: { total: 1 } }
+  - call: descriptions.write
+    as: helper
+    note: the sender said nothing of this picture
+    params: { descriptions: [{ id: "${link}", words: A page about mosses }] }
+    expect: { result: { outcomes: [{ status: written, reason: { $absent: true } }] } }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect: { result: { items: [{ description: { words: A page about mosses, origin: agent } }] } }
