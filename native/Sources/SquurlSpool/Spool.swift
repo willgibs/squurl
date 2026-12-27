@@ -135,13 +135,13 @@ public final class Spool: Sendable {
     /// Appends `id` to the log, compacting it to the newest 10,000 ids when it doubles.
     func appendToLog(_ id: String, _ rootDirectory: Directory) throws(SpoolIOError) {
         try withLog(rootDirectory) { (log: inout ImportedLog) throws(SpoolIOError) in
-            guard log.set.insert(id).inserted else { return }
-            log.order.append(id)
-            if log.order.count > 2 * Self.logKeep {
-                log.order.removeFirst(log.order.count - Self.logKeep)
-                log.set = Set(log.order)
+            // It counts as imported once that is on disk, not before: an entry whose id could not be
+            // written stays, and is looked at again.
+            guard !log.set.contains(id) else { return }
+            if log.order.count >= 2 * Self.logKeep {
+                let kept = log.order.suffix(Self.logKeep - 1) + [id]
                 let temporary = ".imported-\(ULID.make())"
-                try rootDirectory.create(temporary, Data(log.order.map { $0 + "\n" }.joined().utf8))
+                try rootDirectory.create(temporary, Data(kept.map { $0 + "\n" }.joined().utf8))
                 do throws(SpoolIOError) {
                     try rootDirectory.rename(
                         temporary, to: rootDirectory, as: Self.logFile, exclusive: false)
@@ -149,6 +149,7 @@ public final class Spool: Sendable {
                     try? rootDirectory.removeTree(temporary)
                     throw error
                 }
+                log = ImportedLog(order: Array(kept), set: Set(kept))
                 return
             }
             let fd = openat(
@@ -164,6 +165,8 @@ public final class Spool: Sendable {
             // On disk before the entry's folder is deleted, so a crash between them never
             // re-imports it.
             guard fsync(fd) == 0 else { throw SpoolIOError("sync \(Self.logFile)") }
+            log.order.append(id)
+            log.set.insert(id)
         }
     }
 
