@@ -45,6 +45,11 @@ export const CollectionsFileFactsResult = named(
     /** How many have details, which stay out unless they are asked for. */
     details: Count,
     /**
+     * How many have a description, which stays out unless it is asked for, whoever wrote it. One of a
+     * picture the item no longer has never goes along, and is not counted.
+     */
+    descriptions: Count,
+    /**
      * How many pictures and videos say where they were taken, those in `leftOut` included. That is
      * taken out unless it is asked for.
      */
@@ -66,6 +71,8 @@ export const CollectionsSaveFileParams = named(
     notes: z.boolean().optional(),
     /** The details of its pictures go along. */
     details: z.boolean().optional(),
+    /** What its pictures show goes along, each with who wrote it. */
+    descriptions: z.boolean().optional(),
     /** Where its pictures and videos were taken stays in them. */
     places: z.boolean().optional(),
     /** A file that is there is written over. Never anything but a file. */

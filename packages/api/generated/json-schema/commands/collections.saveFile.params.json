@@ -10,6 +10,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Save a collection, with the collections inside it, as one file that somebody else's Squurl opens. Notes, details and places stay out unless they are asked for. Refused INVALID nothing_to_save, too_many_items, too_large, inside_library or not_writable, and CONFLICT exists or no_room. Only the app and the command line.",
   "properties": {
+    "descriptions": {
+      "type": "boolean"
+    },
     "details": {
       "type": "boolean"
     },

@@ -841,6 +841,8 @@ their language if it was given; it is absent when there is none.
   others. An item named twice makes the whole call INVALID. `null`, or a text with nothing left in it,
   takes a description away: an agent its own, the person whatever stands, and then nobody else writes
   there until that is undone. The app writes the person's own words, every other client an agent's.
+  Words that came with a collection file are never the person's: their `origin` is `agent`, with the name the
+  file gives, or `sender`, and they lie where an agent's do.
 - *What another agent wrote* is kept (`by_another`) unless `replace` is set or it is of an earlier
   picture.
 - *What is kept of a text.* Every run of white space becomes one space, characters nobody can see go
@@ -1588,8 +1590,9 @@ reader refuses, is `docs/protocols/collection-file.md`. Making one and opening o
 kind `app` and `cli` alone, as every move is: SCOPE_DENIED `person_only` for any other.
 
 **Making it.** `collections.fileFacts { id }` says what would go: how many items, about how many bytes,
-and what is asked about before it leaves, `notes`, `details` and `places`. `collections.saveFile` writes
-it. Notes on items and details stay out unless `notes` and `details` ask for them. Where a picture or a
+and what is asked about before it leaves, `notes`, `details`, `descriptions` and `places`.
+`collections.saveFile` writes it. Notes on items, details and descriptions stay out unless `notes`,
+`details` and `descriptions` ask for them; a description goes with who wrote it. Where a picture or a
 video was taken is taken out of it unless `places` asks for it; every file it was taken out of is read
 again, and one that still says it stays out (`leftOut.places`), as does one of a kind it cannot be taken
 out of. A video of any other kind than MP4 and QuickTime (MTS, MKV, WebM, AVI) can say its place in ways
