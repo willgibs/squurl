@@ -276,7 +276,7 @@ enum ReadTools {
     }
 
     private static let matchedDescription =
-        "description: what its picture shows, when somebody wrote it; descriptionOrigin: whose words these are (user, agent, or auto for this Mac). detailCount: how many details an item has, when it has any. matchedDetail, when words of text are in one of them: its id, its place, who made it (madeBy), and a snippet of its words."
+        "description: what its picture shows, when somebody wrote it; descriptionOrigin: whose words these are (user, agent, auto for this Mac, or sender for whoever sent it in a collection file). detailCount: how many details an item has, when it has any. matchedDetail, when words of text are in one of them: its id, its place, who made it (madeBy), and a snippet of its words."
 
     static let closestDescription =
         "Only when no item has every word of text as it is outside its description. words: how many words were looked for (a word like the or with is not); most: how many of them the first item has; missing: the words no item has; colors: the words read as colors. When most is words, the items have them all; otherwise they only come closest."

@@ -144,7 +144,7 @@ import Testing
     }
 
     /// One that came back from the Trash and was worked on since is somebody's again.
-    @Test(arguments: [40, 450], ["note", "collection", "tag", "detail", "board"])
+    @Test(arguments: [40, 450], ["note", "collection", "tag", "detail", "description", "board"])
     func whatCameBackAndWasWorkedOnStays(_ count: Int, _ work: String) async throws {
         let h = try Harness()
         let app = try await h.session()
@@ -170,6 +170,9 @@ import Testing
                     "itemId": id, "place": ["x": 0, "y": 0, "width": 1, "height": 1],
                     "words": "Mine",
                 ])
+        case "description":
+            reply = try await app.send(
+                "descriptions.write", ["descriptions": [["id": id, "words": "Mine"]]])
         default:
             let made = try await app.send("boards.create", ["name": "Wall"])
             let board = try #require((made.result["board"] as? [String: Any])?["id"] as? String)

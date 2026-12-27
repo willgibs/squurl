@@ -31,6 +31,8 @@ public struct MovedFile: Sendable {
     public var tags: [String]
     /// Parts of its picture somebody pointed at, for an item that is new.
     public var parts: [Part] = []
+    /// What its picture shows, for an item that is new.
+    public var description: SentDescription?
     /// Which of its places it is the cover of.
     public var covers: Set<Int> = []
     /// `0xRRGGBB`: stands in its picture's place until that is made, for an item that is new. Only a library
@@ -385,7 +387,12 @@ extension LibraryStore {
                     {
                         isChanged = true
                     }
-                    if isNew { try Self.point(&tx, at: file.parts, of: id, context) }
+                    if isNew {
+                        try Self.point(&tx, at: file.parts, of: id, context)
+                        if let said = file.description {
+                            try Self.describe(&tx, id, as: said, context)
+                        }
+                    }
                     if isChanged { changed += 1 }
                     outcomes.append(outcome)
                 }

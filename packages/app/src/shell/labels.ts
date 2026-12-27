@@ -135,7 +135,12 @@ const SHOWN: Partial<Record<ItemKind, string>> = {
 /** Whose words a description is, for whoever hears it: at its end, and of the person's own nothing. */
 function byWhom(d: ItemDescription): string {
   if (d.origin === "user") return "";
-  const who = d.origin === "auto" ? "this Mac" : appCalled(d.madeBy.clientName ?? "");
+  const who =
+    d.origin === "auto"
+      ? "this Mac"
+      : d.origin === "sender"
+        ? "the sender"
+        : appCalled(d.madeBy.clientName ?? "");
   return `, described by ${who}`;
 }
 

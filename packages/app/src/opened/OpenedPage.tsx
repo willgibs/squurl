@@ -31,7 +31,7 @@ import { GAP, HEAD_ROOM, PAD } from "../shell/gridRoom.ts";
 import { useEvent, useLibrary } from "../shell/hooks.ts";
 import { take } from "../shell/keys.ts";
 import { pagesOf, useColumns } from "../shell/LibraryPage.tsx";
-import { itemLabel } from "../shell/labels.ts";
+import { spokenLabel } from "../shell/labels.ts";
 import { useMedia, usePageMedia } from "../shell/media.ts";
 import { errorText } from "../shell/messages.ts";
 import { StageLayer } from "../shell/StageLayer.tsx";
@@ -230,7 +230,7 @@ export function OpenedPage(p: OpenedPageProps): ReactElement {
             columns={columns}
             options={options}
             imageOf={imageOf}
-            labelOf={itemLabel}
+            labelOf={spokenLabel}
             wordsOf={wordsOf}
             plainHeight={plainHeight(size, false)}
             textHeight={noteHeightOf(size, false)}

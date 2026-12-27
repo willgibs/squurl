@@ -52,9 +52,14 @@ struct MovedThings {
         return (collection, item)
     }
 
+    /// The tables whose rows are part of an item.
+    private static let hangingTables: Set = [
+        "collection_items", "item_tags", "item_details", "item_descriptions",
+    ]
+
     /// The item a row files or tags.
     private static func item(of row: LibraryStore.InsertedRow) -> String? {
-        guard ["collection_items", "item_tags", "item_details"].contains(row.table),
+        guard hangingTables.contains(row.table),
             case .text(let item)? = row.key["item_id"]
         else { return nil }
         return item
@@ -150,6 +155,18 @@ struct MovedThings {
             else { return }
             if try Self.isThere(db, "items", item) {
                 throw StoreError.undoChanged(table: "items", id: item, column: "details")
+            }
+            throw StoreError.undoConflict("items row is gone")
+        }
+        if row.table == "item_descriptions", let item = Self.item(of: row),
+            case .text(let layer)? = row.key["layer"]
+        {
+            // Somebody took the words away. What they say now is compared with the other columns.
+            guard try !Self.isThere(db, describing: item, in: layer),
+                try !wentBefore(db, row.table, "\(item)/\(layer)")
+            else { return }
+            if try Self.isThere(db, "items", item) {
+                throw StoreError.undoChanged(table: "items", id: item, column: "description")
             }
             throw StoreError.undoConflict("items row is gone")
         }
@@ -251,6 +268,8 @@ struct MovedThings {
         case "collection_items":
             return try !isThere(db, filing: text("item_id"), in: text("collection_id"))
         case "item_tags": return try !isThere(db, tagging: text("item_id"), with: text("tag_id"))
+        case "item_descriptions":
+            return try !isThere(db, describing: text("item_id"), in: text("layer"))
         case "items", "collections", "item_details": return try !isThere(db, table, text("id"))
         default: return false
         }
@@ -357,7 +376,7 @@ struct MovedThings {
                     """), arguments: [rev])
         if writer?["batch_id"] as String? == batch { return }
         // Its own, which an undo brought back since.
-        if ["collection_items", "item_tags", "item_details", "collections"].contains(place),
+        if place == "collections" || Self.hangingTables.contains(place),
             try LibraryStore.wasWritten(db, by: batch, place, id)
         {
             return
@@ -411,6 +430,14 @@ struct MovedThings {
             db.cachedStatement(
                 sql: "SELECT EXISTS (SELECT 1 FROM item_tags WHERE item_id = ? AND tag_id = ?)"),
             arguments: [item, tag]) ?? false
+    }
+
+    static func isThere(_ db: Database, describing item: String, in layer: String) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: """
+                    SELECT EXISTS (SELECT 1 FROM item_descriptions WHERE item_id = ? AND layer = ?)
+                    """), arguments: [item, layer]) ?? false
     }
 
     /// Takes the search index's line of an item that is about to go. Every tag that goes from an item
@@ -687,6 +714,11 @@ extension LibraryStore {
             case "item_details":
                 guard !items.contains(text("item_id")),
                     try MovedThings.isThere(db, table, text("id"))
+                else { continue }
+            case "item_descriptions":
+                let item = text("item_id")
+                guard !items.contains(item),
+                    try MovedThings.isThere(db, describing: item, in: text("layer"))
                 else { continue }
             case "items":
                 guard !items.contains(text("id")), try MovedThings.isThere(db, table, text("id"))

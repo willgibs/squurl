@@ -6,8 +6,9 @@ import SquurlStore
 /// collection and its items are called and where they belong.
 struct SavedCollection: Sendable, Hashable {
     static let entry = "squurl.json"
-    /// The format this Squurl writes, and the oldest whose readers can open what it writes.
-    static let format = 1
+    /// The format this Squurl writes, and the oldest whose readers can open what it writes. The second has
+    /// descriptions, which a reader of the first passes over.
+    static let format = 2
     static let reads = 1
     static let maxBytes = 16 * 1024 * 1024
     static let maxInside = 500
@@ -53,6 +54,7 @@ struct SavedCollection: Sendable, Hashable {
         /// 0 for the collection itself, n for the nth inside it.
         var places: [Int] = [0]
         var details: [Detail] = []
+        var description: SentDescription?
     }
 
     struct Detail: Sendable, Hashable {
@@ -113,6 +115,7 @@ extension SavedCollection {
             var tags: [String]?
             var `in`: [Int]?
             var details: [Detail]?
+            var description: Description?
 
             init(_ item: SavedCollection.Item) {
                 switch item.content {
@@ -126,6 +129,21 @@ extension SavedCollection {
                 tags = item.tags.isEmpty ? nil : item.tags
                 `in` = item.places == [0] ? nil : item.places
                 details = item.details.isEmpty ? nil : item.details.map(Detail.init)
+                description = item.description.map(Description.init)
+            }
+        }
+
+        struct Description: Encodable {
+            var words: String
+            /// "person", the sender, or "agent".
+            var by: String
+            var app: String?
+            var language: String?
+
+            init(_ said: SentDescription) {
+                words = said.words
+                by = said.isByPerson ? "person" : "agent"
+                (app, language) = (said.app, said.language)
             }
         }
 
@@ -318,12 +336,14 @@ extension SavedCollection {
             item.ground = ground(row["color"])
             item.note = text(row["note"], atMost: 20_000, lines: true)
             item.details = Self.details(row["details"])
+            item.description = description(row["description"])
         case "link":
             guard let address = Self.address(row["url"]) else { throw .unreadable }
             item = Item(content: .link(address, picture: row["picture"] as? String))
             item.ground = ground(row["color"])
             item.note = text(row["note"], atMost: 20_000, lines: true)
             item.details = Self.details(row["details"])
+            item.description = description(row["description"])
         case "note":
             guard let words = text(row["text"], atMost: 20_000, lines: true) else {
                 throw .unreadable
@@ -345,6 +365,26 @@ extension SavedCollection {
         }
         item.places = places.isEmpty ? [0] : places
         return item
+    }
+
+    /// What is said of its picture, held to what an agent here may write: no web address, when it is not the
+    /// sender's own.
+    private static func description(_ value: Any?) -> SentDescription? {
+        guard let row = value as? [String: Any], let given = text(row["words"], atMost: 5000) else {
+            return nil
+        }
+        let kept = DescriptionWords.kept(of: given).unicodeScalars
+        let words = DescriptionWords.kept(of: String(kept.prefix(API.Limits.descriptionMax)))
+        let isByPerson = row["by"] as? String == "person"
+        guard !words.isEmpty, isByPerson || !DescriptionWords.holdsAddress(words) else {
+            return nil
+        }
+        return SentDescription(
+            words: words, isByPerson: isByPerson,
+            app: isByPerson ? nil : text(row["app"], atMost: 120),
+            language: (row["language"] as? String).flatMap {
+                DescriptionWords.isLanguage($0) ? $0 : nil
+            })
     }
 
     /// Those that point at a part of the picture, as many and with as many words as an item holds.

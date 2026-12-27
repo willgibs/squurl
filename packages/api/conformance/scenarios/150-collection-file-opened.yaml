@@ -52,6 +52,7 @@ steps:
                 tagged: 2,
                 noted: 2,
                 detailed: 1,
+                described: 2,
                 links: 1,
                 notes: 1,
               }
@@ -114,6 +115,12 @@ steps:
                   words: This curve,
                   madeBy: { clientKind: app },
                 }
+            description:
+              words: A wristwatch movement under a loupe.
+              origin: agent
+              madeBy: { clientName: Claude Code, clientKind: agent }
+              language: en
+              earlierPicture: { $absent: true }
           - {
               kind: url,
               url: https://example.com/ring,
@@ -121,7 +128,13 @@ steps:
               collectionIds: { $len: 1 },
             }
           - { kind: note, note: "Warm metal, cold light.", title: Mood }
-          - { id: "${mine}", title: Mine, note: { $absent: true }, tags: { $len: 0 } }
+          - {
+              id: "${mine}",
+              title: Mine,
+              note: { $absent: true },
+              description: { $absent: true },
+              tags: { $len: 0 },
+            }
   - call: collections.list
     note: its cover is the one it had, here too
     expect: { result: { collections: { $contains: { id: "${made}", coverItemId: "${mine}" } } } }

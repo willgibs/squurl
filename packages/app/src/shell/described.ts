@@ -37,7 +37,9 @@ export function writtenLine(d: ItemDescription, now: number): string {
       ? "By you"
       : d.origin === "auto"
         ? "By this Mac"
-        : `By ${appCalled(d.madeBy.clientName ?? "")}`;
+        : d.origin === "sender"
+          ? "By the sender"
+          : `By ${appCalled(d.madeBy.clientName ?? "")}`;
   return `${who}, ${writtenOn(new Date(d.writtenAt), new Date(now))}`;
 }
 

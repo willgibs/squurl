@@ -18,6 +18,32 @@ public struct DescriptionRecord: Hashable, Sendable {
     public var isOfEarlierPicture: Bool
 }
 
+/// What a collection file says of a picture.
+public struct SentDescription: Hashable, Sendable {
+    public var words: String
+    /// By the sender, and not by an agent of theirs.
+    public var isByPerson: Bool
+    /// What the agent is called.
+    public var app: String?
+    public var language: String?
+
+    public init(words: String, isByPerson: Bool, app: String?, language: String?) {
+        self.words = words
+        self.isByPerson = isByPerson
+        self.app = app
+        self.language = language
+    }
+
+    /// One of a picture the item no longer has would tell of what is not in the file.
+    init?(_ record: DescriptionRecord) {
+        guard !record.isOfEarlierPicture else { return nil }
+        let isByPerson = ["user", "sender"].contains(record.origin)
+        self.init(
+            words: record.words, isByPerson: isByPerson,
+            app: isByPerson ? nil : record.madeBy.clientName, language: record.language)
+    }
+}
+
 /// What a description keeps of the text it is written with.
 public enum DescriptionWords {
     /// One line: white space of any kind is one space, and what nobody can see is gone.
@@ -28,6 +54,11 @@ public enum DescriptionWords {
     private static func single(_ text: String) -> String {
         let parts = text.unicodeScalars.split { $0.properties.isWhitespace }
         return parts.map { String(String.UnicodeScalarView($0)) }.joined(separator: " ")
+    }
+
+    /// Whether a text names a language as the contract's `LanguageTag` does.
+    public static func isLanguage(_ text: String) -> Bool {
+        text.wholeMatch(of: #/[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-([a-zA-Z]{2}|[0-9]{3}))?/#) != nil
     }
 
     /// Whether a text holds a web or mail address, which no agent may leave in a description.
@@ -178,7 +209,7 @@ extension LibraryStore {
         return (outcomes, activity)
     }
 
-    /// Takes away what agents wrote, wherever its item is, and leaves the person's: at most `most`,
+    /// Takes away what agents wrote, wherever its item is, and leaves what people did: at most `most`,
     /// since every other write waits meanwhile, and answers how many are left.
     public func removeDescriptions(
         most: Int = API.Limits.descriptionsRemoveMax, context: MutationContext? = nil
@@ -186,7 +217,7 @@ extension LibraryStore {
         let (removed, activity) = try await recordedWrite("descriptions.removeAll", context) { tx in
             let items = try String.fetchAll(
                 tx.db,
-                sql: "SELECT item_id FROM item_descriptions WHERE layer = 'written' LIMIT ?",
+                sql: "SELECT item_id FROM item_descriptions WHERE \(Self.byAgents) LIMIT ?",
                 arguments: [most])
             for item in items {
                 try tx.delete("item_descriptions", key: Layer.written.key(ItemID(unchecked: item)))
@@ -197,9 +228,38 @@ extension LibraryStore {
         guard removed == most else { return (removed, 0, activity) }
         let left = try await pool.read { db in
             try Int.fetchOne(
-                db, sql: "SELECT COUNT(*) FROM item_descriptions WHERE layer = 'written'") ?? 0
+                db, sql: "SELECT COUNT(*) FROM item_descriptions WHERE \(Self.byAgents)") ?? 0
         }
         return (removed, left, activity)
+    }
+
+    private static let byAgents = "layer = 'written' AND origin <> 'sender'"
+
+    /// Gives a new item what its collection file says of its picture. It lies where an agent's words do,
+    /// whoever wrote it: none of it is this person's.
+    static func describe(
+        _ tx: inout WriteTx, _ item: ItemID, as said: SentDescription, _ context: MutationContext
+    ) throws {
+        guard
+            let row = try Row.fetchOne(
+                tx.db.cachedStatement(
+                    sql: """
+                        SELECT kind, mime, original_path, ingest_state, \(pictureMark) AS picture
+                        FROM items WHERE id = ?
+                        """), arguments: [item.rawValue]), isAnalysable(row)
+        else { return }
+        let writer = try writer(tx.db, context)
+        var set = Layer.written.key(item)
+        set["words"] = .text(said.words)
+        set["language"] = .of(said.language)
+        set["picture"] = .of(row["picture"] as String?)
+        set["origin"] = .text(said.isByPerson ? "sender" : "agent")
+        set["made_by"] = .text(context.client.rawValue)
+        set["made_by_name"] = .of(said.isByPerson ? writer.name : said.app)
+        set["made_by_kind"] = said.isByPerson ? .of(writer.kind) : .text("agent")
+        set["created_at"] = .int(tx.now)
+        set["updated_at"] = .int(tx.now)
+        try tx.insert("item_descriptions", set)
     }
 
     private static func describe(

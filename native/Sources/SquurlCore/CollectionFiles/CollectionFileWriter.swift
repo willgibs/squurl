@@ -141,6 +141,7 @@ struct CollectionFileWriter: Sendable {
                 gathered.items.reduce(0) { $0 + ($1.file?.size ?? $1.item.byteSize ?? 0) + 500 }),
             notes: gathered.items.count { Self.ownNote($0.item) != nil },
             details: gathered.items.count { !$0.item.details.isEmpty },
+            descriptions: gathered.items.count { $0.file != nil && $0.item.description != nil },
             places: gathered.items.count { $0.file?.saysPlace == true }, leftOut: leftOut)
     }
 
@@ -154,6 +155,7 @@ struct CollectionFileWriter: Sendable {
     struct Choice: Sendable {
         var notes = false
         var details = false
+        var descriptions = false
         var places = false
         var replace = false
     }
@@ -452,6 +454,7 @@ extension CollectionFileWriter {
                     SavedCollection.Detail(place: API.DetailPlace($0.place), words: $0.words)
                 }
             }
+            if choice.descriptions, going.file != nil { kept.description = item.description }
             return kept
         }
         return record

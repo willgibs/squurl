@@ -26,10 +26,11 @@ describe("who wrote a description, and when", () => {
     expect(writtenLine(by(new Date(2026, 11, 26, 12)), now)).toBe(`${claude}, today`);
   });
 
-  it("says you, or this Mac", () => {
+  it("says you, this Mac, or who sent it in a collection file", () => {
     const today = new Date(2026, 11, 25, 8);
     expect(writtenLine(by(today, { origin: "user" }), now)).toBe("By you, today");
     expect(writtenLine(by(today, { origin: "auto" }), now)).toBe("By this Mac, today");
+    expect(writtenLine(by(today, { origin: "sender" }), now)).toBe("By the sender, today");
   });
 });
 

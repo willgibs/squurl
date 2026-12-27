@@ -135,7 +135,7 @@ final class CollectionFileReader: Sendable {
             var found = API.MoveFound(
                 images: 0, videos: 0, pdfs: 0, folders: record.filled, bytes: 0, tagged: 0,
                 noted: 0,
-                detailed: 0, links: 0, notes: 0)
+                detailed: 0, described: 0, links: 0, notes: 0)
             for (at, item) in record.items.enumerated() {
                 switch item.content {
                 case .link: found.links! += 1
@@ -151,6 +151,7 @@ final class CollectionFileReader: Sendable {
                 found.tagged! += item.tags.isEmpty ? 0 : 1
                 found.noted! += item.note == nil ? 0 : 1
                 found.detailed! += item.details.isEmpty ? 0 : 1
+                found.described! += item.description == nil ? 0 : 1
             }
             found.bytes = Int(originals.values.reduce(0) { $0 + $1.size })
             return found

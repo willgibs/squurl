@@ -17,6 +17,7 @@ const facts = (
   items: 30,
   byteSize,
   notes: 0,
+  descriptions: 0,
   details: 0,
   places: 0,
   leftOut: { hidden: 0, missing: 0, otherKinds: 0, places: 0, ...more },

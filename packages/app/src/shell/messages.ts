@@ -200,7 +200,7 @@ export const agentName = (name: string): string =>
   `${FSI}${cleanUntrustedText(name) || "Unnamed app"}${PDI}`;
 
 /** Names an app can give itself that a line about who wrote something has for somebody else. */
-const TAKEN = new Set(["you", "this mac"]);
+const TAKEN = new Set(["you", "this mac", "the sender"]);
 
 /** An app by its name, and as an app where the name alone would pass for the person or this Mac. */
 export function appCalled(name: string): string {
