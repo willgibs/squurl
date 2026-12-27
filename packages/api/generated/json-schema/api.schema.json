@@ -3510,7 +3510,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. place.changed: the library opened, its disk went or came, or its move to another place got further or changed state (the interface only, never agents: it carries a path and a disk's name). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent or a command-line tool ran a command. board.changed: a board or something on it changed (the interface only, never agents: it carries what is on the board); when truncated call boards.get; else apply it when previousRev is the rev you hold, ignore it when rev is not above it, and otherwise call boards.get. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read, or a PDF's pages counted or their words read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). move.changed: folders being brought in were counted further, came in further or changed state (the app and the command line only); without move it was put away. place.changed: the library opened, or its disk went or came (the interface only, never agents: it carries a path and a disk's name). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -6524,9 +6524,6 @@
         },
         "place": {
           "$ref": "#/$defs/LibraryPlace"
-        },
-        "relocation": {
-          "$ref": "#/$defs/Relocation"
         }
       },
       "required": [
@@ -6589,26 +6586,10 @@
         },
         "place": {
           "$ref": "#/$defs/LibraryPlace"
-        },
-        "relocation": {
-          "$ref": "#/$defs/Relocation"
         }
       },
       "required": [
         "place"
-      ],
-      "type": "object"
-    },
-    "PlaceLookParams": {
-      "properties": {
-        "path": {
-          "maxLength": 1024,
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "path"
       ],
       "type": "object"
     },
@@ -6667,240 +6648,6 @@
       "maximum": 16777215,
       "minimum": 0,
       "type": "integer"
-    },
-    "Relocation": {
-      "description": "The library on its way to another place, or about to be.",
-      "properties": {
-        "beside": {
-          "type": "boolean"
-        },
-        "blocked": {
-          "$ref": "#/$defs/RelocationBlock"
-        },
-        "bytes": {
-          "maximum": 9007199254740991,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "cloud": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "copied": {
-          "maximum": 9007199254740991,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "end": {
-          "$ref": "#/$defs/RelocationOutcome"
-        },
-        "file": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "fragile": {
-          "type": "boolean"
-        },
-        "from": {
-          "$ref": "#/$defs/RelocationEnd"
-        },
-        "id": {
-          "$ref": "#/$defs/RelocationID"
-        },
-        "items": {
-          "maximum": 9007199254740991,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "old": {
-          "$ref": "#/$defs/RelocationOld"
-        },
-        "room": {
-          "$ref": "#/$defs/RelocationRoom"
-        },
-        "state": {
-          "$ref": "#/$defs/RelocationState"
-        },
-        "to": {
-          "$ref": "#/$defs/RelocationEnd"
-        },
-        "waits": {
-          "$ref": "#/$defs/RelocationWait"
-        },
-        "way": {
-          "$ref": "#/$defs/RelocationWay"
-        },
-        "why": {
-          "$ref": "#/$defs/RelocationStop"
-        }
-      },
-      "required": [
-        "id",
-        "state",
-        "way",
-        "from",
-        "to",
-        "items",
-        "bytes",
-        "copied"
-      ],
-      "type": "object"
-    },
-    "RelocationBlock": {
-      "description": "Why the library cannot go there. no_room: room says how much is needed. cloud: a service such as iCloud Drive or Dropbox keeps the folder, and would change the library's files while Squurl writes them. network: the folder is on another machine. read_only and not_allowed: nothing can be written there, or macOS does not let Squurl. same_place: it is there already. inside_library: the folder is in this library or in another. in_trash: the folder is in the Trash. file_too_large: the disk's format cannot hold one of its files.",
-      "enum": [
-        "no_room",
-        "cloud",
-        "network",
-        "read_only",
-        "not_allowed",
-        "same_place",
-        "inside_library",
-        "in_trash",
-        "file_too_large"
-      ],
-      "type": "string"
-    },
-    "RelocationEnd": {
-      "properties": {
-        "disk": {
-          "$ref": "#/$defs/PlaceDisk"
-        },
-        "displayPath": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "folder": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "displayPath",
-        "folder"
-      ],
-      "type": "object"
-    },
-    "RelocationID": {
-      "description": "The library on its way elsewhere: \"rel_\" and a 26-character ULID.",
-      "pattern": "^rel_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-      "type": "string",
-      "x-id-prefix": "rel"
-    },
-    "RelocationOld": {
-      "description": "What became of the copied library at its old place. in_trash: it is in the Mac's Trash; Squurl deletes none. left: it stays, since the disk has no Trash or something in it was changed after it was copied.",
-      "enum": [
-        "in_trash",
-        "left"
-      ],
-      "type": "string"
-    },
-    "RelocationOutcome": {
-      "description": "done: the library is at its new place. stopped: place.stop ended it.",
-      "enum": [
-        "done",
-        "stopped"
-      ],
-      "type": "string"
-    },
-    "RelocationParams": {
-      "description": "One relocation. Fails with NOT_FOUND when place.get does not have it.",
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/RelocationID"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    },
-    "RelocationResult": {
-      "properties": {
-        "relocation": {
-          "$ref": "#/$defs/Relocation"
-        }
-      },
-      "required": [
-        "relocation"
-      ],
-      "type": "object"
-    },
-    "RelocationRoom": {
-      "properties": {
-        "free": {
-          "maximum": 9007199254740991,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "needed": {
-          "maximum": 9007199254740991,
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "needed",
-        "free"
-      ],
-      "type": "object"
-    },
-    "RelocationState": {
-      "description": "looking: the library is being counted. ready: counted, and nothing is done yet. moving: it is being copied, and everything can be read and changed meanwhile. finishing: the last of it is copied and the library opens at its new place; changes wait. ended: end says how. cut_short: why says what stood in the way; the library is where it was, whole, and place.move goes on.",
-      "enum": [
-        "looking",
-        "ready",
-        "moving",
-        "finishing",
-        "ended",
-        "cut_short"
-      ],
-      "type": "string"
-    },
-    "RelocationStop": {
-      "description": "squurl_ended: Squurl was quit or ended. disk_away: a disk was disconnected; the move goes on by itself when it is back, unless Squurl ended meanwhile. no_room: the disk filled up. unreadable: a file of the library could not be read (file says which). not_kept: a file read back from there was not what had been written (file says which). failed: anything else.",
-      "enum": [
-        "squurl_ended",
-        "disk_away",
-        "no_room",
-        "unreadable",
-        "not_kept",
-        "failed"
-      ],
-      "type": "string"
-    },
-    "RelocationWait": {
-      "description": "What the last step waits for, once the rest is copied.",
-      "properties": {
-        "kind": {
-          "$ref": "#/$defs/RelocationWaitKind"
-        },
-        "name": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "kind",
-        "name"
-      ],
-      "type": "object"
-    },
-    "RelocationWaitKind": {
-      "description": "folders: folders that are still coming in. opened_collection: a collection file that is open to be looked at.",
-      "enum": [
-        "folders",
-        "opened_collection"
-      ],
-      "type": "string"
-    },
-    "RelocationWay": {
-      "description": "copy: to another disk. Every file is read back from there, and only then the library is used there. rename: the place is on the same disk, so nothing is copied and no room is freed.",
-      "enum": [
-        "copy",
-        "rename"
-      ],
-      "type": "string"
     },
     "RequestEnvelope": {
       "properties": {

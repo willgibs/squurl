@@ -104,9 +104,6 @@ export const commandNames = [
   "extension.browsers",
   "extension.setBrowser",
   "place.get",
-  "place.look",
-  "place.move",
-  "place.stop",
   "place.open",
   "place.openNew",
   "place.openEarlier",
@@ -813,31 +810,7 @@ export const commandTable = {
   },
   "place.get": {
     name: "place.get",
-    summary: "Where the library is, whether it is open and which disk it waits for, and its move to another place if there is one. Answered also while no library is open.",
-    scope: "settings",
-    mutates: false,
-    mcp: false,
-    layer: "service",
-  },
-  "place.look": {
-    name: "place.look",
-    summary: "Counts what would move to a folder, on this disk or another; nothing is changed. The answer comes at once, still looking: place.changed says when it is ready, and blocked why it cannot go there. Refused INVALID not_a_folder, CONFLICT library_closed or relocation_running.",
-    scope: "settings",
-    mutates: false,
-    mcp: false,
-    layer: "service",
-  },
-  "place.move": {
-    name: "place.move",
-    summary: "Moves the library there, or goes on with a move that was cut short. The library stays in use, and is whole at one of the two places at every moment. Refused CONFLICT not_ready, relocation_running or the word in blocked.",
-    scope: "settings",
-    mutates: false,
-    mcp: false,
-    layer: "service",
-  },
-  "place.stop": {
-    name: "place.stop",
-    summary: "Ends a move of the library: it stays where it is, and what was copied is removed. Puts away one that is ready or has ended. Refused CONFLICT too_late once the library is at its new place and the old one is on its way out.",
+    summary: "Where the library is, whether it is open and which disk it waits for, and the libraries that were left for another. Answered also while no library is open.",
     scope: "settings",
     mutates: false,
     mcp: false,
@@ -861,7 +834,7 @@ export const commandTable = {
   },
   "place.openEarlier": {
     name: "place.openEarlier",
-    summary: "Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there, not_opened or relocation_running.",
+    summary: "Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there or not_opened.",
     scope: "settings",
     mutates: false,
     mcp: false,
@@ -969,9 +942,6 @@ export interface CommandMap {
   "extension.browsers": { params: T.ExtensionBrowsersParams; result: T.ExtensionBrowsersResult };
   "extension.setBrowser": { params: T.ExtensionSetBrowserParams; result: T.ExtensionSetBrowserResult };
   "place.get": { params: T.PlaceGetParams; result: T.PlaceGetResult };
-  "place.look": { params: T.PlaceLookParams; result: T.RelocationResult };
-  "place.move": { params: T.RelocationParams; result: T.RelocationResult };
-  "place.stop": { params: T.RelocationParams; result: T.RelocationResult };
   "place.open": { params: T.PlaceOpenParams; result: T.PlaceResult };
   "place.openNew": { params: T.PlaceOpenNewParams; result: T.PlaceResult };
   "place.openEarlier": { params: T.PlaceOpenEarlierParams; result: T.PlaceResult };

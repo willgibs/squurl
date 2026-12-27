@@ -742,32 +742,11 @@ extension API {
             public static let info = CommandInfo(name: "extension.setBrowser", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
-        /// Where the library is, whether it is open and which disk it waits for, and its move to another place if there is one. Answered also while no library is open.
+        /// Where the library is, whether it is open and which disk it waits for, and the libraries that were left for another. Answered also while no library is open.
         public enum PlaceGet: APICommand {
             public typealias Params = API.PlaceGetParams
             public typealias Result = API.PlaceGetResult
             public static let info = CommandInfo(name: "place.get", scope: .settings, mutates: false, mcp: false, layer: .service)
-        }
-
-        /// Counts what would move to a folder, on this disk or another; nothing is changed. The answer comes at once, still looking: place.changed says when it is ready, and blocked why it cannot go there. Refused INVALID not_a_folder, CONFLICT library_closed or relocation_running.
-        public enum PlaceLook: APICommand {
-            public typealias Params = API.PlaceLookParams
-            public typealias Result = API.RelocationResult
-            public static let info = CommandInfo(name: "place.look", scope: .settings, mutates: false, mcp: false, layer: .service)
-        }
-
-        /// Moves the library there, or goes on with a move that was cut short. The library stays in use, and is whole at one of the two places at every moment. Refused CONFLICT not_ready, relocation_running or the word in blocked.
-        public enum PlaceMove: APICommand {
-            public typealias Params = API.RelocationParams
-            public typealias Result = API.RelocationResult
-            public static let info = CommandInfo(name: "place.move", scope: .settings, mutates: false, mcp: false, layer: .service)
-        }
-
-        /// Ends a move of the library: it stays where it is, and what was copied is removed. Puts away one that is ready or has ended. Refused CONFLICT too_late once the library is at its new place and the old one is on its way out.
-        public enum PlaceStop: APICommand {
-            public typealias Params = API.RelocationParams
-            public typealias Result = API.RelocationResult
-            public static let info = CommandInfo(name: "place.stop", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
         /// Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.
@@ -784,7 +763,7 @@ extension API {
             public static let info = CommandInfo(name: "place.openNew", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
-        /// Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there, not_opened or relocation_running.
+        /// Goes back to an earlier library, one of those in place.get. The one that is left stays where it is and is remembered in its stead, unless it was open and nothing is in it. When the earlier one does not open, everything stays as it was. Refused NOT_FOUND when place.get does not have it, CONFLICT disk_away, not_there or not_opened.
         public enum PlaceOpenEarlier: APICommand {
             public typealias Params = API.PlaceOpenEarlierParams
             public typealias Result = API.PlaceResult
@@ -888,9 +867,6 @@ extension API {
             ExtensionBrowsers.info,
             ExtensionSetBrowser.info,
             PlaceGet.info,
-            PlaceLook.info,
-            PlaceMove.info,
-            PlaceStop.info,
             PlaceOpen.info,
             PlaceOpenNew.info,
             PlaceOpenEarlier.info,
