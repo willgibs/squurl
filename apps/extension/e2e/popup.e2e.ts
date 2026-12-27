@@ -75,6 +75,16 @@ const STATES: Record<
   saving: { last: record({ phase: "saving" }), connection: "connected" },
   "saved-for-later": { last: record({ phase: "queued" }), connection: "closed" },
   failed: { last: record({ phase: "failed", reason: "fetch_failed" }), connection: "connected" },
+  streams: {
+    last: record({
+      phase: "failed",
+      reason: "streams",
+      kind: "video",
+      name: "Title cards",
+      address: "",
+    }),
+    connection: "connected",
+  },
   "saved-link": {
     last: record({
       kind: "link",
@@ -150,7 +160,10 @@ for (const [name, state] of Object.entries(STATES)) {
       if ((state.last ?? state.reading)?.thumb !== undefined) {
         await expect(page.locator(".th img")).toHaveJSProperty("complete", true);
       }
-      if (state.last?.phase === "failed") {
+      if (state.last?.reason === "streams") {
+        // Neither a second try nor its address helps with a stream.
+        await expect(page.locator("#body button")).toHaveCount(0);
+      } else if (state.last?.phase === "failed") {
         // Focus lands on the first button, and every control has a name.
         await expect(page.getByRole("button", { name: "Try Again" })).toBeFocused();
         await expect(page.getByRole("button", { name: "Copy Address" })).toBeVisible();

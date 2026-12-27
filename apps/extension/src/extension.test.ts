@@ -317,18 +317,14 @@ describe("state mapping", () => {
           details: { reason },
         },
       });
-    for (const reason of [
-      "blocked_address",
-      "http_status",
-      "too_large",
-      "not_media",
-      "too_many_redirects",
-      "unreachable",
-    ]) {
+    for (const reason of ["blocked_address", "http_status", "too_many_redirects", "unreachable"]) {
       const state = stateFromSave(fetchFailed(reason), id);
       expect(state, reason).toEqual(problem("not_fetchable"));
       expect(badgeFor(state).title).toBe("Could not save this address.");
     }
+    // Two say more, since what a person can do differs.
+    expect(stateFromSave(fetchFailed("too_large"), id)).toEqual(problem("file_too_large"));
+    expect(stateFromSave(fetchFailed("not_media"), id)).toEqual(problem("not_media"));
     // A refused address stays refused even if a reply claims otherwise about other fields.
     expect(stateFromSave(fetchFailed("blocked_address", false), id)).toEqual(
       problem("not_fetchable"),

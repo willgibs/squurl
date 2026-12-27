@@ -23,7 +23,7 @@ Code: `SUFeedURL`, `SUScheduledCheckInterval`, `SUAutomaticallyUpdate`, `SURequi
 ### 2. A picture or video saved by its address
 
 - **What.** One GET of the address, and one for each redirect, at most five. Always https. The bytes are kept only when they are a picture or a video.
-- **What starts it.** Save Image to Squurl in the Chrome extension, or an agent app or a script that asks for the file at an address (`expect: "media"`). When Squurl is closed, the extension's save waits, and the download happens when Squurl opens.
+- **What starts it.** Save Image to Squurl or Save Video to Squurl in the Chrome extension, or an agent app or a script that asks for the file at an address (`expect: "media"`). When Squurl is closed, the extension's save waits, and the download happens when Squurl opens.
 - **What is sent.** `Host`, `User-Agent: Squurl`, `Accept`, `Accept-Encoding` and `Connection`. No cookies, no sign-in, no page it came from, no version.
 - **Who sees it.** The site the address names, and any site it redirects to.
 - **What never causes it.** Saving a link or a page, by any route: Squurl keeps the address and does not visit it until a person presses Get Picture (3). Pasting, dropping, watched folders and the iPhone's shortcut bring the file itself or an address to keep.

@@ -72,6 +72,8 @@ export async function askHost(
  * save after all, saving again is harmless (the core reports a duplicate).
  */
 export const REPLY_TIMEOUT_MS = 30_000;
+/** A video may take the app all of its own 30 seconds; its answer comes after them. */
+export const VIDEO_TIMEOUT_MS = 45_000;
 
 /**
  * `send`, with the extension's own version added to every message it carries (`extensionVersion`,
@@ -105,14 +107,18 @@ function fromError(error: unknown): State {
 }
 
 /** Never rejects: every outcome, including a missing, crashed or silent host, is a State. */
-export function save(
+export async function save(
   send: Send,
   kind: Exclude<SaveKind, "capture" | "whole">,
   info: ClickInfo,
   tabTitle: unknown,
-  timeoutMs: number = REPLY_TIMEOUT_MS,
+  timeoutMs: number = kind === "video" ? VIDEO_TIMEOUT_MS : REPLY_TIMEOUT_MS,
 ): Promise<State> {
-  return sendBuilt(send, buildSave(kind, info, tabTitle), timeoutMs);
+  const state = await sendBuilt(send, buildSave(kind, info, tabTitle), timeoutMs);
+  // What a video plays from without being one is a playlist, whatever its address looked like.
+  return kind === "video" && state.kind === "problem" && state.reason === "not_media"
+    ? { kind: "problem", reason: "streams" }
+    : state;
 }
 
 /**
