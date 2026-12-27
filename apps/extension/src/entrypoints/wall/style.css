@@ -1,0 +1,253 @@
+@import "../../panel-colors.css";
+
+/* Rows of pictures from edge to edge, 14 px in like the panel's own text, over one bar. The ground,
+   the selection and its tick are the library's own (docs/design/components.md, card). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--ground);
+}
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    400 13px / 16px system-ui,
+    -apple-system,
+    "SF Pro Text",
+    "Helvetica Neue",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+main {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 14px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding: 14px;
+  outline: none;
+}
+#wall {
+  position: relative;
+}
+.tile {
+  position: absolute;
+  border-radius: 8px;
+  background: var(--ctl);
+  outline: none;
+}
+.tile img,
+.tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+/* The one tone on which a clear picture reads, be it drawn in white or in black. */
+.in img,
+.in video {
+  opacity: 1;
+  background: #808080;
+}
+.tall img,
+.tall video {
+  object-position: top;
+}
+.wide img,
+.wide video {
+  height: auto;
+  inset: 50% 0 auto;
+  translate: 0 -50%;
+  border-radius: 2px;
+}
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+.tile[aria-selected="true"]::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.keys .tile:focus::after {
+  box-shadow: inset 0 0 0 2px var(--focus-line);
+}
+.mark {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  scale: 0.6;
+  opacity: 0;
+  transition:
+    scale 120ms,
+    opacity 120ms;
+}
+.tile[aria-selected="true"] .mark,
+[data-became] .mark {
+  scale: 1;
+  opacity: 1;
+}
+[data-became]:not([aria-selected="true"]) .mark {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.mark svg + svg,
+[data-became="failed"]:not([aria-selected="true"]) .mark svg {
+  display: none;
+}
+[data-became="failed"]:not([aria-selected="true"]) .mark svg + svg {
+  display: block;
+}
+[data-became="saved"] :is(img, video) {
+  opacity: 0.5;
+}
+.play {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+}
+.unseen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--sec);
+}
+.words {
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+#end:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 40px 8px;
+  color: var(--sec);
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
+}
+#end.none {
+  min-height: 122px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 8px 40px;
+}
+h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+p {
+  margin: 0;
+}
+#end button {
+  margin-top: 8px;
+}
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 10px 14px;
+  border-top: 0.5px solid var(--div);
+}
+#says,
+#about {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--sec);
+  font-variant-numeric: tabular-nums;
+}
+/* Still read out while a picture's name stands in its place. */
+#says.under {
+  position: absolute;
+  clip-path: inset(50%);
+}
+#about {
+  display: flex;
+  gap: 8px;
+}
+#about span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+#about span:last-child {
+  flex: none;
+}
+button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ctl);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#save.strong {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+button.ol {
+  background: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--outline);
+}
+button:disabled {
+  opacity: 0.5;
+}
+button:focus {
+  outline: none;
+}
+button:focus-visible {
+  box-shadow:
+    0 0 0 1px var(--focus-gap),
+    0 0 0 3px var(--focus-line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile * {
+    transition: none !important;
+  }
+}

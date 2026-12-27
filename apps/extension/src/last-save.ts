@@ -5,7 +5,14 @@
 
 import { removeInvisible } from "@squurl/api/invisible";
 import { validThumb } from "./capture.ts";
-import { type ClickInfo, cleanTitle, cleanUrl, type SaveKind } from "./request.ts";
+import {
+  type Chosen,
+  type ClickInfo,
+  chosenFrom,
+  cleanTitle,
+  cleanUrl,
+  type SaveKind,
+} from "./request.ts";
 import { type Connection, type FailReason, ITEM_ID_PATTERN, type State } from "./state.ts";
 import type { Extent } from "./whole-page.ts";
 
@@ -33,8 +40,79 @@ export interface LastSave {
   thumb?: string;
   /** How much of the page a `whole` holds, where that is not simply all of it. */
   extent?: Extent;
+  /** Of `pictures`: what became of each, and those that Try Again sends. */
+  chosen?: ChosenSave;
   /** Saved from an incognito window: nothing of it outlives the last of those (`isOver`). */
   incognito?: true;
+}
+
+/** What became of one of the chosen pictures, as one letter each in `ChosenSave.marks`. */
+export const MARK = {
+  waiting: ".",
+  saved: "s",
+  there: "d",
+  queued: "q",
+  failed: "f",
+} as const;
+
+export interface Failed extends Chosen {
+  reason: FailReason;
+}
+
+/** The pictures of one page that were saved together. */
+export interface ChosenSave {
+  /** What they are called: videos among them make them items. */
+  what: "picture" | "video" | "item";
+  /** One letter of `MARK` for each, in the order they were sent. */
+  marks: string;
+  /** Those that failed, in their order, and why each did. */
+  again: Failed[];
+  /** The person pressed Stop before all were sent. */
+  stopped?: true;
+}
+
+export function whatOf(chosen: Chosen[]): ChosenSave["what"] {
+  const videos = chosen.filter((one) => one.kind === "video").length;
+  return videos === 0 ? "picture" : videos === chosen.length ? "video" : "item";
+}
+
+const markOf = (state: State | undefined): string => {
+  if (state === undefined) return MARK.waiting;
+  if (state.kind !== "saved") return MARK.failed;
+  return state.queued ? MARK.queued : state.there === true ? MARK.there : MARK.saved;
+};
+
+export const marksOf = (states: (State | undefined)[]): string => states.map(markOf).join("");
+
+/**
+ * The record of pictures that were sent, and what the toolbar button shows for them: a problem as
+ * soon as one of them failed.
+ */
+export function finishedPictures(
+  record: LastSave,
+  chosen: Chosen[],
+  states: (State | undefined)[],
+): { last: LastSave; state: State } {
+  const problem = states.find((state) => state?.kind === "problem");
+  const kept = states.filter((state) => state?.kind === "saved");
+  // One that is new comes before one that was there.
+  const shown = kept.find((state) => state.item !== undefined && state.there !== true) ?? kept[0];
+  const last: LastSave = {
+    ...record,
+    phase: kept.length === 0 ? "failed" : kept.some((state) => !state.queued) ? "saved" : "queued",
+    chosen: {
+      what: whatOf(chosen),
+      marks: marksOf(states),
+      again: chosen.flatMap((one, index) => {
+        const state = states[index];
+        return state?.kind === "problem" ? [{ ...one, reason: state.reason }] : [];
+      }),
+      ...(states.includes(undefined) && { stopped: true }),
+    },
+    ...(problem?.kind === "problem" && { reason: problem.reason }),
+    ...(shown?.item !== undefined && { item: shown.item }),
+  };
+  return { last, state: problem ?? shown ?? { kind: "idle" } };
 }
 
 /** Whether a save from an incognito window has none of them left, and so is to be forgotten. */
@@ -123,7 +201,7 @@ export function describeTarget(
     else name = cleanTitle(tabTitle) ?? readable(url);
   } else {
     // A stream's own address is the page's business and says nothing to a person.
-    const named = kind === "page" || kind === "video" || isPicture(kind);
+    const named = kind !== "image" && kind !== "link";
     name = named ? (cleanTitle(tabTitle) ?? address) : address;
   }
   return { name: plain(name), site, address };
@@ -151,9 +229,15 @@ export function outcome(state: State): { phase: Phase; reason?: FailReason; item
  * or while the save waits for the app. (An Inbox that is full to within one picture takes the page
  * alone, and the reply does not say so: then the picture shown here is one that did not go along.)
  * A page that was not saved has none, nor does one saved by an app too old for pictures, or as a
- * link that kept an earlier one.
+ * link that kept an earlier one. Pictures that were on their way when the browser stopped the worker
+ * keep what is known of them.
  */
 export function finished(record: LastSave, state: State): LastSave {
+  const { chosen } = record;
+  if (chosen !== undefined && /[sdq]/.test(chosen.marks)) {
+    const phase = /[sd]/.test(chosen.marks) ? "saved" : "queued";
+    return { ...record, phase, chosen: { ...chosen, stopped: true } };
+  }
   const last: LastSave = { ...record, ...outcome(state) };
   const pictured = state.kind === "saved" && (state.queued || state.picture === true);
   if (last.kind === "page" && !pictured) delete last.thumb;
@@ -161,7 +245,7 @@ export function finished(record: LastSave, state: State): LastSave {
 }
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
-const KINDS = new Set<string>(["image", "video", "link", "page", "capture", "whole"]);
+const KINDS = new Set<string>(["image", "video", "link", "page", "capture", "whole", "pictures"]);
 const CONNECTIONS = new Set<string>(["connected", "closed", "away", "not_connected", "unknown"]);
 
 const count = (raw: unknown): raw is number =>
@@ -174,6 +258,22 @@ function readExtent(raw: unknown): Extent | undefined {
     ...(count(screens) && screens > 0 && { screens }),
     ...((only === "part" || only === "window") && { only }),
     ...(wide === true && { wide }),
+  };
+}
+
+/** The failed ones are cleaned again when they are sent; here only their form counts. */
+function readChosen(raw: unknown): ChosenSave | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { what, marks, again, stopped } = raw as Record<string, unknown>;
+  if (what !== "picture" && what !== "video" && what !== "item") return undefined;
+  if (typeof marks !== "string" || !/^[.sdqf]+$/.test(marks)) return undefined;
+  return {
+    what,
+    marks,
+    again: (Array.isArray(again) ? again : []).flatMap((one) =>
+      chosenFrom([one]).map((clean) => ({ ...clean, reason: (one as Failed).reason })),
+    ),
+    ...(stopped === true && { stopped }),
   };
 }
 
@@ -200,13 +300,16 @@ export function readSession(items: Record<string, unknown>): Session {
   let kept: LastSave | undefined;
   if (ok) {
     // What Show in Squurl and the small picture use is checked again; anything else is dropped.
-    const { item, thumb, extent, ...rest } = last as LastSave;
+    const { item, thumb, extent, chosen, ...rest } = last as LastSave;
     kept = rest;
     const held = readExtent(extent);
     if (held !== undefined) kept.extent = held;
     if (typeof item === "string" && ITEM_ID_PATTERN.test(item)) kept.item = item;
     const picture = validThumb(thumb);
     if (picture !== undefined) kept.thumb = picture;
+    const pictures = readChosen(chosen);
+    if (pictures !== undefined) kept.chosen = pictures;
+    else if (kept.kind === "pictures") kept = undefined;
   }
   return {
     last: kept,

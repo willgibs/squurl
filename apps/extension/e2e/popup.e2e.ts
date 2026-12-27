@@ -85,6 +85,26 @@ const STATES: Record<
     }),
     connection: "connected",
   },
+  "saving-pictures": {
+    last: pageSave({
+      phase: "saving",
+      kind: "pictures",
+      chosen: { what: "picture", marks: "sssssss.....", again: [] },
+    }),
+    connection: "connected",
+  },
+  "saved-some-pictures": {
+    last: pageSave({
+      kind: "pictures",
+      reason: "not_fetchable",
+      chosen: {
+        what: "picture",
+        marks: "ssdsssssssff",
+        again: [{ kind: "image", address: IMAGE.srcUrl, reason: "not_fetchable" }],
+      },
+    }),
+    connection: "connected",
+  },
   "saved-link": {
     last: record({
       kind: "link",

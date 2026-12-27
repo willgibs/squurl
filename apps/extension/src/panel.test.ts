@@ -51,7 +51,7 @@ describe("what the panel shows", () => {
     expect(view.title).toBe("");
     expect(view.lines).toEqual(["Items go to your Inbox in Squurl, on this Mac."]);
     expect(view.actions).toEqual([]);
-    expect(view.foot).toBe("To save one image or link, right-click it.");
+    expect(view.foot).toBe("To save one image, video or link, right-click it.");
   });
 
   test("saved a picture: the glyph, the row and Show in Squurl", () => {

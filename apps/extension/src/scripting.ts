@@ -1,9 +1,11 @@
-// The permission to run something in a page, and its one use. The extension does not have it: it is
-// asked for inside the press on Capture Whole Page and given back when the page is done, stopped or
-// failed, and at the next start should it have been left over. This is the only file that may name
-// it; src/build-check.ts knows the calls below by how they are written and fails the build on any
-// other.
+// The permission to run something in a page, and its two uses. The extension does not have it: it is
+// asked for inside the press on Capture Whole Page or Choose Pictures…, and given back when the page
+// is done, stopped or failed, and at the next start should it have been left over. This is the only
+// file that may name it; src/build-check.ts knows the calls below by how they are written and fails
+// the build on any other.
 import { inPage } from "./in-page.ts";
+import { picturesInPage } from "./in-page-pictures.ts";
+import { MOST_THINGS } from "./page-pictures.ts";
 
 /** In the person's press, or the browser refuses. It asks the person nothing. */
 export function askForPage(): Promise<boolean> {
@@ -29,4 +31,18 @@ export async function runInPage(tabId: number, step: number, at: number): Promis
   return Array.isArray(answer) && answer.every((n) => typeof n === "number" && Number.isFinite(n))
     ? answer
     : [];
+}
+
+/**
+ * Runs `picturesInPage` in the tab's top frame, after a scroll to the page's end and back where that
+ * is asked for. Its answer is somebody else's text: `picturesOf` reads it.
+ */
+export async function lookForPictures(tabId: number, scroll: boolean): Promise<unknown> {
+  const first = scroll ? 1 : 0;
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: picturesInPage,
+    args: [first, MOST_THINGS],
+  });
+  return frame?.result;
 }

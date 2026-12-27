@@ -38,6 +38,7 @@ import {
 } from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 import { APP_VERSION_PATTERN } from "../src/state.ts";
+import { Panel } from "./panel.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const extensionDir = resolve(here, "../.output/chrome-mv3-e2e");
@@ -380,6 +381,21 @@ test.beforeAll(async () => {
     // Each address draws its own words, so two captures are never the same picture (the library
     // would keep one item, with the first capture's source).
     const path = (request.url ?? "/").replace(/[^a-z/-]/g, "");
+    if (path === "/small") {
+      response.setHeader("content-type", "image/svg+xml");
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140"/>');
+      return;
+    }
+    if (path === "/pictures") {
+      // The page shows small ones of its own; the largest of each is at the address the app's
+      // stand-in for the network answers.
+      const img = (large: string, width: number) =>
+        `<img src="/small" srcset="/small?${width} 200w, https://media.squurl.test/${large} ${width}w" sizes="100px" width="400" height="280" alt="Specimen ${width}">`;
+      response.end(
+        `<!doctype html><title>${WEB_TITLE}</title>${img("cover.png", 1600)}${img("status/404", 1200)}${img("image.png", 900)}`,
+      );
+      return;
+    }
     response.end(
       `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b${path.endsWith("/tall") ? ";height:5000px" : ""}"><h1>Specimens ${path}</h1>`,
     );
@@ -578,6 +594,45 @@ test("(e) a whole page, pressed in the panel, is one tall picture in the library
     height: whole,
   });
   expect(whole).toBeGreaterThan(height * 5);
+  expect(
+    await dev.evaluate(() => chrome.permissions.contains({ permissions: ["scripting"] })),
+  ).toBe(false);
+  await page.close();
+});
+
+test("(e) pictures chosen in the panel are in the library with their page, each once", async () => {
+  const url = `${webUrl}/pictures`;
+  const page = await openWebPage("/pictures");
+  const cdp = await (context.browser() as Browser).newBrowserCDPSession();
+  const before = await items();
+  for (const marks of [/^sf[sd]$/, /^dfd$/]) {
+    const panel = await Panel.open(cdp, DEV_ID, url);
+    await panel.press("Choose Pictures…");
+    await expect
+      .poll(() =>
+        panel.ask(
+          `document.querySelector("iframe")?.contentDocument?.getElementById("save")?.textContent`,
+        ),
+      )
+      .toBe("Save All 3");
+    const sent = Date.now();
+    await panel.press("Save All 3");
+    await expect
+      .poll(
+        async () => {
+          const last = await lastSave(dev);
+          return last?.["phase"] !== "saving" && Number(last?.["at"]) >= sent && last?.["kind"];
+        },
+        { timeout: 30_000 },
+      )
+      .toBe("pictures");
+    const { marks: became } = (await lastSave(dev))["chosen"] as { marks: string };
+    expect(became).toMatch(marks);
+    await panel.close();
+  }
+  const added = (await items()).filter((item) => before.every(({ id }) => id !== item.id));
+  expect(added.length).toBeGreaterThan(0);
+  for (const item of added) expect(item).toMatchObject({ kind: "image", sourceUrl: url });
   expect(
     await dev.evaluate(() => chrome.permissions.contains({ permissions: ["scripting"] })),
   ).toBe(false);
