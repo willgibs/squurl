@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a person has to know of another library before it is opened: where it is, when it was last changed, and whether it is a copy. Nothing is opened, written or remembered. Refused INVALID not_a_library, CONFLICT already_open or not_opened.",
+  "properties": {
+    "path": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "title": "place.about",
+  "type": "object"
+}

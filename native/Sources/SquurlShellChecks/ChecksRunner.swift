@@ -170,6 +170,7 @@ public final class ChecksRunner {
                     setStep: { ShellSmoke.begin($0) })
                 // The last, since the window begins anew with a library that comes back.
                 if let library, let smokeDisk {
+                    result.checks += await ShellSmoke.checkAnotherLibrary(host, library)
                     result.checks += await ShellSmoke.checkDisk(host, library, service, smokeDisk)
                 }
             } else {

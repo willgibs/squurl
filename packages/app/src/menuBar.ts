@@ -30,6 +30,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "selection.openFile": one("Open in Default App"),
   "selection.hide": { titles: ["Hide", "Unhide"] },
   "selection.trash": one("Move to Trash"),
+  "library.openAnother": one("Open Another Library…"),
   // Edit
   "history.undo": one("Undo"),
   "history.redo": one("Redo"),
@@ -158,7 +159,7 @@ export interface MenuBarView {
 
 /**
  * Each item enabled exactly when its registry command can run, and never while no library is
- * open or a dialog is over the library (where no key acts on it either). Go's pages are never
+ * open (but for opening another) or a dialog is over the library (where no key acts on it either). Go's pages are never
  * dimmed for being the one that shows: they carry a check instead (`viewChecks`).
  */
 export function menuStates(
@@ -168,7 +169,8 @@ export function menuStates(
 ): Record<string, MenuItemTurn & { enabled: boolean }> {
   const out: Record<string, MenuItemTurn & { enabled: boolean }> = {};
   for (const command of Object.keys(MENU_BAR)) {
-    const locked = view.closed || dialog;
+    // The way out of having none.
+    const locked = (view.closed && command !== "library.openAnother") || dialog;
     const here = command.startsWith("mode.");
     out[command] = { ...view.turns[command], enabled: !locked && (here || available(command)) };
   }

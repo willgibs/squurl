@@ -24,6 +24,8 @@ export function useChoice(
   said: string | null;
   /** Nothing else can be opened meanwhile, and the page shows that. */
   isLong: boolean;
+  /** One is being opened now. */
+  isOpening(): boolean;
   /** Takes away what the last one was refused for. */
   forget(): void;
   open(run: OpensLibrary): Promise<void>;
@@ -56,6 +58,7 @@ export function useChoice(
   return {
     said: isLong ? OPENING_TEXT : refused,
     isLong,
+    isOpening: () => busy.current,
     forget: () => setRefused(null),
     open,
   };

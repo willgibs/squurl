@@ -41,6 +41,10 @@ export const awayPart = lazyPart(() => import("../place/AwayPage.tsx").then((m) 
 export const otherLibrariesPart = lazyPart(() =>
   import("../place/OtherLibraries.tsx").then((m) => m.OtherLibraries),
 );
+/** Another library, by a command or from Finder, and the question before it is opened. */
+export const openAnotherPart = lazyPart(() =>
+  import("../place/OpenAnother.tsx").then((m) => m.OpenAnother),
+);
 /** Bringing in folders: the panel that asks, and the line at the window's foot. */
 export const movesPart = lazyPart(() =>
   import("../moves/MovesLayer.tsx").then((m) => m.MovesLayer),
@@ -88,6 +92,7 @@ export const SHELL_PARTS = [
   everythingPart,
   movesPart,
   linksPart,
+  openAnotherPart,
   alivePart,
   startPart,
 ] as const;

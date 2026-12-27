@@ -56,6 +56,7 @@ import Testing
             ("inbox.removeFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
             ("inbox.restoreFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
             ("place.get", [:]),
+            ("place.about", ["path": "/tmp/Main.squurllibrary"]),
             ("place.open", ["path": "/tmp/Main.squurllibrary"]),
             ("place.openNew", [:]),
             ("place.openEarlier", ["id": "ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),

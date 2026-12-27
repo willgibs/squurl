@@ -1,5 +1,6 @@
 import AppKit
 import OSLog
+import SquurlStore
 
 /// Files given to the app by the system: a drop on the Dock icon, Open With in Finder, `open -a`,
 /// and the Services item "Add to Squurl". They reach the library as a drop on the window does:
@@ -16,6 +17,10 @@ import OSLog
 /// cannot be opened (or no library is open: the sample library). At most `FileIntake.maxFiles`
 /// paths are held; paths only, never contents. Picture data from the Services item is written
 /// through the paste path's temporary folder and released by `shell.releasePasted`.
+///
+/// A library among them is not added: the page asks whether to open it. It takes the path with
+/// `shell.takeLibrary`, and `shell.libraryGiven` (payload `null`) says there is one. That does not
+/// wait for the open library, which may be the one that is missing.
 @MainActor
 public final class OpenedFiles {
     enum State { case waiting, open, closed }
@@ -28,6 +33,8 @@ public final class OpenedFiles {
 
     private(set) var state = State.waiting
     private var batches: [Batch] = []
+    /// The library given last. One question at a time, so an earlier one that nobody took is dropped.
+    private var library: URL?
     /// Asks from the page that came while the library was opening.
     private var asking: [CheckedContinuation<Void, Never>] = []
     private let pasted: PastedFiles
@@ -37,6 +44,8 @@ public final class OpenedFiles {
     public var onArrival: (() -> Void)?
     /// Runs when there is something for the page to take (the app emits `shell.filesOpened`).
     public var onAvailable: (() -> Void)?
+    /// Runs when there is a library to ask about (the app emits `shell.libraryGiven`).
+    public var onLibrary: (() -> Void)?
 
     public convenience init() { self.init(temporaryRoot: FileIntake.defaultTemporaryRoot()) }
 
@@ -49,12 +58,32 @@ public final class OpenedFiles {
         bridge.register("shell.takeOpened") { [weak self] _ in
             await self?.ask() ?? FileIntake.paths([])
         }
+        bridge.register("shell.takeLibrary") { [weak self] _ in
+            FileIntake.folder(self?.takeLibrary())
+        }
+    }
+
+    /// The library to ask about, once.
+    func takeLibrary() -> URL? {
+        defer { library = nil }
+        return library
+    }
+
+    private static func isLibrary(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == LibraryPackage.pathExtension
     }
 
     /// Files opened with the app. Returns whether any was held.
     @discardableResult public func receive(_ urls: [URL]) -> Bool {
-        let files = urls.filter(\.isFileURL)
-        guard !files.isEmpty else { return false }
+        let given = urls.filter(\.isFileURL)
+        if let last = given.last(where: Self.isLibrary) {
+            library = last
+            log.notice("a library to be opened is held")
+            onArrival?()
+            onLibrary?()
+        }
+        let files = given.filter { !Self.isLibrary($0) }
+        guard !files.isEmpty else { return library != nil }
         guard state != .closed else {
             log.notice("\(files.count, privacy: .public) opened files dropped: no library is open")
             return false

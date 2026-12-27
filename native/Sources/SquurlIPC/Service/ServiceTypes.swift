@@ -331,6 +331,7 @@ public enum LibraryMissing: String, Error, Hashable, Sendable {
 /// whoever holds it. Throw `ServiceError` for a refusal.
 public protocol PlaceCommands: Sendable {
     func get() async -> API.PlaceGetResult
+    func about(_ params: API.PlaceAboutParams) async throws -> API.PlaceAboutResult
     func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult
     func openNew() async throws -> API.PlaceResult
     func openEarlier(_ params: API.PlaceOpenEarlierParams) async throws -> API.PlaceResult

@@ -237,6 +237,7 @@ public enum MainMenu {
             page("selection.hide", "Hide", symbol: "eye.slash"),
             page("selection.trash", "Move to Trash", "\u{8}", symbol: "trash"),
         ],
+        [page("library.openAnother", "Open Another Library…", symbol: "books.vertical")],
     ]
 
     static let undoItem = PageItem(

@@ -42,6 +42,29 @@ import UniformTypeIdentifiers
         #expect(try await paths(opened) == [])
     }
 
+    /// A double click on a library while Squurl is closed comes before there is a page, and is held for
+    /// it. It is never added, and waits for no library: the open one may be the one that is missing.
+    @Test func aLibraryIsHeldForThePageThatAsksAboutIt() async throws {
+        let (opened, _) = makeOpened()
+        var (arrivals, libraries) = (0, 0)
+        opened.onArrival = { arrivals += 1 }
+        opened.onLibrary = { libraries += 1 }
+        let first = URL(filePath: "/tmp/One.squurllibrary", directoryHint: .isDirectory)
+        let last = URL(filePath: "/tmp/Two.SquurlLibrary", directoryHint: .isDirectory)
+        #expect(opened.receive([first]))
+        #expect(opened.receive([URL(filePath: "/tmp/a.png"), last]))
+        #expect(arrivals == 3 && libraries == 2)
+        #expect(opened.takeLibrary() == last)
+        #expect(opened.takeLibrary() == nil)
+        opened.libraryOpened()
+        #expect(try await paths(opened) == ["/tmp/a.png"])
+        #expect(try await paths(opened) == [])
+        // Also with a library that did not open.
+        opened.libraryUnavailable()
+        #expect(opened.receive([first]))
+        #expect(opened.takeLibrary() == first)
+    }
+
     /// While the library's disk is away, whoever asks gets nothing: the window begins anew with the
     /// library, and it is that one which gets what was given meanwhile.
     @Test func whatIsGivenWhileTheLibraryIsAwayWaitsForTheNextWindow() async throws {
@@ -307,14 +330,19 @@ import UniformTypeIdentifiers
         #expect(own["LSHandlerRank"] as? String == "Owner")
         #expect(own["CFBundleTypeRole"] as? String == "Viewer")
         #expect(own["CFBundleTypeIconFile"] as? String == "CollectionFile")
-        for document in documents.dropFirst() {
-            #expect(document["CFBundleTypeRole"] as? String == "Viewer")
-        }
+        // And its library, which a double click opens: a package, so that Finder does not look into it.
+        let library = documents[1]
+        #expect(library["LSItemContentTypes"] as? [String] == ["com.squurl.library"])
+        #expect(library["LSHandlerRank"] as? String == "Owner")
+        #expect(library["CFBundleTypeRole"] as? String == "Editor")
+        #expect(library["LSTypeIsPackage"] as? Bool == true)
+        let others = documents.dropFirst(2)
+        for document in others { #expect(document["CFBundleTypeRole"] as? String == "Viewer") }
         // Then what shows as a picture, and folders, which the Dock icon takes. An Eagle library is
         // taken there alone: a double click on one is never Squurl's, whatever else is installed.
-        let given = documents.dropFirst().map { $0["LSItemContentTypes"] as? [String] }
+        let given = others.map { $0["LSItemContentTypes"] as? [String] }
         #expect(given == [Self.mediaTypes, ["public.folder"], [FileIntakeTests.libraryType]])
-        let ranks = documents.dropFirst().map { $0["LSHandlerRank"] as? String }
+        let ranks = others.map { $0["LSHandlerRank"] as? String }
         #expect(ranks == ["Alternate", "Alternate", "None"])
         #expect(plist["CFBundleURLTypes"] == nil)
         let service = try #require((plist["NSServices"] as? [[String: Any]])?.first)

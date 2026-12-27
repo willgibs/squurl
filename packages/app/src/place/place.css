@@ -62,3 +62,50 @@
   inset: 0 0 auto;
   height: 52px;
 }
+/* The question before another library is opened. A copy and the library it is a copy of stand first,
+   with their dates under each other; what becomes of the open one comes after them. */
+.sq-another:has(.sq-another-two) {
+  display: flex;
+  flex-direction: column;
+}
+.sq-another:has(.sq-another-two) > .sq-dialog-title {
+  order: -2;
+}
+.sq-another-two {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sq-space-3) var(--sq-space-4);
+  order: -1;
+  margin: var(--sq-space-3) 0;
+  font: var(--sq-type-body);
+}
+.sq-another-two > div {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+.sq-another-two dt {
+  grid-row: 1 / span 2;
+  color: var(--sq-text-secondary);
+}
+.sq-another-two dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sq-another-when {
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: var(--sq-numeric);
+}
+.sq-another-where {
+  color: var(--sq-text-secondary);
+}
+.sq-another-said {
+  margin: var(--sq-space-3) 0 0;
+  font: var(--sq-type-body);
+  overflow-wrap: anywhere;
+}
+/* Nothing is said until something is. */
+.sq-another-said:empty {
+  display: none;
+}

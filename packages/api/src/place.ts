@@ -2,7 +2,7 @@
 // this Mac and of the app alone, answered by the app-level service, also while no library is open.
 // Nobody else hears a disk's name or a path from here.
 import { z } from "zod";
-import { EarlierID } from "./primitives.ts";
+import { EarlierID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
 
 const Name = z.string().min(1);
@@ -70,6 +70,35 @@ export const PlaceGetResult = named(
     /** The one left last comes first. Absent while there is none. */
     earlier: z.array(EarlierLibrary).optional(),
   }),
+);
+
+export const PlaceAboutParams = named(
+  "PlaceAboutParams",
+  z.object({
+    /** The absolute path of a library. */
+    path: z.string().min(1).max(1024),
+  }),
+);
+
+export const PlaceAboutResult = named(
+  "PlaceAboutResult",
+  z.object({
+    /** Its path, with the person's home folder written as `~`. */
+    displayPath: Name,
+    disk: PlaceDisk.optional(),
+    /**
+     * When something in it was last changed, as its last close noted it. After a bad end, when its
+     * database was last written. Absent when neither is known.
+     */
+    changedAt: Timestamp.optional(),
+    /** It has the id of the library in place.get: it is a copy of it, or that one, moved by hand. */
+    copy: z.boolean(),
+    /** The same of the library in place.get. Absent while that is not at its place, or nothing was changed in it yet. */
+    currentChangedAt: Timestamp.optional(),
+    /** The library in place.get would be in `earlier` once this one is open. */
+    currentRemembered: z.boolean(),
+  }),
+  { description: "A library that is not open, as far as its folder tells without opening it." },
 );
 
 export const PlaceOpenParams = named(

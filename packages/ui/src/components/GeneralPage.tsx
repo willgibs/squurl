@@ -21,6 +21,8 @@ export interface GeneralPageProps {
   location: string | null;
   /** "Show in Finder" for the library folder; absent where the host cannot show it. */
   onShowLocation?: (() => void) | undefined;
+  /** "Open Another Library…"; absent where the host has no panel for one. */
+  onOpenAnother?: (() => void) | undefined;
   /** What the library holds: "1,284 items, 38 in the Inbox · originals and previews". */
   contents: string | null;
   /** How large the library folder is ("4.2 GB"), or what stands for it until it is measured. */
@@ -163,6 +165,8 @@ function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
     </Button>
   );
 }
+
+const MOVE_LINE = "To keep it on another disk, quit Squurl, move it in Finder and open it there.";
 
 const AUTO_TITLE = "Check for updates automatically";
 const AUTO_DETAIL = "Once a day. It is the only time Squurl goes online by itself.";
@@ -311,6 +315,7 @@ export function PathText({ path }: { path: string }): ReactElement {
  */
 export function GeneralPage(props: GeneralPageProps): ReactElement {
   const id = useId();
+  const { onShowLocation, onOpenAnother } = props;
   return (
     <section className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-page-header">
@@ -342,22 +347,22 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
       <div className="sq-agents-panel">
         <SettingsRow
           title="Location"
-          detail={props.location ? <PathText path={props.location} /> : null}
+          detail={
+            <>
+              {props.location ? <PathText path={props.location} /> : null}
+              {onOpenAnother ? <span className="sq-settings-row-more">{MOVE_LINE}</span> : null}
+            </>
+          }
           end={
-            props.onShowLocation ? (
-              <Button
-                size="sm"
-                onClick={(e) => {
-                  // A double click shows the folder once: its second click is not another.
-                  if (e.detail <= 1) props.onShowLocation?.();
-                }}
-                onKeyDown={(e) => {
-                  // A held Return shows it once: the keys it repeats are not more clicks.
-                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-                }}
-              >
-                Show in Finder
-              </Button>
+            onShowLocation || onOpenAnother ? (
+              <span className="sq-settings-actions">
+                {onShowLocation ? (
+                  <OnceButton action={{ label: "Show in Finder", onPress: onShowLocation }} />
+                ) : null}
+                {onOpenAnother ? (
+                  <OnceButton action={{ label: "Open Another Library…", onPress: onOpenAnother }} />
+                ) : null}
+              </span>
             ) : null
           }
         />

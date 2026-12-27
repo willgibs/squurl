@@ -6507,6 +6507,49 @@
     "Params": {
       "x-generic": "Params"
     },
+    "PlaceAboutParams": {
+      "properties": {
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "PlaceAboutResult": {
+      "description": "A library that is not open, as far as its folder tells without opening it.",
+      "properties": {
+        "changedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "copy": {
+          "type": "boolean"
+        },
+        "currentChangedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "currentRemembered": {
+          "type": "boolean"
+        },
+        "disk": {
+          "$ref": "#/$defs/PlaceDisk"
+        },
+        "displayPath": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "displayPath",
+        "copy",
+        "currentRemembered"
+      ],
+      "type": "object"
+    },
     "PlaceChangedEvent": {
       "properties": {
         "at": {

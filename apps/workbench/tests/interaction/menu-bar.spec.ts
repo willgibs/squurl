@@ -52,6 +52,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "library.add": "Add…:true",
     // Only where the host names folders, as the Mac app does (bring-in.spec.ts).
     "library.bringIn": "Bring In a Folder…:false",
+    "library.openAnother": "Open Another Library…:false",
     "item.openFocused": "Open:false",
     "selection.reveal": "Show in Finder:false",
     "selection.openFile": "Open in Default App:false",

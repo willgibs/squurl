@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A drop on the Dock icon, Open With in Finder, `open -a`: the same path as a drop on the
-    /// window, once the library is open.
+    /// window, once the library is open. A library, also by a double click: the page asks about it.
     func application(_ application: NSApplication, open urls: [URL]) {
         let held = opened.receive(urls)
         checks?.tell("given \(urls.count) files, held: \(held)")
@@ -258,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mended?.register(on: host.bridge)
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
+        opened.onLibrary = { [weak host] in host?.bridge.emit("shell.libraryGiven") }
         checks?.hostWillStart(host)
         host.start(activate: checks == nil)
         checks?.hostStarted(host, library: library, service: service, at: sessionLibrary)

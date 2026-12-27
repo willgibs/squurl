@@ -110,6 +110,7 @@ import {
   filePart,
   linksPart,
   movesPart,
+  openAnotherPart,
   otherLibrariesPart,
   pairingPromptPart,
   rediscoverPart,
@@ -881,6 +882,7 @@ export function Shell({
   // Its line says that the pictures are read: the sidebar says so once the line has gone.
   const [moveTells, setMoveTells] = useState(false);
   const MovesLayer = usePart(movesPart, partsHere || given !== null);
+  const OpenAnother = usePart(openAnotherPart, partsHere);
   const LinksLayer = usePart(linksPart, pictures.presses.length > 0);
   const intake = useIntake({
     real,
@@ -2033,6 +2035,7 @@ export function Shell({
         {PairingPrompt ? (
           <PairingPrompt store={pairing} onError={toast} announce={announce} />
         ) : null}
+        {OpenAnother ? <OpenAnother client={real} host={realHost} where={where} /> : null}
         <SettingsPart
           client={real}
           host={settings.host}

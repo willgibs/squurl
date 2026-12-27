@@ -131,6 +131,10 @@ extension ClientService {
             return await run(API.Commands.PlaceGet.self, request, id, caller) { _ in
                 try await self.place().get()
             }
+        case API.Commands.PlaceAbout.info.name:
+            return await run(API.Commands.PlaceAbout.self, request, id, caller) {
+                try await self.place().about($0)
+            }
         case API.Commands.PlaceOpen.info.name:
             return await run(API.Commands.PlaceOpen.self, request, id, caller) {
                 try await self.place().open($0)

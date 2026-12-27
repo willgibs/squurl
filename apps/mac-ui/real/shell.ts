@@ -242,6 +242,8 @@ export class Shell {
       }
       case "shell.takeOpened":
         return paths([], []);
+      case "shell.takeLibrary":
+        return JSON.stringify({ path: null });
       case "shell.defaultApp":
         return JSON.stringify({ name: "Preview" });
       case "shell.updateState":

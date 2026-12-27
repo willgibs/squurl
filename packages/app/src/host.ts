@@ -337,6 +337,13 @@ export interface HostServices {
    */
   chooseLibrary?(): Promise<string | null>;
   /**
+   * The library that Finder or the Dock gave the app (`shell.takeLibrary`), once: its path, or `null`
+   * when there is none. Absent in a browser.
+   */
+  givenLibrary?(): Promise<string | null>;
+  /** Calls `listener` when there is one to take; returns the unsubscribe. */
+  onLibraryGiven?(listener: () => void): () => void;
+  /**
    * The Mac's own color sampler (the search's "Pick a Color on Screen…"): the color picked, or
    * `null` when the person canceled. Absent in a browser, where the button is left out.
    */

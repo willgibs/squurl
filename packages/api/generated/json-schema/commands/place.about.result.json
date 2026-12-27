@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "PlaceDisk": {
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "own": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "own"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A library that is not open, as far as its folder tells without opening it.",
+  "properties": {
+    "changedAt": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "copy": {
+      "type": "boolean"
+    },
+    "currentChangedAt": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "currentRemembered": {
+      "type": "boolean"
+    },
+    "disk": {
+      "$ref": "#/$defs/PlaceDisk"
+    },
+    "displayPath": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "displayPath",
+    "copy",
+    "currentRemembered"
+  ],
+  "type": "object"
+}

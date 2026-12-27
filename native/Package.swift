@@ -139,7 +139,7 @@ let package = Package(
             name: "SquurlShellChecks",
             dependencies: [
                 "SquurlShell", "SquurlCore", "SquurlIPC", "SquurlIngest", "SquurlModels",
-                "SquurlService", "SquurlSpool",
+                "SquurlService", "SquurlSpool", "SquurlStore",
             ]),
         .testTarget(
             name: "SquurlShellChecksTests", dependencies: ["SquurlShellChecks", "SquurlShell"]),

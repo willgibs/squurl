@@ -749,7 +749,14 @@ extension API {
             public static let info = CommandInfo(name: "place.get", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
-        /// Opens a library that lies somewhere else, and it is the library from then on. Only while none is open. When it does not open, the place stays as it was. Refused INVALID not_a_library, CONFLICT library_open or not_opened.
+        /// What a person has to know of another library before it is opened: where it is, when it was last changed, and whether it is a copy. Nothing is opened, written or remembered. Refused INVALID not_a_library, CONFLICT already_open or not_opened.
+        public enum PlaceAbout: APICommand {
+            public typealias Params = API.PlaceAboutParams
+            public typealias Result = API.PlaceAboutResult
+            public static let info = CommandInfo(name: "place.about", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Opens a library that lies somewhere else, and it is the library from then on. One that is open is left once the other has opened, stays where it is and is remembered, unless nothing is in it. When the other does not open, everything stays as it was. Refused INVALID not_a_library, CONFLICT already_open or not_opened.
         public enum PlaceOpen: APICommand {
             public typealias Params = API.PlaceOpenParams
             public typealias Result = API.PlaceResult
@@ -867,6 +874,7 @@ extension API {
             ExtensionBrowsers.info,
             ExtensionSetBrowser.info,
             PlaceGet.info,
+            PlaceAbout.info,
             PlaceOpen.info,
             PlaceOpenNew.info,
             PlaceOpenEarlier.info,

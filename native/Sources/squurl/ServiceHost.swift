@@ -55,7 +55,12 @@
                     .conflict, "A library is open.",
                     details: ["reason": .string("library_open")])
             }
+            func about(_ params: API.PlaceAboutParams) async throws -> API.PlaceAboutResult {
+                _ = try ChosenLibrary.url(at: params.path, open: library)
+                throw refused()
+            }
             func open(_ params: API.PlaceOpenParams) async throws -> API.PlaceResult {
+                _ = try ChosenLibrary.url(at: params.path, open: library)
                 throw refused()
             }
             func openNew() async throws -> API.PlaceResult { throw refused() }

@@ -258,6 +258,21 @@ test("choosing a folder and showing a watched one are shell commands; the page n
   expect(sample.revealFolder).toBeUndefined();
 });
 
+test("a library that Finder gave the app is taken when the shell says there is one", async () => {
+  const { bridge, seen, emit, listeners } = fakeBridge(
+    async () => '{"path":"/Volumes/T7/Main.squurllibrary"}',
+  );
+  const host = macHost(bridge);
+  const heard = vi.fn();
+  const off = host.onLibraryGiven?.(heard);
+  emit("shell.libraryGiven", "null");
+  expect(heard).toHaveBeenCalledOnce();
+  expect(await host.givenLibrary?.()).toBe("/Volumes/T7/Main.squurllibrary");
+  expect(seen).toEqual([["shell.takeLibrary", "{}"]]);
+  off?.();
+  expect(listeners.get("shell.libraryGiven")?.size ?? 0).toBe(0);
+});
+
 test("choosing a library is a panel of its own, and a cancel is null", async () => {
   let answer = '{"path":"/Volumes/T7/Main.squurllibrary"}';
   const { bridge, seen } = fakeBridge(async () => answer);

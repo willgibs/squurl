@@ -24,6 +24,20 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Squurl Library</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.squurl.library</string>
+			</array>
+			<key>LSTypeIsPackage</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>com.squurl.app.media</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>

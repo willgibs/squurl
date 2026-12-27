@@ -1,7 +1,7 @@
 name: where the library is
-description: place.get says where the library is, with the home folder written as ~, on which disk, and that it is open. While it is, neither another library nor a new one opens in its place. Only the app may ask, and nobody else hears a path or a disk's name.
+description: place.get says where the library is, with the home folder written as ~, on which disk, and that it is open. While it is, no new one is made, and another opens only where there is one. What is no library, and the one that is open, are refused. Only the app may ask, and nobody else hears a path or a disk's name.
 layer: service
-covers: [place.get, place.open, place.openNew, place.openEarlier, place.forgetEarlier]
+covers: [place.get, place.about, place.open, place.openNew, place.openEarlier, place.forgetEarlier]
 clients:
   agent: { kind: agent }
   cli: { kind: cli, scopes: [read, add, organize, settings] }
@@ -18,10 +18,19 @@ steps:
         earlier: { $absent: true }
   - call: place.openNew
     expect: { error: { code: CONFLICT, details: { reason: library_open } } }
+  - call: place.about
+    params: { path: "${home}" }
+    note: a folder is no library
+    expect: { error: { code: INVALID, details: { reason: not_a_library } } }
   - call: place.open
     params: { path: "${home}" }
-    note: refused before the path is looked at
-    expect: { error: { code: CONFLICT, details: { reason: library_open } } }
+    expect: { error: { code: INVALID, details: { reason: not_a_library } } }
+  - call: place.about
+    params: { path: "${library}" }
+    expect: { error: { code: CONFLICT, details: { reason: already_open } } }
+  - call: place.open
+    params: { path: "${library}" }
+    expect: { error: { code: CONFLICT, details: { reason: already_open } } }
   - call: place.openEarlier
     params: { id: ear_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
     note: none was left for this one
@@ -46,6 +55,11 @@ steps:
   - call: place.open
     as: agent
     params: { path: "${home}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: place.about
+    as: agent
+    params: { path: "${library}" }
+    note: not even that it is open
     expect: { error: { code: SCOPE_DENIED } }
   - call: place.openNew
     as: agent
