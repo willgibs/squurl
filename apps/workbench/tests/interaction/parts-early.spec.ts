@@ -258,8 +258,10 @@ test("a drop on a collection before its code is here goes there, wherever the wi
   await open(page, "app-capture--playground");
   await drawn(page);
   await noteChanges(page);
-  const name = await page.evaluate(() => {
-    const row = document.querySelector('.sq-shell-rail a[href^="#col"]') as HTMLElement;
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".sq-shell-rail .sq-rail-row")];
+    const row = rows.find((r) => r.textContent?.includes("Interiors"));
+    if (!row) throw new Error("No Interiors");
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File(["%PDF-1.4"], "Early.pdf", { type: "application/pdf" }));
     const { left, top } = row.getBoundingClientRect();
@@ -270,22 +272,20 @@ test("a drop on a collection before its code is here goes there, wherever the wi
       );
     // The browser empties what was dropped once the event is over.
     dataTransfer.items.clear();
-    return row.querySelector(".sq-rail-label, span")?.textContent ?? "";
   });
   await page.getByRole("link", { name: "Hidden", exact: true }).click();
   await frames(page);
   expect(await changes(page)).toEqual([]);
 
   await letGo();
-  await expect(page.getByText(/^Added 1 item to /)).toBeVisible();
+  await expect(page.getByText(/^Added 1 item to Interiors/)).toBeVisible();
   const sent = await changes(page);
   expect(sent.map(([command]) => command)).toEqual(["items.add"]);
-  const { collections } = await page.evaluate(async () => {
+  const interiorsId = await page.evaluate(async () => {
     const r = await window.__captureMock?.client.call("collections.list", {});
-    return { collections: r?.collections.map((c) => [String(c.id), c.name]) ?? [] };
+    return r?.collections.find((c) => c.name === "Interiors")?.id;
   });
-  const into = collections.find(([id]) => id === sent[0]?.[1].collectionId);
-  expect(name).toContain(into?.[1]);
+  expect(sent[0]?.[1].collectionId).toBe(interiorsId);
 });
 
 test("an act whose code never comes says that it was not done", async ({ page }) => {
