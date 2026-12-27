@@ -261,7 +261,7 @@ enum HostileCollections {
         let deep = String(repeating: "[", count: 65) + String(repeating: "]", count: 65)
         let pit = String(repeating: "[", count: 200_000)
         return [
-            ("a later format", "newer_format", json("{\"reads\":2,\"all\":\"else\"}")),
+            ("a later format", "newer_format", json("{\"reads\":99,\"all\":\"else\"}")),
             ("a much later format", "newer_format", json("{\"reads\":999999999,\"items\":[]}")),
             ("a later format that is no JSON", "newer_format", json("{\"reads\":3,<<<")),
             ("a format with ten digits", "damaged", json("{\"reads\":1000000000,\"items\":[]}")),

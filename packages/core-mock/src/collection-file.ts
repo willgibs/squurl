@@ -1,9 +1,12 @@
 // A collection saved as one file, in the mock core (packages/api README, "A collection as one file"). The
 // mock writes and reads no disk: a file is its `squurl.json` and what its entries are pictures of. What
 // is wrong with a real one's bytes is the Swift core's to say (native/Sources/SquurlCore/CollectionFiles).
+import { LanguageTag } from "@squurl/api";
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
+import { descriptionWords, holdsAddress } from "@squurl/api/description-words";
 import {
   COLLECTION_FILE_ITEMS_MAX,
+  DESCRIPTION_MAX,
   DETAIL_WORDS_MAX,
   DETAILS_MAX,
   DETAILS_WORDS_MAX,
@@ -15,9 +18,13 @@ import type {
   ItemID,
   MoveSameName,
 } from "@squurl/api/types";
+import { descriptionView } from "./descriptions.ts";
 import { detailsOf } from "./details.ts";
 import type { MockLibrary } from "./library.ts";
 import { type CollectionRow, type ItemRow, MockError } from "./store.ts";
+
+/** The newest format that is read. */
+const FORMAT = 2;
 
 /** One on the mock's disk, as `given-folders.ts` describes it. */
 export interface MockCollectionFile {
@@ -34,6 +41,14 @@ export interface MockCollectionFile {
 export interface SavedDetail {
   place: DetailPlace;
   words?: string;
+}
+
+/** What its picture shows, and who wrote that: the sender, or an agent of theirs. */
+export interface SavedDescription {
+  words: string;
+  by: "person" | "agent";
+  app?: string;
+  language?: string;
 }
 
 /** An item of an opened file. */
@@ -55,6 +70,7 @@ export interface SavedItem {
   /** The collections it is in: 0 for the collection itself, n for the nth inside it. */
   in: number[];
   details: SavedDetail[];
+  description?: SavedDescription;
 }
 
 export interface SavedCollection {
@@ -80,7 +96,7 @@ const address = (v: unknown): string | undefined =>
 export function readSaved(file: MockCollectionFile | undefined): SavedCollection {
   const refuse = (reason: string, message: string) => new MockError("INVALID", message, { reason });
   if (!file) throw refuse("not_a_collection", "This is no collection saved as a file.");
-  if ((file.reads ?? 1) > 1)
+  if ((file.reads ?? 1) > FORMAT)
     throw refuse("newer_format", "This file was made by a newer Squurl. Update Squurl to open it.");
   if (file.cut || !Array.isArray(file.record.items))
     throw refuse("damaged", "Part of this file is missing.");
@@ -147,7 +163,11 @@ function readItem(
   if (row.kind === "link") {
     const url = address(row.url);
     if (!url) return undefined;
-    const said = { ...optional("note", text(row.note, 20_000)), details: readDetails(row.details) };
+    const said = {
+      ...optional("note", text(row.note, 20_000)),
+      details: readDetails(row.details),
+      ...optional("description", readDescription(row.description)),
+    };
     return { ...common, ...said, kind: "link", key: `url:${url}`, name: url, url };
   }
   if (row.kind !== "file") return "other";
@@ -162,6 +182,21 @@ function readItem(
     name: text(row.fileName, 255) ?? name.slice(name.lastIndexOf("/") + 1),
     ...optional("note", text(row.note, 20_000)),
     details: readDetails(row.details),
+    ...optional("description", readDescription(row.description)),
+  };
+}
+
+function readDescription(value: unknown): SavedDescription | undefined {
+  if (!isObject(value)) return undefined;
+  const kept = typeof value.words === "string" ? descriptionWords(value.words) : "";
+  const words = [...kept].slice(0, DESCRIPTION_MAX).join("").trim();
+  const by = value.by === "person" ? "person" : "agent";
+  if (!words || (by === "agent" && holdsAddress(words))) return undefined;
+  const language = LanguageTag.safeParse(value.language).data;
+  return {
+    ...{ words, by },
+    ...optional("app", by === "agent" ? text(value.app, 120) : undefined),
+    ...optional("language", language),
   };
 }
 
@@ -219,6 +254,20 @@ function going(lib: MockLibrary, id: CollectionID) {
 
 /** A note of its own; the words of a note that is an item are that item. */
 const ownNote = (row: ItemRow): string | undefined => (row.kind === "note" ? undefined : row.note);
+
+/** One of a picture the item no longer has would tell of what is not in the file. */
+function sentDescription(lib: MockLibrary, row: ItemRow): SavedDescription | undefined {
+  const said = descriptionView(lib, row);
+  if (!said || said.earlierPicture) return undefined;
+  const { words, origin, madeBy, language } = said;
+  const byPerson = origin === "user" || origin === "sender";
+  return {
+    words,
+    by: byPerson ? "person" : "agent",
+    ...optional("app", byPerson ? undefined : madeBy.clientName),
+    ...optional("language", language),
+  };
+}
 const sizeOf = (row: ItemRow): number => row.byteSize ?? (row.kind === "note" ? 0 : 1000);
 
 export function fileFacts(
@@ -231,6 +280,7 @@ export function fileFacts(
     byteSize: rows.reduce((sum, { row }) => sum + sizeOf(row), 0),
     notes: rows.filter(({ row }) => ownNote(row)).length,
     details: rows.filter(({ row }) => detailsOf(lib, row.id).length > 0).length,
+    descriptions: rows.filter(({ row }) => sentDescription(lib, row)).length,
     // The mock's pictures say nothing of where they were taken.
     places: 0,
     leftOut,
@@ -295,6 +345,7 @@ export function saveFile(
       details: p.details
         ? detailsOf(lib, row.id).map((d) => ({ place: d.place, ...optional("words", d.words) }))
         : [],
+      ...optional("description", p.descriptions ? sentDescription(lib, row) : undefined),
     };
   });
   return {

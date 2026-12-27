@@ -6,6 +6,7 @@ import { descriptionWords, holdsAddress } from "@squurl/api/description-words";
 import { DESCRIPTION_MAX, DESCRIPTIONS_REMOVE_MAX } from "@squurl/api/limits";
 import { firstMatch, snippet } from "@squurl/api/text-search";
 import type {
+  ClientKind,
   ClientStamp,
   DescriptionOrigin,
   DescriptionOutcome,
@@ -14,9 +15,10 @@ import type {
   ItemMatch,
 } from "@squurl/api/types";
 import { isRead } from "./analysis.ts";
+import type { SavedDescription } from "./collection-file.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import { sentence } from "./sentences.ts";
-import { type ItemRow, MockError } from "./store.ts";
+import { type ItemRow, MockError, type Tx } from "./store.ts";
 
 export interface DescriptionRow {
   itemId: ItemID;
@@ -31,6 +33,26 @@ export interface DescriptionRow {
   createdAt: number;
   updatedAt: number;
   rev: number;
+}
+
+/** What came with a collection file: an agent's, or the sender's own, which nobody here wrote. */
+export function describeSent(
+  tx: Tx,
+  item: ItemRow,
+  said: SavedDescription,
+  by: { id: ClientStamp["clientId"]; name: string; kind: ClientKind },
+): void {
+  const { words, language, app } = said;
+  const byAgent = said.by === "agent";
+  const name = byAgent ? (app ? { clientName: app } : {}) : { clientName: by.name };
+  const row: DescriptionRow = {
+    ...{ itemId: item.id, own: false, words, ...(language ? { language } : {}) },
+    picture: pictureOf(item),
+    origin: byAgent ? "agent" : "sender",
+    madeBy: { clientId: by.id, ...name, clientKind: byAgent ? "agent" : by.kind },
+    ...{ createdAt: tx.now, updatedAt: tx.now, rev: 0 },
+  };
+  tx.put("item_description", descriptionKey(row), row);
 }
 
 type DescriptionCommand = Extract<CommandName, `descriptions.${string}`>;
@@ -200,7 +222,9 @@ export const descriptionHandlers: {
         { reason: "person_only" },
       );
     }
-    const all = [...ctx.lib.tables.item_description].filter(([, row]) => !row.own);
+    const all = [...ctx.lib.tables.item_description].filter(
+      ([, row]) => !row.own && row.origin !== "sender",
+    );
     const written = all.slice(0, DESCRIPTIONS_REMOVE_MAX);
     const { activityId } = ctx.write(sentence.removedDescriptions(written.length), (tx) => {
       for (const [key] of written) tx.delete("item_description", key);

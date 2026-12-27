@@ -1,7 +1,7 @@
 name: a collection is saved as one file and comes back
 description: >-
-  A collection goes into a file with those inside it, in the order of the grid; notes and details only
-  when they are asked for, hidden items never. Opened where it came from, the library has all of it, and
+  A collection goes into a file with those inside it, in the order of the grid; notes, details
+  and descriptions only when they are asked for, hidden items never. Opened where it came from, the library has all of it, and
   the person says whether it joins the collection of its name or stands beside it.
 covers: [collections.fileFacts, collections.saveFile, moves.look, moves.start, moves.list]
 clients:
@@ -40,6 +40,9 @@ steps:
       itemId: "${shell}"
       place: { x: 0, y: 0, width: 0.5, height: 1 }
       words: Too thick
+  - call: descriptions.write
+    params:
+      { descriptions: [{ id: "${shell}", words: A shell chair in teal plastic. }], language: en }
   - call: items.hide
     params: { ids: ["${hidden}"] }
   - call: collections.fileFacts
@@ -50,6 +53,7 @@ steps:
         byteSize: { $gte: 2 }
         notes: 1
         details: 1
+        descriptions: 1
         places: 0
         leftOut: { hidden: 1, missing: 0, otherKinds: 0, places: 0 }
   - call: collections.saveFile
@@ -78,7 +82,17 @@ steps:
       result:
         moves:
           - state: ready
-            found: { images: 2, links: 1, notes: 1, folders: 2, tagged: 1, noted: 0, detailed: 0 }
+            found:
+              {
+                images: 2,
+                links: 1,
+                notes: 1,
+                folders: 2,
+                tagged: 1,
+                noted: 0,
+                detailed: 0,
+                described: 0,
+              }
             leftOut: { other: 0, unreadable: 0 }
             collection:
               items: 4
@@ -119,14 +133,20 @@ steps:
   - call: collections.saveFile
     note: with everything, over the first
     params:
-      { id: "${chairs}", path: "${given}/Chairs.squurl", notes: true, details: true, replace: true }
+      id: "${chairs}"
+      path: "${given}/Chairs.squurl"
+      notes: true
+      details: true
+      descriptions: true
+      replace: true
     expect: { result: { items: 4 } }
   - call: moves.look
     params: { paths: ["${given}/Chairs.squurl"] }
     save: { again: result.move.id }
   - call: moves.list
     within: 10000
-    expect: { result: { moves: [{ state: ready, found: { noted: 1, detailed: 1 } }] } }
+    expect:
+      { result: { moves: [{ state: ready, found: { noted: 1, detailed: 1, described: 1 } }] } }
   - call: moves.start
     params: { id: "${again}", asNew: true }
   - await: move.changed

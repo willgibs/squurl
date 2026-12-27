@@ -332,7 +332,9 @@ extension FolderMoves {
             end == start || (bytes < groupBytes && rows < groupRows)
         {
             bytes += contents.originals[end]?.size ?? 0
-            rows += 1 + items[end].places.count + items[end].tags.count + items[end].details.count
+            rows +=
+                1 + items[end].places.count + items[end].tags.count + items[end].details.count
+                + (items[end].description == nil ? 0 : 1)
             end += 1
         }
         return start..<end
@@ -393,6 +395,7 @@ extension FolderMoves {
         file.parts = item.details.compactMap { detail in
             (try? DetailPlace(detail.place)).map { MovedFile.Part(place: $0, words: detail.words) }
         }
+        file.description = item.description
         file.covers = Set(item.places.filter { record.collection($0).cover == at })
         return file
     }

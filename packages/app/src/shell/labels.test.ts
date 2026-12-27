@@ -68,6 +68,7 @@ describe("what is heard of a picture that is described", () => {
       spokenLabel(told("A wave.", { description: { words: "A wave.", ...over } }));
     expect(by({ origin: "user", madeBy: {} })).toBe("Picture: A wave.");
     expect(by({ origin: "auto", madeBy: {} })).toBe("Picture: A wave, described by this Mac");
+    expect(by({ origin: "sender", madeBy: {} })).toBe("Picture: A wave, described by the sender");
     // An app that calls itself what a person is called is said to be one.
     expect(by({ origin: "agent", madeBy: { clientName: "You" } })).toMatch(
       /^Picture: A wave, described by an app called .You.$/,

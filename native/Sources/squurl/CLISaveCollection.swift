@@ -8,7 +8,7 @@ struct SaveCollection: AsyncParsableCommand {
         commandName: "save-collection",
         abstract: "Save a collection as one file that another Squurl opens.",
         discussion:
-            "The file has the collection’s pictures, videos, PDFs, links and notes, with their titles, sources and tags. Notes on items, details and the places where pictures were taken stay out unless you ask for them. Hidden items always do. What else is written in the files themselves goes along, such as the day and the camera."
+            "The file has the collection’s pictures, videos, PDFs, links and notes, with their titles, sources and tags. Notes on items, details, descriptions and the places where pictures were taken stay out unless you ask for them. Hidden items always do. What else is written in the files themselves goes along, such as the day and the camera."
     )
 
     @Argument(help: "The collection, by name or id.")
@@ -23,6 +23,9 @@ struct SaveCollection: AsyncParsableCommand {
     @Flag(name: .long, help: "Include the details of its pictures.")
     var details = false
 
+    @Flag(name: .long, help: "Include what its pictures show, and who wrote that.")
+    var descriptions = false
+
     @Flag(name: .long, help: "Leave in its pictures and videos where they were taken.")
     var places = false
 
@@ -33,8 +36,8 @@ struct SaveCollection: AsyncParsableCommand {
 
     func run() async throws {
         let request = CLI.SaveRequest(
-            collection: collection, path: file, notes: notes, details: details, places: places,
-            replace: replace)
+            collection: collection, path: file, notes: notes, details: details,
+            descriptions: descriptions, places: places, replace: replace)
         throw ExitCode(await global.cli().save(request))
     }
 }
@@ -45,6 +48,7 @@ extension CLI {
         var path: String
         var notes = false
         var details = false
+        var descriptions = false
         var places = false
         var replace = false
         /// A relative path is made absolute against this folder.
@@ -60,7 +64,8 @@ extension CLI {
                 "path": path.hasPrefix("/") ? path : request.folder + "/" + path,
             ]
             for (name, isOn) in [
-                ("notes", request.notes), ("details", request.details), ("places", request.places),
+                ("notes", request.notes), ("details", request.details),
+                ("descriptions", request.descriptions), ("places", request.places),
                 ("replace", request.replace),
             ] where isOn { params[name] = true }
             let result = try await call("collections.saveFile", params)

@@ -518,6 +518,7 @@ export interface CollectionFileWanted {
   name: string;
   notes: boolean;
   details: boolean;
+  descriptions: boolean;
   places: boolean;
   /** Another one for every change of the collection, as a board's picture has it. */
   version: string;

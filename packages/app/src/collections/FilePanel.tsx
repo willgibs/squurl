@@ -147,12 +147,14 @@ function FilePanel(
   const { facts, items, version, failed } = useFacts(client, c.id);
   const [notes, setNotes] = useState(false);
   const [details, setDetails] = useState(false);
+  const [descriptions, setDescriptions] = useState(false);
   const [places, setPlaces] = useState(false);
   const wanted: CollectionFileWanted = {
     id: c.id,
     name: displayName(c),
     notes: notes && facts?.notes !== 0,
     details: details && facts?.details !== 0,
+    descriptions: descriptions && facts?.descriptions !== 0,
     places: places && facts?.places !== 0,
     version: String(version),
   };
@@ -219,6 +221,14 @@ function FilePanel(
           of={`on ${plural(facts.details, "item")}`}
           on={details}
           set={setDetails}
+        />
+      ) : null}
+      {facts && facts.descriptions > 0 ? (
+        <Choice
+          label="Include descriptions"
+          of={`on ${plural(facts.descriptions, "item")}`}
+          on={descriptions}
+          set={setDescriptions}
         />
       ) : null}
       {facts && facts.places > 0 ? (

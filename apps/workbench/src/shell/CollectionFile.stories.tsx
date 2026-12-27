@@ -174,7 +174,7 @@ function OpenedStory(p: Opened): ReactElement | null {
               collection: {
                 record: { name: NAME, items: [] },
                 entries: {},
-                ...(p.broken === "newer" ? { reads: 2 } : { cut: true }),
+                ...(p.broken === "newer" ? { reads: 99 } : { cut: true }),
               },
             },
           ],
@@ -250,10 +250,10 @@ function MakingStory(p: Made): ReactElement {
     const answer = async (what: string, file: CollectionFileWanted) => {
       asked.push(`${what} ${JSON.stringify({ ...file, id: "", version: "" })}`);
       if (p.refused) return { done: false, refused: p.refused };
-      const { id, notes, details, places } = file;
+      const { id, notes, details, descriptions, places } = file;
       const path = `/tmp/scratch/${file.name}.squurl`;
       const made = await client.call("collections.saveFile", {
-        ...{ id, notes, details, places, path, replace: true },
+        ...{ id, notes, details, descriptions, places, path, replace: true },
       });
       const leftOut = { ...made.leftOut, ...(places ? {} : p.facts?.leftOut) };
       return { done: true, file: { ...made, leftOut, unchecked: p.unchecked ?? 0 } };
@@ -339,6 +339,7 @@ export const MakingAsks: Story = {
       facts={{
         notes: 6,
         details: 3,
+        descriptions: 27,
         places: 4,
         byteSize: 48_000_000,
         leftOut: { hidden: 2, missing: 1, otherKinds: 1, places: 2 },

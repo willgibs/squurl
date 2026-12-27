@@ -32,6 +32,12 @@ import Testing
         func order(_ one: CollectionInfo) -> String {
             (one.parentID == nil ? "0" : "1") + one.name
         }
+        // The first files had none.
+        func shows(_ item: ItemRecord) -> String {
+            guard let said = item.description else { return "" }
+            let app = said.origin == "agent" ? " " + (said.madeBy.clientName ?? "") : ""
+            return " | shows \(said.words) by \(said.origin)\(app) in \(said.language ?? "none")"
+        }
         var lines = all.sorted { order($0) < order($1) }.map { one in
             [
                 "collection", one.name, "in " + (one.parentID.flatMap { names[$0] } ?? "none"),
@@ -57,7 +63,7 @@ import Testing
                         + item.collectionIDs.compactMap { names[$0] }.sorted()
                         .joined(separator: ", "),
                     "details " + details.joined(separator: "; "),
-                ].joined(separator: " | "))
+                ].joined(separator: " | ") + shows(item))
         }
         return lines
     }
@@ -132,11 +138,24 @@ import Testing
                 "words": "This edge",
             ])
         #expect(pointed.ok, "\(pointed.error)")
+        let said = try await app.send(
+            "descriptions.write",
+            ["descriptions": [["id": ids[1], "words": "A watch movement, its bridge open."]]])
+        #expect(said.ok, "\(said.error)")
+        let agent = ClientID.generate()
+        try await h.core.store.registerClient(
+            id: agent, name: "Claude Code", kind: .agent, scopes: ["read", "organize"])
+        _ = try await h.core.store.writeDescriptions(
+            [(ItemID(unchecked: ids[3]), "A tall gray box on a table.")], language: "en",
+            replace: false, asPerson: false, context: MutationContext(client: agent))
         try await app.send("collections.update", ["id": ring, "coverItemId": ids[1]])
         let file = folder.appending(path: "Smart ring.squurl")
         let saved = try await app.send(
             "collections.saveFile",
-            ["id": ring, "path": file.path, "notes": true, "details": true, "replace": true])
+            [
+                "id": ring, "path": file.path, "notes": true, "details": true,
+                "descriptions": true, "replace": true,
+            ])
         #expect(saved.ok, "\(saved.error)")
         // What a reader has of it, which knows less than the sender.
         let reader = try Harness()

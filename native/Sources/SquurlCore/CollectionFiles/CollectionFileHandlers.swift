@@ -33,6 +33,7 @@ enum CollectionFileHandlers {
             to: params.path,
             CollectionFileWriter.Choice(
                 notes: params.notes == true, details: params.details == true,
+                descriptions: params.descriptions == true,
                 places: params.places == true, replace: params.replace == true))
     }
 }
