@@ -59,7 +59,7 @@ describe("the listing", () => {
   test("its short description fits the store's 132 characters", () => {
     const short = listingShortDescription(listing);
     expect(short).toBe(
-      "Save images, links and pages to Squurl, the free design library on your Mac.",
+      "Save images, videos, links and pages to Squurl, the free design library on your Mac.",
     );
     expect(short?.length).toBeLessThanOrEqual(132);
   });

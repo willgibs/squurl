@@ -111,7 +111,8 @@ describe("what the popup shows for each result of a save", () => {
     } else {
       expect(view.title).toBe("Could not save this link");
       expect(view.lines).toEqual([REASON_LINES[REASONS[reason] as keyof typeof REASON_LINES]]);
-      expect(view.actions).toEqual(["retry", "copy"]);
+      // A stream stays one, and its address opens nothing.
+      expect(view.actions).toEqual(reason === "streams" ? [] : ["retry", "copy"]);
     }
   });
 
@@ -165,14 +166,17 @@ describe("the reason table", () => {
         "capture_too_large",
         "extension_too_old",
         "fetch_failed",
+        "file_too_large",
         "not_fetchable",
         "not_installed",
+        "not_media",
         "not_paired",
         "page_left",
         "page_moved",
         "refused",
         "revoked",
         "spool_full",
+        "streams",
         "timeout",
         "unknown",
         "unsupported_url",

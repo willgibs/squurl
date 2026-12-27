@@ -8,17 +8,17 @@ Squurl
 
 ### Short description
 
-Save images, links and pages to Squurl, the free design library on your Mac.
+Save images, videos, links and pages to Squurl, the free design library on your Mac.
 
 ### Detailed description
 
-Save images, links and pages from Chrome to Squurl, and keep every design reference in one place, on your Mac.
+Save images, videos, links and pages from Chrome to Squurl, and keep every design reference in one place, on your Mac.
 
-Right-click an image, a link or the page and choose Save to Squurl. Or click Squurl in the toolbar to save the page you are on, or capture what it shows, or all of it from top to bottom as one picture. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off. Each item arrives in Squurl’s Inbox with the page it came from.
+Right-click an image, a video, a link or the page and choose Save to Squurl. (A video that only streams has no file to save, and the panel says so.) Or click Squurl in the toolbar to save the page you are on, or capture what it shows, or all of it from top to bottom as one picture. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off. Each item arrives in Squurl’s Inbox with the page it came from.
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
-What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, sees a page only when you use it there, runs nothing in a page except when you press Capture Whole Page (then it scrolls that page to its end and back), and has no account, no server and no analytics. Squurl itself downloads a picture you save from the picture’s own address.
+What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It makes no request of its own, sees a page only when you use it there, runs nothing in a page except when you press Capture Whole Page (then it scrolls that page to its end and back), and has no account, no server and no analytics. Squurl itself downloads a picture or a video you save from its own address.
 
 Squurl is free.
 
@@ -42,7 +42,7 @@ None.
 
 ### Single purpose
 
-Save images, links and pages from Chrome to the Squurl app on the same Mac.
+Save images, videos, links and pages from Chrome to the Squurl app on the same Mac.
 
 ### Permission justifications
 
@@ -54,7 +54,7 @@ True because: apps/extension/src/entrypoints/background.ts, apps/extension/src/p
 
 #### contextMenus
 
-Shows Save image to Squurl, Save link to Squurl and Save page to Squurl when you right-click a web page.
+Shows Save Image to Squurl, Save Video to Squurl, Save Link to Squurl and Save Page to Squurl when you right-click a web page.
 
 True because: `MENU` in apps/extension/src/entrypoints/background.ts.
 

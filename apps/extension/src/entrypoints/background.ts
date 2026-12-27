@@ -1,4 +1,4 @@
-// Service worker: three context-menu items, the popup's three rows, the action's badge and the last
+// Service worker: four context-menu items, the popup's three rows, the action's badge and the last
 // save the popup explains. There are no content scripts and no `externally_connectable`; the one
 // message listener takes only this extension's own popup page. So nothing a page does reaches this
 // code; requests are built only here, from the browser's own context-menu event or a click in the
@@ -42,6 +42,11 @@ const MENU: Record<string, { kind: SaveKind; create: chrome.contextMenus.CreateP
   "squurl-image": {
     kind: "image",
     create: { title: "Save Image to Squurl", contexts: ["image"], targetUrlPatterns: WEB },
+  },
+  // Offered on every video of a web page, also on one that only streams: that one is told so.
+  "squurl-video": {
+    kind: "video",
+    create: { title: "Save Video to Squurl", contexts: ["video"], documentUrlPatterns: WEB },
   },
   "squurl-link": {
     kind: "link",
