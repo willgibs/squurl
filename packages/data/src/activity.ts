@@ -40,6 +40,7 @@
 // Nothing is shown as undone before the core confirms it. An undo on its way is named in
 // `undoing` (the page shows it as pending); once the core answers, the history is read again and
 // that read is the state shown. A refusal leaves the old state and rethrows.
+
 import type {
   Activity,
   ActivityID,
@@ -50,9 +51,9 @@ import type {
   UndoTarget,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { undo } from "./actions.ts";
 import { isAgentClient } from "./clients.ts";
 import { retryWait } from "./retry.ts";
+import { undo } from "./undo.ts";
 import { type AgentClock, systemClock } from "./working.ts";
 
 /** How many activities a page of the history reads. */

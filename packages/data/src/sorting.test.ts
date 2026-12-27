@@ -1,8 +1,9 @@
 import type { ItemID, UndoTarget } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { addToCollection, changeState, undo } from "./actions.ts";
+import { addToCollection, changeState } from "./actions.ts";
 import { type Given, given, held, quiet, type Save } from "./given.fixture.ts";
 import { Sorting } from "./sorting.ts";
+import { undo } from "./undo.ts";
 
 /**
  * Six dark pictures in Posters and six light ones in Vessels, 6 greys apart; and a note in

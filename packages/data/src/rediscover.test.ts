@@ -1,11 +1,12 @@
 import type { UndoTarget } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { changeState, undo } from "./actions.ts";
+import { changeState } from "./actions.ts";
 import { MET_DAYS, SET_MOST } from "./chain.ts";
 import { addDays } from "./days.ts";
 import { DAY, type Given, given, held, NOW, quiet, type Save } from "./given.fixture.ts";
 import { holdsOld, Rediscover, type RediscoverMemory } from "./rediscover.ts";
 import { MET_KEPT, type RediscoverKept, readKept } from "./rediscoverKept.ts";
+import { undo } from "./undo.ts";
 
 /** Keeps what is written as the app's preferences do: as text. */
 function memory(start?: unknown): RediscoverMemory & { kept(): RediscoverKept; text: string } {

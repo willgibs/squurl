@@ -1,3 +1,5 @@
 // What a person does to the library: adding to it, changing what is in it. One chunk (./parts.ts): the first
 // screen shows nothing of it. Asked for sooner, it waits in line for this (acts.ts).
+export { collectionActs } from "../collections/collectionActs.ts";
 export { add, save } from "./adding.ts";
+export { actOn, restoreItems, untag } from "./itemActs.ts";

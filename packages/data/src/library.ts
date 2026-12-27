@@ -61,26 +61,6 @@ export interface ItemChange {
 /** An optimistic change to the collections list, laid over the core's list until it agrees. */
 export type CollectionsChange = (list: readonly Collection[]) => readonly Collection[];
 
-/**
- * Runs a change to collections with its effect shown at once: it stays shown once the core
- * confirms (until a fresh list includes it) and is taken back if the core refuses.
- */
-export async function withOptimisticCollections<T>(
-  store: LibraryStore | null,
-  apply: CollectionsChange,
-  change: () => Promise<T>,
-): Promise<T> {
-  const token = store?.changeCollections(apply) ?? 0;
-  try {
-    const result = await change();
-    void store?.commitCollections(token);
-    return result;
-  } catch (error) {
-    store?.rollbackCollections(token);
-    throw error;
-  }
-}
-
 export interface LibraryStoreOptions {
   /** Count the Inbox (an `unsorted` query). Default true. */
   countInbox?: boolean;

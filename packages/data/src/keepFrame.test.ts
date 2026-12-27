@@ -2,8 +2,8 @@ import type { CollectionID, Item, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { beforeEach, describe, expect, it } from "vitest";
-import { undo } from "./actions.ts";
 import { type FramePicture, keepFrame } from "./keepFrame.ts";
+import { undo } from "./undo.ts";
 
 /** A PNG's head, which is all the mock reads; `n` makes each a file of its own. */
 function png(n: number): Uint8Array {

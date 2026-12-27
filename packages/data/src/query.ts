@@ -15,7 +15,6 @@ import type {
   LayoutRow,
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
-import { PartialChangeError } from "./actions.ts";
 import { Calm } from "./calm.ts";
 import { typedForm } from "./conditions.ts";
 import type { ItemChange } from "./library.ts";
@@ -677,27 +676,5 @@ export class ItemQuery {
     this.calm.stop();
     for (const cancel of [this.cancelRetry, this.cancelDue]) cancel?.();
     this.listeners.clear();
-  }
-}
-
-/**
- * Runs a change that takes `ids` out of the current view (trash, restore, hide, unhide): they
- * leave the grid at once, come back if the core refuses, and stay gone once it confirms. When
- * only part of a split change went through, that part stays gone and the rest comes back.
- */
-export async function withOptimisticRemoval<T>(
-  query: ItemQuery | null,
-  ids: readonly ItemID[],
-  change: () => Promise<T>,
-): Promise<T> {
-  const token = query?.removeOptimistic(ids) ?? 0;
-  try {
-    const result = await change();
-    query?.commit(token);
-    return result;
-  } catch (error) {
-    if (error instanceof PartialChangeError) query?.commit(token, error.doneIds);
-    else query?.rollback(token);
-    throw error;
   }
 }
