@@ -43,6 +43,8 @@ export interface MovesLayerProps {
   ownId: string | undefined;
   /** Folders just given, taken once; another object each time. */
   given: Given | null;
+  /** It is taken, and is let go of here (`Given.taken`). */
+  onGiven(): void;
   collections: readonly Collection[];
   /** Pictures whose colors are not read yet, null until known. */
   pending: number | null;
@@ -76,6 +78,7 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
   const { client, given, pending, undo, announce, notice } = p;
   const nameOf = useEvent(p.nameOf);
   const onAdded = useEvent(p.onAdded);
+  const onGiven = useEvent(p.onGiven);
   const { remember } = useBrought(p.ownId);
   const [store] = useState(
     (): MovesStore =>
@@ -98,8 +101,9 @@ export function MovesLayer(p: MovesLayerProps): ReactElement {
   useEffect(() => {
     if (!given || taken.current === given) return;
     taken.current = given;
+    onGiven();
     void store.look(given);
-  }, [store, given]);
+  }, [store, given, onGiven]);
   useEffect(() => store.setPending(pending), [store, pending]);
 
   // ---------------------------------------------------------------- a file's page
