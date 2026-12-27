@@ -242,18 +242,32 @@ public final class CoreConnection: Sendable {
 /// The app's one session on each library, made when it is first asked for.
 private final class AppSessions: Sendable {
     private let library: AppLibrary
-    private let last = Mutex<(library: ObjectIdentifier, session: Task<Session, any Error>)?>(nil)
+    private let last = LastMade<LibraryHost, Task<Session, any Error>>()
 
     init(library: AppLibrary) { self.library = library }
 
     func session(on library: LibraryHost) async throws -> Session {
-        try await last.withLock { last in
-            let key = ObjectIdentifier(library)
-            if let last, last.library == key { return last.session }
-            // Held by the task, so that no other library can come to have its identity.
-            let session = Task { try await library.openAppSession() }
-            last = (key, session)
-            return session
-        }.value
+        try await last.made(for: library) { Task { try await library.openAppSession() } }.value
+    }
+}
+
+/// What was made last, and what it was made for: made anew for any other.
+///
+/// What it was made for is not kept alive, so it is known by a weak reference and not by its address: once it
+/// is gone the next one can have the same address, and nothing is never the same as something.
+final class LastMade<Of: AnyObject & Sendable, Made: Sendable>: Sendable {
+    private struct Last {
+        weak var of: Of?
+        let made: Made
+    }
+    private let last = Mutex<Last?>(nil)
+
+    func made(for of: Of, _ make: () -> Made) -> Made {
+        last.withLock { last -> Made in
+            if let last, last.of === of { return last.made }
+            let made = make()
+            last = Last(of: of, made: made)
+            return made
+        }
     }
 }

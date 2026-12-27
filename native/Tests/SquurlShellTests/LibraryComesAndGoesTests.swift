@@ -78,4 +78,21 @@ import Testing
         forwarding.cancel()
         await library.close()
     }
+
+    /// A library that opens can lie at the address of the last one, which is long gone by then.
+    @Test func whatWasMadeForTheLastOneIsNeverHandedToTheNext() {
+        final class Library: Sendable {}
+        let last = LastMade<Library, Int>()
+        var addresses: Set<ObjectIdentifier> = []
+        var (reused, wrong) = (0, 0)
+        for number in 1...20_000 {
+            let library = Library()
+            if !addresses.insert(ObjectIdentifier(library)).inserted { reused += 1 }
+            if last.made(for: library, { number }) != number { wrong += 1 }
+            // For as long as it is there, it keeps what was made for it.
+            if last.made(for: library, { -1 }) != number { wrong += 1 }
+        }
+        #expect(reused > 0, "no address came again, so this has shown nothing")
+        #expect(wrong == 0)
+    }
 }
