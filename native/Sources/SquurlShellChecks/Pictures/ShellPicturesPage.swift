@@ -97,6 +97,13 @@ extension ShellPictures {
             pointed.push((await rpc("details.add", { itemId, place, ...(words ? { words } : {}) })).detail.id);
           }
         };
+        // What a picture shows, said for one state, and taken away by `home` as well.
+        const said = [];
+        const say = async (id, words) => {
+          said.push(id);
+          const { outcomes } = await rpc("descriptions.write", { descriptions: [{ id, words }] });
+          return outcomes[0]?.status === "written";
+        };
         // How far the grid is from its top.
         const scrolled = () => {
           let most = 0;
@@ -183,6 +190,8 @@ extension ShellPictures {
             await settle(2000, 150);
           }
           for (const id of pointed.splice(0)) await rpc("details.remove", { id });
+          for (const id of said.splice(0))
+            await rpc("descriptions.write", { descriptions: [{ id, words: null }] });
           const input = searchInput();
           if (input && input.value) { setValue(input, ""); key("Escape", input); }
           // A search can hold more than words: a color, a picture that the others are to be like. In a
@@ -277,7 +286,7 @@ extension ShellPictures {
             for (const id of item.collectionIds) (out[id] ??= []).push(item.id);
           for (const [id, itemIds] of Object.entries(out)) await rpc("collections.removeItems", { id, itemIds });
         };
-        window.__pics = { every, records, inbox, stir, emit, cmd, rpc, until, all, named, key, press, popped, setValue, settle, home, focus,
+        window.__pics = { every, records, inbox, stir, emit, cmd, rpc, say, until, all, named, key, press, popped, setValue, settle, home, focus,
           done, searchInput, place, scrolled, grid, keeps, toTop, nth, rediscover, over, point };
         return "{}";
         """#
@@ -899,6 +908,11 @@ extension ShellPictures {
             return P.done();
             """)
     }
+    /// The magazine cover with what it shows beside it, said in these words.
+    private static func described(_ words: String) -> String {
+        inspector("(await P.say(I.risers, \"\(words)\")) ? I.risers : null")
+    }
+    private static let risersWords = "A green staircase from above, curled like a snail shell"
     private static let risersParts = """
         [{ at: [0.225, 0.045, 0.075, 0.055], words: "The dot of the i stands exactly on the cap line" },
          { at: [0.665, 0.62, 0.15, 0.095], words: "One warm line against all that green" },
@@ -972,6 +986,13 @@ extension ShellPictures {
             """),
         // Parts of a picture somebody pointed at: their list, with the pointer on the second; the way
         // to it gone; without the Inspector, where the words stand on the picture; and on a PDF's page.
+        "focus-described": described(risersWords),
+        // As long as one can be.
+        "focus-described-long": described(
+            "A magazine cover: one word in tall letters over a staircase seen from above, green on sand, "
+                + "with a single warm line along the rail. The steps turn inward like a snail shell, ring "
+                + "in ring, to a small light at the middle. Small dark type runs along the top and stands "
+                + "in both corners at the foot."),
         "focus-details": details("I.risers", risersParts, "P.over(0.74, 0.667);"),
         "focus-details-there": details(
             "I.risers", risersParts,
@@ -1016,6 +1037,9 @@ extension ShellPictures {
             #"return P.rediscover(() => P.all(".sq-focus-page").length > 0);"#),
         "rediscover-end": body("return P.rediscover(() => P.nth() === 0);"),
         "search-results": search("I.search"),
+        // Found by what is said of the picture alone.
+        "search-described": search(
+            "\"snail shell\"", "await P.say(I.risers, \"\(risersWords)\");"),
         // The brick red of the brief's first page: the PDF stands among the pictures that have it.
         "search-color-pdf": search(#""color:9C3B29""#, "window.__picsChip = true;"),
         "like-pdf": body(
