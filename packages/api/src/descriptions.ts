@@ -88,7 +88,8 @@ export const DescriptionsWriteParams = named(
     language: LanguageTag.optional(),
     /**
      * Also write over what another agent wrote. Without it that is kept, unless it is of an earlier
-     * picture. The person's own words are kept in either case. Of no effect when the app writes.
+     * picture. The person's own words are kept in either case, and so are those of whoever sent the
+     * item in a collection file, while they are of the picture it has. Of no effect when the app writes.
      */
     replace: z.boolean().optional(),
   }),
@@ -115,7 +116,7 @@ export const DescriptionReason = named(
     "address",
   ]),
   {
-    description: `Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than ${DESCRIPTION_MAX} characters. address: it holds a web or mail address.`,
+    description: `Why a description was kept or refused, or what is to be known of one that was written. by_person: the person wrote or removed it, or whoever sent the item in a collection file wrote it, and nobody else changes that. by_another: another agent wrote it, and replace was not set. earlier_picture: it is of a picture the item no longer has; written, the item still wants one of the picture it has; kept, one of that picture stands already. no_picture: the item has no picture of its own. out_of_reach: it is hidden or in the trash, where only the person writes. too_long: more than ${DESCRIPTION_MAX} characters. address: it holds a web or mail address.`,
   },
 );
 

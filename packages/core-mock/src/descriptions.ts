@@ -133,8 +133,9 @@ function keptFrom(ctx: Context, item: ItemRow, replace: boolean): Refusal | unde
   }
   if (rowOf(ctx.lib, item.id, true)) return { status: "kept", reason: "by_person" };
   const written = rowOf(ctx.lib, item.id, false);
-  const byAnother = written && written.madeBy.clientId !== ctx.client.id;
-  return byAnother && !replace && written.picture === pictureOf(item)
+  if (!written || written.picture !== pictureOf(item)) return undefined;
+  if (written.origin === "sender") return { status: "kept", reason: "by_person" };
+  return !replace && written.madeBy.clientId !== ctx.client.id
     ? { status: "kept", reason: "by_another" }
     : undefined;
 }
