@@ -14,20 +14,17 @@ import {
   type HostServices,
   type HostUpdates,
   type KeptPictureOut,
-  type SampleSession,
   type SettingsControls,
   storedAppearance,
   type UpdateState,
   watchChanges,
 } from "@squurl/app";
-import { browserPreferences, sampleHost } from "@squurl/app/sample";
 import {
   bridgeTransport,
   type CoreClient,
   createCoreClient,
   type SquurlBridge,
 } from "@squurl/core-client";
-import { openSampleCore } from "@squurl/core-mock/sample";
 import { macMediaUrl, macPageUrl, macSmallPictures } from "./media.ts";
 
 export interface Boot {
@@ -557,33 +554,19 @@ export function macHost(bridge: SquurlBridge): HostServices {
   };
 }
 
-/** A fresh sample core and its host: the sample pictures, or `generated` items for `just dev`. */
-function samples(generated?: Parameters<typeof openSampleCore>[0]) {
-  const core = openSampleCore(generated);
-  return {
-    ...sampleHost(core.client, generated ? {} : { pictureOf: core.pictureOf }),
-    close: core.close,
-  };
-}
-
-/**
- * The sample library opened at run time beside the person's own (the Mac app with the real
- * core): a fresh core each time; `close()` ends its worker, so nothing of it is kept.
- */
-export function sampleSession(): SampleSession {
-  const { client, host, close } = samples();
-  return { client, mediaUrl: host.mediaUrl, close };
-}
+/** What makes a sample library: a chunk of its own, for whoever opens one. */
+const sampleCode = () => import("./samples.ts");
 
 /**
  * The sample library. In the Mac app (`bridge` given) the menu's Settings… still reaches it and
  * the shell keeps the preferences; in a browser, the page's localStorage does.
  */
-function sampleBoot(
+async function sampleBoot(
   bridge?: SquurlBridge,
   preferences?: HostPreferences,
   facts: Pick<HostServices, "macOS"> = {},
-): Boot {
+): Promise<Boot> {
+  const { samples, browserPreferences } = await sampleCode();
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
@@ -662,7 +645,7 @@ async function bootHost(): Promise<Boot> {
       preferences,
       ...facts,
       ...(info.anyApp === true ? { anyApp: macAnyApp(bridge) } : {}),
-      sampleLibrary: sampleSession,
+      sampleLibrary: async () => (await sampleCode()).sampleSession(),
     },
   };
 }

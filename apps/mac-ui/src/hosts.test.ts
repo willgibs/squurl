@@ -21,8 +21,8 @@ import {
   macUpdates,
   readUpdateState,
   sampleRequested,
-  sampleSession,
 } from "./hosts.ts";
+import { sampleSession } from "./samples.ts";
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
   const listeners = new Map<string, Set<(p: string) => void>>();
@@ -697,8 +697,8 @@ test("the run-time sample library is offered with the real core only; close() en
 
   // Each Try starts a fresh core; Leave ends it.
   FakeWorker.made = [];
-  const first = real.host.sampleLibrary?.();
-  const second = real.host.sampleLibrary?.();
+  const first = await real.host.sampleLibrary?.();
+  const second = await real.host.sampleLibrary?.();
   expect(FakeWorker.made).toHaveLength(2);
   expect(FakeWorker.made[0]?.posted[0]).toEqual({ type: "init" });
   first?.close();
