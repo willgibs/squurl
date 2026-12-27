@@ -22,6 +22,10 @@ extension ShellSmoke {
                 """#, [:])
         } catch { note = "; \(error)" }
         let kept = library.store.keptLists
+        // It is still there, and what macOS tells of it late, from the check before this one, would end the
+        // waiting that begins as a window closes.
+        let isShown = host.isWindowShown
+        host.isWindowShown = { _ in false }
         // As its closing tells it. The checks after this one need the window where it is.
         NotificationCenter.default.post(
             name: NSWindow.willCloseNotification, object: host.window)
@@ -31,6 +35,7 @@ extension ShellSmoke {
             left = min(left, library.store.keptLists)
         }
         host.closedForLong = minute
+        host.isWindowShown = isShown
         NotificationCenter.default.post(
             name: NSWindow.didChangeOcclusionStateNotification, object: host.window)
         check(

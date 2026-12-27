@@ -139,6 +139,8 @@ extension ShellSmoke {
         emit("shell.menuCommand", { command: "item.openFocused" });
         const field = () => document.querySelector(".sq-shell-inspector-title");
         await until(() => stage() && field()?.value === "Before", "its title in the Inspector");
+        // Which of the waits it was, rather than that there is no field.
+        if (!field()) throw new Error(`timed out: ${out.timedOut.join(", ")}`);
         field().focus();
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field(), words);
         field().dispatchEvent(new Event("input", { bubbles: true }));

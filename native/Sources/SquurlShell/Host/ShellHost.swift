@@ -25,7 +25,7 @@ public final class ShellHost: NSObject {
         holder: configuration.windowOffScreen || configuration.windowUnseen
             ? nil : configuration.displayHolder)
     /// Whether the window is on the screen, or behind others there; a stand-in in tests.
-    var isWindowShown: @MainActor (NSWindow) -> Bool = {
+    package var isWindowShown: @MainActor (NSWindow) -> Bool = {
         $0.isVisible && !$0.isMiniaturized && !NSApplication.shared.isHidden
     }
     /// Runs once when the app quits, after the colour sampler has closed: closes the library.
