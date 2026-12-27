@@ -278,4 +278,78 @@ import Testing
         #expect(await seat.get().earlier == nil)
         await seat.close()
     }
+
+    // MARK: Held as it comes back
+
+    /// A start in which somebody else has the library for the openings after the first.
+    private func start(_ mac: Mac, held times: Int, heldFor: Duration) -> (Seat, asked: () -> Int) {
+        let counted = Counted()
+        var configuration = mac.configuration
+        configuration.heldFor = heldFor
+        let seat = Seat(configuration) { url, how in
+            let number = counted.next()
+            if number > 1, number <= times + 1 { throw StoreError.libraryLocked }
+            return try TestLibrary(url, making: how.makes, how.options)
+        }
+        return (seat, { counted.count })
+    }
+
+    private final class Counted: Sendable {
+        private let value = Mutex(0)
+        var count: Int { value.withLock { $0 } }
+        func next() -> Int {
+            value.withLock { value in
+                value += 1
+                return value
+            }
+        }
+    }
+
+    @Test func oneThatIsHeldForAMomentAsItsDiskComesOpensByItself() async throws {
+        let mac = try Mac()
+        let (id, _) = try await seats.onDisk(mac)
+        let (seat, asked) = start(mac, held: 2, heldFor: .seconds(20))
+        _ = try await seat.library()
+        try mac.disks.take("T7")
+        #expect(try await soon { await seat.get().place.state == .diskAway })
+        let states = Mutex<[API.PlaceState]>([])
+        seat.onChange { event in
+            if case .placeChanged(let change) = event {
+                states.withLock { $0.append(change.place.state) }
+            }
+        }
+        try mac.disks.bring("T7")
+        #expect(try await soon { await seat.get().place.state == .open })
+        #expect(seat.now?.core.store.manifest.id == id)
+        #expect(asked() == 4)
+        #expect(states.withLock { $0 } == [.open], "it was said to have failed meanwhile")
+        await seat.close()
+    }
+
+    @Test func oneThatStaysHeldIsSaid() async throws {
+        let mac = try Mac()
+        _ = try await seats.onDisk(mac)
+        let (seat, _) = start(mac, held: .max - 1, heldFor: .milliseconds(300))
+        _ = try await seat.library()
+        try mac.disks.take("T7")
+        #expect(try await soon { await seat.get().place.state == .diskAway })
+        try mac.disks.bring("T7")
+        #expect(try await soon { await seat.get().place.state == .failed })
+        await #expect(throws: StoreError.libraryLocked) { _ = try await seat.library() }
+        await seat.close()
+    }
+
+    /// Nobody waits with a quit for it.
+    @Test func aQuitEndsTheTrying() async throws {
+        let mac = try Mac()
+        _ = try await seats.onDisk(mac)
+        let (seat, asked) = start(mac, held: .max - 1, heldFor: .seconds(600))
+        _ = try await seat.library()
+        try mac.disks.take("T7")
+        #expect(try await soon { await seat.get().place.state == .diskAway })
+        try mac.disks.bring("T7")
+        #expect(try await soon { asked() > 1 })
+        await seat.close()
+        #expect(seat.now == nil)
+    }
 }
