@@ -878,7 +878,14 @@ export function Shell({
   }, [host.collectionFile, carry]);
   const boardIntake = useRef<BoardIntake | null>(null);
   // Folders just given: counted and asked about by their own part, which follows every move.
-  const [given, bringIn] = useState<Given | null>(null);
+  const [given, setGiven] = useState<Given | null>(null);
+  // One that the next takes the place of before that part is here is never opened, so its copy goes.
+  const untaken = useRef<Given | null>(null);
+  const bringIn = useCallback((next: Given) => {
+    untaken.current?.taken?.();
+    untaken.current = next;
+    setGiven(next);
+  }, []);
   // Its line says that the pictures are read: the sidebar says so once the line has gone.
   const [moveTells, setMoveTells] = useState(false);
   const MovesLayer = usePart(movesPart, partsHere || given !== null);
@@ -1676,6 +1683,9 @@ export function Shell({
             client={real}
             ownId={ownId}
             given={given}
+            onGiven={() => {
+              untaken.current = null;
+            }}
             collections={samples.session ? NO_COLLECTIONS : collections}
             pending={samples.session ? null : (snap?.info?.analysisPendingCount ?? null)}
             undo={undo}
