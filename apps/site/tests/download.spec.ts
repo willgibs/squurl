@@ -71,6 +71,7 @@ function pageWords(released: boolean): string {
     "Save from Chrome",
     "Right-click an image, a video, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you are on, with a picture of what the tab shows, or that picture alone. What you save goes to Squurl on this Mac and nowhere else.",
     "Choose Pictures shows the page’s pictures and videos, largest first. Press the ones you want, or save them all.",
+    "After a save the panel says where it went, lets it go elsewhere, and asks what caught your eye. What you write is kept as the item’s note, and so is the maker the page names.",
     ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
   ].join(" ");
 }
