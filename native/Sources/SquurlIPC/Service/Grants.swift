@@ -38,7 +38,8 @@ public enum Grants {
     }
 
     public static let extensionCommands: Set<String> = [
-        "library.info", "collections.list", "tags.list", "items.add", "sync.upsert",
+        "library.info", "collections.list", "tags.list", "items.add",
+        "items.amendSave", "sync.upsert",
     ]
 
     /// Only these kinds connect over the socket, and only they get a credential file.

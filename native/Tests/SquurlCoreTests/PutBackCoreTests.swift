@@ -32,7 +32,9 @@ import Testing
         #expect(outcome["status"] as? String == "duplicate")
         #expect(outcome["id"] as? String == id && outcome["index"] as? Int == 0)
         #expect(outcome["trashed"] as? Bool == false && outcome["hidden"] as? Bool == false)
-        #expect(Set(outcome.keys) == ["status", "index", "id", "trashed", "hidden"])
+        #expect(
+            Set(outcome.keys)
+                == ["status", "index", "id", "trashed", "hidden", "collectionIds"])
         #expect(FileManager.default.fileExists(atPath: original.path))
 
         var ready: [String: Any]?

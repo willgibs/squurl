@@ -372,16 +372,19 @@ public final class InboxImporter: Sendable {
         }
         await configuration.beforeCommand?(id)
         var params = claimed.commandParams
+        var lostPlace = false
         if case .string(let raw)? = params["collectionId"], let collection = CollectionID(raw),
             (try? await core.store.collectionInfos([collection]))?.isEmpty == true
         {
             params["collectionId"] = nil
+            lostPlace = true
             log("inbox: \(id): collection \(raw) is not in this library; added without it")
         }
         // Not sent: it stays in processing/ and runs at the next start.
         guard !isStopped else { return }
         let outcome = await send(
-            claimed.entry.command, params, id: id, as: client, root: claimed.folder
+            claimed.entry.command, params, id: id, as: client, root: claimed.folder,
+            lostPlace: lostPlace
         ).inEntry(claimed.left, of: claimed.entry.inputCount)
         // Noted at once, also when Squurl is about to close: the others are in the library.
         if case .retry(let failure) = outcome, !failure.inputs.isEmpty {
@@ -396,13 +399,15 @@ public final class InboxImporter: Sendable {
 
     private func send(
         _ command: SpoolCommand, _ params: [String: API.JSONValue], id: String,
-        as client: InboxClient, root: URL
+        as client: InboxClient, root: URL, lostPlace: Bool
     ) async -> Outcome {
         let session: Session
         do {
             session = try await core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
-                options: SessionOptions(allowedCommands: [command.rawValue], fileRoots: [root]))
+                options: SessionOptions(
+                    allowedCommands: [command.rawValue], fileRoots: [root],
+                    savesGoByDefault: !lostPlace))
         } catch {
             // A locked library, or a host setup problem: kept in processing/ and retried, and
             // failed with the code once the retry window has passed.

@@ -22,6 +22,8 @@ public final class Core: Sendable {
     /// or the unified log.
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
+    /// What `items.amendSave` may change.
+    let latestSaves = LatestSaves()
     /// What is open and selected in the window.
     let view = WindowView()
     /// Whether the window is open: the app's host, once it is there.
@@ -711,12 +713,22 @@ public struct SessionOptions: Sendable, Hashable {
     /// neither reads nor changes one, whatever its scopes.
     public var boards: Bool
 
+    /// An `items.add` that names no collection goes to the one that takes new saves. False sends it
+    /// to the Inbox: the place it named is gone, and it must not turn into another.
+    public var savesGoByDefault: Bool
+    /// Such an add puts what is in the library already there too. False where no person saved it
+    /// again: a file that a watched folder shows anew may only have another name.
+    public var filesWhatIsThere: Bool
+
     public init(
-        allowedCommands: Set<String>? = nil, fileRoots: [URL]? = nil, boards: Bool = true
+        allowedCommands: Set<String>? = nil, fileRoots: [URL]? = nil, boards: Bool = true,
+        savesGoByDefault: Bool = true, filesWhatIsThere: Bool = true
     ) {
         self.allowedCommands = allowedCommands
         self.fileRoots = fileRoots
         self.boards = boards
+        self.savesGoByDefault = savesGoByDefault
+        self.filesWhatIsThere = filesWhatIsThere
     }
 }
 

@@ -127,6 +127,11 @@ extension Core {
             return conflict(reason, message)
         case .undoConflict(let what):
             return conflict("changed_since", "the records were edited since: \(what)")
+        case .changedSinceSave(let id):
+            return CoreError(
+                .conflict, "the note was changed since",
+                details: ["reason": .string("changed_since"), "itemId": .string(id)]
+            ).error
         case .undoChanged(let table, let id, let column):
             let noun = ["items": "itemId", "collections": "collectionId"][table] ?? "boardId"
             return CoreError(

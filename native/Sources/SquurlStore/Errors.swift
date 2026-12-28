@@ -33,6 +33,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case undoDependsOnLater(String)
     /// An update named a revision the record has moved past (the current one is attached).
     case staleRevision(Int64)
+    /// The item with this id has another note than the one a new note was written over.
+    case changedSinceSave(String)
     /// Another record already has this name (its id is attached).
     case nameTaken(String)
     /// None of the named items exist, so nothing was changed (their ids are attached).

@@ -147,6 +147,52 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(w.trashed.withLock { $0 }.isEmpty, "leave")
     }
 
+    @Test func whatArrivesGoesWhereNewSavesGoAndSaysSo() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop)])
+        let to = try await h.core.store.createCollection(
+            named: "Trade Show", parent: nil, color: nil
+        ).0
+        _ = try await h.core.store.saveHere(to)
+        try put(drop, "new.png", Pictures.png(bands: [(0x778899, 1)]))
+        await settle(watcher, w)
+        let arrival = try #require(w.arrivals.withLock { $0.first })
+        #expect(arrival.collection == API.CollectionRef(id: to, name: "Trade Show"))
+        #expect(try await h.core.store.items(arrival.itemIds).map(\.collectionIDs) == [[to]])
+    }
+
+    /// A file under a new name is no save of anybody's: what it holds stays where the person put it.
+    /// On the phone each file is one.
+    @Test(arguments: [false, true])
+    func aFileWithANewNameIsFiledOnlyFromThePhone(isPhone: Bool) async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let watcher = watcher(h, w)
+        var place = spec(drop)
+        place.isPhone = isPhone
+        await watcher.watch([place])
+        try put(drop, "shot.png", Pictures.png(bands: [(0x778899, 1)]))
+        await settle(watcher, w)
+        let shot = try #require(w.arrivals.withLock { $0.first?.itemIds.first })
+        let store = h.core.store
+        let posters = try await store.createCollection(named: "Posters", parent: nil, color: nil).0
+        _ = try await store.addToCollection([shot], posters)
+        let show = try await store.createCollection(named: "Trade Show", parent: nil, color: nil).0
+        _ = try await store.saveHere(show)
+        try FileManager.default.moveItem(
+            at: drop.appending(path: "shot.png"), to: drop.appending(path: "hero.png"))
+        await settle(watcher, w)
+        let last = try #require(w.arrivals.withLock { $0.last })
+        #expect(w.arrivals.withLock { $0.count } == 2)
+        #expect(last.collection?.id == (isPhone ? show : nil))
+        let places = try #require(try await store.items([shot]).first).collectionIDs
+        #expect(Set(places) == (isPhone ? [posters, show] : [posters]))
+    }
+
     @Test func whatAppearedWhileStoppedIsAddedAtTheNextStart() async throws {
         let h = try Harness()
         let w = World()

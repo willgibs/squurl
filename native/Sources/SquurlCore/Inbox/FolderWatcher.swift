@@ -30,12 +30,18 @@ public final class FolderWatcher: Sendable {
         /// Absolute, links resolved.
         public var path: String
         public var trash: Bool
+        /// The iPhone's folder. A file there is a save that a person made; in any other it may be an
+        /// old one under a new name.
+        public var isPhone: Bool
         public var client: InboxClient
 
-        public init(id: String, path: String, trash: Bool, client: InboxClient) {
+        public init(
+            id: String, path: String, trash: Bool, isPhone: Bool = false, client: InboxClient
+        ) {
             self.id = id
             self.path = path
             self.trash = trash
+            self.isPhone = isPhone
             self.client = client
         }
     }
@@ -46,6 +52,9 @@ public final class FolderWatcher: Sendable {
         public var count: Int
         public var itemIds: [ItemID]
         public var at: Date
+        /// The collection that all of them went to; nil when it was the Inbox, or some were in the
+        /// library already and stayed where they are.
+        public var collection: API.CollectionRef?
     }
 
     public struct Configuration: Sendable {
@@ -525,7 +534,8 @@ public final class FolderWatcher: Sendable {
             arrived(
                 Arrival(
                     folderId: folder.id, count: ids.count, itemIds: Array(unique.prefix(1000)),
-                    at: configuration.now()))
+                    at: configuration.now(),
+                    collection: known.isSubset(of: delivery.placed) ? delivery.collection : nil))
         }
         return delivery.complete
     }
@@ -561,6 +571,9 @@ public final class FolderWatcher: Sendable {
         var refused: Set<Int> = []
         /// False when the library cannot take files now.
         var complete = true
+        /// Where the library put those that are `placed`.
+        var collection: API.CollectionRef?
+        var placed: Set<ItemID> = []
     }
 
     /// Sends a batch. The core refuses a request whole when one input in it is not valid (an
@@ -572,11 +585,17 @@ public final class FolderWatcher: Sendable {
         var troubled = false
         while let part = parts.popLast() {
             switch await send(Array(inputs[part]), as: folder) {
-            case .outcomes(let outcomes):
+            case .outcomes(let outcomes, let collection):
                 troubled = false
+                delivery.collection = collection
                 for index in part {
                     if let outcome = outcomes[index - part.lowerBound] {
                         delivery.answers[index] = outcome
+                        switch outcome {
+                        case .added(let a): delivery.placed.insert(a.id)
+                        case .duplicate(let d) where d.filed == true: delivery.placed.insert(d.id)
+                        case .duplicate, .failed: break
+                        }
                     } else {
                         delivery.refused.insert(index)
                     }
@@ -605,7 +624,7 @@ public final class FolderWatcher: Sendable {
     }
 
     private enum Sent {
-        case outcomes([Int: API.AddOutcome])
+        case outcomes([Int: API.AddOutcome], API.CollectionRef?)
         case retry
         /// `invalid`: something in the request is not what the core takes.
         case refused(String, invalid: Bool)
@@ -619,7 +638,8 @@ public final class FolderWatcher: Sendable {
                 scopes: folder.client.scopes,
                 options: SessionOptions(
                     allowedCommands: [API.Commands.ItemsAdd.info.name],
-                    fileRoots: [URL(filePath: folder.path, directoryHint: .isDirectory)]))
+                    fileRoots: [URL(filePath: folder.path, directoryHint: .isDirectory)],
+                    filesWhatIsThere: folder.isPhone))
         } catch {
             return .retry
         }
@@ -643,7 +663,7 @@ public final class FolderWatcher: Sendable {
                 case .failed(let f): outcomes[f.index] = outcome
                 }
             }
-            return .outcomes(outcomes)
+            return .outcomes(outcomes, ok.result.collection)
         case .error(let error)?:
             if error.error.code == .libraryLocked || error.error.retryable == true { return .retry }
             return .refused(error.error.code.rawValue, invalid: error.error.code == .invalid)

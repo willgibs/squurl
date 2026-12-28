@@ -146,7 +146,7 @@ extension Core {
     func broadcastChanges(_ activity: FeedActivity) {
         var entities: [API.ChangeEntity] = []
         for table in activity.tables.sorted() {
-            if let entity = Entities.entity(forTable: table), !entities.contains(entity) {
+            if let entity = Entities.told(ofTable: table), !entities.contains(entity) {
                 entities.append(entity)
             }
         }
