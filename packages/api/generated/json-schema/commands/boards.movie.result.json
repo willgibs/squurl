@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "height": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "seconds": {
+      "maximum": 180,
+      "minimum": 0.01,
+      "type": "number"
+    },
+    "stands": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "width": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "width",
+    "height",
+    "seconds",
+    "bytes",
+    "stands"
+  ],
+  "type": "object"
+}

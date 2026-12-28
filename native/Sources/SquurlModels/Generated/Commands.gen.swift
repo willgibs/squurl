@@ -111,6 +111,8 @@ extension API {
         public static let boardPictureMaxSide = 8192
         /// The most pages a board's PDF has (BOARD_PDF_PAGES_MAX).
         public static let boardPdfPagesMax = 300
+        /// The longest a board's movie is, in seconds (BOARD_MOVIE_SECONDS_MAX).
+        public static let boardMovieSecondsMax = 180
         /// The longest side of a picture a link carries, in pixels (LINK_PICTURE_MAX_SIDE).
         public static let linkPictureMaxSide = 4096
         /// The most bytes of one: what LINK_PICTURE_MAX_BASE64 holds.
@@ -610,6 +612,20 @@ extension API {
             public static let info = CommandInfo(name: "boards.pdf", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
+        /// Make a movie of a board (MP4, without sound): the way Present goes from stop to stop, with the videos and animated pictures playing in their places, and say how long and how large it is. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty, board_too_large or no_room. Only the app.
+        public enum BoardsMovie: APICommand {
+            public typealias Params = API.BoardsMovieParams
+            public typealias Result = API.BoardsMovieResult
+            public static let info = CommandInfo(name: "boards.movie", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// Say which items on a board play and how long each takes before it begins again, and which cannot be played: what a movie of the board is as long as. Only the app.
+        public enum BoardsLoops: APICommand {
+            public typealias Params = API.BoardsLoopsParams
+            public typealias Result = API.BoardsLoopsResult
+            public static let info = CommandInfo(name: "boards.loops", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
         /// Count what whole folders hold before they are brought in; nothing is copied. The answer comes at once, still looking: move.changed events and moves.list say how far it is. An Eagle library is known by what is in it, and comes alone. So does a collection saved as one file: what it holds is taken out and looked at, and the answer says at once when it cannot be opened. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, one_library, one_file, not_there, not_a_collection, newer_format, damaged or too_large, and CONFLICT no_room. Only the app and the command line.
         public enum MovesLook: APICommand {
             public typealias Params = API.MovesLookParams
@@ -950,6 +966,8 @@ extension API {
             BoardsArrange.info,
             BoardsPicture.info,
             BoardsPdf.info,
+            BoardsMovie.info,
+            BoardsLoops.info,
             MovesLook.info,
             MovesStart.info,
             MovesStop.info,

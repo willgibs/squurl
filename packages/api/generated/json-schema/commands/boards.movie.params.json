@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
+    "BoardMoviePace": {
+      "description": "How long each stop stays: long enough to look at everything, or to see what it is.",
+      "enum": [
+        "calm",
+        "quick"
+      ],
+      "type": "string"
+    },
+    "BoardMovieShape": {
+      "description": "1920 by 1080, 1080 by 1080 or 1080 by 1920 pixels.",
+      "enum": [
+        "wide",
+        "square",
+        "tall"
+      ],
+      "type": "string"
+    },
+    "BoardPageBackground": {
+      "description": "The scheme the pages of a board are drawn in. A page always has a ground.",
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Make a movie of a board (MP4, without sound): the way Present goes from stop to stop, with the videos and animated pictures playing in their places, and say how long and how large it is. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty, board_too_large or no_room. Only the app.",
+  "properties": {
+    "background": {
+      "$ref": "#/$defs/BoardPageBackground"
+    },
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    },
+    "pace": {
+      "$ref": "#/$defs/BoardMoviePace"
+    },
+    "shape": {
+      "$ref": "#/$defs/BoardMovieShape"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "boards.movie",
+  "type": "object"
+}

@@ -329,6 +329,8 @@ export const PART_COLORS_MAX = 24;
 export const BOARD_PICTURE_MAX_SIDE = 8192;
 /** The most pages a board's PDF has (`boards.pdf`): one for each frame with something in it. */
 export const BOARD_PDF_PAGES_MAX = 300;
+/** The longest a board's movie is, in seconds (`boards.movie`). */
+export const BOARD_MOVIE_SECONDS_MAX = 180;
 
 /** The longest base64 of a picture sent with a link: about 2 MB of bytes. */
 export const LINK_PICTURE_MAX_BASE64 = 2_800_000;

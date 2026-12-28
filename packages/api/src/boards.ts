@@ -5,6 +5,7 @@ import { ClientStamp } from "./history.ts";
 import { ItemKind, PaletteEntry, RGB24 } from "./items.ts";
 import {
   BOARD_COORD_MAX,
+  BOARD_MOVIE_SECONDS_MAX,
   BOARD_NODES_MAX,
   BOARD_PICTURE_MAX_SIDE,
   BOARD_PREVIEW_MAX,
@@ -29,6 +30,7 @@ export {
   BOARD_BYTES_PER_DAY,
   BOARD_COORD_MAX,
   BOARD_EVENT_NODES_MAX,
+  BOARD_MOVIE_SECONDS_MAX,
   BOARD_NODES_MAX,
   BOARD_PDF_PAGES_MAX,
   BOARD_PICTURE_MAX_SIDE,
@@ -657,6 +659,59 @@ export const BoardsPdfResult = named(
     pages: z.int().min(1),
     /** The size of the PDF. */
     bytes: z.int().min(1),
+  }),
+);
+
+// The movie of a board -------------------------------------------------------
+
+export const BoardMovieShape = named("BoardMovieShape", z.enum(["wide", "square", "tall"]), {
+  description: "1920 by 1080, 1080 by 1080 or 1080 by 1920 pixels.",
+});
+export const BoardMoviePace = named("BoardMoviePace", z.enum(["calm", "quick"]), {
+  description: "How long each stop stays: long enough to look at everything, or to see what it is.",
+});
+
+export const BoardsMovieParams = named(
+  "BoardsMovieParams",
+  z.object({
+    id: BoardID,
+    /** Default light. */
+    background: BoardPageBackground.optional(),
+    /** Default wide. */
+    shape: BoardMovieShape.optional(),
+    /** Default calm. */
+    pace: BoardMoviePace.optional(),
+  }),
+);
+
+export const BoardsMovieResult = named(
+  "BoardsMovieResult",
+  z.object({
+    width: z.int().min(1),
+    height: z.int().min(1),
+    seconds: z.number().min(0.01).max(BOARD_MOVIE_SECONDS_MAX),
+    /** The size of the movie. */
+    bytes: z.int().min(1),
+    /** Videos and animated pictures that could not be played: they stand as their picture. */
+    stands: z.array(ItemID),
+  }),
+);
+
+export const BoardLoop = named(
+  "BoardLoop",
+  z.object({
+    itemId: ItemID,
+    /** How long it plays before it begins again. */
+    seconds: z.number().min(0.01),
+  }),
+);
+export const BoardsLoopsParams = named("BoardsLoopsParams", z.object({ id: BoardID }));
+export const BoardsLoopsResult = named(
+  "BoardsLoopsResult",
+  z.object({
+    loops: z.array(BoardLoop),
+    /** Videos and animated pictures whose file is gone, or cannot be played by the Mac. */
+    stands: z.array(ItemID),
   }),
 );
 

@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "BoardLoop": {
+      "properties": {
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "seconds": {
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "itemId",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "loops": {
+      "items": {
+        "$ref": "#/$defs/BoardLoop"
+      },
+      "type": "array"
+    },
+    "stands": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "loops",
+    "stands"
+  ],
+  "type": "object"
+}

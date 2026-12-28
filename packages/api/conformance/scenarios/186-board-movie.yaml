@@ -1,0 +1,87 @@
+name: board-movie
+description: >-
+  boards.movie goes from frame to frame at a pace and in a shape, and
+  boards.loops says beforehand what plays; only the app may ask for either, and nothing is written
+  down of it.
+covers:
+  [boards.create, boards.applyOps, boards.movie, boards.loops, items.add, items.hide, history.list]
+clients:
+  agent: { kind: agent, name: Looker, scopes: [read, canvas, organize] }
+  line: { kind: cli, name: Terminal, scopes: [read, canvas, organize] }
+steps:
+  - call: boards.create
+    params: { name: Indigo }
+    save: { board: result.board.id }
+  - call: boards.movie
+    note: there is nothing to show
+    params: { id: "${board}" }
+    expect: { error: { code: CONFLICT, details: { reason: board_empty } } }
+  - call: boards.loops
+    params: { id: "${board}" }
+    expect: { result: { loops: [], stands: [] } }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: Kept to myself }
+    save: { note: result.outcomes.0.id }
+  - call: items.hide
+    params: { ids: ["${note}"] }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 3000, w: 200, h: 100, item: { itemId: "${note}" } } }
+  - call: boards.movie
+    note: a board shows the person what they have hidden, and so does its movie
+    params: { id: "${board}" }
+    expect: { result: { width: 1920, height: 1080, seconds: { $gte: 1 } } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+            x: 1000
+            y: 0
+            w: 400
+            h: 200
+            frame: { title: Cover }
+        - op: add
+          node:
+            frameId: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+            x: 1020
+            y: 20
+            w: 100
+            h: 100
+            color: { color: "#e8d9b0" }
+  - call: boards.movie
+    note: wide and calm unless it is said otherwise
+    params: { id: "${board}" }
+    expect:
+      result: { width: 1920, height: 1080, seconds: { $gte: 1 }, bytes: { $gte: 1 }, stands: [] }
+  - call: boards.movie
+    params: { id: "${board}", shape: tall, pace: quick, background: dark }
+    expect: { result: { width: 1080, height: 1920 } }
+  - call: boards.movie
+    params: { id: "${board}", shape: square }
+    expect: { result: { width: 1080, height: 1080 } }
+  - call: boards.movie
+    as: agent
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: boards.movie
+    as: line
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: boards.loops
+    as: agent
+    params: { id: "${board}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: boards.movie
+    params: { id: "${board}", shape: round }
+    expect: { error: { code: INVALID, issues: [{ path: $.params.shape }] } }
+  - call: history.list
+    note: the last thing written down is what was put on the board
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: boards.applyOps }] } }
