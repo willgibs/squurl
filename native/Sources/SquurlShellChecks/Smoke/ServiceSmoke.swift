@@ -11,10 +11,11 @@ import SquurlSpool
 /// no `status` or `add` yet, so the socket is driven here with `SocketClient`, the link's own
 /// transport.
 @MainActor enum ServiceSmoke {
-    /// The pairing waits (two clients), the two host-style handshakes, the import wait and the
-    /// agent's read, each at its limit.
+    /// The pairing waits (two clients), the two host-style handshakes, the import wait, the
+    /// agent's read and the agent app's question, each at its limit.
     nonisolated static let worstCaseSeconds =
         4 * pairSeconds + importSeconds + 2 * unseenSeconds + 4 * readSeconds + 40
+        + pairSeconds + 2 * askSeconds
     nonisolated static let pairSeconds = 30
     nonisolated static let importSeconds = 60
     nonisolated static let unseenSeconds = 30
@@ -236,6 +237,8 @@ import SquurlSpool
 
         setStep("an agent's read on the Activity page")
         checks += await agentRead(app, page: page)
+        setStep("an agent app asking what is selected")
+        checks += await selected(app, page: page)
         return checks
     }
 
