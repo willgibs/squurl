@@ -17,6 +17,10 @@ export function fullName(c: Pick<Collection, "name">): string {
   return cleanUntrustedText(c.name, NAME_MAX) || "Untitled";
 }
 
+/** Said when it changes where new items go: to a collection by its name, or to the Inbox again. */
+export const savesWords = (name: string | null): string =>
+  name === null ? "New items go to the Inbox again" : `New items go to ${name} now`;
+
 /** A name the person typed, trimmed and cut to the contract's limit without splitting a character. */
 export function typedName(text: string): string {
   return Array.from(text.trim()).slice(0, NAME_MAX).join("").trim();

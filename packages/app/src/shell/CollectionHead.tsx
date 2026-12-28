@@ -3,6 +3,8 @@
 // away with the grid. The grid's top inset is its height, so a long name or many collections
 // inside move the cards down and never run into them.
 import type { Collection } from "@squurl/api/types";
+import { Icon, IconButton } from "@squurl/ui";
+import { Ellipsis } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -18,6 +20,7 @@ import { HeadName } from "./HeadName.tsx";
 import { useGridScroll } from "./headScroll.ts";
 import { plural } from "./messages.ts";
 import { itemsShown } from "./partWords.ts";
+import { SavesHere } from "./SavesSigns.tsx";
 import { collectionView } from "./views.ts";
 
 /** Between the head's foot and the first cards. */
@@ -37,6 +40,10 @@ export interface CollectionHeadProps {
   area: RefObject<HTMLElement | null>;
   /** The grid's top inset the head needs, before paint. */
   onRoom(px: number): void;
+  /** Opens its menu, the one of its row; absent where nothing can be done with it. */
+  onMenu?: ((from: Element) => void) | undefined;
+  /** New items go to it: ends that. */
+  onSavesEnd?: (() => void) | undefined;
   /** Said in place of how many items it shows. */
   facts?: string | undefined;
   /** The line of an agent app that changed the collection. */
@@ -64,33 +71,54 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
   const inside = p.collections.filter((x) => x.parentId === c.id);
   const [all, setAll] = useState(false);
   const shown = all ? inside : inside.slice(0, INSIDE_FIRST);
+  const { onMenu, onSavesEnd } = p;
+  const title = (
+    <HeadName
+      up={
+        // Where a collection inside another is, as its shelf says it.
+        parent && {
+          name: displayName(parent),
+          way: (words) => (
+            <a
+              href={`#${collectionView(parent.id)}`}
+              draggable={false}
+              onClick={(e) => {
+                e.preventDefault();
+                p.onOpen(parent);
+              }}
+            >
+              {words}
+            </a>
+          ),
+        }
+      }
+    >
+      {fullName(c)}
+    </HeadName>
+  );
   return (
     <header ref={head} className="sq-shell-head" data-shelf={c.id}>
-      <HeadName
-        up={
-          // Where a collection inside another is, as its shelf says it.
-          parent && {
-            name: displayName(parent),
-            way: (words) => (
-              <a
-                href={`#${collectionView(parent.id)}`}
-                draggable={false}
-                onClick={(e) => {
-                  e.preventDefault();
-                  p.onOpen(parent);
-                }}
-              >
-                {words}
-              </a>
-            ),
-          }
-        }
-      >
-        {fullName(c)}
-      </HeadName>
+      {onMenu ? (
+        <div className="sq-search-title">
+          {title}
+          <IconButton
+            size={24}
+            className="sq-search-more"
+            tone="muted"
+            label={`Actions for ${displayName(c)}`}
+            aria-haspopup="menu"
+            onClick={(e) => onMenu(e.currentTarget)}
+          >
+            <Icon icon={Ellipsis} size={14} />
+          </IconButton>
+        </div>
+      ) : (
+        title
+      )}
       <div className="sq-shell-head-facts">
         {/* An empty collection's page says so in its middle; "0 items" would say it twice. */}
         {c.itemCount > 0 || p.narrowed ? <span>{facts}</span> : null}
+        {onSavesEnd ? <SavesHere onEnd={onSavesEnd} /> : null}
         {inside.length > 0 ? (
           <nav className="sq-shell-head-inside" aria-label={`Inside ${fullName(c)}`}>
             {shown.map((x) => {

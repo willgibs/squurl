@@ -73,6 +73,8 @@ const SETTLE_MS = 90;
 
 export interface CollectionsViewProps {
   collections: readonly Collection[];
+  /** The one that new items go to. */
+  savesTo: CollectionID | null;
   searches: readonly KeptSearch[];
   /** What can be done with a kept search. */
   kept: KeptSearches;
@@ -620,6 +622,8 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             {...siblingPlace(base, menuOf.id)}
             finalFocus={() => linkOf(menuOf.id)}
             onOpen={() => actions.onOpen(menuOf)}
+            saves={p.savesTo === menuOf.id}
+            onSaves={() => void ctl.saveHere(p.savesTo === menuOf.id ? null : menuOf)}
             onRename={() => setRenaming(menuOf.id)}
             onColor={() => setColorFor(menuOf)}
             onResetCover={() => void ctl.setCover(menuOf, null)}

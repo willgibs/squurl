@@ -70,7 +70,11 @@ export async function keepShown(
       title,
       fileName: `${fileName}.${mime === "image/png" ? "png" : "jpg"}`,
     });
-    if (kept.status === "added") toast(`Kept the frame at ${moment(at)}`, kept.undo);
+    if (kept.status === "added")
+      toast(
+        `Kept the frame at ${moment(at)}${kept.into ? ` in ${kept.into.name}` : ""}`,
+        kept.undo,
+      );
     else for (const said of duplicateTitles([{ ...kept, name: "This frame" }], [])) toast(said);
   } catch (error) {
     toast(`Could not keep the frame: ${errorText(error)}`);

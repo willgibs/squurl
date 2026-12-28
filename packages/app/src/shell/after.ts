@@ -4,5 +4,6 @@
 // AgentsPopover.tsx).
 export { AgentWatch, CollectionMarks, MissingFiles, PairingStore } from "@squurl/data";
 export { ArrivalNotices } from "./ArrivalNotices.ts";
+export { SavesNotice } from "./SavesNotice.ts";
 export { UpdateNotice } from "./UpdateNotice.ts";
 export { ViewTeller } from "./viewTeller.ts";

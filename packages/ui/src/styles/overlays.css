@@ -140,6 +140,10 @@
     display: inline-flex;
     justify-content: center;
   }
+  /* After its label, where only this row of a menu has one: at the edge, as a submenu's sign. */
+  .sq-menu-label + .sq-menu-check {
+    margin-left: auto;
+  }
   .sq-menu-separator {
     height: 0.5px;
     margin: 6px 8px;

@@ -46,6 +46,7 @@ const WORDS = {
   removeAll: "Remove All…",
   removeDetail: "Remove Detail",
   restore: "Restore",
+  saveHere: "Save New Items Here",
   searchName: "Name of the search",
   sort: "Sort Into Collections",
   take: "Take…",

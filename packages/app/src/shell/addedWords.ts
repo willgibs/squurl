@@ -85,8 +85,9 @@ export function failureMessage(failed: AddReport["failed"]): string {
 }
 
 /** A paste, drop or Add while the samples are open goes to the person's own library (w9). */
-export function addedToYourLibrary(count: number): string {
-  return `Added ${plural(count, "item")} to your library`;
+export function addedToYourLibrary(count: number, collection?: string): string {
+  const what = `Added ${plural(count, "item")}`;
+  return collection ? `${what} to ${collection} in your library` : `${what} to your library`;
 }
 
 /**
@@ -122,10 +123,12 @@ export interface AddedToast {
 export function addedToasts(
   files: AddReport | null,
   links: AddReport | null,
-  into: DropInto | null,
+  aimed: DropInto | null,
   /** The samples are open: what was added went to the person's own library, shown by Show. */
   yours = false,
 ): AddedToast | null {
+  // Without a place of its own it went where new items go, when that is a collection.
+  const into = aimed ?? files?.into ?? links?.into;
   const count = (r: AddReport | null) => (r ? r.added.length + (r.filed ?? 0) : 0);
   const fileCount = count(files);
   const linkCount = count(links);
@@ -148,7 +151,7 @@ export function addedToasts(
   }
   if (yours) {
     return {
-      title: addedToYourLibrary(fileCount + linkCount),
+      title: addedToYourLibrary(fileCount + linkCount, into?.name),
       ...under(lines),
       show: [...(files?.added ?? []), ...(links?.added ?? [])],
     };

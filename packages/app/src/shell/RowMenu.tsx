@@ -18,7 +18,7 @@ import { isBoardID, type RailItem, rowOf } from "./Rail.tsx";
 export interface RowMenuAt {
   of: RailItem;
   anchor: RailMenuAnchor;
-  /** On the page of the search that shows: its name is written there. */
+  /** On the page of what shows, beside its name there. A search is renamed there. */
   onPage?: boolean;
 }
 
@@ -26,6 +26,7 @@ export interface RowMenuProps {
   at: RowMenuAt | null;
   onClose(): void;
   collections: readonly Collection[];
+  savesTo: CollectionID | null;
   ctl: CollectionsController;
   searches: readonly KeptSearch[];
   kept: KeptSearches;
@@ -43,6 +44,9 @@ const isBoard = (x: RailItem): x is Board => isBoardID(x.id);
 export function RowMenu(p: RowMenuProps): ReactElement {
   const { at, ctl, kept } = p;
   const [colorFor, setColorFor] = useState<Collection | null>(null);
+  // What the menu was opened beside, for the colors where no row stands.
+  const [beside, setBeside] = useState<Element | null>(null);
+  const place = (id: CollectionID) => rowOf(id) ?? (beside as HTMLElement | null);
   // Back to the row, or to the name's button; to the grid where neither is there any more, as where
   // the name has become a field, which has the focus then.
   const back = (_: unknown, movedOn: boolean) => {
@@ -84,9 +88,14 @@ export function RowMenu(p: RowMenuProps): ReactElement {
             canMove
             {...siblingPlace(own, of.id)}
             finalFocus={back}
-            onOpen={() => p.onOpen(of)}
-            onRename={() => p.onRename(of)}
-            onColor={() => setColorFor(of)}
+            onOpen={at.onPage ? undefined : () => p.onOpen(of)}
+            saves={p.savesTo === of.id}
+            onSaves={() => void ctl.saveHere(p.savesTo === of.id ? null : of)}
+            onRename={at.onPage && !rowOf(of.id) ? undefined : () => p.onRename(of)}
+            onColor={() => {
+              setBeside(at.anchor instanceof Element ? at.anchor : null);
+              setColorFor(of);
+            }}
             onResetCover={() => void ctl.setCover(of, null)}
             onNewBoard={of.itemCount > 0 ? () => p.onNewBoard(of) : undefined}
             onSaveFile={
@@ -108,8 +117,8 @@ export function RowMenu(p: RowMenuProps): ReactElement {
         {colorFor ? (
           <ColorPicker
             c={colorFor}
-            anchor={rowOf(colorFor.id)}
-            finalFocus={() => rowOf(colorFor.id)}
+            anchor={place(colorFor.id)}
+            finalFocus={() => place(colorFor.id)}
             onPick={(hex) => {
               setColorFor(null);
               void ctl.setColor(colorFor, hex);

@@ -173,6 +173,8 @@ export function MenuContent({
 export interface MenuItemProps {
   children: ReactNode;
   icon?: ReactNode;
+  /** After the label: the check of a row that stands among rows without one. */
+  end?: ReactNode;
   /** Shown at the right in secondary text, e.g. "⌘⌫"; pressed while the menu is open, it runs
    * the row (`isShownKey` reads it). */
   shortcut?: string;
@@ -204,6 +206,7 @@ export interface MenuItemProps {
 export function MenuItem({
   children,
   icon,
+  end,
   shortcut,
   onClick,
   disabled,
@@ -253,6 +256,7 @@ export function MenuItem({
     >
       {icon}
       <span className="sq-menu-label">{children}</span>
+      {end}
       {/* The row's visible name is its accessible name; the shortcut is shown, not read. */}
       {shortcut ? (
         <span className="sq-menu-shortcut" aria-hidden="true">

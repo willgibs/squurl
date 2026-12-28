@@ -420,6 +420,11 @@ export function IPhone({
             "On your iPhone, share a picture or a link and choose Save to Squurl. It arrives in your Inbox.",
           ]}
         />
+        <p className="doc-p">
+          Saving for one project? In Squurl, right-click its collection and choose Save New Items
+          Here. What you save on your iPhone, in Chrome or on your Mac goes there, until you choose
+          it again.
+        </p>
       </Section>
       <Section id="needs" title="What it needs">
         <p className="doc-p">

@@ -39,11 +39,13 @@ export const tooManyFor = (room: number): string =>
  */
 export function savedOnBoard(o: {
   saved: boolean;
+  /** The collection it went to. */
+  into?: string | undefined;
   restored: number;
   failures: readonly string[];
 }): { title: string; description?: string[] } | null {
   const [title, ...rest] = [
-    ...(o.saved ? ["Saved to your library"] : []),
+    ...(o.saved ? [`Saved to ${o.into ?? "your library"}`] : []),
     ...(o.restored > 0 ? [`Restored ${plural(o.restored, "item")}`] : []),
     ...o.failures,
   ];

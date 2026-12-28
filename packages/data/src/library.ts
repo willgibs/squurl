@@ -7,12 +7,14 @@ import type {
   ChangeEntity,
   ChangesEvent,
   Collection,
+  CollectionID,
   ItemID,
   KeptSearch,
   LibraryInfoResult,
   MediaReadyEvent,
   MoveChangedEvent,
   Tag,
+  UndoTarget,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Calm } from "./calm.ts";
@@ -32,6 +34,8 @@ export interface LibrarySnapshot {
   info: LibraryInfoResult | null;
   /** In the core's order (position). */
   collections: readonly Collection[];
+  /** The one of them that new saves go to (`collections.saveHere`); null for the Inbox. */
+  savesTo: CollectionID | null;
   tags: readonly Tag[];
   /** The kept searches, in their order. */
   searches: readonly KeptSearch[];
@@ -75,6 +79,7 @@ const INITIAL: LibrarySnapshot = {
   error: null,
   info: null,
   collections: [],
+  savesTo: null,
   tags: [],
   searches: [],
   inboxCount: null,
@@ -103,6 +108,8 @@ export class LibraryStore {
   private snap: LibrarySnapshot = INITIAL;
   private readonly listeners = new Set<() => void>();
   private readonly itemListeners = new Set<(change: ItemChange) => void>();
+  /** The collection that new saves went to and whose deletion has been said, by whoever did it. */
+  savesEndSaid: CollectionID | null = null;
   private unsubscribe: (() => void) | null = null;
   private offReconnect: (() => void) | null = null;
   private dirty = new Set<"info" | "collections" | "tags" | "inbox" | "searches">();
@@ -439,11 +446,29 @@ export class LibraryStore {
     if (this.overlays.delete(token)) this.set({ collections: this.shownCollections() });
   }
 
+  /** Has new saves go to a collection, or to the Inbox for null, and shows it at once. */
+  async saveHere(id: CollectionID | null): Promise<{ undo?: UndoTarget }> {
+    // A list that was asked for before this says how it was.
+    ++this.started.collections;
+    const before = this.snap.savesTo;
+    this.set({ savesTo: id });
+    try {
+      const { activityId } = await this.client.call("collections.saveHere", { id });
+      return activityId ? { undo: { kind: "activity", id: activityId } } : {};
+    } catch (error) {
+      this.set({ savesTo: before });
+      throw error;
+    } finally {
+      void this.loadCollections().catch(() => {});
+    }
+  }
+
   private async loadCollections(): Promise<void> {
     const n = ++this.started.collections;
     let collections: readonly Collection[];
+    let savesTo: CollectionID | undefined;
     try {
-      ({ collections } = await this.client.call("collections.list"));
+      ({ collections, savesTo } = await this.client.call("collections.list"));
     } catch (error) {
       if (n === this.started.collections) this.pictures.expect(false);
       throw error;
@@ -456,6 +481,7 @@ export class LibraryStore {
     }
     const shown = this.shownCollections();
     if (shown !== this.snap.collections) this.set({ collections: shown });
+    if ((savesTo ?? null) !== this.snap.savesTo) this.set({ savesTo: savesTo ?? null });
     this.pictures.follow(collections);
   }
 

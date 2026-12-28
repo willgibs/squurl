@@ -124,7 +124,7 @@ export function CapturePage(props: CapturePageProps): ReactElement {
               <h3 className="sq-capture-empty-title">No folders yet</h3>
               <p className="sq-settings-row-detail">
                 Choose a folder, and every picture, video and web link that appears in it is added
-                to your Inbox.
+                to your library.
               </p>
               {props.onAdd ? <AddFolder onAdd={props.onAdd} limit={props.limit} /> : null}
             </div>
@@ -313,7 +313,7 @@ function PhoneSection({
           <ol>
             <li>Scan this with your iPhone’s camera and add the shortcut.</li>
             <li>In any app, tap Share, then Save to Squurl.</li>
-            <li>What you save arrives in the Inbox here.</li>
+            <li>What you save arrives in the library here.</li>
           </ol>
           <p className="sq-settings-row-detail">
             It travels through your iCloud Drive, in a folder named Squurl. This Mac removes each

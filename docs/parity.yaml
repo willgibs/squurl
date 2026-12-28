@@ -226,6 +226,23 @@ features:
       - packages/app/src/shell/firstLaunch.test.ts
       - packages/app/src/shell/startLayout.test.ts
       - apps/mac-ui/src/hosts.test.ts
+  - id: capture.save-here
+    area: capture
+    does: "One collection can take every new save that names no place: what is pasted, sent from the phone, Chrome or the command line, and what lands in a watched folder. The Inbox says so, every message after a save names it, and an agent's saves still go to the Inbox."
+    by_hand: "A real iPhone's shortcut, with a collection taking new saves."
+    tests:
+      - packages/api/conformance/scenarios/176-where-saves-go.yaml
+      - native/Tests/SquurlCoreTests/SavesHereTests.swift
+      - apps/workbench/tests/interaction/saves-here.spec.ts
+      - apps/mac-ui/real/saves-here.walk.ts
+  - id: capture.after-a-save
+    area: capture
+    does: "After a save the extension's panel says where it went, lets it go elsewhere, and keeps one line on why as the item's note. What was changed in Squurl since is left alone."
+    tests:
+      - packages/api/conformance/scenarios/177-amending-a-save.yaml
+      - packages/api/conformance/scenarios/178-touched-since-the-save.yaml
+      - native/Tests/SquurlCoreTests/TouchedSinceTests.swift
+      - apps/extension/e2e/real-host.e2e.ts
   - id: organize.collections
     area: organize
     does: "Create, rename, delete, reorder and color collections, choose a cover, and put one inside another. An item can be in many."

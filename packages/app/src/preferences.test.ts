@@ -50,6 +50,7 @@ describe("the table", () => {
       "window.textSize",
       "inbox.sortLater",
       "inbox.arrivalsSeen",
+      "saves.to",
       "rediscover.day",
       "rediscover.row",
       "moves.brought",

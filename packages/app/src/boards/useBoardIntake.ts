@@ -107,8 +107,10 @@ export function useBoardIntake(o: {
         failures.push(`Could not restore ${plural(trashed.length, "item")}: ${refusalText(e)}`);
       }
     }
-    const saved = (files?.added.length ?? 0) + (links?.added.length ?? 0);
-    const said = savedOnBoard({ saved: saved > 0, restored: restored.changed, failures });
+    const into = (files?.into ?? links?.into)?.name;
+    const filed = into === undefined ? 0 : (files?.filed ?? 0) + (links?.filed ?? 0);
+    const saved = (files?.added.length ?? 0) + (links?.added.length ?? 0) + filed;
+    const said = savedOnBoard({ saved: saved > 0, into, restored: restored.changed, failures });
     // Its Undo would speak for all that the message says, so it is there for a restore alone.
     const undoable = saved === 0 && failures.length === 0 ? restored.activityIds : [];
     if (said) toast(said.title, undoable, { description: said.description });

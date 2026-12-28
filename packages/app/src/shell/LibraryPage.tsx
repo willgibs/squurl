@@ -172,8 +172,11 @@ export interface LibraryPageProps {
   collections: readonly Collection[];
   /** The kept search that shows, and what is done with it. */
   kept: KeptSearches;
-  /** Opens its menu. */
-  onSearchMenu(kept: KeptSearch, from: Element): void;
+  /** Opens the menu of the collection or the kept search that shows. */
+  onMenu(of: KeptSearch | Collection, from: Element): void;
+  /** The collection that new items go to, and what ends that. */
+  savesTo: Collection | null;
+  onSavesEnd(): void;
   /** What an agent just did in the collection that shows, or null. */
   agentLine: CollectionLineView | null;
   /** What the page of a line of Activity does. */
@@ -310,10 +313,22 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const gridKey = `${over}:${p.generation}`;
   // What it asks for is deleted, a tag or a picture: nothing is found, or the core refuses to look.
   const gone = kept ? search.chips.find((c) => isGone(c, p.kept.gone)) : undefined;
+  // The Inbox says that new items do not come to it.
+  const elsewhere = view === "inbox" ? p.savesTo : null;
+  const SavesElsewhere = usePart(smallPart, elsewhere !== null)?.SavesElsewhere;
   const says = deleting ? (
     <span className="sq-shell-deleting">{deleting}</span>
   ) : nearLine ? (
     nearLine
+  ) : elsewhere && SavesElsewhere ? (
+    <SavesElsewhere
+      c={elsewhere}
+      onOpen={() => {
+        at.go({ view: collectionView(elsewhere.id) });
+        requestAnimationFrame(() => grid.current?.focus());
+      }}
+      onEnd={p.onSavesEnd}
+    />
   ) : (
     line
   );
@@ -356,6 +371,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           }}
           area={area}
           onRoom={setHeadRoom}
+          onMenu={(from) => p.onMenu(collection, from)}
+          onSavesEnd={p.savesTo?.id === collection.id ? p.onSavesEnd : undefined}
         >
           {nearLine ? (
             says
@@ -394,7 +411,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           }}
           onKeepChange={p.kept.onKeepChange}
           onPutBack={p.kept.onPutBack}
-          onMenu={(from) => p.onSearchMenu(kept, from)}
+          onMenu={(from) => p.onMenu(kept, from)}
           says={nearLine ? says : null}
           area={area}
           onRoom={setHeadRoom}

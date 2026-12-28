@@ -236,6 +236,9 @@ export const AGENTS_PAUSED = "Agents are paused";
 export const collectionDot = (name: string, working: boolean): string =>
   working ? `${agentName(name)} is working here` : `Changed by ${agentName(name)}`;
 
+/** The sign of the collection that new items go to. */
+export const SAVES_HERE = "New items go here";
+
 /** Said once when a collection gains its dot. */
 export const collectionChanged = (name: string, collection: string): string =>
   `${agentName(name)} changed ${FSI}${collection}${PDI}`;

@@ -16,7 +16,7 @@ Save images, videos, links and pages from Chrome to Squurl, and keep every desig
 
 Right-click an image, a video, a link or the page and choose Save to Squurl. (A video that only streams has no file to save, and the panel says so.) Or click Squurl in the toolbar to save the page you are on, or capture what it shows, or all of it from top to bottom as one picture. A page you save can come with a picture of what its tab shows; a switch in the panel turns that off.
 
-Choose Pictures lays out the page’s pictures and videos, largest first. Press the ones you want, or save them all. Each item arrives in Squurl’s Inbox with the page it came from.
+Choose Pictures lays out the page’s pictures and videos, largest first. Press the ones you want, or save them all. Each item arrives in Squurl with the page it came from.
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 

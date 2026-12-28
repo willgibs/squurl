@@ -16,7 +16,7 @@ import {
   withOptimisticCollections,
 } from "@squurl/data";
 import { plural } from "../shell/messages.ts";
-import { displayName, typedName } from "./names.ts";
+import { displayName, savesWords, typedName } from "./names.ts";
 import type { CollectionActOptions, CollectionActs } from "./useCollections.ts";
 
 function message(error: unknown): string {
@@ -160,6 +160,16 @@ export function collectionActs({
     }
   };
 
+  const saveHere = async (c: Collection | null) => {
+    if (!store) return;
+    try {
+      const { undo } = await store.saveHere(c?.id ?? null);
+      if (undo) toast(savesWords(c && displayName(c)), undo);
+    } catch (e) {
+      toast(`Could not change where new items go: ${message(e)}`);
+    }
+  };
+
   const remove = (c: Collection, all: readonly Collection[]) => {
     const inside = withChildren(all, c.id).filter((x) => x.id !== c.id);
     const name = displayName(c);
@@ -170,13 +180,17 @@ export function collectionActs({
         : inside.length === 1
           ? `Deleted the collection ${name} and ${displayName(inside[0] as Collection)} inside it`
           : `Deleted the collection ${name} and the ${inside.length} collections inside it`;
+    // New items went to one of them: this says it, so the notice that stands for others' does not.
+    const { savesTo } = store?.getSnapshot() ?? {};
+    const ends = store && savesTo && [c, ...inside].some((x) => x.id === savesTo);
+    if (ends) store.savesEndSaid = savesTo;
     return change(
       "Could not delete the collection",
       (list) => list.filter((x) => x.id !== c.id && x.parentId !== c.id),
       () => deleteCollection(client, c.id),
-      done,
+      ends ? `${done}. ${savesWords(null)}` : done,
     );
   };
 
-  return { create, createWith, rename, setColor, setCover, nest, move, remove };
+  return { create, createWith, rename, setColor, setCover, nest, move, saveHere, remove };
 }

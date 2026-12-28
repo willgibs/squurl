@@ -24,6 +24,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "search.keep": { titles: ["Keep Search", "Keep Change to Search"] },
   "library.add": one("Add…"),
   "library.bringIn": one("Bring In a Folder…"),
+  "collection.saveHere": one("Save New Items Here"),
   "collection.saveFile": one("Save Collection as File…"),
   "item.openFocused": one("Open"),
   "selection.reveal": one("Show in Finder"),
