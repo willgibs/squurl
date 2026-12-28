@@ -43,6 +43,8 @@ class Film extends EventTarget {
   anew = 0;
   /** So many seeks end and leave the picture that was there; Infinity: until it has read anew. */
   stale = 0;
+  /** So many helps change nothing: neither another seek nor reading anew. */
+  deaf = 0;
   readonly videoTracks = [new Track(() => this.readAnew())];
   private at = 0;
   private asks: ((now: number, meta: object) => void)[] = [];
@@ -58,6 +60,10 @@ class Film extends EventTarget {
   }
   private readAnew(): void {
     this.anew++;
+    if (this.deaf > 0) {
+      this.deaf--;
+      return;
+    }
     this.resting = false;
     if (this.stale === Infinity) this.stale = 0;
     if (this.seeking) this.go(this.at);
@@ -67,8 +73,9 @@ class Film extends EventTarget {
     this.timer = setTimeout(() => {
       this.seeking = this.at !== to;
       this.dispatchEvent(new Event("seeked"));
-      if (this.stale > 0) {
-        this.stale--;
+      if (this.stale > 0 || this.deaf > 0) {
+        if (this.stale > 0) this.stale--;
+        else this.deaf--;
         return;
       }
       const part = to / EACH;
@@ -355,19 +362,63 @@ describe("a seek that ends with the picture that was there", () => {
     expect([film.seen, film.anew, film.paused]).toEqual([20, anew, true]);
   });
 
-  it("is let be after a few tries, and where it plays", async () => {
+  it("is helped on past six helps that did nothing", async () => {
     film.pause();
     await pass(50);
-    let asked = 0;
-    film.addEventListener("seeked", () => asked++);
-    film.stale = 100;
+    // The jump's own seek leaves the picture, and so do six helps.
+    film.stale = 1;
+    film.deaf = 6;
     reel.take(0.8);
-    await pass(5000);
-    expect([asked <= 5, film.stale > 90]).toEqual([true, true]);
-    asked = 0;
+    await pass(600);
+    expect(film.seen).not.toBe(20);
+    await pass(3000);
+    expect([film.seen, film.deaf, film.paused]).toEqual([20, 0, true]);
+  });
+
+  it("is helped later and later, and let be after ten seconds, or where it plays", async () => {
+    film.pause();
+    await pass(50);
+    const asked: number[] = [];
+    film.addEventListener("seeked", () => asked.push(performance.now()));
+    film.stale = 1000;
+    const from = performance.now();
+    reel.take(0.8);
+    await pass(60_000);
+    const waits = asked.slice(1).map((at, i) => at - (asked[i] as number));
+    expect(waits.length).toBeGreaterThan(3);
+    expect(waits).toEqual([...waits].sort((a, b) => a - b));
+    expect((asked.at(-1) as number) - from).toBeGreaterThan(5000);
+    expect((asked.at(-1) as number) - from).toBeLessThan(10_000);
+    asked.length = 0;
     await film.play();
     reel.take(0.4);
     await pass(5000);
-    expect(asked).toBe(1);
+    expect(asked.length).toBe(1);
+  });
+
+  it("ends in what was asked for next", async () => {
+    film.pause();
+    await pass(50);
+    film.stale = 1000;
+    reel.take(0.8);
+    await pass(1500);
+    film.stale = 0;
+    reel.take(0.2);
+    await pass(20_000);
+    expect([film.seen, film.currentTime]).toEqual([5, 0.2]);
+  });
+
+  it("is at the moment that was asked for, not at the middle of its frame", async () => {
+    film.pause();
+    await pass(50);
+    for (const [to, seen] of [
+      [0.99, 24],
+      [0, 0],
+    ] as const) {
+      film.stale = 1;
+      reel.take(to);
+      await pass(500);
+      expect([film.seen, film.currentTime]).toEqual([seen, to]);
+    }
   });
 });
