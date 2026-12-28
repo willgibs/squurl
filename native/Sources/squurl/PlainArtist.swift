@@ -52,13 +52,15 @@
             let things = sheet.nodes.filter { $0.frame == nil }
             let frames = sheet.nodes.filter { frame in
                 frame.frame != nil
-                    && things.contains {
-                        guard $0.frameId == nil else { return $0.frameId == frame.id }
-                        let box = Self.box($0)
-                        return Self.box(frame).contains(CGPoint(x: box.midX, y: box.midY))
-                    }
+                    && things.contains { Self.holds(frame, $0) }
             }
-            let pages = frames.isEmpty ? [sheet.nodes.map(Self.box)] : frames.map { [Self.box($0)] }
+            var pages = frames.isEmpty ? [sheet.nodes.map(Self.box)] : frames.map { [Self.box($0)] }
+            let shown = things.filter { thing in
+                frames.isEmpty || frames.contains { Self.holds($0, thing) }
+            }
+            if sheet.credits, Self.isCredited(shown, sheet.records) {
+                pages.append([CGRect(x: 0, y: 0, width: 400, height: 300)])
+            }
             guard pages.count <= API.Limits.boardPdfPagesMax else {
                 throw BoardArtistError.tooManyPages(pages.count)
             }
@@ -74,6 +76,20 @@
             context.closePDF()
             let size = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int
             return DrawnPages(pages: pages.count, bytes: size ?? 0)
+        }
+
+        private static func holds(_ frame: API.BoardNode, _ thing: API.BoardNode) -> Bool {
+            guard thing.frameId == nil else { return thing.frameId == frame.id }
+            let box = box(thing)
+            return Self.box(frame).contains(CGPoint(x: box.midX, y: box.midY))
+        }
+
+        /// Whether any of these is an item that says who made it or where it is from.
+        private static func isCredited(_ things: [API.BoardNode], _ records: [API.Item]) -> Bool {
+            let shown = Set(things.compactMap { $0.item?.itemId })
+            return records.contains {
+                shown.contains($0.id) && ($0.author ?? $0.sourceUrl ?? $0.url) != nil
+            }
         }
 
         private static func box(_ node: API.BoardNode) -> CGRect {

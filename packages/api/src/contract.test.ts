@@ -123,6 +123,7 @@ test("a board's PDF is the app's alone: it has a ground, and MCP does not name i
   const id = "brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
   expect(BoardsPdfParams.safeParse({ id, background: "dark" }).success).toBe(true);
   expect(BoardsPdfParams.safeParse({ id, background: "none" }).success).toBe(false);
+  expect(BoardsPdfParams.safeParse({ id, credits: true }).success).toBe(true);
 });
 
 test("a visit to a link's page is never MCP's, and its undo needs what giving a picture needs", () => {

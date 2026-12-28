@@ -608,13 +608,21 @@ export const BoardsPdfParams = named(
     id: BoardID,
     /** Default light. */
     background: BoardPageBackground.optional(),
+    /**
+     * After the board's own pages come some that say who made the items on them and where they are
+     * from. Default false.
+     */
+    credits: z.boolean().optional(),
   }),
 );
 
 export const BoardsPdfResult = named(
   "BoardsPdfResult",
   z.object({
-    /** One for each frame with something in it; 1 for a board without such frames. */
+    /**
+     * One for each frame with something in it, 1 for a board without such frames; and those of the
+     * credits, where they were asked for and there are any.
+     */
     pages: z.int().min(1),
     /** The size of the PDF. */
     bytes: z.int().min(1),

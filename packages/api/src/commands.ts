@@ -868,7 +868,7 @@ export const commands = [
   command({
     name: "boards.pdf",
     summary:
-      "Draw a board as a PDF, a page for each frame in the order Present shows them, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.",
+      "Draw a board as a PDF, a page for each frame in the order Present shows them and with `credits` who made what is on them at its end, and say how many pages and bytes it has. The file itself goes where the person puts it, through the app. Refused CONFLICT board_empty or board_too_large. Only the app.",
     params: BoardsPdfParams,
     result: BoardsPdfResult,
     scope: "read",

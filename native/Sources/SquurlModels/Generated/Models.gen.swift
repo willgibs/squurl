@@ -2783,27 +2783,32 @@ extension API {
     public struct BoardsPdfParams: APIPayload {
         public var id: BoardID
         public var background: BoardPageBackground?
+        public var credits: Bool?
 
-        public init(id: BoardID, background: BoardPageBackground? = nil) {
+        public init(id: BoardID, background: BoardPageBackground? = nil, credits: Bool? = nil) {
             self.id = id
             self.background = background
+            self.credits = credits
         }
 
         private enum CodingKeys: String, CodingKey {
             case id
             case background
+            case credits
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.id = try c.decode(BoardID.self, forKey: .id)
             self.background = try c.decodeAbsentOrValue(BoardPageBackground.self, forKey: .background)
+            self.credits = try c.decodeAbsentOrValue(Bool.self, forKey: .credits)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(id, forKey: .id)
             try c.encodeIfPresent(background, forKey: .background)
+            try c.encodeIfPresent(credits, forKey: .credits)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {

@@ -525,6 +525,7 @@ export interface BoardsListResult {
 export interface BoardsPdfParams {
   id: BoardID;
   background?: BoardPageBackground | undefined;
+  credits?: boolean | undefined;
 }
 
 export interface BoardsPdfResult {

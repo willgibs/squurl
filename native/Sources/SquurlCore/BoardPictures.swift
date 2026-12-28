@@ -18,6 +18,8 @@ public struct BoardSheet: Encodable, Sendable {
     public var scale: Double
     public var maxSide: Int
     public var background: API.BoardBackground
+    /// Only of a PDF: whether pages that say who made what follow the board's own.
+    public var credits = false
 
     public init(
         nodes: [API.BoardNode], items: [API.BoardItem], records: [API.Item], missing: [ItemID] = [],
@@ -232,6 +234,7 @@ extension Core {
         }
         var sheet = try await sheet(found.nodes, found.items, for: "boards.pdf")
         sheet.background = params.background == .dark ? .dark : .light
+        sheet.credits = params.credits == true
         return try await self.drawn("boards.pdf", "pdf") { [sheet] artist, file in
             try await artist.drawPages(sheet, title: found.board.name, to: file, drawn: drawn)
         }

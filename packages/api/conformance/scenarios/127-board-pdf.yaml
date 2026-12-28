@@ -1,8 +1,8 @@
 name: board-pdf
 description: >-
-  boards.pdf has a page for each frame with something in it, or one for a board without any; only the
-  app may ask for it, and nothing is written down of it.
-covers: [boards.create, boards.applyOps, boards.pdf, history.list]
+  boards.pdf has a page for each frame with something in it, or one for a board without any, and one
+  for the credits where somebody made what is on them; only the app may ask for it, and nothing is written down of it.
+covers: [boards.create, boards.applyOps, boards.pdf, items.add, history.list]
 clients:
   agent: { kind: agent, name: Looker, scopes: [read, canvas, organize] }
   line: { kind: cli, name: Terminal, scopes: [read, canvas, organize] }
@@ -52,6 +52,36 @@ steps:
   - call: boards.pdf
     note: two frames show something, one of them a thing that only lies there
     params: { id: "${board}", background: dark }
+    expect: { result: { pages: 2 } }
+  - call: boards.pdf
+    note: nothing on it says who made it, so there are no credits to give
+    params: { id: "${board}", credits: true }
+    expect: { result: { pages: 2 } }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: url, url: "https://example.org/plates/7", title: Plate 7, author: Lena Orsund }
+    save: { plate: result.outcomes.0.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 0, y: 3000, w: 100, h: 100, item: { itemId: "${plate}" } } }
+  - call: boards.pdf
+    note: nor does what lies outside the frames, which is on no page
+    params: { id: "${board}", credits: true }
+    expect: { result: { pages: 2 } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - { op: add, node: { x: 1120, y: 20, w: 100, h: 100, item: { itemId: "${plate}" } } }
+  - call: boards.pdf
+    note: a page of credits follows the board's own
+    params: { id: "${board}", credits: true }
+    expect: { result: { pages: 3 } }
+  - call: boards.pdf
+    params: { id: "${board}" }
     expect: { result: { pages: 2 } }
   - call: boards.pdf
     as: agent

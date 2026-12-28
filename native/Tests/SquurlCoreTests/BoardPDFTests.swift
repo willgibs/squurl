@@ -56,8 +56,9 @@ import Testing
         #expect(last.sheet.nodes.count == 2 && last.sheet.background == .dark)
         #expect(Set(last.sheet.records.map(\.id.rawValue)) == Set(notes))
         #expect(files(h.core).isEmpty)
-        try await app.send("boards.pdf", ["id": id])
-        #expect(artist.last?.sheet.background == .light)
+        #expect(!last.sheet.credits)
+        try await app.send("boards.pdf", ["id": id, "credits": true])
+        #expect(artist.last?.sheet.background == .light && artist.last?.sheet.credits == true)
     }
 
     /// The app's own hands get the file, and hear of every page.
