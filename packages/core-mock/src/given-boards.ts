@@ -110,7 +110,8 @@ export function seedBoards(
           ...(boxes[i] as LayoutBox),
           ...(frameId ? { frameId } : {}),
           itemId: picture.id,
-          item: picture.take ? { take: picture.take } : {},
+          item: {},
+          ...(picture.take ? { take: picture.take } : {}),
         });
       });
     }

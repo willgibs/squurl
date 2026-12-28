@@ -20,7 +20,7 @@ import {
   startPlaces,
   usePictureCaptions,
 } from "@squurl/app/parts";
-import { type Condition, ItemRecords } from "@squurl/data";
+import { type ActivitySession, type Condition, ItemRecords } from "@squurl/data";
 import { ActivityPage, PairingPanel, ToastProvider, TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -265,11 +265,12 @@ async function said(f: Facts): Promise<string> {
       .querySelector(`img[src$="/${fileOf(item)}.webp"]`)
       ?.closest(".sq-node")
       ?.setAttribute("data-heard", String(i));
+  world.querySelector('[data-heard="0"]')?.setAttribute("data-now", "");
   return within(['class="up sq-board"'], world);
 }
 
 /** Settings › Activity, of which the page shows the list. */
-const activity = (sessions: Facts["before"]): ReactElement => (
+const activity = (sessions: ActivitySession[]): ReactElement => (
   <ActivityPage
     sessions={sessions}
     undoing={new Set()}
@@ -379,18 +380,7 @@ export async function renderParts() {
     });
   }
 
-  const listed = (sessions: Facts["before"]) =>
-    drawn(activity(sessions), ".sq-activity-panel", ".sq-activity-undo");
-  const before = await listed(f.before);
-  // What an agent changed, without what it only looked at.
-  const session = await listed(
-    f.before.slice(0, 1).map((s) => ({ ...s, changes: s.changes.filter((c) => !c.read) })),
-  );
-  const after = await listed(f.after);
-  // The change as it reads once undone lies beside itself, unseen until it is.
-  const undone = after.querySelector(".sq-activity-row") as HTMLElement;
-  undone.setAttribute("hidden", "");
-  before.querySelector(".sq-activity-row")?.after(undone.cloneNode(true));
+  const session = await drawn(activity([f.session]), ".sq-activity-panel", ".sq-activity-undo");
 
   return {
     followed: pictureOf(f.followed),
@@ -443,7 +433,6 @@ export async function renderParts() {
         ".sq-pairing-allow",
       ),
     ),
-    activity: within(ACTIVITY, before),
     session: within(ACTIVITY, session),
   };
 }

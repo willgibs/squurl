@@ -10,9 +10,16 @@ it("reads what the page shows from the sample library as it is", async () => {
   expect(facts.shelves[0]?.name).toBe(first?.state.current?.offer?.name);
   expect(facts.shelves[0]?.files).not.toContain(fileOf(facts.followed));
   expect(second?.state.left).toBe((first?.state.left ?? 0) - 1);
-  // The change an agent made is there twice: as it was, and taken back.
-  expect(facts.before[0]?.changes[0]?.undoneAt).toBeUndefined();
-  expect(facts.after[0]?.changes[0]?.undoneAt).toBeDefined();
+  // What an agent changed can be taken back.
+  expect(facts.session.changes.map((c) => c.read === undefined && c.undoneAt)).toEqual(
+    facts.session.changes.map(() => undefined),
+  );
+  // What it reads of a picture on a board is what stands under it there, and its own colors.
+  expect(facts.heard.map((one) => fileOf(one.item))).toEqual(choices.said.pictures);
+  for (const { lead, words, colors } of facts.heard) {
+    expect(`${lead}${words}`).not.toBe("");
+    expect(colors.length).toBeGreaterThan(2);
+  }
 });
 
 it("names every choice that does not fit the set, and where it is made", async () => {
@@ -22,6 +29,7 @@ it("names every choice that does not fit the set, and where it is made", async (
     word: "zeppelin",
     shelves: ["Spaces", "Zeppelins"],
     board: "Zeppelins",
+    said: { board: "Daylight", pictures: ["space-14"] },
   };
   const said = await readFacts(unfit).then(
     () => "",
@@ -32,4 +40,5 @@ it("names every choice that does not fit the set, and where it is made", async (
   expect(said).toContain('"zeppelin" finds 0 pictures (home.word)');
   expect(said).toContain('there is no collection "Zeppelins" (home.shelves)');
   expect(said).toContain('there is no board "Zeppelins" (home.board, boards)');
+  expect(said).toContain('"Daylight" does not say what space-14 is for (home.said)');
 });

@@ -20,21 +20,14 @@ import choices from "../../content/samples.json" with { type: "json" };
 
 /** Fewer than this leave the sheet of answers half empty. */
 const LEAST_FOUND = 5;
-/** Two agents, and when the page says each thing was done, newest first. */
+/** An agent, and when the page says each thing was done, newest first. */
 const FILER = {
   name: "Claude Desktop",
   batch: "bat_01M2ZA4T0000000000000000F1" as BatchID,
   day: 13,
-  times: ["21:42", "21:41", "21:40", "21:38"],
+  times: ["21:42", "21:41", "21:40"],
 };
-const READER = {
-  name: "VS Code",
-  batch: "bat_01M2ZA4T0000000000000000R1" as BatchID,
-  day: 12,
-  times: ["14:05"],
-};
-const READ = 24;
-/** When the page's list of what agents did is looked at. */
+/** When the list of what it did is looked at. */
 export const NOW = Date.UTC(2026, 10, 13, 21, 45);
 
 const at = (day: number, time: string) => `2026-11-${day}T${time}:00.000Z`;
@@ -204,7 +197,7 @@ export async function readFacts(home: typeof choices = choices) {
     board,
     said,
     heard: heard.flatMap((one) => one ?? []),
-    ...(await agents(offer.name)),
+    session: await agent(offer.name),
   };
 }
 
@@ -270,11 +263,10 @@ async function sorted(
 }
 
 /**
- * What agents did, in the core's own words: on a library that lacks one collection, an agent makes
- * it after three searches, files its pictures there and tags them; another agent only read. Then
- * the person takes back the last change.
+ * What an agent changed, in the core's own words: on a library that lacks one collection, it makes
+ * the collection, files its pictures there and tags them.
  */
-async function agents(name: string) {
+async function agent(name: string): Promise<ActivitySession> {
   const inside = (i: { collections?: string[] }) => i.collections?.includes(name);
   const files = new Set(library.items.filter(inside).map((i) => i.sourceUrl));
   const mock = new MockLibrary({
@@ -287,21 +279,15 @@ async function agents(name: string) {
       ),
     },
   });
-  const client = (as?: string) =>
-    createCoreClient(inProcessTransport(mock.connect(as ? { name: as, kind: "agent" } : {})));
-  const [app, reader, filer] = [client(), client(READER.name), client(FILER.name)];
+  const app = createCoreClient(inProcessTransport(mock.connect()));
+  const filer = createCoreClient(
+    inProcessTransport(mock.connect({ name: FILER.name, kind: "agent" })),
+  );
 
   const { rows } = await app.call("items.query", { limit: 500 });
   const { items } = await app.call("items.get", { ids: rows.map(([id]) => id) });
   const itemIds = items.filter((i) => files.has(i.sourceUrl)).map((i) => i.id);
-  await reader.call(
-    "items.get",
-    { ids: rows.slice(0, READ).map(([id]) => id) },
-    { batchId: READER.batch },
-  );
   const { batch: batchId } = FILER;
-  for (let i = 0; i < 3; i++)
-    await filer.call("items.query", { filter: { text: name } }, { batchId });
   const { collection } = await filer.call("collections.create", { name }, { batchId });
   await filer.call("collections.addItems", { id: collection.id, itemIds }, { batchId });
   const tag = name.toLowerCase().replace(/s$/, "");
@@ -309,28 +295,14 @@ async function agents(name: string) {
 
   const activity = new ActivityStore(app);
   await activity.start();
-  const before = sessionsOf(activity);
-  const change = before[0]?.changes[0];
-  if (!change) throw new Error("the sample library: an agent's session has nothing to undo");
-  await app.call("history.undo", { target: { kind: "activity", id: change.id } });
-  await activity.refresh();
-  const after = sessionsOf(activity);
+  const [done] = activity.getSnapshot().sessions;
   activity.dispose();
-  return { before, after };
-}
-
-/** The sessions at the page's times: in the library made here all of it took a moment. */
-function sessionsOf(activity: ActivityStore): ActivitySession[] {
-  return activity.getSnapshot().sessions.map((s) => {
-    const { day, times } = s.clientName === FILER.name ? FILER : READER;
-    return {
-      ...s,
-      startedAt: at(day, times.at(-1) as string),
-      changes: s.changes.map((c, i) => ({
-        ...c,
-        at: at(day, times[i] as string),
-        ...(c.undoneAt === undefined ? {} : { undoneAt: new Date(NOW).toISOString() }),
-      })),
-    };
-  });
+  if (!done) throw new Error("the sample library: an agent's session is not listed");
+  // At the page's times: in the library made here all of it took a moment.
+  const { day, times } = FILER;
+  return {
+    ...done,
+    startedAt: at(day, times.at(-1) as string),
+    changes: done.changes.map((c, i) => ({ ...c, at: at(day, times[i] as string) })),
+  };
 }

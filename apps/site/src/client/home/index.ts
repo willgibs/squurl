@@ -3,10 +3,10 @@
 // and plays each panel's scene while it is looked at.
 import { springEasing } from "@squurl/tokens";
 import { LIVE_QUERY } from "../protocol.ts";
-import { runActivity } from "./activity.ts";
 import { runBoard } from "./board.ts";
 import { runFinder } from "./finder.ts";
 import { runLive } from "./live.ts";
+import { runSaid } from "./said.ts";
 import { quiet, wait, whenLoaded } from "./scenes.ts";
 import { runSteps } from "./steps.ts";
 
@@ -76,5 +76,5 @@ if (matchMedia(LIVE_QUERY).matches) {
 runFinder($("find"));
 runSteps($("steps"));
 runBoard($("table"));
-runActivity($("kept"));
+runSaid($("said"));
 rise($("rise"));

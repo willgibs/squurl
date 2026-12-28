@@ -4,7 +4,7 @@
 // holding two markers. This plugin replaces them with the page's head tags and body from
 // src/content/pages.tsx, before Vite processes the HTML, so the first response is the whole page.
 //
-// Two pages show parts of the app itself. The app's own components draw those while the site is
+// Three pages show parts of the app itself, or what is in its sample library. The app's own components draw those while the site is
 // built (parts/), and src/client/parts.css keeps the app's rules for them (page-styles.ts).
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
@@ -19,6 +19,7 @@ import { releaseFiles } from "./release-files.ts";
 export const PAGES = [
   "index",
   "privacy",
+  "work",
   "agents",
   "iphone",
   "guides",
@@ -32,7 +33,7 @@ export const HEAD_MARK = "<!--page:head-->";
 export const BODY_MARK = "<!--page:body-->";
 
 /** The pages that show parts of the app, and so link src/client/parts.css. */
-const WITH_PARTS: readonly PageKey[] = ["index", "agents"];
+const WITH_PARTS: readonly PageKey[] = ["index", "agents", "work"];
 
 interface Rendered {
   head: string;

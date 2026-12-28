@@ -677,3 +677,127 @@
     display: grid;
   }
 }
+
+/* ---- /work: a picture over another app, two captions, and a stack ---- */
+
+.guide-sight {
+  position: relative;
+  aspect-ratio: 4 / 3;
+}
+
+.guide-sight-app {
+  position: absolute;
+  inset: 0 12% 12% 0;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow:
+    var(--sheet-edge),
+    0 12px 32px -16px rgba(20, 20, 30, 0.24);
+}
+
+.guide-sight-app i {
+  position: relative;
+  float: left;
+  width: 9px;
+  height: 9px;
+  margin: 14px -7px 0 14px;
+  border-radius: 50%;
+  background: var(--track);
+}
+
+.guide-sight-app b {
+  position: absolute;
+  inset: 52px 60% 24px 24px;
+  border-radius: 8px;
+  background: var(--track);
+}
+
+.guide-sight-app b:nth-of-type(2) {
+  inset: 52px 24px 54% 43%;
+}
+
+.guide-sight-app b:nth-of-type(3) {
+  inset: calc(46% + 12px) 24px 24px 43%;
+}
+
+.guide-sight img {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 46%;
+  height: auto;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.2),
+    0 24px 48px -16px rgba(20, 20, 30, 0.5);
+}
+
+/* As on a board (canvas.css, .sq-take). */
+.guide-captioned {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.guide-captioned img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+.guide-captioned figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.guide-captioned b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* The app's mark before Not This. */
+.guide-not::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: linear-gradient(var(--page), var(--page)) center / 6px 1.5px no-repeat var(--ink);
+  vertical-align: -1.5px;
+}
+
+/* The app's own stack: two more sheets look out under the picture. */
+.guide-stack {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 14px;
+}
+
+.guide-stack img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.guide-stack::before,
+.guide-stack::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 50% 4% -7px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 18%, var(--page));
+}
+
+.guide-stack::before {
+  z-index: -2;
+  inset: 50% 8% -14px;
+  background: color-mix(in srgb, var(--ink) 10%, var(--page));
+}
