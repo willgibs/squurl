@@ -186,6 +186,8 @@ const RULES: readonly Rule[] = [
   // The wall, which few of its files show by a call of their own: it draws what the core sends, piece by
   // piece. Smoke waits for its first cards, and the walks press them.
   [/^packages\/(app)\/src\/grid\//, (_, folder) => [...CORE, ...usersOf(folder)]],
+  // The board, which never calls the core itself: smoke opens one in the app, moves things and types on it.
+  [/^packages\/(canvas)\/src\//, (_, folder) => ["smoke", ...usersOf(folder)]],
   [/^packages\/([^/]+)\//, (path, folder) => [...asksTheCore(path), ...usersOf(folder)]],
   [/^apps\/workbench\/(baselines|tests\/snap)\//, ["ui-snap"]],
   [/^apps\/workbench\/tests\/interaction\//, ["ui-test"]],

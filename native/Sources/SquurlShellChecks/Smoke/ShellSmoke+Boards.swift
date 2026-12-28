@@ -300,7 +300,10 @@ extension ShellSmoke {
               return null;
             };
             const editor = () => open()?.querySelector(".sq-node__words[data-editing]");
-            open().dispatchEvent(new MouseEvent("dblclick", { ...bare(), bubbles: true, cancelable: true }));
+            // Both clicks come before it, as from a hand: a board takes no double click that began elsewhere.
+            const at = { ...bare(), bubbles: true, cancelable: true };
+            for (const [type, detail] of [["click", 1], ["click", 2], ["dblclick", 2]])
+              open().dispatchEvent(new MouseEvent(type, { ...at, detail }));
             if (await until(editor, "the place for words")) {
               const el = editor();
               for (const letter of "Living room") document.execCommand("insertText", false, letter);
