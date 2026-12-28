@@ -335,6 +335,8 @@ export const BOARD_TEXT_MAX = 10_000;
  * a whole board always fits in one request, and what is kept of it for undo stays in the megabytes.
  */
 export const BOARD_WORDS_MAX = 1_000_000;
+/** The most characters (code points) in the line that says what a picture on a board is for. */
+export const BOARD_TAKE_WORDS_MAX = 140;
 /** The most things a board's preview holds: past it, those nearest the top left corner. */
 export const BOARD_PREVIEW_MAX = 60;
 /** The most things a board.changed event carries; past it, `truncated` says to read the board. */
@@ -350,6 +352,8 @@ export const BOARD_EVENT_NODES_MAX = 500;
  */
 export const BOARD_BYTES_AT_ONCE = 20_000_000;
 export const BOARD_BYTES_PER_DAY = 40_000_000;
+/** The most parts of pictures one items.partColors call measures. */
+export const PART_COLORS_MAX = 24;
 /** The longest side of a board's picture, in pixels; a larger one is drawn at a smaller scale. */
 export const BOARD_PICTURE_MAX_SIDE = 8192;
 /** The most pages a board's PDF has (`boards.pdf`): one for each frame with something in it. */

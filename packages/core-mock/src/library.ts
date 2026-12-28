@@ -159,6 +159,8 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.media": (r: ResultOf<"items.media">) => r.media.length,
   "items.sheet": (r: ResultOf<"items.sheet">) => r.entries.length,
   "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
+  "items.partColors": (r: ResultOf<"items.partColors">) =>
+    r.parts.filter((p) => p.state === "ready").length,
   "items.pages": () => 1,
   "items.pageText": (r: ResultOf<"items.pageText">) => r.texts.length,
   "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,

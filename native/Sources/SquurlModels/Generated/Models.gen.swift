@@ -1581,60 +1581,76 @@ extension API {
     public struct BoardItemInput: APIPayload {
         public var itemId: ItemID
         public var crop: BoardCrop?
+        public var take: BoardTake?
 
-        public init(itemId: ItemID, crop: BoardCrop? = nil) {
+        public init(itemId: ItemID, crop: BoardCrop? = nil, take: BoardTake? = nil) {
             self.itemId = itemId
             self.crop = crop
+            self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case itemId
             case crop
+            case take
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.itemId = try c.decode(ItemID.self, forKey: .itemId)
             self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+            self.take = try c.decodeAbsentOrValue(BoardTake.self, forKey: .take)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(itemId, forKey: .itemId)
             try c.encodeIfPresent(crop, forKey: .crop)
+            try c.encodeIfPresent(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
             }
+            if let v = self.take {
+                v.validate(at: path + ".take", into: &issues)
+            }
         }
     }
 
     public struct BoardItemPatch: APIPayload {
         public var crop: Patch<BoardCrop>
+        public var take: Patch<BoardTake>
 
-        public init(crop: Patch<BoardCrop> = .keep) {
+        public init(crop: Patch<BoardCrop> = .keep, take: Patch<BoardTake> = .keep) {
             self.crop = crop
+            self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case crop
+            case take
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.crop = try c.decodePatch(BoardCrop.self, forKey: .crop)
+            self.take = try c.decodePatch(BoardTake.self, forKey: .take)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodePatch(crop, forKey: .crop)
+            try c.encodePatch(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if case .set(let v) = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
+            }
+            if case .set(let v) = self.take {
+                v.validate(at: path + ".take", into: &issues)
             }
         }
     }
@@ -1898,32 +1914,40 @@ extension API {
     public struct BoardNodeItem: APIPayload {
         public var itemId: ItemID?
         public var crop: BoardCrop?
+        public var take: BoardTake?
 
-        public init(itemId: ItemID? = nil, crop: BoardCrop? = nil) {
+        public init(itemId: ItemID? = nil, crop: BoardCrop? = nil, take: BoardTake? = nil) {
             self.itemId = itemId
             self.crop = crop
+            self.take = take
         }
 
         private enum CodingKeys: String, CodingKey {
             case itemId
             case crop
+            case take
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
             self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+            self.take = try c.decodeAbsentOrValue(BoardTake.self, forKey: .take)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodeIfPresent(itemId, forKey: .itemId)
             try c.encodeIfPresent(crop, forKey: .crop)
+            try c.encodeIfPresent(take, forKey: .take)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
+            }
+            if let v = self.take {
+                v.validate(at: path + ".take", into: &issues)
             }
         }
     }
@@ -2229,6 +2253,51 @@ extension API {
             APICheck.number(Double(self.x), at: path + ".x", min: -1000000, max: 1000000, into: &issues)
             APICheck.number(Double(self.y), at: path + ".y", min: -1000000, max: 1000000, into: &issues)
         }
+    }
+
+    /// What a picture is on this board for: what to take from it, or to leave. It says at least one of kinds and words, and stands under the picture as its caption.
+    public struct BoardTake: APIPayload {
+        public var kinds: [BoardTakeKind]
+        public var words: String?
+
+        public init(kinds: [BoardTakeKind], words: String? = nil) {
+            self.kinds = kinds
+            self.words = words
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kinds
+            case words
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.kinds = try c.decode([BoardTakeKind].self, forKey: .kinds)
+            self.words = try c.decodeAbsentOrValue(String.self, forKey: .words)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(kinds, forKey: .kinds)
+            try c.encodeIfPresent(words, forKey: .words)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.kinds.count, at: path + ".kinds", max: 6, into: &issues)
+            if let v = self.words {
+                APICheck.string(v, at: path + ".words", min: 1, max: 140, into: &issues)
+            }
+        }
+    }
+
+    /// What of a picture is meant: its color, its type (the letters), its layout, its mood or a detail. not_this turns it around: with others, leave those alone; by itself, leave all of it alone.
+    public enum BoardTakeKind: String, Codable, Hashable, Sendable, CaseIterable {
+        case color = "color"
+        case type = "type"
+        case layout = "layout"
+        case mood = "mood"
+        case detail = "detail"
+        case notThis = "not_this"
     }
 
     public enum BoardTextAlign: String, Codable, Hashable, Sendable, CaseIterable {
@@ -6830,6 +6899,36 @@ extension API {
         }
     }
 
+    public struct ItemsPartColorsParams: APIPayload {
+        public var parts: [PicturePart]
+
+        public init(parts: [PicturePart]) {
+            self.parts = parts
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.parts.count, at: path + ".parts", min: 1, max: 24, into: &issues)
+            for (i0, e0) in self.parts.enumerated() {
+                e0.validate(at: path + ".parts" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsPartColorsResult: APIPayload {
+        public var parts: [PartColors]
+
+        public init(parts: [PartColors]) {
+            self.parts = parts
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.parts.count, at: path + ".parts", max: 24, into: &issues)
+            for (i0, e0) in self.parts.enumerated() {
+                e0.validate(at: path + ".parts" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
     public struct ItemsQueryParams: APIPayload {
         public var filter: ItemFilter?
         public var sort: ItemSort?
@@ -8957,6 +9056,66 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.color), at: path + ".color", min: 0, max: 16777215, into: &issues)
             APICheck.number(Double(self.share), at: path + ".share", min: 1, max: 1000, into: &issues)
+        }
+    }
+
+    public struct PartColors: APIPayload {
+        public var id: ItemID
+        public var state: PartColorsState
+        public var palette: [PaletteEntry]
+
+        public init(id: ItemID, state: PartColorsState, palette: [PaletteEntry]) {
+            self.id = id
+            self.state = state
+            self.palette = palette
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.palette.count, at: path + ".palette", max: 6, into: &issues)
+            for (i0, e0) in self.palette.enumerated() {
+                e0.validate(at: path + ".palette" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    /// ready: measured. pending: the picture's preview is still being made; ask again after media.ready. none: no such item, or it has no picture that can be read.
+    public enum PartColorsState: String, Codable, Hashable, Sendable, CaseIterable {
+        case ready = "ready"
+        case pending = "pending"
+        case none = "none"
+    }
+
+    /// An item's picture, or a part of it, such as the one a board shows.
+    public struct PicturePart: APIPayload {
+        public var id: ItemID
+        public var crop: BoardCrop?
+
+        public init(id: ItemID, crop: BoardCrop? = nil) {
+            self.id = id
+            self.crop = crop
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case crop
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.crop = try c.decodeAbsentOrValue(BoardCrop.self, forKey: .crop)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(crop, forKey: .crop)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.crop {
+                v.validate(at: path + ".crop", into: &issues)
+            }
         }
     }
 

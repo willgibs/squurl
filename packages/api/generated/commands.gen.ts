@@ -27,6 +27,7 @@ export const commandNames = [
   "items.pageText",
   "items.matches",
   "items.similar",
+  "items.partColors",
   "items.runs",
   "items.add",
   "items.update",
@@ -201,6 +202,14 @@ export const commandTable = {
   "items.similar": {
     name: "items.similar",
     summary: "Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
+  "items.partColors": {
+    name: "items.partColors",
+    summary: "Measure the main colors in up to 24 parts of pictures, such as the crops a board shows, from the previews on this Mac. Nothing is kept.",
     scope: "read",
     mutates: false,
     mcp: true,
@@ -919,6 +928,7 @@ export interface CommandMap {
   "items.pageText": { params: T.ItemsPageTextParams; result: T.ItemsPageTextResult };
   "items.matches": { params: T.ItemsMatchesParams; result: T.ItemsMatchesResult };
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
+  "items.partColors": { params: T.ItemsPartColorsParams; result: T.ItemsPartColorsResult };
   "items.runs": { params: T.ItemsRunsParams; result: T.ItemsRunsResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };

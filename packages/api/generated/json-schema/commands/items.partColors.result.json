@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "PaletteEntry": {
+      "description": "One color of an item's palette and the share of the picture it covers.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "share": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "share"
+      ],
+      "type": "object"
+    },
+    "PartColors": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/PaletteEntry"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/PartColorsState"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "palette"
+      ],
+      "type": "object"
+    },
+    "PartColorsState": {
+      "description": "ready: measured. pending: the picture's preview is still being made; ask again after media.ready. none: no such item, or it has no picture that can be read.",
+      "enum": [
+        "ready",
+        "pending",
+        "none"
+      ],
+      "type": "string"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "parts": {
+      "items": {
+        "$ref": "#/$defs/PartColors"
+      },
+      "maxItems": 24,
+      "type": "array"
+    }
+  },
+  "required": [
+    "parts"
+  ],
+  "type": "object"
+}

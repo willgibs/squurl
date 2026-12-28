@@ -301,10 +301,12 @@ export interface BoardItem {
 export interface BoardItemInput {
   itemId: ItemID;
   crop?: BoardCrop | undefined;
+  take?: BoardTake | undefined;
 }
 
 export interface BoardItemPatch {
   crop?: BoardCrop | null | undefined;
+  take?: BoardTake | null | undefined;
 }
 
 /** Every picture whole and in order. rows: rows of equal height within, all filling one width. columns: the same turned, all columns ending level. grid: equal cells, each picture in the middle of its own. */
@@ -362,6 +364,7 @@ export interface BoardNodeInput {
 export interface BoardNodeItem {
   itemId?: ItemID | undefined;
   crop?: BoardCrop | undefined;
+  take?: BoardTake | undefined;
 }
 
 /** Some fields of a thing. In set: a missing key keeps the value, null clears it, a value sets it. In expect: a missing key is not compared, null expects no value, a value expects that value. Only the kind the thing already has may be named. */
@@ -418,6 +421,16 @@ export interface BoardPoint {
   x: number;
   y: number;
 }
+
+/** What a picture is on this board for: what to take from it, or to leave. It says at least one of kinds and words, and stands under the picture as its caption. */
+export interface BoardTake {
+  kinds: BoardTakeKind[];
+  words?: string | undefined;
+}
+
+/** What of a picture is meant: its color, its type (the letters), its layout, its mood or a detail. not_this turns it around: with others, leave those alone; by itself, leave all of it alone. */
+export type BoardTakeKind = "color" | "type" | "layout" | "mood" | "detail" | "not_this";
+export const BoardTakeKindValues = ["color", "type", "layout", "mood", "detail", "not_this"] as const;
 
 export type BoardTextAlign = "left" | "center" | "right";
 export const BoardTextAlignValues = ["left", "center", "right"] as const;
@@ -1410,6 +1423,14 @@ export interface ItemsPagesResult {
   textDone: boolean;
 }
 
+export interface ItemsPartColorsParams {
+  parts: PicturePart[];
+}
+
+export interface ItemsPartColorsResult {
+  parts: PartColors[];
+}
+
 export interface ItemsQueryParams {
   filter?: ItemFilter | undefined;
   sort?: ItemSort | undefined;
@@ -1854,6 +1875,22 @@ export type PairingRequestID = string;
 export interface PaletteEntry {
   color: RGB24;
   share: number;
+}
+
+export interface PartColors {
+  id: ItemID;
+  state: PartColorsState;
+  palette: PaletteEntry[];
+}
+
+/** ready: measured. pending: the picture's preview is still being made; ask again after media.ready. none: no such item, or it has no picture that can be read. */
+export type PartColorsState = "ready" | "pending" | "none";
+export const PartColorsStateValues = ["ready", "pending", "none"] as const;
+
+/** An item's picture, or a part of it, such as the one a board shows. */
+export interface PicturePart {
+  id: ItemID;
+  crop?: BoardCrop | undefined;
 }
 
 /** A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one. */

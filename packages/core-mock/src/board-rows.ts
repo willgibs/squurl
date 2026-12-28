@@ -9,6 +9,7 @@ import type {
   BoardID,
   BoardItem,
   BoardNode,
+  BoardTake,
   ClientID,
   ClientStamp,
   Event,
@@ -29,11 +30,15 @@ export interface BoardRow {
   stamp: number;
   rev: number;
 }
-/** `itemId` stands beside `item`, as the store has a column for it: a crop's undo names no item. */
+/**
+ * `itemId` and `take` stand beside `item`, as the store has a column for each: a crop's undo names
+ * no item, and says nothing of what the picture is for.
+ */
 export type BoardNodeRow = Omit<BoardNode, "item"> & {
   boardId: BoardID;
   itemId?: ItemID;
   item?: { crop?: BoardCrop };
+  take?: BoardTake;
   rev: number;
 };
 
@@ -52,10 +57,13 @@ export function nodesOf(lib: MockLibrary, id: BoardID): BoardNodeRow[] {
   return all.filter((n) => !n.frameId).flatMap((n) => [n, ...(held.get(n.id) ?? [])]);
 }
 
-export function nodeView({ boardId: _b, rev: _r, itemId, item, ...node }: BoardNodeRow): BoardNode {
+export function nodeView(row: BoardNodeRow): BoardNode {
+  const { boardId: _b, rev: _r, itemId, item, take, ...node } = row;
   return structuredClone({
     ...node,
-    ...(item ? { item: { ...(itemId ? { itemId } : {}), ...item } } : {}),
+    ...(item
+      ? { item: { ...(itemId ? { itemId } : {}), ...item, ...(take ? { take } : {}) } }
+      : {}),
   });
 }
 

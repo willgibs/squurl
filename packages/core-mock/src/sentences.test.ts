@@ -68,6 +68,10 @@ it("every recorded read has its sentence, one call and several", () => {
   ]);
   expect(said("items.get")).toEqual(["Read 1 item", "Read 8 items"]);
   expect(said("items.media")).toEqual(["Looked at 1 picture", "Looked at 8 pictures"]);
+  expect(said("items.partColors")).toEqual([
+    "Measured the colors in 1 picture",
+    "Measured the colors in 8 pictures",
+  ]);
   expect(said("items.imageText")).toEqual([
     "Read the text in 1 picture",
     "Read the text in 8 pictures",

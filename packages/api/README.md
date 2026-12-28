@@ -920,6 +920,13 @@ their language if it was given; it is absent when there is none.
 - Like a detail it leaves the item's `rev` and `updatedAt` alone. In the feed it is an
   `item_description`, its key the item's id and `written` or `own`, joined by "/".
 
+**The colors of a part.** `items.partColors { parts }` (since 1.1.0) measures the colors in parts of
+pictures as `palette` holds those of a whole one. A part is an item's `id` and a `crop` in fractions of its
+picture, as a thing on a board has it; without a crop it is the whole picture. The answer has one entry for
+each part, in the order asked, up to `PART_COLORS_MAX` (24): `ready` with up to six colors and their
+shares, `pending` while there is no picture to measure in yet, and `none` for what has none (a note, an id
+that names nothing, a file that cannot be read). It is measured on this Mac when asked for, and not kept.
+
 **Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
 most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
 item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
@@ -1064,8 +1071,8 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 `touched` of the activity it names.
 
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
-person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.pages`,
-`items.pageText`, `items.matches`,
+person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.partColors`,
+`items.pages`, `items.pageText`, `items.matches`,
 `items.similar`, `items.runs`, `boards.get`, `boards.picture`, `view.get` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `searches.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
@@ -1138,6 +1145,7 @@ detail or a description.
 | `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
 | `items.sheet` (a read) | Looked at 50 items on a contact sheet; from the second call: Looked at 250 items on 5 contact sheets |
 | `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
+| `items.partColors` (a read) | Measured the colors in 8 pictures (Measured the colors in 1 picture) |
 | `items.pages` (a read) | Looked up the pages of a PDF; from the second call: Looked up the pages of PDFs 3 times |
 | `items.pageText` (a read) | Read 5 pages of PDFs (Read 1 page of a PDF) |
 | `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
@@ -1246,6 +1254,16 @@ the corner `start` to the opposite one, so moving or resizing its box is all the
 item fills its box, cut evenly when the shapes differ, never stretched; `crop` picks the part that
 shows, in fractions of the picture (`x + w` and `y + h` at most 1, a millionth over is rounding).
 
+**What a picture is for.** An item on a board may say what is to be taken from it there (`take`, since
+1.1.0): `kinds`, some of `color`, `type`, `layout`, `mood`, `detail` and `not_this`, and `words` of a
+person's own, up to `BOARD_TAKE_WORDS_MAX` (140) characters. It belongs to the place on the board, not to
+the item: the same picture can be there for its type on one board and for its color on another.
+`not_this` turns the whole statement around: with other kinds it means "not this type", alone "not
+this". The core keeps each kind once, in the order above, and the words in one line without the white
+space at their ends; a `take` that then says nothing is INVALID (in a `set`, `null` takes it away). A
+client draws it as a caption under the picture, 8 of the board's pixels below it, in lines of 18, all of
+it; its place is empty, and it is not drawn, once the item is gone.
+
 **Order.** Paint order, back to front, is `z` and then the id among what shares a frame (or stands
 on the board itself); a frame is painted with what it holds right after it, so nothing outside
 comes between them. `boards.get` answers `nodes` in that order. An added node without a `z` goes in
@@ -1262,7 +1280,7 @@ them or none, as one activity. Each sees what the ones before it did.
   follows from its picture's shape, and is at least 1).
 - `set { id, set, expect? }`. Changes the fields `set` names, inside `text`, `item` and the others
   too, and leaves every other as it is, so two clients that change different fields both keep their
-  work. A field both change holds the later one. `expect` has the same shape and says what the
+  work (`take` is one field: its kinds and words are given together). A field both change holds the later one. `expect` has the same shape and says what the
   client believes is there when the operation's turn comes: a missing key is not compared, `null`
   expects no value (the one place besides a patch where null and absent differ). Any difference is
   CONFLICT `changed_since` for the whole command. Numbers are compared after rounding.
@@ -1314,8 +1332,8 @@ and `truncated` is true: read the board again, whatever the revs say. A board th
 Trash, and the core emptying a place, leave it alone.
 
 **Undo.** `history.undo` works on boards as on everything, field by field: `x`, `y`, `w`, `h`, `z`
-and `frameId` each stand alone, and what a thing is (its words and their style, its crop, its color,
-its bend) is one value. So taking back a move does not mind that someone has since resized the
+`frameId` and what a picture is for each stand alone, and what a thing is (its words and their style,
+its crop, its color, its bend) is one value. So taking back a move does not mind that someone has since resized the
 thing, and is refused `changed_since` when someone has moved it. An undo of the undo is the redo,
 as often as wanted, also of a batch: undo it in a batch of its own and undo that one. Undoing
 `boards.create` takes the board with what is on it (`depends_on_later` when another client put
@@ -1345,7 +1363,7 @@ meanwhile. So:
 
 **When an item goes.** An item in the Trash keeps its places: its entry in `items` has `trashedAt`,
 and the board has not changed. When an item's record goes (deleted forever, or its add undone) each
-place stays, with its box, `z`, frame and crop, and without `itemId`; the board's `rev` rises. Such
+place stays, with its box, `z`, frame, crop and what it was for, and without `itemId`; the board's `rev` rises. Such
 a place can be moved, ordered and removed, never made. An earlier activity that put the item on a
 board or took it off is `needs_deleted_item`; one that only moved, resized, ordered or cropped its
 place can still be undone.

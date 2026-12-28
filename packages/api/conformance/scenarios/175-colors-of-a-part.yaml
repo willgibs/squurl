@@ -1,0 +1,29 @@
+name: colors-of-a-part
+description: >-
+  The colors in a part of a picture, measured when asked for: one entry for each part in the order
+  asked, and what has no picture says so instead of failing the rest.
+covers: [items.partColors]
+clients:
+  agent: { kind: agent, scopes: [read] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: no picture }] }
+    save: { note: result.outcomes.0.id }
+  - call: items.partColors
+    as: agent
+    params:
+      parts:
+        - { id: itm_00000000000000000000000000 }
+        - { id: "${note}", crop: { x: 0, y: 0, w: 0.5, h: 0.5 } }
+    expect:
+      result:
+        parts:
+          - { id: itm_00000000000000000000000000, state: none, palette: { $len: 0 } }
+          - { id: "${note}", state: none, palette: { $len: 0 } }
+  - call: items.partColors
+    note: a part ends inside its picture
+    params: { parts: [{ id: "${note}", crop: { x: 0.6, y: 0, w: 0.5, h: 0.5 } }] }
+    expect: { error: { code: INVALID } }
+  - call: items.partColors
+    params: { parts: { $repeat: 25, each: { id: "${note}" } } }
+    expect: { error: { code: INVALID } }

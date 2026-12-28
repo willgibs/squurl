@@ -118,6 +118,9 @@
         },
         "itemId": {
           "$ref": "#/$defs/ItemID"
+        },
+        "take": {
+          "$ref": "#/$defs/BoardTake"
         }
       },
       "required": [
@@ -131,6 +134,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/BoardCrop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "take": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardTake"
             },
             {
               "type": "null"
@@ -331,6 +344,39 @@
         "set"
       ],
       "type": "object"
+    },
+    "BoardTake": {
+      "description": "What a picture is on this board for: what to take from it, or to leave. It says at least one of kinds and words, and stands under the picture as its caption.",
+      "properties": {
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/BoardTakeKind"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "words": {
+          "maxLength": 140,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kinds"
+      ],
+      "type": "object"
+    },
+    "BoardTakeKind": {
+      "description": "What of a picture is meant: its color, its type (the letters), its layout, its mood or a detail. not_this turns it around: with others, leave those alone; by itself, leave all of it alone.",
+      "enum": [
+        "color",
+        "type",
+        "layout",
+        "mood",
+        "detail",
+        "not_this"
+      ],
+      "type": "string"
     },
     "BoardTextAlign": {
       "enum": [

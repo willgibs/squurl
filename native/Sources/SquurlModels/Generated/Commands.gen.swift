@@ -226,6 +226,13 @@ extension API {
             public static let info = CommandInfo(name: "items.similar", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
+        /// Measure the main colors in up to 24 parts of pictures, such as the crops a board shows, from the previews on this Mac. Nothing is kept.
+        public enum ItemsPartColors: APICommand {
+            public typealias Params = API.ItemsPartColorsParams
+            public typealias Result = API.ItemsPartColorsResult
+            public static let info = CommandInfo(name: "items.partColors", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
         /// Find runs of screenshots among the items a filter finds: screenshots of one app, each taken at most five minutes after the one before, in that order. Worked out from the items when asked; the items stay single ones everywhere else.
         public enum ItemsRuns: APICommand {
             public typealias Params = API.ItemsRunsParams
@@ -848,6 +855,7 @@ extension API {
             ItemsPageText.info,
             ItemsMatches.info,
             ItemsSimilar.info,
+            ItemsPartColors.info,
             ItemsRuns.info,
             ItemsAdd.info,
             ItemsUpdate.info,
