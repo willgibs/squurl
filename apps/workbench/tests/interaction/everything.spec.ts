@@ -632,6 +632,7 @@ for (const every of [1, 3])
   test(`of many things ${every === 1 ? "all" : "a third of the"} small pictures come in a few answers`, async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     const asked: string[] = [];
     const seen = new Set<string>();
     const isGiven = (id: string) => id.charCodeAt(id.length - 1) % every === 0;
@@ -653,11 +654,7 @@ for (const every of [1, 3])
       return route.fulfill({ body, contentType: "application/octet-stream" });
     });
     await openStory(page, "app-everything--small");
-    await open(page);
-    const pictures = () =>
-      page.evaluate(() =>
-        Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
-      );
+    await button(page).click();
     // A note or a link has no picture to show, whatever is answered for it.
     const pictured = await page.evaluate(async () => {
       const ids: string[] = [];
@@ -675,13 +672,23 @@ for (const every of [1, 3])
       return ids;
     });
     expect(pictured.length).toBeGreaterThan(1500);
-    // Everyone's was asked for, and those that were given are there.
-    await expect
-      .poll(() => pictured.filter((id) => !seen.has(id)).length, { timeout: 20_000 })
-      .toBe(0);
     const wanted = pictured.filter(isGiven).length;
     expect(wanted).toBeGreaterThan(pictured.length / (every + 1));
-    await expect.poll(pictures).toBe(wanted);
+    // The wall is there, everyone's was asked for, and those that were given are on it. How long a
+    // few thousand pictures take is not what is asked here: nearly all of the test's time is theirs,
+    // and what is left says which of the three did not come.
+    await expect
+      .poll(
+        async () => ({
+          wall: await at(page),
+          unasked: pictured.filter((id) => !seen.has(id)).length,
+          pictures: await page.evaluate(() =>
+            Number(document.querySelector<HTMLElement>(".sq-wall canvas")?.dataset.pictures),
+          ),
+        }),
+        { timeout: 100_000 },
+      )
+      .toEqual({ wall: "everything", unasked: 0, pictures: wanted });
     // Those of the cards in sight are asked for one by one, for they fly there now.
     expect(asked.length).toBeLessThan(250);
   });
