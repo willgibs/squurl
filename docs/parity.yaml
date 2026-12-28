@@ -304,6 +304,18 @@ features:
       - apps/workbench/tests/interaction/trash.spec.ts
       - apps/workbench/tests/interaction/dragging.spec.ts
       - apps/workbench/tests/interaction/preferences.spec.ts
+  - id: organize.hidden-collections
+    area: organize
+    does: "Hide a collection: it leaves the sidebar, All, search, More Like This, boards' pickers and every list, with the collections inside it and the items that are in no other. It stands on top of Hidden, opens from there, and Unhide puts it back where it was. Agents and the command line get neither it nor its items, by any id, name, count or event. Out of sight and not locked: the files stay where they are in Finder."
+    tests:
+      - packages/api/conformance/scenarios/182-a-hidden-collection.yaml
+      - packages/api/conformance/scenarios/183-an-agent-and-a-hidden-collection.yaml
+      - packages/api/conformance/scenarios/184-what-an-agent-cannot-learn-of-it.yaml
+      - native/Tests/SquurlStoreTests/OutOfSightTests.swift
+      - native/Tests/SquurlCoreTests/AgentSightTests.swift
+      - native/Tests/SquurlCoreTests/HiddenFromAgentsTests.swift
+      - apps/workbench/tests/interaction/hidden-collections.spec.ts
+      - apps/mac-ui/real/hidden.walk.ts
   - id: organize.trash
     area: organize
     does: "Hide items, or move them to the Trash: restore them, delete them forever, or let them go after 30 days."
