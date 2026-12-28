@@ -1,14 +1,17 @@
 // More like this (design round 14, R14-1 A): the pictures nearest to one, as the grid's list.
 // `items.similar` answers at most 200 rows in one call, nearest first, with no cursor, so the
 // list is one call; "Show 50 More" asks again with a larger limit. The other conditions are the
-// call's filter. Another order re-sorts the same set by the records' fields.
+// call's filter. Another order re-sorts the same set by the records' fields. A picture that is not
+// saved is asked about by its look (`items.likePicture`), and all else is the same.
 import { SIMILAR_LIMIT_DEFAULT, SIMILAR_LIMIT_MAX } from "@squurl/api/limits";
 import type {
   ChangeEntity,
   Item,
   ItemID,
   ItemSort,
+  ItemsLikePictureResult,
   ItemsQueryResult,
+  ItemsSimilarResult,
   LayoutRow,
   SimilarState,
 } from "@squurl/api/types";
@@ -35,7 +38,9 @@ export function hasPicture(item: Item | undefined): boolean {
 
 /** What the list asks for: the picture, how many, and the order (null: most alike first). */
 export interface LikeAsk {
-  id: ItemID;
+  /** Null for a picture that is not saved, which its `look` stands for. */
+  id: ItemID | null;
+  look?: string;
   limit: number;
   sort: ItemSort | null;
 }
@@ -95,6 +100,10 @@ export class SimilarQuery extends ItemQuery {
   state: SimilarState | null = null;
   /** How many rows the last answer held. */
   got = 0;
+  /** The item that holds the very file that was asked about, where that is not saved itself. */
+  same: ItemID | null = null;
+  /** How far the nearest of them is; null with none. */
+  distance: number | null = null;
   private readonly stateListeners = new Set<() => void>();
 
   constructor(
@@ -114,19 +123,25 @@ export class SimilarQuery extends ItemQuery {
   }
 
   protected override async fetchPage(): Promise<ItemsQueryResult> {
-    const res = await this.client.call("items.similar", {
-      id: this.like.id,
-      limit: this.like.limit,
-      filter: this.query.filter,
-    });
+    const res = await this.ask();
     const rows = this.like.sort ? await this.sorted(res.rows, this.like.sort) : res.rows;
     this.state = res.state;
     this.got = rows.length;
+    this.same = "same" in res ? (res.same ?? null) : null;
+    this.distance = res.distances[0] ?? null;
     for (const l of this.stateListeners) l();
     // Beside the rows by position, and these may stand in another order now.
     const ids = new Set(res.pages?.map((i) => res.rows[i]?.[0]));
     const pages = rows.flatMap((row, i) => (ids.has(row[0]) ? [i] : []));
     return { rows, total: rows.length, cursor: null, ...(pages.length > 0 && { pages }) };
+  }
+
+  private ask(): Promise<ItemsSimilarResult | ItemsLikePictureResult> {
+    const { id, look, limit } = this.like;
+    const { filter } = this.query;
+    if (id !== null) return this.client.call("items.similar", { id, limit, filter });
+    const picture = { kind: "look" as const, look: look ?? "" };
+    return this.client.call("items.likePicture", { picture, limit, filter });
   }
 
   private async sorted(rows: readonly LayoutRow[], sort: ItemSort): Promise<LayoutRow[]> {

@@ -31,6 +31,7 @@ import {
   droppedLinks,
   dropTarget,
   dropWords,
+  mayBePicture,
   pastedAddress,
   placeDropLabel,
 } from "./dropIn.ts";
@@ -38,6 +39,8 @@ import { START_DROP } from "./firstLaunch.ts";
 import { isTextField } from "./keys.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { type Doing, doingPart } from "./parts.ts";
+import { useFindLike } from "./useFindLike.ts";
+import type { LibraryView } from "./useLibraryView.ts";
 import type { Revealer } from "./useReveal.ts";
 import type { Toast, Toasts } from "./useUndoLog.ts";
 
@@ -105,6 +108,10 @@ interface Dragging {
   /** The words by the pointer, over a collection that lights. */
   label: string | null;
   over: boolean;
+  /** It may be one picture, which the search takes too. */
+  files: boolean;
+  /** It is on the search, where nothing is saved. */
+  atSearch: boolean;
 }
 
 export interface Intake {
@@ -113,7 +120,10 @@ export interface Intake {
   /** Bring In a Folder…; absent where the host names no folders. */
   chooseFolders: (() => void) | undefined;
   dragging: Dragging | null;
+  /** The picture that the search asks about, saved after all. */
+  saveAsked(): void;
   /** For IntakeLayer. */
+  finding: ReactElement | null;
   label: RefObject<HTMLDivElement | null>;
   point: RefObject<{ x: number; y: number }>;
   input: RefObject<HTMLInputElement | null>;
@@ -149,6 +159,8 @@ export interface IntakeOptions {
   bringIn(given: Given): void;
   /** Whether the host has a place to look around in a collection file (`HostServices.opened`). */
   opensFiles: boolean;
+  /** What the search is, for a picture to be dropped on it; `on` where it can take one. */
+  finds: { on: boolean; view: LibraryView };
   /** Get Picture for links that came in alone; undefined where nothing visits a page. */
   pictures(links: readonly ItemID[]): ToastAlso | undefined;
 }
@@ -201,6 +213,8 @@ export function useIntake(o: IntakeOptions): Intake {
     [bring, saving, samplesOpen, toasts, showOwn, pictures],
   );
 
+  const find = useFindLike({ ...o.finds, client: real, dragging, toast, add });
+
   /** The open board, which takes what comes; undefined while something else does. */
   const onBoard = () => (o.board && !samplesOpen() ? o.board : undefined);
   const blocked = () => {
@@ -238,11 +252,18 @@ export function useIntake(o: IntakeOptions): Intake {
       board.over(draggedFiles(e.dataTransfer?.items) || 1, pointOf(e));
       return;
     }
-    const { el, into } = targetOf(e.target);
+    const atSearch = find.isAt(e);
+    const { el, into } = atSearch ? { el: null, into: null } : targetOf(e.target);
     light(el);
     const words = el && into ? dropWords(into, draggedItems(e.dataTransfer?.items)) : null;
+    const files = mayBePicture(e.dataTransfer);
     setDragging((d) =>
-      d?.label === words && d?.into?.id === into?.id ? d : { into, label: words, over: !!el },
+      d?.label === words &&
+      d?.into?.id === into?.id &&
+      d?.atSearch === atSearch &&
+      d.files === files
+        ? d
+        : { into, label: words, over: !!el || atSearch, files, atSearch },
     );
     point.current = { x: e.clientX, y: e.clientY };
     placeDropLabel(label.current, e.clientX, e.clientY);
@@ -257,12 +278,15 @@ export function useIntake(o: IntakeOptions): Intake {
   const onDrop = useEffectEvent((e: DragEvent) => {
     if (!carriesSaves(e.dataTransfer)) return;
     e.preventDefault();
+    // Asked while the search still says so.
+    const atSearch = find.isAt(e);
     end();
     if (blocked()) return;
     const files = [...(e.dataTransfer?.files ?? [])];
     const links = droppedLinks(e.dataTransfer);
     const board = onBoard()?.current;
     if (board) toBoard(board, { files, native: host?.drop, links }, pointOf(e));
+    else if (atSearch) find.take({ files, native: host?.drop });
     else {
       const { el, into } = targetOf(e.target);
       void add({ files, native: host?.drop, into, isAimed: el !== null, links });
@@ -280,7 +304,14 @@ export function useIntake(o: IntakeOptions): Intake {
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
     // A paste into a text field belongs to the field, even when the clipboard also has files
     // (Finder puts the file and its name there); elsewhere files come first, then one address.
-    if (isTextField(e.target) || modalOpen() || o.closed) return;
+    // The search, while it is empty, takes a picture for what looks like it.
+    if (modalOpen() || o.closed) return;
+    if (isTextField(e.target)) {
+      if (!find.isFor(e)) return;
+      e.preventDefault();
+      find.take({ files: [...(e.clipboardData?.files ?? [])], native: host?.paste });
+      return;
+    }
     const board = onBoard();
     if (board && !board.current) return;
     const take = (incoming: Incoming) => {
@@ -352,7 +383,17 @@ export function useIntake(o: IntakeOptions): Intake {
     [add],
   );
 
-  return { choose, chooseFolders, dragging, label, point, input, addChosen };
+  return {
+    choose,
+    chooseFolders,
+    dragging,
+    saveAsked: find.save,
+    finding: find.layer,
+    label,
+    point,
+    input,
+    addChosen,
+  };
 }
 
 const pointOf = ({ clientX, clientY, metaKey }: DragEvent): BoardPoint => ({
@@ -370,7 +411,7 @@ export function IntakeLayer({
   /** The start shows (All is empty): the drop draws its edge instead of a label in the middle. */
   starting: boolean;
 }): ReactElement {
-  const { dragging, label, point, input, addChosen } = intake;
+  const { dragging, finding, label, point, input, addChosen } = intake;
   return (
     <>
       {dragging && starting && !dragging.over ? (
@@ -384,6 +425,7 @@ export function IntakeLayer({
           )}
         </div>
       ) : null}
+      {finding}
       {dragging?.label || (dragging && starting) ? (
         <div
           ref={(el) => {

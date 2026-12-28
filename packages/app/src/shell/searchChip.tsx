@@ -56,6 +56,12 @@ export function chipIcon(c: Condition, ctx: ChipContext): ReactElement {
           ) : null}
         </span>
       );
+    case "picture":
+      return (
+        <span className="sq-shell-search-chip-thumb">
+          <img className="sq-shell-thumb-img" src={c.src} alt="" draggable={false} />
+        </span>
+      );
     case "tag":
       return <Icon icon={TagIcon} size={14} />;
     case "collection":
@@ -102,6 +108,8 @@ export function chipName(c: Condition, ctx: ChipContext): string | null {
   switch (c.type) {
     case "like":
       return `Like ${ctx.like?.title || LIKE_UNTITLED}`;
+    case "picture":
+      return `Like ${LIKE_UNTITLED}`;
     case "batch":
       return agentName(c.clientName);
     case "change":
@@ -126,6 +134,7 @@ export function chipText(c: Condition, name: string): string {
       return `From ${name}`;
     case "change":
     case "like":
+    case "picture":
     case "tag":
     case "collection":
     case "kinds":

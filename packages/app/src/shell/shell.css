@@ -1399,6 +1399,46 @@ button.sq-first-days-way:hover {
   box-shadow: inset 0 0 0 2px var(--sq-text-primary);
   pointer-events: none;
 }
+/* The search while a picture is over the window: above the scrim, in the search's own place and
+   shape, and opaque, or its words would show through these. On it, the ink edge of a collection that
+   is dropped on. */
+.sq-find-field {
+  position: fixed;
+  z-index: calc(var(--sq-layer-modal) + 1);
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  height: var(--sq-control-lg);
+  padding: 0 8px 0 14px;
+  box-sizing: border-box;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-glass-lift);
+  font: var(--sq-type-ui);
+  color: var(--sq-text-primary);
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-find-field > svg {
+  flex: none;
+  color: var(--sq-text-secondary);
+}
+.sq-find-field[data-state="over"] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--sq-text-primary),
+    var(--sq-glass-lift);
+}
+.sq-find-field[data-state="reading"] {
+  z-index: 3;
+  color: var(--sq-text-secondary);
+  pointer-events: auto;
+}
+.sq-find-words {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
 /* The words by the pointer stay above the scrim and the card that rose. */
 .sq-drag.sq-shell-drop-pointer {

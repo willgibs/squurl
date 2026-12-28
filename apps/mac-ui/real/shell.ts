@@ -47,6 +47,7 @@ const WORDS = {
   removeDetail: "Remove Detail",
   restore: "Restore",
   saveHere: "Save New Items Here",
+  savePicture: "Save Picture",
   searchName: "Name of the search",
   sort: "Sort Into Collections",
   take: "Take…",
@@ -123,11 +124,13 @@ const NO_UPDATES = {
   updatedFrom: null,
 };
 
-/** Paths a person would have given: chosen in the system's panel, or dropped. Each is asked for once. */
+/** Paths a person would have given: chosen in the system's panel, dropped, or pasted. Each is asked for once. */
 interface Given {
   files: string[];
   folders: string[];
   dropped: string[];
+  /** Files the app made of what was on the clipboard, which it keeps until they are released. */
+  pasted: string[];
 }
 
 export class Shell {
@@ -135,7 +138,9 @@ export class Shell {
   readonly refused: string[] = [];
   /** The kinds of first screen the page said it has drawn, one for each time it was opened. */
   readonly drawn: string[] = [];
-  readonly given: Given = { files: [], folders: [], dropped: [] };
+  readonly given: Given = { files: [], folders: [], dropped: [], pasted: [] };
+  /** Those of `given.pasted` that the page has let go of. */
+  readonly released: string[] = [];
   /** The menu bar's items as the page last described them, by the command each runs. */
   private menu = new Map<string, { enabled: boolean }>();
   /** A built file whose name matches comes `LATE_MS` after it is asked for, as on a slow start. */
@@ -247,6 +252,13 @@ export class Shell {
           dropped.filter((path) => statSync(path).isDirectory()),
         );
       }
+      case "shell.pasteFiles": {
+        const [pasted] = this.given.pasted.splice(0);
+        return JSON.stringify({ paths: pasted ? [pasted] : [], release: pasted ?? null });
+      }
+      case "shell.releasePasted":
+        this.released.push(String(said.release));
+        return "null";
       case "shell.takeOpened":
         return paths([], []);
       case "shell.takeLibrary":

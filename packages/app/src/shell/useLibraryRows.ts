@@ -33,7 +33,15 @@ export interface LibraryRows {
   answered: boolean;
   error: unknown;
   /** How much of a "More Like This" the core gave, once it has answered. */
-  likeAnswer: { state: SimilarState; got: number; asked: number } | null;
+  likeAnswer: {
+    state: SimilarState;
+    got: number;
+    asked: number;
+    /** The item that is the very picture asked about, where that is not saved itself. */
+    same: ItemID | null;
+    /** How far the nearest is. */
+    nearest: number | null;
+  } | null;
   /** How the core took words that no item has together; null for matches. It speaks of the rows. */
   closest: ClosestAnswer | null;
   /** The grid's own reports. */
@@ -118,7 +126,7 @@ type RunsPart = typeof import("../runs/part.ts");
 
 /** What a query asks for, to tell one from another; its order is no part of it. */
 export const askedOf = (query: ViewQuery | null, like: LikeAsk | null): string =>
-  JSON.stringify([query?.filter ?? null, like?.id ?? null]);
+  JSON.stringify([query?.filter ?? null, like?.id ?? like?.look ?? null]);
 
 /** About as many as a window shows at once. */
 const FIRST_SCREEN = 24;
@@ -175,7 +183,13 @@ export function useLibraryRows(o: {
     if (!(items instanceof SimilarQuery)) return;
     return items.subscribeState(() => {
       if (items.state)
-        setLikeAnswer({ state: items.state, got: items.got, asked: items.like.limit });
+        setLikeAnswer({
+          state: items.state,
+          got: items.got,
+          asked: items.like.limit,
+          same: items.same,
+          nearest: items.distance,
+        });
     });
   }, [items]);
   // What was said stays until the next search is answered, as its line would blink at every letter.

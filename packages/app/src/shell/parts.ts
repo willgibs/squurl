@@ -71,6 +71,12 @@ export const openedPart = lazyPart(() =>
   import("../opened/OpenedPage.tsx").then((m) => m.OpenedPage),
 );
 
+/**
+ * What looks like a picture that is not saved. Fetched as a drag comes over the window or a picture is
+ * pasted into the search: few ask, and it is here before the pointer has reached the search.
+ */
+export const findPart = lazyPart(() => import("../find/part.ts"));
+
 /** The Boards page, an open board, the pictures of boards, and the engine under them. */
 export const boardPart = lazyPart(() => import("../boards/part.ts"));
 

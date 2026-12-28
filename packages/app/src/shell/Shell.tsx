@@ -975,10 +975,19 @@ export function Shell({
     bringIn,
     pictures: pictures.offer,
     opensFiles: realHost.opened !== undefined,
+    finds: {
+      on:
+        realHost.findsLike === true &&
+        mode === "library" &&
+        !(away || at.board || start.showing || samples.session || sorting || rediscover.on),
+      view: at,
+    },
   });
   chooseFolders.current = intake.chooseFolders;
   const receiving = intake.dragging !== null && !samples.session;
-  if (filesOver !== receiving) setFilesOver(receiving);
+  // The sidebar takes them, unless they are on the search.
+  const forRail = receiving && !intake.dragging?.atSearch;
+  if (filesOver !== forRail) setFilesOver(forRail);
 
   // The samples opened or left: All at its top on a new grid, with nothing open or selected.
   const [generation, setGeneration] = useState(0);
@@ -1631,6 +1640,7 @@ export function Shell({
         onOpen={openCard}
         onDragStart={dragOut.onStart}
         onSort={sort.open}
+        onSaveAsked={intake.saveAsked}
         onRediscover={offerRediscover}
         announce={announce}
       />

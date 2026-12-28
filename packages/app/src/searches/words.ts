@@ -25,6 +25,8 @@ export interface Nothing {
   asks: boolean;
   /** The search is for what one session of an app did. */
   session: boolean;
+  /** It is for what looks like a picture that is not saved. */
+  picture: boolean;
   /** No item has all of the words: the closest ones show. */
   closest: boolean;
 }
@@ -36,6 +38,7 @@ export function nothingToKeep(o: Nothing): string {
   if (o.view === "inbox") return "A search in the Inbox cannot be kept.";
   if (o.view === "hidden") return "A search in Hidden cannot be kept.";
   if (o.view === "trash") return "A search in the Trash cannot be kept.";
+  if (o.picture) return "A picture that is not saved cannot be kept in a search. Save it first.";
   if (o.session) return "What an app just did cannot be kept as a search.";
   if (o.closest) return "Nothing has all of these words, so there is nothing to keep.";
   return "Nothing fits this search, so there is nothing to keep.";

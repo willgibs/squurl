@@ -18,9 +18,9 @@ const NOT_BY_ITSELF = `
   chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
   dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture keepInSight
   libraryCopies libraryFailure libraryGiven
-  libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy pasteFiles
+  libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy
   pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture readyCollectionFile relaunch
-  releasePasted restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF
+  restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF
   saveBoardPicture saveCollectionFile saveKeptPicture setAnyAppShortcut setAutomaticUpdateChecks
   settings share shareCollectionFile shareKeptPicture showItem stopBoardPDF updateChanged
 `;

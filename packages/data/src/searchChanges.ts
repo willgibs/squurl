@@ -19,7 +19,7 @@ import { undoOf } from "./undo.ts";
 export function conditionsToKeep(list: readonly Condition[]): SearchCondition[] | null {
   const out: SearchCondition[] = [];
   for (const c of list) {
-    if (c.type === "batch" || c.type === "change") return null;
+    if (c.type === "batch" || c.type === "change" || c.type === "picture") return null;
     if (c.type !== "added") out.push(c);
     else if ("range" in c) out.push({ type: "added", range: RANGES[c.range] });
     else out.push({ ...c, type: "dates" });

@@ -58,6 +58,7 @@ export type Condition =
   | { type: "color"; color: RGB24; word?: string }
   /** More like this (round 14, R14-1 A): the pictures nearest to one, never typed. */
   | { type: "like"; id: ItemID }
+  | PictureCondition
   /**
    * "Show Only These" (round 14, R14-1 A): what one session of an app added or changed, by the
    * contract's `batchId`. Never typed, never kept; `clientName` is untrusted, `items` and `at`
@@ -65,6 +66,20 @@ export type Condition =
    */
   | { type: "batch"; batchId: BatchID; clientName: string; items: number; at: number }
   | ChangeCondition;
+
+/**
+ * What looks like a picture that is not saved. Never typed, never kept, and one at a time with
+ * "like": it lives as long as the window holds the search.
+ */
+export interface PictureCondition {
+  type: "picture";
+  /** This asking's own, in this window. */
+  id: string;
+  /** What the core compares it by (`items.likePicture`). */
+  look: string;
+  /** The small copy the chip shows. */
+  src: string;
+}
 
 /**
  * A line of Activity: the items it speaks of. Never typed, never kept, one at a time. `row` is the
@@ -113,7 +128,7 @@ export const FORM_LABELS: Record<Form, string> = {
   color: "Color",
   untagged: "Untagged",
 };
-const FORM_OF: Record<Exclude<ConditionType, "like" | "batch" | "change">, Form> = {
+const FORM_OF: Record<Exclude<ConditionType, "like" | "picture" | "batch" | "change">, Form> = {
   tag: "tag",
   collection: "in",
   kinds: "kind",
@@ -342,6 +357,7 @@ export function choose(search: Search, typed: Typed, condition: Condition): Sear
 /** Each type's place in a row of chips; a type with no place does not compile. */
 const PLACE: Record<ConditionType, number> = {
   like: 0,
+  picture: 0,
   tag: 1,
   collection: 2,
   batch: 3,
@@ -359,8 +375,8 @@ export function sortConditions(list: readonly Condition[]): Condition[] {
 
 /**
  * The conditions with one more, each kind of condition in its place: a tag or a collection once
- * each, kinds joined into the one kinds condition, one date range, one color and one "Like" (the
- * newest replaces it).
+ * each, kinds joined into the one kinds condition, one date range, one color and one picture to be
+ * like, saved or not (the newest replaces it).
  */
 export function addCondition(list: readonly Condition[], c: Condition): Condition[] {
   let out: Condition[];
@@ -369,7 +385,9 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     const kinds = [...(old?.type === "kinds" ? old.kinds : [])];
     for (const k of c.kinds) if (!kinds.includes(k)) kinds.push(k);
     out = [...list.filter((x) => x.type !== "kinds"), { type: "kinds", kinds }];
-  } else if (["added", "untagged", "like", "color", "batch", "change"].includes(c.type)) {
+  } else if (c.type === "like" || c.type === "picture") {
+    out = [...list.filter((x) => x.type !== "like" && x.type !== "picture"), c];
+  } else if (["added", "untagged", "color", "batch", "change"].includes(c.type)) {
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
@@ -386,6 +404,7 @@ export function sameCondition(a: Condition, b: Condition): boolean {
     case "tag":
     case "collection":
     case "like":
+    case "picture":
       return a.id === (b as typeof a).id;
     case "kinds": {
       const k = (b as typeof a).kinds;
@@ -441,6 +460,7 @@ export function conditionName(
     case "untagged":
       return FORM_LABELS.untagged;
     case "like":
+    case "picture":
       return LIKE_UNTITLED;
     case "batch":
       return c.clientName;
@@ -455,7 +475,7 @@ export const LIKE_UNTITLED = "this picture";
 /** What a screen reader says for a chip's remove control: "Tag: poster. Remove". */
 export function removeLabel(c: Condition, name: string): string {
   if (c.type === "untagged") return `${FORM_LABELS.untagged}. Remove`;
-  if (c.type === "like") return `${name}. Remove`;
+  if (c.type === "like" || c.type === "picture") return `${name}. Remove`;
   if (c.type === "batch") return `From: ${name}. Remove`;
   if (c.type === "change") return `${name}: ${c.words}. Remove`;
   return `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
@@ -466,6 +486,10 @@ export function likeOf(list: readonly Condition[]): ItemID | null {
   const c = list.find((x) => x.type === "like");
   return c?.type === "like" ? c.id : null;
 }
+
+/** The picture that is not saved and that the conditions ask about, or null. */
+export const pictureOf = (list: readonly Condition[]): PictureCondition | null =>
+  list.find((x) => x.type === "picture") ?? null;
 
 /** Chosen days as the core's bounds. */
 export const spanBounds = (
@@ -564,14 +588,15 @@ export const RECENT_MAX = 5;
 
 /**
  * The recent searches with this one at the top: the same search again moves up. A search with a
- * "Like" chip is not kept (round 14 left it open; the brief chose the smallest).
+ * "Like" chip is not kept (round 14 left it open; the brief chose the smallest), and of a picture
+ * that is not saved nothing ever is.
  */
 export function remember(list: readonly Search[], search: Search): Search[] {
   const s = { words: search.words.trim(), conditions: search.conditions };
   if (!s.words && s.conditions.length === 0) return [...list];
   if (
     likeOf(s.conditions) !== null ||
-    s.conditions.some((c) => c.type === "batch" || c.type === "change")
+    s.conditions.some((c) => c.type === "batch" || c.type === "change" || c.type === "picture")
   )
     return [...list];
   return [s, ...list.filter((x) => !sameSearch(x, s))].slice(0, RECENT_MAX);
@@ -622,7 +647,7 @@ export type SearchOrder = (typeof SEARCH_ORDERS)[number];
  * words bring "Best Match". Under a "Like" chip "Most Alike" rules, and neither is there.
  */
 export function searchOrders(chips: readonly Condition[], text: string): readonly SearchOrder[] {
-  if (likeOf(chips) !== null) return [];
+  if (likeOf(chips) !== null || pictureOf(chips) !== null) return [];
   const orders: SearchOrder[] = [];
   if (colorOf(chips) !== null) orders.push("nearest_color");
   // As the grid's query sends them.
