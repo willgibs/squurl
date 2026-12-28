@@ -255,6 +255,10 @@ extension AppService: LibraryServing {
     public func attach(_ core: Core) async {
         appIdentity.withLock { $0 = .app(id: core.store.appClientID) }
         await composition.attach(core)
+    }
+
+    public func attached() async {
+        await composition.attached()
         let starts = browserStarts.withLock { starts in
             defer { starts = nil }
             return starts

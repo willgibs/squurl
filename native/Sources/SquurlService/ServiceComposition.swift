@@ -158,7 +158,7 @@ public final class ServiceComposition: LibraryServing {
         }
     }
 
-    /// A library has opened while none was: it is served from here on, in the order of the start.
+    /// A library has opened while none was: it is served once this returns.
     public func attach(_ core: Core) async {
         // The one at rest is through with the state file before the watcher reads it.
         await service.setFolderWatcher(nil)
@@ -167,8 +167,13 @@ public final class ServiceComposition: LibraryServing {
         service.setLibrary(core.store.package.root)
         service.setInbox(ImporterInbox(importer: part.importer))
         opener.use(core)
+    }
+
+    /// Then its Inbox and the folders are looked after, in the order of the start.
+    public func attached() async {
+        guard let part = part.withLock({ $0 }) else { return }
         await start(part)
-        if core.store.isLookedThrough { await service.libraryCame() }
+        if part.core.store.isLookedThrough { await service.libraryCame() }
     }
 
     /// The library is about to be closed: nobody new comes in, who is there is sent away, and

@@ -305,6 +305,7 @@ import Testing
         let spool = try Self.spool(host)
         let id = try Self.queue("Kept", in: spool)
         await composition.attach(core)
+        await composition.attached()
         #expect(!core.store.isLookedThrough)
         #expect(try spool.waiting() == [id])
         #expect(service.activeExtension() != nil, "what is queued has nobody to run as")

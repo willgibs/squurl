@@ -565,6 +565,39 @@ import Testing
         await seat.close()
     }
 
+    /// Whoever hears that a library is open may connect at once, so it is served before that is said,
+    /// and what the service does beside it comes after.
+    @Test func itIsSaidToBeOpenOnceItIsServed() async throws {
+        let mac = try Mac()
+        _ = try await onDisk(mac)
+        let seat = mac.start()
+        _ = try await seat.library()
+        let (begun, begins) = AsyncStream.makeStream(of: Void.self)
+        let (served, isServed) = AsyncStream.makeStream(of: Void.self)
+        let serving = TestServing {
+            begins.finish()
+            for await _ in served {}
+        }
+        _ = try await seat.serve { _ in serving }
+        seat.onChange { event in
+            guard case .placeChanged(let change) = event else { return }
+            serving.steps.withLock { $0.append("told \(change.place.state.rawValue)") }
+        }
+
+        try mac.disks.take("T7")
+        _ = try await place(of: seat) { $0.state == .diskAway }
+        try mac.disks.bring("T7")
+        for await _ in begun {}
+        // However long the service takes.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await seat.get().place.state == .diskAway && seat.now == nil)
+        isServed.finish()
+        _ = try await place(of: seat) { $0.state == .open }
+        await seat.close()
+        #expect(
+            serving.steps.withLock { $0 } == ["told disk_away", "attach", "told open", "attached"])
+    }
+
     /// The page hears of each change once, and nothing twice.
     @Test func eachChangeIsToldOnce() async throws {
         let mac = try Mac()

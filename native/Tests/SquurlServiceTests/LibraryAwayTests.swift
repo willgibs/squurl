@@ -85,21 +85,6 @@ import Testing
             }
             Issue.record("never \(state)")
         }
-
-        /// The place says that the library is open a moment before the service has it: who comes in
-        /// between is refused as before, and comes again.
-        func connectOnceServed(_ kind: API.ClientKind, _ label: String, _ token: String)
-            async throws -> SocketClient
-        {
-            for _ in 0..<2000 {
-                do {
-                    return try await connect(kind, label, token)
-                } catch let SocketClientError.refused(no) where no.reason == "library_closed" {
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-            }
-            return try await connect(kind, label, token)
-        }
     }
 
     @Test(arguments: [
@@ -141,7 +126,8 @@ import Testing
 
         try rig.mac.disks.bring("Secret")
         try await rig.until(.open)
-        let again = try await rig.connectOnceServed(kind, "t-one", token)
+        // The place says it once the service has the library: who comes now is let in.
+        let again = try await rig.connect(kind, "t-one", token)
         let info = String(
             decoding: try await again.request(
                 Data(#"{"v":1,"id":"i","command":"library.info","params":{}}"#.utf8)),

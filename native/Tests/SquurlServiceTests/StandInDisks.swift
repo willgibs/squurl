@@ -161,9 +161,17 @@ final class TestLibrary: OpenedLibrary {
 final class TestServing: LibraryServing {
     let heard = Mutex<[String]>([])
     let library = Mutex<TestLibrary?>(nil)
+    /// What came first: `attach`, `attached`, and what a test adds.
+    let steps = Mutex<[String]>([])
+    private let attaching: @Sendable () async -> Void
+    /// `attaching` runs before `attach` returns.
+    init(attaching: @escaping @Sendable () async -> Void = {}) { self.attaching = attaching }
     func attach(_ core: Core) async {
         heard.withLock { $0.append("attach \(core.store.manifest.id.rawValue)") }
+        steps.withLock { $0.append("attach") }
+        await attaching()
     }
+    func attached() async { steps.withLock { $0.append("attached") } }
     func detach(_ why: LibraryMissing) async {
         // Nothing is closed while somebody is still served from it.
         let open = library.withLock { $0?.isClosed == false }
