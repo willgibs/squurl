@@ -7,13 +7,19 @@ import WebKit
 /// kept, and nothing is left playing. The page is given the pointer's events and the keys'; the Mac's
 /// own are never touched.
 extension ShellSmoke {
-    /// One limit for all of the check's waits together, as `checkLiveData` has it.
-    private static let movingMilliseconds = 30_000
+    /// One limit for all of the check's waits together, as `checkLiveData` has it, but for the jumps.
+    nonisolated private static let movingMilliseconds = 30_000
+    /// Each of the ten jumps is waited for so long: the player helps one on its way for up to 7.5 s
+    /// (reel.ts), and on a busy Mac a late one is not one that never comes.
+    nonisolated private static let jumpMilliseconds = 10_000
+    nonisolated static let movingSeconds = (movingMilliseconds + 10 * jumpMilliseconds) / 1000
 
     static func checkMoving(_ host: ShellHost, _ check: (String, Bool, String) -> Void)
         async throws
     {
-        let moving = try await evaluate(in: host, movingChecks, ["ceiling": movingMilliseconds])
+        let moving = try await evaluate(
+            in: host, movingChecks,
+            ["ceiling": movingMilliseconds, "patience": jumpMilliseconds])
         func text(_ key: String) -> String { moving[key].map { "\($0)" } ?? "?" }
         let late = (moving["timedOut"] as? [String] ?? []).joined(separator: ", ")
         let note = late.isEmpty ? "" : "; timed out: \(late); \(text("why"))"
@@ -27,7 +33,8 @@ extension ShellSmoke {
         check(
             "a video taken along its track just after it began to play shows that moment, ten times",
             moving["arrived"] as? Int == 10,
-            "\(text("arrived")) of 10: \(text("jumps"))" + note)
+            "\(text("arrived")) of 10, \(text("slow")) of them after more than a second: "
+                + text("jumps") + note)
         // Its frames are 42 ms long: one passed over, or shown twice, is a whole frame off.
         check(
             "an open video goes one frame on and one back, each the very next",
@@ -171,7 +178,7 @@ extension ShellSmoke {
           track("pointerdown", i % 2 ? 0.5 : 0.8);
           const wanted = Math.floor(v.currentTime / each + 0.001);
           const there = () => named.some((f) => Math.abs(f.frame - wanted) <= 1);
-          while (!there() && performance.now() - pressed < 2000)
+          while (!there() && performance.now() - pressed < patience)
             await new Promise((r) => setTimeout(r, 5));
           const how = `${anew} anew`;
           jumps.push(there()
@@ -186,6 +193,7 @@ extension ShellSmoke {
         tracks?.removeEventListener("change", onAnew);
         v?.removeEventListener("seeked", onEnded);
         out.arrived = jumps.filter(({ ms }) => ms !== null).length;
+        out.slow = jumps.filter(({ ms }) => ms > 1000).length;
         out.jumps = jumps.map(({ ms, how }) => (ms === null ? "never" : `${ms} ms`) + how).join(", ");
         const number = () =>
           Number(document.querySelector(".sq-focus-bar .sq-focus-number > span")?.textContent) - 1;
