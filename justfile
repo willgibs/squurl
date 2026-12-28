@@ -186,6 +186,9 @@ extension-real: resolve-native
     # The stub-host tests and the popup's pictures first: no other gate runs them.
     pnpm --filter @squurl/extension exec playwright test e2e/native-host e2e/popup.e2e e2e/whole-page e2e/wall
     pnpm --filter @squurl/extension exec playwright test e2e/real-host
+    # The store's pictures are of the site's demo, which changes without them.
+    pnpm --filter @squurl/site build
+    pnpm --filter @squurl/extension store-pictures
 
 # The zip the Chrome Web Store takes, built for release and checked: apps/extension/.output/squurl-<version>-chrome.zip.
 extension-package:

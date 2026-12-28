@@ -109,7 +109,7 @@ True because: apps/site/src/privacy.html.
 2. The first upload of `squurl-0.9.0-chrome.zip` as a draft, not submitted.
 3. The Item ID from the dashboard (the Package tab shows it) written into the places apps/extension/README.md lists under “When the store has given the id”.
 4. The Store listing fields pasted from `apps/extension/store/listing.md`.
-5. The three screenshots and the small tile from `apps/extension/.output/store/`.
+5. The four screenshots and the small tile from `apps/extension/.output/store/`.
 6. The Privacy practices fields from listing.md.
 7. Before submitting, read the Data usage ticks against the dashboard’s own category names, and change them if they differ.
 8. Try one packed update by hand: an installed version without the optional `scripting` line, updated to one with it, shows no question and stays on. Only an unpacked copy has been tried.
