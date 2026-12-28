@@ -765,8 +765,10 @@
   visibility: hidden;
 }
 
-/* What reaches into the frame that is shown and belongs beside it, or to another step along it. */
-.sq-node[data-beside] {
+/* What reaches into the frame that is shown and belongs beside it, or to another step along it; and
+   what lies on no frame at all, for as long as the board is presented. */
+.sq-node[data-beside],
+.sq-node[data-loose] {
   opacity: 0;
   transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
 }
@@ -814,6 +816,19 @@
 .sq-node--frame[data-page] {
   border-radius: 0;
   box-shadow: none;
+}
+/* What reaches a corner of the page has a square one there (`squareCorners`). */
+.sq-node[data-square~="tl"] {
+  border-top-left-radius: 0;
+}
+.sq-node[data-square~="tr"] {
+  border-top-right-radius: 0;
+}
+.sq-node[data-square~="br"] {
+  border-bottom-right-radius: 0;
+}
+.sq-node[data-square~="bl"] {
+  border-bottom-left-radius: 0;
 }
 /* A picture that fills the window keeps the corners of a card, or they would be as large as it. */
 .sq-node--item[data-page] {

@@ -169,6 +169,18 @@ export function stopsOf(
   return { by: "items", stops: [] };
 }
 
+/**
+ * What lies on no frame of a board that is shown by its frames: a note to oneself, a picture that was
+ * left over, an arrow from one frame to the next. It is not for whoever is shown the board.
+ */
+export function looseOn(doc: BoardDoc, stops: readonly Stop[]): ReadonlySet<NodeID> {
+  if (!stops.some((s) => s.kind === "frame")) return NOTHING;
+  const framed = new Set(stops.flatMap((s) => s.things));
+  const loose = [...doc.nodes.values()].filter((n) => !n.frame && !framed.has(n.id));
+  return new Set(loose.map((n) => n.id));
+}
+const NOTHING: ReadonlySet<NodeID> = new Set();
+
 /** The stop a thing is seen at: its own, else the smallest frame its middle is in. */
 export function stopOf(stops: readonly Stop[], n: BoardNode): number {
   const own = stops.findIndex((s) => s.id === n.id);

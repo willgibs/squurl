@@ -30,7 +30,7 @@ const REVEAL_PAD = 16;
 
 const travel = easingFromToken(ease.travel);
 /** A flight sets off gently and takes its time to come down. */
-const fly = cubicBezier(0.45, 0, 0.12, 1);
+export const flyEase = cubicBezier(0.45, 0, 0.12, 1);
 /** A flight is high over the board where its scale is under this share of the smaller of its ends. */
 const HIGH = 0.65;
 /** Where on its way a flight is looked at beforehand, as shares of it. */
@@ -139,7 +139,7 @@ export class Camera {
     this.#fitted = false;
     const was = this.#journey;
     const before = was && was.t0 >= 0 ? { ...was, before: undefined } : undefined;
-    this.#set({ to, t0: -1, ms, ease: fly, at: way.at, before });
+    this.#set({ to, t0: -1, ms, ease: flyEase, at: way.at, before });
     this.passes = PASSES.map(way.at);
     this.#ends = Math.min(way.at(0).zoom, to.zoom);
   }
