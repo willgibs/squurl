@@ -24,6 +24,10 @@ extension ShellSmoke {
             "a video plays on its card under a resting pointer, without sound",
             moving["plays"] as? Bool == true && moving["muted"] as? Bool == true,
             "from \(text("start")) s, first seen after \(text("ms")) ms" + note)
+        check(
+            "a video taken along its track just after it began to play shows that moment, ten times",
+            moving["arrived"] as? Int == 10,
+            "\(text("arrived")) of 10: \(text("jumps"))" + note)
         // Its frames are 42 ms long: one passed over, or shown twice, is a whole frame off.
         check(
             "an open video goes one frame on and one back, each the very next",
@@ -52,7 +56,7 @@ extension ShellSmoke {
 
     private static let movingChecks = #"""
         const out = { timedOut: [] };
-        const end = Date.now() + ceiling;
+        let end = Date.now() + ceiling;
         const until = async (done, name) => {
           while (!done() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
           if (!done()) out.timedOut.push(name);
@@ -136,6 +140,53 @@ extension ShellSmoke {
           hearFrames();
         });
         hearFrames();
+        // The press stops it and asks for another moment at once, a little later after its start each
+        // time; let go, it plays on. A jump that never ends must not eat the time of what follows.
+        const track = (type, part) => {
+          const it = document.querySelector(".sq-focus-track");
+          const r = it.getBoundingClientRect();
+          it.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1,
+            isPrimary: true, pointerType: "mouse", clientX: r.x + r.width * part,
+            clientY: r.y + r.height / 2 }));
+        };
+        const jumps = [];
+        // How often the player made it read anew, and how often a seek ended by itself.
+        let anew = 0;
+        let ended = 0;
+        const tracks = v?.videoTracks;
+        const onAnew = () => (anew += 1);
+        const onEnded = () => (ended += 1);
+        tracks?.addEventListener("change", onAnew);
+        v?.addEventListener("seeked", onEnded);
+        for (let i = 0; i < 10; i++) {
+          const began = Date.now();
+          track("pointerdown", 0.1);
+          track("pointerup", 0.1);
+          await until(() => !v.paused && !v.seeking, "it plays on");
+          await new Promise((r) => setTimeout(r, 40 + 30 * i));
+          named.length = 0;
+          anew = ended = 0;
+          const from = v.currentTime;
+          const pressed = performance.now();
+          track("pointerdown", i % 2 ? 0.5 : 0.8);
+          const wanted = Math.floor(v.currentTime / each + 0.001);
+          const there = () => named.some((f) => Math.abs(f.frame - wanted) <= 1);
+          while (!there() && performance.now() - pressed < 2000)
+            await new Promise((r) => setTimeout(r, 5));
+          const how = `${anew} anew`;
+          jumps.push(there()
+            ? { ms: Math.round(named.at(-1).at - pressed), how: anew ? ` (${how})` : "" }
+            : { ms: null, how: ` (from ${from.toFixed(2)} to ${v.currentTime.toFixed(2)} s, `
+              + `${v.seeking ? "still seeking" : "seek ended"}, ${ended} ended, ${how}, `
+              + `${tracks?.length ?? "no"} tracks, ready ${v.readyState}, `
+              + `named ${named.map((f) => f.frame).join(" ") || "none"}, wanted ${wanted})` });
+          track("pointerup", i % 2 ? 0.5 : 0.8);
+          end += Date.now() - began;
+        }
+        tracks?.removeEventListener("change", onAnew);
+        v?.removeEventListener("seeked", onEnded);
+        out.arrived = jumps.filter(({ ms }) => ms !== null).length;
+        out.jumps = jumps.map(({ ms, how }) => (ms === null ? "never" : `${ms} ms`) + how).join(", ");
         const number = () =>
           Number(document.querySelector(".sq-focus-bar .sq-focus-number > span")?.textContent) - 1;
         press(".");

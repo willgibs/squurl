@@ -526,11 +526,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       return to;
     }
     const v = video.current;
-    if (!v) return null;
+    if (!v || !(r instanceof FilmReel)) return null;
     const at = seekTo(to, 0, v.duration);
-    goesRound(v, reel.current);
-    v.currentTime = at;
-    if (reel.current instanceof FilmReel) reel.current.moved(at);
+    goesRound(v, r);
+    r.take(at);
     // The slider says the new time at once; an engine under load may be slow to send seeked.
     setS((was) => ({ ...was, second: Math.floor(at) }));
     if (v.ended || v.paused) paint();

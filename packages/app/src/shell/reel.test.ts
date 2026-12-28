@@ -12,6 +12,18 @@ const TIMES: FrameTimes = {
   end: COUNT * EACH,
 };
 
+class Track {
+  private is = true;
+  constructor(private readonly back: () => void) {}
+  get selected(): boolean {
+    return this.is;
+  }
+  set selected(to: boolean) {
+    if (to && !this.is) this.back();
+    this.is = to;
+  }
+}
+
 class Film extends EventTarget {
   paused = false;
   ended = false;
@@ -24,6 +36,14 @@ class Film extends EventTarget {
   seekMs = 5;
   /** Where in a frame a seek lands on the next one, as WebKit's does in a WebM. */
   lateFrom = 1;
+  seeking = false;
+  /** The player reads no further: a seek waits until the picture was taken away and given back. */
+  resting = false;
+  /** How often that was. */
+  anew = 0;
+  /** So many seeks end and leave the picture that was there; Infinity: until it has read anew. */
+  stale = 0;
+  readonly videoTracks = [new Track(() => this.readAnew())];
   private at = 0;
   private asks: ((now: number, meta: object) => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,9 +53,24 @@ class Film extends EventTarget {
   }
   set currentTime(to: number) {
     this.at = to;
+    this.seeking = true;
+    if (!this.resting || !this.paused) this.go(to);
+  }
+  private readAnew(): void {
+    this.anew++;
+    this.resting = false;
+    if (this.stale === Infinity) this.stale = 0;
+    if (this.seeking) this.go(this.at);
+  }
+  private go(to: number): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      this.seeking = this.at !== to;
       this.dispatchEvent(new Event("seeked"));
+      if (this.stale > 0) {
+        this.stale--;
+        return;
+      }
       const part = to / EACH;
       const i = Math.floor(part + 1e-6);
       this.timer = setTimeout(() => this.draw(part - i > this.lateFrom ? i + 1 : i), 10);
@@ -248,11 +283,91 @@ describe("a step just after the video was taken elsewhere", () => {
     film.pause();
     await vi.advanceTimersByTimeAsync(50);
     // By a key, with the bar never opened: no times have been read.
-    film.currentTime = 0.8;
-    reel.moved(0.8);
+    reel.take(0.8);
     reel.step(1, false);
     await vi.advanceTimersByTimeAsync(200);
     expect(reel.frame).toBe(21);
     expect(film.seen).toBe(21);
+  });
+});
+
+describe("a seek the player reads no further for", () => {
+  const rests = async () => {
+    film.pause();
+    await pass(50);
+    film.resting = true;
+  };
+
+  it("ends all the same, by the bar, a step and a moment that is gone to, and it stays paused", async () => {
+    await reel.know();
+    const play = vi.spyOn(film, "play");
+    const ways: [() => void, number][] = [
+      [() => reel.take(0.8), 20],
+      [() => reel.step(1, false), 21],
+      [() => void reel.standAt(0.2), 5],
+    ];
+    for (const [go, seen] of ways) {
+      await rests();
+      go();
+      await pass(700);
+      expect([film.seen, film.seeking, film.paused]).toEqual([seen, false, true]);
+    }
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("is looked after again when another was asked for before the first had ended", async () => {
+    await rests();
+    film.resting = false;
+    reel.take(0.4);
+    await pass(3);
+    film.resting = true;
+    reel.take(0.8);
+    await pass(700);
+    expect([film.seen, film.seeking]).toEqual([20, false]);
+  });
+
+  it("leaves a slow one more time with each look, and one that plays alone", async () => {
+    await rests();
+    film.resting = false;
+    film.seekMs = 900;
+    reel.take(0.8);
+    await pass(5000);
+    // Begun anew after 500 ms, it has 1000 more before the next look.
+    expect([film.seen, film.anew]).toEqual([20, 1]);
+    film.anew = 0;
+    await film.play();
+    reel.take(0.2);
+    await pass(5000);
+    expect([film.seen, film.anew]).toEqual([5, 0]);
+  });
+});
+
+describe("a seek that ends with the picture that was there", () => {
+  it.each([
+    [1, "asked again at once", 0],
+    [Number.POSITIVE_INFINITY, "asked again after it has read anew", 1],
+  ])("is no arrival (%s): %s", async (stale, _, anew) => {
+    film.pause();
+    await pass(50);
+    film.stale = stale;
+    reel.take(0.8);
+    await pass(500);
+    expect([film.seen, film.anew, film.paused]).toEqual([20, anew, true]);
+  });
+
+  it("is let be after a few tries, and where it plays", async () => {
+    film.pause();
+    await pass(50);
+    let asked = 0;
+    film.addEventListener("seeked", () => asked++);
+    film.stale = 100;
+    reel.take(0.8);
+    await pass(5000);
+    expect([asked <= 5, film.stale > 90]).toEqual([true, true]);
+    asked = 0;
+    await film.play();
+    reel.take(0.4);
+    await pass(5000);
+    expect(asked).toBe(1);
   });
 });
