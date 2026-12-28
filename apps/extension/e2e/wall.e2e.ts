@@ -187,7 +187,7 @@ const settled = () =>
   expect
     .poll(() =>
       inWall<boolean>(
-        `[...d.querySelectorAll(".tile")].filter((t) => t.getBoundingClientRect().top < 440).every((t) => t.matches(".in, .unseen"))`,
+        `((near) => near.length > 0 && near.every((t) => t.matches(".in, .unseen")))([...d.querySelectorAll(".tile")].filter((t) => t.getBoundingClientRect().top < 440))`,
       ),
     )
     .toBe(true);
