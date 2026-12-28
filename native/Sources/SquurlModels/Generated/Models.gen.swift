@@ -5424,6 +5424,96 @@ extension API {
         case stopped = "stopped"
     }
 
+    /// A picture that is not in the library.
+    /// Discriminated by `kind`.
+    public enum GivenPicture: APIPayload {
+        case file(GivenPictureFile)
+        case data(GivenPictureData)
+        case look(GivenPictureLook)
+
+        private enum DiscriminatorKey: String, CodingKey { case kind }
+
+        /// The wire value of `kind` for this case.
+        public var kind: String {
+            switch self {
+            case .file: "file"
+            case .data: "data"
+            case .look: "look"
+            }
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let tag = try c.decode(String.self, forKey: .kind)
+            switch tag {
+            case "file": self = .file(try GivenPictureFile(from: decoder))
+            case "data": self = .data(try GivenPictureData(from: decoder))
+            case "look": self = .look(try GivenPictureLook(from: decoder))
+            default:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .kind, in: c,
+                    debugDescription: "unknown kind \"\(tag)\"; expected one of file, data, look")
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: DiscriminatorKey.self)
+            try c.encode(kind, forKey: .kind)
+            switch self {
+            case .file(let v): try v.encode(to: encoder)
+            case .data(let v): try v.encode(to: encoder)
+            case .look(let v): try v.encode(to: encoder)
+            }
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            switch self {
+            case .file(let v): v.validate(at: path, into: &issues)
+            case .data(let v): v.validate(at: path, into: &issues)
+            case .look(let v): v.validate(at: path, into: &issues)
+            }
+        }
+    }
+
+    /// A case of `GivenPicture` (kind = "data").
+    public struct GivenPictureData: APIPayload {
+        public var base64: String
+
+        public init(base64: String) {
+            self.base64 = base64
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.base64, at: path + ".base64", max: 28000000, format: .base64, into: &issues)
+        }
+    }
+
+    /// A case of `GivenPicture` (kind = "file").
+    public struct GivenPictureFile: APIPayload {
+        public var path: String
+
+        public init(path: String) {
+            self.path = path
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
+        }
+    }
+
+    /// A case of `GivenPicture` (kind = "look").
+    public struct GivenPictureLook: APIPayload {
+        public var look: String
+
+        public init(look: String) {
+            self.look = look
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.look, at: path + ".look", max: 8000, format: .base64, into: &issues)
+        }
+    }
+
     /// Lowercase #rrggbb.
     public typealias HexColor = String
 
@@ -5529,6 +5619,22 @@ extension API {
         public init(undone: [ActivityID], activityIds: [ActivityID]) {
             self.undone = undone
             self.activityIds = activityIds
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// A board that holds some of the items asked for.
+    public struct HoldingBoard: APIPayload {
+        public var id: BoardID
+        public var name: String
+        public var itemIds: [ItemID]
+
+        public init(id: BoardID, name: String, itemIds: [ItemID]) {
+            self.id = id
+            self.name = name
+            self.itemIds = itemIds
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -6877,9 +6983,28 @@ extension API {
 
     public struct ItemsGetParams: APIPayload {
         public var ids: [ItemID]
+        public var boards: Bool?
 
-        public init(ids: [ItemID]) {
+        public init(ids: [ItemID], boards: Bool? = nil) {
             self.ids = ids
+            self.boards = boards
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case ids
+            case boards
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.ids = try c.decode([ItemID].self, forKey: .ids)
+            self.boards = try c.decodeAbsentOrValue(Bool.self, forKey: .boards)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(ids, forKey: .ids)
+            try c.encodeIfPresent(boards, forKey: .boards)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -6890,15 +7015,42 @@ extension API {
     public struct ItemsGetResult: APIPayload {
         public var items: [Item]
         public var missing: [ItemID]
+        public var boards: [HoldingBoard]?
 
-        public init(items: [Item], missing: [ItemID]) {
+        public init(items: [Item], missing: [ItemID], boards: [HoldingBoard]? = nil) {
             self.items = items
             self.missing = missing
+            self.boards = boards
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case items
+            case missing
+            case boards
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.items = try c.decode([Item].self, forKey: .items)
+            self.missing = try c.decode([ItemID].self, forKey: .missing)
+            self.boards = try c.decodeAbsentOrValue([HoldingBoard].self, forKey: .boards)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(items, forKey: .items)
+            try c.encode(missing, forKey: .missing)
+            try c.encodeIfPresent(boards, forKey: .boards)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.items.enumerated() {
                 e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.boards {
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".boards" + "[\(i0)]", into: &issues)
+                }
             }
         }
     }
@@ -6931,6 +7083,122 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.texts.enumerated() {
                 e0.validate(at: path + ".texts" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsLikePictureParams: APIPayload {
+        public var picture: GivenPicture
+        public var limit: Int?
+        public var filter: ItemFilter?
+
+        public init(picture: GivenPicture, limit: Int? = nil, filter: ItemFilter? = nil) {
+            self.picture = picture
+            self.limit = limit
+            self.filter = filter
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case picture
+            case limit
+            case filter
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.picture = try c.decode(GivenPicture.self, forKey: .picture)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(picture, forKey: .picture)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(filter, forKey: .filter)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.picture.validate(at: path + ".picture", into: &issues)
+            if let v = self.limit {
+                APICheck.number(Double(v), at: path + ".limit", min: 1, max: 200, into: &issues)
+            }
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsLikePictureResult: APIPayload {
+        public var rows: [LayoutRow]
+        public var distances: [Double]
+        public var pages: [Int]?
+        public var state: SimilarState
+        public var same: ItemID?
+        public var look: String?
+        public var preview: PicturePreview?
+
+        public init(rows: [LayoutRow], distances: [Double], pages: [Int]? = nil, state: SimilarState, same: ItemID? = nil, look: String? = nil, preview: PicturePreview? = nil) {
+            self.rows = rows
+            self.distances = distances
+            self.pages = pages
+            self.state = state
+            self.same = same
+            self.look = look
+            self.preview = preview
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case rows
+            case distances
+            case pages
+            case state
+            case same
+            case look
+            case preview
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.rows = try c.decode([LayoutRow].self, forKey: .rows)
+            self.distances = try c.decode([Double].self, forKey: .distances)
+            self.pages = try c.decodeAbsentOrValue([Int].self, forKey: .pages)
+            self.state = try c.decode(SimilarState.self, forKey: .state)
+            self.same = try c.decodeAbsentOrValue(ItemID.self, forKey: .same)
+            self.look = try c.decodeAbsentOrValue(String.self, forKey: .look)
+            self.preview = try c.decodeAbsentOrValue(PicturePreview.self, forKey: .preview)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(rows, forKey: .rows)
+            try c.encode(distances, forKey: .distances)
+            try c.encodeIfPresent(pages, forKey: .pages)
+            try c.encode(state, forKey: .state)
+            try c.encodeIfPresent(same, forKey: .same)
+            try c.encodeIfPresent(look, forKey: .look)
+            try c.encodeIfPresent(preview, forKey: .preview)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.rows.count, at: path + ".rows", max: 200, into: &issues)
+            for (i0, e0) in self.rows.enumerated() {
+                e0.validate(at: path + ".rows" + "[\(i0)]", into: &issues)
+            }
+            APICheck.count(self.distances.count, at: path + ".distances", max: 200, into: &issues)
+            for (i0, e0) in self.distances.enumerated() {
+                APICheck.number(Double(e0), at: path + ".distances" + "[\(i0)]", min: 0, max: 2, into: &issues)
+            }
+            if let v = self.pages {
+                for (i0, e0) in v.enumerated() {
+                    APICheck.number(Double(e0), at: path + ".pages" + "[\(i0)]", min: 0, max: 9007199254740991, into: &issues)
+                }
+            }
+            if let v = self.look {
+                APICheck.string(v, at: path + ".look", max: 8000, format: .base64, into: &issues)
+            }
+            if let v = self.preview {
+                v.validate(at: path + ".preview", into: &issues)
             }
         }
     }
@@ -9359,6 +9627,27 @@ extension API {
             if let v = self.crop {
                 v.validate(at: path + ".crop", into: &issues)
             }
+        }
+    }
+
+    /// A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side.
+    public struct PicturePreview: APIPayload {
+        public var mime: String
+        public var base64: String
+        public var width: Int
+        public var height: Int
+
+        public init(mime: String, base64: String, width: Int, height: Int) {
+            self.mime = mime
+            self.base64 = base64
+            self.width = width
+            self.height = height
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.base64, at: path + ".base64", format: .base64, into: &issues)
+            APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 192, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 192, into: &issues)
         }
     }
 

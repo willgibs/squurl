@@ -125,6 +125,10 @@ extension API {
         public static let visitsAtOnce = 4
         /// The least a picture's longer side has, in pixels (VISIT_PICTURE_MIN_SIDE).
         public static let visitPictureMinSide = 200
+        /// The longest side of the small copy of a picture asked about, in pixels (LIKE_PREVIEW_SIDE).
+        public static let likePreviewSide = 192
+        /// The largest file read to be compared, in bytes (LIKE_FILE_MAX_BYTES).
+        public static let likeFileMaxBytes = 268435456
         /// The most details on one item (DETAILS_MAX).
         public static let detailsMax = 50
         /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).
@@ -226,6 +230,13 @@ extension API {
             public typealias Params = API.ItemsSimilarParams
             public typealias Result = API.ItemsSimilarResult
             public static let info = CommandInfo(name: "items.similar", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Find the items whose pictures look most like a picture that is not in the library, as items.similar does for an item's. The picture is read under the limits of items.add and nothing of it is kept: no item, no file, no line in Activity. Only for the app.
+        public enum ItemsLikePicture: APICommand {
+            public typealias Params = API.ItemsLikePictureParams
+            public typealias Result = API.ItemsLikePictureResult
+            public static let info = CommandInfo(name: "items.likePicture", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Measure the main colors in up to 24 parts of pictures, such as the crops a board shows, from the previews on this Mac. Nothing is kept.
@@ -871,6 +882,7 @@ extension API {
             ItemsPageText.info,
             ItemsMatches.info,
             ItemsSimilar.info,
+            ItemsLikePicture.info,
             ItemsPartColors.info,
             ItemsRuns.info,
             ItemsAdd.info,

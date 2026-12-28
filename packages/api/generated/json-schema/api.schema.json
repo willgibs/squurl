@@ -3967,6 +3967,79 @@
       ],
       "type": "string"
     },
+    "GivenPicture": {
+      "description": "A picture that is not in the library.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GivenPictureFile"
+        },
+        {
+          "$ref": "#/$defs/GivenPictureData"
+        },
+        {
+          "$ref": "#/$defs/GivenPictureLook"
+        }
+      ]
+    },
+    "GivenPictureData": {
+      "properties": {
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 28000000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "GivenPictureFile": {
+      "properties": {
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "GivenPictureLook": {
+      "properties": {
+        "kind": {
+          "const": "look",
+          "type": "string"
+        },
+        "look": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 8000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "look"
+      ],
+      "type": "object"
+    },
     "HexColor": {
       "description": "Lowercase #rrggbb.",
       "pattern": "^#[0-9a-f]{6}$",
@@ -4044,6 +4117,29 @@
       "required": [
         "undone",
         "activityIds"
+      ],
+      "type": "object"
+    },
+    "HoldingBoard": {
+      "description": "A board that holds some of the items asked for.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "itemIds"
       ],
       "type": "object"
     },
@@ -5003,6 +5099,9 @@
     },
     "ItemsGetParams": {
       "properties": {
+        "boards": {
+          "type": "boolean"
+        },
         "ids": {
           "items": {
             "$ref": "#/$defs/ItemID"
@@ -5019,6 +5118,12 @@
     },
     "ItemsGetResult": {
       "properties": {
+        "boards": {
+          "items": {
+            "$ref": "#/$defs/HoldingBoard"
+          },
+          "type": "array"
+        },
         "items": {
           "items": {
             "$ref": "#/$defs/Item"
@@ -5086,6 +5191,75 @@
         "pending",
         "none",
         "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsLikePictureParams": {
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "picture": {
+          "$ref": "#/$defs/GivenPicture"
+        }
+      },
+      "required": [
+        "picture"
+      ],
+      "type": "object"
+    },
+    "ItemsLikePictureResult": {
+      "properties": {
+        "distances": {
+          "items": {
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "look": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 8000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "pages": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "preview": {
+          "$ref": "#/$defs/PicturePreview"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "same": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "state": {
+          "$ref": "#/$defs/SimilarState"
+        }
+      },
+      "required": [
+        "rows",
+        "distances",
+        "state"
       ],
       "type": "object"
     },
@@ -7087,6 +7261,37 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "PicturePreview": {
+      "description": "A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side.",
+      "properties": {
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "height": {
+          "maximum": 192,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mime": {
+          "type": "string"
+        },
+        "width": {
+          "maximum": 192,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mime",
+        "base64",
+        "width",
+        "height"
       ],
       "type": "object"
     },

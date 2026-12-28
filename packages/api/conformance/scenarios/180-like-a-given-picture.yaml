@@ -1,0 +1,135 @@
+name: like-a-given-picture
+description: items.likePicture finds the pictures most like one that is not in the library, and keeps nothing of it. The file an item holds already is named and comes first. What an answer says of the picture's look asks again without the picture. Bytes that are no picture find nothing. Only the app may ask.
+layer: core
+covers: [items.likePicture]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+  line: { kind: cli, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4o6EBR7+QAC5xhlENoxqGrwYALeENHxeDRN4AAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { a: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${a}" } } }
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4rqsBRz+QAC5xhlENoxqGrwYApRYKH10zFtIAAAAASUVORK5CYII=,
+            },
+          ],
+      }
+    save: { b: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${b}" } } }
+  - call: history.list
+    params: { limit: 1 }
+    save: { last: result.activities.0.id }
+  - call: items.likePicture
+    params:
+      {
+        picture:
+          {
+            kind: data,
+            base64: R0lGODdhEAAQAJEAAAAAABQUFCigPP///yH5BAQAAAAALAAAAAAQABAAAAIdjI+py90CoYuU0auuThqjXn2gJI4ZaG1P6LSuUQAAOw==,
+          },
+      }
+    expect:
+      result:
+        rows: { $len: 2 }
+        distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
+        state: ready
+        same: { $absent: true }
+        look: { $type: string }
+        preview:
+          {
+            base64: { $type: string },
+            width: { $gte: 1, $lte: 192 },
+            height: { $gte: 1, $lte: 192 },
+          }
+    save: { look: result.look }
+  - call: items.likePicture
+    note: the same again by its look, and one row of it
+    params: { picture: { kind: look, look: "${look}" }, limit: 1 }
+    expect:
+      { result: { rows: { $len: 1 }, state: ready, look: "${look}", preview: { $absent: true } } }
+  - call: items.likePicture
+    note: a file that an item holds
+    params:
+      {
+        picture:
+          {
+            kind: data,
+            base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4rqsBRz+QAC5xhlENoxqGrwYApRYKH10zFtIAAAAASUVORK5CYII=,
+          },
+      }
+    expect:
+      {
+        result:
+          {
+            rows: [["${b}", { $any: true }, { $any: true }, { $any: true }], { $any: true }],
+            same: "${b}",
+          },
+      }
+    save: { lookOfB: result.look }
+  - call: items.trash
+    params: { ids: ["${b}"] }
+    save: { last: result.activityId }
+  - call: items.likePicture
+    note: the filter decides, for that one too
+    params: { picture: { kind: look, look: "${lookOfB}" } }
+    expect:
+      {
+        result:
+          {
+            rows: [["${a}", { $any: true }, { $any: true }, { $any: true }]],
+            same: { $absent: true },
+          },
+      }
+  - call: items.likePicture
+    note: no picture at all
+    params: { picture: { kind: data, base64: aGVsbG8gdGhlcmU= } }
+    expect: { result: { rows: [], distances: [], state: none, look: { $absent: true } } }
+  - call: items.likePicture
+    note: no look that came from here
+    params: { picture: { kind: look, look: aGVsbG8gdGhlcmU= } }
+    expect: { error: { code: INVALID } }
+  - call: items.likePicture
+    as: agent
+    params:
+      {
+        picture:
+          {
+            kind: data,
+            base64: R0lGODdhEAAQAJEAAAAAABQUFCigPP///yH5BAQAAAAALAAAAAAQABAAAAIdjI+py90CoYuU0auuThqjXn2gJI4ZaG1P6LSuUQAAOw==,
+          },
+      }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: items.likePicture
+    as: line
+    params: { picture: { kind: file, path: /tmp/x.png } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: items.query
+    note: nothing was added
+    params: { sort: newest }
+    expect: { result: { total: 1 } }
+  - call: history.list
+    note: and nothing was written down
+    params: { limit: 1 }
+    expect: { result: { activities: [{ id: "${last}" }] } }

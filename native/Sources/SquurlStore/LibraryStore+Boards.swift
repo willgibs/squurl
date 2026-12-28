@@ -74,6 +74,41 @@ extension LibraryStore {
         }
     }
 
+    /// The boards out of the Trash that hold one of these items, the one changed last first, each with
+    /// those of them that are on it. One query, whatever their number.
+    public func boardsHolding(_ ids: [ItemID]) async throws -> [API.HoldingBoard] {
+        let found = try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT DISTINCT boards.id, boards.name, boards.updated_at, n.item_id
+                    FROM board_nodes n JOIN boards ON boards.id = n.board_id
+                    WHERE n.item_id IN (SELECT value FROM json_each(?)) AND boards.trashed_at IS NULL
+                    ORDER BY boards.updated_at DESC, boards.id DESC
+                    """, arguments: [try Self.jsonList(ids.map(\.rawValue))]
+            ).map { row in
+                API.HoldingBoard(
+                    id: BoardID(unchecked: row["id"]), name: row["name"],
+                    itemIds: [ItemID(unchecked: row["item_id"])])
+            }
+        }
+        var boards: [API.HoldingBoard] = []
+        for one in found {
+            if boards.last?.id == one.id {
+                boards[boards.count - 1].itemIds += one.itemIds
+            } else {
+                boards.append(one)
+            }
+        }
+        guard ids.count > 1 else { return boards }
+        // In the order they were asked for.
+        let place = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+        for at in boards.indices {
+            boards[at].itemIds.sort { place[$0, default: 0] < place[$1, default: 0] }
+        }
+        return boards
+    }
+
     /// A board and everything on it, or nil.
     public func board(_ id: BoardID) async throws -> BoardContents? {
         try await pool.read { db in

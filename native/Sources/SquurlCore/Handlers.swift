@@ -91,7 +91,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = []
+    static let notYet: Set<String> = ["items.likePicture"]
 }
 
 enum Handlers {
@@ -293,8 +293,12 @@ enum Handlers {
     {
         let records = try await call.store.items(params.ids)
         let found = Set(records.map(\.id))
+        let boards =
+            params.boards == true && call.session.options.boards
+            ? try await call.store.boardsHolding(params.ids) : nil
         return API.ItemsGetResult(
-            items: records.map(API.Item.init), missing: params.ids.filter { !found.contains($0) })
+            items: records.map(API.Item.init), missing: params.ids.filter { !found.contains($0) },
+            boards: boards)
     }
 
     /// What the bytes of each picture sent with a link are, by the input's index.

@@ -27,6 +27,7 @@ export const commandNames = [
   "items.pageText",
   "items.matches",
   "items.similar",
+  "items.likePicture",
   "items.partColors",
   "items.runs",
   "items.add",
@@ -207,6 +208,14 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  },
+  "items.likePicture": {
+    name: "items.likePicture",
+    summary: "Find the items whose pictures look most like a picture that is not in the library, as items.similar does for an item's. The picture is read under the limits of items.add and nothing of it is kept: no item, no file, no line in Activity. Only for the app.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   },
   "items.partColors": {
@@ -946,6 +955,7 @@ export interface CommandMap {
   "items.pageText": { params: T.ItemsPageTextParams; result: T.ItemsPageTextResult };
   "items.matches": { params: T.ItemsMatchesParams; result: T.ItemsMatchesResult };
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
+  "items.likePicture": { params: T.ItemsLikePictureParams; result: T.ItemsLikePictureResult };
   "items.partColors": { params: T.ItemsPartColorsParams; result: T.ItemsPartColorsResult };
   "items.runs": { params: T.ItemsRunsParams; result: T.ItemsRunsResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };

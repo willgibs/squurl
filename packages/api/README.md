@@ -11,8 +11,10 @@ picture (see "Contact sheets"), points at parts of one (see "Details"), says wha
 "Descriptions"), visits the page of a link for its picture when the person asks (see "The picture of
 a link"), says where the library is (see "Where the library is"), keeps a search under a name (see
 "Kept searches"), says what the person has open and selected (see "What is selected or open"),
-finds what one activity changed (`filter.activityIds`) and finds the screenshots of one app that were
-taken one after another (see "Runs of screenshots").
+finds what one activity changed (`filter.activityIds`), finds the screenshots of one app that were
+taken one after another (see "Runs of screenshots"), finds what looks like a picture that is not in the
+library (see "Pictures like one that is not saved") and says which boards an item is on (see "The boards
+an item is on").
 
 ## Versions
 
@@ -981,6 +983,20 @@ the item has no picture to compare (a note, a link without a picture, or a pictu
 be read): no rows. An id that does not exist is NOT_FOUND; a hidden or trashed item can be the
 start. The Swift core compares the vectors it keeps from Vision's feature print; the mock stands in
 with the distance between the items' palettes.
+
+**Pictures like one that is not saved.** `items.likePicture` answers the same for a picture that is not in
+the library: a `file` by its path, or the bytes as `data`. Only the app may call it; anyone else gets
+SCOPE_DENIED with the reason `app_only`. The picture is read as one that is added is, by its bytes alone and
+under the same limits, but for a file of more than `LIKE_FILE_MAX_BYTES`, and nothing of it is kept: no item,
+no file and no line in Activity. `state` is `none` when it is no still or animated picture the core can read
+(a video, a PDF and an SVG are none). `same` names the item that holds this very file, which then is the first
+row. The answer brings a small copy to show (`preview`) and its `look`: sent in the picture's place that asks
+again, for more rows or under another filter, without the picture being read once more.
+
+**The boards an item is on.** `items.get` with `boards: true` also answers `boards`: each board that holds
+one of the items that were found, by its id and name, with the ids of those items (`itemIds`), the board
+changed last first. A board in the Trash is not among them. It is left out when it was not asked for,
+and for a client whose connection does not know of boards.
 
 **Pictures of a color.** `ItemFilter.color` (an `RGB24`) keeps the items whose picture has the
 color. Only an item with a `palette` can match (an analyzed picture; a note or a picture not read
