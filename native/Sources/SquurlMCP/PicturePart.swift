@@ -7,6 +7,15 @@ import Foundation
 struct PicturePart: Sendable, Hashable {
     /// Fractions of the picture's width and height, from its top left corner.
     var frame: CGRect
+    /// Only what is in the frame, with nothing around it: the part of a picture that a board shows.
+    var isAlone = false
+
+    /// The part of its picture that a place on a board shows, in the contract's `BoardCrop`.
+    init(crop: JSON) {
+        func side(_ key: String) -> Double { crop[key]?.number ?? 0 }
+        frame = CGRect(x: side("x"), y: side("y"), width: side("w"), height: side("h"))
+        isAlone = true
+    }
 
     /// From a place that `issues` has nothing against.
     init(_ place: JSON) {
@@ -55,7 +64,9 @@ struct PicturePart: Sendable, Hashable {
         let framed = CGRect(
             x: frame.minX * whole.width, y: frame.minY * whole.height,
             width: frame.width * whole.width, height: frame.height * whole.height)
-        let margin = max(Self.aroundLeast, max(framed.width, framed.height) * Self.around)
+        let margin =
+            isAlone
+            ? 0 : max(Self.aroundLeast, max(framed.width, framed.height) * Self.around)
         let region = framed.insetBy(dx: -margin, dy: -margin).integral.intersection(whole)
         guard region.width >= 1, region.height >= 1, let cut = picture.cropping(to: region) else {
             return nil
@@ -72,6 +83,7 @@ struct PicturePart: Sendable, Hashable {
         let all = CGRect(origin: .zero, size: size)
         context.interpolationQuality = .high
         context.draw(cut, in: all)
+        if isAlone { return context.makeImage().map { ($0, Shown(region, of: picture)) } }
         // The context counts from the bottom.
         let inside = CGRect(
             x: (framed.minX - region.minX) * scale, y: (region.maxY - framed.maxY) * scale,

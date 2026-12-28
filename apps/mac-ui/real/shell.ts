@@ -48,6 +48,7 @@ const WORDS = {
   restore: "Restore",
   searchName: "Name of the search",
   sort: "Sort Into Collections",
+  take: "Take…",
   turnOnAgents: "Turn On Agents",
   undo: "Undo",
   view: "View",

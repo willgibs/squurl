@@ -33,7 +33,7 @@ enum BoardTools {
     static let getBoard = Tool(
         name: "get_board", title: "Get a board",
         description:
-            "Read what is on a board, back to front: each thing with its node id, its box (x, y, w, h; y goes down) and what it is (item, text, color, arrow or frame; frameId names the frame it is in), and short records of the items shown. A place without an item id held an item that has since been deleted forever; an item with trashedAt is in the Trash. Returns one page; pass nextOffset as offset for the next, until it is null. \(dataNotice)",
+            "Read what is on a board, back to front: each thing with its node id, its box (x, y, w, h; y goes down) and what it is (item, text, color, arrow or frame; frameId names the frame it is in; the take of an item is what the user wants from it, see get_references), and short records of the items shown. A place without an item id held an item that has since been deleted forever; an item with trashedAt is in the Trash. Returns one page; pass nextOffset as offset for the next, until it is null. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "id": Schema.contract("BoardID"),
@@ -170,6 +170,7 @@ enum BoardTools {
         ("add", ["id", "itemIds"], ["layout", "gap", "frameId"]),
         ("arrange", ["id"], ["nodeIds", "layout", "order", "gap"]),
         ("write", ["id", "words"], []),
+        ("take", ["id", "takes"], []),
         ("color", ["id", "colors"], ["side", "of"]),
         ("move", ["id", "nodeIds"], ["side", "of"]),
         ("remove", ["id", "nodeIds"], []),
@@ -200,6 +201,16 @@ enum BoardTools {
             "side": side, "of": of,
         ], closed: true)
 
+    private static let take = Schema.object(
+        [
+            "nodeId": Schema.described(
+                Schema.contract("NodeID"), "The place of a saved item on the board."),
+            "take": Schema.described(
+                Schema.nullable(Schema.contract("BoardTake")),
+                "What to take from it: kinds, a few words, or both. not_this turns it around: what not to take. It replaces what is said there, so leave what the user said unless they ask; null takes it away."
+            ),
+        ], required: ["nodeId", "take"], closed: true)
+
     private static let side = Schema.described(
         Schema.enumeration(BoardPlaces.Side.allCases.map(\.rawValue), default: "below"),
         "The side it goes on. Nothing is put on top of what is there: when the place is taken, it goes on the same way to the next free one."
@@ -217,7 +228,7 @@ enum BoardTools {
             [
                 "action": Schema.described(
                     Schema.enumeration(actions.map(\.name)),
-                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; nothing else is covered, words on a picture go with it, other words, arrows and frames stay, and colors among items keep their size in a strip under them (nodeIds, layout, order, gap). write: words on the board itself (words). color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). remove: take nodeIds off the board. trash, restore: the board itself."
+                    "create: a new board, empty, from itemIds or from a collectionId (name, layout). rename: name. add: put itemIds beside what is there, or in a frame (layout, gap, frameId). arrange: lay items and colors out in even rows, columns or a grid; nothing else is covered, words on a picture go with it, other words, arrows and frames stay, and colors among items keep their size in a strip under them (nodeIds, layout, order, gap). write: words on the board itself (words). take: say what pictures on it are for (takes), shown as a caption under each. color: swatches (colors, side, of). move: put nodeIds beside something, as they lie together (side, of). remove: take nodeIds off the board. trash, restore: the board itself."
                 ),
                 "id": Schema.described(
                     Schema.contract("BoardID"), "The board. Every action but create needs it."),
@@ -245,6 +256,7 @@ enum BoardTools {
                     Schema.integer(min: 0, max: 400, default: 16), "Space between them."),
                 "frameId": Schema.described(Schema.contract("NodeID"), "A frame to put them in."),
                 "words": Schema.array(words, min: 1, max: 50),
+                "takes": Schema.array(take, min: 1, max: 100),
                 "colors": Schema.array(Schema.contract("HexColor"), min: 1, max: 20),
                 "side": side, "of": of,
             ], required: ["action"]),
@@ -311,6 +323,15 @@ enum BoardTools {
                 ? try await apply(write(entries, among: BoardPlaces(nodes: [])), to: board, context)
                 : try await place(on: board, context) { try write(entries, among: $0) }
             return await done("Wrote on the board", result, context)
+        case "take":
+            let ops = (args["takes"]?.array ?? []).map { entry -> JSON in
+                [
+                    "op": "set", "id": entry["nodeId"] ?? .null,
+                    "set": ["item": ["take": entry["take"] ?? .null]],
+                ]
+            }
+            return await done(
+                "Said what to take", try await apply(ops, to: board, context), context)
         case "color":
             let result = try await place(on: board, context) { try color(args, among: $0) }
             return await done("Put colors on the board", result, context)

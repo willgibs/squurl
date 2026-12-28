@@ -688,6 +688,18 @@ features:
       - packages/app/src/boards/credits.test.ts
       - packages/api/conformance/scenarios/127-board-pdf.yaml
       - native/App/scripts/smoke.sh
+  - id: boards.takes
+    area: boards
+    does: "A picture on a board says what is to be taken from it: Take… in its bar (W) offers Color, Type, Layout, Mood, Detail and Not This, more than one if need be, and a line of one's own. A small caption under the picture says so, moves with it, and is in the board's picture, in its PDF and while it is presented. Tidying keeps room for it. An agent reads a board or one frame of it with get_references: each picture in the order the board is read, with what to take or to leave, the part that counts, its colors and the details in it; and it can say what to take with edit_board, as one undo."
+    tests:
+      - packages/canvas/src/take.test.ts
+      - packages/api/src/board-layout.test.ts
+      - apps/workbench/tests/interaction/boards-takes.spec.ts
+      - apps/mac-ui/real/takes.walk.ts
+      - native/Tests/SquurlCoreTests/BoardTakeTests.swift
+      - native/Tests/SquurlMCPTests/ReferencesToolTests.swift
+      - packages/api/conformance/scenarios/174-what-a-picture-is-for.yaml
+      - packages/api/conformance/scenarios/175-colors-of-a-part.yaml
   - id: boards.present
     area: boards
     does: "An open board is presented (Option-Command-P): its frames one after another as they lie, each filling the window with nothing of Squurl's own around it, the camera traveling from one to the next. Without frames it is the whole board, then its pictures. A frame three times as long as wide or high, or more, is seen whole and then gone along by its pictures. Arrow keys, Space, Return or a click go on, Escape goes back to where the person was. Nothing can be changed meanwhile, and what an agent changes is followed."

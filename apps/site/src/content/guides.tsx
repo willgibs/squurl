@@ -213,6 +213,10 @@ const ASKS = [
     "“Make me a board of everything green in Posters, biggest first, and leave a note why.”",
     "Needs Organize",
   ],
+  [
+    "“Build the label from my board Vessels: take from each picture only what I say there.”",
+    "Needs Read",
+  ],
   ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
@@ -263,7 +267,8 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
         <List
           items={[
             <>
-              <strong>Read</strong> searches and looks at your items, collections, tags and boards.
+              <strong>Read</strong> searches and looks at your items, collections, tags and boards,
+              and reads what each picture on a board is there for.
             </>,
             <>
               <strong>Add</strong> also saves new things to your Inbox.
