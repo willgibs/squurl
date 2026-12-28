@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Bring a hidden collection back to the place it had. Only the app.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/CollectionID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "collections.unhide",
+  "type": "object"
+}

@@ -229,16 +229,27 @@ const optional = <K extends string, V>(key: K, value: V | undefined): { [P in K]
 function going(lib: MockLibrary, id: CollectionID) {
   const collection = lib.tables.collection.get(id);
   if (!collection) throw new MockError("NOT_FOUND", `no collection ${id}`, { id });
-  const inside = [...lib.tables.collection.values()]
+  const below = [...lib.tables.collection.values()]
     .filter((c) => c.parentId === id)
     .sort((a, b) => a.position - b.position);
+  // One hidden inside a collection in sight stays out; what is hidden is sent by itself.
+  const isOut = (c: CollectionRow) =>
+    !lib.sight.hidesCollection(id) && lib.sight.hidesCollection(c.id);
+  const inside = below.filter((c) => !isOut(c));
   const all = [collection, ...inside];
   const leftOut: CollectionFileLeftOut = { hidden: 0, missing: 0, otherKinds: 0, places: 0 };
   const rows: { row: ItemRow; in: number[] }[] = [];
   const held = new Map<ItemID, number[]>();
+  const unsent = new Set<ItemID>();
   for (const [n, c] of all.entries())
     for (const [, m] of lib.tables.collection_item.forOwner(c.id))
       held.set(m.itemId, [...(held.get(m.itemId) ?? []), n]);
+  if (lib.sight.seer === "person")
+    for (const c of below.filter(isOut))
+      for (const [, m] of lib.tables.collection_item.forOwner(c.id))
+        if (!held.has(m.itemId) && lib.tables.item.get(m.itemId)?.trashedAt === undefined)
+          unsent.add(m.itemId);
+  leftOut.hidden += unsent.size;
   for (const [itemId, where] of held) {
     const row = lib.tables.item.get(itemId);
     if (!row || row.trashedAt !== undefined) continue;

@@ -46,6 +46,7 @@ import {
   type QueuedSave,
   revokedMessage,
 } from "./service.ts";
+import { MockSight, type Seer } from "./sight.ts";
 import { type ActivityRow, type ItemRow, MockError, Tables, Tx } from "./store.ts";
 import {
   DAY_MS,
@@ -186,6 +187,9 @@ const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "board.changed",
   "place.changed",
 ]);
+const seerOf = (kind: ClientKind): Seer =>
+  kind === "agent" || kind === "cli" ? "agent" : "person";
+
 /** Events only the app's sessions and the command line's receive. */
 const PERSON_EVENTS: ReadonlySet<Event["event"]> = new Set(["move.changed"]);
 
@@ -245,6 +249,8 @@ export class MockLibrary {
   /** The pages of saved PDFs and their words. */
   readonly pages: MockPages;
   readonly pictures: MockPictures;
+  /** What hidden collections take out of sight. */
+  readonly sight = new MockSight(this);
   /** Folders being brought in. */
   readonly moves: MockMoves;
   /** The app-level service: client registry, pairing and the Inbox. */
@@ -282,7 +288,7 @@ export class MockLibrary {
   private latency: MockOptions["latency"];
   private readonly listeners = new Set<(event: Event) => void>();
   private readonly reconnectHandlers = new Set<() => void>();
-  private readonly queries = new Map<string, unknown>();
+  private readonly queries = new Map<string, { query: unknown; client: ClientID }>();
   private queryCount = 0;
 
   /**
@@ -507,16 +513,17 @@ export class MockLibrary {
     this.queries.clear();
   }
 
-  /** Remembers a query's filter and sort, so its cursor can stay short. */
-  rememberQuery(query: unknown): string {
+  /** Remembers a query's filter and sort for who asked it, so its cursor can stay short. */
+  rememberQuery(query: unknown, client: ClientID): string {
     const id = `q${++this.queryCount}`;
-    this.queries.set(id, query);
+    this.queries.set(id, { query, client });
     if (this.queries.size > 200) this.queries.delete(this.queries.keys().next().value as string);
     return id;
   }
 
-  recallQuery(id: string): unknown {
-    return this.queries.get(id);
+  recallQuery(id: string, client: ClientID): unknown {
+    const known = this.queries.get(id);
+    return known?.client === client ? known.query : undefined;
   }
 
   /** The app's own client (see `app`); `name` is a new app session's. */
@@ -588,7 +595,7 @@ export class MockLibrary {
             !APP_ONLY_EVENTS.has(event.event) &&
             (kind === "cli" || !PERSON_EVENTS.has(event.event));
           const heard = kind === "app" || (told && !held);
-          if (heard) handler(event);
+          if (heard) this.tell(kind, event, handler);
         };
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
@@ -622,6 +629,25 @@ export class MockLibrary {
     queueMicrotask(() => {
       for (const l of listeners) l(event);
     });
+  }
+
+  /** An agent and a command line hear nothing of what is out of sight. */
+  private tell(kind: ClientKind, event: Event, handler: (event: Event) => void): void {
+    if (seerOf(kind) === "person") {
+      handler(event);
+      return;
+    }
+    const named = "itemIds" in event && event.itemIds !== undefined && event.itemIds.length > 0;
+    const hidden =
+      event.event === "changes" &&
+      this.tables.activities.some((a) => a.id === event.activityId && this.sight.hidesActivity(a));
+    const bare = this.sight.bare(
+      event.event === "changes"
+        ? { ...event, cursor: { ...event.cursor, epoch: this.sight.epochOf("agent") } }
+        : event,
+    );
+    if (hidden || (named && "itemIds" in bare && bare.itemIds?.length === 0)) return;
+    handler(bare);
   }
 
   private async handle(client: MockClient, raw: unknown): Promise<ResponseEnvelope> {
@@ -732,10 +758,15 @@ export class MockLibrary {
       write: (summary, body) => this.write(client, def.name, batchId, summary, body),
     };
     const recorded = this.tables.activities.length;
+    this.sight.seer = seerOf(client.kind);
+    const { params, back } =
+      this.sight.seer === "agent"
+        ? this.sight.veil(parsed.data.params)
+        : { params: parsed.data.params, back: <T>(answer: T): T => answer };
     try {
       if (def.mutates && isAboutBoards(def.name)) this.boardAllowance.check(client, this.now());
       const handler = handlers[def.name as keyof Handlers] as (c: Context, p: unknown) => unknown;
-      const result = handler(ctx, parsed.data.params);
+      const result = handler(ctx, params);
       const count = READS[def.name];
       // A read by an agent or the command line is recorded before it is answered, or refused.
       const read =
@@ -759,16 +790,21 @@ export class MockLibrary {
           ...(last?.touched ? { touched: last.touched } : {}),
         });
       }
-      return { status: "ok", id, result };
+      return { status: "ok", id, result: back(result) };
     } catch (error) {
       if (error instanceof MockError) {
-        return fail(error.code, error.message, {
+        // The id of the request is the caller's own, whatever it looks like.
+        const { message, details } = back({ message: error.message, details: error.details });
+        return fail(error.code, message, {
           ...(error.code === "RATE_LIMITED" ? { retryable: true } : {}),
-          ...(error.details ? { details: error.details } : {}),
+          ...(details ? { details } : {}),
           ...(error.issues ? { issues: error.issues } : {}),
         });
       }
       return fail("INTERNAL", `mock core bug: ${String(error)}`);
+    } finally {
+      // The app reads tables between requests (the Inbox importer, a story), and is a person's.
+      this.sight.seer = "person";
     }
   }
 
@@ -783,7 +819,7 @@ export class MockLibrary {
     const tx = new Tx(this.tables, this.now());
     let value: T;
     try {
-      value = body(tx);
+      value = this.sight.watch(tx.ops, () => body(tx));
     } catch (error) {
       tx.rollback();
       throw error;

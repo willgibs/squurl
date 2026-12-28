@@ -17,6 +17,14 @@
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
         },
+        "hiddenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "hiddenItems": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
         "id": {
           "$ref": "#/$defs/CollectionID"
         },

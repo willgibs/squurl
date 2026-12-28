@@ -233,7 +233,15 @@ export function checkSearches(lib: MockLibrary, ops: readonly RowOp[]): void {
 export const searchHandlers: {
   [K in SearchCommand]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K>;
 } = {
-  "searches.list": ({ lib }) => ({ searches: inOrder(lib).map((row) => searchView(lib, row)) }),
+  "searches.list": ({ lib }) => ({
+    searches: inOrder(lib)
+      .filter((row) => !lib.sight.hidesSearch(row.id))
+      .map((row, at) => ({
+        ...searchView(lib, row),
+        // A gap would tell an agent of one it does not know.
+        ...(lib.sight.seer === "agent" ? { position: at + 1 } : {}),
+      })),
+  }),
 
   "searches.create": (ctx, p) => {
     mustBeAPerson(ctx);
@@ -302,14 +310,20 @@ export const searchHandlers: {
     mustBeAPerson(ctx);
     const { lib } = ctx;
     const all = lib.tables.search;
-    const named = new Set(p.ids.filter((id) => all.has(id)));
-    if (named.size !== p.ids.length || named.size !== all.size) {
+    const inSight = [...all.keys()].filter((id) => !lib.sight.hidesSearch(id));
+    const named = new Set<string>(p.ids.filter((id) => inSight.includes(id)));
+    if (named.size !== p.ids.length || named.size !== inSight.length) {
       throw new MockError("CONFLICT", "ids are not exactly the kept searches", {
         reason: "siblings_changed",
       });
     }
+    // One out of sight keeps its place among them.
+    const next = p.ids.values();
+    const ids = inOrder(lib).map((row) =>
+      named.has(row.id) ? (next.next().value as SearchID) : row.id,
+    );
     const { activityId } = ctx.write(sentence.reorderedSearches(), (tx) => {
-      p.ids.forEach((id, i) => {
+      ids.forEach((id, i) => {
         const row = search(lib, id);
         if (row.position !== i + 1) {
           tx.put("search", id, { ...row, position: i + 1, updatedAt: tx.now });

@@ -57,6 +57,8 @@ import {
   CollectionsCreateParams,
   CollectionsDeleteParams,
   CollectionsDeleteResult,
+  CollectionsHideParams,
+  CollectionsHideResult,
   CollectionsListParams,
   CollectionsListResult,
   CollectionsRemoveItemsParams,
@@ -65,6 +67,7 @@ import {
   CollectionsReorderResult,
   CollectionsSaveHereParams,
   CollectionsSaveHereResult,
+  CollectionsUnhideParams,
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
@@ -599,6 +602,28 @@ export const commands = [
     summary: "Have new saves that name no place go to one collection, or to the Inbox again.",
     params: CollectionsSaveHereParams,
     result: CollectionsSaveHereResult,
+    scope: "settings",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  // Settings again: what is out of sight is the person's to say, and an agent hears nothing of it.
+  command({
+    name: "collections.hide",
+    summary:
+      "Keep a collection out of sight, with the collections inside it and every item that is in no other collection in sight. Only the app.",
+    params: CollectionsHideParams,
+    result: CollectionsHideResult,
+    scope: "settings",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "collections.unhide",
+    summary: "Bring a hidden collection back to the place it had. Only the app.",
+    params: CollectionsUnhideParams,
+    result: CollectionResult,
     scope: "settings",
     mutates: true,
     mcp: false,

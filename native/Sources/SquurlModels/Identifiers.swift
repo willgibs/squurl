@@ -47,13 +47,25 @@ extension PrefixedID {
             throw DecodingError.dataCorruptedError(
                 in: container, debugDescription: "Not a valid \(Self.prefix)_ id: \(text)")
         }
-        self = id
+        if let reading = decoder.userInfo[IDReading.key] as? IDReading {
+            self = Self(unchecked: reading.read(id.rawValue))
+        } else {
+            self = id
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
+}
+
+/// Put into a decoder's `userInfo`: every id that is decoded is read as what this makes of it.
+public struct IDReading: Sendable {
+    public static let key = CodingUserInfoKey(rawValue: "squurl.idReading")!
+    let read: @Sendable (String) -> String
+
+    public init(_ read: @escaping @Sendable (String) -> String) { self.read = read }
 }
 
 /// A saved item (image, video, link, post...).

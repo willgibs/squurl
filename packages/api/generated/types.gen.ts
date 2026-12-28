@@ -792,6 +792,8 @@ export interface Collection {
   color?: HexColor | undefined;
   coverItemId?: ItemID | undefined;
   itemCount: number;
+  hiddenItems?: number | undefined;
+  hiddenAt?: Timestamp | undefined;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   rev: number;
@@ -867,10 +869,22 @@ export interface CollectionsFileFactsResult {
   leftOut: CollectionFileLeftOut;
 }
 
+export interface CollectionsHideParams {
+  id: CollectionID;
+}
+
+export interface CollectionsHideResult {
+  collection: Collection;
+  items: number;
+  stay?: CollectionsStayInSight | undefined;
+  activityId: ActivityID | null;
+}
+
 export type CollectionsListParams = Record<string, never>;
 
 export interface CollectionsListResult {
   collections: Collection[];
+  hidden?: Collection[] | undefined;
   savesTo?: CollectionID | undefined;
 }
 
@@ -921,6 +935,16 @@ export interface CollectionsSaveHereParams {
 export interface CollectionsSaveHereResult {
   savesTo?: CollectionRef | undefined;
   activityId: ActivityID | null;
+}
+
+/** Items of a hidden collection that a collection in sight holds too. */
+export interface CollectionsStayInSight {
+  items: number;
+  collections: CollectionRef[];
+}
+
+export interface CollectionsUnhideParams {
+  id: CollectionID;
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. */
@@ -1279,6 +1303,7 @@ export interface Item {
   updatedAt: Timestamp;
   viewCount: number;
   hiddenAt?: Timestamp | undefined;
+  outOfSight?: true | undefined;
   trashedAt?: Timestamp | undefined;
   trashedBy?: ClientStamp | undefined;
   rev: number;

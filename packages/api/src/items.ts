@@ -181,6 +181,12 @@ export const Item = named(
     viewCount: z.int().nonnegative(),
     /** Set while the item is hidden. */
     hiddenAt: Timestamp.optional(),
+    /**
+     * Set while the item is out of sight because every collection it is in is (collections.hide;
+     * contract 1.1.0). Derived: not in the change feed, never changes rev. Such an item does not
+     * exist for an agent or the command line, so neither ever reads this.
+     */
+    outOfSight: z.literal(true).optional(),
     /** Set while the item is in the trash. */
     trashedAt: Timestamp.optional(),
     /**

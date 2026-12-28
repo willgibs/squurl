@@ -1,0 +1,227 @@
+name: an-agent-and-a-hidden-collection
+description: >-
+  For an agent and the command line a hidden collection and its items are not there. Ids they had before are
+  answered as ids of nothing are, in every scope; lists, counts and the history leave them out; what they
+  add again is new.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize, canvas] }
+  cli: { kind: cli, name: squurl, scopes: [read, add, organize, canvas] }
+covers: [collections.hide]
+steps:
+  - call: collections.create
+    as: agent
+    params: { name: Research }
+    save: { research: result.collection.id }
+  - call: collections.create
+    params: { name: Northlight, parentId: "${research}" }
+    save: { client: result.collection.id }
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    as: agent
+    params:
+      {
+        inputs: [{ kind: note, text: harbor one }],
+        collectionId: "${client}",
+        tags: [secret, blue],
+      }
+    save: { one: result.outcomes.0.id, added: result.activityId }
+  - call: items.add
+    params:
+      { inputs: [{ kind: note, text: harbor shared }], collectionId: "${client}", tags: [blue] }
+    save: { shared: result.outcomes.0.id }
+  - call: collections.addItems
+    params: { id: "${posters}", itemIds: ["${shared}"] }
+  - call: tags.list
+    save: { secret: result.tags.1.id }
+    expect: { result: { tags: [{ name: blue }, { name: secret }] } }
+  - call: boards.create
+    params: { name: Wall, itemIds: ["${one}", "${shared}"] }
+    save: { wall: result.board.id }
+  - call: searches.create
+    params: { name: At the client, conditions: [{ type: collection, id: "${client}" }] }
+  - call: sync.changes
+    save: { before: result.cursor }
+  - call: collections.saveHere
+    params: { id: "${client}" }
+  - call: collections.hide
+    params: { id: "${client}" }
+    save: { hid: result.activityId }
+
+  - call: collections.list
+    as: agent
+    expect:
+      result:
+        collections: [{ id: "${research}" }, { id: "${posters}" }]
+        hidden: { $absent: true }
+        savesTo: { $absent: true }
+  - call: library.info
+    as: agent
+    expect:
+      { result: { itemCount: 1, hiddenCount: 0, trashCount: 0, collectionCount: 2, tagCount: 1 } }
+  - call: tags.list
+    as: agent
+    expect: { result: { tags: [{ name: blue, itemCount: 1 }] } }
+  - call: searches.list
+    as: agent
+    expect: { result: { searches: [] } }
+  - call: items.query
+    as: agent
+    params: { filter: { scope: all } }
+    expect:
+      {
+        result: { total: 1, rows: [["${shared}", { $any: true }, { $any: true }, { $any: true }]] },
+      }
+  - call: items.query
+    as: agent
+    note: no more than for a collection that never was
+    params: { filter: { collectionIds: ["${client}"] } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    as: agent
+    params: { filter: { collectionIds: [col_00000000000000000000000000] } }
+    expect: { result: { total: 0 } }
+  - call: items.get
+    as: agent
+    params: { ids: ["${one}", "${shared}"] }
+    expect:
+      result: { items: [{ id: "${shared}", collectionIds: ["${posters}"] }], missing: ["${one}"] }
+  - call: items.media
+    as: agent
+    params: { ids: ["${one}"], variant: original }
+    expect: { result: { media: [], missing: ["${one}"] } }
+  - call: items.update
+    as: agent
+    params: { id: "${one}", patch: { title: Mine } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.trash
+    as: agent
+    params: { ids: ["${one}"] }
+    expect: { result: { changed: 0, missing: ["${one}"] } }
+  - call: items.similar
+    as: agent
+    params: { id: "${one}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: tags.remove
+    as: agent
+    params: { id: "${secret}", itemIds: ["${shared}"] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: collections.update
+    as: agent
+    params: { id: "${client}", name: Found }
+    expect: { error: { code: NOT_FOUND } }
+  - call: collections.addItems
+    as: agent
+    params: { id: "${client}", itemIds: ["${shared}"] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: collections.addItems
+    as: agent
+    params: { id: "${posters}", itemIds: ["${one}"] }
+    expect: { result: { added: 0, missing: ["${one}"] } }
+  - call: boards.get
+    as: agent
+    note: its place is that of a deleted item
+    params: { id: "${wall}" }
+    expect:
+      result:
+        nodes: [{ item: { itemId: { $absent: true } } }, { item: { itemId: "${shared}" } }]
+        items: [{ id: "${shared}" }]
+  - call: boards.get
+    note: the person's board shows it as ever
+    params: { id: "${wall}" }
+    expect:
+      result:
+        nodes: [{ item: { itemId: "${one}" } }, { item: { itemId: "${shared}" } }]
+  - call: boards.list
+    as: agent
+    params: { itemIds: ["${one}"] }
+    expect: { result: { boards: [] } }
+  - call: sync.changes
+    as: agent
+    note: hiding ends what it read on from
+    params: { cursor: "${before}" }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: library.info
+    as: agent
+    save: { now: result.latestCursor }
+  - call: items.update
+    params: { id: "${one}", title: Changed }
+  - call: sync.changes
+    as: agent
+    params: { cursor: "${now}" }
+    expect: { result: { changes: [] } }
+  - call: history.list
+    as: agent
+    params: { changes: true }
+    expect:
+      result:
+        activities:
+          - { command: boards.create }
+          - { summary: Added 1 item to Posters }
+          - { summary: Created collection Posters }
+          - { summary: Created collection Research }
+  - call: history.undo
+    as: agent
+    note: also what it did there itself
+    params: { target: { kind: activity, id: "${added}" } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.undo
+    as: cli
+    params: { target: { kind: activity, id: "${hid}" } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.add
+    as: cli
+    note: its saves go to the Inbox, as while nothing is set
+    params: { inputs: [{ kind: note, text: from the command line }] }
+    expect: { result: { collection: { $absent: true } } }
+  - call: items.trash
+    note: also in the Trash
+    params: { ids: ["${one}"] }
+  - call: items.query
+    as: agent
+    params: { filter: { scope: trash } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { scope: trash } }
+    expect: { result: { total: 1 } }
+  - call: items.restore
+    params: { ids: ["${one}"] }
+
+  - call: collections.delete
+    as: agent
+    note: the hidden one inside is not deleted with it
+    params: { id: "${research}" }
+    expect: { result: { deletedIds: ["${research}"] } }
+  - call: collections.unhide
+    params: { id: "${client}" }
+    expect:
+      { result: { collection: { id: "${client}", parentId: { $absent: true }, itemCount: 2 } } }
+  - call: collections.list
+    as: agent
+    expect:
+      { result: { collections: [{ id: "${posters}" }, { id: "${client}" }], savesTo: "${client}" } }
+  - call: items.get
+    as: agent
+    params: { ids: ["${one}"] }
+    expect: { result: { items: [{ id: "${one}", tags: [{ name: blue }, { name: secret }] }] } }
+  - call: collections.hide
+    params: { id: "${client}" }
+  - call: collections.delete
+    params: { id: "${client}" }
+  - call: items.query
+    as: agent
+    note: once the collection is deleted its items are in sight
+    params: { filter: { scope: all } }
+    expect: { result: { total: 3 } }
+  - call: history.list
+    as: agent
+    note: but what was done with it while it was out of sight stays untold
+    params: { changes: true, limit: 4 }
+    expect:
+      result:
+        activities:
+          - { command: collections.delete, summary: Deleted collection Research }
+          - { summary: Restored 1 item }
+          - { summary: Moved 1 item to Trash }
+          - { summary: Added 1 item }

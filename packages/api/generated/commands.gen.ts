@@ -48,6 +48,8 @@ export const commandNames = [
   "collections.addItems",
   "collections.reorder",
   "collections.saveHere",
+  "collections.hide",
+  "collections.unhide",
   "collections.fileFacts",
   "collections.saveFile",
   "collections.removeItems",
@@ -373,6 +375,22 @@ export const commandTable = {
   "collections.saveHere": {
     name: "collections.saveHere",
     summary: "Have new saves that name no place go to one collection, or to the Inbox again.",
+    scope: "settings",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "collections.hide": {
+    name: "collections.hide",
+    summary: "Keep a collection out of sight, with the collections inside it and every item that is in no other collection in sight. Only the app.",
+    scope: "settings",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "collections.unhide": {
+    name: "collections.unhide",
+    summary: "Bring a hidden collection back to the place it had. Only the app.",
     scope: "settings",
     mutates: true,
     mcp: false,
@@ -976,6 +994,8 @@ export interface CommandMap {
   "collections.addItems": { params: T.CollectionsAddItemsParams; result: T.CollectionsAddItemsResult };
   "collections.reorder": { params: T.CollectionsReorderParams; result: T.CollectionsReorderResult };
   "collections.saveHere": { params: T.CollectionsSaveHereParams; result: T.CollectionsSaveHereResult };
+  "collections.hide": { params: T.CollectionsHideParams; result: T.CollectionsHideResult };
+  "collections.unhide": { params: T.CollectionsUnhideParams; result: T.CollectionResult };
   "collections.fileFacts": { params: T.CollectionsFileFactsParams; result: T.CollectionsFileFactsResult };
   "collections.saveFile": { params: T.CollectionsSaveFileParams; result: T.CollectionsSaveFileResult };
   "collections.removeItems": { params: T.CollectionsRemoveItemsParams; result: T.CollectionsRemoveItemsResult };

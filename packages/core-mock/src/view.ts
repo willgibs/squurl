@@ -108,7 +108,12 @@ export class MockView {
 /** Neither hidden nor in the Trash, nor gone. */
 function isSeen(lib: MockLibrary, id: ItemID): boolean {
   const row = lib.tables.item.get(id);
-  return row !== undefined && row.trashedAt === undefined && row.hiddenAt === undefined;
+  return (
+    row !== undefined &&
+    row.trashedAt === undefined &&
+    row.hiddenAt === undefined &&
+    !(lib.sight.seer === "agent" && lib.sight.hidesItem(id))
+  );
 }
 
 function listed(

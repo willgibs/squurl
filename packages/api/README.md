@@ -133,7 +133,7 @@ under "Folders Squurl watches", those of `moves.look` under "Bringing in folders
 collection file under "A collection as one file"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
-not exactly that level's collections, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
+not exactly that level's collections in sight, or a `searches.reorder` whose are not exactly the kept searches), `node_exists`, `board_full`, `in_trash`, `board_empty` and
 `board_too_large` (see "Boards"), `no_picture` and `details_full` (see "Details"), `move_running`, `not_ready`, `nothing_found`, `too_many_files`, `no_room`,
 `library_unreadable`, `folder_gone`, `taking_back` and `bring_in_again` (see "Bringing in folders"), `exists` (see "A collection as one file"), and from the service `label_taken`, `revoked`, `not_revoked`,
 `registry_unavailable`, `already_watched` and `newer_settings`;
@@ -529,6 +529,49 @@ does a client that has never heard of it. It needs the settings scope, so only t
 The result's `collection`, and that of `inbox.arrived`, name where the items went, so that a message can.
 `changes` tells of it as a change of `collection`, whose list has it. It is no record, so `sync.changes`
 leaves it out.
+
+**A collection out of sight** (since 1.1.0). `collections.hide { id }` keeps a collection out of sight, and
+with it the collections inside it and every item that is in no other collection in sight;
+`collections.unhide { id }` brings it back to the place it had. An item that a collection in sight holds
+too stays in sight, since a person put it there, and `collections.hide` says in `stay` how many do, and
+where. It is kept in the library, can be undone, and needs the settings scope, so only the app does it.
+Out of sight is not locked away: the files stay where they are in the library folder.
+
+- *What is out of sight is worked out each time*, from the collections as they are: an item put in a
+  collection in sight comes into sight, and one that is taken out of its last one goes out of it. An
+  item in no collection is in sight. When a hidden collection is deleted, its items come into sight.
+  One that is hidden itself and lies in a deleted one moves to the top level and stays hidden. A folder or
+  a collection file that is brought in never goes into a hidden collection for having its name: one in
+  sight is made, and only `into` names a hidden one.
+- *Counts.* A collection's `itemCount` has every item that is not in the trash, and `hiddenItems` says how
+  many of those are hidden themselves: a query of the collection finds that many fewer.
+- *For everyone*, `collections.list` leaves such collections out of `collections`, `searches.list` the kept
+  searches that name one, `tags.list` the tags that only such items carry, with counts of the others
+  alone, and `library.info` counts neither in `itemCount` and `collectionCount`. The scopes `library` and
+  `unsorted` leave such items out, in `items.query`, `items.similar`, `items.runs`,
+  `items.likePicture` and `library.colors` alike. A saved file of a collection leaves out a hidden one
+  inside it, and counts what it holds as hidden.
+- *For the app*, `collections.list` has them in `hidden`, `items.get` answers such an item with
+  `outOfSight`, and a filter that names a hidden collection (`collectionId`, `collectionIds`) finds what is in
+  it: that is how it is opened. The scopes `hidden`, `trash` and `all` are as they were. Its boards
+  show what is on them, and its history says what was done.
+- *For an agent and the command line* neither the collections nor the items are there. Every command
+  answers their ids as it answers an id that does not exist, in any scope and also in the trash; a list
+  or a count leaves them out; a `position` is the place among those they know; a board has such an item's
+  place as it has that of a deleted one; and neither events nor `sync.changes` name them, also not when
+  they are deleted. A tag on no item is told only when an agent made it. The same file or address added
+  again is a new item, and a tag of the same name is answered as a new one. A record that
+  `sync.upsert` brought before is `unchanged` while its item is out of sight, with the id it had.
+  Hiding and unhiding end their cursors: CURSOR_EXPIRED. While new saves go to a hidden collection,
+  those of the command line go to the Inbox.
+- *What an agent hears of the past.* An activity that changed such a collection, or nothing but such items,
+  is missing from `history.list`; one that changed other items too counts those alone, and cannot be
+  undone by an agent, nor can a batch with either in it (CONFLICT `depends_on_later`, which does not say
+  on what). `tags.delete` and `descriptions.removeAll` change only what they see.
+- *A query's cursor* is good for the client that asked the query, and for no other.
+- *The browser extension and a phone* are the person's own: their lists leave such collections out, but
+  what they save may go to one (`saveHere`), and is then named as ever.
+- *Order.* `collections.reorder` names the collections in sight; a hidden one keeps its place among them.
 
 **What is said of a save** (since 1.1.0). A `duplicate` outcome carries the item's `collectionIds` and its
 `note`, for a client that may read, unless the item is in the trash or hidden. `items.amendSave { ids, note?, noteWas?, collectionId? }` then changes
@@ -1163,6 +1206,7 @@ detail or a description.
 | `collections.create` | Created collection Posters |
 | `collections.update` | Edited collection Posters (its name after the change) |
 | `collections.delete` | Deleted collection Posters |
+| `collections.hide`, `collections.unhide` | Hid collection Posters; Unhid collection Posters |
 | `collections.reorder` | Reordered collections |
 | `collections.saveHere` | New items go to Posters; New items go to the Inbox |
 | `collections.addItems` | Added 3 items to Posters |

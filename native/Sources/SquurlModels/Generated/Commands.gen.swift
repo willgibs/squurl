@@ -379,6 +379,20 @@ extension API {
             public static let info = CommandInfo(name: "collections.saveHere", scope: .settings, mutates: true, mcp: false, layer: .core)
         }
 
+        /// Keep a collection out of sight, with the collections inside it and every item that is in no other collection in sight. Only the app.
+        public enum CollectionsHide: APICommand {
+            public typealias Params = API.CollectionsHideParams
+            public typealias Result = API.CollectionsHideResult
+            public static let info = CommandInfo(name: "collections.hide", scope: .settings, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Bring a hidden collection back to the place it had. Only the app.
+        public enum CollectionsUnhide: APICommand {
+            public typealias Params = API.CollectionsUnhideParams
+            public typealias Result = API.CollectionResult
+            public static let info = CommandInfo(name: "collections.unhide", scope: .settings, mutates: true, mcp: false, layer: .core)
+        }
+
         /// What a collection saved as one file would hold: how many items, about how large, how many have notes, details or a place where they were taken, and what stays out. Only the app and the command line.
         public enum CollectionsFileFacts: APICommand {
             public typealias Params = API.CollectionsFileFactsParams
@@ -903,6 +917,8 @@ extension API {
             CollectionsAddItems.info,
             CollectionsReorder.info,
             CollectionsSaveHere.info,
+            CollectionsHide.info,
+            CollectionsUnhide.info,
             CollectionsFileFacts.info,
             CollectionsSaveFile.info,
             CollectionsRemoveItems.info,
