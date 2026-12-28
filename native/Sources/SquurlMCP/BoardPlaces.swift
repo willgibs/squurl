@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// Where words, colors and moved things go on a board. An agent cannot see a board, so it names a
 /// side of a thing (or of everything there) and the place is worked out here from the boxes the
@@ -61,8 +62,11 @@ struct BoardPlaces {
             guard let id = node["id"]?.string, let x = node["x"]?.double,
                 let y = node["y"]?.double, let w = node["w"]?.double, let h = node["h"]?.double
             else { return nil }
+            // The caption under a picture is a part of it: nothing is put on it.
+            let letters = node["item"]?["take"].flatMap(API.BoardTake.init(json:))?.captionLength
+            let room = BoardCaption.room(letters ?? 0, width: w)
             return Thing(
-                id: id, box: Box(x: x, y: y, w: w, h: h), frame: node["frameId"]?.string,
+                id: id, box: Box(x: x, y: y, w: w, h: h + room), frame: node["frameId"]?.string,
                 isFrame: node["frame"] != nil)
         }
     }
@@ -204,6 +208,17 @@ enum BoardWords {
         case _ where scalar.properties.isUppercase: return 0.74
         default: return 0.6
         }
+    }
+}
+
+extension API.BoardTake {
+    /// As the core answers it; nil for null. A kind this build does not know is passed over.
+    init?(json: JSON) {
+        guard json.object != nil else { return nil }
+        self.init(
+            kinds: (json["kinds"]?.array ?? []).compactMap(\.string)
+                .compactMap(API.BoardTakeKind.init(rawValue:)),
+            words: json["words"]?.string)
     }
 }
 

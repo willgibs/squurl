@@ -272,7 +272,8 @@ import Testing
                 "list_tags", "add_items", "update_item", "organize_items", "edit_details",
                 "describe_pictures", "edit_collection",
                 "edit_tag", "trash_items", "restore_items", "sync_upsert", "sync_changes",
-                "list_activity", "undo", "list_boards", "get_board", "view_board", "edit_board",
+                "list_activity", "undo", "list_boards", "get_board", "view_board",
+                "get_references", "edit_board",
             ])
         #expect(first["result"]?["ttlMs"] == 3_600_000)
         for name in ["prompts/list", "resources/list", "resources/templates/list"] {

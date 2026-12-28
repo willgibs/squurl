@@ -178,6 +178,8 @@ import Testing
         ("get_board", "id", "boards.get", ["id"]),
         ("view_board", "id", "boards.picture", ["id"]),
         ("view_board", "frameId", "boards.picture", ["frameId"]),
+        ("get_references", "id", "boards.get", ["id"]),
+        ("get_references", "frameId", "boards.picture", ["frameId"]),
         ("edit_board", "id", "boards.update", ["id"]),
         ("edit_board", "name", "boards.create", ["name"]),
         ("edit_board", "name", "boards.update", ["name"]),
@@ -267,6 +269,7 @@ import Testing
             "undo": (false, true, false, false),
             "list_boards": (true, false, false, false), "get_board": (true, false, false, false),
             "view_board": (true, false, false, false),
+            "get_references": (true, false, false, false),
             "edit_board": (false, true, false, false),
         ]
         #expect(Set(table.keys) == Set(Catalog.tools.map(\.name)))
