@@ -267,24 +267,29 @@ async function todayIs(page: Page, name: string): Promise<void> {
 }
 
 test("today is the day it is: past midnight, and after a sleep over it", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-03-09T23:50:00") });
+  // In the pages' own zone (playwright.config.ts), whatever the zone of the machine.
+  await page.clock.install({ time: "2026-03-09T23:50:00-04:00" });
   await openStory(page, "app-shell--populated");
   await todayIs(page, "Monday, March 9, 2026");
   await page.clock.runFor(12 * 60_000);
   await todayIs(page, "Tuesday, March 10, 2026");
   // Asleep, the clock goes on and no timer does.
-  await page.clock.setSystemTime(new Date("2026-03-12T08:00:00"));
+  await page.clock.setSystemTime("2026-03-12T08:00:00-04:00");
   await page.clock.runFor(61_000);
   await todayIs(page, "Thursday, March 12, 2026");
   // Back at the window it is looked at at once.
-  await page.clock.setSystemTime(new Date("2026-03-13T08:00:00"));
+  await page.clock.setSystemTime("2026-03-13T08:00:00-04:00");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await todayIs(page, "Friday, March 13, 2026");
 });
 
-test("today is the day it is where the Mac is now", async ({ page, browserName }) => {
+test("today is the day it is where the Mac is now", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "only Chromium can be told of another time zone");
-  const devtools = await page.context().newCDPSession(page);
+  // Without the zone every other page is given: Chromium takes one override, not a second over it.
+  const none = { timezoneId: undefined } as unknown as { timezoneId: string };
+  const context = await browser.newContext(none);
+  const page = await context.newPage();
+  const devtools = await context.newCDPSession(page);
   const zone = (timezoneId: string) =>
     devtools.send("Emulation.setTimezoneOverride", { timezoneId });
   await zone("Europe/Paris");
@@ -294,4 +299,5 @@ test("today is the day it is where the Mac is now", async ({ page, browserName }
   await zone("Asia/Tokyo");
   await page.clock.runFor(61_000);
   await todayIs(page, "Tuesday, March 10, 2026");
+  await context.close();
 });

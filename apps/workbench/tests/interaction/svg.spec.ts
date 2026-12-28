@@ -38,9 +38,13 @@ test("closer, the part on screen is drawn at the screen's own pixels", async ({ 
     .poll(async () => (await asks(page)).at(-1) ?? "")
     .toMatch(new RegExp(`^z${8000 * dpr}\\.`));
   const [, , , w, h] = ((await asks(page)).at(-1) ?? "").slice(1).split(".").map(Number);
-  const box = await part(page).boundingBox();
-  expect(box?.width).toBeCloseTo((w ?? 0) / dpr, 0);
-  expect(box?.height).toBeCloseTo((h ?? 0) / dpr, 0);
+  // The view may still be arriving, a fraction smaller than it will stand.
+  await expect
+    .poll(async () => {
+      const box = await part(page).boundingBox();
+      return [box?.width, box?.height];
+    })
+    .toEqual([(w ?? 0) / dpr, (h ?? 0) / dpr]);
 });
 
 test("at 100 percent it has its own size, in the middle", async ({ page }) => {

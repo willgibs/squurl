@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // A color picked from the open picture (PickColor.tsx), in WebKit and Chromium: Option held over the
@@ -256,6 +256,18 @@ test("neither a letter typed with Option nor a shortcut brings it", async ({ pag
   await page.keyboard.up("Alt");
 });
 
+/**
+ * Stops a video on the frame it has come to. Not on one it is sent to: headless WebKit, paused and
+ * moved as a film starts, may seek for ever.
+ */
+const stand = (video: Locator) =>
+  video.evaluate(async (v: HTMLVideoElement) => {
+    while (v.paused || v.currentTime === 0) await new Promise((r) => requestAnimationFrame(r));
+    const paused = new Promise((r) => v.addEventListener("pause", r, { once: true }));
+    v.pause();
+    await paused;
+  });
+
 /** The color a video or a canvas shows at its middle, read apart from the lens. */
 const shownColor = (page: Page) =>
   page.locator(".sq-focus-media[data-shown]").evaluate((el) => {
@@ -278,11 +290,7 @@ test("a video gives the colors of the frame that shows, and one that cannot play
   await open(page, "app-focused-view-video--playground");
   const video = page.locator("video.sq-focus-media[data-shown]");
   await expect(video).toBeAttached();
-  await video.evaluate(async (v: HTMLVideoElement) => {
-    v.pause();
-    v.currentTime = 3;
-    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
-  });
+  await stand(video);
   const b = await video.boundingBox();
   if (!b) throw new Error("no video");
   await page.mouse.move(b.x + b.width / 2 + 0.2, b.y + b.height / 2 + 0.2);
@@ -335,11 +343,7 @@ async function stillVideo(page: Page): Promise<{ x: number; y: number }> {
   await open(page, "app-focused-view-video--playground");
   const video = page.locator("video.sq-focus-media[data-shown]");
   await expect(video).toBeAttached();
-  await video.evaluate(async (v: HTMLVideoElement) => {
-    v.pause();
-    v.currentTime = 3;
-    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
-  });
+  await stand(video);
   const b = await video.boundingBox();
   if (!b) throw new Error("no video");
   const at = { x: b.x + b.width / 2 + 20.2, y: b.y + b.height / 2 + 0.2 };

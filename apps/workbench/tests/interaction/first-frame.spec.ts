@@ -100,6 +100,8 @@ async function seen(page: Page, what: string, change: () => Promise<void>) {
 /** Where the sidebar folds, too. */
 const narrower = (page: Page) => () => page.setViewportSize({ width: 860, height: 1000 });
 const wider = (page: Page) => () => page.setViewportSize({ width: 1600, height: 900 });
+const frames = (page: Page) =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 function holds({ before, first, settled }: Seen) {
   expect(Object.keys(settled).length).toBeGreaterThan(0);
@@ -178,21 +180,30 @@ test("a sidebar that goes and comes back leaves no frame behind", async ({ page 
   holds(await seen(page, CARDS, press("Show Sidebar")));
 });
 
-for (const [story, from, to] of [
-  ["app-reading--long-list", 360, 340],
-  ["app-rail-foot--place-and-reading", 500, 480],
-] as const) {
+for (const story of ["app-reading--long-list", "app-rail-foot--place-and-reading"]) {
   test(`the reading note is folded in the frame in which it has to be (${story})`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1100, height: from });
+    const height = (h: number) => page.setViewportSize({ width: 1100, height: h });
+    await height(700);
     await openStory(page, story);
     const note = page.locator(".sq-shell-reading");
     await expect(note).not.toHaveAttribute("data-folded");
+    // The least height at which it is whole hangs on how many lines its words take in this font.
+    let whole = 700;
+    for (let h = whole - 20; h >= 320; h -= 20) {
+      await height(h);
+      await frames(page);
+      if ((await note.getAttribute("data-folded")) !== null) break;
+      whole = h;
+    }
+    expect(whole).toBeGreaterThan(320);
+    await height(whole);
+    await expect(note).not.toHaveAttribute("data-folded");
     const what = ".sq-shell-rail-list, .sq-shell-reading";
-    holds(await seen(page, what, () => page.setViewportSize({ width: 1100, height: to })));
+    holds(await seen(page, what, () => height(whole - 20)));
     await expect(note).toHaveAttribute("data-folded");
-    holds(await seen(page, what, () => page.setViewportSize({ width: 1100, height: from })));
+    holds(await seen(page, what, () => height(whole)));
     await expect(note).not.toHaveAttribute("data-folded");
   });
 }

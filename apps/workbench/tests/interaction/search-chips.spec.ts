@@ -202,12 +202,21 @@ test("with chips nothing in the toolbar ends further right, beside the agent cap
   page,
 }) => {
   test.setTimeout(240_000);
+  const folded = page.locator(".sq-toolbar .sq-shell-search-button");
   for (const story of ["live", "working"]) {
-    for (const w of [951, 1021, 1280]) {
-      const where = `${story} at ${w}px`;
+    for (const least of [951, 1021, 1280]) {
+      let w = least;
       await page.setViewportSize({ width: w, height: 800 });
       await openStory(page, `app-agents-at-work--${story}`);
-      const was = await toolbar(page);
+      let was = await toolbar(page);
+      // 951 is the narrowest with a field in the Mac's font. In a wider one the search is a button
+      // there still, and the narrowest with a field is a little further on.
+      while ((await folded.count()) > 0 && w < 1280) {
+        w += 10;
+        await page.setViewportSize({ width: w, height: 800 });
+        was = await toolbar(page);
+      }
+      const where = `${story} at ${w}px`;
       for (const form of ["untagged", "added:", "kind:"]) {
         await input(page).fill(form);
         await expect(page.locator(".sq-shell-suggest")).toHaveCount(1);
@@ -224,11 +233,11 @@ test("with chips nothing in the toolbar ends further right, beside the agent cap
       expect(at.search.left, where).toBeGreaterThanOrEqual(at.start.right);
       expect(at.search.right, where).toBeLessThanOrEqual((at.capsule ?? at.actions).left + 0.01);
       expect(at.search.width, where).toBeGreaterThanOrEqual(200 - 0.01);
-      // The words keep 96 px, except at the search's least width with every chip behind "+N":
-      // there the "+N" itself leaves them less (listed for Fable in the lane's pr.md).
+      // The words keep 96 px, except where the search is about its least width and every chip is behind
+      // "+N" already: that, the sign and the cross take up to 120 px, and nothing more can step aside.
       const allWaiting = (await chips(page).count()) === 0;
-      if (!(allWaiting && at.search.width < 200 + 0.5))
-        expect(at.words.width, where).toBeGreaterThanOrEqual(96 - 0.5);
+      const words = allWaiting ? Math.min(96, at.search.width - 120) : 96;
+      expect(at.words.width, where).toBeGreaterThanOrEqual(words - 0.5);
     }
   }
 });
