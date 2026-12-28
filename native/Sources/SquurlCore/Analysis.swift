@@ -26,9 +26,14 @@ public protocol PictureAnalyzing: Sendable {
     /// Throws `CancellationError`, or any other error when the reading failed or ran out of
     /// time: then no row is written and it is tried again at most once per launch.
     func labels(_ pictures: [URL]) async throws -> [String]
+    /// What a picture that is not saved looks like, measured as a saved one is; nil when it cannot be
+    /// told. Throws when there was no answer in time, or `CancellationError`.
+    func vector(of image: CGImage) async throws -> ImageVector?
 }
 
 extension PictureAnalyzing {
+    public func vector(of image: CGImage) async throws -> ImageVector? { nil }
+
     public func labels(_ pictures: [URL]) async throws -> [String] { [] }
 
     public func analyze(page pictures: [URL]) async throws -> PictureOutcome {
@@ -124,6 +129,12 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
         let part = try await analyzer.analyze(image: image, parts: .tags).labels
         if let labels = Self.labels(from: part) { return labels }
         throw part.failure ?? AnalysisFailure(.failed, "no labels reading")
+    }
+
+    public func vector(of image: CGImage) async throws -> ImageVector? {
+        let part = try await analyzer.analyze(image: image, parts: .vector).vector
+        if let failure = part.failure, failure.kind == .timedOut { throw failure }
+        return part.value
     }
 
     /// The labels to store from what the labels part answered: empty when the picture itself

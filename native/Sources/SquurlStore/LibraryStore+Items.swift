@@ -211,6 +211,26 @@ extension LibraryStore {
         }
     }
 
+    /// A regular file's bytes, for a look at it that saves nothing; nil when it has more than `most`.
+    /// It is opened as the file of an add is, and it may grow meanwhile. Blocking.
+    public static func bytes(of file: URL, most: Int) throws -> Data? {
+        let source = try SourceFile.open(file).get()
+        guard source.size <= most else { return nil }
+        var bytes = Data(capacity: Int(source.size))
+        do {
+            try source.read { chunk in
+                guard bytes.count + chunk.count <= most else { throw StoreError.stopped }
+                bytes.append(contentsOf: chunk)
+            }
+        } catch StoreError.stopped { return nil }
+        return bytes
+    }
+
+    /// What `items.sha256` holds of a file with these bytes.
+    public static func sha256(of bytes: Data) -> String {
+        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
     // MARK: Reading a source file once
 
     /// A source file opened once: hashing and copying read this descriptor, so the file cannot

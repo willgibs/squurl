@@ -49,6 +49,7 @@ enum Routes {
             Route.make(C.ItemsPageText.self, PDFHandlers.pageText),
             Route.make(C.ItemsMatches.self, Handlers.itemsMatches),
             Route.make(C.ItemsSimilar.self, Handlers.itemsSimilar),
+            Route.make(C.ItemsLikePicture.self, Handlers.itemsLikePicture),
             Route.make(C.ItemsRuns.self, Runs.answer),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
             Route.make(C.DetailsAdd.self, DetailHandlers.add),
@@ -91,7 +92,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = ["items.likePicture"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -273,19 +274,22 @@ enum Handlers {
                 filter: ItemFilter(params.filter ?? API.ItemFilter()),
                 limit: params.limit ?? similarDefault, distance: measure.distance(toStored:))
             return API.ItemsSimilarResult(
-                rows: found.rows.map {
-                    API.LayoutRow(
-                        id: $0.id, width: $0.width, height: $0.height,
-                        color: $0.placeholder.map(Int.init))
-                },
-                // Four decimal places, inside 0...2 (a vector against its own copy can come out
-                // a hair below 0 in Float).
-                distances: found.distances.map {
-                    min(2, max(0, (Double($0) * 10_000).rounded() / 10_000))
-                },
-                pages: pages(found.rows),
+                rows: layout(found), distances: distances(found), pages: pages(found.rows),
                 state: found.pending ? .pending : .ready)
         }
+    }
+
+    static func layout(_ found: SimilarRows) -> [API.LayoutRow] {
+        found.rows.map {
+            API.LayoutRow(
+                id: $0.id, width: $0.width, height: $0.height, color: $0.placeholder.map(Int.init))
+        }
+    }
+
+    /// Four decimal places, inside 0...2 (a vector against its own copy can come out a hair below 0 in
+    /// Float).
+    static func distances(_ found: SimilarRows) -> [Double] {
+        found.distances.map { min(2, max(0, (Double($0) * 10_000).rounded() / 10_000)) }
     }
 
     static func itemsGet(_ call: Call, _ params: API.ItemsGetParams) async throws
