@@ -74,7 +74,7 @@ enum OfferedPicture {
         return nil
     }
 
-    private static func encoded(_ image: CGImage, as type: UTType) throws -> Data {
+    static func encoded(_ image: CGImage, as type: UTType) throws -> Data {
         let data = NSMutableData()
         guard
             let destination = CGImageDestinationCreateWithData(

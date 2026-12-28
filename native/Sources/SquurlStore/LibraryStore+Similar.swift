@@ -21,6 +21,8 @@ public struct SimilarRows: Sendable {
     public var distances: [Float]
     /// A picture the filter admits has not been read yet, so the rows may change.
     public var pending: Bool
+    /// The item that holds the very file that was asked about; it is the first of the rows.
+    public var same: ItemID?
 }
 
 extension LibraryStore {
@@ -51,14 +53,16 @@ extension LibraryStore {
     }
 
     /// The `limit` items whose vectors of `method` are nearest by `distance`, among the items
-    /// `filter` admits, never `id` itself. One statement walks every candidate's stored vector
-    /// and hands its bytes to `distance` where SQLite holds them (no copy per row), keeping only
-    /// the nearest `limit` as it goes: an exact search, no index. Which items are candidates is
-    /// the same query `queryLayout` runs, and it is read first: from the vectors SQLite would try
-    /// every item that words found for each of them. A color narrows them to the palettes that
-    /// match it, measured first in the same snapshot. One snapshot.
+    /// `filter` admits, never `id` itself. Without one the vector is that of a picture that is not
+    /// saved: an item that holds its file (`sha256`) comes before all others, read or not. One
+    /// statement walks every candidate's stored vector and hands its bytes to `distance` where
+    /// SQLite holds them (no copy per row), keeping only the nearest `limit` as it goes: an exact
+    /// search, no index. Which items are candidates is the same query `queryLayout` runs, and it is
+    /// read first: from the vectors SQLite would try every item that words found for each of them.
+    /// A color narrows them to the palettes that match it, measured first in the same snapshot. One
+    /// snapshot.
     public func nearest(
-        to id: ItemID, method: String, filter: ItemFilter, limit: Int,
+        to id: ItemID?, sha256: String? = nil, method: String, filter: ItemFilter, limit: Int,
         distance: @escaping @Sendable (UnsafeRawBufferPointer) -> Float?
     ) async throws -> SimilarRows {
         let limit = max(1, min(limit, 200))
@@ -67,18 +71,29 @@ extension LibraryStore {
             let walk = """
                 SELECT items.rid, e.vector, items.id FROM \(matching.source)
                 CROSS JOIN embeddings e ON e.item_id = items.id
-                WHERE \(matching.clause) AND items.id <> ? AND e.model_id = ?
+                WHERE \(matching.clause) AND items.id IS NOT ? AND e.model_id = ?
                 """
             let unread = """
                 SELECT EXISTS (
                     SELECT 1 FROM \(matching.source)
-                    WHERE \(matching.clause) AND items.id <> ? AND \(Self.analysable)
+                    WHERE \(matching.clause) AND items.id IS NOT ? AND \(Self.analysable)
                       AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id))
                 """
-            let walkValues = matching.arguments + [id.rawValue, method]
-            let unreadValues = matching.arguments + [id.rawValue]
+            let walkValues = matching.arguments + [id?.rawValue, method]
+            let unreadValues = matching.arguments + [id?.rawValue]
             let only = try Self.colorMatchingIDs(db, filter)
-            let nearest = try Self.walk(db, walk, walkValues, limit: limit, only: only, distance)
+            var nearest = try Self.walk(db, walk, walkValues, limit: limit, only: only, distance)
+            let same = try sha256.flatMap { sha256 in
+                try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT items.rid, items.id FROM \(matching.source)
+                        WHERE \(matching.clause) AND items.sha256 = ?
+                        """, arguments: matching.arguments + [sha256])
+            }.map { NearestRows.Near(distance: 0, rid: $0["rid"], id: $0["id"]) }
+            if let same, only?.contains(same.id) != false {
+                nearest = [same] + nearest.filter { $0.id != same.id }.prefix(limit - 1)
+            }
             var layout: [Int64: LayoutRow] = [:]
             if !nearest.isEmpty {
                 let marks = Array(repeating: "?", count: nearest.count).joined(separator: ", ")
@@ -102,7 +117,9 @@ extension LibraryStore {
             }
             let found = nearest.compactMap { near in layout[near.rid].map { ($0, near.distance) } }
             let pending = try Bool.fetchOne(db, sql: unread, arguments: unreadValues) ?? false
-            return SimilarRows(rows: found.map(\.0), distances: found.map(\.1), pending: pending)
+            return SimilarRows(
+                rows: found.map(\.0), distances: found.map(\.1), pending: pending,
+                same: found.first.flatMap { $0.0.id.rawValue == same?.id ? $0.0.id : nil })
         }
     }
 }

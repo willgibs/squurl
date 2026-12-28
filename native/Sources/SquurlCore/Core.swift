@@ -34,6 +34,8 @@ public final class Core: Sendable {
     let mediaAnnouncer: MediaAnnouncer
     /// Reads every saved picture: its text, vector and suggested tags.
     let analysis: AnalysisWorker
+    /// What reads the pictures of the library, for one that is asked about and not saved.
+    let analyzer: any PictureAnalyzing
     /// Gathers finished analyses into `analysis.ready`, sent through `announcer`.
     let analysisAnnouncer: Gathering<Never>
     /// Notices originals removed, put back or replaced outside Squurl while the core runs.
@@ -160,6 +162,7 @@ public final class Core: Sendable {
         self.announcer = announcer
         self.mediaAnnouncer = MediaAnnouncer { announcer.mediaReady($0) }
         self.analysisAnnouncer = analysisAnnouncer
+        self.analyzer = analysis.analyzer
         self.analysis = AnalysisWorker(store: store, configuration: analysis, log: log) { id in
             if let id { analysisAnnouncer.note(id) } else { analysisAnnouncer.sendNow() }
         }
