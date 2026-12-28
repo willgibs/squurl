@@ -162,7 +162,7 @@ export function NoneLeft({ onBack }: { onBack(): void }): ReactElement {
         </Button>
       }
     >
-      What this line speaks of was moved or deleted since.
+      They were moved or deleted since.
     </Message>
   );
 }

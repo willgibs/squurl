@@ -203,6 +203,7 @@ const CLI_LINE = "squurl search poster --json";
 const CLI_COLOR_LINE = "squurl search --color 1f6feb";
 
 const ASKS = [
+  ["“Make the header like the ones I have selected in Squurl.”", "Needs Read"],
   ["“Find the posters I saved last month with a lot of orange in them.”", "Needs Read"],
   [
     "“Gather references for the Harbor festival project into a new collection called Harbor festival.”",
@@ -242,7 +243,10 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
           </ul>
         }
       >
-        <p className="doc-p">Ask in your own words, in the app you already use.</p>
+        <p className="doc-p">
+          Ask in your own words, in the app you already use. An app you allow can ask Squurl what
+          you have selected or open, so “these” is enough.
+        </p>
       </Section>
       <Section
         id="can"
@@ -290,7 +294,7 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
       >
         <p className="doc-p">
           Settings, then Activity, lists every change agents made, newest first, kept on this Mac
-          for 30 days. Undo one change or a whole session.
+          for 30 days. Press a change to see its items. Undo one change or a whole session.
         </p>
       </Section>
       <Section
@@ -507,8 +511,9 @@ export function Privacy(): ReactElement {
         <p className="doc-p">
           Agent apps cannot reach your library until you turn on Allow agents and allow each app,
           once. You choose Read, Add or Organize. What an agent searches, looks at and changes is
-          listed in Activity for 30 days, and a change can be undone there. Turning agents off
-          disconnects every app at once.
+          listed in Activity for 30 days, and a change can be undone there. What you have selected
+          or open, Squurl tells an app only when it asks. Turning agents off disconnects every app
+          at once.
         </p>
         <p className="doc-p">
           An agent app may send what it reads to its own service, under its own terms.

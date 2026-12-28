@@ -582,8 +582,11 @@ test("Resume all lifts only the global pause; an app paused on its own stays pau
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(s.getByText("Paused by you · stays paused after Resume All")).toBeVisible();
   await expect(s.getByText("Paused", { exact: true })).toBeVisible();
+  // While none can ask, the page does not say that one can.
+  await expect(s.getByText("An app can ask what you have selected")).toHaveCount(0);
   await s.getByRole("button", { name: "Resume All" }).click();
   await expect(s.getByText("All agents are paused")).toHaveCount(0);
+  await expect(s.getByText("An app can ask what you have selected")).toBeVisible();
   await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
   await expect(s.getByRole("button", { name: "Resume Cursor" })).toBeVisible();
   const l = await list(page);

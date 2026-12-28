@@ -248,6 +248,11 @@
   .sq-agents-described > p {
     margin: 0;
   }
+  .sq-agents-say {
+    margin: 10px 0 0;
+    padding: 0 16px;
+    text-wrap: pretty;
+  }
   .sq-agents-tile {
     display: flex;
     flex-shrink: 0;
