@@ -309,7 +309,8 @@ extension ClientService {
             nameShared: s.registry.flatMap {
                 Self.nameInUse(record.name, in: $0, except: record.id) ? true : nil
             },
-            boards: Grants.hasLevel(record.kind) && record.boards ? true : nil)
+            boards: Grants.hasLevel(record.kind) && record.boards ? true : nil,
+            app: record.app.flatMap(API.AgentAppSetup.init(rawValue:)))
     }
 
     func list(for caller: ClientIdentity) throws -> API.ClientsListResult {
@@ -323,11 +324,15 @@ extension ClientService {
             let clients = registry.clients
                 .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
                 .suffix(1000)
-                .map { view($0, in: s) }
+                .map { stored -> API.ClientRecord in
+                    var client = view(stored, in: s)
+                    if caller.kind != .app { client.app = nil }
+                    return client
+                }
             let pending = s.pending.prefix(100).map { p -> API.PairingRequest in
                 var request = p.request
-                // The peer's executable path is for the app's prompt only.
-                if caller.kind != .app { request.executablePath = nil }
+                // The peer's executable path and what started it are for the app's prompt only.
+                if caller.kind != .app { (request.executablePath, request.app) = (nil, nil) }
                 return request
             }
             return API.ClientsListResult(
@@ -370,7 +375,7 @@ extension ClientService {
     /// next launch removes. Never changes agent access.
     func add(
         kind: API.ClientKind, label: String, name: String, scopes: [API.Scope],
-        setup: API.ClientSetup, to registry: inout Registry
+        setup: API.ClientSetup, app: API.AgentAppSetup? = nil, to registry: inout Registry
     ) throws -> StoredClient {
         guard registry.active(label: label) == nil else {
             throw ServiceError(
@@ -385,7 +390,7 @@ extension ClientService {
             id: .generate(at: at), label: label, name: name, kind: kind,
             scopes: Grants.limit(scopes, to: kind), state: .active, setup: setup,
             tokenSha256: token?.sha256Hex, createdAt: at,
-            consent: Grants.hasLevel(kind) ? ConsentWords.current : nil)
+            consent: Grants.hasLevel(kind) ? ConsentWords.current : nil, app: app?.rawValue)
         var next = registry
         next.clients.append(record)
         if let token { try files.writeToken(token, label: label) }
@@ -504,7 +509,8 @@ extension ClientService {
             }
             let record = try add(
                 kind: request.kind, label: request.label, name: p.name ?? request.name,
-                scopes: p.scopes ?? request.scopes, setup: .prompt, to: &registry)
+                scopes: p.scopes ?? request.scopes, setup: .prompt, app: request.app,
+                to: &registry)
             s.registry = registry
             s.pending.remove(at: i)
             let handshake = Self.admit(record, origin: nil, origins: origins, in: registry)

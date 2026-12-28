@@ -48,6 +48,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     let timing: Timing
     let batches: Batches
     let budgets: RequestBudgets
+    let startingApp: StartingApp
     private let state = Mutex(State())
 
     private struct Live {
@@ -69,11 +70,13 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     /// pairing events), in the order they happened. It runs in a hook: hand the event on and return.
     public init(
         service: ClientService, opener: any CoreSessionOpener, timing: Timing = Timing(),
+        startingApp: StartingApp = StartingApp(),
         interface: @escaping @Sendable (API.Event) -> Void
     ) {
         self.service = service
         self.opener = opener
         self.timing = timing
+        self.startingApp = startingApp
         batches = Batches(idle: timing.batchIdle, now: timing.now)
         budgets = RequestBudgets(now: timing.now)
         service.setHooks(
@@ -122,7 +125,9 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
                 case .ignore: continue
                 case .pair(let pair):
                     switch service.requestPairing(
-                        hello: claim, claim: pair, executablePath: peer.executablePath)
+                        hello: claim, claim: pair, executablePath: peer.executablePath,
+                        app: claim.kind == API.ClientKind.agent.rawValue
+                            ? startingApp.app(of: peer) : nil)
                     {
                     case .failure(let refusal): return .refused(Self.socketRefusal(refusal))
                     case .success(let ticket):
@@ -252,9 +257,11 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             service.log("socket: opening a core session failed: \(error)")
             return .refused(await closed())
         }
+        let app = identity.kind == .agent ? startingApp.app(of: peer) : nil
         let session = JoinedSession(
             service: service, opener: opener, identity: identity, first: core, library: made,
-            ticket: service.sessionOpened(identity), batches: batches, budgets: budgets)
+            ticket: service.sessionOpened(identity, startedBy: app), batches: batches,
+            budgets: budgets)
         return .opened(session, library: library)
     }
 

@@ -406,7 +406,8 @@ public final class ClientService: Sendable {
     /// Handles a `pair` control line from an unpaired connection whose `hello` was `hello`.
     /// On success the request is pending and the ticket waits for the person's answer.
     public func requestPairing(
-        hello: ClientHello, claim: PairingClaim, executablePath: String?
+        hello: ClientHello, claim: PairingClaim, executablePath: String?,
+        app: API.AgentAppSetup? = nil
     ) -> Result<PairingTicket, Refusal> {
         guard let kind = API.ClientKind(rawValue: claim.kind), Grants.mayRequestPairing(kind) else {
             return .failure(Refusal(.kindNotAllowed, Messages.pairKindNotAllowed))
@@ -447,7 +448,8 @@ public final class ClientService: Sendable {
             let request = API.PairingRequest(
                 requestId: "pair_\(random)", kind: kind, label: claim.label, name: name,
                 scopes: scopes, executablePath: Names.executablePath(executablePath),
-                nameInUse: Self.nameInUse(name, in: registry) ? true : nil, requestedAt: at)
+                nameInUse: Self.nameInUse(name, in: registry) ? true : nil, app: app,
+                requestedAt: at)
             let ticket = PairingTicket(requestId: request.requestId)
             s.pending.append(
                 Pending(request: request, expiresAt: at + limits.lifetime, ticket: ticket))
@@ -496,13 +498,23 @@ public final class ClientService: Sendable {
 
     /// Counts an open session (after `welcome`) for `sessions` and presence, and notes when the
     /// client was last seen.
-    public func sessionOpened(_ identity: ClientIdentity) -> SessionTicket {
+    /// `app` is the one that started the program, where that is certain (`StartingApp`).
+    public func sessionOpened(_ identity: ClientIdentity, startedBy app: API.AgentAppSetup? = nil)
+        -> SessionTicket
+    {
         let serial =
             (try? locked { s, e -> UInt64 in
                 s.serial += 1
                 guard identity.kind != .app else { return s.serial }
                 s.open[s.serial] = identity.id
                 s.sessions[identity.id, default: 0] += 1
+                if let i = s.registry?.index(of: identity.id),
+                    s.registry?.clients[i].app != app?.rawValue
+                {
+                    // Saved with the time it was last seen, so no more often than that.
+                    s.registry?.clients[i].app = app?.rawValue
+                    e.changed(.clients)
+                }
                 touch(identity.id, in: &s, effects: &e)
                 return s.serial
             }) ?? 0

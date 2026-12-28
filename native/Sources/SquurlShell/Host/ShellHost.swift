@@ -302,7 +302,9 @@ public final class ShellHost: NSObject {
         if bridge === self.bridge { (files.times, bridge.times) = (times, times) }
         config.setURLSchemeHandler(files, forURLScheme: ShellScheme.app)
         config.setURLSchemeHandler(
-            MediaSchemeHandler(resolver: media), forURLScheme: ShellScheme.media)
+            MediaSchemeHandler(
+                resolver: media, icons: bridge === self.bridge ? AppIcons() : nil),
+            forURLScheme: ShellScheme.media)
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false

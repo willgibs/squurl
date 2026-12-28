@@ -68,11 +68,18 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
     public static let chunkSize = 512 * 1024
 
     private let resolver: any MediaResolver
+    /// Nil in every page but the main window's: no other has a use for the icons of a person's apps.
+    private let icons: AppIcons?
     private let registry = SchemeTaskRegistry()
     private var work: [SchemeTaskRegistry.Token: Task<Void, Never>] = [:]
 
-    public init(resolver: any MediaResolver) {
+    public convenience init(resolver: any MediaResolver) {
+        self.init(resolver: resolver, icons: nil)
+    }
+
+    init(resolver: any MediaResolver, icons: AppIcons?) {
         self.resolver = resolver
+        self.icons = icons
     }
 
     /// Tasks that have neither finished nor been stopped. For tests and the smoke check.
@@ -85,6 +92,7 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
         if let url = task.request.url {
             let (ask, isOne) = SmallPicturesAsk.parse(url, most: SmallPictureDesk.most)
             if isOne { return startSmall(ask, token) }
+            if let word = AppIcons.word(url) { return answerIcon(word, token) }
         }
         guard let url = task.request.url, let ref = MediaRef.parse(url) else {
             registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
@@ -141,6 +149,18 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             registry.finish(token)
         }
+    }
+
+    private func answerIcon(_ word: String, _ token: SchemeTaskRegistry.Token) {
+        guard let icon = icons?.png(word) else {
+            registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+            return
+        }
+        let head = MediaResponseHead.make(
+            range: .full, fileSize: icon.count, mimeType: "image/png")
+        registry.respond(token, status: head.status, headers: head.headers)
+        registry.send(token, icon)
+        registry.finish(token)
     }
 
     private func startSmall(_ ask: SmallPicturesAsk?, _ token: SchemeTaskRegistry.Token) {
