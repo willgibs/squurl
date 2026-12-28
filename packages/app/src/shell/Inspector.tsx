@@ -1,6 +1,6 @@
 // The focused view's Inspector: a label set on the bare ground beside the picture, as a museum sets
 // one. The title, where it came from, how it is filed and what could be added, its colors, the
-// pictures like it, the text in it, and the facts at the foot. No card and no rules: space does
+// pictures like it, the boards it is on, the text in it, and the facts at the foot. No card and no rules: space does
 // that work, and what an item does not have is not named. Glass comes only while a zoomed picture
 // passes under it (the stage marks the view `data-under`). It scrolls as one, facts included.
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
@@ -22,6 +22,7 @@ import { useDraft, useGrow } from "./draft.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { leaveField } from "./focus.ts";
 import type { FocusPage } from "./focusPage.ts";
+import { type BoardsSource, InspectorBoards } from "./InspectorBoards.tsx";
 import { InspectorDescription } from "./InspectorDescription.tsx";
 import { InspectorFacts } from "./InspectorFacts.tsx";
 import { type InspectorEdits, InspectorFiling } from "./InspectorFiling.tsx";
@@ -64,6 +65,8 @@ export interface InspectorProps {
   library?: LibraryStore | null | undefined;
   /** "More Like This" (round 14); absent: no section. */
   similar?: SimilarSource | undefined;
+  /** The boards it is on; absent: no section. */
+  boards?: BoardsSource | undefined;
   /** For the Inspector button's aria-controls. */
   id?: string | undefined;
   /** Hidden it keeps its fields and what is typed in them, out of sight and reach. */
@@ -94,6 +97,7 @@ export function Inspector({
   fileMissing,
   library,
   similar,
+  boards,
   id,
   shown,
   onShow,
@@ -217,6 +221,7 @@ export function Inspector({
               <PaletteWaiting />
             ) : null}
             {similar ? <InspectorSimilar item={item} source={similar} /> : null}
+            {boards ? <InspectorBoards item={item} source={boards} /> : null}
             <InspectorDescription
               key={`${item.id}/description`}
               item={item}

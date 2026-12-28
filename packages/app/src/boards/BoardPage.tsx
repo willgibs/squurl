@@ -4,7 +4,7 @@
 // view traveling from the cover's to the whole; a board just made from a selection has its pictures
 // fly from their cards. It leaves the way it came: back onto its cover where that is in sight, or
 // it fades. Under Reduce Motion it fades both ways.
-import type { BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
+import type { BoardID, BoardLayout, BoardNode, ItemID, NodeID } from "@squurl/api/types";
 import { BoardView, pictureViewport, type Size, sameBox, type Viewport } from "@squurl/canvas";
 import { BOARD_COVER_MOST } from "@squurl/data";
 import { duration, prefersReducedMotion } from "@squurl/tokens";
@@ -94,6 +94,8 @@ export interface BoardPageProps {
   tidyKey: RefObject<(() => void) | null>;
   /** Where the person was looking when it was open last; null to show everything. */
   lookAgain(size: Size): Viewport | null;
+  /** What it was opened for: an item on it, to be chosen and in view. Absent where none can be. */
+  lookFor?: RefObject<{ board: BoardID; item: ItemID } | null>;
   /** Where they were looking as it closes; null for everything. */
   onLeftAt(at: Viewport | null, size: Size): void;
 }
@@ -123,6 +125,19 @@ function onCover({ rect, el }: Cover, { engine }: BoardSession): Viewport {
   const size = { w: rect.width, h: rect.height };
   const v = pictureViewport(engine.doc.nodes.values(), size, COVER_INSETS);
   return { zoom: v.zoom, x: v.x + rect.left, y: v.y + rect.top };
+}
+
+/** Chooses an item where it stands first on the board, and has it in view. */
+export function showItem(
+  view: BoardView,
+  session: BoardSession,
+  item: ItemID,
+  animate: boolean,
+): void {
+  const node = session.items().find((on) => on.id === item)?.node;
+  if (!node) return;
+  session.engine.select([node]);
+  view.showThing(node, animate);
 }
 
 export function BoardPage(p: BoardPageProps): ReactElement {
@@ -230,7 +245,12 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     });
     setView(v);
     latest.current.view.current = v;
-    if (cover) {
+    const { lookFor } = latest.current;
+    const wanted = lookFor?.current;
+    if (lookFor && wanted?.board === s.id) {
+      lookFor.current = null;
+      showItem(v, s, wanted.item, cover !== null);
+    } else if (cover) {
       if (kept) v.setViewport(kept, true);
       else v.fit(true);
     } else if (origin?.cards) {
