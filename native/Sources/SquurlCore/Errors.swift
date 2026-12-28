@@ -108,7 +108,7 @@ extension Core {
                 "a program, script, installer, disk image or file location is not saved from another app; send a picture, a video, a PDF or a link",
                 details: ["reason": .string(FileKinds.programReason)]
             ).error
-        case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
+        case .nestingTooDeep: return conflict("nesting", "this collection cannot be put there")
         case .siblingsChanged:
             return conflict("siblings_changed", "ids are not exactly that level’s collections")
         case .alreadyUndone(let id): return conflict("already_undone", "\(id) is already undone")

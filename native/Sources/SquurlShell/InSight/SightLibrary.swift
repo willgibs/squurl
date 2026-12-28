@@ -52,7 +52,7 @@ final class SightLibrary {
     }
 
     nonisolated static func canBeInSight(_ item: API.Item) -> Bool {
-        item.hiddenAt == nil && item.trashedAt == nil
+        item.hiddenAt == nil && item.outOfSight == nil && item.trashedAt == nil
             && [.image, .gif, .video].contains(item.kind)
     }
 

@@ -30,10 +30,12 @@ enum RequestDecoding {
     }
 
     /// The decoded value (nil when it cannot be decoded at all) and every issue found.
-    static func decode<T: Decodable & APIValidatable>(_ type: T.Type, from data: Data) -> (
-        T?, [API.ValidationIssue]
-    ) {
+    /// `ids` reads each id in it.
+    static func decode<T: Decodable & APIValidatable>(
+        _ type: T.Type, from data: Data, ids: IDReading? = nil
+    ) -> (T?, [API.ValidationIssue]) {
         let decoder = APICoders.decoder()
+        if let ids { decoder.userInfo[IDReading.key] = ids }
         var issues: [API.ValidationIssue] = []
         var value: T?
         do {

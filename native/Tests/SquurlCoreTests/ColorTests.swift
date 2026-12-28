@@ -399,7 +399,8 @@ import Testing
         let queries = h.core.queries
         let nearID = queries.remember(
             QueryCursors.Query(
-                filter: API.ItemFilter(color: Self.picked), sort: .nearestColor))
+                filter: API.ItemFilter(color: Self.picked), sort: .nearestColor),
+            client: app.caller.id)
         #expect(nearID != mine)
         let crossed = try await app.send(
             "items.query", ["cursor": "\(one[0]).\(one[1]).\(nearID).\(one[3]).\(one[4])"])

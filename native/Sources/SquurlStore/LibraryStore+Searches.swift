@@ -148,12 +148,23 @@ public struct SearchPatch: Hashable, Sendable {
 }
 
 extension LibraryStore {
-    /// The kept searches in their order.
-    public func keptSearches() async throws -> [SearchRecord] {
+    /// The searches that ask for a hidden collection: they are out of sight with it.
+    private static func searchesOutOfSight(_ db: Database) throws -> Set<String> {
+        try OutOfSight.isAny(db) ? try String.fetchSet(db, sql: OutOfSight.searches) : []
+    }
+
+    /// The kept searches in their order, without those that ask for something out of sight. An agent gets
+    /// as `position` the place among those it knows.
+    public func keptSearches(for seer: Seer = .person) async throws -> [SearchRecord] {
         let now = clock()
         return try await pool.read { db in
-            try Self.searches(
-                db, try Row.fetchAll(db, sql: "SELECT * FROM searches ORDER BY position, id"), now)
+            let all = try Row.fetchAll(db, sql: "SELECT * FROM searches ORDER BY position, id")
+            let out = try Self.searchesOutOfSight(db)
+            var searches = try Self.searches(db, all.filter { !out.contains($0["id"]) }, now)
+            if seer == .agent {
+                for at in searches.indices { searches[at].position = Double(at + 1) }
+            }
+            return searches
         }
     }
 
@@ -255,12 +266,14 @@ extension LibraryStore {
     {
         try await recordedWrite("searches.reorder", context) { tx in
             tx.summary = ActivitySentence.reorderedSearches
-            let named = Set(ids.map(\.rawValue))
-            let all = try String.fetchAll(tx.db, sql: "SELECT id FROM searches")
-            guard named.count == ids.count, Set(all) == named else {
-                throw StoreError.siblingsChanged
-            }
-            for (index, id) in ids.enumerated() {
+            let out = try Self.searchesOutOfSight(tx.db)
+            let all = try Row.fetchAll(
+                tx.db,
+                sql: """
+                    SELECT id, id IN (SELECT value FROM json_each(?)) AS stays FROM searches
+                    ORDER BY position, id
+                    """, arguments: [try Self.jsonList(Array(out))])
+            for (index, id) in try Self.order(all, by: ids).enumerated() {
                 let key: SQLRow = ["id": .text(id.rawValue)]
                 let position = SQLValue.real(Double(index + 1))
                 guard let row = try tx.fetchRow("searches", key: key), row["position"] != position

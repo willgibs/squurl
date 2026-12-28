@@ -13,7 +13,7 @@ enum Closest {
         async throws -> (ItemPage, API.ClosestAnswer?)
     {
         let found = try await call.store.queryClosest(
-            ItemFilter(filter), words: words(filter.text ?? ""),
+            ItemFilter(filter, for: call.seer), words: words(filter.text ?? ""),
             enough: API.Limits.closestEnough, most: API.Limits.closestMax, after: after,
             limit: limit)
         return (
@@ -35,7 +35,7 @@ enum Closest {
     {
         if page.total > 0 {
             guard words(filter.text ?? "").contains(where: { $0.color != nil }) else { return nil }
-            var others = ItemFilter(filter)
+            var others = ItemFilter(filter, for: call.seer)
             others.passesOverDescriptions = true
             guard try await call.store.queryLayout(others, limit: 1).total == 0 else { return nil }
         }

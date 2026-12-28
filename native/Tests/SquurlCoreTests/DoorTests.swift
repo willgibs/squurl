@@ -28,7 +28,7 @@ import Testing
                 """
             ),
             (.add, "items.add items.amendSave sync.upsert"),
-            (.settings, "collections.saveHere"),
+            (.settings, "collections.hide collections.saveHere collections.unhide"),
             (
                 .organize,
                 """

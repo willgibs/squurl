@@ -142,6 +142,10 @@ public struct CollectionInfo: Sendable, Hashable, Identifiable {
     public var coverItemID: ItemID?
     /// Members that are not trashed.
     public var itemCount: Int
+    /// How many of those are hidden themselves.
+    public var hiddenItems: Int
+    /// When the collection was hidden; nil for one that is not, also where the one around it is.
+    public var hiddenAt: Date?
     public var createdAt: Date
     public var updatedAt: Date
     public var rev: Int64
@@ -197,8 +201,15 @@ public struct TagInfo: Sendable, Hashable, Identifiable {
 /// What tagging by name did.
 public struct Tagging: Sendable, Hashable {
     public var tag: TagID
-    /// The tag did not exist before.
+    /// The tag did not exist before, as far as whoever asked can know.
     public var created: Bool
+    /// The name and time of one that an agent did not know of: as it gave it, and now.
+    public var newAs: NewTag? = nil
+
+    public struct NewTag: Sendable, Hashable {
+        public var name: String
+        public var at: Date
+    }
     public var added: Int
     public var alreadyTagged: Int
     public var missing: [ItemID]

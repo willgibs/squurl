@@ -10,7 +10,7 @@ enum Runs {
         -> API.ItemsRunsResult
     {
         let dated = try await call.store.datedPictures(
-            ItemFilter(params.filter ?? API.ItemFilter()))
+            ItemFilter(params.filter ?? API.ItemFilter(), for: call.seer))
         return API.ItemsRunsResult(
             runs: of(dated).map { run in
                 API.ItemRun(

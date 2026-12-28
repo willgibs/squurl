@@ -12,7 +12,10 @@ enum CollectionFileHandlers {
                 "only the app and the command line save a collection as a file",
                 reason: "person_only")
         }
-        guard let writer = try await CollectionFileWriter(id, in: call.core.store) else {
+        guard
+            let writer = try await CollectionFileWriter(
+                id, in: call.core.store, for: call.seer)
+        else {
             throw CoreError.notFound("collection", id.rawValue)
         }
         return writer

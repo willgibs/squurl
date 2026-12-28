@@ -94,7 +94,8 @@ enum ViewHandlers {
             if case .nodes(let chosen)? = view.selected {
                 let ids = Set(chosen.ids)
                 let nodes = found.nodes.filter { ids.contains($0.id) }
-                let seen = try await call.store.inSight(nodes.compactMap { $0.item?.itemId })
+                let seen = try await call.store.inSight(
+                    nodes.compactMap { $0.item?.itemId }, for: call.seer)
                 for node in nodes where node.item?.itemId.map(seen.contains) ?? true {
                     things[node.id.rawValue] = node
                 }
@@ -111,7 +112,8 @@ enum ViewHandlers {
         if case .nodes? = view.selected {
             there = ids.enumerated().filter { things[$0.element] != nil }.map { ($0, $1) }
         } else {
-            let seen = try await call.store.inSight(ids.map { ItemID(unchecked: $0) })
+            let seen = try await call.store.inSight(
+                ids.map { ItemID(unchecked: $0) }, for: call.seer)
             there = ids.enumerated().filter { seen.contains(ItemID(unchecked: $0.element)) }
                 .map { ($0, $1) }
         }
@@ -126,10 +128,12 @@ enum ViewHandlers {
             itemIds = nodes.compactMap { $0.item?.itemId }.filter { shown.insert($0).inserted }
         }
         var item = view.itemId
-        if let open = item, try await call.store.inSight([open]).isEmpty { item = nil }
+        if let open = item, try await call.store.inSight([open], for: call.seer).isEmpty {
+            item = nil
+        }
         var collection: CollectionInfo?
         if let id = view.collectionId {
-            collection = try await call.store.collectionInfos([id]).first
+            collection = try await call.store.collectionInfos([id], for: call.seer).first
         }
         return API.ViewGetResult(
             window: true, itemId: item, board: board,

@@ -214,10 +214,14 @@ extension LibraryStore {
     public func removeDescriptions(
         most: Int = API.Limits.descriptionsRemoveMax, context: MutationContext? = nil
     ) async throws -> (removed: Int, left: Int, activity: ActivityID?) {
+        // An agent changes nothing it does not see.
+        let those =
+            context?.seer == .agent
+            ? "\(Self.byAgents) AND item_id NOT IN (\(OutOfSight.items))" : Self.byAgents
         let (removed, activity) = try await recordedWrite("descriptions.removeAll", context) { tx in
             let items = try String.fetchAll(
                 tx.db,
-                sql: "SELECT item_id FROM item_descriptions WHERE \(Self.byAgents) LIMIT ?",
+                sql: "SELECT item_id FROM item_descriptions WHERE \(those) LIMIT ?",
                 arguments: [most])
             for item in items {
                 try tx.delete("item_descriptions", key: Layer.written.key(ItemID(unchecked: item)))
@@ -228,7 +232,7 @@ extension LibraryStore {
         guard removed == most else { return (removed, 0, activity) }
         let left = try await pool.read { db in
             try Int.fetchOne(
-                db, sql: "SELECT COUNT(*) FROM item_descriptions WHERE \(Self.byAgents)") ?? 0
+                db, sql: "SELECT COUNT(*) FROM item_descriptions WHERE \(those)") ?? 0
         }
         return (removed, left, activity)
     }

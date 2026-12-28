@@ -130,6 +130,7 @@ final class Call: Sendable {
     let batchIsAsked: Bool
     let command: String
     private let written = Mutex<[ActivityID]>([])
+    private let mayBeNamed = Mutex<Set<String>>([])
 
     init(session: Session, batch: BatchID?, command: String) {
         self.session = session
@@ -164,6 +165,10 @@ final class Call: Sendable {
             "undoing \(command) needs the \(scope.rawValue) scope", scope: scope)
     }
 
+    /// An id that the answer has also when it is out of the caller's sight.
+    func mayName(_ id: String) { mayBeNamed.withLock { _ = $0.insert(id) } }
+    var named: Set<String> { mayBeNamed.withLock { $0 } }
+
     /// Notes an activity the command wrote, for events.
     func wrote(_ activity: ActivityID?) {
         guard let activity else { return }
@@ -176,7 +181,19 @@ final class Call: Sendable {
 /// One command's route: decode, check, run, encode.
 struct Route: Sendable {
     let info: API.CommandInfo
-    let run: @Sendable (Session, Data, String?) async -> Data
+    /// The request, the id it came with, and what stands before an agent that asks.
+    private let answer: @Sendable (Session, Data, String?, inout AgentSight?) async -> Data
+
+    /// Answers a request, to an agent only with what it may know of.
+    func run(_ session: Session, _ data: Data, _ id: String?) async -> Data {
+        do {
+            var sight = try await AgentSight(session)
+            let answer = await answer(session, data, id, &sight)
+            return try await sight?.answer(answer) ?? answer
+        } catch {
+            return Session.encode(id: id, session.core.apiError(error, command: info.name))
+        }
+    }
 
     static func isAboutBoards(_ command: String) -> Bool { command.hasPrefix("boards.") }
 
@@ -186,7 +203,7 @@ struct Route: Sendable {
         let info = C.info
         return (
             info.name,
-            Route(info: info) { session, data, id in
+            Route(info: info) { session, data, id, sight in
                 // The host's allow-list is the outer gate: a command outside it is refused
                 // before its params are read or its scope is checked (the mock does the same).
                 if let allowed = session.options.allowedCommands, !allowed.contains(info.name) {
@@ -199,8 +216,17 @@ struct Route: Sendable {
                 if !session.options.boards, isAboutBoards(info.name) {
                     return Session.encode(id: id, CoreError.boardsNotAllowed.error)
                 }
-                let (decoded, found) = RequestDecoding.decode(
-                    API.RequestEnvelope<C.Params>.self, from: data)
+                let decode = { (ids: IDReading?) in
+                    RequestDecoding.decode(
+                        API.RequestEnvelope<C.Params>.self, from: data, ids: ids)
+                }
+                let (decoded, found): (API.RequestEnvelope<C.Params>?, [API.ValidationIssue])
+                do {
+                    (decoded, found) = try await sight?.veiled(decode) ?? decode(nil)
+                } catch {
+                    return Session.encode(
+                        id: id, session.core.apiError(error, command: info.name))
+                }
                 var issues = found
                 if let checked = decoded?.params as? any HTTPURLChecked {
                     checked.urlIssues(at: "$.params", into: &issues)
@@ -265,6 +291,7 @@ struct Route: Sendable {
                     response = Session.encode(
                         id: id, session.core.apiError(error, command: info.name))
                 }
+                sight?.named = call.named
                 let activities = call.activities
                 // An agent's request and a command-line tool's are announced alike: no `changes`
                 // event follows a read, so `agent.activity` is how the app hears of one, even from

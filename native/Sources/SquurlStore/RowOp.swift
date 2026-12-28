@@ -280,6 +280,9 @@ struct WriteTx {
                 key, on: values["board_id"], existed: false, edited: true,
                 grown: BoardGrowth(things: 1, words: BoardThing.words(in: values)))
         }
+        if table == "collections", (values["hidden_at"] ?? .null) != .null {
+            try OutOfSight.endCursorsOfAgents(db)
+        }
         var row = values
         row["rev"] = .int(try recordChange(table: table, key: key, op: "upsert"))
         let columns = row.keys.sorted()
@@ -324,6 +327,9 @@ struct WriteTx {
         }
         let changed = values.filter { !Self.same(before[$0.key] ?? .null, $0.value) }
         guard !changed.isEmpty else { return }
+        if table == "collections", changed["hidden_at"] != nil {
+            try OutOfSight.endCursorsOfAgents(db)
+        }
         if table == "board_nodes" {
             var words = 0
             if let data = changed["data"] {
@@ -404,6 +410,12 @@ struct WriteTx {
                 throw StoreError.undoConflict("\(table) row is gone")
             }
             return
+        }
+        if case .text(let id)? = key["id"], try OutOfSight.noteDeletion(db, of: table, id),
+            table == "collections"
+        {
+            // What it held comes into sight.
+            try OutOfSight.endCursorsOfAgents(db)
         }
         for (childTable, column, parentColumn) in Schema.nullified(by: table) {
             guard let parentValue = before[parentColumn] else { continue }

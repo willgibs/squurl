@@ -289,18 +289,19 @@ extension LibraryStore {
         outcomes: [MovedOutcome], note: MoveNote, activity: ActivityID?,
         putBacks: [(id: ItemID, result: PutBack)]
     ) {
-        var prepared: [Result<PreparedItem, StoreError>] = []
-        for file in files {
-            if isStopped() { break }
-            let one = await prepare(file.input, isStopped: isStopped)
-            if case .failure(.stopped) = one { break }
-            prepared.append(one)
-        }
-        let ready = try await placeFiles(of: prepared, measure: measure)
         let context = MutationContext(
             client: note.client, batch: note.batch,
             clientKind: note.clientKind.flatMap(ClientKind.init(rawValue:)),
             clientName: note.clientName)
+        var prepared: [Result<PreparedItem, StoreError>] = []
+        for file in files {
+            if isStopped() { break }
+            let one = await prepare(
+                file.input, isStopped: isStopped, for: context.seer)
+            if case .failure(.stopped) = one { break }
+            prepared.append(one)
+        }
+        let ready = try await placeFiles(of: prepared, measure: measure)
         do {
             let ((outcomes, kept), activity) = try await recordedWrite(Self.moveKind, context) {
                 tx -> ([MovedOutcome], MoveNote) in
@@ -322,9 +323,9 @@ extension LibraryStore {
                         item = prepared
                     }
                     let outcome: MovedOutcome
-                    var there = try Self.existing(tx.db, item)
+                    var there = try Self.existing(tx.db, item, for: context.seer)
                     if there == nil, case .note(let words) = file.content {
-                        there = try Self.note(tx.db, saying: words)
+                        there = try Self.note(tx.db, saying: words, for: context.seer)
                     }
                     if case .duplicate(let id, let isTrashed, _, _)? = there {
                         if let putBack = item.putBack, putBack.id == id,
@@ -642,17 +643,23 @@ private struct MovedCollections {
         return id
     }
 
+    /// Those that lie there, by name. A hidden one is not found by its name, for a person neither, who
+    /// would not see where the folder went: one in sight is made beside it. In a hidden collection that
+    /// was chosen for them all are.
     private static func read(_ db: Database, in parent: CollectionID?) throws -> (
         byName: [String: CollectionID], last: Double
     ) {
         let rows = try Row.fetchAll(
             db.cachedStatement(
                 sql: """
-                    SELECT id, name, position FROM collections WHERE parent_id IS ? ORDER BY position
+                    SELECT id, name, position, hidden_at FROM collections
+                    WHERE parent_id IS ? ORDER BY position
                     """), arguments: [parent?.rawValue])
+        let isHidden = try parent.map { try OutOfSight.hidesCollection(db, $0.rawValue) } ?? false
+        let found = isHidden ? rows : rows.filter { $0["hidden_at"] as Int64? == nil }
         return (
             Dictionary(
-                rows.map { (folded($0["name"]), CollectionID(unchecked: $0["id"])) },
+                found.map { (folded($0["name"]), CollectionID(unchecked: $0["id"])) },
                 uniquingKeysWith: { first, _ in first }),
             rows.last?["position"] ?? 0
         )

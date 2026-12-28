@@ -159,6 +159,7 @@ extension API.Collection {
         self.init(
             id: info.id, name: info.name, parentId: info.parentID, position: info.position,
             color: info.color, coverItemId: info.coverItemID, itemCount: info.itemCount,
+            hiddenItems: info.hiddenItems > 0 ? info.hiddenItems : nil, hiddenAt: info.hiddenAt,
             createdAt: info.createdAt, updatedAt: info.updatedAt, rev: Int(info.rev))
     }
 }
@@ -203,8 +204,29 @@ func edit<T: Hashable & Sendable>(_ patch: API.Patch<T>) -> Edit<T?> {
     }
 }
 
+extension Call {
+    /// Whose sight what it reads goes by.
+    var seer: Seer { session.seer }
+}
+
+extension Session {
+    /// The command line is seen as an agent: agents work through it.
+    var seer: Seer { Seer(caller.kind) }
+}
+
+extension Seer {
+    init(_ kind: API.ClientKind) {
+        switch kind {
+        case .agent, .cli: self = .agent
+        case .app, .extension, .phone: self = .person
+        }
+    }
+}
+
 extension ItemFilter {
-    init(_ filter: API.ItemFilter) {
+    /// `seer` has no default: whoever makes a filter says for whom, so that no query forgets what
+    /// hidden collections take out of sight.
+    init(_ filter: API.ItemFilter, for seer: Seer) {
         let scope: ItemFilter.Scope =
             switch filter.scope ?? .library {
             case .library: .library
@@ -222,6 +244,7 @@ extension ItemFilter {
             picture: filter.picture,
             description: filter.description.map { $0 == .written ? .written : .wanted },
             color: filter.color.map(Colors.condition))
+        self.seer = seer
     }
 }
 
@@ -254,7 +277,8 @@ final class QueryCursors: Sendable {
 
     private struct State {
         var next = 1
-        var queries: [Int: Query] = [:]
+        /// Each belongs to the client that asked it: another could guess its number.
+        var queries: [Int: (query: Query, client: ClientID)] = [:]
         var order: [Int] = []
     }
 
@@ -263,11 +287,11 @@ final class QueryCursors: Sendable {
     let instance = String(UUID().uuidString.prefix(8)).lowercased()
     static let capacity = 1000
 
-    func remember(_ query: Query) -> Int {
+    func remember(_ query: Query, client: ClientID) -> Int {
         state.withLock { state in
             let id = state.next
             state.next += 1
-            state.queries[id] = query
+            state.queries[id] = (query, client)
             state.order.append(id)
             if state.order.count > Self.capacity {
                 state.queries[state.order.removeFirst()] = nil
@@ -282,11 +306,11 @@ final class QueryCursors: Sendable {
     }
 
     /// The query and position a cursor names, or nil when it cannot be honoured.
-    func resolve(_ cursor: String, epoch: String) -> (Int, Query, PageCursor)? {
+    func resolve(_ cursor: String, epoch: String, client: ClientID) -> (Int, Query, PageCursor)? {
         let parts = cursor.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 5, parts[0] == epoch, parts[1] == instance,
             let id = Int(parts[2]), ItemID(String(parts[4])) != nil,
-            let query = state.withLock({ $0.queries[id] })
+            let (query, owner) = state.withLock({ $0.queries[id] }), owner == client
         else { return nil }
         let keys = parts[3].split(separator: "~", omittingEmptySubsequences: false).map {
             Int64($0)
