@@ -108,7 +108,7 @@ public final class OpenedCollection: Sendable {
         }
         let isClosed = { @Sendable [weak self] in self?.isClosed.withLock { $0 } ?? true }
         let result = try await store.bringIn(
-            files, of: note, measure: core.ingest.measureAhead, isStopped: isClosed,
+            files, of: note, measure: core.ingest.measureAhead(makers: false), isStopped: isClosed,
             noted: { note, _ in note })
         if result.outcomes.contains(.noRoom) {
             throw FolderMoves.refused(

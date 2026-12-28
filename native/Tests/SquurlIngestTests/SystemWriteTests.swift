@@ -48,7 +48,7 @@ import Testing
             Fixtures.image(width: 30, height: 20), to: h.scratch.file("m.png"), type: .jpeg)
         // Fixed answers, so nothing here depends on how fast the probe runs.
         let gaveUp: MediaMeasure = { _ in nil }
-        let sized: MediaMeasure = { _ in (30, 20) }
+        let sized: MediaMeasure = { _ in MediaHeader(width: 30, height: 20) }
         guard case .added(let a) = try await h.store.addItem(fromFile: unsized, measure: gaveUp),
             case .added(let b) = try await h.store.addItem(fromFile: misnamed, measure: sized)
         else {

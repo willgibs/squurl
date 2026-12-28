@@ -166,11 +166,11 @@ import UniformTypeIdentifiers
         let h = try Harness()
         defer { Task { await h.finish() } }
         let video = try await Fixtures.video(to: scratch.file("clip.mp4"), width: 200, height: 96)
-        let size = try #require(await h.worker.measureAhead(video))
-        #expect(size == (200, 96))
+        let size = try #require(await h.worker.measureAhead(makers: true)(video))
+        #expect(size == MediaHeader(width: 200, height: 96))
         let text = scratch.file("fake.mp4")
         try Data("<html></html>".utf8).write(to: text)
-        #expect(await h.worker.measureAhead(text) == nil)
+        #expect(await h.worker.measureAhead(makers: true)(text) == nil)
     }
 
     @Test func aStalledDecoderIsAbandonedAtTheDeadline() async throws {

@@ -171,7 +171,7 @@ import Testing
             inputs,
             measure: { url in
                 measured.withLock { $0.append(url.lastPathComponent) }
-                return (2, 3)
+                return MediaHeader(width: 2, height: 3, author: "Lena Orsund")
             })
         #expect(activity != nil)
         #expect(measured.withLock { $0.count } == 1)
@@ -182,6 +182,7 @@ import Testing
         let record = try #require(try await store.items([image]).first)
         #expect(record.width == 2 && record.height == 3 && record.originalName == "a.png")
         #expect(record.mimeType == "image/png" && record.kind == .image)
+        #expect(record.author == "Lena Orsund")
 
         // Again, plus a file with the same bytes and a repeat inside the call.
         let file = try dir.png("b.png", width: 2, height: 3)

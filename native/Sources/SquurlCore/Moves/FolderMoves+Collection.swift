@@ -264,7 +264,7 @@ extension FolderMoves {
             let continued = before != nil
             do {
                 let result = try await store.bringIn(
-                    files, of: note, measure: core.ingest.measureAhead,
+                    files, of: note, measure: core.ingest.measureAhead(makers: false),
                     isStopped: { stop.why != nil },
                     noted: { note, outcomes in
                         var (move, note, seen) = (move, note, seen)

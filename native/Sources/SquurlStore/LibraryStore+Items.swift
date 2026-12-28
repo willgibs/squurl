@@ -45,11 +45,13 @@ extension LibraryStore {
         let destination = incoming.url(package)
         var width = options.width ?? 0
         var height = options.height ?? 0
+        var author = options.author
         if options.width == nil || options.height == nil, kind == .image || kind == .gif,
-            let size = await measure?(destination)
+            let header = await measure?(destination)
         {
-            width = options.width ?? size.width
-            height = options.height ?? size.height
+            width = options.width ?? header.width
+            height = options.height ?? header.height
+            author = author ?? Self.clean(header.author)
         }
         let byteSize = file.size
 
@@ -57,7 +59,7 @@ extension LibraryStore {
             "id": .text(id.rawValue), "kind": .text(kind.rawValue),
             "title": .of(options.title), "note": .of(options.note),
             "source_url": .of(options.sourceURL), "source_title": .of(options.sourceTitle),
-            "author": .of(options.author), "original_path": .text(relativePath),
+            "author": .of(author), "original_path": .text(relativePath),
             "original_name": .text(url.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
             "mime": .of(Self.mime(for: type, ext: ext)), "byte_size": .int(Int64(byteSize)),
             "sha256": .text(digest), "width": .int(Int64(width)), "height": .int(Int64(height)),

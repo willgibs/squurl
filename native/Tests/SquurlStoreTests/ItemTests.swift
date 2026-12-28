@@ -16,7 +16,8 @@ import Testing
         let result = try await store.addItem(
             fromFile: source, options: AddItemOptions(sourceURL: "https://example.com/a"),
             measure: { url in
-                url.path.contains("/originals/") ? (30, 20) : nil
+                url.path.contains("/originals/")
+                    ? MediaHeader(width: 30, height: 20, author: " Studio Quarterdeck ") : nil
             })
         guard case .added(let id) = result else {
             Issue.record("expected an add, got \(result)")
