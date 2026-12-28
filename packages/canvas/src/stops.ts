@@ -64,7 +64,7 @@ export function stopsOf(
   /** What lies there and is not part of it: hidden while it is shown. */
   const besides = (box: Box, own: ReadonlySet<NodeID>, playing: readonly Box[]) =>
     all.flatMap((n) => {
-      const reach = n.item ? inflate(n, SHADOW) : drawnBox(n);
+      const reach = n.item ? (union([inflate(n, SHADOW), drawnBox(n)]) as Box) : drawnBox(n);
       if (own.has(n.id) || ![box, ...playing].some((b) => intersects(reach, b))) return [];
       return n.frame && (containsBox(n, box) || containsBox(box, n)) ? [] : [n.id];
     });
@@ -98,7 +98,7 @@ export function stopsOf(
     const wide = o.wide?.(own.filter((t) => t.text));
     /** Words where they are read, not where there would be room for more. */
     const seenAt = (t: BoardNode): Box => {
-      const box = t.arrow ? drawnBox(t) : boxOf(t);
+      const box = t.text ? boxOf(t) : drawnBox(t);
       if (!t.text) return box;
       const w = Math.min(box.w, wide?.get(t.id) ?? box.w);
       return { ...box, w, x: box.x + (box.w - w) * (ALIGN[t.text.align] ?? 0) };
@@ -148,13 +148,12 @@ export function stopsOf(
     const items = read.filter((n) => doc.itemOf(n));
     // With the words and the colors that are on it. Other pictures over it are not part of it.
     const one = (n: BoardNode): Stop => {
-      const box = boxOf(n);
-      const over = read.filter((t) => t === n || (!t.item && inFrame(t, box)));
-      return stop(n, "item", box, over);
+      const over = read.filter((t) => t === n || (!t.item && inFrame(t, boxOf(n))));
+      return stop(n, "item", drawnBox(n), over);
     };
     const [only] = items;
     if (only && all.length === 1) return [one(only)];
-    const box = union(things.map((n) => (n.arrow ? drawnBox(n) : boxOf(n))));
+    const box = union(things.map((n) => (n.text ? boxOf(n) : drawnBox(n))));
     if (!box) return [];
     return [
       { id: null, kind: "board", box, things: read.map((n) => n.id), besides: [], over: [] },

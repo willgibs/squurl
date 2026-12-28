@@ -218,10 +218,13 @@ export function BoardPage(p: BoardPageProps): ReactElement {
       small: drawing.small,
       whole: drawing.whole,
       name: drawing.name,
-      help: "Control T tidies up what is chosen, or everything. ",
+      help:
+        "Control T tidies up what is chosen, or everything. " +
+        "W says what a chosen picture is for. ",
       insets: firstInsets.current,
       viewport: cover ? onCover(cover, s) : (kept ?? "fit"),
       open: (id) => latest.current.onOpenItem(id, v),
+      take: () => setBarMenu("take"),
       menu: (at) => setMenu({ x: at.clientX, y: at.clientY }),
       tooLong: (length, room) => latest.current.toast(textTooLong(length, room)),
     });

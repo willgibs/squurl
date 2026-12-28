@@ -70,6 +70,7 @@ export function judge(
   places: readonly number[],
   own: Ink,
   poor: number,
+  least = POOR,
 ): { ink: Ink; soft: boolean } {
   const pale = places.filter((l) => l > PALE).length;
   if (pale > 0 && pale >= places.length * MOSTLY) return { ink: "dark", soft: false };
@@ -79,7 +80,7 @@ export function judge(
     for (const l of places) {
       const d = farFrom(l, ink);
       lack += Math.max(0, ENOUGH - d) ** 2;
-      if (d < POOR) hard += 1;
+      if (d < least) hard += 1;
     }
     const soft = hard > places.length * poor;
     return { ink, soft, lack: Math.sqrt(lack / Math.max(1, places.length)) };
@@ -215,15 +216,30 @@ type Said = Pick<Part, "ink" | "soft">;
 const AS_BOARD: Said = { ink: null, soft: false };
 
 /** The ink on one thing: `known`, or what its places say. */
-const inkOf = (known: Ink | undefined, places: readonly number[], own: Ink, poor: number): Said =>
-  known ? { ink: known, soft: false } : judge(places, own, poor);
+const inkOf = (
+  known: Ink | undefined,
+  places: readonly number[],
+  own: Ink,
+  poor: number,
+  least?: number,
+): Said => (known ? { ink: known, soft: false } : judge(places, own, poor, least));
 
 /** The most places looked at under one text. */
 const COLS = 16;
 const ROWS = 6;
 
-/** The ink of words of a size, which run in `box`, on these things from front to back. */
-export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink): Inking {
+/**
+ * The ink of words of a size, which run in `box`, on these things from front to back. `faint` words
+ * are drawn thinner than their ink, so they need a shade wherever that would not read easily.
+ */
+export function inkOn(
+  box: Box,
+  font: number,
+  under: readonly Ground[],
+  own: Ink,
+  faint = false,
+): Inking {
+  const least = faint ? ENOUGH : POOR;
   if (under.length === 0) return PLAIN;
   const cols = Math.min(COLS, Math.max(2, Math.round(box.w / (font / 4))));
   const rows = Math.min(ROWS, Math.max(2, Math.round(box.h / (font / 4))));
@@ -250,12 +266,16 @@ export function inkOn(box: Box, font: number, under: readonly Ground[], own: Ink
   const poor = font < SIZES.l.font ? 0.05 : 0.12;
   // One ink for several things, where it reads on all of them.
   const shared = bare === 0 && seen.filter((s) => s.places.length > 0).length > 1;
-  const one = shared ? judge(all, own, poor) : null;
+  const one = shared ? judge(all, own, poor, least) : null;
   const parts = seen.flatMap(({ places, own: asBoard }, i): Part[] => {
     if (places.length + asBoard === 0) return [];
     const { x, y, w, h, ink } = under[i] as Ground;
     const said =
-      places.length === 0 ? AS_BOARD : one && !one.soft ? one : inkOf(ink, places, own, poor);
+      places.length === 0
+        ? AS_BOARD
+        : one && !one.soft
+          ? one
+          : inkOf(ink, places, own, poor, least);
     return [{ x: x - box.x, y: y - box.y, w, h, ...said }];
   });
   const soft = parts.filter((p) => p.soft);

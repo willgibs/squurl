@@ -270,7 +270,13 @@ extension ShellSmoke {
             const things = async () => (await rpc("boards.get", { id: board.id })).nodes;
             const colors = () => [...document.querySelectorAll(".sq-board-bar button")]
               .find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim() === "Colors");
-            await until(() => colors() && !colors().disabled, "the picture's colors");
+            if (!await until(() => colors() && !colors().disabled, "the picture's colors")) {
+              const { items } = await rpc("items.get", { ids: [item] });
+              const bar = [...document.querySelectorAll(".sq-board-bar button")].map((b) =>
+                `${(b.getAttribute("aria-label") ?? b.textContent).trim()}${b.disabled ? " (off)" : ""}`);
+              out.timedOut.push(`the bar had ${bar.join(", ") || "nothing"}, and the core ${
+                items[0]?.palette?.length ?? 0} colors`);
+            }
             colors()?.click();
             const taken = async () => (await things()).filter((n) => n.color);
             made.push(await until(async () => (await taken()).length > 2, "the colors on the board") ? "colors" : "none");

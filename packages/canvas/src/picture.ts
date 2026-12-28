@@ -6,7 +6,7 @@
 import type { DrawItem } from "./faces.ts";
 import { FAR, FarLayer } from "./far.ts";
 import { fitBox, type Insets, type Size, union, type Viewport } from "./geometry.ts";
-import { BoardDoc, type BoardItem, type BoardNode } from "./model.ts";
+import { BoardDoc, type BoardItem, type BoardNode, boxOf } from "./model.ts";
 import { drawnBox, NodeLayer } from "./nodes.ts";
 import { Labels } from "./overlay.ts";
 import { div } from "./stage.ts";
@@ -53,7 +53,9 @@ export function pictureViewport(
   size: Size,
   insets: Insets = ROOM,
 ): Viewport {
-  return fitBox(union([...nodes].map(drawnBox)) ?? { x: 0, y: 0, w: 1, h: 1 }, size, insets);
+  // Captions are left out: on a cover they are not drawn.
+  const boxes = [...nodes].map((n) => (n.arrow ? drawnBox(n) : boxOf(n)));
+  return fitBox(union(boxes) ?? { x: 0, y: 0, w: 1, h: 1 }, size, insets);
 }
 
 export class BoardPicture {

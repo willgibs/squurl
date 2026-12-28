@@ -260,7 +260,7 @@
 /* Where words leave one thing for another and no one ink reads on both, each part has its own: they
    are cut out of the inks lying behind them. What reaches past the box, as the foot of a g may, is
    painted too. */
-:is(.sq-node__words, .sq-board__title-words)[data-split] {
+:is(.sq-node__words, .sq-board__title-words, .sq-take__line)[data-split] {
   margin: -0.2em;
   padding: 0.2em;
   background-origin: content-box;
@@ -269,7 +269,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.sq-node__words, .sq-board__title-words)[data-settles] {
+  :is(.sq-node__words, .sq-board__title-words, .sq-take__line)[data-settles] {
     transition: color var(--sq-dur-image-fade) var(--sq-ease-standard);
   }
 }
@@ -300,6 +300,64 @@
     0 0 0.7em rgb(255 255 255 / 0.7),
     0 0 0.28em rgb(255 255 255 / 0.55),
     0 0 0.06em rgb(255 255 255 / 0.4);
+}
+
+/* What a picture is here for, under it. It belongs to the board as words do, and moves, is covered
+   and is handed out with its picture. */
+.sq-take {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 120px;
+  margin-top: 8px;
+  font: var(--sq-weight-medium) 13px / 18px var(--sq-font-ui);
+  letter-spacing: -0.08px;
+  color: var(--sq-text-primary);
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+.sq-take__line {
+  position: relative;
+  width: fit-content;
+}
+.sq-take__own {
+  color: color-mix(in srgb, currentColor 68%, transparent);
+}
+/* Letters this small need more than a shade on a busy picture: a plate, as long as they are. */
+.sq-take[data-shade] .sq-take__line::before {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+  z-index: -1;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 0.66);
+  clip-path: var(--sq-plate-to);
+}
+.sq-take[data-shade-for="dark"] .sq-take__line::before {
+  background: rgb(255 255 255 / 0.82);
+}
+.sq-take[data-shade] .sq-take__line {
+  z-index: 0;
+}
+.sq-take[data-shade] .sq-take__own {
+  color: color-mix(in srgb, currentColor 86%, transparent);
+}
+/* A solid mark, which is still seen where the words are too small to read. */
+.sq-take[data-not] {
+  text-indent: 18px;
+}
+.sq-take__mark {
+  position: absolute;
+  top: 2.5px;
+  left: 0;
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.sq-board[data-wordless] .sq-take {
+  display: none;
 }
 
 .sq-node__lines {

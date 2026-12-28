@@ -1,6 +1,7 @@
 /** The boards of the design (Indigo, Greens, Green Room and the rest), as the core would hold them. */
 
 import { layoutBoxes, placeNew } from "@squurl/api/board-layout";
+import { captionLength } from "@squurl/api/board-take";
 import { boxOfArrow } from "../arrow.ts";
 import type { BoardItem, BoardNode } from "../model.ts";
 import { iid, int, item, nid, rng, words } from "../testing/gen.ts";
@@ -364,4 +365,88 @@ export function titledFrames(): SampleBoard {
     ["on-blue", frame(640, 400, 160, 100, "Ink")],
     ["bare", frame(860, 640, 200, 60, "Nothing here yet")],
   ]);
+}
+
+type Take = NonNullable<NonNullable<BoardNode["item"]>["take"]>;
+const taking = (kinds: Take["kinds"], words?: string): Take => ({
+  kinds,
+  ...(words ? { words } : {}),
+});
+const taken = (id: string, x: number, y: number, w: number, take: Take, crop?: Crop): Extra => ({
+  x,
+  y,
+  w,
+  h: crop ? (w / ratio(id)) * (crop.h / crop.w) : w / ratio(id),
+  item: { itemId: iid(id), take, ...(crop ? { crop } : {}) },
+});
+type Crop = NonNullable<NonNullable<BoardNode["item"]>["crop"]>;
+
+/** Captions under pictures of every shape, on the bare board, a color and another picture. */
+export const takes = (): SampleBoard =>
+  board("What Each Is For", [
+    ["wide", taken("met-441755", 0, 0, 460, taking(["type"], "how the numerals sit"))],
+    ["plain", pic("aic-135", 500, 0, 220)],
+    ["tall", taken("cma-123616", 760, 0, 130, taking(["color", "mood"], "wet clay in the shade"))],
+    ["tiny", taken("met-386440", 930, 0, 56, taking(["layout"]))],
+    ["not", taken("met-216471", 1090, 0, 260, taking(["not_this"], "too glossy"))],
+    [
+      "crop",
+      taken("met-285421", 0, 420, 300, taking(["detail"], "this edge, where the leaf turns"), {
+        x: 0.2,
+        y: 0.3,
+        w: 0.45,
+        h: 0.25,
+      }),
+    ],
+    [
+      "long",
+      taken(
+        "met-452512",
+        340,
+        420,
+        300,
+        taking(
+          ["color", "type", "layout", "mood", "detail"],
+          "the green against the gray, the thin rule under each name, and how much of the page is left with nothing on it",
+        ),
+      ),
+    ],
+    ["ink", color(700, 400, 320, 420, "#1b3c6e")],
+    ["onInk", taken("aic-1908", 760, 420, 200, taking(["not_this", "type"], "swashes"))],
+    ["under", pic("met-447014", 1060, 400, 330)],
+    ["onPicture", taken("cma-370537", 1100, 430, 180, taking(["mood"], "quiet, late in the day"))],
+    ["words", taken("met-422002", 0, 760, 220, taking([], "only the way it is lit"))],
+  ]);
+
+const REFERENCES: [string, Take?][] = [
+  ["cma-680110", taking(["color"], "the blue, not the white")],
+  ["met-422002", taking(["type"])],
+  ["aic-6488"],
+  ["aic-13496", taking(["layout"], "one thing to a page, and the caption far from it")],
+  ["met-446648", taking(["mood"])],
+  ["aic-46247", taking(["not_this"], "too busy")],
+  ["aic-25201", taking(["detail"], "the seam")],
+  ["cma-159058"],
+  ["met-447013", taking(["color", "type"], "ink on rough paper")],
+  ["met-441755", taking(["layout"])],
+  ["cma-153760", taking(["mood"], "morning")],
+  ["met-337306", taking(["not_this", "color"], "keep the drawing, lose the red")],
+];
+/** Twelve references as Tidy Up lays them out, with room for what each is for. */
+export function references(layout: "rows" | "columns" | "grid" = "rows"): SampleBoard {
+  const boxes = layoutBoxes(
+    layout,
+    REFERENCES.map(([id, take]) => ({
+      ratio: ratio(id),
+      area: 120_000,
+      ...(take ? { caption: captionLength(take) } : {}),
+    })),
+  );
+  return board(
+    "References",
+    REFERENCES.map(([id, take], i) => [
+      id,
+      { ...boxes[i], item: { itemId: iid(id), ...(take ? { take } : {}) } },
+    ]),
+  );
 }

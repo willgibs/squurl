@@ -19,7 +19,9 @@ import {
 } from "./geometry.ts";
 import { type Ink, type Inking, PLAIN } from "./ink.ts";
 import type { BoardDoc, BoardNode, Box, NodeID, Point } from "./model.ts";
+import { drawnBox } from "./nodes.ts";
 import { div, type Guides, svg } from "./stage.ts";
+import { takeBox } from "./take.ts";
 import { clearInk, inkColor, SIZES, writeInk } from "./text.ts";
 
 /** An arrow's own handles: its ends and the middle of its line. */
@@ -189,8 +191,13 @@ export class Overlay {
     const sized = single && !single.arrow && !single.text ? single : null;
     // At rest a size is said only where it covers nothing.
     const size_ = sized && s.seen(sized);
-    const said = around && size_ && (s.gesture === "shape" || clearUnder(around, s));
-    this.#drawPill(said ? around : null, size_);
+    const caption = around && sized && takeBox(sized);
+    // Under what the picture is here for, never on it.
+    const foot = caption
+      ? { ...around, h: Math.max(around.h, bottomOf(boxToScreen(v, caption)) - around.y) }
+      : around;
+    const said = foot && size_ && (s.gesture === "shape" || clearUnder(foot, s));
+    this.#drawPill(said ? foot : null, size_);
     this.root.toggleAttribute("data-cropping", s.cropping !== null);
   }
 
@@ -279,12 +286,14 @@ export class Overlay {
   }
 }
 
+const bottomOf = (b: Box): number => b.y + b.h;
+
 /** Whether there is room for a size under a box without covering another thing. */
 function clearUnder(around: Box, s: OverlayScene): boolean {
   const at = { x: around.x + around.w / 2 - 36, y: around.y + around.h + 12, w: 72, h: 20 };
   for (const n of s.doc.nodes.values()) {
     if (n.frame || s.selection.has(n.id)) continue;
-    if (intersects(boxToScreen(s.viewport, n), at)) return false;
+    if (intersects(boxToScreen(s.viewport, drawnBox(n)), at)) return false;
   }
   return true;
 }

@@ -35,6 +35,7 @@ export type CommandKind =
   /** Things get their own shape, which was not known when they were put down: no one's gesture. */
   | "shape"
   | "style"
+  | "take"
   | "words";
 
 /** One gesture, as `boards.applyOps` takes it. */
@@ -193,12 +194,13 @@ export class BoardEngine {
 
   /**
    * One gesture: shown at once, then sent. With `gather`, it joins the one before it when that
-   * was gathered too and changed the same things, and is sent once the keys have been still.
+   * was gathered too and changed the same things, and is sent once the keys have been still; with
+   * "held", not before `flush`.
    */
   change(
     kind: CommandKind,
     ops: readonly BoardOp[],
-    opts: { select?: Iterable<NodeID>; gather?: boolean } = {},
+    opts: { select?: Iterable<NodeID>; gather?: boolean | "held" } = {},
   ): boolean {
     if (ops.length === 0 || this.#closed) return false;
     const last = this.#pending.at(-1);
@@ -206,7 +208,7 @@ export class BoardEngine {
       last.command = { kind, ops: mergedSets(last.command.ops, ops) };
     } else {
       this.#release();
-      const gathering = opts.gather ?? false;
+      const gathering = Boolean(opts.gather);
       const command = { kind, ops: [...ops] };
       const texts = new Map<NodeID, BoardNode>();
       for (const op of ops) {
@@ -217,7 +219,7 @@ export class BoardEngine {
       this.#pending.push({ command, gathering, rev: null, sent: false, since, texts });
     }
     clearTimeout(this.#gather);
-    if (opts.gather) this.#gather = setTimeout(() => this.flush(), GATHER_MS);
+    if (opts.gather === true) this.#gather = setTimeout(() => this.flush(), GATHER_MS);
     this.#show("here", opts.select);
     this.#pump();
     return true;

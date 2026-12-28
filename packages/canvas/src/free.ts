@@ -2,6 +2,7 @@
 
 import { arrowBounds, arrowOf } from "./arrow.ts";
 import type { BoardDoc, BoardNode, Box, Point } from "./model.ts";
+import { takeBox } from "./take.ts";
 
 /** What is there, as far as something new has to keep off it. */
 export interface Taken {
@@ -18,6 +19,8 @@ export function takenOn(doc: BoardDoc, boxOf: (n: BoardNode) => Box): Taken[] {
   return [...doc.nodes.values()].flatMap((n): Taken[] => {
     if (n.arrow) return [{ box: arrowBounds(arrowOf(n, n.arrow)) }];
     const box = boxOf(n);
+    const caption = takeBox(n);
+    if (caption) return [{ box }, { box: caption }];
     if (!n.frame) return [{ box }];
     const title = { x: box.x, y: box.y - TITLE_ROOM, w: box.w, h: TITLE_ROOM };
     return n.frame.title ? [{ box, inside: true }, { box: title }] : [{ box, inside: true }];

@@ -5,10 +5,14 @@ import type { BoardNode, Box, NodeID } from "./model.ts";
 import { drawnBox } from "./nodes.ts";
 import { titleBox } from "./overlay.ts";
 import { div } from "./stage.ts";
+import { takeBox } from "./take.ts";
 import { styleWords } from "./text.ts";
 
 export interface StillWanted {
-  /** This frame alone, as a page: what it holds, cut at its edges, without the frame's own look. */
+  /**
+   * This frame alone, as a page: what it holds, cut at its edges, without the frame's own look. It is
+   * longer where a caption under one of its pictures reaches past its foot.
+   */
   frameId?: NodeID | undefined;
   /** This part of the board alone, as a page, whatever is given to be on it. */
   box?: Box | null | undefined;
@@ -56,7 +60,7 @@ export function still(all: Iterable<BoardNode>, want: StillWanted): Still | null
   const nodes = shownOn(known, want.frameId);
   const page = want.box ?? known.find((n) => n.id === want.frameId);
   const isPage = !!want.box || want.frameId !== undefined;
-  const around = isPage ? alone(page) : withRoom(nodes, want.tall);
+  const around = isPage ? alone(page && withCaptions(page, nodes)) : withRoom(nodes, want.tall);
   if (!around) return null;
   let { scale } = want;
   let b = around(scale);
@@ -92,6 +96,22 @@ type Around = (scale: number) => Box;
 
 function alone(page: Box | undefined): Around | null {
   return page ? () => page : null;
+}
+
+/** What a caption has to the edge of its page at least, in the board's px. */
+const CAPTION_ROOM = 16;
+
+/** A page down to the last of the captions whose picture ends on it. */
+function withCaptions(page: Box, nodes: readonly BoardNode[]): Box {
+  const foot = page.y + page.h;
+  let to = foot;
+  for (const n of nodes) {
+    const caption = takeBox(n);
+    if (!caption || n.y + n.h > foot || n.y + n.h <= page.y) continue;
+    const end = caption.y + caption.h;
+    if (end > foot) to = Math.max(to, end + CAPTION_ROOM);
+  }
+  return { x: page.x, y: page.y, w: page.w, h: to - page.y };
 }
 
 function withRoom(nodes: readonly BoardNode[], tall?: ReadonlyMap<NodeID, number>): Around | null {

@@ -3,6 +3,7 @@
  * each written only when something about it changed.
  */
 
+import { takeCaption } from "@squurl/api/board-take";
 import { arrowBounds, arrowOf, arrowPath, pieceLines, piecePath, SHADE, shadeOf } from "./arrow.ts";
 import { screenPixels } from "./density.ts";
 import type { DrawItem, ItemFace, ItemPlace } from "./faces.ts";
@@ -44,6 +45,7 @@ import {
 } from "./model.ts";
 import { Samples } from "./samples.ts";
 import { div, type Lift, svg } from "./stage.ts";
+import { plateTo, TAKE_FONT, takeBox, writeTake } from "./take.ts";
 import { inkColor, SIZES, styleWords, writeInk } from "./text.ts";
 
 export interface Mounted {
@@ -71,6 +73,8 @@ export interface Mounted {
   inkFrom: readonly unknown[];
   /** An arrow's pieces, each in its ink. */
   strokes: readonly Stroke[];
+  /** What a picture is for, under it. */
+  take: HTMLElement | null;
 }
 
 /** A set, or the keys of a map: only asked whether it has one. */
@@ -143,9 +147,12 @@ const BUDGET_UNDER = 20;
 const GROUND_ROOM = 320;
 const PIXEL_STEPS = [128, 256, 512, 1024, 2048, 4096];
 
-/** What an arrow draws on, kept per node: nodes are never changed, only replaced. */
+/** What a thing draws on, kept per node: nodes are never changed, only replaced. */
 const reach = new WeakMap<BoardNode, Box>();
+/** The box of a thing with what it draws outside it: the bow of an arrow, a picture's caption. */
 export function drawnBox(n: BoardNode): Box {
+  const caption = takeBox(n);
+  if (caption) return union([boxOf(n), caption]) as Box;
   if (!n.arrow) return n;
   let b = reach.get(n);
   if (!b) {
@@ -363,8 +370,11 @@ export class NodeLayer {
     const before = m.node;
     m.node = n;
     m.item = item;
-    if (n.item?.itemId) this.#face(n, m, zoomFor(n, scene));
-    else if (n.text && before?.text !== n.text) {
+    if (n.item?.itemId) {
+      if (m.take ? before?.item?.take !== n.item.take : n.item.take) this.#take(n, m);
+      if (m.take) this.#uninked.add(n.id);
+      this.#face(n, m, zoomFor(n, scene));
+    } else if (n.text && before?.text !== n.text) {
       this.#wash(m);
       styleWords(m.inner, n.text);
       if (this.editing !== n.id) m.inner.textContent = n.text.text;
@@ -387,7 +397,9 @@ export class NodeLayer {
   #name(m: Mounted, n: BoardNode, { doc, kept }: NodeScene): void {
     m.named = this.#asking;
     const held = n.frameId && doc.get(n.frameId)?.frame?.title.trim();
-    const own = kept.has(n.id) ? "Being saved" : nameOf(n, m.item && this.#opts.name?.(m.item));
+    const item = kept.has(n.id) ? "Being saved" : nameOf(n, m.item && this.#opts.name?.(m.item));
+    const take = n.item?.itemId && n.item.take;
+    const own = take ? `${item}. ${takeCaption(take)}` : item;
     const name = held ? `${own}, in ${held}` : own;
     if (m.el.getAttribute("aria-label") !== name) m.el.setAttribute("aria-label", name);
   }
@@ -447,6 +459,7 @@ export class NodeLayer {
       ink: null,
       inkFrom: [],
       strokes: WHOLE,
+      take: null,
     };
     this.mounted.set(n.id, m);
     this.update(n, m, scene);
@@ -511,10 +524,52 @@ export class NodeLayer {
         if (strokes !== m.strokes) drawArrow(m, m.node, strokes);
         continue;
       }
-      if (!m?.node?.text || (held && m.ink)) continue;
+      if (!(m?.node?.text || m?.take) || (held && m.ink)) continue;
       this.#uninked.delete(id);
-      this.#inkOne(m, m.node);
+      if (m.take) this.#inkTake(m, m.node as BoardNode, m.take);
+      else this.#inkOne(m, m.node as BoardNode);
     }
+  }
+
+  /** The caption of what a picture is for, written anew, or gone. */
+  #take(n: BoardNode, m: Mounted): void {
+    const take = n.item?.take;
+    m.ink = null;
+    m.inkFrom = [];
+    m.take?.remove();
+    m.take = take ? writeTake(take) : null;
+    if (m.take) m.el.append(m.take);
+  }
+
+  #inkTake(m: Mounted, n: BoardNode, el: HTMLElement): void {
+    const box = takeBox(n) as Box;
+    const things = this.#under(n.id, box);
+    if (things.length === 0 && (m.ink ?? PLAIN) === PLAIN) {
+      m.ink = PLAIN;
+      return;
+    }
+    const { doc } = this.#grounds;
+    const more = this.#more();
+    const items = things.map((g) => doc.itemOf(g));
+    const samples = items.map((i) => i && this.#samples.of(i));
+    this.#own ??= ownInk(this.world);
+    const from = [n, this.#own, more, ...things, ...items, ...samples];
+    if (m.ink && from.length === m.inkFrom.length && from.every((v, i) => v === m.inkFrom[i]))
+      return;
+    const fades = m.ink !== null && !m.inkFrom.includes(null);
+    m.inkFrom = from;
+    const under = things.flatMap((g) => this.#groundsOf(g, more));
+    const ink = inkOn(box, TAKE_FONT, under, this.#own, true);
+    const line = el.querySelector(".sq-take__line") as HTMLElement;
+    const whole = ink.parts.length === 0;
+    line.toggleAttribute("data-settles", fades && whole && !m.ink?.parts.length);
+    m.ink = ink;
+    writeInk(el, line, ink, { as: (i) => inkColor(i, false) });
+    if (ink.soft.length) el.style.setProperty("--sq-plate-to", plateTo(ink.soft, box));
+    // The mark is no word: it takes the ink of where it stands.
+    const [first] = ink.parts;
+    const mark = el.querySelector<SVGElement>(".sq-take__mark");
+    if (mark) mark.style.color = inkColor(first && first.x <= 0 ? first.ink : ink.ink, false);
   }
 
   #inkOne(m: Mounted, n: BoardNode): void {

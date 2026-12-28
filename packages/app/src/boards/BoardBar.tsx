@@ -19,6 +19,7 @@ import {
 } from "@squurl/ui";
 import {
   AlignStartVertical,
+  Captions,
   Crop,
   Frame,
   Layers2,
@@ -38,12 +39,13 @@ import { type BarFace, faceOf } from "./bar.ts";
 import { ColorChoice } from "./ColorChoice.tsx";
 import { type Chosen, chosenOn } from "./chosen.ts";
 import { ALIGN_ROWS, ORDER_ROWS, SPACE_ROWS, TIDY_ROWS, TOOL_ROWS } from "./rows.ts";
+import { TakePanel } from "./TakePanel.tsx";
 import { GhostsContext, useBarWidth } from "./useMorph.ts";
 
 /** The order the words go in for a bar that is too wide, each to its icon or to less. */
 const FOLDS: Record<BarFace, readonly string[]> = {
   tools: [],
-  chosen: ["remove", "second", "first", "count"],
+  chosen: ["remove", "second", "first", "take", "count"],
   words: ["remove", "face", "sizes"],
   crop: [],
 };
@@ -200,9 +202,11 @@ export function BoardBar(p: BoardBarProps): ReactElement {
   );
 }
 
+const TAKE_HINT = "Say what this one is for";
+
 /** Which actions stand in the middle: another answer, other buttons there. */
 const middleOf = (c: Chosen): string =>
-  c.trashed > 0 ? "trashed" : c.only ? (c.crops ? "picture" : c.only) : "several";
+  c.trashed > 0 ? "trashed" : c.crops ? "picture" : c.takes ? "page" : (c.only ?? "several");
 
 function Tools(p: {
   view: BoardView;
@@ -284,17 +288,45 @@ function Middle(p: {
         <Divider />
       </>
     );
-  if (c.crops && node?.item?.itemId)
+  if (c.takes && node?.item?.itemId)
     return (
       <>
-        <Worded
-          folded={first}
-          label="Crop"
-          icon={Crop}
-          keys={["⇧", "↵"]}
-          onClick={() => act("crop")}
-        />
-        <TakeColors folded={second} records={records} item={node.item.itemId} act={act} />
+        {c.crops ? (
+          <Worded
+            folded={first}
+            label="Crop"
+            icon={Crop}
+            keys={["⇧", "↵"]}
+            onClick={() => act("crop")}
+          />
+        ) : null}
+        <Popover {...bar.menu("take")}>
+          <Tooltip content={TAKE_HINT} keys={["W"]} side="top">
+            <PopoverTrigger
+              render={
+                bar.folded("take") ? (
+                  <IconButton label="Take…" aria-keyshortcuts="W">
+                    <Icon icon={Captions} />
+                  </IconButton>
+                ) : (
+                  <Button variant="quiet" icon={<Icon icon={Captions} />} aria-keyshortcuts="W">
+                    Take…
+                  </Button>
+                )
+              }
+            />
+          </Tooltip>
+          <TakePanel
+            key={node.id}
+            view={view}
+            id={node.id}
+            take={node.item.take}
+            onClose={() => bar.menu("take").onOpenChange(false)}
+          />
+        </Popover>
+        {c.crops ? (
+          <TakeColors folded={second} records={records} item={node.item.itemId} act={act} />
+        ) : null}
         <Divider />
       </>
     );
