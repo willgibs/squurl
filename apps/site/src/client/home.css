@@ -1084,36 +1084,6 @@ main > section + section {
   margin-left: -630px;
 }
 
-.part .sq-activity {
-  margin: 0;
-}
-
-.part .sq-activity-row[data-near] {
-  background: var(--sq-fill-current);
-}
-
-.part .sq-activity-row[data-near] .sq-activity-undo {
-  opacity: 1;
-}
-
-.part .sq-pairing {
-  position: static;
-  box-sizing: border-box;
-  transform: none;
-}
-
-/* Whole, on two lines if it must. */
-.part .sq-pairing-path {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* On a phone a level's words can take three lines: they keep off the row's edges. */
-.part .sq-pairing-level {
-  box-sizing: border-box;
-  padding-block: 10px;
-}
-
 /* ---- Narrower ---- */
 
 @media (max-width: 1199px) {

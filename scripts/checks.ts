@@ -171,7 +171,7 @@ const RULES: readonly Rule[] = [
   [/^release\/changes\.json$/, [...WORKBENCH, "site-test"]], // What's New
   [/^release\//, ["site-test"]],
   // The extension's pictures of a page with many show every one of the record.
-  [/^brand\/samples\//, ["extension", "site-test"]],
+  [/^brand\/samples\//, ["extension-real", "site-test"]],
   [/^brand\//, NONE], // the masters of the icons, whose files lint compares
   [
     /^packages\/tokens\/src\/tokens\.css$|^packages\/app\/src\/(shell\/item-names\.json|any-app\/AnyApp\.tsx)$/,
