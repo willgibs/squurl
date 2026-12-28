@@ -2,7 +2,7 @@ import { BOARD_PREVIEW_MAX } from "@squurl/api/limits";
 import type { Board, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BOARD_COVER_MOST, BOARDS_GAP_MS, BoardsStore, ItemRecords } from "./index.ts";
 import type { Clock } from "./reading.ts";
 
@@ -224,5 +224,38 @@ describe("items' records by id", () => {
     await gone;
     expect(records.get(a)).toBeUndefined();
     expect(records.get(b)).toBeDefined();
+  });
+
+  it("keeps what was asked for last when an earlier answer comes after it", async () => {
+    const { client, other, items } = await setup();
+    const [a] = items as [ItemID];
+    let changed: (c: { itemIds: readonly ItemID[]; truncated: boolean }) => void = () => {};
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let reads = 0;
+    const call: typeof client.call = async (...args) => {
+      const isFirst = args[0] === "items.get" && ++reads === 1;
+      const answer = await client.call(...args);
+      if (isFirst) await held;
+      return answer;
+    };
+    const records = new ItemRecords(Object.assign(Object.create(client), { call }), {
+      onItemsChanged: (fn) => {
+        changed = fn as typeof changed;
+        return () => {};
+      },
+    });
+    const first = records.want([a]);
+    await vi.waitFor(() => expect(reads).toBe(1));
+    await other.call("items.trash", { ids: [a] });
+    const second = new Promise((r) => records.subscribe(r));
+    changed({ itemIds: [a], truncated: false });
+    await second;
+    expect(records.get(a)?.trashedAt).toBeDefined();
+    release();
+    await first;
+    expect(records.get(a)?.trashedAt).toBeDefined();
   });
 });
