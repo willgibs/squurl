@@ -32,8 +32,14 @@ const LOST_MS = 4000;
 const STUCK_MS = 500;
 /** A picture so near to the moment that was asked for, in seconds, is that one or as good. */
 const NEAR_S = 0.05;
-/** So often at most is a jump helped on its way; after that, what is seen stays. */
-const HELPS = 4;
+/** So often a seek that does not end is looked after, each time twice as late as the time before. */
+const LOOKS = 4;
+/** A jump without its picture is helped so often at once, for nearly always that does it. */
+const QUICK_HELPS = 4;
+/** Each further help waits half as long again as the one before it, the first so long. */
+const HELP_AGAIN_MS = 240;
+/** So long after the jump what is seen stays: the frames of some films cannot be named. */
+const HELPED_MS = 10_000;
 /** Without the frames' times, the next one is looked for in steps of this many seconds. */
 const FEEL = 0.008;
 
@@ -322,7 +328,8 @@ export class FilmReel extends Reel {
   private aimed = 0;
   private trip = 0;
   private shown = 0;
-  /** What is left of the help for this jump, and whether it has read anew since it was asked. */
+  /** Until when this jump is helped, how often it was, and whether it has read anew since it was asked. */
+  private helpedUntil = 0;
   private helps = 0;
   private anew = false;
   /** When it was sent back to a stretch's start, and how long that takes here. */
@@ -377,7 +384,7 @@ export class FilmReel extends Reel {
       this.stuck = undefined;
       if (this.gone || !this.v.seeking) return;
       if (this.v.paused) this.readAnew();
-      if (ms < STUCK_MS * 2 ** (HELPS - 1)) this.lookAfter(ms * 2);
+      if (ms < STUCK_MS * 2 ** (LOOKS - 1)) this.lookAfter(ms * 2);
     }, ms);
   }
   private readAnew(): void {
@@ -403,26 +410,37 @@ export class FilmReel extends Reel {
   }
 
   /**
-   * A seek can also end and leave the picture that was there. Asked for the same place again it shows
-   * it, and if not, once it has read anew. A step looks after its own frame. The frames' times are read
-   * from the file only where the picture is in doubt.
+   * A seek can also end and leave the picture that was there. Asked again it shows the right one, and
+   * if not, once it has read anew; mostly the first few helps do, and now and then it takes more. It is
+   * asked for the very moment it was sent to: another one in the same frame would be told as the time.
+   * A step looks after its own frame. The frames' times are read from the file only where the picture is
+   * in doubt.
    */
-  private async prove(trip: number): Promise<void> {
+  private async prove(trip: number, waited = false): Promise<void> {
     const { v } = this;
     const over = () =>
-      this.gone || trip !== this.trip || !v.paused || v.seeking || !!this.hears || this.helps === 0;
+      this.gone ||
+      trip !== this.trip ||
+      !v.paused ||
+      v.seeking ||
+      !!this.hears ||
+      performance.now() >= this.helpedUntil;
     if (over() || Math.abs(this.aimed - this.shown) <= NEAR_S) return;
     const t = await this.know();
     if (!t || over()) return;
-    const want = frameAt(t, this.aimed);
-    if (Math.abs(frameAt(t, this.shown) - want) <= 1) return;
-    const ask = this.anew || this.helps === HELPS;
-    this.helps--;
+    if (Math.abs(frameAt(t, this.shown) - frameAt(t, this.aimed)) <= 1) return;
+    const later = this.helps - QUICK_HELPS;
+    if (later >= 0 && !waited) return this.proveIn(HELP_AGAIN_MS * 1.5 ** later, trip, true);
+    const ask = this.anew || this.helps === 0;
+    this.helps++;
     this.anew = false;
-    if (ask) return this.goTo(this.in(t, want));
+    if (ask) return this.goTo(this.aimed);
     this.readAnew();
+    this.proveIn(2 * NAMED_MS, trip);
+  }
+  private proveIn(ms: number, trip: number, waited = false): void {
     clearTimeout(this.proving);
-    this.proving = setTimeout(() => void this.prove(trip), 2 * NAMED_MS);
+    this.proving = setTimeout(() => void this.prove(trip, waited), ms);
   }
 
   /** Hears of every frame the engine draws. */
@@ -598,7 +616,8 @@ export class FilmReel extends Reel {
 
   /** Takes it to another time, by the bar or a key: playing, it plays on from there. */
   take(to: number): void {
-    this.helps = HELPS;
+    this.helpedUntil = performance.now() + HELPED_MS;
+    this.helps = 0;
     this.anew = false;
     this.goTo(to);
     this.settled = false;

@@ -143,6 +143,54 @@ test("scrubbing by pointer and by keyboard; on the track ← and → still step 
     .toBe(true);
 });
 
+test("a frame that is named late leaves the video at the moment it was taken to", async ({
+  page,
+}) => {
+  // As on a busy Mac: the player hears of each frame long after the seek has ended.
+  await page.addInitScript(() => {
+    const own = HTMLVideoElement.prototype.requestVideoFrameCallback;
+    const waiting = new WeakMap<HTMLVideoElement, VideoFrameRequestCallback[]>();
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (heard) {
+      const those = waiting.get(this) ?? [];
+      those.push(heard);
+      if (waiting.has(this)) return 0;
+      waiting.set(this, those);
+      // Every frame is heard of, and told on so much later.
+      const hear: VideoFrameRequestCallback = (now, meta) => {
+        own.call(this, hear);
+        setTimeout(() => {
+          this.dataset.named = String(meta.mediaTime);
+          for (const tell of those.splice(0)) tell(now, meta);
+        }, 250);
+      };
+      own.call(this, hear);
+      return 0;
+    };
+  });
+  await open(page);
+  await page.keyboard.press("p");
+  await expect.poll(() => paused(page)).toBe(true);
+  const named = () => video(page).evaluate((v) => Number(v.dataset.named));
+  await track(page).focus();
+  const ends = await video(page).evaluateHandle((v) => {
+    const count = { seeks: 0 };
+    v.addEventListener("seeked", () => count.seeks++);
+    return count;
+  });
+  for (const [key, at, said] of [
+    ["End", 4, "0:04 of 0:04"],
+    ["Home", 0, "0:00 of 0:04"],
+  ] as const) {
+    const before = await ends.evaluate((c) => c.seeks);
+    await page.keyboard.press(key);
+    // The jump's own seek, and the player asking again since no frame was named.
+    await expect.poll(() => ends.evaluate((c) => c.seeks)).toBeGreaterThan(before + 1);
+    await expect.poll(() => time(page)).toBeCloseTo(at, 3);
+    await expect(track(page)).toHaveAttribute("aria-valuetext", said);
+    await expect.poll(named).toBeCloseTo(at, 0);
+  }
+});
+
 test("a Shift-arrow jump announces the time the video went to, not one step further", async ({
   page,
 }) => {
