@@ -1,0 +1,121 @@
+name: amending-a-save
+description: >-
+  items.amendSave gives what a client just saved a note and another place, with the add scope alone and for
+  nothing else in the library.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add] }
+  chrome: { kind: extension, name: Google Chrome, scopes: [read, add] }
+covers: [items.amendSave]
+steps:
+  - call: collections.create
+    params: { name: Trade Show }
+    save: { show: result.collection.id }
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    params:
+      {
+        inputs: [{ kind: url, url: "https://example.com/old", note: The way the corners meet }],
+        collectionId: "${posters}",
+      }
+    save: { old: result.outcomes.0.id }
+  - call: items.amendSave
+    note: not what somebody else saved
+    as: chrome
+    params: { ids: ["${old}"], note: mine, noteWas: null }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_save } } }
+  - call: collections.saveHere
+    params: { id: "${show}" }
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/new" }] }
+    save: { new: result.outcomes.0.id, saved: result.activityId }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${new}"], note: The hinge, noteWas: null }
+    save: { noted: result.activityId }
+  - call: items.query
+    note: a search finds it by the note
+    params: { filter: { text: hinge } }
+    expect: { result: { total: 1 } }
+  - call: items.amendSave
+    note: a note that changed meanwhile is not written over
+    as: chrome
+    params: { ids: ["${new}"], note: Something else, noteWas: null }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.amendSave
+    note: the same again changes nothing
+    as: chrome
+    params: { ids: ["${new}"], note: The hinge, noteWas: null }
+    expect: { result: { activityId: null, collection: { $absent: true } } }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${new}"], collectionId: "${posters}" }
+    expect: { result: { collection: { id: "${posters}", name: Posters } } }
+  - call: items.get
+    note: it left the collection that the save had put it in
+    params: { ids: ["${new}"] }
+    expect: { result: { items: [{ collectionIds: ["${posters}"], note: The hinge }] } }
+  - call: history.list
+    params: { limit: 3, changes: true }
+    save: { batch: result.activities.0.batchId }
+    expect:
+      result:
+        activities:
+          - { command: items.amendSave, summary: Moved 1 item to Posters }
+          - { command: items.amendSave, summary: Edited 1 item }
+          - { command: items.add, id: "${saved}" }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${new}"], collectionId: null }
+    expect: { result: { collection: { $absent: true }, activityId: { $type: string } } }
+  - call: items.get
+    params: { ids: ["${new}"] }
+    expect: { result: { items: [{ collectionIds: [] }] } }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${new}"], collectionId: col_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.add
+    note: saved again it comes with its note and its collections, the new one among them
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/old" }] }
+    expect:
+      result:
+        outcomes:
+          - {
+              status: duplicate,
+              id: "${old}",
+              filed: true,
+              note: The way the corners meet,
+              collectionIds: { $len: 2 },
+            }
+  - call: items.amendSave
+    note: the collection it was in before the save it stays in
+    as: chrome
+    params:
+      ids: ["${old}"]
+      collectionId: null
+      noteWas: The way the corners meet
+      note: The way the corners meet. And the paper
+  - call: items.get
+    params: { ids: ["${old}"] }
+    expect:
+      result:
+        items: [{ collectionIds: ["${posters}"], note: The way the corners meet. And the paper }]
+  - call: history.undo
+    note: the batch of the save holds all of it
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: items.get
+    params: { ids: ["${new}"] }
+    expect: { result: { items: [], missing: ["${new}"] } }
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: from an agent }] }
+    save: { agents: result.outcomes.0.id }
+  - call: items.amendSave
+    note: an agent has items.update, with organize
+    as: agent
+    params: { ids: ["${agents}"], note: changed, noteWas: from an agent }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_save } } }

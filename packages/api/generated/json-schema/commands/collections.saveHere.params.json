@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Have new saves that name no place go to one collection, or to the Inbox again. One collection of the library at a time, for every window and every way in, until this is asked again or the collection is deleted. Fails with NOT_FOUND for a collection that is not there.",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "collections.saveHere",
+  "type": "object"
+}

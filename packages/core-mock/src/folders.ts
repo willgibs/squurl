@@ -179,7 +179,7 @@ export class MockFolders {
     });
     connection.close();
     if (reply.status !== "ok") throw new Error(`arrival failed: ${JSON.stringify(reply.error)}`);
-    const { outcomes } = reply.result as ResultOf<"items.add">;
+    const { outcomes, collection } = reply.result as ResultOf<"items.add">;
     // Each file added or found already in the library counts; the ids are told once.
     const counted = outcomes.flatMap((o) => ("id" in o && o.id ? [o.id] : []));
     const itemIds = [...new Set(counted)];
@@ -195,6 +195,7 @@ export class MockFolders {
       kind: folder.kind,
       count: counted.length,
       itemIds: itemIds.slice(0, 1000),
+      ...(collection ? { collection } : {}),
     });
     return itemIds;
   }

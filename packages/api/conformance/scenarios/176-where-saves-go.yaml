@@ -1,0 +1,181 @@
+name: where-saves-go
+description: >-
+  One collection takes new saves that name no place, whoever sends them but an agent; a named place wins,
+  something saved again goes there too, an undo takes a save out of both, and once the collection is deleted
+  saves go to the Inbox.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+  chrome: { kind: extension, name: Google Chrome, scopes: [read, add] }
+  adder: { kind: cli, name: adder, scopes: [add] }
+  cli: { kind: cli, name: squurl, scopes: [read, add, organize] }
+covers: [collections.saveHere, items.add, collections.list]
+steps:
+  - call: collections.create
+    params: { name: Trade Show }
+    save: { show: result.collection.id }
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    note: with nothing set a save goes to the Inbox and names no collection
+    params: { inputs: [{ kind: note, text: before }] }
+    save: { before: result.outcomes.0.id }
+    expect: { result: { collection: { $absent: true } } }
+  - call: collections.list
+    expect: { result: { savesTo: { $absent: true } } }
+  - call: collections.saveHere
+    params: { id: col_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: collections.saveHere
+    params: { id: "${show}" }
+    expect:
+      result: { savesTo: { id: "${show}", name: Trade Show }, activityId: { $type: string } }
+  - call: collections.saveHere
+    note: nothing changes the second time
+    params: { id: "${show}" }
+    expect: { result: { savesTo: { id: "${show}" }, activityId: null } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect:
+      {
+        result:
+          { activities: [{ command: collections.saveHere, summary: New items go to Trade Show }] },
+      }
+  - call: collections.saveHere
+    as: agent
+    params: { id: null }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: collections.saveHere
+    as: cli
+    params: { id: null }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: collections.list
+    note: an agent can read it
+    as: agent
+    expect: { result: { savesTo: "${show}" } }
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/stand" }] }
+    save: { stand: result.outcomes.0.id, saved: result.activityId }
+    expect: { result: { collection: { id: "${show}", name: Trade Show } } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect: { result: { activities: [{ summary: Added 1 item to Trade Show }] } }
+  - call: items.add
+    as: adder
+    params: { inputs: [{ kind: note, text: from a script }] }
+    save: { scripted: result.outcomes.0.id }
+    expect: { result: { collection: { id: "${show}" } } }
+  - call: items.add
+    as: cli
+    params: { inputs: [{ kind: note, text: from the command line }] }
+    save: { typed: result.outcomes.0.id }
+    expect: { result: { collection: { id: "${show}" } } }
+  - call: items.add
+    note: an agent's goes to the Inbox, as ever
+    as: agent
+    params: { inputs: [{ kind: note, text: from an agent }] }
+    save: { agents: result.outcomes.0.id }
+    expect: { result: { collection: { $absent: true } } }
+  - call: items.add
+    note: a named place wins
+    params: { inputs: [{ kind: note, text: a poster }], collectionId: "${posters}" }
+    save: { poster: result.outcomes.0.id }
+    expect: { result: { collection: { id: "${posters}", name: Posters } } }
+  - call: items.get
+    params: { ids: ["${stand}", "${scripted}", "${typed}", "${agents}", "${poster}"] }
+    expect:
+      result:
+        items:
+          - { collectionIds: ["${show}"] }
+          - { collectionIds: ["${show}"] }
+          - { collectionIds: ["${show}"] }
+          - { collectionIds: [] }
+          - { collectionIds: ["${posters}"] }
+  - call: items.add
+    note: one that may only add changes nothing that was there, and is not told where that is
+    as: adder
+    params: { inputs: [{ kind: note, text: a poster }] }
+    expect:
+      result:
+        activityId: null
+        outcomes:
+          [
+            {
+              status: duplicate,
+              filed: { $absent: true },
+              collectionIds: { $absent: true },
+              note: { $absent: true },
+            },
+          ]
+  - call: items.add
+    note: saved again by a person, what was there goes there too
+    as: cli
+    params: { inputs: [{ kind: note, text: a poster }] }
+    expect: { result: { outcomes: [{ status: duplicate, filed: true }] } }
+  - call: items.add
+    note: once it is in there it is not filed again
+    as: chrome
+    params: { inputs: [{ kind: note, text: a poster }] }
+    expect:
+      result:
+        activityId: null
+        outcomes: [{ status: duplicate, filed: { $absent: true }, collectionIds: { $len: 2 } }]
+  - call: items.trash
+    params: { ids: ["${before}"] }
+  - call: items.add
+    note: what is in the Trash stays there, in no collection
+    params: { inputs: [{ kind: note, text: before }] }
+    expect:
+      result:
+        outcomes:
+          [
+            {
+              status: duplicate,
+              trashed: true,
+              filed: { $absent: true },
+              collectionIds: { $absent: true },
+            },
+          ]
+  - call: sync.upsert
+    note: an import is no save
+    params:
+      system: elsewhere
+      records: [{ externalId: a, input: { kind: note, text: imported } }]
+    save: { imported: result.outcomes.0.id }
+  - call: items.get
+    params: { ids: ["${imported}"] }
+    expect: { result: { items: [{ collectionIds: [] }] } }
+  - call: history.undo
+    note: undoing a save takes it out of the library and the collection
+    params: { target: { kind: activity, id: "${saved}" } }
+  - call: items.query
+    params: { filter: { collectionIds: ["${show}"] } }
+    expect: { result: { total: 3 } }
+  - call: collections.delete
+    params: { id: "${show}" }
+    save: { deleted: result.activityId }
+  - call: collections.list
+    expect: { result: { savesTo: { $absent: true } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: after }] }
+    expect: { result: { collection: { $absent: true } } }
+  - call: history.undo
+    note: the collection back, it takes saves again
+    params: { target: { kind: activity, id: "${deleted}" } }
+  - call: collections.list
+    expect: { result: { savesTo: "${show}" } }
+  - call: collections.saveHere
+    params: { id: null }
+    save: { ended: result.activityId }
+    expect: { result: { savesTo: { $absent: true } } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect: { result: { activities: [{ summary: New items go to the Inbox }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: at the end }] }
+    expect: { result: { collection: { $absent: true } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${ended}" } }
+  - call: collections.list
+    expect: { result: { savesTo: "${show}" } }

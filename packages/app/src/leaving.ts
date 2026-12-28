@@ -9,6 +9,7 @@ import type { CoreClient } from "@squurl/core-client";
  * load with the window for this; a test holds the two together. */
 export const CHANGES: ReadonlySet<CommandName> = new Set([
   "items.add",
+  "items.amendSave",
   "items.update",
   "items.trash",
   "items.restore",
@@ -22,6 +23,7 @@ export const CHANGES: ReadonlySet<CommandName> = new Set([
   "collections.delete",
   "collections.addItems",
   "collections.reorder",
+  "collections.saveHere",
   "collections.removeItems",
   "tags.add",
   "tags.remove",

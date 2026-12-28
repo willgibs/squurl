@@ -30,6 +30,7 @@ export const commandNames = [
   "items.partColors",
   "items.runs",
   "items.add",
+  "items.amendSave",
   "items.update",
   "items.fetchPicture",
   "items.stopPictures",
@@ -45,6 +46,7 @@ export const commandNames = [
   "collections.delete",
   "collections.addItems",
   "collections.reorder",
+  "collections.saveHere",
   "collections.fileFacts",
   "collections.saveFile",
   "collections.removeItems",
@@ -231,6 +233,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "items.amendSave": {
+    name: "items.amendSave",
+    summary: "Add a note to what was just saved, or have the save go to another collection.",
+    scope: "add",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
   "items.update": {
     name: "items.update",
     summary: "Change an item's title, note, source or capture date.",
@@ -347,6 +357,14 @@ export const commandTable = {
     name: "collections.reorder",
     summary: "Put one level of collections in a new order, as one undo.",
     scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "collections.saveHere": {
+    name: "collections.saveHere",
+    summary: "Have new saves that name no place go to one collection, or to the Inbox again.",
+    scope: "settings",
     mutates: true,
     mcp: false,
     layer: "core",
@@ -931,6 +949,7 @@ export interface CommandMap {
   "items.partColors": { params: T.ItemsPartColorsParams; result: T.ItemsPartColorsResult };
   "items.runs": { params: T.ItemsRunsParams; result: T.ItemsRunsResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
+  "items.amendSave": { params: T.ItemsAmendSaveParams; result: T.ItemsAmendSaveResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.fetchPicture": { params: T.ItemsFetchPictureParams; result: T.ItemsFetchPictureResult };
   "items.stopPictures": { params: T.ItemsStopPicturesParams; result: T.ItemsStopPicturesResult };
@@ -946,6 +965,7 @@ export interface CommandMap {
   "collections.delete": { params: T.CollectionsDeleteParams; result: T.CollectionsDeleteResult };
   "collections.addItems": { params: T.CollectionsAddItemsParams; result: T.CollectionsAddItemsResult };
   "collections.reorder": { params: T.CollectionsReorderParams; result: T.CollectionsReorderResult };
+  "collections.saveHere": { params: T.CollectionsSaveHereParams; result: T.CollectionsSaveHereResult };
   "collections.fileFacts": { params: T.CollectionsFileFactsParams; result: T.CollectionsFileFactsResult };
   "collections.saveFile": { params: T.CollectionsSaveFileParams; result: T.CollectionsSaveFileResult };
   "collections.removeItems": { params: T.CollectionsRemoveItemsParams; result: T.CollectionsRemoveItemsResult };

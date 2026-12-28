@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": ["items.partColors"]
+  "swift": ["collections.saveHere", "items.amendSave", "items.partColors"]
 }
