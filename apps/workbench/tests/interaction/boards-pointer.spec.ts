@@ -145,6 +145,58 @@ test("it ends as it is dragged, and as the board is shown to someone", async ({ 
   await expect(moving(page)).toHaveCount(0);
 });
 
+test("opened from there it goes on where it was, and back on the board it plays anew", async ({
+  page,
+}) => {
+  await open(page);
+  const video = await thingOf(page, "video");
+  await restOn(page, video);
+  await expect(shown(page)).toHaveCount(1);
+  type Was = { was: HTMLVideoElement };
+  const time = () => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime);
+  await expect.poll(time).toBeGreaterThan(1);
+  // Slower than it is, so that a busy machine does not see it past its end and at its start again.
+  const at = await page.locator("video").evaluate((v: HTMLVideoElement) => {
+    (window as unknown as Was).was = v;
+    v.playbackRate = 0.25;
+    return v.currentTime;
+  });
+  const { x, y } = await middle(page, video);
+  await page.mouse.dblclick(x, y);
+  await expect(page.locator("video.sq-focus-media[data-shown]")).toBeVisible();
+  const now = await page.locator("video").evaluate((v: HTMLVideoElement) => ({
+    same: v === (window as unknown as Was).was,
+    paused: v.paused,
+    time: v.currentTime,
+  }));
+  expect(now).toMatchObject({ same: true, paused: false });
+  expect(now.time).toBeGreaterThan(at);
+  // Past the time in which the board would have let go of it.
+  await rested(page);
+  expect(await time()).toBeGreaterThan(now.time);
+  // At rest it stands exactly over the picture.
+  await expect
+    .poll(async () => {
+      const [v, i] = [
+        await page.locator("video").boundingBox(),
+        await page.locator(".sq-morph-image").boundingBox(),
+      ];
+      return [v?.x, v?.y, v?.width, v?.height].join() === [i?.x, i?.y, i?.width, i?.height].join();
+    })
+    .toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("video")).toHaveCount(0);
+  await expect(surface(page)).toBeFocused();
+  await restOn(page, video);
+  await expect(shown(page)).toHaveCount(1);
+  expect(
+    await page
+      .locator("video")
+      .evaluate((v: HTMLVideoElement) => v === (window as unknown as Was).was),
+  ).toBe(false);
+});
+
 test("seen very small, or with less motion asked for, it stays still", async ({ page }) => {
   await open(page);
   const video = await thingOf(page, "video");

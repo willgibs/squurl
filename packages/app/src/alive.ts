@@ -178,19 +178,34 @@ export function startVideo(
  */
 export const fileAt = (src: string): string => src.replace(/[?&#]v=\d+/, "");
 
+/** Gives the video that plays `src`, still playing, and has nothing more to do with it. */
+export type Gives = (src: string) => HTMLVideoElement | null;
+/** What plays elsewhere than on a card: the things of an open board (boards/moving.ts). */
+const others = new Set<Gives>();
+/** Asked for its video when one is opened, until what this answers is called. */
+export function alsoPlays(gives: Gives): () => void {
+  others.add(gives);
+  return () => void others.delete(gives);
+}
+
 /**
- * Hands over the video that plays `src` on a card, still playing: the focused view opens on it and
- * goes on with it. Null when none does.
+ * Hands over the video that plays `src` on a card or on a board, still playing: the focused view
+ * opens on it and goes on with it. Null when none does.
  */
 export function takePlaying(src: string): HTMLVideoElement | null {
   const it = playing;
-  if (!it?.shown || it.media instanceof HTMLImageElement) return null;
-  if (fileAt(it.src) !== fileAt(src)) return null;
-  playing = null;
-  clearInterval(it.look);
-  delete it.card.dataset.alive;
-  delete it.media.dataset.shown;
-  return it.media;
+  if (it?.shown && it.media instanceof HTMLVideoElement && fileAt(it.src) === fileAt(src)) {
+    playing = null;
+    clearInterval(it.look);
+    delete it.card.dataset.alive;
+    delete it.media.dataset.shown;
+    return it.media;
+  }
+  for (const gives of others) {
+    const v = gives(src);
+    if (v) return v;
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ the pointer
