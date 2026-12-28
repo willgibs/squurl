@@ -336,6 +336,8 @@ public final class BenchYearsTimes {
             ["filter": ["text": "poster"], "limit": 50], by: agent)
         try await command(
             "an agent's records", "items.get", ["ids": Array(screen.prefix(50))], by: agent)
+        try await command(
+            "an agent's page of Activity", "history.list", ["limit": 50], by: agent)
         try await command("an agent's contact sheet", "items.sheet", ["limit": 50], by: agent)
         try await command(
             "an agent's sheet of a search", "items.sheet",

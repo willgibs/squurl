@@ -8,6 +8,7 @@
 // For `searches-2026-12` searches are kept, one of each condition there is.
 // For `descriptions-2026-12` an agent says what pictures show, and the app corrects it.
 // For `takes-2026-12` that too, and the board says what each of its pictures is for.
+// For `hidden-2026-12` all of that, and one collection is hidden, with one inside it.
 // Everything is drawn here; nothing is downloaded. See README.md beside this file.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -266,7 +267,7 @@ try {
     };
   }
   let descriptions;
-  if (name.startsWith("descriptions-") || name.startsWith("takes-")) {
+  if (/^(descriptions|takes|hidden)-/.test(name)) {
     await core.open("a", "Curator", "agent", ["read", "organize"]);
     const say = async (session, ...said) => {
       const { outcomes, activityId } = await core.call(
@@ -294,7 +295,7 @@ try {
     };
   }
   let undo;
-  if (name.startsWith("takes-")) {
+  if (/^(takes|hidden)-/.test(name)) {
     const id = wall.board.id;
     const places = (await core.call("boards.get", { id })).nodes;
     const say = async (n, item) =>
@@ -306,6 +307,19 @@ try {
     const { nodes } = await core.call("boards.get", { id });
     // Taken away last, and the crop stays: its undo gets back all three.
     undo = { activity: await say(1, { take: null }), board: id, nodes };
+  }
+  let unseen;
+  if (name.startsWith("hidden-")) {
+    const client = (await core.call("collections.create", { name: "Northlight" })).collection.id;
+    const inside = (await core.call("collections.create", { name: "Campaign", parentId: client })).collection.id;
+    // One that is in the studios too stays in sight; the other two go out of it.
+    await core.call("collections.addItems", { id: client, itemIds: [single, archive] });
+    await core.call("collections.addItems", { id: inside, itemIds: [locked] });
+    const earlier = (await core.call("collections.create", { name: "First Round", parentId: client })).collection.id;
+    const hid = await core.call("collections.hide", { id: client });
+    // Deleted while it is out of sight, which the library notes.
+    await core.call("collections.delete", { id: earlier });
+    unseen = { activity: hid.activityId, collection: client, inside, gone: earlier, items: [single, locked], stays: archive };
   }
   const { board, nodes } = await core.call("boards.get", { id: wall.board.id });
   const boards = [{ id: board.id, name: board.name, trashed: false, nodes }];
@@ -319,7 +333,7 @@ try {
     collections: ids("collections"),
     tags: ids("tags"),
     activity: ids("activity"),
-    nested: { [inner]: made },
+    nested: { [inner]: made, ...(unseen && { [unseen.inside]: unseen.collection }) },
     trashed: [old],
     hidden: [note],
     search: { text: "kiln", finds: [kiln] },
@@ -342,6 +356,7 @@ try {
     ...(searches && { searches }),
     ...(descriptions && { descriptions }),
     ...(undo && { undo }),
+    ...(unseen && { unseen }),
     migrations: sql(db, "SELECT identifier FROM grdb_migrations ORDER BY rowid").split("\n"),
   };
   // Checkpointed and empty, so the database alone is the library (SQLite makes them again).

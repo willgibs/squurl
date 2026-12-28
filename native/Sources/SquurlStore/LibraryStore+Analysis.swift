@@ -316,9 +316,10 @@ extension LibraryStore {
     }
 
     /// Items with a picture and no stored result, wherever they are (Trash included).
-    public func analysisPendingCount() async throws -> Int {
+    public func analysisPendingCount(for seer: Seer = .person) async throws -> Int {
         try await pool.read { db in
-            try Int.fetchOne(
+            let passes = try seer == .agent && OutOfSight.isAny(db)
+            return try Int.fetchOne(
                 db,
                 sql: """
                     SELECT count(*)
@@ -326,6 +327,7 @@ extension LibraryStore {
                               SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)) AS one
                     CROSS JOIN items ON items.rid = one.unread
                     WHERE \(Self.analysable)
+                        \(passes ? "AND items.id NOT IN (\(OutOfSight.items))" : "")
                     """) ?? 0
         }
     }

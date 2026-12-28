@@ -115,12 +115,13 @@ extension LibraryStore {
             }
             return clean
         }
+        let seer = context?.seer ?? .person
         var prepared: [Result<PreparedItem, StoreError>] = []
         // The ids the new links of this save get, by their address: a later one of the same address
         // brings its picture for that link.
         var links: [String: ItemID] = [:]
         for item in items {
-            let one = await prepare(item, links: links)
+            let one = await prepare(item, links: links, for: seer)
             if case .success(let made) = one, let key = made.contentKey, links[key] == nil {
                 links[key] = made.id
             }
@@ -133,7 +134,7 @@ extension LibraryStore {
             ) {
                 tx -> ([ItemAddOutcome], [API.AddPicture?], API.CollectionRef?, [SaveFacts]) in
                 let taking =
-                    goesByDefault && collection == nil ? try Self.savesTo(tx.db) : nil
+                    goesByDefault && collection == nil ? try Self.savesTo(tx.db, for: seer) : nil
                 let into = try collection.map { try Self.reference(tx, $0) } ?? taking
                 var facts: [SaveFacts] = []
                 var outcomes: [ItemAddOutcome] = []
@@ -149,7 +150,7 @@ extension LibraryStore {
                     switch entry {
                     case .failure(let error): outcomes.append(.failed(error))
                     case .success(let item):
-                        if var existing = try Self.existing(tx.db, item) {
+                        if var existing = try Self.existing(tx.db, item, for: seer) {
                             if case .duplicate(let id, let trashed, let hidden, _) = existing,
                                 let putBack = item.putBack, putBack.id == id
                             {
@@ -268,36 +269,31 @@ extension LibraryStore {
         }
         row["added_at"] = .int(addedAt ?? tx.now)
         row["updated_at"] = .int(tx.now)
-        try tx.insert("items", row)
+        try tx.insert("items", asCopy(tx.db, row))
         if let file { try named(tx.db, file, by: item.id) }
         if let collection { _ = try collect(&tx, item.id, into: collection) }
     }
 
-    /// The existing item holding the same content, as a duplicate outcome.
-    static func existing(_ db: Database, _ item: PreparedItem) throws -> ItemAddOutcome? {
-        let row: Row?
-        if let sha = item.sha256 {
-            row = try Row.fetchOne(
-                db, sql: "SELECT id, trashed_at, hidden_at FROM items WHERE sha256 = ?",
-                arguments: [sha])
-        } else if let key = item.contentKey {
-            row = try Row.fetchOne(
-                db, sql: "SELECT id, trashed_at, hidden_at FROM items WHERE content_key = ?",
-                arguments: [key])
-        } else {
-            row = nil
-        }
-        guard let row else { return nil }
+    /// The existing item holding the same content, as a duplicate outcome. A person is told that one
+    /// out of sight is hidden; for an agent there is none, and what it sends is a new item.
+    static func existing(_ db: Database, _ item: PreparedItem, for seer: Seer = .person) throws
+        -> ItemAddOutcome?
+    {
+        guard
+            let (row, isOutOfSight) = try holder(
+                db, sha256: item.sha256, contentKey: item.contentKey, for: seer)
+        else { return nil }
         return .duplicate(
             ItemID(unchecked: row["id"]), trashed: (row["trashed_at"] as Int64?) != nil,
-            hidden: (row["hidden_at"] as Int64?) != nil)
+            hidden: isOutOfSight || (row["hidden_at"] as Int64?) != nil)
     }
 
     /// Reads and hashes one input, and writes its file beside its place (`placeFiles`). Never
     /// throws: a bad input fails on its own.
     func prepare(
         _ item: NewItem, links: [String: ItemID] = [:],
-        isStopped: @escaping @Sendable () -> Bool = { false }
+        isStopped: @escaping @Sendable () -> Bool = { false },
+        for seer: Seer = .person
     ) async -> Result<PreparedItem, StoreError> {
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -338,7 +334,7 @@ extension LibraryStore {
                 if let sent = item.picture {
                     picture = await preparePicture(
                         sent, key: key, new: id, earlier: links[key], title: details.title, at: now,
-                        isFromElsewhere: item.isFromElsewhere)
+                        isFromElsewhere: item.isFromElsewhere, for: seer)
                 }
                 return .success(
                     PreparedItem(
@@ -371,7 +367,7 @@ extension LibraryStore {
                 row["byte_size"] = .int(Int64(data.count))
                 row["sha256"] = .text(digest)
                 let match = try await match(
-                    digest, from: .data(data), isFromElsewhere: item.isFromElsewhere)
+                    digest, from: .data(data), isFromElsewhere: item.isFromElsewhere, for: seer)
                 if match.save != nil {
                     return .success(
                         PreparedItem(
@@ -434,7 +430,7 @@ extension LibraryStore {
                 row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
                 let match = try await match(
-                    digest, from: .file(file), isFromElsewhere: item.isFromElsewhere)
+                    digest, from: .file(file), isFromElsewhere: item.isFromElsewhere, for: seer)
                 if match.save != nil {
                     return .success(
                         PreparedItem(
@@ -599,8 +595,10 @@ extension LibraryStore {
     // MARK: Reads
 
     /// Item, collection and tag counts. Each is counted in the index that lists just those items: a
-    /// window asks for them after every change, and an item's own row is large.
-    public func counts() async throws -> LibraryCounts {
+    /// window asks for them after every change, and an item's own row is large. What hidden
+    /// collections take out of sight is in none of them, but for a person who counts the hidden items
+    /// and those in the Trash.
+    public func counts(for seer: Seer = .person) async throws -> LibraryCounts {
         try await pool.read { db in
             let row = try Row.fetchOne(
                 db,
@@ -614,10 +612,34 @@ extension LibraryStore {
                         (SELECT COUNT(*) FROM collections) AS collections,
                         (SELECT COUNT(*) FROM tags) AS tags
                     """)
-            return LibraryCounts(
+            var counts = LibraryCounts(
                 library: row?["library"] ?? 0, hidden: row?["hidden"] ?? 0,
                 trashed: row?["trashed"] ?? 0, collections: row?["collections"] ?? 0,
                 tags: row?["tags"] ?? 0)
+            if seer == .agent {
+                let empty = "SELECT COUNT(*) FROM (\(OutOfSight.emptyTags))"
+                counts.tags -= try Int.fetchOne(db, sql: empty) ?? 0
+            }
+            guard try OutOfSight.isAny(db),
+                let out = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT coalesce(SUM(trashed_at IS NULL AND hidden_at IS NULL), 0) AS library,
+                            coalesce(SUM(trashed_at IS NULL AND hidden_at IS NOT NULL), 0) AS hidden,
+                            coalesce(SUM(trashed_at IS NOT NULL), 0) AS trashed,
+                            (SELECT COUNT(*) FROM (\(OutOfSight.collections))) AS collections,
+                            (SELECT COUNT(*) FROM (\(OutOfSight.tags))) AS tags
+                        FROM items WHERE id IN (\(OutOfSight.items))
+                        """)
+            else { return counts }
+            counts.library -= out["library"]
+            counts.collections -= out["collections"]
+            counts.tags -= out["tags"]
+            if seer == .agent {
+                counts.hidden -= out["hidden"]
+                counts.trashed -= out["trashed"]
+            }
+            return counts
         }
     }
 

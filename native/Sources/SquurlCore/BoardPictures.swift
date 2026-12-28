@@ -198,9 +198,10 @@ final class BoardPictureFiles: Sendable {
 extension Core {
     /// A board, or one frame of it, drawn into a file of the library's own. The caller owns the
     /// file: `pictures.keep` or `remove`.
-    func drawBoard(_ params: API.BoardsPictureParams, person: Bool) async throws -> (
-        drawn: DrawnBoard, file: URL
-    ) {
+    /// `seer`: for an agent an item out of sight is drawn as one that is gone.
+    func drawBoard(
+        _ params: API.BoardsPictureParams, person: Bool, for seer: Seer = .person
+    ) async throws -> (drawn: DrawnBoard, file: URL) {
         guard let found = try await store.board(params.id) else {
             throw CoreError.notFound("board", params.id.rawValue)
         }
@@ -215,7 +216,7 @@ extension Core {
             }
             nodes = nodes.filter { $0.id == id || $0.frameId == id }
         }
-        var sheet = try await sheet(nodes, found.items, for: "boards.picture")
+        var sheet = try await sheet(nodes, found.items, for: "boards.picture", seer)
         sheet.frameId = params.frameId
         sheet.scale = params.scale ?? 1
         sheet.maxSide = params.maxSide ?? API.Limits.boardPictureMaxSide
@@ -232,7 +233,7 @@ extension Core {
         guard let found = try await store.board(params.id) else {
             throw CoreError.notFound("board", params.id.rawValue)
         }
-        var sheet = try await sheet(found.nodes, found.items, for: "boards.pdf")
+        var sheet = try await sheet(found.nodes, found.items, for: "boards.pdf", .person)
         sheet.background = params.background == .dark ? .dark : .light
         sheet.credits = params.credits == true
         return try await self.drawn("boards.pdf", "pdf") { [sheet] artist, file in
@@ -259,12 +260,21 @@ extension Core {
 
     /// These things of a board, with all that is needed to draw them.
     private func sheet(
-        _ nodes: [API.BoardNode], _ items: [API.BoardItem], for command: String
+        _ nodes: [API.BoardNode], _ items: [API.BoardItem], for command: String, _ seer: Seer
     ) async throws -> BoardSheet {
+        var nodes = nodes
         guard !nodes.isEmpty else {
             throw CoreError(
                 .conflict, "nothing on this board to draw",
                 details: ["reason": .string("board_empty")])
+        }
+        if seer == .agent {
+            let ids = nodes.compactMap { $0.item?.itemId?.rawValue }
+            let out = try await store.outOfSight(among: Set(ids))
+            for at in nodes.indices
+            where nodes[at].item?.itemId.map(\.rawValue).map(out.contains) == true {
+                nodes[at].item?.itemId = nil
+            }
         }
         let shown = Set(nodes.compactMap { $0.item?.itemId })
         let records = try await store.items(Array(shown))
@@ -399,7 +409,7 @@ extension BoardHandlers {
             try await call.store.checkReadBatch(call.context)
         }
         let (drawn, file) = try await call.core.drawBoard(
-            params, person: call.caller.kind == .app)
+            params, person: call.caller.kind == .app, for: call.seer)
         let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard bytes > 0 else {
             call.core.pictures.remove(file)

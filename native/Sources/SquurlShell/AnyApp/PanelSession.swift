@@ -63,7 +63,7 @@ final class PanelSession {
             let items = result["items"] as? [[String: Any]]
         else { return answer }
         func isIn(_ item: [String: Any]) -> Bool {
-            item["hiddenAt"] == nil && item["trashedAt"] == nil
+            item["hiddenAt"] == nil && item["outOfSight"] == nil && item["trashedAt"] == nil
         }
         func ids(_ items: [[String: Any]]) -> [String] { items.compactMap { $0["id"] as? String } }
         let left = items.filter(isIn)

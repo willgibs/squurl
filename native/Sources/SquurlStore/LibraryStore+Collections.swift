@@ -8,9 +8,20 @@ extension LibraryStore {
     // MARK: Collections
 
     /// Collections with colour, cover, times and live item counts; parents before their
-    /// children, each level by position. Pass ids to read only those.
-    public func collectionInfos(_ ids: [CollectionID]? = nil) async throws -> [CollectionInfo] {
-        try await pool.read { db in try Self.collectionInfos(db, ids) }
+    /// children, each level by position. Pass ids to read only those. An agent gets as `position` the
+    /// place among those it knows.
+    public func collectionInfos(_ ids: [CollectionID]? = nil, for seer: Seer = .person)
+        async throws -> [CollectionInfo]
+    {
+        try await pool.read { db in
+            var infos = try Self.collectionInfos(db, ids)
+            guard seer == .agent else { return infos }
+            let places = try OutOfSight.places(db, in: "collections")
+            for at in infos.indices {
+                infos[at].position = places[infos[at].id.rawValue] ?? infos[at].position
+            }
+            return infos
+        }
     }
 
     /// How many items that are not in the Trash a collection or a tag has, by the table that links
@@ -54,6 +65,15 @@ extension LibraryStore {
         }
         let count = memberCount(
             in: "collection_items", "collection_id", of: "c.id", all: ids == nil)
+        // Those that are hidden themselves, looked up from their own short list.
+        let hidden = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT m.collection_id AS id, COUNT(*) AS count
+                FROM items i CROSS JOIN collection_items m ON m.item_id = i.id
+                WHERE i.hidden_at IS NOT NULL AND i.trashed_at IS NULL GROUP BY m.collection_id
+                """
+        ).reduce(into: [String: Int]()) { $0[$1["id"]] = $1["count"] }
         return try Row.fetchAll(
             db,
             sql: """
@@ -70,7 +90,9 @@ extension LibraryStore {
                 parentID: (row["parent_id"] as String?).map(CollectionID.init(unchecked:)),
                 position: row["position"], color: row["color"],
                 coverItemID: (row["cover_item_id"] as String?).map(ItemID.init(unchecked:)),
-                itemCount: row["item_count"], createdAt: Date(millis: row["created_at"]),
+                itemCount: row["item_count"], hiddenItems: hidden[row["id"]] ?? 0,
+                hiddenAt: (row["hidden_at"] as Int64?).map(Date.init(millis:)),
+                createdAt: Date(millis: row["created_at"]),
                 updatedAt: Date(millis: row["updated_at"]), rev: row["rev"])
         }
     }
@@ -148,6 +170,17 @@ extension LibraryStore {
                     throw StoreError.nestingTooDeep
                 }
             }
+            var set = set
+            if context?.seer == .agent, let place = patch.position {
+                let parent =
+                    if case .set(let parent) = patch.parent {
+                        parent?.rawValue
+                    } else if case .text(let parent)? = row["parent_id"] {
+                        parent
+                    } else { String?.none }
+                set["position"] = .real(
+                    try OutOfSight.position(tx.db, of: place, in: parent))
+            }
             if case .set(let cover?) = patch.cover,
                 try tx.fetchRow("items", key: ["id": .text(cover.rawValue)]) == nil
             {
@@ -164,7 +197,8 @@ extension LibraryStore {
     }
 
     /// Renumbers one level's positions 1, 2, 3... in the order of `ids`, which must name every
-    /// collection under `parent` (nil: the top level) once. One activity; nil when nothing moved.
+    /// collection in sight under `parent` (nil: the top level) once; a hidden one keeps its place
+    /// among them. One activity; nil when nothing moved.
     public func reorderCollections(
         under parent: CollectionID?, _ ids: [CollectionID], context: MutationContext? = nil
     ) async throws -> ActivityID? {
@@ -175,14 +209,15 @@ extension LibraryStore {
             {
                 throw StoreError.notFound(parent.rawValue)
             }
-            let level = try String.fetchAll(
-                tx.db, sql: "SELECT id FROM collections WHERE parent_id IS ?",
-                arguments: [parent?.rawValue])
-            let named = Set(ids.map(\.rawValue))
-            guard named.count == ids.count, Set(level) == named else {
-                throw StoreError.siblingsChanged
-            }
-            for (index, id) in ids.enumerated() {
+            // In one that is hidden itself they are all seen, and all named.
+            let isHidden = try parent.map { try OutOfSight.hidesCollection(tx.db, $0.rawValue) }
+            let level = try Row.fetchAll(
+                tx.db,
+                sql: """
+                    SELECT id, hidden_at IS NOT NULL AND ? AS stays FROM collections
+                    WHERE parent_id IS ? ORDER BY position, id
+                    """, arguments: [isHidden != true, parent?.rawValue])
+            for (index, id) in try Self.order(level, by: ids).enumerated() {
                 let key: SQLRow = ["id": .text(id.rawValue)]
                 let position = SQLValue.real(Double(index + 1))
                 guard let row = try tx.fetchRow("collections", key: key),
@@ -195,7 +230,20 @@ extension LibraryStore {
         }.1
     }
 
-    /// Deletes a collection and the collections inside it; items stay. Returns the deleted ids.
+    /// A level's ids (`id`) as `ids` puts them, which names all but those that keep their place
+    /// (`stays`), each once. Throws `siblingsChanged` when it does not.
+    static func order<ID: PrefixedID>(_ level: [Row], by ids: [ID]) throws -> [ID] {
+        let moving = level.filter { !($0["stays"] as Bool) }.map { $0["id"] as String }
+        guard Set(ids).count == ids.count, Set(moving) == Set(ids.map(\.rawValue)) else {
+            throw StoreError.siblingsChanged
+        }
+        var next = ids.makeIterator()
+        return level.compactMap { $0["stays"] ? ID(unchecked: $0["id"]) : next.next() }
+    }
+
+    /// Deletes a collection and the collections inside it; items stay. A hidden one inside stays, last at
+    /// the top level and still hidden: its items would come into sight, which nobody asked for. Returns
+    /// the deleted ids.
     public func deleteCollection(_ id: CollectionID, context: MutationContext? = nil) async throws
         -> ([CollectionID], ActivityID?)
     {
@@ -204,9 +252,22 @@ extension LibraryStore {
                 throw StoreError.notFound(id.rawValue)
             }
             tx.summary = ActivitySentence.deletedCollection(Self.nameColumn(row))
-            let children = try String.fetchAll(
-                tx.db, sql: "SELECT id FROM collections WHERE parent_id = ? ORDER BY position",
+            let inside = try Row.fetchAll(
+                tx.db,
+                sql: "SELECT id, hidden_at FROM collections WHERE parent_id = ? ORDER BY position",
                 arguments: [id.rawValue])
+            let kept = inside.filter { $0["hidden_at"] as Int64? != nil }
+            for child in kept {
+                let last = try Double.fetchOne(
+                    tx.db, sql: "SELECT MAX(position) FROM collections WHERE parent_id IS NULL")
+                try tx.update(
+                    "collections", key: ["id": .text(child["id"])],
+                    set: [
+                        "parent_id": .null, "position": .real((last ?? 0) + 1),
+                        "updated_at": .int(tx.now),
+                    ])
+            }
+            let children = inside.filter { !kept.contains($0) }.map { $0["id"] as String }
             try tx.delete("collections", key: ["id": .text(id.rawValue)])
             return [id] + children.map(CollectionID.init(unchecked:))
         }
@@ -303,8 +364,11 @@ extension LibraryStore {
     // MARK: Tags
 
     /// Tags with colour, time and live item counts, by name ignoring case. Pass ids to read
-    /// only those.
-    public func tagInfos(_ ids: [TagID]? = nil) async throws -> [TagInfo] {
+    /// only those. An item out of sight counts for none, and a tag that only such items carry is not
+    /// listed: it is there when asked for by its id. Nor is an empty one to an agent, unless an agent
+    /// made it.
+    public func tagInfos(_ ids: [TagID]? = nil, for seer: Seer = .person) async throws -> [TagInfo]
+    {
         try await pool.read { db in
             var filter = ""
             var arguments = StatementArguments()
@@ -315,6 +379,22 @@ extension LibraryStore {
                 arguments = StatementArguments(ids.map(\.rawValue))
             }
             let count = Self.memberCount(in: "item_tags", "tag_id", of: "t.id", all: ids == nil)
+            var unseen: [String: Int] = [:]
+            var leftOut = Set<String>()
+            if try OutOfSight.isAny(db) {
+                for row in try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT t.tag_id, SUM(i.trashed_at IS NULL) AS count
+                        FROM item_tags t CROSS JOIN items i ON i.id = t.item_id
+                        WHERE t.item_id IN (\(OutOfSight.items)) GROUP BY t.tag_id
+                        """)
+                { unseen[row["tag_id"]] = row["count"] }
+                if ids == nil { leftOut = try String.fetchSet(db, sql: OutOfSight.tags) }
+            }
+            if ids == nil, seer == .agent {
+                leftOut.formUnion(try String.fetchSet(db, sql: OutOfSight.emptyTags))
+            }
             return try Row.fetchAll(
                 db,
                 sql: """
@@ -322,10 +402,11 @@ extension LibraryStore {
                     SELECT t.*, \(count.sql) AS item_count
                     FROM tags t \(filter) ORDER BY t.name_key, t.id
                     """, arguments: arguments
-            ).map { row in
+            ).filter { !leftOut.contains($0["id"]) }.map { row in
                 TagInfo(
                     id: TagID(unchecked: row["id"]), name: row["name"], color: row["color"],
-                    itemCount: row["item_count"], createdAt: Date(millis: row["created_at"]),
+                    itemCount: row["item_count"] - (unseen[row["id"]] ?? 0),
+                    createdAt: Date(millis: row["created_at"]),
                     rev: row["rev"])
             }
         }
@@ -353,8 +434,13 @@ extension LibraryStore {
             }
             if present.isEmpty { throw StoreError.itemsMissing(missing.map(\.rawValue)) }
             let (tag, created) = try Self.ensureTag(&tx, name)
+            // One it does not know of is new to an agent, by the name it gave.
+            let isUnseen =
+                try !created && context?.seer == .agent
+                && !OutOfSight.among(tx.db, [tag.rawValue]).isEmpty
             var result = Tagging(
-                tag: tag, created: created, added: 0, alreadyTagged: 0, missing: missing,
+                tag: tag, created: created || isUnseen, added: 0, alreadyTagged: 0,
+                missing: missing,
                 activity: nil)
             for id in present {
                 if try Self.tag(&tx, id, tag, origin: origin, confidence: confidence) {
@@ -365,7 +451,9 @@ extension LibraryStore {
             }
             // The tag's name as stored, which may differ in case from the one asked for.
             let row = try tx.fetchRow("tags", key: ["id": .text(tag.rawValue)])
-            tx.summary = ActivitySentence.tagged(result.added, with: Self.nameColumn(row))
+            tx.summary = ActivitySentence.tagged(
+                result.added, with: isUnseen ? name : Self.nameColumn(row))
+            if isUnseen { result.newAs = Tagging.NewTag(name: name, at: Date(millis: tx.now)) }
             return result
         }
         var tagging = result
@@ -481,7 +569,8 @@ extension LibraryStore {
         }.1
     }
 
-    /// Deletes a tag and removes it from every item. Returns how many items it was on.
+    /// Deletes a tag and removes it from every item. Returns how many items it was on. One that items out
+    /// of sight carry too stays on those, when an agent deletes it.
     public func deleteTag(_ id: TagID, context: MutationContext? = nil) async throws
         -> (untagged: Int, activity: ActivityID?)
     {
@@ -490,6 +579,23 @@ extension LibraryStore {
                 throw StoreError.notFound(id.rawValue)
             }
             tx.summary = ActivitySentence.deletedTag(Self.nameColumn(row))
+            if context?.seer == .agent, try OutOfSight.isAny(tx.db) {
+                let on = try Row.fetchAll(
+                    tx.db,
+                    sql: """
+                        SELECT item_id, item_id IN (\(OutOfSight.items)) AS unseen
+                        FROM item_tags WHERE tag_id = ?
+                        """, arguments: [id.rawValue])
+                if on.contains(where: { $0["unseen"] }) {
+                    let seen = on.filter { !($0["unseen"] as Bool) }
+                    for one in seen {
+                        try tx.delete(
+                            "item_tags",
+                            key: ["item_id": .text(one["item_id"]), "tag_id": .text(id.rawValue)])
+                    }
+                    return seen.count
+                }
+            }
             let count =
                 try Int.fetchOne(
                     tx.db, sql: "SELECT COUNT(*) FROM item_tags WHERE tag_id = ?",

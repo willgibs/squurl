@@ -34,8 +34,9 @@ extension LibraryStore {
         outcomes: [UpsertOutcome], activity: ActivityID?,
         putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
     ) {
+        let seer = context?.seer ?? .person
         var prepared: [Result<PreparedItem, StoreError>] = []
-        for record in records { prepared.append(await prepare(record.item)) }
+        for record in records { prepared.append(await prepare(record.item, for: seer)) }
         let ready = try await placeFiles(of: prepared, measure: measure)
         var inserted = Set<ItemID>()
         do {
@@ -66,7 +67,8 @@ extension LibraryStore {
                         outcomes.append(
                             try Self.upsert(
                                 &tx, system: system, record, item, collection: collection,
-                                force: force, changesOthers: changesOthers, origin: tagOrigin))
+                                force: force, changesOthers: changesOthers, origin: tagOrigin,
+                                for: seer))
                     }
                 }
                 return outcomes
@@ -110,10 +112,18 @@ extension LibraryStore {
     /// any other item counts as edited in Squurl.
     private static func upsert(
         _ tx: inout WriteTx, system: String, _ record: UpsertInput, _ item: PreparedItem,
-        collection: CollectionID?, force: Bool, changesOthers: Bool, origin: TagOrigin
+        collection: CollectionID?, force: Bool, changesOthers: Bool, origin: TagOrigin,
+        for seer: Seer
     ) throws -> UpsertOutcome {
         let refKey: SQLRow = ["system": .text(system), "external_id": .text(record.externalID)]
         let ref = try tx.fetchRow("external_refs", key: refKey)
+        // An item out of sight stays as it is and keeps its tie, so that the sync goes on with it when it
+        // is in sight again; one made anew would stand on the screen that was to be clear.
+        if seer == .agent, ref?["entity"] == .text("items"),
+            case .text(let id)? = ref?["entity_id"], try OutOfSight.hidesItem(tx.db, id)
+        {
+            return .unchanged(ItemID(unchecked: id))
+        }
         var current: SQLRow?
         if let ref, ref["entity"] == .text("items"), case .text(let id) = ref["entity_id"] ?? .null
         {
@@ -134,8 +144,7 @@ extension LibraryStore {
                 "url": .of(record.externalURL), "synced_rev": asSynced ? rev : .null,
                 "synced_at": .int(tx.now),
             ]
-            let exists = try ref != nil || tx.fetchRow("external_refs", key: refKey) != nil
-            if exists {
+            if ref != nil {
                 try tx.update("external_refs", key: refKey, set: values)
             } else {
                 try tx.insert("external_refs", refKey.merging(values) { a, _ in a })
@@ -143,7 +152,9 @@ extension LibraryStore {
         }
 
         if current == nil {
-            if case .duplicate(let owner, _, _, _) = try existing(tx.db, item) ?? .added(item.id) {
+            if case .duplicate(let owner, _, _, _) = try existing(tx.db, item, for: seer)
+                ?? .added(item.id)
+            {
                 if let putBack = item.putBack, putBack.id == owner, case .failed = putBack.result {
                     return .failed(notHeld)
                 }
@@ -196,10 +207,11 @@ extension LibraryStore {
     // MARK: History
 
     /// The activity log, newest first: optionally one batch or one client, only activities
-    /// older than `before` (for paging), and only changes (no reads) when `changesOnly`.
+    /// older than `before` (for paging), and only changes (no reads) when `changesOnly`. An agent does
+    /// not hear of one that did something to what is out of sight.
     public func activities(
         batch: BatchID? = nil, client: ClientID? = nil, before: ActivityID? = nil,
-        changesOnly: Bool = false, limit: Int = 50
+        changesOnly: Bool = false, limit: Int = 50, for seer: Seer = .person
     ) async throws -> ActivityPage {
         let limit = max(1, min(limit, 500))
         var parts: [String] = []
@@ -218,14 +230,29 @@ extension LibraryStore {
         }
         if changesOnly { parts.append("read_calls IS NULL") }
         let clause = parts.isEmpty ? "" : "WHERE " + parts.joined(separator: " AND ")
-        arguments += [limit + 1]
-        let sql = "SELECT \(Self.activityColumns) FROM activity \(clause) ORDER BY id DESC LIMIT ?"
+        let sql = "SELECT \(Self.activityColumns) FROM activity \(clause) ORDER BY id DESC"
         let final = arguments
         return try await pool.read { db in
-            let rows = try Row.fetchAll(db, sql: sql, arguments: final)
+            let passes = try seer == .agent && OutOfSight.isAnyEver(db)
+            var found: [ActivityRecord] = []
+            let all = try Row.fetchCursor(db, sql: sql, arguments: final)
+            while found.count <= limit {
+                var some: [ActivityRecord] = []
+                while some.count < max(20, limit + 1 - found.count), let row = try all.next() {
+                    some.append(Self.activityRecord(row))
+                }
+                if some.isEmpty { break }
+                let told = passes ? try OutOfSight.told(db, some.map(\.id.rawValue)) : [:]
+                found += some.compactMap { activity in
+                    switch told[activity.id.rawValue] ?? .all {
+                    case .all: activity
+                    case .items(let n): activity.counting(n)
+                    case .nothing: nil
+                    }
+                }
+            }
             return ActivityPage(
-                activities: rows.prefix(limit).map(Self.activityRecord),
-                hasMore: rows.count > limit)
+                activities: Array(found.prefix(limit)), hasMore: found.count > limit)
         }
     }
 

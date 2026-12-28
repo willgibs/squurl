@@ -41,12 +41,15 @@ extension LibraryStore {
     /// add is told that it is already here: one that is gone is put back, and one that holds
     /// other bytes is no match.
     func match(
-        _ digest: String, from source: PutBackSource, isFromElsewhere: Bool = false
+        _ digest: String, from source: PutBackSource, isFromElsewhere: Bool = false,
+        for seer: Seer = .person
     ) async throws -> ContentMatch {
         var last: AddItemResult?
         // Again when the original or its item came or went in between; not for ever.
         for _ in 0..<3 {
-            guard let save = try await duplicate(ofSHA256: digest) else { return ContentMatch() }
+            guard let save = try await duplicate(ofSHA256: digest, for: seer) else {
+                return ContentMatch()
+            }
             let id = save.itemID
             // Of one in iCloud its size and date answer: reading it would bring all of it back.
             if try await holdsUnread(id, digest) { return ContentMatch(save: save) }

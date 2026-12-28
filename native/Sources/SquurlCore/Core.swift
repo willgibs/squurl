@@ -68,7 +68,7 @@ public final class Core: Sendable {
         var kind: API.ClientKind
     }
     /// Who hears an event.
-    enum Hearers {
+    enum Hearers: Sendable {
         case all
         /// The app's own sessions alone hear what is on a board (`board.changed`).
         case app
@@ -657,18 +657,50 @@ public final class Core: Sendable {
         eventDrops.withLock { $0[token] }?.take() ?? false
     }
 
-    /// Sends an event envelope to every open session, or to some alone.
+    /// Sends an event envelope to every open session, or to some alone. Agents hear it after the events
+    /// queued before it, since the library is asked first what of it they may know.
     func broadcast(_ event: API.Event, to hearers: Hearers = .all) {
-        let all = subscribers.withLock {
+        if let data = try? encoded(event, for: .person, of: hearers) {
+            send(data, to: hearers, .person)
+        }
+        if !hearing(hearers, .agent).isEmpty { announcer.agentsHear(event, hearers) }
+    }
+
+    /// The same, for whoever sends events in their order and waits for each.
+    func tell(_ event: API.Event, to hearers: Hearers = .all) async {
+        if let data = try? encoded(event, for: .person, of: hearers) {
+            send(data, to: hearers, .person)
+        }
+        await tellAgents(event, hearers)
+    }
+
+    func tellAgents(_ event: API.Event, _ hearers: Hearers) async {
+        guard !hearing(hearers, .agent).isEmpty else { return }
+        do {
+            guard let data = try await AgentSight.heard(event, store) else { return }
+            send(data, to: hearers, .agent)
+        } catch { log("an event was not told to agents: \(error)") }
+    }
+
+    private func encoded(_ event: API.Event, for seer: Seer, of hearers: Hearers) throws -> Data? {
+        hearing(hearers, seer).isEmpty ? nil : try APICoders.encoder().encode(event)
+    }
+
+    private func hearing(_ hearers: Hearers, _ seer: Seer) -> [UUID: Subscriber] {
+        subscribers.withLock {
             $0.filter {
-                switch hearers {
+                guard Seer($0.value.kind) == seer else { return false }
+                return switch hearers {
                 case .all: true
                 case .app: $0.value.kind == .app
                 case .person: $0.value.kind == .app || $0.value.kind == .cli
                 }
             }
         }
-        guard !all.isEmpty, let data = try? APICoders.encoder().encode(event) else { return }
+    }
+
+    private func send(_ data: Data, to hearers: Hearers, _ seer: Seer) {
+        let all = hearing(hearers, seer)
         let drops = eventDrops.withLock { $0 }
         for (token, subscriber) in all { drops[token]?.note(subscriber.events.yield(data)) }
     }

@@ -92,6 +92,8 @@ enum ActivitySentence {
     static func editedCollection(_ collection: String) -> String {
         "Edited collection \(name(collection))"
     }
+    static func hid(_ collection: String) -> String { "Hid collection \(name(collection))" }
+    static func unhid(_ collection: String) -> String { "Unhid collection \(name(collection))" }
     static func deletedCollection(_ collection: String) -> String {
         "Deleted collection \(name(collection))"
     }
@@ -135,6 +137,24 @@ enum ActivitySentence {
         undone.map { cutUnits("Undid: \($0)", summaryLimit) }
     }
     static func imported(_ n: Int) -> String { "Imported \(items(n))" }
+    /// A sentence as an agent hears it, that sees `n` of the items it counts. One that counts more than
+    /// one thing, or in a way not known here, says no more than how many changed.
+    static func counting(_ sentence: String?, _ n: Int) -> String? {
+        guard let sentence else { return nil }
+        let first =
+            /^((?:Undid: )*(?:Added|Moved|Restored|Hid|Unhid|Edited|Brought in|Removed|Tagged|Imported|Described|Deleted) )\d+ (item|picture)s?( .*)?$/
+        let last = /^((?:Undid: )*Removed .+ from )\d+ items?$/
+        let counts = /\d+ (?:item|picture|link|description)s?\b/
+        guard sentence.contains(counts) else { return sentence }
+        if let found = sentence.wholeMatch(of: last) { return "\(found.1)\(items(n))" }
+        if let found = sentence.wholeMatch(of: first) {
+            let rest = found.3.map(String.init) ?? ""
+            if !rest.contains(", and "), !rest.contains(" that w") {
+                return "\(found.1)\(n) \(found.2)\(n == 1 ? "" : "s")\(rest)"
+            }
+        }
+        return "Changed \(items(n))"
+    }
     /// A read: a search counts its calls, a read of items or pictures the items it returned.
     static func read(_ command: String, _ read: API.ActivityRead) -> String {
         let times = read.calls == 1 ? "" : " \(read.calls) times"
@@ -182,6 +202,18 @@ enum ActivitySentence {
         guard command == "trash.expire" else { return "Deleted \(boards) forever" }
         let days = API.Limits.trashDaysBeforeDeletion
         return "Deleted \(boards) that \(n == 1 ? "was" : "were") in the Trash for \(days) days"
+    }
+}
+
+extension ActivityRecord {
+    /// It as an agent hears of it that sees `n` of the items it changed.
+    func counting(_ n: Int) -> ActivityRecord {
+        var one = self
+        one.summary = ActivitySentence.counting(summary, n)
+        one.undoesSummary = ActivitySentence.counting(undoesSummary, n)
+        one.touched?.items = n
+        if deleted != nil { one.deleted = n }
+        return one
     }
 }
 

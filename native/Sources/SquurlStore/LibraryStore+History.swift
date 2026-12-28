@@ -12,13 +12,13 @@ extension LibraryStore {
     /// no longer holds.
     public func changes(
         after cursor: FeedCursor? = nil, limit: Int = 500, excluding client: ClientID? = nil,
-        tables: Set<String>? = nil
+        tables: Set<String>? = nil, for seer: Seer = .person
     )
         async throws -> ChangeBatch
     {
         let limit = max(1, min(limit, 10_000))
         return try await pool.read { db in
-            let epoch = try Self.feedEpoch(db)
+            let epoch = try Self.feedEpoch(db, for: seer)
             let latest = try Self.latestSeq(db)
             // A cursor before a removed deletion marker has missed that deletion.
             let floor = try Self.feedFloor(db)
@@ -60,10 +60,10 @@ extension LibraryStore {
     }
 
     /// A cursor at the newest change, for a client that only wants what happens from now on.
-    public func feedCursor() async throws -> FeedCursor {
+    public func feedCursor(for seer: Seer = .person) async throws -> FeedCursor {
         try await pool.read { db in
             FeedCursor(
-                epoch: try Self.feedEpoch(db),
+                epoch: try Self.feedEpoch(db, for: seer),
                 seq: try Self.latestSeq(db))
         }
     }
@@ -74,7 +74,9 @@ extension LibraryStore {
         max(try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0, try feedFloor(db))
     }
 
-    static func feedEpoch(_ db: Database) throws -> String {
+    /// Agents have one of their own once anything was hidden or unhidden (`OutOfSight`).
+    static func feedEpoch(_ db: Database, for seer: Seer = .person) throws -> String {
+        if seer == .agent, let epoch = try OutOfSight.epochOfAgents(db) { return epoch }
         guard
             let epoch = try String.fetchOne(
                 db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'")
@@ -88,6 +90,7 @@ extension LibraryStore {
         try db.execute(
             sql: "INSERT OR REPLACE INTO settings (key, value, rev) VALUES ('feed.epoch', ?, 0)",
             arguments: [UUID().uuidString])
+        try OutOfSight.forgetEpochOfAgents(db)
     }
 
     /// The newest change-feed sequence number (0 for an empty feed).
@@ -325,6 +328,7 @@ extension LibraryStore {
                 for row in rows where row["read_calls"] as Int? == nil {
                     if let command = try Self.commandUndone(db, row) { try allows(command) }
                 }
+                try OutOfSight.checkUndo(db, rows.map { $0["id"] }, for: context.seer)
                 let undone = try undo(db, rows, journals.decoded, context, force: force, at: now)
                 if case .batch(let batch) = journals.target,
                     rows.contains(where: { $0["kind"] == Self.moveKind })

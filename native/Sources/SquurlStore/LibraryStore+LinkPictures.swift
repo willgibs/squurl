@@ -186,17 +186,15 @@ extension LibraryStore {
     /// one. Never throws: a link is saved without its picture.
     func preparePicture(
         _ sent: NewLinkPicture, key: String, new: ItemID, earlier: ItemID?, title: String?,
-        at now: Date, isFromElsewhere: Bool = false
+        at now: Date, isFromElsewhere: Bool = false, for seer: Seer = .person
     ) async -> PreparedPicture {
         guard case .picture(let bytes, let facts) = sent else {
             return sent == .failed ? .failed : .unreadable
         }
         do {
             let there = try await pool.read { db in
-                try Row.fetchOne(
-                    db, sql: "SELECT id, original_path FROM items WHERE content_key = ?",
-                    arguments: [key]
-                ).map { (id: $0["id"] as String, path: $0["original_path"] as String?) }
+                try Self.holder(db, sha256: nil, contentKey: key, for: seer)
+                    .map { ($0.row["id"], $0.row["original_path"]) } as (id: String, path: String?)?
             }
             let package = self.package
             if let path = there?.path,

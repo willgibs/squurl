@@ -62,14 +62,17 @@ extension LibraryStore {
     /// deletion is undone.
     static let savesKey = "saves.collection"
 
-    static func savesTo(_ db: Database) throws -> API.CollectionRef? {
-        try Row.fetchOne(
+    /// An agent does not hear of one out of sight: what it saves goes to the Inbox then.
+    static func savesTo(_ db: Database, for seer: Seer = .person) throws -> API.CollectionRef? {
+        let to = try Row.fetchOne(
             db,
             sql: """
                 SELECT c.id, c.name FROM settings s JOIN collections c ON c.id = s.value
                 WHERE s.key = ?
                 """, arguments: [savesKey]
         ).map { API.CollectionRef(id: CollectionID(unchecked: $0["id"]), name: $0["name"]) }
+        if seer == .agent, let to, try OutOfSight.hidesCollection(db, to.id.rawValue) { return nil }
+        return to
     }
 
     /// The collection that takes a save which names no place; nil is the Inbox.

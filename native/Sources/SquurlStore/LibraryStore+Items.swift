@@ -84,17 +84,18 @@ extension LibraryStore {
     }
 
     /// The existing item with these bytes, as a duplicate result (in the trash or not).
-    func duplicate(ofSHA256 digest: String) async throws -> AddItemResult? {
-        try await pool.read { db in try Self.duplicate(db, ofSHA256: digest) }
+    func duplicate(ofSHA256 digest: String, for seer: Seer = .person) async throws
+        -> AddItemResult?
+    {
+        try await pool.read { db in try Self.duplicate(db, ofSHA256: digest, for: seer) }
     }
 
-    private static func duplicate(_ db: Database, ofSHA256 digest: String) throws -> AddItemResult?
-    {
-        guard
-            let row = try Row.fetchOne(
-                db, sql: "SELECT id, trashed_at FROM items WHERE sha256 = ?",
-                arguments: [digest])
-        else { return nil }
+    private static func duplicate(
+        _ db: Database, ofSHA256 digest: String, for seer: Seer = .person
+    ) throws -> AddItemResult? {
+        guard let row = try holder(db, sha256: digest, contentKey: nil, for: seer)?.row else {
+            return nil
+        }
         let id = ItemID(unchecked: row["id"])
         return (row["trashed_at"] as Int64?) == nil ? .duplicate(id) : .duplicateInTrash(id)
     }
@@ -508,8 +509,10 @@ extension LibraryStore {
             // A walk through the library in order finds the first rows of a large part sooner than
             // reading the part whole; what all of them come to is read from the part either way.
             let start = try Self.smallestPart(db, filter)
-            let every = Self.matching(filter, from: Self.wholeRead(filter, start))
-            var matching = Self.matching(filter, from: start.flatMap { $0.isSmall ? $0.part : nil })
+            let passes = try filter.passesOver(db)
+            let every = Self.matching(filter, passes, from: Self.wholeRead(filter, start))
+            var matching = Self.matching(
+                filter, passes, from: start.flatMap { $0.isSmall ? $0.part : nil })
             if let cursor {
                 matching.clause +=
                     " AND (\(keyColumn), items.id) \(descending ? "<" : ">") (?, ?)"
@@ -681,12 +684,16 @@ extension LibraryStore {
 
     /// The items `filter` admits, for a read of all of them.
     static func matching(_ db: Database, _ filter: ItemFilter) throws -> Matching {
-        matching(filter, from: wholeRead(filter, try smallestPart(db, filter)))
+        matching(
+            filter, try filter.passesOver(db),
+            from: wholeRead(filter, try smallestPart(db, filter)))
     }
 
     /// Of the items with the row numbers in `rows` (a list in JSON) those `filter` admits, or all.
-    static func matching(_ filter: ItemFilter?, among rows: String) -> Matching {
-        if let filter { return matching(filter, from: .rows(rows)) }
+    static func matching(_ db: Database, _ filter: ItemFilter?, among rows: String) throws
+        -> Matching
+    {
+        if let filter { return matching(filter, try filter.passesOver(db), from: .rows(rows)) }
         let all = NamedPart.rows(rows)
         return Matching(
             source: "items", clause: "rid IN (\(all.members))", arguments: all.arguments)
@@ -702,8 +709,11 @@ extension LibraryStore {
     }
 
     /// The same, where SQLite starts from the items of `start`, so that reading a collection costs
-    /// what is in it and not what is in the library.
-    private static func matching(_ filter: ItemFilter, from start: NamedPart?) -> Matching {
+    /// what is in it and not what is in the library. `passesOver`: without what is out of sight
+    /// (`ItemFilter.passesOver`).
+    private static func matching(
+        _ filter: ItemFilter, _ passesOver: Bool, from start: NamedPart?
+    ) -> Matching {
         var parts: [String]
         var arguments = StatementArguments()
         switch filter.scope {
@@ -717,6 +727,7 @@ extension LibraryStore {
         case .trash: parts = ["trashed_at IS NOT NULL"]
         case .all: parts = ["trashed_at IS NULL"]
         }
+        if passesOver { parts.append("items.id NOT IN (\(OutOfSight.items))") }
         if let batch = filter.batch {
             parts.append("items.id IN (\(changedItemIDs(where: "batch_id = ?")))")
             arguments += [batch.rawValue]
@@ -804,16 +815,19 @@ extension LibraryStore {
 
     // MARK: Records
 
-    /// Of these, the items a person sees in the library: neither hidden nor in the Trash, nor gone.
-    public func inSight(_ ids: [ItemID]) async throws -> Set<ItemID> {
+    /// Of these, the items one sees in the library: neither hidden nor in the Trash, nor gone. What is
+    /// out of sight a person can have open all the same, in the collection that holds it.
+    public func inSight(_ ids: [ItemID], for seer: Seer = .person) async throws -> Set<ItemID> {
         guard !ids.isEmpty else { return [] }
         let list = try Self.jsonList(ids.map(\.rawValue))
         return try await pool.read { db in
+            let passes = try seer == .agent && OutOfSight.isAny(db)
             let found = try String.fetchAll(
                 db,
                 sql: """
                     SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))
                       AND trashed_at IS NULL AND hidden_at IS NULL
+                      \(passes ? "AND id NOT IN (\(OutOfSight.items))" : "")
                     """, arguments: [list])
             return Set(found.map { ItemID(unchecked: $0) })
         }

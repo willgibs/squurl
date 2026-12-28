@@ -350,7 +350,7 @@ extension LibraryStore {
     private static func pageRows(
         _ db: Database, _ entries: ArraySlice<KeptOrder.Entry>, of filter: ItemFilter?
     ) throws -> [Int64: LayoutRow] {
-        let matching = matching(filter, among: list(entries))
+        let matching = try matching(db, filter, among: list(entries))
         let added = Dictionary(
             entries.map { ($0.rid, $0.addedAt) }, uniquingKeysWith: { one, _ in one })
         let rows = try Row.fetchAll(

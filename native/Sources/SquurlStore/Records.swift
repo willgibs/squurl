@@ -191,6 +191,8 @@ public struct ItemFilter: Hashable, Sendable {
     }
 
     public var scope: Scope
+    /// Who asks: what hidden collections take out of sight is left out for them (`passesOver`).
+    public var seer: Seer = .person
     /// The item is in every one of these.
     public var collections: Set<CollectionID>
     /// The item carries every one of these.

@@ -23,6 +23,19 @@ import Testing
         var boards: [Board]?
         /// A gesture an earlier build made, and the board as it was before.
         var undo: Undo?
+        /// A hidden collection, with one inside it, from the first build that hides one.
+        var unseen: Unseen?
+        struct Unseen: Decodable {
+            /// What hid it.
+            var activity: ActivityID
+            var collection: CollectionID
+            var inside: CollectionID
+            /// One that lay in it too, deleted while it was out of sight.
+            var gone: CollectionID
+            var items: [ItemID]
+            /// One that another collection holds too.
+            var stays: ItemID
+        }
         /// Links with a picture, from the first build whose links carry one.
         var pages: [Page]?
         /// The activity that took a link's picture away.
@@ -149,7 +162,7 @@ import Testing
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
         "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12", "details-2026-12",
-        "searches-2026-12", "descriptions-2026-12", "takes-2026-12",
+        "searches-2026-12", "descriptions-2026-12", "takes-2026-12", "hidden-2026-12",
     ])
     func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
         let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
@@ -235,7 +248,24 @@ import Testing
         }
         #expect(try await scoped(.trash) == expected.trashed)
         #expect(try await scoped(.hidden) == expected.hidden)
-        #expect(try await scoped(.library).count == expected.items.count - 2)
+        let unseen = expected.unseen
+        #expect(
+            try await scoped(.library).count
+                == expected.items.count - 2 - (unseen?.items.count ?? 0))
+        #expect(
+            try await store.outOfSight(among: Set(expected.items + expected.collections))
+                == Set(
+                    (unseen?.items ?? []).map(\.rawValue)
+                        + [unseen?.collection, unseen?.inside].compactMap { $0?.rawValue }))
+        if let unseen {
+            let held = try await store.queryLayout(ItemFilter(collections: [unseen.collection]))
+            #expect(Set(held.rows.map(\.id)) == [unseen.items[0], unseen.stays])
+            // The undo of what hid it brings all of it back; the rest is looked at with it in sight.
+            try await store.undo(unseen.activity)
+            #expect(try await store.outOfSight(among: Set(expected.items)) == [])
+            let gone = unseen.gone.rawValue
+            #expect(try await store.outOfSight(among: [gone]) == [gone])
+        }
 
         // One search finds what it should.
         let found = try await store.queryLayout(ItemFilter(text: expected.search.text)).rows

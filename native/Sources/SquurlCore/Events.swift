@@ -23,6 +23,8 @@ final class Announcer: Sendable {
         case request(AgentCall?)
         case media(API.MediaReadyEvent)
         case analysis(API.AnalysisReadyEvent)
+        /// For agents alone: the others have heard it.
+        case agents(API.Event, Core.Hearers)
         /// Resumed once every job queued before it has been sent.
         case barrier(CheckedContinuation<Void, Never>)
     }
@@ -48,11 +50,13 @@ final class Announcer: Sendable {
                 await core.announcer.flush(core)
                 switch job {
                 case .request(let agent):
-                    if let agent { core.broadcastAgentActivity(agent) }
+                    if let agent { await core.broadcastAgentActivity(agent) }
                 case .media(let event):
-                    core.broadcast(.mediaReady(event))
+                    await core.tell(.mediaReady(event))
                 case .analysis(let event):
-                    core.broadcast(.analysisReady(event))
+                    await core.tell(.analysisReady(event))
+                case .agents(let event, let hearers):
+                    await core.tellAgents(event, hearers)
                 case .barrier(let waiter):
                     waiter.resume()
                 }
@@ -75,6 +79,11 @@ final class Announcer: Sendable {
 
     /// Queues an `analysis.ready` event, sent after the changes committed before it.
     func analysisReady(_ event: API.AnalysisReadyEvent) { jobs.yield(.analysis(event)) }
+
+    /// Queues an event that only agents have still to hear.
+    func agentsHear(_ event: API.Event, _ hearers: Core.Hearers) {
+        jobs.yield(.agents(event, hearers))
+    }
 
     /// Waits until every job queued so far has been sent.
     func drain() async {
@@ -103,7 +112,7 @@ final class Announcer: Sendable {
             }
             guard let last = page.activities.last else { return }
             for activity in page.activities {
-                core.broadcastChanges(activity)
+                await core.broadcastChanges(activity)
                 if activity.tables.contains("boards") { await core.broadcastBoards(activity) }
             }
             position.withLock { $0 = last.cursor }
@@ -143,7 +152,7 @@ extension Core {
         }
     }
 
-    func broadcastChanges(_ activity: FeedActivity) {
+    func broadcastChanges(_ activity: FeedActivity) async {
         var entities: [API.ChangeEntity] = []
         for table in activity.tables.sorted() {
             if let entity = Entities.told(ofTable: table), !entities.contains(entity) {
@@ -152,7 +161,7 @@ extension Core {
         }
         // Bookkeeping only (such as an activity's undone mark): nothing a client syncs.
         guard !entities.isEmpty else { return }
-        broadcast(
+        await tell(
             .changes(
                 API.ChangesEvent(
                     at: Date(),
@@ -172,7 +181,7 @@ extension Core {
             }
         }
         for change in changes ?? [] {
-            broadcast(
+            await tell(
                 .boardChanged(
                     API.BoardChangedEvent(
                         at: Date(), boardId: change.id, board: change.board, rev: Int(change.rev),
@@ -184,8 +193,8 @@ extension Core {
         }
     }
 
-    func broadcastAgentActivity(_ call: Announcer.AgentCall) {
-        broadcast(
+    func broadcastAgentActivity(_ call: Announcer.AgentCall) async {
+        await tell(
             .agentActivity(
                 API.AgentActivityEvent(
                     at: Date(), clientId: call.caller.id, clientName: call.caller.name,

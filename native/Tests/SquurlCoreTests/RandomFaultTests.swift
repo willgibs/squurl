@@ -26,7 +26,7 @@ import Testing
 
     /// The newest, and three that a migration goes through first.
     static let fixtures = [
-        "takes-2026-12", "searches-2026-12", "reads-2026-12", "pages-2026-12",
+        "hidden-2026-12", "searches-2026-12", "reads-2026-12", "pages-2026-12",
     ]
     static let folder = URL(filePath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().appending(path: "Fixtures/libraries")

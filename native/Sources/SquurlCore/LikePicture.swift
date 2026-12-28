@@ -66,7 +66,7 @@ extension Handlers {
         let measure = ImageVector.Measure(look.vector)
         let found = try await call.store.nearest(
             to: nil, sha256: look.sha256, method: look.vector.method,
-            filter: ItemFilter(params.filter ?? API.ItemFilter()),
+            filter: ItemFilter(params.filter ?? API.ItemFilter(), for: call.seer),
             limit: params.limit ?? similarDefault, distance: measure.distance(toStored:))
         return API.ItemsLikePictureResult(
             rows: layout(found), distances: distances(found), pages: pages(found.rows),

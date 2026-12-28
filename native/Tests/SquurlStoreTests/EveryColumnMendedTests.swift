@@ -11,7 +11,7 @@ import Testing
     typealias Made = SearchIndexAgainTests
 
     /// The one that needs no migration any more.
-    static let newest = "takes-2026-12"
+    static let newest = "hidden-2026-12"
     static var fixtures: [String] {
         get throws {
             try FileManager.default.contentsOfDirectory(

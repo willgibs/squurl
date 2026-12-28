@@ -7,7 +7,7 @@ enum SearchHandlers {
     static func list(_ call: Call, _: API.SearchesListParams) async throws -> API.SearchesListResult
     {
         API.SearchesListResult(
-            searches: try await call.store.keptSearches().map(API.KeptSearch.init))
+            searches: try await call.store.keptSearches(for: call.seer).map(API.KeptSearch.init))
     }
 
     static func create(_ call: Call, _ params: API.SearchesCreateParams) async throws

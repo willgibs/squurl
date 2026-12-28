@@ -81,6 +81,8 @@ enum Routes {
             Route.make(C.MovesStop.self, MoveHandlers.stop),
             Route.make(C.MovesList.self, MoveHandlers.list),
             Route.make(C.MovesFiles.self, MoveHandlers.files),
+            Route.make(C.CollectionsHide.self, Handlers.collectionsHide),
+            Route.make(C.CollectionsUnhide.self, Handlers.collectionsUnhide),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
@@ -103,14 +105,14 @@ enum Handlers {
     static func libraryInfo(_ call: Call, _: API.LibraryInfoParams) async throws
         -> API.LibraryInfoResult
     {
-        let counts = try await call.store.counts()
-        let cursor = try await call.store.feedCursor()
+        let counts = try await call.store.counts(for: call.seer)
+        let cursor = try await call.store.feedCursor(for: call.seer)
         let manifest = call.store.manifest
         return API.LibraryInfoResult(
             id: manifest.id, name: manifest.name, createdAt: manifest.createdAt,
             apiVersion: API.version, itemCount: counts.library, hiddenCount: counts.hidden,
             trashCount: counts.trashed, collectionCount: counts.collections, tagCount: counts.tags,
-            analysisPendingCount: try await call.store.analysisPendingCount(),
+            analysisPendingCount: try await call.store.analysisPendingCount(for: call.seer),
             latestCursor: API.SyncCursor(epoch: cursor.epoch, seq: Int(cursor.seq)),
             caller: call.caller,
             backup: call.caller.kind == .app ? call.core.backupState() : nil)
@@ -122,7 +124,7 @@ enum Handlers {
     static func libraryColors(_ call: Call, _ params: API.LibraryColorsParams) async throws
         -> API.LibraryColorsResult
     {
-        let filter = ItemFilter(params.filter ?? API.ItemFilter())
+        let filter = ItemFilter(params.filter ?? API.ItemFilter(), for: call.seer)
         var palettes = try await call.store.palettes(filter)
         // `palettes` leaves the filter's color to whoever asks.
         if let color = filter.color { palettes.removeAll { color.measure($0) == nil } }
@@ -135,12 +137,15 @@ enum Handlers {
         -> API.ItemsQueryResult
     {
         let cursors = call.core.queries
-        let epoch = try await call.store.feedCursor().epoch
+        let epoch = try await call.store.feedCursor(for: call.seer).epoch
         var queryID: Int
         var query: QueryCursors.Query
         var after: PageCursor?
         if let cursor = params.cursor {
-            guard let (id, known, position) = cursors.resolve(cursor, epoch: epoch) else {
+            guard
+                let (id, known, position) = cursors.resolve(
+                    cursor, epoch: epoch, client: call.caller.id)
+            else {
                 throw CoreError(.cursorExpired, "this cursor can no longer be used; query again")
             }
             (queryID, query, after) = (id, known, position)
@@ -149,7 +154,7 @@ enum Handlers {
             let missing: String? =
                 switch params.sort {
                 case .nearestColor where filter.color == nil: "nearest_color needs filter.color"
-                case .bestMatch where !ItemFilter(filter).asksForWords:
+                case .bestMatch where !ItemFilter(filter, for: call.seer).asksForWords:
                     "best_match needs filter.text"
                 default: nil
                 }
@@ -162,7 +167,7 @@ enum Handlers {
             query = QueryCursors.Query(
                 filter: filter, sort: params.sort ?? (filter.color == nil ? .newest : .nearestColor)
             )
-            queryID = cursors.remember(query)
+            queryID = cursors.remember(query, client: call.caller.id)
         }
         let limit = params.limit ?? defaultPage
         var page: ItemPage
@@ -171,13 +176,14 @@ enum Handlers {
             (page, closest) = try await Closest.page(call, query.filter, after: after, limit: limit)
         } else {
             page = try await call.store.queryLayout(
-                ItemFilter(query.filter), sort: ItemSort(query.sort), place: ColorOrder.stored,
+                ItemFilter(query.filter, for: call.seer), sort: ItemSort(query.sort),
+                place: ColorOrder.stored,
                 run: queryID, client: call.caller.id, after: after, limit: limit)
             if params.cursor == nil, params.closest == true,
                 let near = try await Closest.beyond(page, call, query.filter, limit: limit)
             {
                 query.closest = true
-                queryID = cursors.remember(query)
+                queryID = cursors.remember(query, client: call.caller.id)
                 (page, closest) = near
             }
         }
@@ -271,7 +277,7 @@ enum Handlers {
             let measure = ImageVector.Measure(vector)
             let found = try await call.store.nearest(
                 to: params.id, method: method,
-                filter: ItemFilter(params.filter ?? API.ItemFilter()),
+                filter: ItemFilter(params.filter ?? API.ItemFilter(), for: call.seer),
                 limit: params.limit ?? similarDefault, distance: measure.distance(toStored:))
             return API.ItemsSimilarResult(
                 rows: layout(found), distances: distances(found), pages: pages(found.rows),
@@ -300,8 +306,18 @@ enum Handlers {
         let boards =
             params.boards == true && call.session.options.boards
             ? try await call.store.boardsHolding(params.ids) : nil
+        var items = records.map(API.Item.init)
+        // An agent asks for none (`AgentSight`); a person may ask for one from where it is hidden.
+        if call.seer == .person {
+            let out = try await call.store.outOfSight(among: Set(items.map(\.id.rawValue)))
+            if !out.isEmpty {
+                for at in items.indices where out.contains(items[at].id.rawValue) {
+                    items[at].outOfSight = true
+                }
+            }
+        }
         return API.ItemsGetResult(
-            items: records.map(API.Item.init), missing: params.ids.filter { !found.contains($0) },
+            items: items, missing: params.ids.filter { !found.contains($0) },
             boards: boards)
     }
 
@@ -595,12 +611,24 @@ enum Handlers {
     static func collectionsList(_ call: Call, _: API.CollectionsListParams) async throws
         -> API.CollectionsListResult
     {
-        let collections = try await call.store.collectionInfos().map(API.Collection.init)
+        let all = try await call.store.collectionInfos(for: call.seer).map(
+            API.Collection.init)
         // Read after them: one that was deleted in between is not named.
         let to = try await call.store.savesTo()?.id
+        let own = Set(all.filter { $0.hiddenAt != nil }.map(\.id))
+        func isHidden(_ c: API.Collection) -> Bool {
+            own.contains(c.id) || c.parentId.map(own.contains) == true
+        }
+        let collections = all.filter { !isHidden($0) }
+        // The app has a place for them. The extension and a phone are the person's too, but show their
+        // lists to whoever looks on: they hear of the one that new saves go to, and of no other.
+        let hidden = all.filter {
+            isHidden($0)
+                && (call.caller.kind == .app || call.seer == .person && $0.id == to)
+        }
         return API.CollectionsListResult(
-            collections: collections,
-            savesTo: collections.contains { $0.id == to } ? to : nil)
+            collections: collections, hidden: hidden.isEmpty ? nil : hidden,
+            savesTo: (collections + hidden).contains { $0.id == to } ? to : nil)
     }
 
     static func collectionsSaveHere(_ call: Call, _ params: API.CollectionsSaveHereParams)
@@ -612,7 +640,7 @@ enum Handlers {
     }
 
     static func collection(_ call: Call, _ id: CollectionID) async throws -> API.Collection {
-        guard let info = try await call.store.collectionInfos([id]).first else {
+        guard let info = try await call.store.collectionInfos([id], for: call.seer).first else {
             throw CoreError.notFound("collection", id.rawValue)
         }
         return API.Collection(info)
@@ -638,6 +666,30 @@ enum Handlers {
         let activity = try await call.store.updateCollection(
             params.id, patch, expectedRev: params.expectedRev.map(Int64.init),
             context: call.context)
+        call.wrote(activity)
+        return API.CollectionResult(
+            collection: try await collection(call, params.id), activityId: activity)
+    }
+
+    static func collectionsHide(_ call: Call, _ params: API.CollectionsHideParams)
+        async throws -> API.CollectionsHideResult
+    {
+        let (now, activity) = try await call.store.setCollection(
+            params.id, hidden: true, context: call.context)
+        call.wrote(activity)
+        return API.CollectionsHideResult(
+            collection: try await collection(call, params.id), items: now.items,
+            stay: now.staying == 0
+                ? nil
+                : API.CollectionsStayInSight(items: now.staying, collections: now.holding),
+            activityId: activity)
+    }
+
+    static func collectionsUnhide(_ call: Call, _ params: API.CollectionsUnhideParams)
+        async throws -> API.CollectionResult
+    {
+        let (_, activity) = try await call.store.setCollection(
+            params.id, hidden: false, context: call.context)
         call.wrote(activity)
         return API.CollectionResult(
             collection: try await collection(call, params.id), activityId: activity)
@@ -686,7 +738,7 @@ enum Handlers {
     // MARK: Tags
 
     static func tagsList(_ call: Call, _: API.TagsListParams) async throws -> API.TagsListResult {
-        API.TagsListResult(tags: try await call.store.tagInfos().map(API.Tag.init))
+        API.TagsListResult(tags: try await call.store.tagInfos(for: call.seer).map(API.Tag.init))
     }
 
     static func tag(_ call: Call, _ id: TagID) async throws -> API.Tag {
@@ -702,8 +754,10 @@ enum Handlers {
             named: params.name, params.itemIds, origin: call.tagOrigin,
             confidence: params.confidence, context: call.context)
         call.wrote(result.activity)
+        var tag = try await tag(call, result.tag)
+        if let new = result.newAs { (tag.name, tag.createdAt, tag.color) = (new.name, new.at, nil) }
         return API.TagsAddResult(
-            tag: try await tag(call, result.tag), created: result.created, added: result.added,
+            tag: tag, created: result.created, added: result.added,
             alreadyTagged: result.alreadyTagged, missing: result.missing,
             activityId: result.activity)
     }
@@ -764,7 +818,7 @@ enum Handlers {
     {
         let page = try await call.store.activities(
             batch: params.batchId, client: params.clientId, before: params.before,
-            changesOnly: params.changes ?? false, limit: params.limit ?? 50)
+            changesOnly: params.changes ?? false, limit: params.limit ?? 50, for: call.seer)
         // Who undid an activity and when, from the undo's own row (contract 0.16.0).
         let undos = try await call.store.undoRecords(of: page.activities)
         // An activity keeps its client's name; one written before 0.10.0 takes the name now.
@@ -829,6 +883,7 @@ enum Handlers {
             }
             target = .batch(b.id)
         }
+        try await call.store.checkUndo(target, for: call.seer)
         let steps: [UndoStep]
         do {
             var moved: (batch: BatchID, items: Int)?
@@ -851,6 +906,9 @@ enum Handlers {
             if !again.isEmpty { await call.core.moves.cameAgain(again) }
         } catch StoreError.notFound(let what) {
             throw CoreError(.notFound, "nothing to undo: \(what)")
+        } catch StoreError.undoDependsOnLater where call.seer == .agent {
+            // The words name what was added, which an agent may not be able to know of.
+            throw StoreError.somethingStands
         }
         for step in steps { call.wrote(step.activity) }
         // An item brought back may be one whose picture was never read. Ingest says so when it
@@ -887,9 +945,19 @@ enum Handlers {
         let batch = try await call.store.changes(
             after: params.cursor.map { FeedCursor(epoch: $0.epoch, seq: Int64($0.seq)) },
             limit: params.limit ?? 500,
-            excluding: params.excludeOwn == true ? call.caller.id : nil, tables: tables)
+            excluding: params.excludeOwn == true ? call.caller.id : nil, tables: tables,
+            for: call.seer)
+        // An agent does not hear that something out of sight changed.
+        let out =
+            call.seer == .person
+            ? []
+            : try await call.store.outOfSight(
+                among: Set(batch.changes.flatMap { IDText.ids(inKey: $0.entityID) }))
         return API.SyncChangesResult(
             changes: batch.changes.compactMap { change in
+                guard
+                    out.isEmpty || !IDText.ids(inKey: change.entityID).contains(where: out.contains)
+                else { return nil }
                 guard let entity = Entities.entity(forTable: change.entity) else { return nil }
                 return API.Change(
                     seq: Int(change.seq), entity: entity, key: change.entityID,
@@ -943,6 +1011,8 @@ enum Handlers {
                 case .created(let id)?: return .created(API.UpsertCreated(index: index, id: id))
                 case .updated(let id)?: return .updated(API.UpsertUpdated(index: index, id: id))
                 case .unchanged(let id)?:
+                    // The record had it before, also when it is out of sight now.
+                    call.mayName(id.rawValue)
                     return .unchanged(API.UpsertUnchanged(index: index, id: id))
                 case .conflict(let id, let reason)?:
                     return .conflict(

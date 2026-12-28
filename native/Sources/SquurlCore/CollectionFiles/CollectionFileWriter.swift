@@ -23,8 +23,8 @@ struct CollectionFileWriter: Sendable {
     }
 
     /// Nil when there is no such collection.
-    init?(_ id: CollectionID, in store: LibraryStore) async throws {
-        guard let collection = try await store.sentCollection(id) else { return nil }
+    init?(_ id: CollectionID, in store: LibraryStore, for seer: Seer = .person) async throws {
+        guard let collection = try await store.sentCollection(id, for: seer) else { return nil }
         self.store = store
         self.collection = collection
     }
@@ -57,7 +57,7 @@ struct CollectionFileWriter: Sendable {
     func gather() async -> Gathered {
         var gathered = Gathered()
         let shown = collection.items.filter { !$0.isHidden }
-        gathered.leftOut.hidden = collection.items.count - shown.count
+        gathered.leftOut.hidden = collection.items.count - shown.count + collection.unseen
         guard shown.count <= API.Limits.collectionFileItemsMax else {
             // More than a file takes: that is all there is to say, and nobody is to wait for it.
             gathered.items = shown.map { Going(item: $0) }
