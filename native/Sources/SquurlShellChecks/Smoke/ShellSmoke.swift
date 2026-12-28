@@ -680,6 +680,7 @@ enum ShellSmoke {
             try await checkCollectionFile(host, check)
             await checkBoardPicture(host, library, check)
             await checkBoardPDF(library, check)
+            await checkBoardMovie(library, check)
 
             begin("a title typed as the library closes")
             await checkLeaving(host, library, check)

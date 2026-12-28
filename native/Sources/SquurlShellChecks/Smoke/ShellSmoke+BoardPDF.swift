@@ -115,7 +115,7 @@ extension ShellSmoke {
 
     /// The words a picture's place is found by among the bytes of a file.
     private static let datum = Data("SmokePlace".utf8)
-    private static let photographed = photograph()
+    static let photographed = photograph()
     private static let photographer = "Lena Orsund"
 
     /// Every JPEG in the PDF, as anyone could take it out.
