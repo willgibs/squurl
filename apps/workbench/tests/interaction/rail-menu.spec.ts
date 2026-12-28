@@ -29,6 +29,7 @@ test("a collection's row has the menu of its page", async ({ page }) => {
     "Move Up",
     "Move Down",
     "Move Into",
+    "Hide",
     "Delete Collection",
   ]);
   // While it is open one sees whose it is.

@@ -17,6 +17,10 @@ export function fullName(c: Pick<Collection, "name">): string {
   return cleanUntrustedText(c.name, NAME_MAX) || "Untitled";
 }
 
+/** How many items its page shows: one that is hidden itself is in it and not shown there. */
+export const shownItems = (c: Pick<Collection, "itemCount" | "hiddenItems">): number =>
+  c.itemCount - (c.hiddenItems ?? 0);
+
 /** Said when it changes where new items go: to a collection by its name, or to the Inbox again. */
 export const savesWords = (name: string | null): string =>
   name === null ? "New items go to the Inbox again" : `New items go to ${name} now`;

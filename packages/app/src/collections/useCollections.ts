@@ -30,6 +30,10 @@ export interface CollectionActs {
   move(c: Collection, shown: readonly Collection[], toIndex: number): Promise<void>;
   /** Has new saves go to `c`, or to the Inbox again for null. */
   saveHere(c: Collection | null): Promise<void>;
+  /** Keeps `c` out of sight, with the collections inside it (`all` is the list it is in). */
+  hide(c: Collection, all: readonly Collection[]): Promise<void>;
+  /** Brings `c` back to where it was. */
+  unhide(c: Collection): Promise<void>;
   /** Deletes `c` and the collections inside it (`all` is the list it is in). */
   remove(c: Collection, all: readonly Collection[]): Promise<void>;
 }
@@ -108,6 +112,8 @@ export function useCollections({
       nest: ask("nest"),
       move: ask("move"),
       saveHere: ask("saveHere"),
+      hide: ask("hide"),
+      unhide: ask("unhide"),
       remove: ask("remove"),
     };
   }, [client, store, toast]);

@@ -6,6 +6,7 @@ import type {
   BatchID,
   Collection,
   CollectionID,
+  CollectionsHideResult,
   CollectionsUpdateParams,
   HexColor,
   UndoTarget,
@@ -49,6 +50,24 @@ export async function deleteCollection(
 ): Promise<{ deletedIds: CollectionID[]; undo?: UndoTarget }> {
   const r = await client.call("collections.delete", { id });
   return { deletedIds: r.deletedIds, ...wrote(r.activityId) };
+}
+
+/** Keeps a collection out of sight, with those inside it and every item no other one holds. */
+export async function hideCollection(
+  client: CoreClient,
+  id: CollectionID,
+): Promise<CollectionsHideResult & { undo?: UndoTarget }> {
+  const r = await client.call("collections.hide", { id });
+  return { ...r, ...wrote(r.activityId) };
+}
+
+/** Brings a hidden collection back to the place it had. */
+export async function unhideCollection(
+  client: CoreClient,
+  id: CollectionID,
+): Promise<CollectionResult> {
+  const r = await client.call("collections.unhide", { id });
+  return { collection: r.collection, ...wrote(r.activityId) };
 }
 
 /** The collections that share a parent with `c`, in the core's order (position). */

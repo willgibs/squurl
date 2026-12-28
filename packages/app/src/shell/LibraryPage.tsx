@@ -24,6 +24,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
+import type { MenuAnchor } from "../collections/Shelf.tsx";
+import type { Shelves } from "../collections/shelves.ts";
 import { type GridHandle, MasonryGrid } from "../grid/index.ts";
 import { usePart } from "../lazy.ts";
 import type { VisitsBoard } from "../links/board.ts";
@@ -171,10 +173,14 @@ export interface LibraryPageProps {
   /** The collection that shows, or null; and all of them, for those inside it. */
   collection: Collection | null;
   collections: readonly Collection[];
+  /** Those out of sight; what the Hidden view shows of them, on top; and what brings one back. */
+  hidden: readonly Collection[];
+  shelves: Shelves | null;
+  onUnhide(c: Collection): void;
   /** The kept search that shows, and what is done with it. */
   kept: KeptSearches;
   /** Opens the menu of the collection or the kept search that shows. */
-  onMenu(of: KeptSearch | Collection, from: Element): void;
+  onMenu(of: KeptSearch | Collection, from: MenuAnchor): void;
   /** The collection that new items go to, and what ends that. */
   savesTo: Collection | null;
   onSavesEnd(): void;
@@ -251,6 +257,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
 
   const { trashedBoards } = p;
   const withBoards = inTrash && trashedBoards !== null;
+  const withHidden = view === "hidden" && p.hidden.length > 0 && !narrowed(at);
   const deleting = inTrash ? p.deleting : undefined;
   const { closest } = rows;
   const closestLine = usePart(smallPart, closest !== null)?.closestLine;
@@ -292,7 +299,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   // A line of Activity whose items show is the head of its page, where nothing else has one.
   const change = collection || kept ? null : changeOf(search.chips);
   const further = search.text !== "" || search.kinds.length > 0 || search.chips.length > 1;
-  const headed = collection !== null || kept !== null || withBoards || change !== null;
+  const headed =
+    collection !== null || kept !== null || withBoards || withHidden || change !== null;
   const Heads = usePart(smallPart, headed);
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
@@ -332,6 +340,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   ) : elsewhere && SavesElsewhere ? (
     <SavesElsewhere
       c={elsewhere}
+      isHidden={p.hidden.some((x) => x.id === elsewhere.id)}
       onOpen={() => {
         at.go({ view: collectionView(elsewhere.id) });
         requestAnimationFrame(() => grid.current?.focus());
@@ -352,6 +361,12 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         Save Picture
       </Button>
     ) : undefined;
+  const isOut = (c: Collection) => p.hidden.some((x) => x.id === c.id);
+  const openCollection = (c: Collection) => {
+    at.go({ view: collectionView(c.id) });
+    // The link pressed goes with the page it was on.
+    requestAnimationFrame(() => grid.current?.focus());
+  };
   const emptyTrash = deleting ? undefined : (
     <Button
       variant="neutral"
@@ -381,14 +396,21 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
         <Heads.CollectionHead
           key={collection.id}
           c={collection}
-          collections={p.collections}
+          collections={isOut(collection) ? [...p.collections, ...p.hidden] : p.collections}
           total={status.state === "ready" && !error ? status.total : null}
           narrowed={narrowed(at)}
-          onOpen={(c) => {
-            at.go({ view: collectionView(c.id) });
-            // The link pressed goes with the page it was on.
-            requestAnimationFrame(() => grid.current?.focus());
-          }}
+          onOpen={openCollection}
+          hidden={
+            isOut(collection)
+              ? {
+                  onUnhide: collection.hiddenAt ? () => p.onUnhide(collection) : undefined,
+                  onUp: () => {
+                    at.go({ view: "hidden" });
+                    requestAnimationFrame(() => grid.current?.focus());
+                  },
+                }
+              : undefined
+          }
           area={area}
           onRoom={setHeadRoom}
           onMenu={(from) => p.onMenu(collection, from)}
@@ -409,6 +431,18 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             />
           ) : null}
         </Heads.CollectionHead>
+      ) : withHidden && Heads ? (
+        <Heads.HiddenHead
+          collections={p.collections}
+          hidden={p.hidden}
+          searches={p.snap?.searches ?? []}
+          shelves={p.shelves}
+          hiddenCount={p.snap?.info?.hiddenCount}
+          area={area}
+          onRoom={setHeadRoom}
+          onOpen={openCollection}
+          onMenu={p.onMenu}
+        />
       ) : change && Heads ? (
         <Heads.ActivityHead
           key={change.row}
@@ -552,7 +586,7 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
       ) : status.state !== "loading" && status.total === 0 && kept && !p.kept.changed ? (
         // Pictures are still being read: the line at the end stands alone, as in any search.
         Heads && likeAnswer?.state !== "pending" && <Heads.NothingYet />
-      ) : status.state !== "loading" && status.total === 0 && !withBoards ? (
+      ) : status.state !== "loading" && status.total === 0 && !withBoards && !withHidden ? (
         <Nothing
           view={at}
           rows={rows}

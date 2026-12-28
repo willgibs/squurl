@@ -73,6 +73,8 @@ const SETTLE_MS = 90;
 
 export interface CollectionsViewProps {
   collections: readonly Collection[];
+  /** Those out of sight, which have no shelf here. */
+  hidden: readonly Collection[];
   /** The one that new items go to. */
   savesTo: CollectionID | null;
   searches: readonly KeptSearch[];
@@ -283,8 +285,9 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     if (view.height > 0 && !fast) shelves.store.want(wanted);
   }, [shelves, wantedKey, view.height, fast]);
   useLayoutEffect(() => {
-    shelves.store.follow(collections, itemOrder, p.hiddenCount, p.searches);
-  }, [shelves, collections, itemOrder, p.hiddenCount, p.searches]);
+    // The hidden ones too, so that what the Hidden view read of them is kept.
+    shelves.store.follow([...collections, ...p.hidden], itemOrder, p.hiddenCount, p.searches);
+  }, [shelves, collections, p.hidden, itemOrder, p.hiddenCount, p.searches]);
   // What a search is found to hold here gives it its picture.
   const { searches: marks } = useContext(CollectionPicturesContext);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` says that a shelf was read.
@@ -366,7 +369,8 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
     void ctl.move(c, base, at);
   };
 
-  const remove = (c: Shelved) => {
+  /** Takes one away, by its deletion or by hiding it. */
+  const remove = (c: Shelved, act: "remove" | "hide" = "remove") => {
     // Focus moves to the next shelf that survives (the collections inside `c` go with it).
     const i = shown.findIndex((x) => x.id === c.id);
     const survives = (x: Shelved) => x.id !== c.id && (isSearchShelf(x) || x.parentId !== c.id);
@@ -374,7 +378,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
       shown.slice(i + 1).find(survives) ?? [...shown.slice(0, i)].reverse().find(survives) ?? null;
     if (next) focusShelf(next.id);
     if (isSearchShelf(c)) kept.remove(c.id);
-    else void ctl.remove(c, collections);
+    else void ctl[act](c, collections);
   };
 
   const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -636,6 +640,7 @@ function ShelvesPage(p: CollectionsViewProps & { shelves: Shelves }): ReactEleme
             onMove={(d) => moveBy(menuOf, d)}
             all={collections}
             onNest={(parent) => void ctl.nest(menuOf, parent)}
+            onHide={() => remove(menuOf, "hide")}
             onDelete={() => remove(menuOf)}
           />
         ) : null}

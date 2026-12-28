@@ -5,6 +5,7 @@
 // because each file more is a request more where the demo runs.
 export { PictureTextMatches, SearchPictures } from "@squurl/data";
 export { CollectionsView } from "../collections/CollectionsView.tsx";
+export { HiddenHead } from "../collections/HiddenHead.tsx";
 export { NewCollectionDialog } from "../collections/NewCollectionDialog.tsx";
 export { Shelves } from "../collections/shelves.ts";
 export { dropWords, giveTo } from "../searches/give.ts";

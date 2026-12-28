@@ -1,8 +1,8 @@
-// What says where new items go while it is not the Inbox: in the head of the collection they go to, and
+// What a collection's head says beside its count. Where new items go while it is not the Inbox: in the head of the collection they go to, and
 // in the Inbox they do not come to. Each ends it on the spot.
 import type { Collection } from "@squurl/api/types";
 import { Icon } from "@squurl/ui";
-import { Inbox } from "lucide-react";
+import { EyeOff, Inbox } from "lucide-react";
 import type { ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { SAVES_HERE } from "./messages.ts";
@@ -32,13 +32,45 @@ export function SavesHere({ onEnd }: { onEnd(): void }): ReactElement {
   );
 }
 
-/** The Inbox's line: which collection has its place. */
+/** In the head of a hidden collection: that it is, or with which one, and what brings it back. */
+export function HiddenSign(p: {
+  /** The one it lies in. */
+  with: Collection | undefined;
+  onUnhide: (() => void) | undefined;
+}): ReactElement {
+  const { onUnhide } = p;
+  return (
+    <span className="sq-saves">
+      {/* Alone at the top level its name says it already: "Hidden / Northlight". */}
+      {onUnhide && !p.with ? null : (
+        <>
+          <Icon icon={EyeOff} size={14} />
+          <span>{onUnhide || !p.with ? "Hidden" : `Hidden with ${displayName(p.with)}`}</span>
+        </>
+      )}
+      {onUnhide ? (
+        <button
+          type="button"
+          className="sq-unbutton sq-shell-head-link sq-saves-stop"
+          data-alone={p.with ? undefined : ""}
+          onClick={(e) => e.detail <= 1 && onUnhide()}
+        >
+          Unhide
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/** The Inbox's line: which collection has its place. A hidden one is not named there. */
 export function SavesElsewhere({
   c,
+  isHidden,
   onOpen,
   onEnd,
 }: {
   c: Collection;
+  isHidden: boolean;
   onOpen(): void;
   onEnd(): void;
 }): ReactElement {
@@ -55,9 +87,14 @@ export function SavesElsewhere({
           onOpen();
         }}
       >
-        <span className="sq-shell-head-link-name">{fullName(c)}</span>
+        <span className="sq-shell-head-link-name">
+          {isHidden ? "a hidden collection" : fullName(c)}
+        </span>
       </a>
-      <Stop label={`Stop Saving New Items to ${displayName(c)}`} onEnd={onEnd} />
+      <Stop
+        label={`Stop Saving New Items to ${isHidden ? "a Hidden Collection" : displayName(c)}`}
+        onEnd={onEnd}
+      />
     </span>
   );
 }

@@ -284,6 +284,12 @@ export function Shell({
   useEffect(() => connectHost(host, notice), [host, notice]);
   const { store, snap } = useLibrary(client, library);
   const collections = snap?.collections ?? NO_COLLECTIONS;
+  const hidden = snap?.hidden ?? NO_COLLECTIONS;
+  // Those out of sight too, for what the person has open or set: never for a list to choose from.
+  const everyCollection = useMemo(
+    () => (hidden.length > 0 ? [...collections, ...hidden] : collections),
+    [collections, hidden],
+  );
   const closed = snap?.status === "error";
   // The library is somewhere else, or on its way: nothing failed.
   const away =
@@ -382,15 +388,21 @@ export function Shell({
   });
   const inTrash = mode === "library" && view === "trash";
   const openId = collectionOf(view);
-  const openCollection = (openId && collections.find((c) => c.id === openId)) || null;
-  // Deleted while it shows, a collection gives way to the library, with what was searched for in it.
+  const openCollection = (openId && everyCollection.find((c) => c.id === openId)) || null;
+  const isUnseen = openCollection !== null && hidden.includes(openCollection);
+  // Deleted or hidden while it shows, a collection gives way to the library, with what was searched for in it.
   const { become } = at;
-  const wasShown = useRef<CollectionID | null>(null);
+  const wasShown = useRef<{ id: CollectionID; hidden: boolean } | null>(null);
   const isListed = snap?.status === "ready";
   useEffect(() => {
-    if (openCollection) wasShown.current = openCollection.id;
-    else if (openId && openId === wasShown.current && isListed) become("all");
-  }, [openCollection, openId, isListed, become]);
+    const was = wasShown.current?.id === openId ? wasShown.current : null;
+    if (openCollection && !(isUnseen && was?.hidden === false))
+      wasShown.current = { id: openCollection.id, hidden: isUnseen };
+    else if (was && isListed) {
+      wasShown.current = null;
+      become("all");
+    }
+  }, [openCollection, isUnseen, openId, isListed, become]);
   const error = libraryError ?? (isAway(rows.error) ? null : rows.error);
 
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
@@ -792,10 +804,16 @@ export function Shell({
     keep: !samples.session,
     now:
       stage.id !== null
-        ? shownItem && !shownItem.hiddenAt && !shownItem.trashedAt && !sorting && !rediscover.on
+        ? shownItem &&
+          !shownItem.hiddenAt &&
+          !shownItem.outOfSight &&
+          !shownItem.trashedAt &&
+          !sorting &&
+          !rediscover.on
           ? shownItem.id
           : null
-        : (at.board ?? (mode === "library" ? (collectionOf(view) ?? searchOf(view)) : null)),
+        : (at.board ??
+          (mode === "library" && !isUnseen ? (collectionOf(view) ?? searchOf(view)) : null)),
   });
   const palettePlace: Place =
     stage.id !== null
@@ -1098,10 +1116,11 @@ export function Shell({
     undo,
     notice,
   });
-  const savesTo = collections.find((c) => c.id === snap?.savesTo) ?? null;
+  const savesTo = everyCollection.find((c) => c.id === snap?.savesTo) ?? null;
   const endSaves = () => void collectionsPage.saveHere(null);
   const rowMenu = useRowMenu({
     collections,
+    hidden,
     savesTo: savesTo?.id ?? null,
     ctl: collectionsPage,
     searches: snap?.searches ?? NO_SEARCHES,
@@ -1635,6 +1654,9 @@ export function Shell({
         selection={selection}
         collection={openCollection}
         collections={collections}
+        hidden={hidden}
+        shelves={collectionsPage.shelves}
+        onUnhide={(c) => void collectionsPage.unhide(c)}
         kept={kept}
         onMenu={rowMenu.onPage}
         savesTo={savesTo}
@@ -1665,6 +1687,7 @@ export function Shell({
       ) : (
         <Asked.CollectionsView
           collections={collections}
+          hidden={hidden}
           savesTo={savesTo?.id ?? null}
           searches={snap?.searches ?? NO_SEARCHES}
           kept={kept}
@@ -1848,7 +1871,9 @@ export function Shell({
           <Rail
             over={rail.over}
             onHide={rail.onToggle}
-            view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
+            view={
+              mode !== "library" ? ("none" as ViewId) : tagId ? "all" : isUnseen ? "hidden" : view
+            }
             onView={showRow}
             rediscover={railRediscover}
             collections={collections}
@@ -1857,6 +1882,7 @@ export function Shell({
             sort={sort.rail}
             hiddenBin={
               (snap?.info?.hiddenCount ?? 0) > 0 ||
+              hidden.length > 0 ||
               dragging ||
               (mode === "library" && view === "hidden")
             }
@@ -2065,7 +2091,8 @@ export function Shell({
                   stage={sorting || day ? { ...stage, show: showSave } : stage}
                   inspector={label}
                   page={page}
-                  collections={collections}
+                  // A hidden collection is named on an item only from within one.
+                  collections={isUnseen ? everyCollection : collections}
                   tags={snap?.tags ?? []}
                   library={store}
                   mediaOf={mediaOf}
@@ -2189,7 +2216,7 @@ export function Shell({
               <After.SavesNotice
                 library={store}
                 libraryId={ownId}
-                collections={collections}
+                collections={everyCollection}
                 savesTo={savesTo}
                 toast={toast}
               />

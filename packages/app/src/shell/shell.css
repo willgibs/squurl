@@ -787,6 +787,9 @@ button.sq-first-days-way:hover {
   margin-left: 6px;
   color: var(--sq-text-secondary);
 }
+.sq-saves .sq-saves-stop[data-alone] {
+  margin-left: 0;
+}
 .sq-saves .sq-saves-stop:hover {
   color: var(--sq-text-primary);
 }

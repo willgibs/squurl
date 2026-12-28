@@ -7,15 +7,18 @@ import {
   applyReorder,
   createCollection,
   deleteCollection,
+  hideCollection,
   isSiblingsChanged,
   PartialChangeError,
   reorderCollections,
   reorderPlan,
+  unhideCollection,
   updateCollection,
   withChildren,
   withOptimisticCollections,
 } from "@squurl/data";
 import { plural } from "../shell/messages.ts";
+import { hidWords, stayHiddenWords } from "./hiddenWords.ts";
 import { displayName, savesWords, typedName } from "./names.ts";
 import type { CollectionActOptions, CollectionActs } from "./useCollections.ts";
 
@@ -170,10 +173,33 @@ export function collectionActs({
     }
   };
 
-  const remove = (c: Collection, all: readonly Collection[]) => {
+  const hide = async (c: Collection, all: readonly Collection[]) => {
     const inside = withChildren(all, c.id).filter((x) => x.id !== c.id);
+    try {
+      const r = await withOptimisticCollections(
+        store,
+        (list) => list.filter((x) => x.id !== c.id && x.parentId !== c.id),
+        () => hideCollection(client, c.id),
+      );
+      if (r.undo) toast(hidWords(c, inside, r), r.undo);
+    } catch (e) {
+      toast(`Could not hide the collection: ${message(e)}`);
+    }
+  };
+
+  const unhide = (c: Collection) =>
+    change(
+      "Could not unhide the collection",
+      null,
+      () => unhideCollection(client, c.id),
+      `${displayName(c)} is back where it was`,
+    );
+
+  const remove = (c: Collection, all: readonly Collection[]) => {
+    const inside = withChildren(all, c.id).filter((x) => x.id !== c.id && !x.hiddenAt);
     const name = displayName(c);
-    // Collections inside it go too (collections.delete): say so, and Undo brings all back.
+    // Collections inside it go too (collections.delete): say so, and Undo brings all back. One that is
+    // hidden itself stays hidden.
     const done =
       inside.length === 0
         ? `Deleted the collection ${name}`
@@ -182,15 +208,33 @@ export function collectionActs({
           : `Deleted the collection ${name} and the ${inside.length} collections inside it`;
     // New items went to one of them: this says it, so the notice that stands for others' does not.
     const { savesTo } = store?.getSnapshot() ?? {};
+    // Its items are in no collection then, or in those in sight.
+    const comes = store?.getSnapshot().hidden.some((x) => x.id === c.id) && c.itemCount > 0;
+    const stays = store?.getSnapshot().hidden.filter((x) => x.parentId === c.id && x.hiddenAt);
+    const said = [done, comes ? "Its items are in sight again" : "", stayHiddenWords(stays ?? [])]
+      .filter(Boolean)
+      .join(". ");
     const ends = store && savesTo && [c, ...inside].some((x) => x.id === savesTo);
     if (ends) store.savesEndSaid = savesTo;
     return change(
       "Could not delete the collection",
       (list) => list.filter((x) => x.id !== c.id && x.parentId !== c.id),
       () => deleteCollection(client, c.id),
-      ends ? `${done}. ${savesWords(null)}` : done,
+      ends ? `${said}. ${savesWords(null)}` : said,
     );
   };
 
-  return { create, createWith, rename, setColor, setCover, nest, move, saveHere, remove };
+  return {
+    create,
+    createWith,
+    rename,
+    setColor,
+    setCover,
+    nest,
+    move,
+    saveHere,
+    hide,
+    unhide,
+    remove,
+  };
 }

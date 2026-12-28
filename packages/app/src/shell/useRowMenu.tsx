@@ -28,6 +28,7 @@ export interface RowMenus {
 /** The menus of the sidebar's rows (RowMenu.tsx), and the field that renames one in its place. */
 export function useRowMenu(o: {
   collections: readonly Collection[];
+  hidden: readonly Collection[];
   savesTo: CollectionID | null;
   ctl: CollectionsController;
   searches: readonly KeptSearch[];
@@ -72,6 +73,7 @@ export function useRowMenu(o: {
         at={at}
         onClose={() => setAt(null)}
         collections={o.collections}
+        hidden={o.hidden}
         savesTo={o.savesTo}
         ctl={ctl}
         searches={o.searches}

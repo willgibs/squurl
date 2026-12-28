@@ -23,7 +23,7 @@ test("names the collection and what is inside it; a press goes in, the parent's 
   await expect(page.locator(".sq-shell-head")).toContainText("5 items");
   await expect(field(page)).toHaveAttribute("placeholder", "Search Typography");
   const inside = page.getByRole("navigation", { name: "Inside Typography" });
-  await inside.getByRole("link", { name: "Motion, 2 items" }).focus();
+  await inside.getByRole("link", { name: "Motion, 1 item" }).focus();
   await page.keyboard.press("Enter");
   await expect(heading(page)).toHaveText("Typography / Motion");
   await expect(field(page)).toHaveAttribute("placeholder", "Search Motion");
@@ -60,7 +60,7 @@ test("the name scrolls away with the cards; focus on it brings it back; a wheel 
   await open(page, "opened-parent");
   const gap = async () => (await cardTop(page)) - ((await heading(page).boundingBox())?.y ?? 0);
   const rest = await gap();
-  const link = page.getByRole("link", { name: "Motion, 2 items" });
+  const link = page.getByRole("link", { name: "Motion, 1 item" });
   await link.hover();
   await page.mouse.wheel(0, 60);
   await expect.poll(() => top(page)).toBe(60);
@@ -103,7 +103,7 @@ test("the collections past the twelfth wait behind one button, which hands focus
 
 test("items dragged onto a collection inside are added to it", async ({ page }) => {
   await open(page, "opened-parent");
-  const link = page.getByRole("link", { name: "Motion, 2 items" });
+  const link = page.getByRole("link", { name: "Motion, 1 item" });
   const from = await page.locator(".sq-grid [data-idx='0']").boundingBox();
   const to = await link.boundingBox();
   if (!from || !to) throw new Error("no boxes");
@@ -113,7 +113,7 @@ test("items dragged onto a collection inside are added to it", async ({ page }) 
   await page.mouse.move(to.x + 30, to.y + 10, { steps: 8 });
   await expect(link).toHaveAttribute("data-drop-target", "");
   await page.mouse.up();
-  await expect(page.getByRole("link", { name: "Motion, 3 items" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Motion, 2 items" })).toBeVisible();
 });
 
 test("an empty collection keeps its name over the empty state and counts nothing", async ({
