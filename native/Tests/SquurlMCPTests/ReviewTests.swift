@@ -117,6 +117,20 @@ import Testing
         #expect(out.first?["id"] == 3 && out.first?["result"] != nil)
     }
 
+    /// An agent app may write its first lines in one go. Requests are answered side by side, and a call
+    /// must not come before the `initialize` that was written ahead of it.
+    @Test func aCallRightBehindInitializeIsAnswered() async {
+        for _ in 0..<500 {
+            let h = harness()
+            h.server.receive(
+                Data(
+                    #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#
+                        .utf8))
+            let answers = await h.send(#"{"jsonrpc":"2.0","id":2,"method":"prompts/list"}"#)
+            #expect(answers.count == 2 && answers.allSatisfy { $0["error"] == nil })
+        }
+    }
+
     @Test func strayWritesToStandardOutputGoToTheDiagnosticsChannel() throws {
         var fake = [Int32](repeating: 0, count: 2)
         var diagnostics = [Int32](repeating: 0, count: 2)
