@@ -28,6 +28,12 @@ const UP_MS = 4;
 const NAMED_MS = 80;
 /** A seek that never ends (a file gone meanwhile) is given up. */
 const LOST_MS = 4000;
+/** A seek that takes longer may be waiting for a part of the file that nobody reads. */
+const STUCK_MS = 500;
+/** A picture so near to the moment that was asked for, in seconds, is that one or as good. */
+const NEAR_S = 0.05;
+/** So often at most is a jump helped on its way; after that, what is seen stays. */
+const HELPS = 4;
 /** Without the frames' times, the next one is looked for in steps of this many seconds. */
 const FEEL = 0.008;
 
@@ -290,6 +296,11 @@ export abstract class Reel {
 
 type Aim = "middle" | "start" | "end";
 
+/** WebKit gives a video's tracks, Chromium does not. */
+interface WithTracks {
+  readonly videoTracks?: { readonly [i: number]: { selected: boolean } };
+}
+
 export class FilmReel extends Reel {
   private readonly v: HTMLVideoElement;
   private readonly reading = new AbortController();
@@ -305,6 +316,15 @@ export class FilmReel extends Reel {
   private stop: (() => void) | null = null;
   private watching = 0;
   private turning: ReturnType<typeof setTimeout> | undefined;
+  private stuck: ReturnType<typeof setTimeout> | undefined;
+  private proving: ReturnType<typeof setTimeout> | undefined;
+  /** The time it was sent to last, which one of its trips that is, and the frame that is seen. */
+  private aimed = 0;
+  private trip = 0;
+  private shown = 0;
+  /** What is left of the help for this jump, and whether it has read anew since it was asked. */
+  private helps = 0;
+  private anew = false;
   /** When it was sent back to a stretch's start, and how long that takes here. */
   private turnedAt = 0;
   private takes = TURN_MS;
@@ -314,6 +334,7 @@ export class FilmReel extends Reel {
   constructor(v: HTMLVideoElement, changed: () => void, drew: () => void) {
     super(changed, drew);
     this.v = v;
+    v.addEventListener("seeked", this.arrived);
     this.watch();
   }
 
@@ -336,6 +357,74 @@ export class FilmReel extends Reel {
     if (this.times && this.any) this.frame = frameAt(this.times, this.named);
   }
 
+  /** To another time, in seconds. Every seek goes this way. */
+  private goTo(time: number): void {
+    this.aimed = time;
+    this.trip++;
+    this.v.currentTime = time;
+    this.lookAfter(STUCK_MS);
+  }
+
+  /**
+   * The Mac's player reads a film a little ahead and then rests. While it is paused it can miss that a
+   * seek needs more than was read: then that seek never ends, nor does any after it. Its picture taken
+   * from it and given back in one go, it begins to read anew, where it was to be, and stays paused
+   * (docs/notes/shell-and-webkit.md). A seek that is only slow then starts over as well, so each look
+   * is twice as late as the one before.
+   */
+  private lookAfter(ms: number): void {
+    this.stuck ??= setTimeout(() => {
+      this.stuck = undefined;
+      if (this.gone || !this.v.seeking) return;
+      if (this.v.paused) this.readAnew();
+      if (ms < STUCK_MS * 2 ** (HELPS - 1)) this.lookAfter(ms * 2);
+    }, ms);
+  }
+  private readAnew(): void {
+    const picture = (this.v as WithTracks).videoTracks?.[0];
+    if (!picture) return;
+    this.anew = true;
+    picture.selected = false;
+    picture.selected = true;
+  }
+
+  private readonly arrived = () => {
+    clearTimeout(this.stuck);
+    this.stuck = undefined;
+    // Asked again meanwhile, it is on its way already.
+    if (this.v.seeking) this.lookAfter(STUCK_MS);
+    else void this.proveSoon(this.trip);
+  };
+
+  /** The frame comes a little after `seeked`; three ticks of the screen are enough for it. */
+  private async proveSoon(trip: number): Promise<void> {
+    for (let i = 0; i < 3; i++) await tick();
+    await this.prove(trip);
+  }
+
+  /**
+   * A seek can also end and leave the picture that was there. Asked for the same place again it shows
+   * it, and if not, once it has read anew. A step looks after its own frame. The frames' times are read
+   * from the file only where the picture is in doubt.
+   */
+  private async prove(trip: number): Promise<void> {
+    const { v } = this;
+    const over = () =>
+      this.gone || trip !== this.trip || !v.paused || v.seeking || !!this.hears || this.helps === 0;
+    if (over() || Math.abs(this.aimed - this.shown) <= NEAR_S) return;
+    const t = await this.know();
+    if (!t || over()) return;
+    const want = frameAt(t, this.aimed);
+    if (Math.abs(frameAt(t, this.shown) - want) <= 1) return;
+    const ask = this.anew || this.helps === HELPS;
+    this.helps--;
+    this.anew = false;
+    if (ask) return this.goTo(this.in(t, want));
+    this.readAnew();
+    clearTimeout(this.proving);
+    this.proving = setTimeout(() => void this.prove(trip), 2 * NAMED_MS);
+  }
+
   /** Hears of every frame the engine draws. */
   private watch(): void {
     const v = this.v;
@@ -344,7 +433,7 @@ export class FilmReel extends Reel {
       if (this.gone) return;
       this.watch();
       this.any = true;
-      this.named = meta.mediaTime;
+      this.named = this.shown = meta.mediaTime;
       const t = this.times;
       if (!t) {
         this.hears?.(-1);
@@ -378,10 +467,9 @@ export class FilmReel extends Reel {
       this.slowly = false;
       const s = this.stretch;
       const t = this.times;
-      if (s && t && (this.frame < s.from || this.frame >= s.to)) v.currentTime = this.in(t, s.from);
+      if (s && t && (this.frame < s.from || this.frame >= s.to)) this.goTo(this.in(t, s.from));
       // Played to the end, it starts again from the beginning.
-      else if (v.ended || (!s && !this.round && t && this.frame === t.at.length - 1))
-        v.currentTime = 0;
+      else if (v.ended || (!s && !this.round && t && this.frame === t.at.length - 1)) this.goTo(0);
       v.playbackRate = 1;
       v.play().catch(() => this.changed());
       return;
@@ -481,7 +569,7 @@ export class FilmReel extends Reel {
         const now = this.stretch;
         if (turn !== this.turn || !now || this.v.paused) return;
         this.turnedAt = performance.now();
-        this.v.currentTime = this.in(t, now.from);
+        this.goTo(this.in(t, now.from));
       },
       seen > s.to ? 0 : Math.max(0, wait),
     );
@@ -493,7 +581,7 @@ export class FilmReel extends Reel {
     if (!this.stretch || !t || this.slowly || this.standing) return false;
     clearTimeout(this.turning);
     this.turning = undefined;
-    this.v.currentTime = this.in(t, this.stretch.from);
+    this.goTo(this.in(t, this.stretch.from));
     this.v.play().catch(() => this.changed());
     return true;
   }
@@ -505,11 +593,14 @@ export class FilmReel extends Reel {
     const t = await this.know();
     if (turn !== this.turn || this.gone) return;
     if (t) this.stand(frameAt(t, at));
-    else this.v.currentTime = at;
+    else this.goTo(at);
   }
 
-  /** It was taken to another time by the bar or a key. */
-  moved(to: number): void {
+  /** Takes it to another time, by the bar or a key: playing, it plays on from there. */
+  take(to: number): void {
+    this.helps = HELPS;
+    this.anew = false;
+    this.goTo(to);
     this.settled = false;
     // The engine names its frame only once the picture is there, and a step may come before that.
     this.named = to;
@@ -595,7 +686,7 @@ export class FilmReel extends Reel {
       };
       this.stop = () => finish(false);
       v.addEventListener("seeked", onSeeked);
-      v.currentTime = to;
+      this.goTo(to);
     });
   }
 
@@ -617,6 +708,9 @@ export class FilmReel extends Reel {
     super.close();
     this.reading.abort();
     clearTimeout(this.turning);
+    clearTimeout(this.stuck);
+    clearTimeout(this.proving);
+    this.v.removeEventListener("seeked", this.arrived);
     if (this.watching) this.v.cancelVideoFrameCallback(this.watching);
   }
 }
