@@ -20,6 +20,21 @@ public struct BoardSheet: Encodable, Sendable {
     public var background: API.BoardBackground
     /// Only of a PDF: whether pages that say who made what follow the board's own.
     public var credits = false
+    /// Only of a movie: its pixels, how long a stop stays, and how many seconds each item takes that
+    /// plays. The others stand.
+    public var size: Size?
+    public var pace: API.BoardMoviePace?
+    public var loops: [String: Double]?
+
+    public struct Size: Encodable, Sendable, Equatable {
+        public var w: Int
+        public var h: Int
+
+        public init(w: Int, h: Int) {
+            self.w = w
+            self.h = h
+        }
+    }
 
     public init(
         nodes: [API.BoardNode], items: [API.BoardItem], records: [API.Item], missing: [ItemID] = [],
@@ -62,6 +77,35 @@ public struct DrawnPages: Sendable, Equatable {
     }
 }
 
+/// A board as a movie.
+public struct DrawnMovie: Sendable, Equatable {
+    public var width: Int
+    public var height: Int
+    public var seconds: Double
+    public var bytes: Int
+    /// What was to play and could not: it stands as its picture.
+    public var stands: [ItemID]
+
+    public init(width: Int, height: Int, seconds: Double, bytes: Int, stands: [ItemID] = []) {
+        self.width = width
+        self.height = height
+        self.seconds = seconds
+        self.bytes = bytes
+        self.stands = stands
+    }
+}
+
+/// How far a movie is: so many of its seconds are made.
+public struct MovieDrawn: Sendable, Equatable {
+    public var done: Double
+    public var of: Double
+
+    public init(done: Double, of: Double) {
+        self.done = done
+        self.of = of
+    }
+}
+
 /// How far a PDF is: so many of its pages are drawn.
 public struct PagesDrawn: Sendable, Equatable {
     public var done: Int
@@ -85,6 +129,11 @@ public protocol BoardArtist: Sendable {
         _ sheet: BoardSheet, title: String, to file: URL,
         drawn: @escaping @Sendable (PagesDrawn) -> Void
     ) async throws -> DrawnPages
+    /// Makes a movie of the board at `file`, the way Present goes, with what `loops` names playing. Only
+    /// a person asks for one. `drawn` hears how far it is.
+    func drawMovie(
+        _ sheet: BoardSheet, to file: URL, drawn: @escaping @Sendable (MovieDrawn) -> Void
+    ) async throws -> DrawnMovie
 }
 
 /// Why a board was not drawn.
@@ -94,6 +143,12 @@ public enum BoardArtistError: Error, Equatable, Sendable {
     case tookTooLong
     /// It would have so many pages, more than a PDF may have.
     case tooManyPages(Int)
+    /// It would take so many seconds, more than a movie may.
+    case tooLong(Double)
+    /// Nothing on it can be shown: it has frames with nothing in them.
+    case nothing
+    /// The disk is full.
+    case noRoom
     /// What went wrong, for the log alone.
     case failed(String)
 }
@@ -120,6 +175,9 @@ final class BoardPictureFiles: Sendable {
         folder = package.root.appending(path: "tmp/pictures", directoryHint: .isDirectory)
         self.kept = kept
     }
+
+    /// The library is open, and what is drawn stays until its reader has it.
+    var isOpen: Bool { !closed.withLock { $0 } }
 
     /// A place for a new picture. The name is ours and no one can guess it.
     func place(_ type: String = "png") throws -> URL {
@@ -241,6 +299,89 @@ extension Core {
         }
     }
 
+    /// A movie of the board, into a file of the library's own. What the person has hidden is in it, as it
+    /// is on the board they see.
+    func drawBoardMovie(
+        _ params: API.BoardsMovieParams, drawn: @escaping @Sendable (MovieDrawn) -> Void
+    ) async throws -> (drawn: DrawnMovie, file: URL) {
+        guard let found = try await store.board(params.id) else {
+            throw CoreError.notFound("board", params.id.rawValue)
+        }
+        var sheet = try await sheet(found.nodes, found.items, for: "boards.movie", .person)
+        let (loops, stands) = await loops(sheet)
+        sheet.background = params.background == .dark ? .dark : .light
+        sheet.pace = params.pace ?? .calm
+        sheet.loops = loops
+        sheet.size =
+            switch params.shape ?? .wide {
+            case .wide: BoardSheet.Size(w: 1920, h: 1080)
+            case .square: BoardSheet.Size(w: 1080, h: 1080)
+            case .tall: BoardSheet.Size(w: 1080, h: 1920)
+            }
+        var made = try await self.drawn("boards.movie", "mp4") { [sheet] artist, file in
+            try await artist.drawMovie(sheet, to: file, drawn: drawn)
+        }
+        made.drawn.stands = Array(Set(made.drawn.stands).union(stands)).sorted {
+            $0.rawValue < $1.rawValue
+        }
+        return made
+    }
+
+    /// What plays on a board's movie, and what should and cannot.
+    func boardLoops(_ id: BoardID) async throws -> (loops: [String: Double], stands: [ItemID]) {
+        guard let found = try await store.board(id) else {
+            throw CoreError.notFound("board", id.rawValue)
+        }
+        guard !found.nodes.isEmpty else { return ([:], []) }
+        return await loops(try await sheet(found.nodes, found.items, for: "boards.loops", .person))
+    }
+
+    /// The items on a board's movie. With frames only what lies on one is, as the page has it (`looseOn`
+    /// in packages/canvas): all else is for whoever made the board.
+    private static func inMovie(_ nodes: [API.BoardNode]) -> Set<ItemID> {
+        let frames = nodes.filter { $0.frame != nil }
+        let known = Set(frames.map(\.id))
+        let things = nodes.filter { $0.frame == nil }
+        let framed = things.filter { thing in
+            if let id = thing.frameId, known.contains(id) { return true }
+            let (x, y) = (thing.x + thing.w / 2, thing.y + thing.h / 2)
+            return frames.contains {
+                x >= $0.x && x <= $0.x + $0.w && y >= $0.y && y <= $0.y + $0.h
+            }
+        }
+        return Set((framed.isEmpty ? things : framed).compactMap { $0.item?.itemId })
+    }
+
+    private func loops(_ sheet: BoardSheet) async -> (loops: [String: Double], stands: [ItemID]) {
+        let locator = MediaLocator(store: store)
+        let gone = Set(sheet.missing)
+        let shown = Self.inMovie(sheet.nodes)
+        let moving = sheet.items.filter {
+            ($0.kind == .video || $0.kind == .gif) && shown.contains($0.id)
+        }.map(\.id)
+        var loops: [String: Double] = [:]
+        var stands: [ItemID] = []
+        await withTaskGroup(of: (ItemID, Double?).self) { group in
+            var rest = moving[...]
+            func next() {
+                guard let id = rest.popFirst() else { return }
+                group.addTask {
+                    guard !gone.contains(id), let file = await locator.locate(id, .original)
+                    else { return (id, nil) }
+                    return (id, await MediaLoop.seconds(of: file))
+                }
+            }
+            for _ in 0..<Self.looksAtOnce { next() }
+            for await (id, seconds) in group {
+                if let seconds { loops[id.rawValue] = seconds } else { stands.append(id) }
+                next()
+            }
+        }
+        return (loops, stands.sorted { $0.rawValue < $1.rawValue })
+    }
+    /// So many files are looked into at once for how long they play.
+    private static let looksAtOnce = 8
+
     /// What `draw` made, in a new file; none is left when it failed.
     private func drawn<Drawn: Sendable>(
         _ command: String, _ type: String,
@@ -251,7 +392,10 @@ extension Core {
         }
         let file = try pictures.place(type)
         do {
-            return (try await whileAllowed { try await draw(artist, file) }, file)
+            let made = try await whileAllowed { try await draw(artist, file) }
+            // What the closing took away is handed to nobody as if it were there.
+            guard pictures.isOpen else { throw CancellationError() }
+            return (made, file)
         } catch {
             pictures.remove(file)
             throw notDrawn(error, command)
@@ -352,6 +496,23 @@ extension Core {
                     "reason": .string("board_too_large"), "pages": .number(Double(pages)),
                     "most": .number(Double(most)),
                 ])
+        case .tooLong(let seconds)?:
+            let most = API.Limits.boardMovieSecondsMax
+            return CoreError(
+                .conflict,
+                "a movie is \(most) seconds at most, and this board’s would be \(Int(seconds.rounded(.up)))",
+                details: [
+                    "reason": .string("board_too_large"), "seconds": .number(seconds.rounded(.up)),
+                    "most": .number(Double(most)),
+                ])
+        case .nothing?:
+            return CoreError(
+                .conflict, "nothing on this board to show",
+                details: ["reason": .string("board_empty")])
+        case .noRoom?:
+            return CoreError(
+                .conflict, "the disk has not enough room",
+                details: ["reason": .string("no_room")])
         case .failed(let reason)?: log("\(command): not drawn: \(reason)")
         case nil: log("\(command): not drawn: \(String(reflecting: error))")
         }
@@ -387,14 +548,50 @@ extension Core {
     }
 }
 
+extension Core {
+    /// `boards.movie` for the app's own hands, as `pdfForApp` is.
+    public func movieForApp(
+        _ params: API.BoardsMovieParams, drawn: @escaping @Sendable (MovieDrawn) -> Void
+    ) async throws(BoardPictureError) -> (drawn: DrawnMovie, file: URL) {
+        do { return try await drawBoardMovie(params, drawn: drawn) } catch {
+            throw BoardPictureError(error: apiError(error, command: "boards.movie"))
+        }
+    }
+}
+
 extension BoardHandlers {
+    static func movie(_ call: Call, _ params: API.BoardsMovieParams) async throws
+        -> API.BoardsMovieResult
+    {
+        try onlyApp(call, "makes a movie of a board")
+        let (drawn, file) = try await call.core.drawBoardMovie(params) { _ in }
+        call.core.pictures.remove(file)
+        return API.BoardsMovieResult(
+            width: drawn.width, height: drawn.height, seconds: drawn.seconds, bytes: drawn.bytes,
+            stands: drawn.stands)
+    }
+
+    static func loops(_ call: Call, _ params: API.BoardsLoopsParams) async throws
+        -> API.BoardsLoopsResult
+    {
+        try onlyApp(call, "makes a movie of a board")
+        let (loops, stands) = try await call.core.boardLoops(params.id)
+        return API.BoardsLoopsResult(
+            loops: loops.sorted { $0.key < $1.key }.compactMap { id, seconds in
+                ItemID(id).map { API.BoardLoop(itemId: $0, seconds: seconds) }
+            }, stands: stands)
+    }
+
+    private static func onlyApp(_ call: Call, _ does: String) throws {
+        guard call.caller.kind == .app else {
+            throw CoreError.scopeDenied("only the app \(does)", reason: "app_only")
+        }
+    }
+
     static func pdf(_ call: Call, _ params: API.BoardsPdfParams) async throws
         -> API.BoardsPdfResult
     {
-        guard call.caller.kind == .app else {
-            throw CoreError.scopeDenied(
-                "only the app makes a PDF of a board", reason: "app_only")
-        }
+        try onlyApp(call, "makes a PDF of a board")
         let (drawn, file) = try await call.core.drawBoardPages(params) { _ in }
         call.core.pictures.remove(file)
         return API.BoardsPdfResult(pages: drawn.pages, bytes: drawn.bytes)

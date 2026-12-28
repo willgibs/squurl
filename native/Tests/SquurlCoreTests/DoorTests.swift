@@ -23,7 +23,7 @@ import Testing
                 items.partColors items.pages items.pageText items.matches items.similar items.likePicture items.runs
                 items.stopPictures
                 collections.list collections.fileFacts collections.saveFile tags.list searches.list
-                boards.list boards.get boards.picture boards.pdf moves.look
+                boards.list boards.get boards.picture boards.pdf boards.movie boards.loops moves.look
                 moves.list moves.files view.set view.get history.list sync.changes
                 """
             ),

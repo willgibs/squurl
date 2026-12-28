@@ -74,6 +74,8 @@ enum Routes {
             Route.make(C.BoardsArrange.self, BoardHandlers.arrange),
             Route.make(C.BoardsPicture.self, BoardHandlers.picture),
             Route.make(C.BoardsPdf.self, BoardHandlers.pdf),
+            Route.make(C.BoardsMovie.self, BoardHandlers.movie),
+            Route.make(C.BoardsLoops.self, BoardHandlers.loops),
             Route.make(C.ViewSet.self, ViewHandlers.set),
             Route.make(C.ViewGet.self, ViewHandlers.get),
             Route.make(C.MovesLook.self, MoveHandlers.look),

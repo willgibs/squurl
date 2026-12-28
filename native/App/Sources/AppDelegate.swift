@@ -187,6 +187,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configuration.boardPDF = {
                 try await library.library().core.pdfForApp($0, drawn: $1)
             }
+            configuration.boardMovie = {
+                try await library.library().core.movieForApp($0, drawn: $1)
+            }
             configuration.panelSession = { try await library.library().openAppSession() }
             configuration.windowStaysClosed = { library.now?.store.letGoOfLists() }
         }

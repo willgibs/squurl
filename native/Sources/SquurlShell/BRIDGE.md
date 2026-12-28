@@ -131,6 +131,9 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.readyBoardPDF` | a board's PDF (below), or `null` | `{pages, bytes}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPDF` | a board's PDF | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
 | `shell.stopBoardPDF` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
+| `shell.readyBoardMovie` | a board's movie (below), or `null` | `{bytes, stands}` once it is made: its size, and how many of its things were to play and stand; `null` for `null`, which lets go of the one that waits |
+| `shell.saveBoardMovie` | a board's movie | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be made or written, `busy` when it was stopped |
+| `shell.stopBoardMovie` | `{}` | `null`: the one that is being made is given up, also when it was to be saved |
 | `shell.readyCollectionFile` | a collection's file (below), or `null` | its answer once the file is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveCollectionFile` | a collection's file | its answer: the save panel as a sheet, `done` false when canceled |
 | `shell.shareCollectionFile` | `{file, x, y}`: a collection's file and a place in the page | its answer once the share picker is up there |
@@ -267,6 +270,25 @@ A page has 60 s; the whole has no limit but `BOARD_PDF_PAGES_MAX`, since the per
 With `credits` in the board, the pages that say who made what is on it follow its own, laid out by the interface like them (`packages/app/src/boards/credits.ts`); the shell does not tell them apart.
 
 **Out of the app.** The page names a PDF as `{id, background, credits, name, version}`, as it does a picture. One is kept ready, made as the pointer comes near Save or by Save itself. The event `shell.boardPDFDrawn` `{done, of}` says how many of its pages are drawn. Closing the panel lets go of one that nobody saves; one that is being saved goes on.
+
+## A board's movie
+
+`boards.movie` is made of stills by the same page in the same kind of web view, in line with the pictures. The shell calls
+
+```ts
+(await window.squurlPicture).filmOf(board: string /* JSON, BoardSheet */): string /* JSON, Film, or "null" when there is nothing */
+(await window.squurlPicture).layPiece(at: number): Promise<string>
+```
+
+`filmOf` lays nothing out. It answers with all that is seen, by the code Present uses for its way and its flight (`packages/canvas/src/movie.ts` and `film.ts`): each frame's view of the board, how far the mat is closed in it, where something plays, and the still pieces it takes, each with the first and the last frame it is seen in. `layPiece` then lays out one of them, for a snapshot.
+
+No frame of the movie waits for a web view to draw it, so none is dropped and two movies of one board are the same. The shell holds the pieces as textures, moves and blends them with Metal as the page would (`FilmProjector`: in sRGB as it is written, not in light), reads the videos and the animated pictures itself (`FilmReel`), puts them into their places under whatever lies over them, and hands each frame to the encoder (`FilmWriter`: H.264, 60 a second, tagged as sRGB). `FilmMaker` asks for a piece only as its first frame comes near and lets go of it after its last, so a long board takes no more memory than a short one.
+
+WebKit keeps what it has decoded of a picture for as long as its `<img>` lives, at the picture's full size. So here a scene starts with the smallest previews, each large original comes from the shell as `squurl-media://media/<item id>/page.most<px>.…`, no longer than that on its longer side and without what a camera wrote (only this page is answered so, `BoardMedia`), and each `<img>` gives way to a canvas with the part that shows.
+
+What cannot be played stands as its picture and is named in the answer. A piece has 60 s; the movie has no limit but `BOARD_MOVIE_SECONDS_MAX`, which is known before anything is drawn. The file grows in the library's `tmp/pictures`, never where the person saves it, and goes when the movie is stopped, fails or finds the disk full (`CONFLICT`, `no_room`). That folder is emptied when the library closes and when it opens, so a quit or a crash in the middle leaves nothing either.
+
+**Out of the app.** The page names a movie as `{id, background, shape, pace, name, version}`, as it does a PDF. It is made by Save alone: it takes too long to be made in case. The event `shell.boardMovieDrawn` `{done, of}` says, in seconds of the movie, how far it is. One that is being saved goes on when the panel or the window closes.
 
 ## Timing guidance from the spike
 

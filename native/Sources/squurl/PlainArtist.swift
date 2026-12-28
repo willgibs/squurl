@@ -78,6 +78,25 @@
             return DrawnPages(pages: pages.count, bytes: size ?? 0)
         }
 
+        /// Four seconds for each frame, or for all of a board without any; in the file only their number.
+        func drawMovie(
+            _ sheet: BoardSheet, to file: URL, drawn: @escaping @Sendable (MovieDrawn) -> Void
+        ) async throws -> DrawnMovie {
+            let things = sheet.nodes.filter { $0.frame == nil }
+            guard !things.isEmpty, let size = sheet.size else { throw BoardArtistError.nothing }
+            let frames = sheet.nodes.count {
+                frame in frame.frame != nil && things.contains { Self.holds(frame, $0) }
+            }
+            let seconds = Double(max(1, frames)) * (sheet.pace == .quick ? 2 : 4)
+            guard seconds <= Double(API.Limits.boardMovieSecondsMax) else {
+                throw BoardArtistError.tooLong(seconds)
+            }
+            let made = Data("\(seconds)".utf8)
+            try made.write(to: file)
+            return DrawnMovie(
+                width: size.w, height: size.h, seconds: seconds, bytes: made.count)
+        }
+
         private static func holds(_ frame: API.BoardNode, _ thing: API.BoardNode) -> Bool {
             guard thing.frameId == nil else { return thing.frameId == frame.id }
             let box = box(thing)

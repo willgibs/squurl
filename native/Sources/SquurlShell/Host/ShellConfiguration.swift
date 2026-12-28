@@ -18,6 +18,8 @@ public struct ShellConfiguration: Sendable {
     public var boardPicture: BoardPictureMaker?
     /// The same for a PDF of one.
     public var boardPDF: BoardPDFMaker?
+    /// And for a movie.
+    public var boardMovie: BoardMovieMaker?
     /// Opens a session of its own for Squurl from any app (`AnyAppController`); nil without a library,
     /// and then there is no such feature.
     public var panelSession: (@Sendable () async throws -> Session)?
