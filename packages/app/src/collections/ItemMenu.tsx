@@ -61,6 +61,8 @@ export interface ItemMenuActions {
   reveal?(ids: readonly ItemID[]): void;
   openFile?(id: ItemID): void;
   defaultApp?(id: ItemID): Promise<OpensIn>;
+  /** Asks who made what is selected. */
+  setMaker?(): void;
   /** The pictures nearest to this one, as a search (More like this). */
   moreLike?(id: ItemID): void;
   /** Get Picture: which of these are links it can be asked for, and asking for it. */
@@ -247,6 +249,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       case "inSight":
         actions?.inSight?.(item ? [item.id] : (counts?.sights ?? []));
         return;
+      case "maker":
+        actions?.setMaker?.();
+        return;
       case "copy":
         actions?.copy?.(item ? [item.id] : (counts?.files ?? []));
         return;
@@ -358,7 +363,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             key={row.id}
             {...(row.shortcut ? { shortcut: row.shortcut } : {})}
             {...(row.disabled ? { disabled: true, title: row.why } : {})}
-            takesFocus={row.id === "open" || row.id === "takeApart" || row.id === "rename"}
+            takesFocus={["open", "takeApart", "rename", "maker"].includes(row.id)}
             onClick={() => run(row.id)}
           >
             {row.text}

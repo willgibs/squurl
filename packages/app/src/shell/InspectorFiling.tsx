@@ -58,6 +58,7 @@ export function InspectorFiling({
   edits,
   onNote,
   title,
+  maker,
   pointed,
 }: {
   item: Item;
@@ -69,6 +70,8 @@ export function InspectorFiling({
   onNote(note: string | null): Promise<void>;
   /** "+ Title", for an item whose title is not shown above; absent, it is not offered. */
   title?: (() => void) | undefined;
+  /** "+ Maker", while nobody is named. */
+  maker?: (() => void) | undefined;
   /** The details of the picture on the stage; null without one. */
   pointed: ReturnType<typeof usePointedOn>;
 }): ReactElement {
@@ -246,6 +249,11 @@ export function InspectorFiling({
             {pointed?.can ? (
               <Offer name="detail" label="Add a Detail" onClick={(byKey) => pointed.on.ask(byKey)}>
                 Detail
+              </Offer>
+            ) : null}
+            {maker && !isNote ? (
+              <Offer name="maker" label="Add a Maker" onClick={maker}>
+                Maker
               </Offer>
             ) : null}
           </>

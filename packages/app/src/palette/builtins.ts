@@ -20,6 +20,7 @@ import {
   SquareX,
   SunMoon,
   Trash2,
+  UserPen,
 } from "lucide-react";
 import type { Appearance, TextSize } from "../host.ts";
 import { getWords } from "../links/board.ts";
@@ -60,6 +61,8 @@ export interface WindowCommandActions {
   /** Hides what is selected, or unhides it where Hidden is shown. */
   inHidden(): boolean;
   hide(): void;
+  /** Asks who made what is selected. */
+  setMaker(): void;
   trash(): void;
   /** Show in Finder for the selection's saves kept as files; absent where the host has none. */
   reveal?: { can(): boolean; run(): void } | undefined;
@@ -177,6 +180,16 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       available: () => (a.pictures?.count() ?? 0) > 0,
       run: () => a.pictures?.run(),
       order: 92.4,
+    },
+    {
+      id: "selection.maker",
+      label: "Set Maker…",
+      keywords: ["author", "artist", "credit", "by", "who made it"],
+      icon: UserPen,
+      // The Inspector has its own for the one that is open.
+      available: () => some() && !a.inTrash() && a.inspector === "none",
+      run: a.setMaker,
+      order: 92.45,
     },
     {
       id: "selection.hide",

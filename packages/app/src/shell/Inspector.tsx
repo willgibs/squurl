@@ -6,7 +6,7 @@
 import type { Collection, Item, ItemID, RGB24, Tag as TagRecord } from "@squurl/api/types";
 import type { LibraryStore } from "@squurl/data";
 import { useFades } from "@squurl/ui";
-import { TextQuote } from "lucide-react";
+import { TextQuote, UserPen } from "lucide-react";
 import {
   type ReactElement,
   type RefObject,
@@ -25,13 +25,16 @@ import type { FocusPage } from "./focusPage.ts";
 import { InspectorDescription } from "./InspectorDescription.tsx";
 import { InspectorFacts } from "./InspectorFacts.tsx";
 import { type InspectorEdits, InspectorFiling } from "./InspectorFiling.tsx";
+import { InspectorMaker } from "./InspectorMaker.tsx";
 import { InspectorPalette, PaletteWaiting } from "./InspectorPalette.tsx";
 import { InspectorSimilar, type SimilarSource } from "./InspectorSimilar.tsx";
 import { InspectorSource } from "./InspectorSource.tsx";
 import { InspectorText } from "./InspectorText.tsx";
 import { cleanName, itemName } from "./labels.ts";
+import { makerOf } from "./maker.ts";
 import { shownPalette } from "./paletteValue.ts";
 import { type Saving, saveDescription } from "./saveDescription.ts";
+import { saveMaker } from "./saveMaker.ts";
 
 /** The label sets itself line by line as the view opens; after this it is set (shell.css). */
 const SETTING_MS = 700;
@@ -43,7 +46,7 @@ export interface InspectorProps {
   onRename(title: string): Promise<void>;
   /** Saves the note (null clears it); resolves once the core has it, rejects when refused. */
   onNote(note: string | null): Promise<void>;
-  /** What a changed description is saved with. */
+  /** What a changed description or maker is saved with. */
   saving: Saving;
   /** The words the save was looked for with, "" without. */
   search: string;
@@ -71,6 +74,8 @@ export interface InspectorProps {
   page?: FocusPage["kind"] | undefined;
   /** A color's "Show Items of This Color" (round 14): the grid under that Color chip. */
   onShowColor?: ((color: RGB24) => void) | undefined;
+  /** Everything by the maker of what is shown. */
+  onShowMaker?: ((name: string) => void) | undefined;
   /** The stage beside it, whose lens picks any color from the picture; absent, no word of it. */
   stage?: RefObject<FocusStageHandle | null> | undefined;
 }
@@ -94,6 +99,7 @@ export function Inspector({
   onShow,
   page,
   onShowColor,
+  onShowMaker,
   stage,
 }: InspectorProps): ReactElement {
   const palette = item ? shownPalette(item) : null;
@@ -105,7 +111,22 @@ export function Inspector({
   const [describing, setDescribing] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
   useLayoutEffect(() => setDescribing(false), [item?.id]);
+  const [crediting, setCrediting] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item.
+  useLayoutEffect(() => setCrediting(false), [item?.id]);
+  const made = !!item && !!makerOf(item);
   usePaletteCommands([
+    {
+      id: "focus.maker",
+      label: made ? "Edit Maker" : "Add Maker",
+      keywords: ["author", "artist", "credit", "by", "who made it"],
+      icon: UserPen,
+      available: () => item !== null,
+      run: () => {
+        onShow();
+        setCrediting(true);
+      },
+    },
     {
       id: "focus.description",
       label: item?.description ? "Edit Description" : "Write Description",
@@ -165,6 +186,14 @@ export function Inspector({
         ) : null}
         {item ? (
           <>
+            <InspectorMaker
+              key={`${item.id}/maker`}
+              item={item}
+              writing={crediting}
+              onWriting={setCrediting}
+              onShow={onShowMaker}
+              onSave={(name) => saveMaker(saving, item.id, name)}
+            />
             <InspectorSource item={item} addressOnStage={page === "link"} />
             <InspectorFiling
               item={item}
@@ -173,6 +202,7 @@ export function Inspector({
               edits={edits}
               onNote={onNote}
               title={titled ? undefined : () => setTitling(true)}
+              maker={made || crediting ? undefined : () => setCrediting(true)}
               pointed={pointed}
             />
             {pointed ? <PointedList key={item.id} item={item} pointed={pointed} /> : null}

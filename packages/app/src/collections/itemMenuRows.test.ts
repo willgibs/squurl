@@ -207,6 +207,7 @@ describe("the card's menu", () => {
       "Add to Collection",
       "Add to Board",
       "Remove from Interiors",
+      "Set Maker…",
       "—",
       "Hide",
       "Move to Trash (⌘⌫)",

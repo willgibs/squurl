@@ -68,7 +68,12 @@
 }
 /* With no title to show the label starts with what comes next, at the same height. */
 .sq-shell-inspector-body
-  > :is(.sq-shell-chips, .sq-inspector-offers, .sq-inspector-source):first-child {
+  > :is(
+    .sq-shell-chips,
+    .sq-inspector-offers,
+    .sq-inspector-maker,
+    .sq-inspector-source
+  ):first-child {
   margin-top: 0;
 }
 /* The label sets itself beside the arriving picture, a line at a time. */
@@ -135,6 +140,78 @@
 .sq-inspector-source {
   margin-top: 5px;
   font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+/* The maker, then the source: two lines of one label. A name longer than a line goes on under "by",
+   which stands in the room its first line leaves. */
+.sq-inspector-maker {
+  --by: 1.48em;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 5px 0 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+.sq-inspector-maker + .sq-inspector-source {
+  margin-top: 0;
+}
+.sq-inspector-maker > span:first-child {
+  position: absolute;
+}
+/* The site's line is so near that its own reach would lie over this one's. */
+.sq-inspector-maker > .sq-reach {
+  z-index: 1;
+}
+.sq-inspector-maker > :is(.sq-shell-link, .sq-inspector-made, textarea) {
+  min-width: 0;
+  text-align: left;
+  text-indent: var(--by);
+  overflow-wrap: anywhere;
+  color: var(--sq-text-primary);
+}
+.sq-inspector-edit {
+  flex: none;
+  height: 20px;
+  padding: 0 2px;
+  color: var(--sq-text-secondary);
+  opacity: 0;
+}
+.sq-inspector-maker:hover .sq-inspector-edit,
+.sq-inspector-edit:focus-visible {
+  opacity: 1;
+}
+.sq-inspector-edit:hover {
+  color: var(--sq-text-primary);
+}
+.sq-inspector-edit:focus-visible {
+  outline: none;
+  border-radius: var(--sq-radius-key);
+  box-shadow: var(--sq-focus-ring);
+}
+/* Written, the whole line is the field, "by" and all, so the name stands where it stood. */
+.sq-inspector-maker[data-writing] {
+  margin: 4px -6px -1px;
+  padding: 1px 6px;
+  border-radius: var(--sq-radius-key);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-inspector-maker > textarea {
+  display: block;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: none;
+  caret-color: var(--sq-accent);
+  font: inherit;
+}
+.sq-inspector-maker > textarea::placeholder {
   color: var(--sq-text-secondary);
 }
 .sq-inspector-source > p {
@@ -303,7 +380,7 @@
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 0 16px;
+  gap: 0 12px;
   min-height: 28px;
   margin-top: 8px;
 }
