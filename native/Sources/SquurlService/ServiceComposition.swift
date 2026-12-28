@@ -53,14 +53,19 @@ public final class ServiceComposition: LibraryServing {
         /// events), in the order they happened. They go to the app's own sessions, never to a
         /// client of the socket. It runs in a hook: hand the event on and return.
         public var interface: @Sendable (API.Event) -> Void
+        /// Tells which app is in front, for the names of the apps that screenshots show. Nil: they
+        /// get none.
+        public var frontApps: (any FrontApps)?
 
         public init(
             lock: InstanceLock, socket: SocketLocation, service: ClientService.Configuration,
+            frontApps: (any FrontApps)? = nil,
             interface: @escaping @Sendable (API.Event) -> Void
         ) {
             self.lock = lock
             self.socket = socket
             self.service = service
+            self.frontApps = frontApps
             self.interface = interface
         }
     }
@@ -76,6 +81,7 @@ public final class ServiceComposition: LibraryServing {
     private let lock: InstanceLock
     private let opener: CoreOpener
     private let folder: URL
+    private let frontApps: (any FrontApps)?
     private let log: @Sendable (String) -> Void
     private let part: Mutex<LibraryPart?>
 
@@ -90,12 +96,15 @@ public final class ServiceComposition: LibraryServing {
     public init(core: Core?, missing: LibraryMissing? = nil, host: Host) async throws {
         lock = host.lock
         let (inbox, log) = (host.service.folder, host.service.log)
-        (folder, self.log) = (inbox, log)
+        (folder, frontApps, self.log) = (inbox, host.frontApps, log)
         let service = ClientService(host.service)
         self.service = service
         let opener = CoreOpener(core: core, missing: missing)
         self.opener = opener
-        let part = core.map { Self.part(over: $0, folder: inbox, service: service, log: log) }
+        let part = core.map {
+            Self.part(
+                over: $0, folder: inbox, service: service, frontApps: host.frontApps, log: log)
+        }
         self.part = Mutex(part)
         service.setLibrary(core?.store.package.root, missing: missing)
         let join = ServiceJoin(service: service, opener: opener, interface: host.interface)
@@ -120,7 +129,7 @@ public final class ServiceComposition: LibraryServing {
 
     /// The importer and the watcher of a library, which do nothing yet.
     private static func part(
-        over core: Core, folder: URL, service: ClientService,
+        over core: Core, folder: URL, service: ClientService, frontApps: (any FrontApps)?,
         log: @escaping @Sendable (String) -> Void
     ) -> LibraryPart {
         let inbox = folder.appending(path: "Inbox", directoryHint: .isDirectory)
@@ -135,10 +144,10 @@ public final class ServiceComposition: LibraryServing {
                     }
                 }),
             clients: { client(for: $0, of: service) }, log: log)
+        var configuration = FolderWatcher.Configuration(stateFile: watchState(in: folder))
+        configuration.frontApps = frontApps
         let watcher = FolderWatcher(
-            core: core,
-            configuration: FolderWatcher.Configuration(
-                stateFile: watchState(in: folder)),
+            core: core, configuration: configuration,
             arrived: { WatcherLink.arrived($0, service: service) }, log: log)
         return LibraryPart(core: core, importer: importer, watcher: watcher)
     }
@@ -162,7 +171,8 @@ public final class ServiceComposition: LibraryServing {
     public func attach(_ core: Core) async {
         // The one at rest is through with the state file before the watcher reads it.
         await service.setFolderWatcher(nil)
-        let part = Self.part(over: core, folder: folder, service: service, log: log)
+        let part = Self.part(
+            over: core, folder: folder, service: service, frontApps: frontApps, log: log)
         self.part.withLock { $0 = part }
         service.setLibrary(core.store.package.root)
         service.setInbox(ImporterInbox(importer: part.importer))
