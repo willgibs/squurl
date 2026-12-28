@@ -81,6 +81,18 @@ enum Posix {
         #endif
     }
 
+    /// The process that started `pid`, as the kernel has it: 1 once that one has ended.
+    static func parent(of pid: pid_t) -> pid_t? {
+        #if os(macOS)
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+            return pid_t(info.pbi_ppid)
+        #else
+            return nil
+        #endif
+    }
+
     /// Shuts both directions. Never `SHUT_RDWR`: once the peer has shut its write side, macOS
     /// fails `shutdown(SHUT_RDWR)` with ENOTCONN and does nothing at all, so a thread blocked
     /// writing to a peer that no longer reads would never wake. `SHUT_WR` always works.

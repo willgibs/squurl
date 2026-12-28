@@ -1,5 +1,6 @@
 import Foundation
 import SquurlIngest
+import SquurlModels
 import SquurlStore
 import Testing
 import WebKit
@@ -286,6 +287,34 @@ extension SchemeCSPTests {
         while !task.finished, ContinuousClock.now < end { await Task.yield() }
         #expect(handler.liveTaskCount == 0)
         return task
+    }
+
+    /// The icon of an app that is here, as a picture; by the contract's words alone, and in no page that
+    /// was not given them.
+    @Test func anAppsIconIsAskedForByItsWord() async throws {
+        let finder = URL(filePath: "/System/Library/CoreServices/Finder.app")
+        var icons = AppIcons()
+        icons.place = { $0 == "com.microsoft.VSCode" ? finder : nil }
+        func ask(_ word: String, _ icons: AppIcons?) -> Asked {
+            let task = Asked("squurl-media://icon/\(word)", method: "GET")
+            MediaSchemeHandler(resolver: Pages(picture: .missing), icons: icons).start(task)
+            return task
+        }
+        let here = ask("vscode", icons)
+        #expect(here.status == 200 && here.finished)
+        #expect(NSBitmapImageRep(data: here.body)?.pixelsWide == AppIcons.side)
+        // Not on this Mac, none of them, a bundle id, a path, and a page without icons.
+        for word in ["cursor", "claude_code", "com.microsoft.VSCode", "../vscode", ""] {
+            #expect(ask(word, icons).status == 404, "\(word)")
+        }
+        #expect(ask("vscode", nil).status == 404)
+        // Every app Settings can set up has its place, but the one that is a command line.
+        for app in API.AgentAppSetup.allCases where app != .claudeCode {
+            #expect(AppIcons.bundles[app.rawValue] != nil)
+        }
+        for browser in API.BrowserId.allCases {
+            #expect(AppIcons.bundles[browser.rawValue] != nil)
+        }
     }
 
     /// Only a picture is a success. A page there is none of and one that may come when it is asked

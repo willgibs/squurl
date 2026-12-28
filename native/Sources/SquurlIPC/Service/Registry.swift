@@ -20,6 +20,10 @@ struct StoredClient: Codable, Hashable, Sendable {
     /// The words the person agreed to for this client (`ConsentWords`); nil in a file from before
     /// the number was kept.
     var consent: Int?
+    /// The app that started its program when it last connected (`StartingApp`), an
+    /// `API.AgentAppSetup`. Kept as its word, so that one a later version adds does not make the file
+    /// unreadable to this one.
+    var app: String?
 
     /// Whether it may see boards at all. What a person agreed to never grows by itself: a client
     /// allowed before the words named boards has none until the person says so.
