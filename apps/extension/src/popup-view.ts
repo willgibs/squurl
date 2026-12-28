@@ -68,7 +68,8 @@ export const AMEND_LINES: Record<AmendProblem, string> = {
 
 /** "Posters", "Posters and Type", "Posters and 2 more"; undefined while the names are not here. */
 function namesOf(ids: string[], places: Places | undefined): string | undefined {
-  const names = ids.map((id) => places?.list.find((one) => one.id === id)?.name);
+  const known = places ? [...places.list, ...(places.unlisted ? [places.unlisted] : [])] : [];
+  const names = ids.map((id) => known.find((one) => one.id === id)?.name);
   const [first, second] = names;
   if (first === undefined || (names.length === 2 && second === undefined)) return undefined;
   if (names.length === 1) return first;
