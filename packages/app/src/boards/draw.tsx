@@ -47,7 +47,10 @@ export interface BoardDrawingOptions {
 }
 
 export interface BoardDrawing {
+  /** On a cover or a picture of a board, where nothing moves. */
   draw: DrawItem;
+  /** On the board that is open, where `play` and `point` say what moves. */
+  drawOpen: DrawItem;
   /** The smallest picture there is, for a board seen from far. */
   small(item: BoardItem): string | null;
   /** Whether a picture is shown whole on its tile, whatever the shape of its box. */
@@ -61,6 +64,8 @@ export interface BoardDrawing {
    * as a board is presented; null lets all of them rest.
    */
   play(things: ReadonlySet<NodeID> | null): void;
+  /** The same for the one thing the pointer rests on, while the board is worked on. */
+  point(thing: NodeID | null): void;
   /** Hears of every `refresh`, for a view's marks and names. */
   subscribe(fn: () => void): () => void;
   /** How often it was refreshed: another number, other answers from `small` and `name`. */
@@ -84,6 +89,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
   const failed = new Map<ItemID, string>();
   /** What moves now, and how each thing is told that this has changed. */
   let playing: ReadonlySet<NodeID> = new Set();
+  let pointed: NodeID | null = null;
   const movers = new Map<NodeID, () => void>();
   const src = (item: BoardItem, pixels: number): string | null => {
     const rec = records.get(item.id) ?? guessed(item);
@@ -126,7 +132,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
   };
 
   const pressed = o.atOnce ? press() : null;
-  const draw: DrawItem = (el, first) => {
+  const drawing = (el: HTMLElement, first: ItemPlace, moves: boolean): ItemFace => {
     let place = first;
     let face: ItemFace | null = null;
     let words: Root | null = null;
@@ -153,9 +159,10 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
 
     let moving: Moving | null = null;
     const move = () => {
-      const rec = playing.has(place.id) && face ? records.get(place.itemId) : undefined;
-      const moves = rec && (rec.kind === "video" || rec.kind === "gif") && !o.isMissing(rec.id);
-      const src = moves ? mediaOf(rec, "play") : undefined;
+      const plays = moves && (playing.has(place.id) || pointed === place.id);
+      const rec = plays && face ? records.get(place.itemId) : undefined;
+      const can = rec && (rec.kind === "video" || rec.kind === "gif") && !o.isMissing(rec.id);
+      const src = can ? mediaOf(rec, "play") : undefined;
       if (moving && moving.src !== src) {
         moving.stop();
         moving = null;
@@ -224,7 +231,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     const drawn = faces.get(place.itemId) ?? new Set();
     faces.set(place.itemId, drawn);
     drawn.add(show);
-    movers.set(place.id, move);
+    if (moves) movers.set(place.id, move);
     show();
     return {
       update(next: ItemPlace) {
@@ -278,7 +285,8 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
     refresh(ids);
   });
   return {
-    draw,
+    draw: (el, place) => drawing(el, place, false),
+    drawOpen: (el, place) => drawing(el, place, true),
     whole: (item) => tileOf(item.color) !== undefined,
     small: (item) => {
       const rec = records.get(item.id) ?? guessed(item);
@@ -296,6 +304,11 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       const was = playing;
       playing = things ?? new Set();
       for (const id of new Set([...was, ...playing])) movers.get(id)?.();
+    },
+    point(thing) {
+      const was = pointed;
+      pointed = thing;
+      for (const id of new Set([was, thing])) if (id) movers.get(id)?.();
     },
     subscribe(fn) {
       heard.add(fn);

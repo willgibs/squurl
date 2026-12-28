@@ -148,7 +148,7 @@ The grid runs under the toolbar. Cards have no caption at rest.
 - **Note:** about a sentence is set large; more is running type, whole up to twelve lines, and past them it fades. A title is its first line, semibold. The card's height comes from how much text the core says the note holds (`textAmount`), the column and the type, so nothing measures text to lay out. It is right or one line too tall, so a note sits in the middle of its card and that line is no hole at the foot.
 - **File, or a video with no frame:** its extension, large and faint, over its name and size. A missing file is the same and says "File missing".
 
-**A video or an animated picture** says so with a small triangle in its bottom right corner, 9 by 10 px, 10 px from the edges: no ground, no length, no words. Its ink is the light or the dark one, whichever reads on that corner of the still, and only where the corner is light and dark by turns does it get a tight edge in the other tone. The same sign stands on a shelf and in the library beside a board. On a board, on a mark and in the small rows (More Like This in the Inspector, the ends of Sort and Rediscover) there is none, and nothing plays.
+**A video or an animated picture** says so with a small triangle in its bottom right corner, 9 by 10 px, 10 px from the edges: no ground, no length, no words. Its ink is the light or the dark one, whichever reads on that corner of the still, and only where the corner is light and dark by turns does it get a tight edge in the other tone. The same sign stands on a shelf and in the library beside a board. On a mark and in the small rows (More Like This in the Inspector, the ends of Sort and Rediscover) there is none, and nothing plays; on a board there is none, and it plays under the pointer.
 - **Under a pointer that rests** (280 ms, and moving no more than 48 px in them) it plays in its place: from the moment its still shows, without sound, over and over. It fades in over the still (160 ms), the sign fades out, nothing else changes. It ends, and the still comes back (240 ms), when the pointer leaves, the page scrolls, a drag begins, anything comes over the card, or the window loses the focus. One plays at a time.
 - **Not** on keyboard focus, where Return opens the save and it plays, nor under Reduce Motion, nor for a card that the page moved under a pointer that did not move.
 - **Opened while it plays**, the same video flies to the stage and goes on. A clip under 16 seconds repeats there; a longer one stops at its end.
@@ -251,6 +251,10 @@ Words without a color of their own, frame titles and arrows are in the appearanc
 - **An arrow's head** is one piece in one ink: that of its line where both lie on one thing, unless it would be lost there.
 - **A soft shade** lies under words and lines only on a picture that is light and dark by turns, never on a plain color or the bare board.
 - **In the hand** they keep their inks, and settle when they are let go. An arrow being drawn, or turned by one of its ends, reads at every moment. From far, on covers and in a board's picture they are the same.
+
+### What moves on an open board
+
+A video or an animated picture plays under a pointer that rests on it for 280 ms, one at a time and without a sound, as on a card of the grid (`packages/app/src/boards/underPointer.ts`). Nothing is loaded before that. It plays on while the board is zoomed or moved for as long as it stays under the pointer, and ends as it is dragged or something comes over it. Seen smaller than 48 px on its shorter side, and under Reduce Motion, it stays still.
 
 ### 5c. A board that is presented
 
