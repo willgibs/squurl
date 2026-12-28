@@ -2031,6 +2031,7 @@ export function Shell({
             )}
             picture={boardPicture}
             pdf={host.boardPDF}
+            movie={host.boardMovie}
             hideWindowButtons={host.hideWindowButtons}
             presentingBoard={host.presentingBoard}
             toast={toast}

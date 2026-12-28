@@ -5,6 +5,7 @@
 import type { ItemID } from "@squurl/api/types";
 import {
   type Appearance,
+  type BoardMovieOut,
   type BoardPDFOut,
   type BoardPictureOut,
   type CollectionFileAnswer,
@@ -220,6 +221,19 @@ export function macBoardPDF(bridge: SquurlBridge): BoardPDFOut {
     stop: () => ask("shell.stopBoardPDF", {}),
     onDrawn: (listener) =>
       bridge.subscribe("shell.boardPDFDrawn", (payload) => listener(JSON.parse(payload))),
+  };
+}
+
+/** A board's movie out of the app (BRIDGE.md, "A board's movie"). */
+export function macBoardMovie(bridge: SquurlBridge): BoardMovieOut {
+  const ask = async (command: string, payload: unknown) =>
+    JSON.parse(await bridge.request(command, JSON.stringify(payload)));
+  return {
+    ready: (movie) => ask("shell.readyBoardMovie", movie),
+    save: async (movie) => (await ask("shell.saveBoardMovie", movie))?.saved === true,
+    stop: () => ask("shell.stopBoardMovie", {}),
+    onDrawn: (listener) =>
+      bridge.subscribe("shell.boardMovieDrawn", (payload) => listener(JSON.parse(payload))),
   };
 }
 
@@ -492,6 +506,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     boardPicture: macBoardPicture(bridge),
     keptPicture: macKeptPicture(bridge),
     boardPDF: macBoardPDF(bridge),
+    boardMovie: macBoardMovie(bridge),
     collectionFile: macCollectionFile(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),

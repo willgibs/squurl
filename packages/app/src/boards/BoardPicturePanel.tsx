@@ -1,19 +1,11 @@
 // The board on its way out of the app: as a picture, all of it or one frame, at a size, on a ground,
 // or as a PDF with a page for each frame. What the panel shows is the picture or the page itself, laid
 // out by the code that draws the file and made small, so a choice is seen at once and what is seen is
-// what comes out. A picture is a handle too: from here it is dragged into another app, as it can be
+// what comes out; a movie plays there (BoardMoviePanel.tsx). A picture is a handle too: from here it is dragged into another app, as it can be
 // saved or copied.
 import { BOARD_PDF_PAGES_MAX } from "@squurl/api/limits";
-import type { Board, BoardBackground, ItemID, NodeID } from "@squurl/api/types";
-import {
-  BoardPicture,
-  type BoardView,
-  boxOf,
-  pagesOf,
-  type Still,
-  still,
-  wordHeights,
-} from "@squurl/canvas";
+import type { BoardBackground } from "@squurl/api/types";
+import { BoardPicture, boxOf, pagesOf, type Still, still } from "@squurl/canvas";
 import { screenPixels } from "@squurl/canvas/density";
 import {
   Button,
@@ -30,22 +22,20 @@ import {
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type ReactElement,
-  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import type { BoardPDFWanted, BoardPictureOut, BoardPictureWanted } from "../host.ts";
+import type { BoardPDFWanted, BoardPictureWanted } from "../host.ts";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { errorText } from "../shell/messages.ts";
-import type { Toast } from "../shell/useUndoLog.ts";
 import { Choice } from "./BarParts.tsx";
+import { MoviePanel } from "./BoardMoviePanel.tsx";
 import {
   type CreditsPage,
   creditPages,
@@ -57,6 +47,17 @@ import {
 } from "./credits.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import {
+  type BoardPicturePanelProps,
+  type Formatted,
+  GROUNDS,
+  HiddenLine,
+  LEAST,
+  type PictureChoice,
+  ROOM,
+  Row,
+  useBoard,
+} from "./exportParts.tsx";
+import {
   makingPDF,
   missingInPicture,
   outsideFrames,
@@ -65,14 +66,13 @@ import {
   tooManyPages,
   withoutMaker,
 } from "./openWords.ts";
-import { itemsAtRest, PAGE_LONGEST, setGround } from "./still.ts";
-import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
-import { keyOf, type PDFWork } from "./usePDF.ts";
+import { type itemsAtRest, PAGE_LONGEST, setGround } from "./still.ts";
 
-/** The most room the small picture takes. */
-const ROOM = { w: 320, h: 240 };
-/** Its place is never lower than this (boards.css). */
-const LEAST = 96;
+export type { PictureChoice } from "./exportParts.tsx";
+
+import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
+import { type FileWork, keyOf } from "./useBoardFile.ts";
+
 /** A pointer resting here this long wants something: the file is drawn ahead of it. */
 const NEAR_MS = 150;
 const DRAG_PX = 4;
@@ -81,38 +81,8 @@ const COPIED_MS = 2000;
 const SEGMENTS_MOST = 12;
 const WHOLE = "board";
 
-/** What was chosen last on this board, kept while it is open. */
-export interface PictureChoice {
-  as: "picture" | "pdf";
-  frameId: NodeID | null;
-  size: number;
-  background: BoardBackground;
-}
-
-export interface BoardPicturePanelProps {
-  view: BoardView;
-  board: Board;
-  drawing: BoardDrawing;
-  isMissing(id: ItemID): boolean;
-  out: BoardPictureOut;
-  /** Null where no PDF can be made: then nothing says that one could. */
-  pdf: PDFWork | null;
-  choice: PictureChoice;
-  onChoice(choice: PictureChoice): void;
-  onClose(): void;
-  toast: Toast;
-}
-
 type Doing = "copy" | "save" | "drag";
 const SAID: Record<Doing, string> = { copy: "copy", save: "save", drag: "drag out" };
-const FORMATS = [
-  { value: "picture", label: "Picture" },
-  { value: "pdf", label: "PDF" },
-];
-const GROUNDS = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
 const BACKGROUNDS = [...GROUNDS, { value: "none", label: "None" }];
 
 /** The panel in its popover; what opens it is the caller's. */
@@ -128,39 +98,26 @@ export function BoardPicturePopover(
 }
 
 export function BoardPicturePanel(p: BoardPicturePanelProps): ReactElement {
-  const { choice, onChoice, pdf } = p;
-  const format = pdf ? (
-    <Row label="Format">
-      <SegmentedControl
-        label="Format"
-        options={FORMATS}
-        value={choice.as}
-        onValueChange={(v) => onChoice({ ...choice, as: v as PictureChoice["as"] })}
-      />
-    </Row>
-  ) : null;
-  return pdf && choice.as === "pdf" ? (
-    <PDFPanel {...p} pdf={pdf} format={format} />
-  ) : (
-    <PicturePanel {...p} format={format} />
-  );
-}
-
-/** The board as it is now, with another `version` after every change of it or of its files. */
-function useBoard({ view, drawing }: BoardPicturePanelProps) {
-  const { engine } = view;
-  const doc = useSyncExternalStore(
-    (fn) => engine.subscribe(fn),
-    () => engine.doc,
-  );
-  // Another number for every record or file that has come or gone.
-  const files = useSyncExternalStore(drawing.subscribe, () => drawing.version);
-  const nodes = useMemo(() => [...doc.nodes.values()], [doc.nodes]);
-  const items = useMemo(() => itemsAtRest(doc.items.values()), [doc.items]);
-  // Words are as tall as they are drawn, which their boxes on the board may not say yet.
-  const tall = useMemo(() => wordHeights(document.body, nodes), [nodes]);
-  const version = useVersion([nodes, items, files]);
-  return { doc, nodes, items, tall, files, version };
+  const { choice, onChoice, pdf, movie } = p;
+  const formats = [
+    { value: "picture", label: "Picture" },
+    ...(pdf ? [{ value: "pdf", label: "PDF" }] : []),
+    ...(movie ? [{ value: "movie", label: "Movie" }] : []),
+  ];
+  const format =
+    formats.length > 1 ? (
+      <Row label="Format">
+        <SegmentedControl
+          label="Format"
+          options={formats}
+          value={choice.as}
+          onValueChange={(v) => onChoice({ ...choice, as: v as PictureChoice["as"] })}
+        />
+      </Row>
+    ) : null;
+  if (pdf && choice.as === "pdf") return <PDFPanel {...p} pdf={pdf} format={format} />;
+  if (movie && choice.as === "movie") return <MoviePanel {...p} movie={movie} format={format} />;
+  return <PicturePanel {...p} format={format} />;
 }
 
 /** Has the file made ahead, by `ready`, once the pointer stays where it is taken. */
@@ -175,8 +132,6 @@ function useNear(wants: string, ready: () => void): (near: boolean) => void {
   }, [near, wants, run]);
   return setNear;
 }
-
-type Formatted = BoardPicturePanelProps & { format: ReactElement | null };
 
 function PicturePanel(p: Formatted): ReactElement | null {
   const { view, board, drawing, isMissing, out, choice, onChoice, toast } = p;
@@ -328,6 +283,7 @@ function PicturePanel(p: Formatted): ReactElement | null {
             {making ? "Making the picture…" : pictureSize(width, height)}
           </span>
           {missing > 0 ? <span>{missingInPicture(missing)}</span> : null}
+          <HiddenLine nodes={size.still.nodes} drawing={drawing} />
         </p>
         <Button aria-disabled={doing !== null} onClick={copy}>
           {copied ? "Copied" : "Copy"}
@@ -340,7 +296,7 @@ function PicturePanel(p: Formatted): ReactElement | null {
   );
 }
 
-function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
+function PDFPanel(p: Formatted & { pdf: FileWork<BoardPDFWanted> }): ReactElement | null {
   const { board, drawing, choice, onChoice, pdf } = p;
   const { doc, items, tall, files, version } = useBoard(p);
   const [credited, setCredited] = usePreference(PREFERENCES.boardCredits);
@@ -495,6 +451,7 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
             <span>{outsideFrames(outside)}</span>
           ) : null}
           {missing ? <span aria-live="polite">{missing}</span> : null}
+          <HiddenLine nodes={pages.flatMap((page) => page.nodes)} drawing={drawing} />
         </p>
         {pdf.saving && pdf.making ? (
           <Button onClick={pdf.stop}>Stop</Button>
@@ -550,15 +507,6 @@ function SmallCredits(p: {
           <div />
         </div>
       </div>
-    </div>
-  );
-}
-
-function Row(p: { label: string; children: ReactNode }): ReactElement {
-  return (
-    <div className="sq-board-export-row">
-      <span aria-hidden="true">{p.label}</span>
-      {p.children}
     </div>
   );
 }
@@ -701,13 +649,4 @@ function SmallPicture(p: {
       </div>
     </div>
   );
-}
-
-let versions = 0;
-/** Another word each time one of these is another, never one that a panel before it had. */
-function useVersion(of: readonly unknown[]): string {
-  const now = useRef<{ of: readonly unknown[]; n: number } | null>(null);
-  if (!now.current || of.some((v, i) => v !== now.current?.of[i]))
-    now.current = { of, n: ++versions };
-  return String(now.current.n);
 }
