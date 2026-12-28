@@ -2367,6 +2367,9 @@
     "ClientRecord": {
       "description": "A client in the app's registry. Never carries a token or its hash.",
       "properties": {
+        "app": {
+          "$ref": "#/$defs/AgentAppSetup"
+        },
         "boards": {
           "type": "boolean"
         },
@@ -6753,6 +6756,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "collections": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "described": {
           "maximum": 9007199254740991,
           "minimum": 0,
@@ -7242,6 +7250,9 @@
     },
     "PairingRequest": {
       "properties": {
+        "app": {
+          "$ref": "#/$defs/AgentAppSetup"
+        },
         "executablePath": {
           "maxLength": 4096,
           "minLength": 2,

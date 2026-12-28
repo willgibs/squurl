@@ -36,6 +36,12 @@ export const ClientSetup = named(
   },
 );
 
+export const AgentAppSetup = named(
+  "AgentAppSetup",
+  z.enum(["claude_desktop", "claude_code", "cursor", "vscode"]),
+  { description: "The agent apps Settings can set up (docs/protocols/mcp.md)." },
+);
+
 export const ClientRecord = named(
   "ClientRecord",
   z.object({
@@ -67,6 +73,13 @@ export const ClientRecord = named(
      * or is chosen again as it is (clients.update). A lower level gives nothing.
      */
     boards: z.boolean().optional(),
+    /**
+     * The app that started this client's program when it last connected, where macOS itself says so: a program signed by that app's
+     * maker as that app. Never taken from what the program says of itself. It is for the window's
+     * own list, which shows the app's icon by it, and no other client is told (contract 1.1.0).
+     * Absent when it is none of these, or not certain.
+     */
+    app: AgentAppSetup.optional(),
   }),
   { description: "A client in the app's registry. Never carries a token or its hash." },
 );
@@ -100,6 +113,8 @@ export const PairingRequest = named(
      * false.
      */
     nameInUse: z.boolean().optional(),
+    /** The app that started the asking program, as `ClientRecord.app` (contract 1.1.0). */
+    app: AgentAppSetup.optional(),
     requestedAt: Timestamp,
   }),
 );
@@ -243,12 +258,6 @@ export const ClientsResetRegistryParams = named("ClientsResetRegistryParams", z.
 });
 
 export const ClientsResetRegistryResult = named("ClientsResetRegistryResult", z.object({}));
-
-export const AgentAppSetup = named(
-  "AgentAppSetup",
-  z.enum(["claude_desktop", "claude_code", "cursor", "vscode"]),
-  { description: "The agent apps Settings can set up (docs/protocols/mcp.md)." },
-);
 
 export const ClientsSetupTextParams = named(
   "ClientsSetupTextParams",
