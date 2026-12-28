@@ -1,8 +1,10 @@
 // Makes the Chrome Web Store's pictures in headless Chromium, from built things only: the site's
 // /demo (the sample library) and the extension's e2e build (its popup, from a fixture, as
-// e2e/popup.e2e.ts draws it). Writes PNG without alpha into .output/store/:
+// e2e/popup.e2e.ts draws it, and its wall, from what the extension reads in the page behind it).
+// Writes PNG without alpha into .output/store/:
 //
-//   1-save-from-the-menu.png, 2-the-panel.png, 3-in-squurl.png (1280 x 800), small-tile.png (440 x 280)
+//   1-save-from-the-menu.png, 2-choose-pictures.png, 3-the-panel.png, 4-in-squurl.png (1280 x 800),
+//   small-tile.png (440 x 280)
 //
 // Run after both builds; nothing it makes is committed (make them again before each upload):
 //
@@ -18,7 +20,9 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import { startServer } from "../../site/scripts/serve.ts";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
+import { picturesInPage } from "../src/in-page-pictures.ts";
 import type { LastSave } from "../src/last-save.ts";
+import { MOST_THINGS, type PagePictures, picturesOf } from "../src/page-pictures.ts";
 
 const here = (path: string) => new URL(path, import.meta.url).pathname;
 const out = here("../.output/store/");
@@ -26,6 +30,12 @@ const extensionDir = here("../.output/chrome-mv3-e2e");
 const DEV_ID = extensionIdFromKey(pemBody(readFileSync(here("../dev-public-key.txt"), "utf8")));
 const WIDTH = 1280;
 const HEIGHT = 800;
+const SITE = "journal.example.org";
+const PAGE_URL = `https://${SITE}/references`;
+/** The most the panel of a toolbar button may measure, which the wall takes. */
+const WALL = { width: 640, height: 600 };
+/** So many pictures are on the page the wall is of, without those that move or are very long. */
+const ON_THE_PAGE = 32;
 
 /** A PNG as RGB, without its alpha channel (every picture here is opaque). */
 export function withoutAlpha(png: Buffer): Buffer {
@@ -140,21 +150,34 @@ async function inSquurl(page: Page, origin: string): Promise<string[]> {
       .sort(
         (a, b) => Number(a.getAttribute("aria-posinset")) - Number(b.getAttribute("aria-posinset")),
       )
-      .map((o) => o.querySelector("img")?.getAttribute("src") ?? "")
-      .filter((src) => src.startsWith("/samples/grid/"))
+      .flatMap((o) => o.querySelector("img")?.src ?? [])
+      .map((src) => new URL(src).pathname)
+      .filter((path) => path.startsWith("/samples/grid/"))
       .slice(0, 6),
   );
 }
 
-/** Six sample pictures in a plain grid; `menu` draws the right-click menu at the first one. */
-function grid(samples: string[], over: string): string {
+/** The newest pictures of the sample library. */
+function newest(): string[] {
+  const { items } = JSON.parse(
+    readFileSync(here("../../../packages/core-mock/src/sample/library.json"), "utf8"),
+  ) as { items: { file: string; age: number; width: number; height: number; seconds?: number }[] };
+  return items
+    .filter(({ width, height, seconds }) => !seconds && height < 2 * width && width < 2 * height)
+    .sort((a, b) => a.age - b.age)
+    .slice(0, ON_THE_PAGE)
+    .map(({ file }) => `/samples/grid/${file}.webp`);
+}
+
+/** Sample pictures in a plain grid, two rows of them in the window; `over` is drawn over them. */
+function grid(samples: string[], over: string, columns = 3): string {
   const cells = samples.map((src) => `<figure><img src="${src}" alt=""></figure>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     html, body { margin: 0; background: #fff; }
     body { width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden; position: relative;
       font: 13px -apple-system, system-ui, sans-serif; }
-    main { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
-      gap: 16px; padding: 40px; height: ${HEIGHT - 80}px; box-sizing: content-box; width: ${WIDTH - 80}px; }
+    main { display: grid; grid-template-columns: repeat(${columns}, 1fr);
+      grid-auto-rows: ${(HEIGHT - 80 - 16) / 2}px; gap: 16px; padding: 40px; }
     figure { margin: 0; overflow: hidden; border-radius: 4px; background: #eee; }
     figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .menu { position: absolute; left: 250px; top: 230px; padding: 5px; border-radius: 7px;
@@ -169,33 +192,73 @@ function grid(samples: string[], over: string): string {
   </style></head><body><main>${cells}</main>${over}</body></html>`;
 }
 
-/** The popup in its saved state for `name`, drawn from its own page at its real size. */
-async function panel(context: BrowserContext, name: string): Promise<Buffer> {
+/** The popup's own page at its real size, with `kept` in the extension's store. */
+async function popup(
+  context: BrowserContext,
+  size: { width: number; height: number },
+  kept: Record<string, unknown>,
+): Promise<Page> {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  const address = `https://journal.example.org/media/${name}`;
-  const last: LastSave = {
-    id: "store-picture",
-    phase: "saved",
-    kind: "image",
-    name,
-    site: "journal.example.org",
-    address,
-    at: 0,
-    retry: { info: { srcUrl: address, pageUrl: "https://journal.example.org/references" } },
-    item: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E",
-  };
   await worker.evaluate(
     async (items: Record<string, unknown>) => {
       await chrome.storage.session.clear();
       await chrome.storage.session.set(items);
     },
-    { connection: "connected", lastSave: last },
+    { connection: "connected", ...kept },
   );
   const page = await context.newPage();
-  await page.setViewportSize({ width: 320, height: 400 });
-  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill`);
   await page.locator("#body p, #body h1").first().waitFor();
+  return page;
+}
+
+/** The wall of what a page has, three pictures chosen. */
+async function wall(context: BrowserContext, found: PagePictures): Promise<Buffer> {
+  const page = await popup(context, WALL, {});
+  // The worker reads a page only after the person's press on the toolbar's button, which no script
+  // can make: what it would answer is given here.
+  await page.evaluate(
+    (answer) => {
+      chrome.runtime.sendMessage = (async (message: { type: string }) =>
+        message.type === "pictures" ? answer : undefined) as never;
+    },
+    { ...found, page: { pageUrl: PAGE_URL }, title: "References" },
+  );
+  await page.getByRole("button", { name: "Choose Pictures…" }).click();
+  const tiles = page.frameLocator("iframe").locator(".tile");
+  for (const index of [0, 3, 5]) await tiles.nth(index).click();
+  // No tile's name in the bar.
+  await page.mouse.move(300, 20);
+  await page.waitForFunction(() => {
+    const inside = document.querySelector("iframe")?.contentDocument;
+    const shown = [...(inside?.querySelectorAll(".tile") ?? [])].filter((tile) => {
+      const { top, bottom } = tile.getBoundingClientRect();
+      return bottom > 0 && top < innerHeight;
+    });
+    return shown.length > 0 && shown.every((tile) => tile.matches(".in"));
+  });
+  const shot = await page.locator("body").screenshot();
+  await page.close();
+  return shot;
+}
+
+/** The popup in its saved state for `name`. */
+async function panel(context: BrowserContext, name: string): Promise<Buffer> {
+  const address = `https://${SITE}/media/${name}`;
+  const last: LastSave = {
+    id: "store-picture",
+    phase: "saved",
+    kind: "image",
+    name,
+    site: SITE,
+    address,
+    at: 0,
+    retry: { info: { srcUrl: address, pageUrl: PAGE_URL } },
+    item: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E",
+  };
+  const page = await popup(context, { width: 320, height: 400 }, { lastSave: last });
   const shot = await page.locator("body").screenshot();
   await page.close();
   return shot;
@@ -221,8 +284,8 @@ try {
 
   const samples = await inSquurl(page, origin);
   if (samples.length < 6)
-    throw new Error("store-pictures: the demo's Inbox shows fewer than six pictures");
-  write("3-in-squurl.png", await page.screenshot());
+    throw new Error(`store-pictures: the demo's Inbox shows ${samples.length} pictures, not six`);
+  write("4-in-squurl.png", await page.screenshot());
 
   const icon = `/__store-icon-16.png`;
   await context.route(`${origin}${icon}`, (route) =>
@@ -232,20 +295,27 @@ try {
   await ourPage(page, origin, grid(samples, menu), WIDTH, HEIGHT);
   write("1-save-from-the-menu.png", await page.screenshot());
 
+  /** What the toolbar's button opened, over the page. */
+  const opened = async (address: string, shot: Buffer) => {
+    await context.route(`${origin}${address}`, (route) =>
+      route.fulfill({ contentType: "image/png", body: shot }),
+    );
+    return `<div class="panel"><img src="${address}" alt=""></div>`;
+  };
+
+  const many = newest();
+  await ourPage(page, origin, grid(many, "", 4), WIDTH, HEIGHT);
+  const found = picturesOf(await page.evaluate(`(${picturesInPage})(0, ${MOST_THINGS})`));
+  if (found.pictures.length !== many.length)
+    throw new Error(`store-pictures: ${found.pictures.length} of ${many.length} pictures found`);
+  const chosen = await opened("/__store-wall.png", await wall(context, found));
+  await ourPage(page, origin, grid(many, chosen, 4), WIDTH, HEIGHT);
+  write("2-choose-pictures.png", await page.screenshot());
+
   const name = samples[0]?.split("/").pop() ?? "";
-  const popup = `/__store-panel.png`;
-  const shot = await panel(context, name);
-  await context.route(`${origin}${popup}`, (route) =>
-    route.fulfill({ contentType: "image/png", body: shot }),
-  );
-  await ourPage(
-    page,
-    origin,
-    grid(samples, `<div class="panel"><img src="${popup}" alt=""></div>`),
-    WIDTH,
-    HEIGHT,
-  );
-  write("2-the-panel.png", await page.screenshot());
+  const saved = await opened("/__store-panel.png", await panel(context, name));
+  await ourPage(page, origin, grid(samples, saved), WIDTH, HEIGHT);
+  write("3-the-panel.png", await page.screenshot());
 
   await page.goto(`${origin}/`);
   const look = await page.evaluate(() => {
