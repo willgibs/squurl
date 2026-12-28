@@ -170,7 +170,8 @@ const RULES: readonly Rule[] = [
   [/^apps\/site\/src\/static\/samples\//, ["real", "site-test"]], // the sample pictures, which the app copies
   [/^release\/changes\.json$/, [...WORKBENCH, "site-test"]], // What's New
   [/^release\//, ["site-test"]],
-  [/^brand\/samples\//, ["site-test"]],
+  // The extension's pictures of a page with many show every one of the record.
+  [/^brand\/samples\//, ["extension", "site-test"]],
   [/^brand\//, NONE], // the masters of the icons, whose files lint compares
   [
     /^packages\/tokens\/src\/tokens\.css$|^packages\/app\/src\/(shell\/item-names\.json|any-app\/AnyApp\.tsx)$/,
