@@ -504,6 +504,8 @@ export function macHost(bridge: SquurlBridge): HostServices {
     copyPicture: async (ids) => {
       await bridge.request("shell.copyPicture", JSON.stringify({ itemIds: ids }));
     },
+    keepInSight: async (ids) =>
+      JSON.parse(await bridge.request("shell.keepInSight", JSON.stringify({ itemIds: ids }))),
     openFile: async (id) => {
       await bridge.request("shell.openFile", JSON.stringify({ itemId: id }));
     },

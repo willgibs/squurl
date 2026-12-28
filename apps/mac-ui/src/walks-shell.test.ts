@@ -16,8 +16,8 @@ const NOT_BY_ITSELF = `
   acknowledgeUpdated anyAppClose anyAppCopied anyAppDrawn anyAppHeight anyAppOpened anyAppReady
   anyAppShortcut anyAppShow anyAppTakesKeys beginFileDrag boardPDFDrawn checkForUpdates chooseFolder
   chooseLibrary copyBoardPicture copyKeptPicture copyPicture copyText dismissUpdateNote
-  dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture libraryCopies
-  libraryFailure libraryGiven
+  dragBoardPicture dragCollectionFile dragKeptPicture filesOpened giveKeptPicture keepInSight
+  libraryCopies libraryFailure libraryGiven
   libraryMendedTold licenses menuCommand openExternal openFile openLibraryCopy pasteFiles
   pauseAnyAppShortcut quickLook readyBoardPDF readyBoardPicture readyCollectionFile relaunch
   releasePasted restartToUpdate reveal revealApp revealFolder revealLibrary sampleColor saveBoardPDF

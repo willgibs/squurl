@@ -239,6 +239,11 @@ export interface HostServices {
    */
   copyPicture?(ids: readonly ItemID[]): Promise<void>;
   /**
+   * Keeps pictures and videos in sight, each in a bare window over every app (the Mac app's
+   * `shell.keepInSight`; absent in a browser). All of them or none. Rejects when none could be shown.
+   */
+  keepInSight?(ids: readonly ItemID[]): Promise<KeptInSight>;
+  /**
    * Opens an item's original in the Mac's default app for it. Rejects when there is no file. One
    * that is not opened from Squurl (`defaultApp`) is shown in Finder.
    */
@@ -588,6 +593,9 @@ export function connectHost(host: HostServices, failed: (message: string) => voi
     if (connected === entry) connected = null;
   };
 }
+
+/** How many are in sight now, or that they would be more than `most`, with `already` there. */
+export type KeptInSight = { kept: number } | { most: number; already: number };
 
 /** The connected host, or null (no shell mounted, as in a lone component's story). */
 export function connectedHost(): Connected | null {

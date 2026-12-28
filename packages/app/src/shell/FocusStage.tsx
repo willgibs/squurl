@@ -181,6 +181,8 @@ export interface FocusStageProps {
   inspector: number;
   /** The Inspector's button, beside Close in the corner. */
   inspectorSwitch: InspectorSwitch | undefined;
+  /** Keeps the picture in sight over the other apps; absent where it cannot be. */
+  onKeepInSight?: (() => void) | undefined;
   /** The item's record, for the line under it while the Inspector is hidden. */
   item: Item | null;
   picture: () => StagePicture | null;
@@ -1494,7 +1496,12 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         ) : null}
       </div>
       {frame || !props.onDismiss ? null : (
-        <FocusCorner inspector={props.inspectorSwitch} onClose={props.onDismiss} hold={hold} />
+        <FocusCorner
+          inspector={props.inspectorSwitch}
+          onKeepInSight={props.onKeepInSight}
+          onClose={props.onDismiss}
+          hold={hold}
+        />
       )}
       <PickColor
         ref={lens}

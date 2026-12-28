@@ -35,6 +35,11 @@ public enum MainMenu {
         /// disabled and Window › Squurl brings it back.
         var windowOpen: @MainActor () -> Bool = { true }
         var showWindow: (@MainActor () -> Void)?
+        /// The pictures kept in sight: all to the front, whole and taking clicks, or all closed. They
+        /// need no window of Squurl's to be open.
+        var bringSightsBack: (@MainActor () -> Void)?
+        var closeSights: (@MainActor () -> Void)?
+        var hasSights: @MainActor () -> Bool = { false }
         /// Full screen for the window in use, in and out.
         var toggleFullScreen: @MainActor () -> Void = Actions.keyWindowFullScreen
         /// The last `shell.setMenuItems`, by command id. An item not in it is disabled.
@@ -63,6 +68,9 @@ public enum MainMenu {
             openURL = nil
             windowOpen = { true }
             showWindow = nil
+            bringSightsBack = nil
+            closeSights = nil
+            hasSights = { false }
             toggleFullScreen = Actions.keyWindowFullScreen
             pageStates = [:]
             editing = false
@@ -111,6 +119,10 @@ public enum MainMenu {
             guard !windowOpen() else { return }
             showWindow?()
         }
+
+        @objc func bringBackSights(_ sender: Any?) { bringSightsBack?() }
+
+        @objc func closeAllSights(_ sender: Any?) { closeSights?() }
 
         @objc func fullScreen(_ sender: Any?) {
             guard !sheetUp() else { return }
@@ -161,6 +173,8 @@ public enum MainMenu {
                 return openURL != nil
             case #selector(fullScreen(_:)):
                 return !sheetUp()
+            case #selector(bringBackSights(_:)), #selector(closeAllSights(_:)):
+                return hasSights()
             case #selector(showMainWindow(_:)):
                 item.isHidden = windowOpen()
                 return showWindow != nil && !windowOpen()
@@ -212,7 +226,7 @@ public enum MainMenu {
     /// The items that act on saves: disabled while a text field has focus (it keeps ⌘⌫ and ⌘A).
     static let savesCommands: Set<String> = [
         "item.openFocused", "selection.reveal", "selection.openFile", "selection.hide",
-        "selection.trash", "selection.all", "selection.none",
+        "selection.trash", "selection.all", "selection.none", "selection.inSight",
     ]
 
     /// File's page items, in groups (a separator between two).
@@ -325,9 +339,12 @@ public enum MainMenu {
         [page("focus.page", "Go to Page…", "g", [.option, .command])],
     ]
 
+    /// Window: what is selected, over the other apps.
+    static let inSightItem = page("selection.inSight", "Keep in Sight", symbol: "pip")
+
     static var allPageItems: [PageItem] {
         fileItems.flatMap { $0 } + editItems + viewSections.flatMap(\.items)
-            + viewItems.flatMap { $0 } + goItems.flatMap { $0 } + helpItems
+            + viewItems.flatMap { $0 } + goItems.flatMap { $0 } + [inSightItem] + helpItems
     }
 
     /// Every page item the menu bar has; `shell.setMenuItems` may describe only these.
@@ -413,6 +430,16 @@ public enum MainMenu {
         let window = NSMenu(title: "Window")
         window.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         window.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
+        window.addItem(.separator())
+        window.addItem(pageEntry(inSightItem))
+        window.addItem(
+            targeted(
+                "Bring Back Pictures in Sight", #selector(Actions.bringBackSights(_:)),
+                symbol: "pip.enter"))
+        window.addItem(
+            targeted(
+                "Close Pictures in Sight", #selector(Actions.closeAllSights(_:)),
+                symbol: "pip.remove"))
         window.addItem(.separator())
         let reopen = targeted(appName, #selector(Actions.showMainWindow(_:)))
         reopen.isHidden = actions.windowOpen()

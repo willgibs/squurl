@@ -30,7 +30,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { MUSEUM_BOARDS } from "../../museum/boards.ts";
 import museum from "../../museum/library.json";
-import { storyPreferences } from "./fakeHost.ts";
+import { storyPreferences, withFakeHost } from "./fakeHost.ts";
 import { leavable } from "./leavable.ts";
 import loopUrl from "./media/bounce.gif?url";
 import clipUrl from "./media/dusk.mp4?url";
@@ -268,7 +268,7 @@ function BoardsStory({
         if (window.__boards) window.__boards.released++;
       },
     });
-    const host: HostServices = {
+    const plain: HostServices = {
       mediaUrl,
       preferences: storyPreferences({}),
       ...(mac
@@ -285,6 +285,7 @@ function BoardsStory({
           }
         : {}),
     };
+    const host = window.__useFakeHost ? withFakeHost(plain) : plain;
     const agent = createCoreClient(
       inProcessTransport(
         library.connect({

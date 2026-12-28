@@ -23,6 +23,7 @@ import { flushSync } from "react-dom";
 import { fullName } from "../collections/names.ts";
 import { dragOutSaves } from "../grid/drop.ts";
 import { roomOn } from "../grid/tile.ts";
+import { canBeInSight, notInSight } from "../inSight.ts";
 import { isAway } from "../place/usePlace.ts";
 import { PREFERENCES, perLibrary, readPreference } from "../preferences.ts";
 import { cardText, cardWordsOf } from "../shell/cardWords.tsx";
@@ -81,11 +82,11 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
   const [among, setAmong] = useState(false);
   const [at, setAt] = useState(0);
   const [looking, setLooking] = useState(false);
-  const [said, setSaid] = useState<{ id: string; ok: boolean } | null>(null);
+  const [said, setSaid] = useState<{ id: string; ok: boolean; why?: string } | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   /** Return was pressed before the words in the field were answered: it is for what they find. */
-  const early = useRef<"copy" | "show" | null>(null);
+  const early = useRef<"copy" | "show" | "keep" | null>(null);
   const [width, body] = useWidth();
 
   const items = useMemo(() => [...shown.items, ...shown.opened], [shown]);
@@ -157,14 +158,26 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
     },
     [host, search],
   );
+  const keep = useCallback(
+    async (item: Item | undefined) => {
+      if (!item || !host.keepInSight || !canBeInSight(item)) return;
+      const why = await host
+        .keepInSight([item.id])
+        .then(notInSight, () => "Could not keep it in sight");
+      if (why) setSaid({ id: item.id, ok: false, why });
+      else host.close();
+    },
+    [host],
+  );
   useEffect(() => {
     const what = early.current;
     if (what === null || shown.text !== search.asked) return;
     early.current = null;
     if (!active) return;
     if (what === "show") host.show(active.id);
+    else if (what === "keep") void keep(active);
     else void copy(active);
-  }, [shown, search, host, active, copy]);
+  }, [shown, search, host, active, copy, keep]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // The keys an input method is still composing with are its own.
@@ -178,11 +191,13 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
       else host.close();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const what = e.metaKey ? "show" : plain ? "copy" : null;
+      const alone = !e.metaKey && !e.ctrlKey && !e.shiftKey;
+      const what = e.metaKey ? "show" : plain ? "copy" : e.altKey && alone ? "keep" : null;
       if (e.repeat || what === null) return;
       if (search.asked !== shown.text) early.current = what;
       else if (!active) return;
       else if (what === "show") host.show(active.id);
+      else if (what === "keep") void keep(active);
       else void copy(active);
     } else if (e.key === "Tab") {
       e.preventDefault();
@@ -329,7 +344,7 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
       {active ? (
         <footer className="sq-any-foot">
           <span className="sq-any-what" role="status">
-            {said && !said.ok ? "Could not copy" : nameOf(active)}
+            {said && !said.ok ? (said.why ?? "Could not copy") : nameOf(active)}
           </span>
           <span className="sq-any-keys">
             <Hint keys={["↩"]} spoken="Return" onPress={() => void copy(active)}>
@@ -338,6 +353,11 @@ export function AnyApp({ client, host, now }: AnyAppProps): ReactElement {
             <Hint keys={["⌘", "↩"]} spoken="Command Return" onPress={() => host.show(active.id)}>
               Open in Squurl
             </Hint>
+            {host.keepInSight && canBeInSight(active) ? (
+              <Hint keys={["⌥", "↩"]} spoken="Option Return" onPress={() => void keep(active)}>
+                Keep in Sight
+              </Hint>
+            ) : null}
             {among || looking ? (
               <Hint keys={["Space"]} spoken="Space" onPress={() => setLooking((l) => !l)}>
                 {looking ? "Back" : "Look"}

@@ -74,6 +74,8 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "view.trash": one("Trash"),
   "inbox.sort": one("Sort Into Collections"),
   "focus.page": one("Go to Page…"),
+  // Window
+  "selection.inSight": one("Keep in Sight"),
   // Help
   "library.sample": one("Sample Library"),
 };

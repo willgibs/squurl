@@ -124,6 +124,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
 | `shell.reveal` | `{itemId: string}` or `{itemIds: string[]}` (1 to 500) | `{shown: true}`: the item's original file selected in Finder; with `itemIds`, every original selected in one Finder window (one id with no file refuses the whole) |
 | `shell.copyPicture` | `{itemIds: string[]}` (1 to 500) | `{copied: true}`: the originals' files, under their items' names (below, "Names"), are the general pasteboard's entries; for one picture of a kind AppKit reads (at most 100 MB), its image data too. `unavailable` when one has no file; the card's menu says "Could not copy." |
+| `shell.keepInSight` | `{itemIds: string[]}` (1 to 500) | `{kept: number}`: so many of them are in sight, each in a bare window over every app (below, "In sight"); or `{most: 5, already: number}`, and none was opened. `unavailable` when none has a picture to show |
 | `shell.readyBoardPicture` | a board's picture (below), or `null` | `{width, height}` once it is made; `null` for `null`, which lets go of the one that waits |
 | `shell.saveBoardPicture` | a board's picture | `{saved: boolean}`: the save panel as a sheet, false when canceled. `failed` when it could not be drawn or written |
 | `shell.copyBoardPicture` | a board's picture | `{copied: true}`: its file and its image data are on the general pasteboard |
@@ -280,7 +281,7 @@ A small panel over the app the person is in (`AnyApp/`). It is off until they ch
 - `shell.setAnyAppShortcut` `{shortcut: {code, modifiers} | null}`: `code` is `KeyboardEvent.code`, `modifiers` any of `control`, `option`, `shift`, `command`. A refused one (`key`, `modifier`, `apps`, `system`, `refused`) leaves the one before.
 - `shell.pauseAnyAppShortcut` `{on}`: while the person presses a new one, the old one opens nothing. A page that goes ends it.
 
-**The panel** has a web view and a bridge of its own, on the interface's page at `#any-app`. That bridge knows only what is listed here, with `shell.copyText`, `shell.copyPicture`, `shell.beginFileDrag` and `shell.loadPreferences`; its `core.request` is a session of its own that takes only `library.info`, `collections.list`, `tags.list`, `items.query` and `items.get`, and rejects anything else with `forbidden`. It answers for the library alone (`PanelSession`): a question may name no scope but `library` and `unsorted`, `items.get` leaves out what is hidden or in the Trash, and `squurl-media://`, a copy and a drag have only the files of items it was given. Of the preferences it gets what was opened last.
+**The panel** has a web view and a bridge of its own, on the interface's page at `#any-app`. That bridge knows only what is listed here, with `shell.copyText`, `shell.copyPicture`, `shell.keepInSight`, `shell.beginFileDrag` and `shell.loadPreferences`; its `core.request` is a session of its own that takes only `library.info`, `collections.list`, `tags.list`, `items.query` and `items.get`, and rejects anything else with `forbidden`. It answers for the library alone (`PanelSession`): a question may name no scope but `library` and `unsorted`, `items.get` leaves out what is hidden or in the Trash, and `squurl-media://`, a copy and a drag have only the files of items it was given. Of the preferences it gets what was opened last.
 
 - `shell.anyAppOpened` (event, `null`): the key was pressed. The page starts anew and says `shell.anyAppDrawn` once that is drawn; the panel, up and clear until then, is shown (after 400 ms in any case, 2 s when its page had to be made).
 - `shell.anyAppReady` `{}`: the page hears events from here on. A press that came before is told now.
@@ -289,6 +290,8 @@ A small panel over the app the person is in (`AnyApp/`). It is off until they ch
 - `shell.anyAppCopied` `{}`: the keyboard goes back to the app underneath at once, and the panel goes half a second later.
 - `shell.anyAppShow` `{itemId}`: the panel goes, the window comes forward, and `shell.showItem` opens the item.
 - `shell.anyAppClose` `{}`.
+
+**In sight** (`InSight/`): pictures, GIFs and videos of the library in windows the shell draws itself, five at most. They are the shell's alone, as a copy is: no command of the Core API opens one or tells of one, so agents have no part in them. Asked for again, one that is there comes forward and takes clicks. Each goes when its item is hidden, moved to the Trash or deleted, and all go when the library closes or Squurl quits; none comes back by itself. A run that is no person's copy makes no window (`UnseenSights`). The Window menu brings all back, whole and taking clicks, or closes them, also with no window open.
 
 Once a drag has left the glass the panel is clear and lets the pointer through, so that what is under it can take the drop. Taken, the panel goes; given up, it comes back as it was.
 

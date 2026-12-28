@@ -329,7 +329,7 @@ import WebKit
                 "shell.anyAppClose", "shell.anyAppCopied", "shell.anyAppDrawn",
                 "shell.anyAppHeight", "shell.anyAppReady", "shell.anyAppShow",
                 "shell.anyAppTakesKeys", "shell.beginFileDrag", "shell.copyPicture",
-                "shell.copyText", "shell.loadPreferences",
+                "shell.copyText", "shell.keepInSight", "shell.loadPreferences",
             ])
         let reading = PanelSession.reading({ _, _ in "answered" }, PanelMedia(NoMediaResolver()))
         #expect(try await reading("core.request", #"{"command":"items.query"}"#) == "answered")

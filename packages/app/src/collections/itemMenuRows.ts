@@ -4,6 +4,7 @@ import { isPage } from "@squurl/api/page-card";
 import type { Collection, Item } from "@squurl/api/types";
 import { hasPicture } from "@squurl/data";
 import type { OpensIn } from "../host.ts";
+import { canBeInSight } from "../inSight.ts";
 import { getWords } from "../links/board.ts";
 import { linkAddress } from "../shell/address.ts";
 import { foundOnPage } from "../shell/foundOnPage.ts";
@@ -18,6 +19,7 @@ export type RowId =
   | "openPage"
   | "getPicture"
   | "quickLook"
+  | "inSight"
   | "moreLike"
   | "copy"
   | "copyLink"
@@ -46,6 +48,8 @@ export interface Row {
 /** What the host can do (a browser has none of these). */
 export interface MenuHost {
   quickLook: boolean;
+  /** Pictures can stay over the other apps. */
+  inSight: boolean;
   copy: boolean;
   share: boolean;
   reveal: boolean;
@@ -71,6 +75,8 @@ export interface MenuCase {
   /** Several selected: how many have a file, and how many have a file or an address; null while unknown. */
   files: number | null;
   shareable: number | null;
+  /** Several selected: how many can be kept in sight. */
+  sights?: number | null;
   /** The name of the app the original opens in; null while unknown or when there is none; false for
    * a file that is not opened from Squurl, which Finder alone shows. */
   appName: OpensIn;
@@ -85,6 +91,7 @@ export interface MenuCase {
 /** What makes a stack single cards again. */
 export const TAKE_APART = "Take Apart";
 const QUICK_LOOK: Row = { id: "quickLook", text: "Quick Look", shortcut: "Space" };
+const IN_SIGHT: Row = { id: "inSight", text: "Keep in Sight" };
 const COPY: Row = { id: "copy", text: "Copy", shortcut: "⌘C" };
 const SHARE: Row = { id: "share", text: "Share…" };
 const REVEAL: Row = { id: "reveal", text: "Show in Finder" };
@@ -122,6 +129,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
           missing >= c.count ? { ...QUICK_LOOK, disabled: true, why: FILES_MISSING } : QUICK_LOOK,
         ),
         ...when(stack, { id: "takeApart", text: TAKE_APART }),
+        ...when(c.host.inSight && (c.sights ?? 0) > 0, IN_SIGHT),
         ...get,
       ],
       [
@@ -151,7 +159,11 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
     // Quick Look's panel opens what it shows, so it is not given such a file either.
     const opens = c.appName !== false;
     groups = [
-      [open, ...when(c.host.quickLook && opens, gone(QUICK_LOOK))],
+      [
+        open,
+        ...when(c.host.quickLook && opens, gone(QUICK_LOOK)),
+        ...when(c.host.inSight && item !== undefined && canBeInSight(item), gone(IN_SIGHT)),
+      ],
       like,
       [
         ...when(c.host.copy && file, gone(COPY)),

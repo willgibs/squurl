@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   ListFilter,
   PanelRight,
+  PictureInPicture2,
   SearchCheck,
   SquareX,
   SunMoon,
@@ -62,6 +63,8 @@ export interface WindowCommandActions {
   trash(): void;
   /** Show in Finder for the selection's saves kept as files; absent where the host has none. */
   reveal?: { can(): boolean; run(): void } | undefined;
+  /** Keep in Sight for the selection's pictures and videos; absent where the host has no windows. */
+  inSight?: { can(): boolean; run(): void } | undefined;
   /** Get Picture for the link that is open, or the links selected; absent where none is to be had. */
   pictures?: { count(): number; run(): void } | undefined;
   /** Open in <app> for one selected save kept as a file; `app` once the host has named it. */
@@ -147,6 +150,15 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
       available: () => some() && (a.reveal?.can() ?? false),
       run: () => a.reveal?.run(),
       order: 91,
+    },
+    {
+      id: "selection.inSight",
+      label: "Keep in Sight",
+      keywords: ["reference", "float", "always on top", "above", "pin", "picture in picture"],
+      icon: PictureInPicture2,
+      available: () => some() && !a.inTrash() && (a.inSight?.can() ?? false),
+      run: () => a.inSight?.run(),
+      order: 91.5,
     },
     {
       id: "selection.openFile",

@@ -24,6 +24,7 @@ export function samplesHost(host: HostServices, session: SampleSession): HostSer
     reveal: _reveal,
     revealItems: _revealItems,
     copyPicture: _copyPicture,
+    keepInSight: _keepInSight,
     openFile: _openFile,
     defaultApp: _defaultApp,
     isTooLarge: _isTooLarge,

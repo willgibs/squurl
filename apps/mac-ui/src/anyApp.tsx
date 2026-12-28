@@ -11,12 +11,13 @@ export function panelHost(bridge: SquurlBridge): AnyAppHost {
     await bridge.request(command, JSON.stringify(payload));
   };
   const tell = (command: string, payload?: unknown) => void send(command, payload).catch(() => {});
-  const { copyText, copyPicture, dragOut } = macHost(bridge);
+  const { copyText, copyPicture, dragOut, keepInSight } = macHost(bridge);
   return {
     mediaUrl: macMediaUrl,
     ...(copyText ? { copyText } : {}),
     ...(copyPicture ? { copyPicture } : {}),
     ...(dragOut ? { dragOut } : {}),
+    ...(keepInSight ? { keepInSight } : {}),
     preferences: () => loadPreferences(bridge),
     onOpen: (listener) => {
       const off = bridge.subscribe("shell.anyAppOpened", listener);

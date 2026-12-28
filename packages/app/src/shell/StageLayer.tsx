@@ -18,6 +18,7 @@ import {
 import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
 import type { OpensIn } from "../host.ts";
+import { canBeInSight } from "../inSight.ts";
 import { usePart } from "../lazy.ts";
 import { type VisitsBoard, wantsPicture } from "../links/board.ts";
 import { openAddress } from "./address.ts";
@@ -63,6 +64,7 @@ export interface StageLayerProps {
   defaultApp: ((id: ItemID) => Promise<OpensIn>) | undefined;
   isTooLarge: ((id: ItemID) => Promise<boolean>) | undefined;
   onReveal: ((id: ItemID) => Promise<void>) | undefined;
+  onKeepInSight: ((ids: readonly ItemID[]) => void) | undefined;
   /** Absent, a note can be read and not written. */
   onNote?: PageNote["onSave"] | undefined;
   /** Moves the save shown to the Trash, offered where its file is missing. */
@@ -189,7 +191,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
               !!grid.current?.showsWords(item.id, item),
           )
       : null;
-  const { openFile, defaultApp, onReveal } = p;
+  const { openFile, defaultApp, onReveal, onKeepInSight } = p;
   const file = useMemo<PageFile>(
     () =>
       id
@@ -316,6 +318,11 @@ export function StageLayer(p: StageLayerProps): ReactElement {
           frame={frame}
           inspector={frame ? (frame.right ?? 0) : p.room}
           inspectorSwitch={p.inspector}
+          onKeepInSight={
+            onKeepInSight && id && item && !missing && !kept && canBeInSight(item)
+              ? () => onKeepInSight([id])
+              : undefined
+          }
           item={item}
           picture={() => morph.current}
           onStep={stage.step}

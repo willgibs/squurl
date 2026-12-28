@@ -5,9 +5,10 @@ import { type BoardView, canPresent, FACES } from "@squurl/canvas";
 import type { ItemRecords } from "@squurl/data";
 import { Icon, Menu, MenuContent, MenuItem, MenuSeparator, MenuSubmenu } from "@squurl/ui";
 import { type ReactElement, useSyncExternalStore } from "react";
+import { keepsInSight } from "../inSight.ts";
 import { Choice } from "./BarParts.tsx";
 import type { BoardAct } from "./BoardControls.tsx";
-import { chosenOn, tidyGroups } from "./chosen.ts";
+import { chosenOn, sightsOn, tidyGroups } from "./chosen.ts";
 import {
   ALIGN_ROWS,
   FACE_ROWS,
@@ -135,17 +136,29 @@ function ForChosen(p: {
       Open
     </MenuItem>
   ) : null;
+  const inSight =
+    keepsInSight() && sightsOn(doc, selection).length > 0 ? (
+      <MenuItem onClick={() => act("inSight")}>Keep in Sight</MenuItem>
+    ) : null;
   const crop = c.crops ? (
     <MenuItem shortcut="⇧↵" onClick={() => act("crop")}>
       Crop
     </MenuItem>
   ) : null;
   const own =
-    open || crop || colors || c.trashed > 0 || c.only === "frame" || c.only === "color" || c.words;
+    open ||
+    inSight ||
+    crop ||
+    colors ||
+    c.trashed > 0 ||
+    c.only === "frame" ||
+    c.only === "color" ||
+    c.words;
   const together = c.tidies || c.aligns || (c.frames && c.count > 1);
   return (
     <>
       {open}
+      {inSight}
       {crop}
       {colors > 0 ? <MenuItem onClick={() => act("colors")}>Take Colors</MenuItem> : null}
       {c.trashed > 0 ? (

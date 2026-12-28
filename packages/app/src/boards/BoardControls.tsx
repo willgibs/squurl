@@ -37,6 +37,7 @@ export type BoardAct = (
   what:
     | OrderStep
     | "open"
+    | "inSight"
     | "crop"
     | "colors"
     | "rename"

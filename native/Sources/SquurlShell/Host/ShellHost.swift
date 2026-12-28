@@ -41,6 +41,8 @@ public final class ShellHost: NSObject {
     /// Squurl from any app: its panel and its key; nil without a library.
     package var anyApp: AnyAppController?
     package var anyAppShortcut: AnyAppShortcut?
+    /// The pictures kept in sight over the person's work (`SightController`); nil without a library.
+    package var inSight: SightController?
     private var quitting = false
     private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
@@ -139,6 +141,7 @@ public final class ShellHost: NSObject {
             PreferenceFile(url: file).register(on: bridge)
         }
 
+        startInSight()
         startAnyApp()
 
         if configuration.frameProbe {
@@ -402,6 +405,7 @@ public final class ShellHost: NSObject {
     /// restarts for an update or another copy of the library.
     public func terminationReply() -> NSApplication.TerminateReply {
         endAnyApp()
+        inSight?.tearDown()
         guard native?.isSampling == true || onQuit != nil else { return .terminateNow }
         guard !quitting else { return .terminateLater }
         quitting = true
@@ -443,6 +447,7 @@ public final class ShellHost: NSObject {
         hostEffects.leaveOriginals()
         intake?.removeAllPasted()
         endAnyApp()
+        inSight?.tearDown()
         bridge.invalidate()
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
     }

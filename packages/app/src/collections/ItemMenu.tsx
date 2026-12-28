@@ -15,6 +15,7 @@ import { Check } from "lucide-react";
 import { Fragment, type ReactElement, useEffect, useEffectEvent, useState } from "react";
 import { type AddToBoardChoices, AddToBoardRows } from "../boards/AddToBoard.tsx";
 import type { OpensIn } from "../host.ts";
+import { canBeInSight } from "../inSight.ts";
 import { linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { foundOnPage } from "../shell/foundOnPage.ts";
@@ -51,6 +52,7 @@ export interface ItemMenuActions {
   records(ids: readonly ItemID[]): Promise<ReadonlyMap<ItemID, Item>>;
   /** Each absent where the host has no command for it (a browser). */
   quickLook?(): void;
+  inSight?(ids: readonly ItemID[]): void;
   copy?(ids: readonly ItemID[]): void;
   share?(
     what: { items?: readonly ItemID[]; urls?: readonly string[]; text?: string },
@@ -96,6 +98,8 @@ interface Counts {
   /** The files that are there; `missing` counts the others. */
   files: ItemID[];
   links: string[];
+  /** Those of the files that can be kept in sight. */
+  sights: ItemID[];
   missing: number;
   items: Item[];
 }
@@ -107,17 +111,20 @@ function countsOf(
 ): Counts {
   const files: ItemID[] = [];
   const links: string[] = [];
+  const sights: ItemID[] = [];
   let missing = 0;
   for (const id of ids) {
     const r = records.get(id);
     if (hasFile(r) && isMissing(id)) missing++;
-    else if (hasFile(r)) files.push(id);
-    else {
+    else if (hasFile(r)) {
+      files.push(id);
+      if (r && canBeInSight(r)) sights.push(id);
+    } else {
       const link = linkAddress(r);
       if (link) links.push(link);
     }
   }
-  return { files, links, missing, items: [...records.values()] };
+  return { files, links, sights, missing, items: [...records.values()] };
 }
 
 /** The highlighted row's right edge, where the share picker shows. */
@@ -186,6 +193,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
     hidden: p.hidden ?? false,
     host: {
       quickLook: !!actions?.quickLook,
+      inSight: !!actions?.inSight,
       copy: !!actions?.copy,
       share: !!actions?.share,
       reveal: !!actions?.reveal,
@@ -195,6 +203,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
     },
     files: counts ? counts.files.length : null,
     shareable: counts ? counts.files.length + counts.links.length : null,
+    sights: counts ? counts.sights.length : null,
     appName,
     fileMissing: !!one && !!actions?.isMissing?.(one.id),
     missing: counts ? counts.missing : null,
@@ -234,6 +243,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
         return;
       case "moreLike":
         if (item) actions?.moreLike?.(item.id);
+        return;
+      case "inSight":
+        actions?.inSight?.(item ? [item.id] : (counts?.sights ?? []));
         return;
       case "copy":
         actions?.copy?.(item ? [item.id] : (counts?.files ?? []));

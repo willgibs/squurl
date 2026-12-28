@@ -321,6 +321,7 @@ export function OpenedPage(p: OpenedPageProps): ReactElement {
           openFile={undefined}
           defaultApp={undefined}
           onReveal={undefined}
+          onKeepInSight={undefined}
           isTooLarge={undefined}
           onTrash={() => {}}
           onDragOut={undefined}
