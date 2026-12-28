@@ -78,6 +78,10 @@ function mediaIn(place: Place, item: Item, use: MediaUse): string | undefined {
   return `squurl-media://${place}/${encodeURIComponent(item.id)}/${variant}`;
 }
 
+/** The original no larger than so many pixels on its longer side, for the page a board is drawn in. */
+export const macFittedUrl = (item: Item, most: number): string =>
+  `squurl-media://media/${encodeURIComponent(item.id)}/page.most${most}`;
+
 /** A page of a saved PDF, drawn by the shell when it is asked for (BRIDGE.md, media). */
 function pageIn(place: Place, item: Item, page: number, ask: PageAsk): string {
   const what =

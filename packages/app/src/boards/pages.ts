@@ -159,6 +159,7 @@ export function layPages(
       density,
       words: true,
       presented: true,
+      ...(look.isFrame && { page: look.box }),
       small: (item) => loaded.get(item.id)?.src ?? null,
     });
     shown = picture;
@@ -265,9 +266,15 @@ const KEPT = [
 /**
  * Puts in the place of every picture the part of it that shows, at so many pixels for one of the
  * page's px and never more than it has. What a crop or the shape of its box leaves out is then not in
- * the file, where anyone could take it out again; nor is what a camera wrote beside it.
+ * the file, where anyone could take it out again; nor is what a camera wrote beside it. `better` may
+ * have the same picture with more pixels, which is let go of once it is drawn.
  */
-export async function cutPictures(el: HTMLElement, density: number): Promise<void> {
+export async function cutPictures(
+  el: HTMLElement,
+  density: number,
+  how: CanvasRenderingContext2DSettings = { colorSpace: "display-p3" },
+  better?: (img: HTMLImageElement) => Promise<ImageBitmap | null>,
+): Promise<void> {
   for (const img of [...el.querySelectorAll("img")]) {
     // It is in memory: it was loaded before the board was drawn.
     if (!img.complete) await img.decode().catch(() => {});
@@ -275,6 +282,10 @@ export async function cutPictures(el: HTMLElement, density: number): Promise<voi
     const style = getComputedStyle(img);
     const whole = img.getBoundingClientRect();
     if (whole.width < 0.01 || whole.height < 0.01) continue;
+    const bitmap = await better?.(img);
+    const [source, size] = bitmap
+      ? [bitmap, { w: bitmap.width, h: bitmap.height }]
+      : [img, { w: img.naturalWidth, h: img.naturalHeight }];
     const canvas = document.createElement("canvas");
     for (const key of KEPT) canvas.style[key] = style[key];
     canvas.style.maxWidth = "none";
@@ -282,7 +293,7 @@ export async function cutPictures(el: HTMLElement, density: number): Promise<voi
     const place = img.classList.contains("sq-picture") ? img.parentElement : null;
     const room = place?.getBoundingClientRect() ?? whole;
     const { from, fit } = partSeen(
-      { w: img.naturalWidth, h: img.naturalHeight },
+      size,
       { x: whole.x - room.x, y: whole.y - room.y, w: whole.width, h: whole.height },
       { w: room.width, h: room.height },
       style.objectFit,
@@ -295,10 +306,11 @@ export async function cutPictures(el: HTMLElement, density: number): Promise<voi
     const scale = Math.min(1, (fit === "fill" ? Math.max(w, h) : Math.min(w, h)) * density);
     canvas.width = Math.max(1, Math.round(from.w * scale));
     canvas.height = Math.max(1, Math.round(from.h * scale));
-    const ink = canvas.getContext("2d", { colorSpace: "display-p3" });
+    const ink = canvas.getContext("2d", how);
     if (!ink) throw new Error("no room for a picture");
     ink.imageSmoothingQuality = "high";
-    ink.drawImage(img, from.x, from.y, from.w, from.h, 0, 0, canvas.width, canvas.height);
+    ink.drawImage(source, from.x, from.y, from.w, from.h, 0, 0, canvas.width, canvas.height);
+    bitmap?.close();
     img.replaceWith(canvas);
   }
 }

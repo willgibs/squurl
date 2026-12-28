@@ -5,8 +5,9 @@
 
 import type { DrawItem } from "./faces.ts";
 import { FAR, FarLayer } from "./far.ts";
+import { squaredOn } from "./framing.ts";
 import { fitBox, type Insets, type Size, union, type Viewport } from "./geometry.ts";
-import { BoardDoc, type BoardItem, type BoardNode, boxOf } from "./model.ts";
+import { BoardDoc, type BoardItem, type BoardNode, type Box, boxOf } from "./model.ts";
 import { drawnBox, NodeLayer } from "./nodes.ts";
 import { Labels } from "./overlay.ts";
 import { div } from "./stage.ts";
@@ -23,6 +24,8 @@ export interface BoardPictureOptions {
    * where an item was deleted.
    */
   presented?: boolean;
+  /** The frame it is a page of: what reaches a corner of it has a square one there. */
+  page?: Box;
   /** A fixed view instead of one that shows everything. */
   viewport?: Viewport;
   /** Pixels in the picture for one of the page's px, where it becomes one (`still`). */
@@ -37,6 +40,8 @@ export interface BoardPictureOptions {
     whole?(item: BoardItem): boolean;
     shown: number;
   };
+  /** It will be looked at from several places (`look`): all of it is in the page from the start. */
+  whole?: boolean;
   /** The address of a small picture of an item, to see how light it is under words. */
   small?(item: BoardItem): string | null;
 }
@@ -68,11 +73,13 @@ export class BoardPicture {
   #all = new BoardDoc();
   #doc = new BoardDoc();
   #size: Size;
+  #look: Viewport | undefined;
   readonly #waiting: (() => void)[] = [];
 
   constructor(host: HTMLElement, opts: BoardPictureOptions) {
     this.#opts = opts;
     this.#size = opts.size;
+    this.#look = opts.viewport;
     this.root.setAttribute("aria-hidden", "true");
     this.root.inert = true;
     this.root.toggleAttribute("data-wordless", !opts.words);
@@ -109,6 +116,14 @@ export class BoardPicture {
     this.#draw();
   }
 
+  /** Looks at the same things, drawn as they were, from elsewhere: for one that is `whole`. */
+  look(viewport: Viewport, size: Size): void {
+    this.#look = viewport;
+    this.#size = size;
+    if (this.#isFar) this.#draw();
+    else this.#layer.world.style.transform = placed(viewport);
+  }
+
   /** Colors are read from the page's tokens: again once the picture stands on another ground. */
   refresh(): void {
     this.#far?.refresh();
@@ -137,8 +152,8 @@ export class BoardPicture {
   }
 
   get #viewport(): Viewport {
-    const { viewport, insets } = this.#opts;
-    return viewport ?? pictureViewport(this.#all.nodes.values(), this.#size, insets);
+    const { insets } = this.#opts;
+    return this.#look ?? pictureViewport(this.#all.nodes.values(), this.#size, insets);
   }
 
   #drawFar(): void {
@@ -160,13 +175,12 @@ export class BoardPicture {
   #draw(): void {
     const doc = this.#doc;
     const viewport = this.#viewport;
-    const { x, y, zoom } = viewport;
-    this.#layer.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+    this.#layer.world.style.transform = placed(viewport);
     const scene = { doc, viewport, size: this.#size, selection: NOTHING, lift: null };
     this.#layer.cull(
       {
         ...scene,
-        pinned: NOTHING,
+        pinned: this.#opts.whole ? new Set(doc.nodes.keys()) : NOTHING,
         reading: new Map(),
         raised: NOTHING,
         held: NOTHING,
@@ -176,6 +190,12 @@ export class BoardPicture {
       true,
       true,
     );
+    const { page } = this.#opts;
+    if (page)
+      for (const [id, corners] of squaredOn(page, doc.nodes.keys(), doc)) {
+        const el = this.#layer.mounted.get(id)?.el;
+        if (el) el.dataset.square = corners;
+      }
     if (!this.#opts.words || this.#opts.presented) {
       this.#ink();
       return;
@@ -205,6 +225,8 @@ export class BoardPicture {
     this.root.remove();
   }
 }
+
+const placed = ({ x, y, zoom }: Viewport) => `translate(${x}px, ${y}px) scale(${zoom})`;
 
 function largestWords(doc: BoardDoc): BoardDoc {
   const words = [...doc.nodes.values()].filter((n) => n.text);
