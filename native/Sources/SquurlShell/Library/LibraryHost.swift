@@ -149,12 +149,14 @@ public final class LibraryHost: OpenedLibrary {
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(
             locator: MediaLocator(store: store), library: store.package.root, pages: core.pages,
-            smallPictures: small
-        ) { [core] id in
-            await core.openedCollection(holding: ItemID(unchecked: id)).map {
-                LibraryMediaResolver(locator: MediaLocator(store: $0.store), pages: $0.pages)
-            }
+            smallPictures: small, opened: openedMedia)
+    }
+
+    @Sendable private func openedMedia(_ id: String) async -> LibraryMediaResolver? {
+        guard let its = await core.openedCollection(holding: ItemID(unchecked: id)) else {
+            return nil
         }
+        return LibraryMediaResolver(locator: MediaLocator(store: its.store), pages: its.pages)
     }
 
     /// Waits until ingest has nothing queued or running. For the smoke check and tests.
