@@ -464,6 +464,18 @@ export function Work({ said }: Pick<Parts, "said">): ReactElement {
           you choose it again.
         </p>
       </Section>
+      <Section id="folders" title="Folders you already have">
+        <p className="doc-p">
+          Drop a folder or an Eagle library on Squurl, and each folder in it becomes a collection. A
+          deeper one is called by its way there, such as Logos / Old / 2019.
+        </p>
+      </Section>
+      <Section id="hide" title="Keep a collection out of sight">
+        <p className="doc-p">
+          Right-click a collection and choose Hide. It waits under Hidden, and agents are not told
+          of it. It is out of sight, not locked: its files stay where they are in Finder.
+        </p>
+      </Section>
       <Section id="maker" title="Who made it">
         <p className="doc-p">
           Squurl keeps the maker a file or a page names, under the title. Press the name to see
