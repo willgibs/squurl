@@ -466,6 +466,47 @@ test("a frame asked for while a video plays stops it, and one dropped leaves it 
   await expect(page.locator(".sq-pointed-list li")).toHaveCount(0);
 });
 
+// The Mac's player has read a little of the film by then and rests, and can miss that it needs more.
+for (const [how, wait] of [
+  ["along its track", 100],
+  ["along its track", 600],
+  ["by a key while it is paused", 100],
+] as const) {
+  test(`taken to its end just after it began to play, a video shows it: ${how}, ${wait} ms`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ([how, wait]) => {
+        const press = (key: string, shiftKey = false) =>
+          (document.activeElement ?? document.body).dispatchEvent(
+            new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }),
+          );
+        const go = () => {
+          const track = document.querySelector(".sq-focus-track");
+          if (!track) return setTimeout(go, 5);
+          if (how === "along its track") {
+            const { right, y, height } = track.getBoundingClientRect();
+            const at = { clientX: right, clientY: y + height / 2, pointerId: 1, bubbles: true };
+            track.dispatchEvent(new PointerEvent("pointerdown", at));
+          } else {
+            press("p");
+            press("ArrowRight", true);
+          }
+        };
+        addEventListener("playing", () => setTimeout(go, wait), { capture: true, once: true });
+      },
+      [how, wait] as const,
+    );
+    await open(page, "numbered");
+    await expect.poll(() => seen(page)).toBe(NUMBERS.at(-1));
+    const video = page.locator("video.sq-focus-media");
+    expect(await video.evaluate((v: HTMLVideoElement) => [v.paused, v.seeking])).toEqual([
+      true,
+      false,
+    ]);
+  });
+}
+
 test("a pause at full speed says the frame that is then seen", async ({ page }) => {
   await open(page, "numbered");
   await standOn(page, 3);
