@@ -264,11 +264,21 @@ export const PICKS: Picks = {
     {
       name: "Black on black",
       age: 14 * DAY,
+      // The radio's dial moves: of the pictures on the boards, it alone plays under the pointer.
       blocks: [
         {
           layout: "rows",
           at: { x: 0, y: 0 },
-          pictures: ["prod-16", "pack-28", "ui-38", "mat-28", "prod-12", "type-18", "brand-18"],
+          pictures: [
+            "prod-16",
+            "pack-28",
+            "ui-38",
+            "mat-28",
+            "prod-12",
+            "loop-02",
+            "type-18",
+            "brand-18",
+          ],
         },
       ],
     },

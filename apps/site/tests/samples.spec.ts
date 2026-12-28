@@ -106,6 +106,32 @@ test("a sample that is a video plays on its card while the pointer rests on it",
   expect(refused).toEqual([]);
 });
 
+test("one of the demo's boards has a video, which plays there while the pointer rests on it", async ({
+  page,
+}) => {
+  const loops = new Set(samples.items.flatMap((item) => ("seconds" in item ? [item.file] : [])));
+  const [board, file] = samples.boards
+    .flatMap((b) => b.blocks.flatMap((block) => block.pictures.map((file) => [b.name, file])))
+    .find(([, file]) => loops.has(file ?? "")) ?? ["no board", "no video"];
+  await page.goto("/demo");
+  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page
+    .getByText(board ?? "", { exact: true })
+    .last()
+    .dblclick();
+  const open = page.locator(".sq-board-host > .sq-board");
+  const thing = open.locator(`.sq-node:has(img[src*="/${file}."])`);
+  await expect(thing).toBeVisible();
+  // Until the board has come to rest nothing on it is pointed at.
+  await expect(async () => {
+    await page.mouse.move(2, 2);
+    await thing.hover();
+    await expect(thing.locator("video[data-loaded]")).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  const time = () => page.locator("video").evaluate((v) => (v as HTMLVideoElement).currentTime);
+  await expect.poll(time).toBeGreaterThan(0.2);
+});
+
 test("the demo opens with small cards when it is asked to", async ({ page }) => {
   const wide = async (address: string) => {
     await page.goto(address);

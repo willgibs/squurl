@@ -2590,7 +2590,16 @@
         {
           "layout": "rows",
           "at": { "x": 0, "y": 0 },
-          "pictures": ["prod-16", "pack-28", "ui-38", "mat-28", "prod-12", "type-18", "brand-18"]
+          "pictures": [
+            "prod-16",
+            "pack-28",
+            "ui-38",
+            "mat-28",
+            "prod-12",
+            "loop-02",
+            "type-18",
+            "brand-18"
+          ]
         }
       ]
     },
