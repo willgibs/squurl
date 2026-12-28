@@ -215,14 +215,19 @@ interface Query {
 }
 
 /**
- * The items a batch's changes added or changed, from each activity's journal (a read's is
- * empty); undefined when the filter names no batch.
+ * The items the changes of a batch, or of some activities, added or changed, from each activity's
+ * journal (a read's is empty); undefined when the filter names neither.
  */
 function batchItems(lib: MockLibrary, f: ItemFilter): Set<string> | undefined {
-  if (!f.batchId) return undefined;
-  const ids = new Set<string>();
-  for (const a of lib.tables.activities) if (a.batchId === f.batchId) touchedItemIds(a.ops, ids);
-  return ids;
+  const changedBy = (is: (a: ActivityRow) => boolean) => {
+    const ids = new Set<string>();
+    for (const a of lib.tables.activities) if (is(a)) touchedItemIds(a.ops, ids);
+    return ids;
+  };
+  const inBatch = f.batchId && changedBy((a) => a.batchId === f.batchId);
+  const inThese = f.activityIds && changedBy((a) => f.activityIds?.includes(a.id) ?? false);
+  if (!inBatch || !inThese) return inBatch || inThese;
+  return new Set([...inBatch].filter((id) => inThese.has(id)));
 }
 
 /**
@@ -2296,6 +2301,17 @@ export const handlers: Handlers = {
     });
     return { untagged, activityId: activityId as ActivityID };
   },
+
+  "view.set": ({ lib, client }, p) => {
+    if (client.kind !== "app")
+      throw new MockError("SCOPE_DENIED", "only the app says what is open", { reason: "app_only" });
+    lib.view.set(client, p);
+    return {};
+  },
+  "view.get": (ctx, p) =>
+    ctx.lib.view.get(ctx, p, ctx.lib.service.mayUseBoards(ctx.client), (query) =>
+      itemsQuery(ctx, { ...query, limit: Number.MAX_SAFE_INTEGER }).rows.map(([id]) => id),
+    ),
 
   "history.list": (ctx, p) => {
     const limit = p.limit ?? 50;

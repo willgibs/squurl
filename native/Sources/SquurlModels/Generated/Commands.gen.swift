@@ -135,6 +135,8 @@ extension API {
         public static let descriptionsMax = 50
         /// The most descriptions one descriptions.removeAll removes.
         public static let descriptionsRemoveMax = 1000
+        /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).
+        public static let viewGetDefault = 100
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -580,6 +582,20 @@ extension API {
             public static let info = CommandInfo(name: "moves.files", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
+        /// The window says what is open and selected in it now, for view.get. Kept in memory until the window says otherwise or is gone, and never stored. Only for the app.
+        public enum ViewSet: APICommand {
+            public typealias Params = API.ViewSetParams
+            public typealias Result = API.ViewSetResult
+            public static let info = CommandInfo(name: "view.set", scope: .read, mutates: false, mcp: false, layer: .core)
+        }
+
+        /// What the person has open and selected in the window at this moment: the item open large, the board or the collection, and a page of what is selected with the number of all of it, in the order they see it. Hidden items and the Trash are left out and not counted.
+        public enum ViewGet: APICommand {
+            public typealias Params = API.ViewGetParams
+            public typealias Result = API.ViewGetResult
+            public static let info = CommandInfo(name: "view.get", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
         /// List recent activity, newest first, optionally for one batch or client.
         public enum HistoryList: APICommand {
             public typealias Params = API.HistoryListParams
@@ -869,6 +885,8 @@ extension API {
             MovesStop.info,
             MovesList.info,
             MovesFiles.info,
+            ViewSet.info,
+            ViewGet.info,
             HistoryList.info,
             HistoryUndo.info,
             SyncChanges.info,

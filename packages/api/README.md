@@ -9,8 +9,9 @@ a search by how well it fits (see "Best match") and any query by color (see "By 
 comes closest to a search that finds nothing (see "What comes closest"), draws many items on one
 picture (see "Contact sheets"), points at parts of one (see "Details"), says what one shows (see
 "Descriptions"), visits the page of a link for its picture when the person asks (see "The picture of
-a link"), says where the library is (see "Where the library is") and keeps a search under a name (see
-"Kept searches").
+a link"), says where the library is (see "Where the library is"), keeps a search under a name (see
+"Kept searches"), says what the person has open and selected (see "What is selected or open") and
+finds what one activity changed (`filter.activityIds`).
 
 ## Versions
 
@@ -137,7 +138,7 @@ from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `no
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `descriptions.removeAll`,
-`collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+`collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `view.set`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -278,7 +279,8 @@ the result empty, it is not an error. `batchId` admits only items that a change 
 batch added or changed, found from each activity's journal, so a read counts for nothing; a batch
 that names nothing, holds only reads or was removed after `ACTIVITY_KEEP_DAYS` makes the result
 empty, it is not an error. An activity that changed an item since deleted forever keeps no journal
-(see "Trash"), so the other items it changed no longer count. `kinds` admits any of its kinds.
+(see "Trash"), so the other items it changed no longer count. `activityIds` does the same for
+up to 1000 activities: an item that any of them added or changed. `kinds` admits any of its kinds.
 `addedAfter` and `addedBefore` are strict bounds (an item added at exactly that time is left out);
 `text` is described under "Text search".
 
@@ -1031,7 +1033,7 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
 person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.pages`,
 `items.pageText`, `items.matches`,
-`items.similar`, `boards.get`, `boards.picture` and `sync.changes` (not `library.info`,
+`items.similar`, `boards.get`, `boards.picture`, `view.get` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `searches.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name; `items.pageText`: the pages whose words it
@@ -1107,6 +1109,7 @@ detail or a description.
 | `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
 | `boards.get` (a read) | Read a board; from the second call: Read boards 3 times |
 | `boards.picture` (a read) | Looked at a board; Looked at boards 3 times |
+| `view.get` (a read) | Asked what is selected or open; Asked what is selected or open 3 times |
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
@@ -1642,6 +1645,33 @@ goes there again (see "Trash"), unless somebody worked on it since: then it keep
 done, as a new item does that was edited. `cut_short` works as for a folder: `moves.start` reads the file
 again, and is CONFLICT `folder_gone` when it is not there or holds something else by now. What was thrown
 away or taken out of its collection meanwhile stays so.
+
+## What is selected or open
+
+A person says "these", "the ones I have selected" or "what I am looking at", and a program can ask
+what that is. `view.set` is the window's: all that is open and selected in it now, in place of what it
+said before (`itemId`, the item open large; `boardId`; `collectionId`; `selected`). `view.get` answers
+whoever may read.
+
+- **Told when asked.** No event says that something was selected or opened. The core keeps the last
+  `view.set` in memory, beside the library and never in it, and drops it when the session that said it
+  closes: with the window it is gone. Only the app may say it (SCOPE_DENIED `app_only`), and a
+  `view.get` by an agent or the command line is listed in the activity like their other reads.
+- **What is left out.** An item that is hidden or in the Trash, or gone, is not in the answer and not
+  in `total`, wherever it is open or selected; so is a thing on a board that shows one, and a board in
+  the Trash. It is looked up as each question is answered, so an item hidden since the window spoke is
+  left out too. A client that may not see boards gets `boardsNotAllowed: true` whatever is open: it
+  learns nothing of an open board, nor that there is one.
+- **No window** is `window: false`, nothing open and `total` 0. A window with nothing selected is
+  `window: true` and `total` 0.
+- **The selection** comes in pages of `limit` things (`VIEW_GET_DEFAULT`, at most `VIEW_GET_MAX`), in the
+  order they are seen: the window's for items, and on a board from the top left to the bottom right,
+  row by row. `total` counts all of it. A cursor goes on in the selection it came from, also when some
+  of its items were changed or moved to the Trash meanwhile; once something else is selected, or the
+  window is gone, it is CURSOR_EXPIRED.
+- **A large selection is said in a few words.** `selected` is a list of `items`, or `all` that a query
+  finds `except` a few, or `nodes` on the open board. For `all` the core runs the query, once, when
+  somebody asks. A list holds `VIEW_SELECTED_MAX` ids; of a longer one the window says the first.
 
 ## Settings facts
 

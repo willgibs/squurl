@@ -1,0 +1,46 @@
+name: view-everything-selected
+description: >-
+  Everything selected is said as a query and what is left out of it, and asked for in the query's
+  order; items of the query that are hidden or in the Trash are not told.
+covers: [view.set, view.get]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read] }
+steps:
+  - call: items.add
+    params:
+      inputs: { $repeat: 7, each: { kind: note, text: "Header ${i}", title: "Header ${i}" } }
+    save: { first: result.outcomes.0.id, last: result.outcomes.6.id, third: result.outcomes.2.id }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: Footer, title: Footer }] }
+  - call: items.query
+    params: { filter: { text: header }, sort: oldest }
+    save: { a: result.rows.0.0, b: result.rows.1.0, c: result.rows.2.0, d: result.rows.3.0 }
+  - call: view.set
+    params:
+      selected: { kind: all, query: { filter: { text: header }, sort: oldest }, except: ["${b}"] }
+  - call: view.get
+    as: helper
+    params: { limit: 3 }
+    expect: { result: { total: 6, itemIds: ["${a}", "${c}", "${d}"], cursor: { $type: string } } }
+    save: { next: result.cursor }
+  - call: view.get
+    as: helper
+    params: { limit: 3, cursor: "${next}" }
+    expect: { result: { total: 6, itemIds: { $len: 3 }, cursor: null } }
+  - call: items.hide
+    params: { ids: ["${a}"] }
+  - call: view.get
+    as: helper
+    expect: { result: { total: 5, itemIds: { $len: 5, $not: { $contains: "${a}" } } } }
+  - call: view.set
+    note: everything that is hidden
+    params: { selected: { kind: all, query: { filter: { scope: hidden } }, except: [] } }
+  - call: view.get
+    as: helper
+    expect: { result: { window: true, total: 0, itemIds: [], cursor: null } }
+  - call: view.set
+    note: everything there is but what is in the Trash
+    params: { selected: { kind: all, query: { filter: { scope: all } }, except: [] } }
+  - call: view.get
+    as: helper
+    expect: { result: { total: 7, itemIds: { $not: { $contains: "${a}" } } } }

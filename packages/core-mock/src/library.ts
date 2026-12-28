@@ -54,6 +54,7 @@ import {
   trashCutoff,
   trashedIds,
 } from "./trash.ts";
+import { MockView } from "./view.ts";
 
 export interface MockOptions {
   /** Fixture seed. The same seed gives the same library, ids included. Default 1. */
@@ -164,6 +165,7 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.similar": (r: ResultOf<"items.similar">) => r.rows.length,
   "boards.get": (r: ResultOf<"boards.get">) => r.items.length,
   "boards.picture": () => 0,
+  "view.get": (r: ResultOf<"view.get">) => r.itemIds.length,
   "sync.changes": (r: ResultOf<"sync.changes">) =>
     new Set(r.changes.filter((c) => c.entity === "item").map((c) => c.key)).size,
 };
@@ -235,6 +237,8 @@ export class MockLibrary {
   readonly name: string;
   readonly createdAt: number;
   epoch: string;
+  /** What is open and selected in the window. */
+  readonly view = new MockView();
   locked = false;
   /**
    * How the daily copies are doing, as the app is told (`library.info`): one is made when the
@@ -571,6 +575,7 @@ export class MockLibrary {
       },
       close: () => {
         if (!this.service.sessions.delete(client)) return;
+        this.view.closed(client);
         if (kind !== "app" && client.state === "paired") this.service.presence(client.id);
         if (client.state === "pending") this.service.cancel(client);
       },

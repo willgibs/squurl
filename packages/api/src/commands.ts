@@ -205,6 +205,7 @@ import {
   TagsUpdateParams,
   TagsUpdateResult,
 } from "./tags.ts";
+import { ViewGetParams, ViewGetResult, ViewSetParams, ViewSetResult } from "./view.ts";
 
 /**
  * Command namespaces. A command's noun must be one of these. `clients`, `inbox`, `app`, `place` and
@@ -220,6 +221,7 @@ export const NAMESPACES = [
   "searches",
   "descriptions",
   "boards",
+  "view",
   "moves",
   "history",
   "sync",
@@ -916,6 +918,28 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "view.set",
+    summary:
+      "The window says what is open and selected in it now, for view.get. Kept in memory until the window says otherwise or is gone, and never stored. Only for the app.",
+    params: ViewSetParams,
+    result: ViewSetResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "view.get",
+    summary:
+      "What the person has open and selected in the window at this moment: the item open large, the board or the collection, and a page of what is selected with the number of all of it, in the order they see it. Hidden items and the Trash are left out and not counted.",
+    params: ViewGetParams,
+    result: ViewGetResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
     layer: "core",
   }),
   command({

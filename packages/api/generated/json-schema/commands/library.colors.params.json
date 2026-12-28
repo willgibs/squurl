@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
     "BatchID": {
       "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
       "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -22,6 +28,14 @@
     },
     "ItemFilter": {
       "properties": {
+        "activityIds": {
+          "items": {
+            "$ref": "#/$defs/ActivityID"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        },
         "addedAfter": {
           "$ref": "#/$defs/Timestamp"
         },

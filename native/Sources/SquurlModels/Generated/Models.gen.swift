@@ -6062,6 +6062,7 @@ extension API {
         public var collectionIds: [CollectionID]?
         public var tagIds: [TagID]?
         public var batchId: BatchID?
+        public var activityIds: [ActivityID]?
         public var kinds: [ItemKind]?
         public var text: String?
         public var untagged: Bool?
@@ -6071,11 +6072,12 @@ extension API {
         public var description: DescriptionFilter?
         public var color: RGB24?
 
-        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, picture: Bool? = nil, description: DescriptionFilter? = nil, color: RGB24? = nil) {
+        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, activityIds: [ActivityID]? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, picture: Bool? = nil, description: DescriptionFilter? = nil, color: RGB24? = nil) {
             self.scope = scope
             self.collectionIds = collectionIds
             self.tagIds = tagIds
             self.batchId = batchId
+            self.activityIds = activityIds
             self.kinds = kinds
             self.text = text
             self.untagged = untagged
@@ -6091,6 +6093,7 @@ extension API {
             case collectionIds
             case tagIds
             case batchId
+            case activityIds
             case kinds
             case text
             case untagged
@@ -6107,6 +6110,7 @@ extension API {
             self.collectionIds = try c.decodeAbsentOrValue([CollectionID].self, forKey: .collectionIds)
             self.tagIds = try c.decodeAbsentOrValue([TagID].self, forKey: .tagIds)
             self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
+            self.activityIds = try c.decodeAbsentOrValue([ActivityID].self, forKey: .activityIds)
             self.kinds = try c.decodeAbsentOrValue([ItemKind].self, forKey: .kinds)
             self.text = try c.decodeAbsentOrValue(String.self, forKey: .text)
             self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
@@ -6123,6 +6127,7 @@ extension API {
             try c.encodeIfPresent(collectionIds, forKey: .collectionIds)
             try c.encodeIfPresent(tagIds, forKey: .tagIds)
             try c.encodeIfPresent(batchId, forKey: .batchId)
+            try c.encodeIfPresent(activityIds, forKey: .activityIds)
             try c.encodeIfPresent(kinds, forKey: .kinds)
             try c.encodeIfPresent(text, forKey: .text)
             try c.encodeIfPresent(untagged, forKey: .untagged)
@@ -6139,6 +6144,9 @@ extension API {
             }
             if let v = self.tagIds {
                 APICheck.count(v.count, at: path + ".tagIds", max: 20, into: &issues)
+            }
+            if let v = self.activityIds {
+                APICheck.count(v.count, at: path + ".activityIds", min: 1, max: 1000, into: &issues)
             }
             if let v = self.kinds {
                 APICheck.count(v.count, at: path + ".kinds", max: 7, into: &issues)
@@ -10603,6 +10611,343 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.path, at: path + ".path", max: 500, into: &issues)
             APICheck.string(self.message, at: path + ".message", max: 500, into: &issues)
+        }
+    }
+
+    /// The board that is open.
+    public struct ViewBoard: APIPayload {
+        public var id: BoardID
+        public var name: String
+
+        public init(id: BoardID, name: String) {
+            self.id = id
+            self.name = name
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", max: 200, into: &issues)
+        }
+    }
+
+    /// The collection that is open.
+    public struct ViewCollection: APIPayload {
+        public var id: CollectionID
+        public var name: String
+
+        public init(id: CollectionID, name: String) {
+            self.id = id
+            self.name = name
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", max: 200, into: &issues)
+        }
+    }
+
+    public struct ViewGetParams: APIPayload {
+        public var limit: Int?
+        public var cursor: Cursor?
+
+        public init(limit: Int? = nil, cursor: Cursor? = nil) {
+            self.limit = limit
+            self.cursor = cursor
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case limit
+            case cursor
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.cursor = try c.decodeAbsentOrValue(Cursor.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(cursor, forKey: .cursor)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.limit {
+                APICheck.number(Double(v), at: path + ".limit", min: 1, max: 500, into: &issues)
+            }
+            if let v = self.cursor {
+                APICheck.string(v, at: path + ".cursor", min: 1, max: 1024, into: &issues)
+            }
+        }
+    }
+
+    /// What the person has open and selected in the window. Items that are hidden or in the Trash are left out and not counted, and so is a board in the Trash.
+    public struct ViewGetResult: APIPayload {
+        public var window: Bool
+        public var itemId: ItemID?
+        public var board: ViewBoard?
+        public var collection: ViewCollection?
+        public var total: Int
+        public var itemIds: [ItemID]
+        public var nodes: [BoardNode]?
+        public var cursor: Cursor?
+        public var boardsNotAllowed: Bool?
+
+        public init(window: Bool, itemId: ItemID? = nil, board: ViewBoard? = nil, collection: ViewCollection? = nil, total: Int, itemIds: [ItemID], nodes: [BoardNode]? = nil, cursor: Cursor?, boardsNotAllowed: Bool? = nil) {
+            self.window = window
+            self.itemId = itemId
+            self.board = board
+            self.collection = collection
+            self.total = total
+            self.itemIds = itemIds
+            self.nodes = nodes
+            self.cursor = cursor
+            self.boardsNotAllowed = boardsNotAllowed
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case window
+            case itemId
+            case board
+            case collection
+            case total
+            case itemIds
+            case nodes
+            case cursor
+            case boardsNotAllowed
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.window = try c.decode(Bool.self, forKey: .window)
+            self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
+            self.board = try c.decodeAbsentOrValue(ViewBoard.self, forKey: .board)
+            self.collection = try c.decodeAbsentOrValue(ViewCollection.self, forKey: .collection)
+            self.total = try c.decode(Int.self, forKey: .total)
+            self.itemIds = try c.decode([ItemID].self, forKey: .itemIds)
+            self.nodes = try c.decodeAbsentOrValue([BoardNode].self, forKey: .nodes)
+            self.cursor = try c.decode(Cursor?.self, forKey: .cursor)
+            self.boardsNotAllowed = try c.decodeAbsentOrValue(Bool.self, forKey: .boardsNotAllowed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(window, forKey: .window)
+            try c.encodeIfPresent(itemId, forKey: .itemId)
+            try c.encodeIfPresent(board, forKey: .board)
+            try c.encodeIfPresent(collection, forKey: .collection)
+            try c.encode(total, forKey: .total)
+            try c.encode(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(nodes, forKey: .nodes)
+            try c.encode(cursor, forKey: .cursor)
+            try c.encodeIfPresent(boardsNotAllowed, forKey: .boardsNotAllowed)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.board {
+                v.validate(at: path + ".board", into: &issues)
+            }
+            if let v = self.collection {
+                v.validate(at: path + ".collection", into: &issues)
+            }
+            APICheck.number(Double(self.total), at: path + ".total", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 500, into: &issues)
+            if let v = self.nodes {
+                APICheck.count(v.count, at: path + ".nodes", max: 500, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".nodes" + "[\(i0)]", into: &issues)
+                }
+            }
+            if let n0 = self.cursor {
+                APICheck.string(n0, at: path + ".cursor", min: 1, max: 1024, into: &issues)
+            }
+            if let v = self.boardsNotAllowed {
+                APICheck.equal(v, true, at: path + ".boardsNotAllowed", into: &issues)
+            }
+        }
+    }
+
+    /// The query whose items the window shows, as it asked items.query for them.
+    public struct ViewQuery: APIPayload {
+        public var filter: ItemFilter?
+        public var sort: ItemSort?
+        public var closest: Bool?
+
+        public init(filter: ItemFilter? = nil, sort: ItemSort? = nil, closest: Bool? = nil) {
+            self.filter = filter
+            self.sort = sort
+            self.closest = closest
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case filter
+            case sort
+            case closest
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+            self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
+            self.closest = try c.decodeAbsentOrValue(Bool.self, forKey: .closest)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(filter, forKey: .filter)
+            try c.encodeIfPresent(sort, forKey: .sort)
+            try c.encodeIfPresent(closest, forKey: .closest)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
+        }
+    }
+
+    /// A case of `ViewSelection` (kind = "all").
+    public struct ViewSelectedAll: APIPayload {
+        public var query: ViewQuery
+        public var except: [ItemID]
+
+        public init(query: ViewQuery, except: [ItemID]) {
+            self.query = query
+            self.except = except
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.query.validate(at: path + ".query", into: &issues)
+            APICheck.count(self.except.count, at: path + ".except", max: 50000, into: &issues)
+        }
+    }
+
+    /// A case of `ViewSelection` (kind = "items").
+    public struct ViewSelectedItems: APIPayload {
+        public var ids: [ItemID]
+
+        public init(ids: [ItemID]) {
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 50000, into: &issues)
+        }
+    }
+
+    /// A case of `ViewSelection` (kind = "nodes").
+    public struct ViewSelectedNodes: APIPayload {
+        public var ids: [NodeID]
+
+        public init(ids: [NodeID]) {
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 50000, into: &issues)
+        }
+    }
+
+    /// What is selected. items: these. all: everything a query finds, but for some, so that selecting a whole library is said in a few words. nodes: things on the open board.
+    /// Discriminated by `kind`.
+    public enum ViewSelection: APIPayload {
+        case items(ViewSelectedItems)
+        case all(ViewSelectedAll)
+        case nodes(ViewSelectedNodes)
+
+        private enum DiscriminatorKey: String, CodingKey { case kind }
+
+        /// The wire value of `kind` for this case.
+        public var kind: String {
+            switch self {
+            case .items: "items"
+            case .all: "all"
+            case .nodes: "nodes"
+            }
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: DiscriminatorKey.self)
+            let tag = try c.decode(String.self, forKey: .kind)
+            switch tag {
+            case "items": self = .items(try ViewSelectedItems(from: decoder))
+            case "all": self = .all(try ViewSelectedAll(from: decoder))
+            case "nodes": self = .nodes(try ViewSelectedNodes(from: decoder))
+            default:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .kind, in: c,
+                    debugDescription: "unknown kind \"\(tag)\"; expected one of items, all, nodes")
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: DiscriminatorKey.self)
+            try c.encode(kind, forKey: .kind)
+            switch self {
+            case .items(let v): try v.encode(to: encoder)
+            case .all(let v): try v.encode(to: encoder)
+            case .nodes(let v): try v.encode(to: encoder)
+            }
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            switch self {
+            case .items(let v): v.validate(at: path, into: &issues)
+            case .all(let v): v.validate(at: path, into: &issues)
+            case .nodes(let v): v.validate(at: path, into: &issues)
+            }
+        }
+    }
+
+    /// All that is open and selected now, in place of what was said before: what is left out is not open, or not selected.
+    public struct ViewSetParams: APIPayload {
+        public var itemId: ItemID?
+        public var boardId: BoardID?
+        public var collectionId: CollectionID?
+        public var selected: ViewSelection?
+
+        public init(itemId: ItemID? = nil, boardId: BoardID? = nil, collectionId: CollectionID? = nil, selected: ViewSelection? = nil) {
+            self.itemId = itemId
+            self.boardId = boardId
+            self.collectionId = collectionId
+            self.selected = selected
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case itemId
+            case boardId
+            case collectionId
+            case selected
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.itemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .itemId)
+            self.boardId = try c.decodeAbsentOrValue(BoardID.self, forKey: .boardId)
+            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.selected = try c.decodeAbsentOrValue(ViewSelection.self, forKey: .selected)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(itemId, forKey: .itemId)
+            try c.encodeIfPresent(boardId, forKey: .boardId)
+            try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(selected, forKey: .selected)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.selected {
+                v.validate(at: path + ".selected", into: &issues)
+            }
+        }
+    }
+
+    public struct ViewSetResult: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 

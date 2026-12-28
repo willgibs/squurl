@@ -556,6 +556,7 @@ export class SwiftEmitter {
       descriptionMax: number;
       descriptionsMax: number;
       descriptionsRemoveMax: number;
+      viewGetDefault: number;
     },
     apiVersion: string,
   ): string {
@@ -675,6 +676,8 @@ export class SwiftEmitter {
       `    public static let descriptionsMax = ${limits.descriptionsMax}`,
       `    /// The most descriptions one descriptions.removeAll removes.`,
       `    public static let descriptionsRemoveMax = ${limits.descriptionsRemoveMax}`,
+      "    /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).",
+      `    public static let viewGetDefault = ${limits.viewGetDefault}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",
