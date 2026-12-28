@@ -79,6 +79,13 @@ features:
       - apps/extension/src/wall-rows.test.ts
       - apps/extension/e2e/wall.e2e.ts
       - apps/extension/e2e/wall-pictures.e2e.ts
+  - id: capture.page-maker
+    area: capture
+    does: "A picture or a video saved from Chrome comes with its maker where the page states one for it, and a page with its author. The author of an article is never taken for the maker of a picture in it, and two names that contradict each other count as none. A save goes on without the name when the page says none, or not in time."
+    by_hand: "Save Image to Squurl from the right-click menu, in a person's own Chrome: no script opens Chrome's menu."
+    tests:
+      - apps/extension/src/maker.test.ts
+      - apps/extension/e2e/makers.e2e.ts
   - id: capture.web-video
     area: capture
     does: "Save Video to Squurl in the right-click menu saves a video from its address, with the page's address and title. A video that only streams has no file: it is not saved and never recorded, and the panel names a screen recording into a watched folder."
@@ -407,6 +414,15 @@ features:
       - packages/app/src/shell/labels.test.ts
       - packages/app/src/shell/Inspector.test.ts
       - packages/api/conformance/scenarios/161-descriptions-by-the-person.yaml
+  - id: view.maker
+    area: view
+    does: "The Inspector says who made a picture, under its title: as its file says it (its byline, creator or artist), as its page says it of this picture, or as the person wrote it. A press shows everything by them. The name is corrected where it stands, or given to several from their menu and the palette, with one Undo. Where nobody is named it says nothing."
+    tests:
+      - apps/workbench/tests/interaction/maker.spec.ts
+      - native/Tests/SquurlIngestTests/SaidMakerTests.swift
+      - packages/data/src/setAuthor.test.ts
+      - packages/app/src/shell/maker.test.ts
+      - native/App/scripts/smoke.sh
   - id: view.quick-look
     area: view
     does: "Space opens the Mac's Quick Look on the selection, and closes it."
@@ -663,6 +679,14 @@ features:
       - packages/app/src/boards/boards.test.ts
       - packages/app/src/shell/useUndoLog.test.ts
       - packages/data/src/boards.test.ts
+      - native/App/scripts/smoke.sh
+  - id: boards.credits
+    area: boards
+    does: "A board's PDF ends with pages that say who made what is on it, if the person switches that on, which is remembered: each picture small and whole, with its title, its maker and its site. The panel shows these pages, and says how many items have no maker, before anything is saved."
+    tests:
+      - apps/workbench/tests/interaction/boards-pdf.spec.ts
+      - packages/app/src/boards/credits.test.ts
+      - packages/api/conformance/scenarios/127-board-pdf.yaml
       - native/App/scripts/smoke.sh
   - id: boards.present
     area: boards

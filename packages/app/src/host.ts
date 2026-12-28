@@ -495,6 +495,8 @@ export interface KeptPictureOut {
 export interface BoardPDFWanted {
   id: BoardID;
   background: BoardPageBackground;
+  /** It ends with who made what is on its pages. */
+  credits: boolean;
   /** Without its extension. */
   name: string;
   /** Another one for every change of the board, as a picture has it. */

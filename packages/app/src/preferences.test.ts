@@ -36,6 +36,7 @@ describe("the table", () => {
       "boards.order",
       "backups.told",
       "boards.lookedAt",
+      "boards.credits",
       "collections.order",
       "collections.marks",
       "searches.marks",

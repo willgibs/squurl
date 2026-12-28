@@ -263,7 +263,9 @@ WebKit puts a picture into a PDF whole, with what a crop leaves out and with wha
 
 A page has 60 s; the whole has no limit but `BOARD_PDF_PAGES_MAX`, since the person sees how far it is and can stop it.
 
-**Out of the app.** The page names a PDF as `{id, background, name, version}`, as it does a picture. One is kept ready, made as the pointer comes near Save or by Save itself. The event `shell.boardPDFDrawn` `{done, of}` says how many of its pages are drawn. Closing the panel lets go of one that nobody saves; one that is being saved goes on.
+With `credits` in the board, the pages that say who made what is on it follow its own, laid out by the interface like them (`packages/app/src/boards/credits.ts`); the shell does not tell them apart.
+
+**Out of the app.** The page names a PDF as `{id, background, credits, name, version}`, as it does a picture. One is kept ready, made as the pointer comes near Save or by Save itself. The event `shell.boardPDFDrawn` `{done, of}` says how many of its pages are drawn. Closing the panel lets go of one that nobody saves; one that is being saved goes on.
 
 ## Timing guidance from the spike
 

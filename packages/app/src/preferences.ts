@@ -243,6 +243,8 @@ export const PREFERENCES = {
   backupsTold: entry<string>("backups.told", (v) => (typeof v === "string" ? v : undefined), ""),
   /** Where the person was looking on the boards opened last (boards/lookedAt.ts). */
   boardsLookedAt: entry<readonly LookedAt[]>("boards.lookedAt", lookedAt, []),
+  /** A board's PDF ends with the page that says who made what is in it. */
+  boardCredits: entry<boolean>("boards.credits", bool, false),
   collectionOrder: entry<CollectionSort>("collections.order", oneOf(COLLECTION_SORT_IDS), "custom"),
   /**
    * The picture that stands for each collection once it has a few items, so that its mark is the same

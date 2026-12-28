@@ -52,8 +52,11 @@ import WebKit
         }
     }
 
-    private func pdf(_ background: String = "dark", version: String = "1") -> String {
-        #"{"id":"\#(id)","background":"\#(background)","name":"Kitchen","version":"\#(version)"}"#
+    private func pdf(
+        _ background: String = "dark", credits: Bool = false, version: String = "1"
+    ) -> String {
+        #"{"id":"\#(id)","background":"\#(background)","credits":\#(credits),"name":"Kitchen","#
+            + #""version":"\#(version)"}"#
     }
     private func names(_ folder: String) -> [String] {
         let url = dir.url.appending(path: folder)

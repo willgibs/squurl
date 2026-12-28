@@ -55,6 +55,8 @@ export interface BoardDrawing {
   small(item: BoardItem): string | null;
   /** Whether a picture is shown whole on its tile, whatever the shape of its box. */
   whole(item: BoardItem): boolean;
+  /** Its record, once that is here. */
+  record(id: ItemID): Item | undefined;
   /** What a screen reader calls it. */
   name(item: BoardItem): string | undefined;
   /** Draws these again: a record came, or a file went missing or was found. */
@@ -292,6 +294,7 @@ export function boardDrawing(o: BoardDrawingOptions): BoardDrawing {
       const rec = records.get(item.id) ?? guessed(item);
       return rec ? (mediaOf(rec, "mark", o.size()) ?? null) : null;
     },
+    record: (id) => records.get(id),
     name: (item) => {
       const rec = records.get(item.id);
       if (!rec) return undefined;

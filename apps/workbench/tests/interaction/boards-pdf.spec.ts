@@ -121,3 +121,28 @@ test("a board without frames is one page", async ({ page }) => {
   await expect(panel(page).getByRole("button", { name: "Copy" })).toHaveCount(0);
   await expect(picture(page)).toHaveCSS("cursor", "default");
 });
+
+test("credits come last when they are asked for, are printed, and are asked for again next time", async ({
+  page,
+}) => {
+  await open(page, "present");
+  const credits = panel(page).getByRole("switch", { name: "Credits at the end" });
+  await expect(credits).not.toBeChecked();
+  await credits.click();
+  await expect(credits).toBeChecked();
+  await expect(facts(page)).toContainText("PDF, 7 pages");
+  // Just asked for, they are what shows.
+  await expect(panel(page).getByRole("status")).toHaveText("7 of 7");
+  await expect(picture(page)).toHaveAttribute("aria-label", /Credits/);
+  await press(page, "Save…");
+  await expect.poll(async () => (await asked(page, "save")).length).toBe(1);
+  expect((await asked(page, "save"))[0]).toMatchObject({ pdf: { credits: true } });
+  await expect(panel(page)).toHaveCount(0);
+
+  await button(page).click();
+  await press(page, "PDF");
+  await expect(credits).toBeChecked();
+  await expect(panel(page).getByRole("status")).toHaveText("1 of 7");
+  await credits.click();
+  await expect(facts(page)).toContainText("PDF, 6 pages");
+});

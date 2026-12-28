@@ -5,6 +5,7 @@ import type {
   BoardBackground,
   BoardItem,
   BoardNode,
+  BoardNodeItem,
   Item,
   ItemID,
   NodeID,
@@ -126,9 +127,9 @@ export async function layStill(
  * address the page has shown is there at once the next time. Each from the first of its `addresses`
  * that shows something, for as many pixels as the largest of its places takes.
  */
-export async function loadPictures(
-  nodes: readonly BoardNode[],
-  pixelsOf: (n: BoardNode) => number,
+export async function loadPictures<N extends { item?: Pick<BoardNodeItem, "itemId"> | undefined }>(
+  nodes: readonly N[],
+  pixelsOf: (n: N) => number,
   addresses: (id: ItemID, pixels: number) => string[],
 ): Promise<Map<ItemID, HTMLImageElement>> {
   const needs = new Map<ItemID, number>();

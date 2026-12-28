@@ -975,3 +975,113 @@ img.sq-board-moving {
 .sq-still[data-ground="frame"] {
   background: var(--sq-surface-raised);
 }
+
+/* ------------------------------------------------- the credits of a PDF */
+
+/* Laid out in px of its own, `--unit` of which are one of the page's: credits.ts says how many. */
+.sq-credits {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(var(--width) * var(--unit));
+  height: calc(var(--height) * var(--unit));
+  padding: calc(var(--room-top) * var(--unit)) calc(var(--room-side) * var(--unit)) 0;
+  color: var(--sq-text-primary);
+  font-family: var(--sq-font-ui);
+  font-size: calc(15 * var(--unit));
+  line-height: calc(20 * var(--unit));
+}
+.sq-credits-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: calc(var(--head) * var(--unit));
+  margin-bottom: calc(var(--under) * var(--unit));
+}
+.sq-credits-title {
+  margin: 0;
+  font-size: calc(26 * var(--unit));
+  font-weight: 600;
+  line-height: calc(32 * var(--unit));
+  letter-spacing: -0.012em;
+}
+.sq-credits-at,
+.sq-credit-site {
+  color: var(--sq-text-secondary);
+}
+.sq-credits-at {
+  font-variant-numeric: tabular-nums;
+}
+.sq-credits-list {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-items: start;
+  gap: calc(var(--gap-y) * var(--unit)) calc(var(--gap-x) * var(--unit));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sq-credit {
+  display: flex;
+  gap: calc(16 * var(--unit));
+}
+.sq-credits[data-few] .sq-credit {
+  flex-direction: column;
+  gap: calc(14 * var(--unit));
+}
+/* The pictures of a row stand on one line, over their words, as prints in a tray. */
+.sq-credit-room {
+  display: flex;
+  flex: none;
+  width: calc(var(--picture) * var(--unit));
+}
+.sq-credits[data-few] .sq-credit-room {
+  align-items: flex-end;
+  width: 100%;
+  height: calc(var(--picture) * var(--unit));
+}
+.sq-credit-picture {
+  display: block;
+  flex: none;
+  width: calc(var(--w) * var(--unit));
+  height: calc(var(--h) * var(--unit));
+  overflow: hidden;
+  border-radius: calc(3 * var(--unit));
+  background: var(--sq-fill-control);
+}
+.sq-credit-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sq-credit-picture > .sq-credit-clear {
+  width: 88%;
+  height: 88%;
+  margin: 6%;
+}
+.sq-credit-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sq-credit-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sq-credit-site {
+  overflow: hidden;
+  font-size: calc(13 * var(--unit));
+  line-height: calc(18 * var(--unit));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-credit-site[data-url] {
+  text-decoration: underline;
+  text-decoration-color: var(--sq-line-outline);
+  text-underline-offset: 0.2em;
+}

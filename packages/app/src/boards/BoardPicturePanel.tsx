@@ -25,6 +25,7 @@ import {
   MenuTrigger,
   PopoverContent,
   SegmentedControl,
+  Switch,
 } from "@squurl/ui";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -40,10 +41,20 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import type { BoardPDFWanted, BoardPictureOut, BoardPictureWanted } from "../host.ts";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { Choice } from "./BarParts.tsx";
+import {
+  type CreditsPage,
+  creditPages,
+  creditsGround,
+  creditsOf,
+  creditsSize,
+  creditsTitle,
+  drawCredits,
+} from "./credits.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import {
   makingPDF,
@@ -52,6 +63,7 @@ import {
   pdfSize,
   pictureSize,
   tooManyPages,
+  withoutMaker,
 } from "./openWords.ts";
 import { itemsAtRest, PAGE_LONGEST, setGround } from "./still.ts";
 import { type FrameChoice, frameChoices, pictureSizes } from "./stillChoices.ts";
@@ -330,18 +342,38 @@ function PicturePanel(p: Formatted): ReactElement | null {
 
 function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
   const { board, drawing, choice, onChoice, pdf } = p;
-  const { doc, items, tall, version } = useBoard(p);
+  const { doc, items, tall, files, version } = useBoard(p);
+  const [credited, setCredited] = usePreference(PREFERENCES.boardCredits);
   const { pages, outside } = useMemo(
     () => pagesOf(doc, (n) => ({ ...boxOf(n), h: tall.get(n.id) ?? n.h })),
     [doc, tall],
   );
-  // It begins at the frame that was chosen.
-  const [shown, setShown] = useState(choice.frameId);
-  const at = Math.max(
-    0,
-    pages.findIndex((page) => page.frame?.id === shown),
+  const said = useMemo(
+    () => (files >= 0 && credited ? creditsOf(pages, drawing.record) : null),
+    [pages, drawing, files, credited],
   );
-  const page = pages[at];
+  const credits = useMemo(() => {
+    const page = said && pages.at(-1);
+    const laid =
+      page && still(page.nodes, { box: page.box, scale: 1, maxSide: PAGE_LONGEST, tall });
+    return laid ? creditPages(document.body, said.list, laid) : [];
+  }, [said, pages, tall]);
+  const names: (string | null)[] = [
+    ...pages.map((page) => page.frame?.id ?? null),
+    ...credits.map(creditsTitle),
+  ];
+  // It begins at the frame that was chosen.
+  const [shown, setShown] = useState<string | null>(choice.frameId);
+  const at = Math.max(0, names.indexOf(shown));
+  const credit = credits[at - pages.length];
+  // Just switched on, the credits show as soon as they are laid out.
+  const [asked, setAsked] = useState(false);
+  const first = credits[0];
+  if (asked && first) {
+    setAsked(false);
+    setShown(creditsTitle(first));
+  }
+  const page = pages[Math.min(at, pages.length - 1)];
   const laid = useMemo(
     () => page && still(page.nodes, { box: page.box, scale: 1, maxSide: PAGE_LONGEST, tall }),
     [page, tall],
@@ -351,9 +383,15 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
     ...pages.map(({ box }) => (box ? box.h * Math.min(1, ROOM.w / box.w, ROOM.h / box.h) : 0)),
   );
   const background = choice.background === "dark" ? "dark" : "light";
-  const wanted: BoardPDFWanted = { id: board.id, background, name: fullName(board), version };
+  const wanted: BoardPDFWanted = {
+    id: board.id,
+    background,
+    credits: credits.length > 0,
+    name: fullName(board),
+    version,
+  };
   const key = keyOf(wanted);
-  const tooMany = pages.length > BOARD_PDF_PAGES_MAX;
+  const tooMany = names.length > BOARD_PDF_PAGES_MAX;
   const setNear = useNear(key, () => {
     if (!tooMany) pdf.ready(wanted);
   });
@@ -363,26 +401,42 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
     if (!tooMany && (await pdf.save(wanted))) p.onClose();
   };
   if (!page || !laid) return null;
-  const title = cleanUntrustedText(page.frame?.frame?.title ?? "").trim() || `Frame ${at + 1}`;
+  const count = names.length;
+  const title = credit
+    ? "Credits"
+    : cleanUntrustedText(page.frame?.frame?.title ?? "").trim() ||
+      (page.frame ? `Frame ${at + 1}` : fullName(board));
   const flip = (by: number) => {
-    const next = pages[at + by];
-    if (next) setShown(next.frame?.id ?? null);
+    const next = names[at + by];
+    if (next !== undefined) setShown(next);
   };
+  const missing = said ? withoutMaker(said.without, said.of, said.list.length) : "";
   const made = pdf.made?.key === key ? pdf.made.bytes : undefined;
   return (
     <>
-      <SmallPicture
-        still={laid}
-        items={items}
-        drawing={drawing}
-        background={background}
-        frame={page.frame !== null}
-        label={page.frame ? `Page ${at + 1}, ${title}` : `Page 1, ${fullName(board)}`}
-        presented
-        least={tallest}
-      />
+      {credit ? (
+        <SmallCredits
+          page={credit}
+          drawing={drawing}
+          items={items}
+          background={background}
+          label={`Page ${at + 1}, ${title}`}
+          least={tallest}
+        />
+      ) : (
+        <SmallPicture
+          still={laid}
+          items={items}
+          drawing={drawing}
+          background={background}
+          frame={page.frame !== null}
+          label={`Page ${at + 1}, ${title}`}
+          presented
+          least={tallest}
+        />
+      )}
       {p.format}
-      {pages.length > 1 ? (
+      {count > 1 ? (
         <Row label={title}>
           <span className="sq-board-export-pages">
             <IconButton
@@ -393,11 +447,11 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
             >
               <Icon icon={ChevronLeft} size={14} />
             </IconButton>
-            <span role="status">{`${at + 1} of ${pages.length}`}</span>
+            <span role="status">{`${at + 1} of ${count}`}</span>
             <IconButton
               label="Next Page"
               size={28}
-              aria-disabled={at === pages.length - 1 || undefined}
+              aria-disabled={at === count - 1 || undefined}
               onClick={() => flip(1)}
             >
               <Icon icon={ChevronRight} size={14} />
@@ -413,6 +467,17 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
           onValueChange={(v) => onChoice({ ...choice, background: v as BoardBackground })}
         />
       </Row>
+      <Row label="Credits at the end">
+        <Switch
+          aria-label="Credits at the end"
+          checked={credited}
+          onCheckedChange={(on) => {
+            setCredited(on);
+            // What was asked for is what is seen; without it the pages are where they were.
+            setAsked(on);
+          }}
+        />
+      </Row>
       <div
         className="sq-board-export-end"
         onPointerEnter={() => setNear(true)}
@@ -422,13 +487,14 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
           <span aria-live="polite">
             {pdf.saving && pdf.making
               ? makingPDF(pdf.making === "begun" ? null : pdf.making)
-              : pdfSize(pages.length, made)}
+              : pdfSize(count, made)}
           </span>
           {tooMany ? (
-            <span>{tooManyPages(pages.length, BOARD_PDF_PAGES_MAX)}</span>
+            <span>{tooManyPages(names.length, BOARD_PDF_PAGES_MAX)}</span>
           ) : outside > 0 ? (
             <span>{outsideFrames(outside)}</span>
           ) : null}
+          {missing ? <span aria-live="polite">{missing}</span> : null}
         </p>
         {pdf.saving && pdf.making ? (
           <Button onClick={pdf.stop}>Stop</Button>
@@ -439,6 +505,52 @@ function PDFPanel(p: Formatted & { pdf: PDFWork }): ReactElement | null {
         )}
       </div>
     </>
+  );
+}
+
+/** A page of the credits, small, by the code that prints it. */
+function SmallCredits(p: {
+  page: CreditsPage;
+  drawing: BoardDrawing;
+  items: ReturnType<typeof itemsAtRest>;
+  background: BoardBackground;
+  label: string;
+  least: number;
+}): ReactElement {
+  const { page, drawing, items, background } = p;
+  const el = useRef<HTMLDivElement>(null);
+  const { width, height } = creditsSize(page);
+  const shrink = Math.min(1, ROOM.w / width, ROOM.h / height);
+  useLayoutEffect(() => {
+    const byID = new Map(items.map((item) => [item.id, item]));
+    const sheet = el.current?.firstElementChild as HTMLElement | null | undefined;
+    if (sheet)
+      drawCredits(sheet, page, (id) => {
+        const item = byID.get(id);
+        return item && drawing.small(item);
+      });
+  }, [page, drawing, items]);
+  useLayoutEffect(() => {
+    if (el.current) creditsGround(el.current, background);
+  }, [background]);
+  return (
+    <div
+      className="sq-board-export-place"
+      style={p.least > LEAST ? { minHeight: p.least } : undefined}
+    >
+      <div
+        role="img"
+        aria-label={p.label}
+        className="sq-board-export-picture"
+        data-page
+        data-fixed
+        style={{ width: width * shrink, height: height * shrink }}
+      >
+        <div ref={el} className="sq-still" style={{ width, height, transform: `scale(${shrink})` }}>
+          <div />
+        </div>
+      </div>
+    </div>
   );
 }
 
