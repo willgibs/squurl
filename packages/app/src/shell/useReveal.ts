@@ -6,7 +6,7 @@ import { type GridHandle, Selection } from "../grid/index.ts";
 import { useEvent } from "./hooks.ts";
 import type { LibraryView, Reveal } from "./useLibraryView.ts";
 import type { SampleRun } from "./useSampleLibrary.ts";
-import { NO_SEARCH } from "./useSearchConditions.tsx";
+import { NO_SEARCH, type ViewSearch } from "./useSearchConditions.tsx";
 import type { ViewId } from "./views.ts";
 
 /**
@@ -18,8 +18,8 @@ const FOLLOWS_WITHIN_MS = 2000;
 export interface Revealer {
   /** Opens a save from its card: in the view that shows if it is there, else in All. */
   openSave(id: ItemID): void;
-  /** Shows saves of the person's own in `at`; the samples go first. */
-  showOwn(at: ViewId, what: Reveal): void;
+  /** Shows saves of the person's own in `at`, all of them or a search; the samples go first. */
+  showOwn(at: ViewId, what: Reveal, search?: ViewSearch): void;
   /** The view has loaded and is drawn: what waited for it is done. */
   onLoaded(): void;
 }
@@ -60,10 +60,10 @@ export function useReveal(o: {
     if (inLibrary && reveal({ open: id })) return;
     view.go({ view: "all", search: NO_SEARCH, reveal: { open: id } });
   });
-  const showOwn = useEvent((at: ViewId, what: Reveal) => {
-    if (!samples.session && inLibrary && view.view === at && reveal(what)) return;
+  const showOwn = useEvent((at: ViewId, what: Reveal, search?: ViewSearch) => {
+    if (!search && !samples.session && inLibrary && view.view === at && reveal(what)) return;
     samples.leave();
-    view.go({ view: at, search: NO_SEARCH, reveal: what });
+    view.go({ view: at, search: search ?? NO_SEARCH, reveal: what });
   });
   const missed = useRef<{ what: Reveal; until: number } | null>(null);
   const onLoaded = () => {

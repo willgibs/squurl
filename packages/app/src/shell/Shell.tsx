@@ -33,6 +33,7 @@ import type { BoardView } from "@squurl/canvas";
 import { setPageZoom } from "@squurl/canvas/density";
 import type { CoreClient } from "@squurl/core-client";
 import {
+  type ChangeCondition,
   type Condition,
   type FoundWords,
   isSearchID,
@@ -78,6 +79,7 @@ import { useKeptSearches } from "../searches/useKeptSearches.ts";
 import { useSearchPictures } from "../searches/useSearchPictures.ts";
 import { useSort } from "../sort/useSort.ts";
 import type { WallHandle } from "../wall/KeepAsPicture.tsx";
+import type { ChangePage } from "./ActivityHead.tsx";
 import { BoardAgents } from "./AgentAtWork.tsx";
 import type { AgentsPanelProps } from "./AgentsPanel.tsx";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
@@ -571,7 +573,8 @@ export function Shell({
     else if (mode !== "library" || rows.status.state !== "loading") return area.current;
     return null;
   });
-  const keepFocus = usePart(smallPart, partsHere)?.keepFocus;
+  const Small = usePart(smallPart, partsHere);
+  const keepFocus = Small?.keepFocus;
   const keeper = useRef<FocusKeeper | null>(null);
   useEffect(() => {
     const kept = keepFocus?.(focusHome) ?? null;
@@ -788,6 +791,22 @@ export function Shell({
     },
     [leaveSort, showOwnNow],
   );
+  // What a line of Activity speaks of, wherever its items are now, and the way back to the line.
+  const openChange = useEvent(async (c: ChangeCondition) => {
+    const at = await Small?.whereabouts(real, c).catch(() => null);
+    showOwn(at && Small ? Small.viewFor(at) : "all", {}, { ...NO_SEARCH, chips: [c] });
+    requestAnimationFrame(() => grid.current?.focus());
+  });
+  const changePage = useMemo<ChangePage>(
+    () => ({
+      client: real,
+      onBack: (row) => openSettings("activity", row),
+      onUndone: undo.record,
+      notice,
+      ...(agentOptions?.clock ? { now: agentOptions.clock.now } : {}),
+    }),
+    [real, openSettings, undo.record, notice, agentOptions?.clock],
+  );
   // What was in a collection file is in the library: its collection stands where its page stood.
   const showAdded = (id: CollectionID) => showOwn(collectionView(id), {});
   const initialSelect = useRef(initial?.select ?? 0);
@@ -978,9 +997,11 @@ export function Shell({
     (page) => {
       setAgentsOpen(false);
       // After the popover hands focus back to the agents button, so Settings returns it there.
-      requestAnimationFrame(() => openSettings(page));
+      requestAnimationFrame(() =>
+        typeof page === "string" ? openSettings(page) : void openChange(page),
+      );
     },
-    [setAgentsOpen, openSettings],
+    [setAgentsOpen, openSettings, openChange],
   );
   // Settings' Library line counts the person's own library while the samples show.
   const realCounts = useRealCounts(real, !!samples.session, library?.countInbox ?? true);
@@ -1476,7 +1497,7 @@ export function Shell({
   );
   const savedOne = saving && collections.find((c) => c.id === saving.id);
   const FilePart = usePart(filePart, saving !== null);
-  const Small = usePart(smallPart, mode === "collections" || newFor.length > 0);
+  const Asked = usePart(smallPart, mode === "collections" || newFor.length > 0);
   const shownBoard = boards.open?.session;
   const { left: letBoardGo } = boards;
   const boardLeft = useCallback(
@@ -1533,6 +1554,7 @@ export function Shell({
         kept={kept}
         onSearchMenu={rowMenu.onPage}
         agentLine={openId ? changed.line : null}
+        change={changePage}
         problem={problem}
         trashCount={trashCount + boardList.trashed.length}
         trashedBoards={
@@ -1551,10 +1573,10 @@ export function Shell({
     collections: () =>
       libraryError ? (
         <ErrorState message={errorText(libraryError)} {...offers} />
-      ) : !Small ? (
+      ) : !Asked ? (
         <PageComing part={smallPart} />
       ) : (
-        <Small.CollectionsView
+        <Asked.CollectionsView
           collections={collections}
           searches={snap?.searches ?? NO_SEARCHES}
           kept={kept}
@@ -1842,8 +1864,8 @@ export function Shell({
         ) : null}
         {trash.question}
         {rowMenu.menu}
-        {Small ? (
-          <Small.NewCollectionDialog
+        {Asked ? (
+          <Asked.NewCollectionDialog
             count={newFor.length}
             onCreate={(name) => void collectionsPage.createWith(name, newFor)}
             onClose={() => setNewFor([])}
@@ -2077,6 +2099,7 @@ export function Shell({
           where={where}
           onChanged={settingsChanged}
           onTookBack={undo.tookBack}
+          onOpenChange={openChange}
           ownId={ownId}
           library={samples.session ? null : store}
           itemCount={realCounts ? realCounts.itemCount : (snap?.info?.itemCount ?? null)}

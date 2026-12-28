@@ -74,7 +74,7 @@ export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
 export { cleanUntrustedText, tileLetter } from "./components/untrusted.ts";
 export { Icon } from "./components/util.tsx";
 export { type ReleaseNotesView, WhatsNewPage } from "./components/WhatsNewPage.tsx";
-export { lastUsed, timeOfDay } from "./components/when.ts";
+export { dayAndTime, lastUsed, timeOfDay } from "./components/when.ts";
 export {
   RailButton,
   RailHeader,

@@ -596,8 +596,11 @@ export function connectedHost(): Connected | null {
 
 /** Settings, for the host's menu (Squurl › Settings…, Cmd+,). */
 export interface SettingsControls {
-  /** Opens Settings on `page`, or on the page open last (General the first time). */
-  open(page?: SettingsPage): void;
+  /**
+   * Opens Settings on `page`, or on the page open last (General the first time); Activity at one of
+   * its lines.
+   */
+  open(page?: SettingsPage, line?: string): void;
   /** Opens Settings on About's list of what changed (the toast's "What’s New"). */
   openWhatsNew?(): void;
   close(): void;

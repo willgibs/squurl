@@ -54,6 +54,8 @@ interface Setup {
   drive?: (d: Drive) => Promise<void>;
   /** Opens the popover once the apps are done; "hover" also hovers its first row, "bare" waits for none. */
   open?: boolean | "hover" | "bare";
+  /** How many items the library has. */
+  size?: number;
   /** The real clock (interaction tests), not the still one. */
   live?: boolean;
 }
@@ -74,9 +76,10 @@ function AgentsStory({
   drive,
   open,
   live,
+  size = 60,
 }: Setup): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items: 60, seed: 3, agentAccess: !off });
+    const library = new MockLibrary({ items: size, seed: 3, agentAccess: !off });
     const conns = new Map<string, ReturnType<MockLibrary["connect"]>>();
     const app = (name: string) => {
       let c = conns.get(name);
@@ -478,6 +481,108 @@ export const CollectionScrolled: Story = {
       });
       const dot = await until(() => document.querySelector<HTMLElement>(".sq-shell-rail-dot"));
       dot.closest("a")?.scrollIntoView({ block: "nearest" });
+    },
+  },
+};
+
+/** The button there is with these words, pressed as by a pointer. */
+async function press(words: string, within = ""): Promise<void> {
+  const button = await until(() =>
+    [...document.querySelectorAll<HTMLElement>(`${within} :is(a, button)`)].find((b) =>
+      b.textContent?.includes(words),
+    ),
+  );
+  button.click();
+}
+/** Settings, on its Activity page, and there the line with these words. */
+async function opensLine(words: string): Promise<void> {
+  document.body.dispatchEvent(
+    new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true }),
+  );
+  await press("Activity", ".sq-settings");
+  await until(() => document.querySelector(".sq-activity-page .sq-activity-open"));
+  if (!words) return;
+  await press(words, ".sq-activity-page");
+  await until(
+    () => !document.querySelector(".sq-settings") && document.querySelector(".sq-shell-head-facts"),
+  );
+  // Where the items are is asked beside the page.
+  for (let n = 0; n < 30; n++) await frame();
+}
+/** An app tags so many items, and the line that says so is opened. */
+const opensTagged = (count: number, name = "wayfinding", then?: (d: Drive) => Promise<void>) => ({
+  connected: ["Claude Desktop"],
+  drive: async (d: Drive) => {
+    d.at(12);
+    const { rows } = await d.own.call("items.query", { limit: count });
+    for (let from = 0; from < count; from += 500)
+      await d.app("Claude Desktop").call("tags.add", {
+        itemIds: rows.slice(from, Math.min(count, from + 500)).map((r) => r[0]),
+        name,
+      });
+    await then?.({ ...d, items: rows.map((r) => r[0]) });
+    d.at(0);
+    await opensLine(name.slice(0, 20));
+  },
+});
+
+/** A line of Activity opened: its words over the items it speaks of, and the way back before them. */
+export const LineOpened: Story = { args: opensTagged(9) };
+export const LineOpenedNarrow: Story = { args: opensTagged(9), tags: ["snap-width-720"] };
+export const LineOpenedOne: Story = { args: opensTagged(1) };
+/** As many as one act can change. */
+export const LineOpenedMany: Story = { args: { ...opensTagged(500), size: 1200 } };
+/** Of its items some have been moved to the Trash since, and some are hidden. */
+export const LineOpenedSomeAway: Story = {
+  args: opensTagged(9, "wayfinding", async ({ own, items }) => {
+    await own.call("items.trash", { ids: items.slice(0, 2) });
+    await own.call("items.hide", { ids: items.slice(3, 4) });
+  }),
+};
+export const LineOpenedLongName: Story = {
+  args: opensTagged(9, `${LONG} and everybody who works on signs in stations and airports`),
+};
+/** What an app moved to the Trash is shown there. */
+export const LineOpenedInTrash: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async ({ app, items, at }) => {
+      at(12);
+      await app("Claude Desktop").call("items.trash", { ids: items.slice(0, 4) });
+      at(0);
+      await opensLine("Trash");
+    },
+  },
+};
+/** What an app added is undone here: nothing is left of it. */
+export const LineOpenedUndone: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async ({ app, at }) => {
+      at(12);
+      await app("Claude Desktop").call("items.add", {
+        inputs: [1, 2, 3].map((n) => ({ kind: "note", text: `Header idea ${n}` })),
+      });
+      at(0);
+      await opensLine("Added");
+      await press("Undo", ".sq-shell-head");
+      await until(() => document.querySelector(".sq-shell-head .sq-activity-tag"));
+      for (let n = 0; n < 40; n++) await frame();
+    },
+  },
+};
+/** The Activity page, one of its lines with the keys on it. */
+export const LineFocused: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async ({ app, items, at }) => {
+      at(12);
+      await app("Claude Desktop").call("tags.add", { itemIds: items.slice(0, 9), name: "signs" });
+      await app("Claude Desktop").call("collections.create", { name: "Wayfinding" });
+      await app("Claude Desktop").call("items.trash", { ids: items.slice(20, 23) });
+      at(0);
+      await opensLine("");
+      document.querySelectorAll<HTMLElement>(".sq-activity-open")[1]?.focus();
     },
   },
 };

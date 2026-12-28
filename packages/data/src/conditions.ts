@@ -15,6 +15,7 @@ import {
 } from "@squurl/api/search-days";
 import { COLOR_WORDS } from "@squurl/api/search-words";
 import type {
+  ActivityID,
   BatchID,
   CollectionID,
   ItemFilter,
@@ -62,7 +63,28 @@ export type Condition =
    * contract's `batchId`. Never typed, never kept; `clientName` is untrusted, `items` and `at`
    * (the store's clock) are the collection line's count and time, for the tooltip.
    */
-  | { type: "batch"; batchId: BatchID; clientName: string; items: number; at: number };
+  | { type: "batch"; batchId: BatchID; clientName: string; items: number; at: number }
+  | ChangeCondition;
+
+/**
+ * A line of Activity: the items it speaks of. Never typed, never kept, one at a time. `row` is the
+ * line's id; it was recorded as `activityIds`, or all of `batchId` is of it.
+ */
+export interface ChangeCondition {
+  type: "change";
+  row: ActivityID;
+  activityIds?: readonly ActivityID[];
+  batchId?: BatchID;
+  /** The line, as Activity has it, cleaned. */
+  words: string;
+  /** Whose it is (untrusted); null for the person's own. */
+  clientName: string | null;
+  at: string;
+  /** How many items it changed; 0 where some may have been counted twice. */
+  items: number;
+  /** Whether it can be undone as far as the line knows; an undo itself cannot. */
+  undo: boolean;
+}
 export type ConditionType = Condition["type"];
 
 /** What a recent search keeps: the words and the conditions, by id. */
@@ -91,7 +113,7 @@ export const FORM_LABELS: Record<Form, string> = {
   color: "Color",
   untagged: "Untagged",
 };
-const FORM_OF: Record<Exclude<ConditionType, "like" | "batch">, Form> = {
+const FORM_OF: Record<Exclude<ConditionType, "like" | "batch" | "change">, Form> = {
   tag: "tag",
   collection: "in",
   kinds: "kind",
@@ -323,10 +345,11 @@ const PLACE: Record<ConditionType, number> = {
   tag: 1,
   collection: 2,
   batch: 3,
-  kinds: 4,
-  added: 5,
-  color: 6,
-  untagged: 7,
+  change: 4,
+  kinds: 5,
+  added: 6,
+  color: 7,
+  untagged: 8,
 };
 
 /** The conditions in the order their chips are drawn; those of one type keep theirs. */
@@ -346,7 +369,7 @@ export function addCondition(list: readonly Condition[], c: Condition): Conditio
     const kinds = [...(old?.type === "kinds" ? old.kinds : [])];
     for (const k of c.kinds) if (!kinds.includes(k)) kinds.push(k);
     out = [...list.filter((x) => x.type !== "kinds"), { type: "kinds", kinds }];
-  } else if (["added", "untagged", "like", "color", "batch"].includes(c.type)) {
+  } else if (["added", "untagged", "like", "color", "batch", "change"].includes(c.type)) {
     out = [...list.filter((x) => x.type !== c.type), c];
   } else if (list.some((x) => sameCondition(x, c))) return [...list];
   else out = [...list, c];
@@ -377,6 +400,8 @@ export function sameCondition(a: Condition, b: Condition): boolean {
       return a.color === (b as typeof a).color;
     case "batch":
       return a.batchId === (b as typeof a).batchId;
+    case "change":
+      return a.row === (b as typeof a).row;
     case "untagged":
       return true;
   }
@@ -419,6 +444,8 @@ export function conditionName(
       return LIKE_UNTITLED;
     case "batch":
       return c.clientName;
+    case "change":
+      return "Activity";
   }
 }
 
@@ -430,6 +457,7 @@ export function removeLabel(c: Condition, name: string): string {
   if (c.type === "untagged") return `${FORM_LABELS.untagged}. Remove`;
   if (c.type === "like") return `${name}. Remove`;
   if (c.type === "batch") return `From: ${name}. Remove`;
+  if (c.type === "change") return `${name}: ${c.words}. Remove`;
   return `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
 }
 
@@ -516,11 +544,20 @@ export function conditionsFilter(list: readonly Condition[], clock: SearchClock)
     else if (c.type === "untagged") filter.untagged = true;
     else if (c.type === "color") filter.color = c.color;
     else if (c.type === "batch") filter.batchId = c.batchId;
+    else if (c.type === "change") Object.assign(filter, changeFilter(c));
   }
   if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, MAX_IDS);
   if (collectionIds.length > 0) filter.collectionIds = collectionIds.slice(0, MAX_IDS);
   return filter;
 }
+
+/** What a line of Activity speaks of, as the core finds it; of a very long run its newest part. */
+export const changeFilter = (c: ChangeCondition): Pick<ItemFilter, "batchId" | "activityIds"> =>
+  c.batchId
+    ? { batchId: c.batchId }
+    : { activityIds: (c.activityIds ?? [c.row]).slice(0, ACTIVITIES_MOST) };
+/** The contract allows at most this many activities in one filter. */
+const ACTIVITIES_MOST = 1000;
 
 /** At most this many recent searches. */
 export const RECENT_MAX = 5;
@@ -532,7 +569,10 @@ export const RECENT_MAX = 5;
 export function remember(list: readonly Search[], search: Search): Search[] {
   const s = { words: search.words.trim(), conditions: search.conditions };
   if (!s.words && s.conditions.length === 0) return [...list];
-  if (likeOf(s.conditions) !== null || s.conditions.some((c) => c.type === "batch"))
+  if (
+    likeOf(s.conditions) !== null ||
+    s.conditions.some((c) => c.type === "batch" || c.type === "change")
+  )
     return [...list];
   return [s, ...list.filter((x) => !sameSearch(x, s))].slice(0, RECENT_MAX);
 }
@@ -589,3 +629,7 @@ export function searchOrders(chips: readonly Condition[], text: string): readonl
   if (holdsWords(text.trim())) orders.push("best_match");
   return orders;
 }
+
+/** The line of Activity whose items are shown, or null when the conditions have none. */
+export const changeOf = (list: readonly Condition[]): ChangeCondition | null =>
+  list.find((x) => x.type === "change") ?? null;

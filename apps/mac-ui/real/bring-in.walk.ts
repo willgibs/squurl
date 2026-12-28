@@ -107,11 +107,20 @@ test("a folder and an Eagle library come in as they were counted, and one Undo e
 
   await page.keyboard.press("Meta+Comma");
   await place(page, "activity").click();
+  // A line opens what it speaks of: four of the eight, and the way back leads to the line.
+  const opens = page.locator(".sq-activity-open");
+  await opens.filter({ hasText: "“Work”" }).click();
+  await expect.poll(() => onCards(page)).toEqual(Array(4).fill("picture"));
+  await page.locator(".sq-shell-head-parent button").click();
+  await expect(opens.filter({ hasText: "“Work”" })).toBeFocused();
   for (const [name, items, left] of [
     ["Work", 4, ofFolder],
     ["Staircases", 0, { collections: [], tags: [] }],
   ] as const) {
-    const move = page.getByRole("button", { name: new RegExp(`“${name}”`) });
+    // The other button that names it takes it back.
+    const move = page
+      .getByRole("button", { name: new RegExp(`“${name}”`) })
+      .and(page.locator(":not(.sq-activity-open)"));
     await expect(move).toHaveCount(1);
     await move.click();
     await expect(move).toHaveCount(0);

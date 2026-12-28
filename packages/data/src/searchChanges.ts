@@ -15,11 +15,11 @@ import { type Condition, RANGES } from "./conditions.ts";
 import type { Asked, Given } from "./searches.ts";
 import { undoOf } from "./undo.ts";
 
-/** Chips as the contract keeps them; null with a "From" chip, whose session is not kept. */
+/** Chips as the contract keeps them; null with a chip of what an app did, which is not kept. */
 export function conditionsToKeep(list: readonly Condition[]): SearchCondition[] | null {
   const out: SearchCondition[] = [];
   for (const c of list) {
-    if (c.type === "batch") return null;
+    if (c.type === "batch" || c.type === "change") return null;
     if (c.type !== "added") out.push(c);
     else if ("range" in c) out.push({ type: "added", range: RANGES[c.range] });
     else out.push({ ...c, type: "dates" });

@@ -23,6 +23,7 @@ import {
   type BrowsersSnapshot,
   BrowsersStore,
   boardsOf,
+  type ChangeCondition,
   type ClientsSnapshot,
   type FoldersSnapshot,
   FoldersStore,
@@ -87,6 +88,7 @@ import { useActivity, useClients } from "./agentStores.ts";
 import { useAppearance } from "./appearance.ts";
 import { backupLine } from "./backupWords.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
+import { changeOfLine } from "./changeOfLine.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { useHostChoice } from "./hostChoice.ts";
 import { tagName } from "./labels.ts";
@@ -355,6 +357,8 @@ export interface SettingsProps {
   ownId?: string | undefined;
   /** Folders that were brought in were taken back here: the shell's undo log may have them too. */
   onTookBack?: (move: UndoTarget) => void;
+  /** Shows the items a line of Activity speaks of; Settings has closed. */
+  onOpenChange?: (change: ChangeCondition) => void;
   /**
    * The shell's library store: the Tags page lists its tags, read again on the core's change
    * events. Without it (Settings shown on its own) the page keeps a store of its own.
@@ -382,6 +386,7 @@ export function Settings({
   inboxCount = null,
   onChanged,
   onTookBack,
+  onOpenChange,
   ownId,
   library = null,
 }: SettingsProps): ReactElement | null {
@@ -389,6 +394,8 @@ export function Settings({
   // Mounted through the exit motion, so the page does not vanish while it fades.
   const [mounted, setMounted] = useState(initialOpen);
   const [page, setPage] = useState<SettingsPage>(initialPage);
+  // The line of Activity to start at, back from its items.
+  const [line, setLine] = useState<string | null>(null);
   // About's list of what changed, open in place (round 13, R13-3 A).
   const [whatsNew, setWhatsNew] = useState(initialWhatsNew);
   const whatsNewRow = useRef<HTMLButtonElement>(null);
@@ -421,8 +428,9 @@ export function Settings({
   };
 
   // Opens on the page asked for, else on the one open last (R11-4).
-  const show = useCallback((asked?: SettingsPage) => {
+  const show = useCallback((asked?: SettingsPage, at?: string) => {
     if (modalOpen("consent")) return;
+    setLine(at ?? null);
     if (openRef.current) {
       // Already open: a page asked for (About Squurl) turns to it, focus at its heading.
       if (!asked) return;
@@ -608,6 +616,20 @@ export function Settings({
     sessions: activity.snap?.sessions ?? [],
     undoing: activity.snap?.undoing ?? new Set<string>(),
     onUndo: undo,
+    ...(onOpenChange
+      ? {
+          onOpen: (c: { id: string }, of: { batchId: string }, words: string) => {
+            const s = activity.snap?.sessions.find((x) => x.batchId === of.batchId);
+            const change = s?.changes.find((x) => x.id === c.id);
+            const what = s && change && changeOfLine(change, s, words);
+            if (!what) return;
+            // The focus goes on to the items, not back to what opened Settings.
+            returnTo.current = null;
+            hide();
+            onOpenChange(what);
+          },
+        }
+      : {}),
     brought,
     // Board R13-2: Try again on the panel that says the history cannot be read.
     onRetry: () => activity.store?.refresh(),
@@ -942,6 +964,7 @@ export function Settings({
       ) : page === "activity" ? (
         <ActivityPage
           {...feed}
+          start={line}
           headingRef={heading}
           apps={activity.snap?.apps ?? []}
           filter={activity.snap?.filter ?? null}

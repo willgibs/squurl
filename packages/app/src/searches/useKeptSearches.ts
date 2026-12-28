@@ -9,6 +9,7 @@ import {
   asksTheSame,
   batchOf,
   type Condition,
+  changeOf,
   goneFrom,
   type LibrarySnapshot,
   type LibraryStore,
@@ -114,7 +115,7 @@ export function useKeptSearches(o: {
 
   const words = search.words.trim() !== "";
   const asksSomething = words || chips.length > 0 || kinds.length > 0 || tag !== null;
-  const ofSession = batchOf(asked.conditions) !== null;
+  const ofSession = batchOf(asked.conditions) !== null || changeOf(asked.conditions) !== null;
   const keepable =
     (view === "all" || collection !== null || tag !== null) && asksSomething && !ofSession;
   const answered = search.rests && rows.status.state === "ready" && rows.isCurrent;

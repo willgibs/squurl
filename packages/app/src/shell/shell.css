@@ -521,6 +521,7 @@ button.sq-first-days-way:focus-visible {
   padding: 0 10px;
 }
 .sq-shell-agents-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -556,6 +557,7 @@ button.sq-first-days-way:focus-visible {
 }
 .sq-shell-agents-row > .sq-button,
 .sq-shell-agents-row > .sq-activity-tag {
+  position: relative;
   flex: none;
 }
 /* Undo shows while its row is hovered or holds keyboard focus, as in the Agents page's feed. */
@@ -723,7 +725,7 @@ button.sq-first-days-way:hover {
   font-weight: var(--sq-weight-regular);
   color: var(--sq-text-secondary);
 }
-.sq-shell-head-parent > a {
+.sq-shell-head-parent > :is(a, button) {
   border-radius: var(--sq-radius-key);
   color: inherit;
   text-decoration: none;
@@ -731,10 +733,10 @@ button.sq-first-days-way:hover {
   pointer-events: auto;
   transition: color var(--sq-dur-hover-out) var(--sq-ease-standard);
 }
-.sq-shell-head-parent > a:hover {
+.sq-shell-head-parent > :is(a, button):hover {
   color: var(--sq-text-primary);
 }
-.sq-shell-head-parent > a:focus-visible {
+.sq-shell-head-parent > :is(a, button):focus-visible {
   box-shadow: var(--sq-focus-ring);
 }
 .sq-shell-head-facts {
@@ -747,6 +749,9 @@ button.sq-first-days-way:hover {
   font-variant-numeric: var(--sq-numeric);
   line-height: 20px;
   color: var(--sq-text-secondary);
+}
+.sq-shell-head-facts > .sq-button {
+  pointer-events: auto;
 }
 /* The collections inside follow the count on its line, and wrap as words do. */
 .sq-shell-head-inside {

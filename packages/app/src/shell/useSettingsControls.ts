@@ -9,7 +9,7 @@ import type { HostServices, SettingsControls } from "../host.ts";
  */
 export function useSettingsControls(host: HostServices): {
   host: HostServices;
-  open(page: SettingsPage): void;
+  open(page: SettingsPage, line?: string): void;
   openWhatsNew(): void;
 } {
   const controls = useRef<SettingsControls | null>(null);
@@ -26,7 +26,7 @@ export function useSettingsControls(host: HostServices): {
           };
         },
       },
-      open: (page) => controls.current?.open(page),
+      open: (page, line) => controls.current?.open(page, line),
       openWhatsNew: () => controls.current?.openWhatsNew?.(),
     }),
     [host],
