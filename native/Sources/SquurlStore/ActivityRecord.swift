@@ -133,6 +133,7 @@ enum ActivitySentence {
         switch command {
         case "items.query": return "Searched the library\(times)"
         case "items.similar": return "Looked for similar pictures\(times)"
+        case "items.runs": return "Looked for runs of screenshots\(times)"
         case "sync.changes": return "Read changes to the library\(times)"
         case "items.get": return "Read \(items(read.items))"
         case "items.media": return "Looked at \(pictures)"
