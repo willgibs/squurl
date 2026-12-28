@@ -4,7 +4,7 @@
 // picture decoding is timed.
 import { App, type HostServices } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
@@ -17,6 +17,10 @@ declare global {
       library: MockLibrary;
       /** The titles of the saves the palette lists for a text, asked of the core directly. */
       titles(text: string): Promise<string[]>;
+      /** The size in characters of each time the window said what is open and selected, in order. */
+      told: number[];
+      /** An agent app's own connection. */
+      agent: CoreClient;
     };
   }
 }
@@ -28,10 +32,21 @@ const LIBRARY = { countInbox: false };
 
 function BenchStory({ items }: { items: number }): ReactElement {
   const [client] = useState(() => {
-    const library = new MockLibrary({ items, seed: 3 });
-    const client = createCoreClient(inProcessTransport(library.connect()));
+    const library = new MockLibrary({ items, seed: 3, agentAccess: true });
+    const own = createCoreClient(inProcessTransport(library.connect()));
+    const told: number[] = [];
+    const client: CoreClient = {
+      subscribe: own.subscribe,
+      call: ((command: string, params: unknown, ...rest: unknown[]) => {
+        if (command === "view.set") told.push(JSON.stringify(params).length);
+        return (own.call as (...a: unknown[]) => Promise<unknown>)(command, params, ...rest);
+      }) as CoreClient["call"],
+    };
+    const app = library.connect({ kind: "agent", name: "Claude Desktop", scopes: ["read"] });
     window.__benchMock = {
       library,
+      told,
+      agent: createCoreClient(inProcessTransport(app)),
       titles: async (text) => {
         const res = await client.call("items.query", {
           filter: { text },

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The checks this copy runs, if it was started for any (`LaunchMode`); nil for a person's.
     private let checks: ChecksRunner?
     private var host: ShellHost?
+    private var hasWindow: Bool { host?.isWindowOpen ?? false }
     private var updates: AppUpdates?
     /// The one library and its core, opening in the background while the window loads. It can go with
     /// its disk and come back.
@@ -139,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     options: how.options)
                 // Before anyone hears that it is open: a board may be asked for at once.
                 await library.drawBoards(interfaceRoot: interfaceRoot, startURL: devServer)
+                library.looksForWindow { [weak self] in await self?.hasWindow ?? false }
                 return library
             }
             self.library = library

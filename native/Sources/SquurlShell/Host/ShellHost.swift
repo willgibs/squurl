@@ -276,6 +276,10 @@ public final class ShellHost: NSObject {
         display.isPresenting = on
     }
 
+    /// The window is there, in sight or not: behind others, in the Dock, or with the app hidden. Closed,
+    /// it is not, though its page lives on for when it is shown again.
+    public var isWindowOpen: Bool { windowController?.isOpen ?? false }
+
     /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
     /// The window is kept when closed, so the page and its state are still there.
     public func showWindow() {

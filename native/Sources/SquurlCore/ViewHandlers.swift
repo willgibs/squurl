@@ -75,7 +75,8 @@ enum ViewHandlers {
 
     static func get(_ call: Call, _ params: API.ViewGetParams) async throws -> API.ViewGetResult {
         let boards = call.session.options.boards
-        let said = call.core.view.said
+        let isOpen = await call.core.hasWindow.withLock { $0 }?() ?? true
+        let said = isOpen ? call.core.view.said : nil
         let start = try params.cursor.map { try resolve($0, in: said, call) } ?? 0
         guard let said else {
             return API.ViewGetResult(

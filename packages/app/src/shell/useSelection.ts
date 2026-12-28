@@ -29,6 +29,8 @@ export interface GridSelection {
 export function useSelection(
   grid: RefObject<GridHandle<ItemID, Item> | null>,
   client: CoreClient,
+  /** Called at every change, also one that nothing here is drawn for. */
+  onAny?: () => void,
 ): GridSelection {
   const [now, setNow] = useState<{ count: number; sole: ItemID | null }>({ count: 0, sole: null });
   const idsIn = useCallback(
@@ -67,11 +69,12 @@ export function useSelection(
   );
   const onChange = useCallback(
     (s: Selection<ItemID>) => {
+      onAny?.();
       const count = s.size(grid.current?.controller.total ?? 0);
       const sole = count === 1 ? (idsIn(s)[0] ?? null) : null;
       setNow((was) => (was.count === count && was.sole === sole ? was : { count, sole }));
     },
-    [grid, idsIn],
+    [grid, idsIn, onAny],
   );
   return { ...now, ids, idsIn, clear, records, onChange };
 }

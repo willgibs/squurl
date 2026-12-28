@@ -24,6 +24,8 @@ public final class Core: Sendable {
     let queries = QueryCursors()
     /// What is open and selected in the window.
     let view = WindowView()
+    /// Whether the window is open: the app's host, once it is there.
+    let hasWindow = Mutex<(@Sendable () async -> Bool)?>(nil)
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer: Announcer
     /// Gathers ingest's events into `media.ready`, sent through `announcer`.
@@ -441,6 +443,12 @@ public final class Core: Sendable {
     /// Who draws boards from here on; nil for a host that cannot.
     public func draws(with artist: (any BoardArtist)?) {
         self.artist.withLock { $0 = artist }
+    }
+
+    /// Says how to learn whether the window is open. A closed one keeps its page, and with that what
+    /// is selected there, for when it is shown again: until then `view.get` has no window.
+    public func looksForWindow(_ isOpen: @escaping @Sendable () async -> Bool) {
+        hasWindow.withLock { $0 = isOpen }
     }
 
     /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
