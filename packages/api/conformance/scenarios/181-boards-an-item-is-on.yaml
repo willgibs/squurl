@@ -1,0 +1,35 @@
+name: boards-an-item-is-on
+description: items.get says on request which boards the items are on, each board once with those of the items that are on it, the one changed last first. A board in the Trash is not named, and nothing is said unasked.
+layer: core
+covers: [items.get]
+steps:
+  - call: items.add
+    params:
+      {
+        inputs: [{ kind: note, text: vase }, { kind: note, text: bowl }, { kind: note, text: cup }],
+      }
+    save: { vase: result.outcomes.0.id, bowl: result.outcomes.1.id, cup: result.outcomes.2.id }
+  - call: boards.create
+    params: { name: Vessels, itemIds: ["${vase}", "${bowl}"] }
+    save: { vessels: result.board.id }
+  - call: boards.create
+    params: { name: Shelf, itemIds: ["${vase}"] }
+    save: { shelf: result.board.id }
+  - call: items.get
+    params: { ids: ["${bowl}", "${vase}", "${cup}"], boards: true }
+    expect:
+      result:
+        boards:
+          - { id: "${shelf}", name: Shelf, itemIds: ["${vase}"] }
+          - { id: "${vessels}", name: Vessels, itemIds: ["${bowl}", "${vase}"] }
+  - call: boards.trash
+    params: { ids: ["${shelf}"] }
+  - call: items.get
+    params: { ids: ["${vase}"], boards: true }
+    expect: { result: { boards: [{ id: "${vessels}" }] } }
+  - call: items.get
+    params: { ids: ["${cup}"], boards: true }
+    expect: { result: { boards: [] } }
+  - call: items.get
+    params: { ids: ["${vase}"] }
+    expect: { result: { boards: { $absent: true } } }

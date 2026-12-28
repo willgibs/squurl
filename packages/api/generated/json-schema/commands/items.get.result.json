@@ -9,6 +9,12 @@
       ],
       "type": "string"
     },
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    },
     "ClientID": {
       "description": "A client of the core: \"cli_\" and a 26-character ULID.",
       "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -105,6 +111,29 @@
         "y",
         "width",
         "height"
+      ],
+      "type": "object"
+    },
+    "HoldingBoard": {
+      "description": "A board that holds some of the items asked for.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "itemIds"
       ],
       "type": "object"
     },
@@ -440,6 +469,12 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "boards": {
+      "items": {
+        "$ref": "#/$defs/HoldingBoard"
+      },
+      "type": "array"
+    },
     "items": {
       "items": {
         "$ref": "#/$defs/Item"

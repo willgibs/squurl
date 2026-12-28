@@ -283,6 +283,12 @@ export const SCREENSHOT_NAMES = [
 /** Rows `items.similar` returns when no limit is given, and the most it returns. */
 export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;
+/** The longest side of the small copy `items.likePicture` answers of a picture it was given, in px. */
+export const LIKE_PREVIEW_SIDE = 192;
+/** The largest file `items.likePicture` reads, in bytes: it is held whole while it is. */
+export const LIKE_FILE_MAX_BYTES = 256 * 1024 * 1024;
+/** The longest `look` of a picture, as base64. */
+export const LIKE_LOOK_MAX = 8_000;
 
 /**
  * Pictures of a color (`ItemFilter.color`): a palette entry counts when it covers at least this

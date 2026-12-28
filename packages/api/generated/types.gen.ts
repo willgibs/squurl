@@ -1108,6 +1108,24 @@ export interface ExtensionSetBrowserResult {
 export type FetchedPicture = "added" | "kept" | "none" | "unusable" | "failed" | "stopped";
 export const FetchedPictureValues = ["added", "kept", "none", "unusable", "failed", "stopped"] as const;
 
+/** A picture that is not in the library. */
+export type GivenPicture = GivenPictureFile | GivenPictureData | GivenPictureLook;
+
+export interface GivenPictureData {
+  kind: "data";
+  base64: string;
+}
+
+export interface GivenPictureFile {
+  kind: "file";
+  path: string;
+}
+
+export interface GivenPictureLook {
+  kind: "look";
+  look: string;
+}
+
 /** Lowercase #rrggbb. */
 export type HexColor = string;
 
@@ -1132,6 +1150,13 @@ export interface HistoryUndoParams {
 export interface HistoryUndoResult {
   undone: ActivityID[];
   activityIds: ActivityID[];
+}
+
+/** A board that holds some of the items asked for. */
+export interface HoldingBoard {
+  id: BoardID;
+  name: string;
+  itemIds: ItemID[];
 }
 
 /** An http or https URL with a host. */
@@ -1392,11 +1417,13 @@ export interface ItemsFetchPictureResult {
 
 export interface ItemsGetParams {
   ids: ItemID[];
+  boards?: boolean | undefined;
 }
 
 export interface ItemsGetResult {
   items: Item[];
   missing: ItemID[];
+  boards?: HoldingBoard[] | undefined;
 }
 
 export interface ItemsImageTextParams {
@@ -1408,6 +1435,22 @@ export interface ItemsImageTextResult {
   pending: ItemID[];
   none: ItemID[];
   missing: ItemID[];
+}
+
+export interface ItemsLikePictureParams {
+  picture: GivenPicture;
+  limit?: number | undefined;
+  filter?: ItemFilter | undefined;
+}
+
+export interface ItemsLikePictureResult {
+  rows: LayoutRow[];
+  distances: number[];
+  pages?: number[] | undefined;
+  state: SimilarState;
+  same?: ItemID | undefined;
+  look?: string | undefined;
+  preview?: PicturePreview | undefined;
 }
 
 export interface ItemsMatchesParams {
@@ -1926,6 +1969,14 @@ export const PartColorsStateValues = ["ready", "pending", "none"] as const;
 export interface PicturePart {
   id: ItemID;
   crop?: BoardCrop | undefined;
+}
+
+/** A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side. */
+export interface PicturePreview {
+  mime: string;
+  base64: string;
+  width: number;
+  height: number;
 }
 
 /** A short mark of the picture that was handed out with it, of no meaning by itself: another picture of the same item has another one. */

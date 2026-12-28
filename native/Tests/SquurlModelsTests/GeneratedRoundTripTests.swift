@@ -149,8 +149,8 @@ func generatedPayloadsRoundTrip() throws {
 }
 
 @Test func commandTableCoversEveryCommand() {
-    #expect(API.Commands.all.count == 101)
-    #expect(API.Commands.all(in: .core).count == 73)
+    #expect(API.Commands.all.count == 102)
+    #expect(API.Commands.all(in: .core).count == 74)
     #expect(API.Commands.info(named: "clients.list")?.layer == .service)
     #expect(API.Commands.info(named: "library.storage")?.layer == .service)
     #expect(API.Commands.info(named: "extension.setBrowser")?.scope == .settings)

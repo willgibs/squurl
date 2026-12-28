@@ -551,6 +551,8 @@ export class SwiftEmitter {
       visitTimeoutMs: number;
       visitsAtOnce: number;
       visitPictureMinSide: number;
+      likePreviewSide: number;
+      likeFileMaxBytes: number;
       detailsMax: number;
       detailsWordsMax: number;
       descriptionMax: number;
@@ -670,6 +672,10 @@ export class SwiftEmitter {
       `    public static let visitsAtOnce = ${limits.visitsAtOnce}`,
       "    /// The least a picture's longer side has, in pixels (VISIT_PICTURE_MIN_SIDE).",
       `    public static let visitPictureMinSide = ${limits.visitPictureMinSide}`,
+      "    /// The longest side of the small copy of a picture asked about, in pixels (LIKE_PREVIEW_SIDE).",
+      `    public static let likePreviewSide = ${limits.likePreviewSide}`,
+      "    /// The largest file read to be compared, in bytes (LIKE_FILE_MAX_BYTES).",
+      `    public static let likeFileMaxBytes = ${limits.likeFileMaxBytes}`,
       "    /// The most details on one item (DETAILS_MAX).",
       `    public static let detailsMax = ${limits.detailsMax}`,
       "    /// The most code points in the words of all the details of one item (DETAILS_WORDS_MAX).",

@@ -396,6 +396,11 @@ export class MockAnalysis {
     };
   }
 
+  /** The palette of a picture no item has, by its content. */
+  paletteOf(contentKey: string): PaletteEntry[] {
+    return mockPalette(Number.parseInt(contentHash(textBytes(contentKey)).slice(0, 6), 16));
+  }
+
   /** How far apart two pictures look, where the library came with that; else undefined. */
   measuredDistance(a: ItemID, b: ItemID): number | undefined {
     return this.readings.get(a)?.apart?.get(b);

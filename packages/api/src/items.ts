@@ -6,6 +6,8 @@ import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
 import {
   IMAGE_TEXT_MAX,
+  LIKE_LOOK_MAX,
+  LIKE_PREVIEW_SIDE,
   LINK_PICTURE_MAX_BASE64,
   PAGE_SIZES_MAX,
   PAGE_TEXT_MAX,
@@ -23,6 +25,9 @@ export {
   CLOSEST_MAX,
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
+  LIKE_FILE_MAX_BYTES,
+  LIKE_LOOK_MAX,
+  LIKE_PREVIEW_SIDE,
   LINK_PICTURE_MAX_BASE64,
   LINK_PICTURE_MAX_SIDE,
   SAVES_REMEMBERED_MAX,
@@ -41,6 +46,7 @@ export {
 import {
   ActivityID,
   BatchID,
+  BoardID,
   CollectionID,
   Cursor,
   DetailID,
@@ -377,7 +383,22 @@ export const ItemsQueryResult = named(
 
 export const ItemsGetParams = named(
   "ItemsGetParams",
-  z.object({ ids: z.array(ItemID).min(1).max(500) }),
+  z.object({
+    ids: z.array(ItemID).min(1).max(500),
+    /** Also say which boards the items are on (contract 1.1.0). */
+    boards: z.boolean().optional(),
+  }),
+);
+
+export const HoldingBoard = named(
+  "HoldingBoard",
+  z.object({
+    id: BoardID,
+    name: z.string(),
+    /** Those of the items asked for that are on it, each once. */
+    itemIds: z.array(ItemID),
+  }),
+  { description: "A board that holds some of the items asked for." },
 );
 
 export const ItemsGetResult = named(
@@ -386,6 +407,11 @@ export const ItemsGetResult = named(
     /** In the order asked for, missing ids left out. */
     items: z.array(Item),
     missing: z.array(ItemID),
+    /**
+     * When asked for: every board that holds one of them, the one changed last first; none of those
+     * in the Trash. Absent for a client that may not use boards.
+     */
+    boards: z.array(HoldingBoard).optional(),
   }),
 );
 
@@ -1170,5 +1196,86 @@ export const ItemsSimilarResult = named(
     distances: z.array(z.number().min(0).max(2)).max(SIMILAR_LIMIT_MAX),
     pages: pagesBesideRows,
     state: SimilarState,
+  }),
+);
+
+// items.likePicture --------------------------------------------------------
+
+export const GivenPicture = named(
+  "GivenPicture",
+  z.discriminatedUnion("kind", [
+    named(
+      "GivenPictureFile",
+      z.object({
+        kind: z.literal("file"),
+        /** Absolute path of a regular file. It is read, never copied or changed. */
+        path: z.string().min(2).max(4096).regex(/^\//),
+      }),
+    ),
+    named(
+      "GivenPictureData",
+      z.object({
+        kind: z.literal("data"),
+        /** The picture's bytes; what they are is read from the bytes alone. */
+        base64: z.base64().max(28_000_000),
+      }),
+    ),
+    named(
+      "GivenPictureLook",
+      z.object({
+        kind: z.literal("look"),
+        /** What an answer before this one gave: the picture itself need not be sent or read again. */
+        look: z.base64().max(LIKE_LOOK_MAX),
+      }),
+    ),
+  ]),
+  { description: "A picture that is not in the library." },
+);
+
+export const ItemsLikePictureParams = named(
+  "ItemsLikePictureParams",
+  z.object({
+    picture: GivenPicture,
+    /** At most this many rows, nearest first; default 50. */
+    limit: z.int().min(1).max(SIMILAR_LIMIT_MAX).optional(),
+    /** Which items are compared, as in items.similar. */
+    filter: ItemFilter.optional(),
+  }),
+);
+
+export const PicturePreview = named(
+  "PicturePreview",
+  z.object({
+    /** image/jpeg, or image/png where the picture is clear in places. */
+    mime: z.string(),
+    base64: z.base64(),
+    width: z.int().min(1).max(LIKE_PREVIEW_SIDE),
+    height: z.int().min(1).max(LIKE_PREVIEW_SIDE),
+  }),
+  { description: "A small copy of a picture, at most LIKE_PREVIEW_SIDE px on its longer side." },
+);
+
+export const ItemsLikePictureResult = named(
+  "ItemsLikePictureResult",
+  z.object({
+    /** The items whose pictures look most like it, nearest first. */
+    rows: z.array(LayoutRow).max(SIMILAR_LIMIT_MAX),
+    /** One per row, in the same order, as in items.similar. */
+    distances: z.array(z.number().min(0).max(2)).max(SIMILAR_LIMIT_MAX),
+    pages: pagesBesideRows,
+    /**
+     * As in items.similar. none: the bytes are no picture the core can read, or one past its limits
+     * (those of items.add), so there are no rows.
+     */
+    state: SimilarState,
+    /** The item that holds this very file, where the filter admits it: the first of the rows. */
+    same: ItemID.optional(),
+    /**
+     * What the picture looks like, as the core measured it: sent as a `look`, it asks again, for more
+     * rows or under another filter. It cannot be turned back into the picture. Absent with state none.
+     */
+    look: z.base64().max(LIKE_LOOK_MAX).optional(),
+    /** Answered to a file and to data; absent with state none. */
+    preview: PicturePreview.optional(),
   }),
 );

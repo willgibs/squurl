@@ -1,0 +1,226 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "DescriptionFilter": {
+      "description": "written: only items that have a description, whoever wrote it. wanted: only library items (not hidden, not in the trash, whatever the scope says) with a picture of their own that an agent may still describe: there is no description, or one of an earlier picture, and the person neither wrote nor removed one.",
+      "enum": [
+        "written",
+        "wanted"
+      ],
+      "type": "string"
+    },
+    "GivenPicture": {
+      "description": "A picture that is not in the library.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GivenPictureFile"
+        },
+        {
+          "$ref": "#/$defs/GivenPictureData"
+        },
+        {
+          "$ref": "#/$defs/GivenPictureLook"
+        }
+      ]
+    },
+    "GivenPictureData": {
+      "properties": {
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 28000000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "GivenPictureFile": {
+      "properties": {
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "GivenPictureLook": {
+      "properties": {
+        "kind": {
+          "const": "look",
+          "type": "string"
+        },
+        "look": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 8000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "look"
+      ],
+      "type": "object"
+    },
+    "ItemFilter": {
+      "properties": {
+        "activityIds": {
+          "items": {
+            "$ref": "#/$defs/ActivityID"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "addedAfter": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "addedBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "description": {
+          "$ref": "#/$defs/DescriptionFilter"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "maxItems": 7,
+          "type": "array"
+        },
+        "picture": {
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/ItemScope"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "untagged": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "gif",
+        "video",
+        "url",
+        "post",
+        "note",
+        "file"
+      ],
+      "type": "string"
+    },
+    "ItemScope": {
+      "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+      "enum": [
+        "library",
+        "unsorted",
+        "hidden",
+        "trash",
+        "all"
+      ],
+      "type": "string"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Find the items whose pictures look most like a picture that is not in the library, as items.similar does for an item's. The picture is read under the limits of items.add and nothing of it is kept: no item, no file, no line in Activity. Only for the app.",
+  "properties": {
+    "filter": {
+      "$ref": "#/$defs/ItemFilter"
+    },
+    "limit": {
+      "maximum": 200,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "picture": {
+      "$ref": "#/$defs/GivenPicture"
+    }
+  },
+  "required": [
+    "picture"
+  ],
+  "title": "items.likePicture",
+  "type": "object"
+}

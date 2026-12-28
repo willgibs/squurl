@@ -121,6 +121,8 @@ import {
   ItemsGetResult,
   ItemsImageTextParams,
   ItemsImageTextResult,
+  ItemsLikePictureParams,
+  ItemsLikePictureResult,
   ItemsMatchesParams,
   ItemsMatchesResult,
   ItemsMediaParams,
@@ -380,6 +382,17 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.likePicture",
+    summary:
+      "Find the items whose pictures look most like a picture that is not in the library, as items.similar does for an item's. The picture is read under the limits of items.add and nothing of it is kept: no item, no file, no line in Activity. Only for the app.",
+    params: ItemsLikePictureParams,
+    result: ItemsLikePictureResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

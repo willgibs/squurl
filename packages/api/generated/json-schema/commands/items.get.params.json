@@ -10,6 +10,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Fetch full records for up to 500 items.",
   "properties": {
+    "boards": {
+      "type": "boolean"
+    },
     "ids": {
       "items": {
         "$ref": "#/$defs/ItemID"

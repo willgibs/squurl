@@ -25,6 +25,8 @@ import type {
   Collection,
   CollectionID,
   DetailID,
+  GivenPicture,
+  HoldingBoard,
   Item,
   ItemFilter,
   ItemID,
@@ -37,6 +39,7 @@ import type {
   MediaVariant,
   PaletteEntry,
   PartColors,
+  PicturePreview,
   SheetEntry,
   SheetShows,
   SyncCursor,
@@ -477,6 +480,81 @@ function pictureFacts(
 ): Pick<ItemRow, "mime" | "width" | "height" | "byteSize"> | undefined {
   const probed = bytes && probeLinkPicture(bytes);
   return probed && { ...probed, byteSize: bytes.length };
+}
+
+/** The pictures nearest to a palette among those the filter admits, nearest first. */
+function nearestTo(
+  lib: MockLibrary,
+  own: PaletteEntry[],
+  /** The item it is the palette of, if it is one's: that one stands before all others. */
+  id: ItemID | undefined,
+  p: { filter?: ItemFilter | undefined; limit?: number | undefined },
+  admits: (row: ItemRow) => boolean,
+): ResultOf<"items.similar"> {
+  const filter = p.filter ?? {};
+  const text = queryWords(filter.text);
+  const batch = batchItems(lib, filter);
+  let pending = false;
+  const found: { row: ItemRow; distance: number }[] = [];
+  for (const row of lib.tables.item.values()) {
+    if (!admits(row) || !matches(lib, row, filter, text, batch)) continue;
+    const theirs = lib.analysis.fields(row);
+    if (theirs.analysis === "pending") pending = true;
+    // The very same picture is known by its content, also before it has been read.
+    if (row.id === id) found.push({ row, distance: 0 });
+    else if (theirs.palette) {
+      const measured = id && lib.analysis.measuredDistance(id, row.id);
+      found.push({ row, distance: measured ?? paletteDistance(own, theirs.palette) });
+    }
+  }
+  const first = (row: ItemRow) => (row.id === id ? 0 : 1);
+  found.sort(
+    (a, b) =>
+      first(a.row) - first(b.row) || a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1),
+  );
+  const nearest = found.slice(0, p.limit ?? SIMILAR_LIMIT_DEFAULT);
+  return {
+    rows: nearest.map(({ row }): LayoutRow => layoutRow(lib, row)),
+    distances: nearest.map((n) => n.distance),
+    ...pagesOf(nearest.map((n) => n.row)),
+    state: pending ? "pending" : "ready",
+  };
+}
+
+/** A picture asked about, as the input an add of it would be. */
+const asInput = (picture: Exclude<GivenPicture, { kind: "look" }>): AddInput =>
+  picture.kind === "file" ? picture : { ...picture, mime: "application/octet-stream" };
+
+/** The mock's look of a picture is its content key. */
+function lookOf(look: string): string {
+  const key = new TextDecoder().decode(base64Bytes(look));
+  if (/^(data|file|moved):/.test(key)) return key;
+  throw new MockError("INVALID", "this look is not one items.likePicture gave");
+}
+
+/** The mock draws nothing: the smallest PNG stands in for the small copy of a picture. */
+const PREVIEW: PicturePreview = {
+  mime: "image/png",
+  base64:
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  width: 1,
+  height: 1,
+};
+
+/** The boards out of the Trash that hold one of these items, the one changed last first. */
+function boardsHolding(lib: MockLibrary, ids: ReadonlySet<ItemID>): HoldingBoard[] {
+  const on = new Map<string, Set<ItemID>>();
+  for (const { boardId, itemId } of lib.tables.board_node.values()) {
+    if (itemId && ids.has(itemId)) on.set(boardId, (on.get(boardId) ?? new Set()).add(itemId));
+  }
+  return [...lib.tables.board.values()]
+    .filter((b) => b.trashedAt === undefined && on.has(b.id))
+    .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1))
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      itemIds: [...ids].filter((i) => on.get(b.id)?.has(i)),
+    }));
 }
 
 /** The new item a valid input describes, without id and times. */
@@ -1949,7 +2027,8 @@ export const handlers: Handlers = {
       if (row) items.push(itemView(ctx.lib, row));
       else missing.push(id);
     }
-    return { items, missing };
+    if (!p.boards || !ctx.lib.service.mayUseBoards(ctx.client)) return { items, missing };
+    return { items, missing, boards: boardsHolding(ctx.lib, new Set(items.map((i) => i.id))) };
   },
 
   "items.add": itemsAdd,
@@ -2100,27 +2179,31 @@ export const handlers: Handlers = {
     const own = lib.analysis.fields(start);
     if (own.analysis === "pending") return { rows: [], distances: [], state: "pending" };
     if (!own.palette) return { rows: [], distances: [], state: "none" };
-    const filter = p.filter ?? {};
-    const text = queryWords(filter.text);
-    const batch = batchItems(lib, filter);
-    let pending = false;
-    const found: { row: ItemRow; distance: number }[] = [];
-    for (const row of lib.tables.item.values()) {
-      if (row.id === start.id || !matches(lib, row, filter, text, batch)) continue;
-      const theirs = lib.analysis.fields(row);
-      if (theirs.analysis === "pending") pending = true;
-      if (theirs.palette) {
-        const measured = lib.analysis.measuredDistance(start.id, row.id);
-        found.push({ row, distance: measured ?? paletteDistance(own.palette, theirs.palette) });
-      }
-    }
-    found.sort((a, b) => a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1));
-    const nearest = found.slice(0, p.limit ?? SIMILAR_LIMIT_DEFAULT);
+    return nearestTo(lib, own.palette, start.id, p, (row) => row.id !== start.id);
+  },
+
+  "items.likePicture": (ctx, p) => {
+    const { lib, client } = ctx;
+    if (client.kind !== "app")
+      throw new MockError("SCOPE_DENIED", "only the app asks for a picture that is not saved", {
+        reason: "app_only",
+      });
+    const known = p.picture.kind === "look" ? lookOf(p.picture.look) : null;
+    const read = p.picture.kind === "look" ? null : describeIn(ctx, asInput(p.picture));
+    if (read && !read.mime?.startsWith("image/")) return { rows: [], distances: [], state: "none" };
+    const key = known ?? read?.contentKey ?? "";
+    // The same picture has the look the library's own reading gave it.
+    const same = [...lib.tables.item.values()].find((row) => row.contentKey === key);
+    const palette = (same && lib.analysis.fields(same).palette) ?? lib.analysis.paletteOf(key);
+    const { rows, distances, ...found } = nearestTo(lib, palette, same?.id, p, () => true);
+    const at = same ? rows.findIndex(([id]) => id === same.id) : -1;
     return {
-      rows: nearest.map(({ row }): LayoutRow => layoutRow(ctx.lib, row)),
-      distances: nearest.map((n) => n.distance),
-      ...pagesOf(nearest.map((n) => n.row)),
-      state: pending ? "pending" : "ready",
+      rows,
+      distances,
+      ...found,
+      ...(at === 0 && same ? { same: same.id } : {}),
+      look: bytesBase64(textBytes(key)),
+      ...(read ? { preview: PREVIEW } : {}),
     };
   },
 
