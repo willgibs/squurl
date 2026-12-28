@@ -56,14 +56,9 @@ public struct BoardDraft {
         return node
     }
 
-    /// The box, order and frame of everything on the board, in no order and without what each
-    /// thing is.
-    public var boxes: [API.BoardNode] {
-        entries.filter(\.isThere).map {
-            let t = $0.thing
-            return API.BoardNode(id: t.id, x: t.x, y: t.y, w: t.w, h: t.h, z: t.z, frameId: t.frame)
-        }
-    }
+    /// Where everything on the board is, in no order. To read what each thing is takes long on a full
+    /// board.
+    public var boxes: [BoardSpot] { entries.filter(\.isThere).map { BoardSpot($0.thing) } }
 
     /// The arrows and the frames, whose place says more than their box: which way an arrow points,
     /// whether a title stands above a frame. To read what everything is takes long on a full board.
@@ -139,30 +134,42 @@ public struct BoardDraft {
         if let top = tops[node.frameId] { tops[node.frameId] = max(top, node.z) }
     }
 
-    /// Changes a thing, of the kind it was. What it is changes only in one that `thing` gave: of any
-    /// other only the box, the order and the frame are written.
+    /// Changes a thing, of the kind it was, to all that the node says: also what it is.
     public mutating func put(_ node: API.BoardNode) {
-        guard let at = index[node.id], entries[at].isThere else { return }
-        let was = entries[at].thing
-        if was.z != node.z || was.frame != node.frameId {
-            tops[was.frame] = nil
-            tops[node.frameId] = nil
-        }
-        entries[at].thing = BoardThing(node, kind: was.kind, data: was.data)
+        // Read first, so that there is something to compare with.
+        guard thing(node.id) != nil, let at = index[node.id] else { return }
+        move(BoardSpot(node))
         entries[at].node = node
+    }
+
+    /// Moves a thing: its box, its order and its frame, and nothing of what it is.
+    public mutating func move(_ spot: BoardSpot) {
+        guard let at = index[spot.id], entries[at].isThere else { return }
+        let was = entries[at].thing
+        if was.z != spot.z || was.frame != spot.frameId {
+            tops[was.frame] = nil
+            tops[spot.frameId] = nil
+        }
+        entries[at].thing.stand(at: spot)
+        entries[at].node?.stand(at: spot)
         touch(at)
     }
 
-    /// Changes the things that are there and adds the others. False, with nothing done, when an item
-    /// to add no longer exists.
-    mutating func put(all things: [API.BoardNode]) throws -> Bool {
-        let new = things.filter { index[$0.id].map { !entries[$0].isThere } ?? true }
-        let wanted = Set(new.compactMap { $0.item?.itemId })
+    /// Moves and changes the things that are there and adds the others. False, with nothing done, when
+    /// an item to add no longer exists.
+    mutating func put(all puts: [BoardPut]) throws -> Bool {
+        func isThere(_ id: NodeID) -> Bool { index[id].map { entries[$0].isThere } ?? false }
+        let wanted = Set(
+            puts.compactMap { put -> ItemID? in
+                guard case .thing(let node) = put, !isThere(node.id) else { return nil }
+                return node.item?.itemId
+            })
         guard try items(Array(wanted)).count == wanted.count else { return false }
-        for thing in things {
-            // Which way an arrow points is written too, where it is another than it was.
-            if thing.arrow != nil { _ = self.thing(thing.id) }
-            if let at = index[thing.id], entries[at].isThere { put(thing) } else { add(thing) }
+        for one in puts {
+            switch one {
+            case .spot(let spot): move(spot)
+            case .thing(let node): if isThere(node.id) { put(node) } else { add(node) }
+            }
         }
         return true
     }
@@ -274,6 +281,18 @@ public struct BoardDraft {
         guard let before = entry.before else { return !entry.isThere }
         guard entry.isThere, !entry.isRemade else { return false }
         return try changes(at, from: before).isEmpty
+    }
+}
+
+extension BoardThing {
+    fileprivate mutating func stand(at spot: BoardSpot) {
+        (x, y, w, h, z, frame) = (spot.x, spot.y, spot.w, spot.h, spot.z, spot.frameId)
+    }
+}
+
+extension API.BoardNode {
+    fileprivate mutating func stand(at spot: BoardSpot) {
+        (x, y, w, h, z, frameId) = (spot.x, spot.y, spot.w, spot.h, spot.z, spot.frameId)
     }
 }
 
@@ -404,7 +423,7 @@ extension LibraryStore {
     public func moveOnBoard(
         _ id: BoardID, command: String, context: MutationContext? = nil,
         patience: Duration = .milliseconds(250),
-        _ places: @escaping @Sendable (inout BoardDraft) throws -> [API.BoardNode]
+        _ places: @escaping @Sendable (inout BoardDraft) throws -> [BoardPut]
     ) async throws -> (change: BoardChange, activity: ActivityID?) {
         let done = try await layOut(id, command: command, context: context, patience: patience) {
             (try places(&$0), true)
@@ -414,8 +433,7 @@ extension LibraryStore {
 
     /// Puts things on a board, and moves what is there, to places that can take long to work out,
     /// without holding up whoever writes meanwhile. `places` looks at a draft and answers with the
-    /// things as they are to be: it changes nothing, and of a thing that is there only the box, the
-    /// order and which way an arrow points are written. They are written if the board is still as
+    /// things as they are to be: it changes nothing. They are written if the board is still as
     /// `places` saw it, and the items of new things still exist. When not, they are worked out
     /// again, and the third time while nobody else can write: but only if it took less than
     /// `patience` before, since everyone waits for it then (nil: however long it took). Otherwise
@@ -423,14 +441,14 @@ extension LibraryStore {
     public func layOut<T: Sendable>(
         _ id: BoardID, command: String, context: MutationContext? = nil, patience: Duration?,
         _ places:
-            @escaping @Sendable (inout BoardDraft) throws -> (things: [API.BoardNode], result: T)
+            @escaping @Sendable (inout BoardDraft) throws -> (things: [BoardPut], result: T)
     ) async throws -> (change: BoardChange, activity: ActivityID?, result: T) {
         let now = clock()
         var longest = Duration.zero
         var seen: Int64 = 0
         for _ in 0..<2 {
             let (rev, laid, took) = try await pool.read {
-                db -> (Int64, (things: [API.BoardNode], result: T), Duration) in
+                db -> (Int64, (things: [BoardPut], result: T), Duration) in
                 let row = try Row.fetchOne(
                     db, sql: "SELECT rev, trashed_at FROM boards WHERE id = ?",
                     arguments: [id.rawValue])

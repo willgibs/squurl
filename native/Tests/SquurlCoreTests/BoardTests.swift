@@ -213,7 +213,7 @@ import Testing
                     }
                 }
                 a.x = b.x + 100
-                return [a]
+                return [.spot(BoardSpot(a))]
             }
         }
         if changes == 2, !isQuick {
@@ -231,6 +231,82 @@ import Testing
                 == seen.places.withLock { $0.indices.map { 50 + Double($0) } })
         let b = try await nodes(app, board).first { $0["id"] as? String == Self.id("B") }
         #expect(b?["x"] as? Double == 50 + Double(changes))
+    }
+
+    /// What makes room for a frame that grows is moved and nothing else of it changes: neither when
+    /// the place is worked out beside the write, nor the third time, when it is worked out on the very
+    /// draft that is written and what lies there has been read.
+    @Test(arguments: ["boards.addItems", "boards.arrange"], [0, 2])
+    func whatMakesRoomStaysWhatItIs(_ command: String, changes: Int) async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let notes = try await app.notes((0..<10).map { "note \($0)" })
+        let board = try await make(app).board
+        let crop: [String: Any] = ["x": 0, "y": 0, "w": 0.5, "h": 0.5]
+        func add(_ id: Character, y: Double, _ more: [String: Any]) -> [String: Any] {
+            let node: [String: Any] = ["id": Self.id(id), "x": 20, "y": y, "w": 200, "h": 100]
+            return ["op": "add", "node": node.merging(more) { $1 }]
+        }
+        func cropped(_ note: Int) -> [String: Any] { ["itemId": notes[note], "crop": crop] }
+        let top: [String: Any] = ["x": 0, "w": 400, "frame": ["title": "Top"]]
+        let below: [String: Any] = ["x": 0, "w": 400, "h": 300, "frame": ["title": "Below"]]
+        var ops = [
+            add("F", y: 0, top), add("G", y: 260, below), add("P", y: 120, ["item": cropped(0)]),
+            add("Q", y: 300, ["frameId": Self.id("G"), "item": cropped(1)]),
+            add("T", y: 580, ["text": ["text": "Under it", "size": "s", "bold": true]]),
+            add("C", y: 700, ["color": ["color": "#1b3c6e"]]),
+            add("A", y: 820, ["arrow": ["start": "bottom_right"]]),
+            add("Z", y: 0, ["x": 9000, "color": ["color": "#112233"]]),
+        ]
+        if command == "boards.arrange" {
+            ops += notes.dropFirst(2).map { note in
+                let node: [String: Any] = [
+                    "x": 10, "y": 10, "w": 300, "h": 200, "frameId": Self.id("F"),
+                    "item": ["itemId": note],
+                ]
+                return ["op": "add", "node": node]
+            }
+        }
+        let laid = try await app.send("boards.applyOps", ["id": board, "ops": ops])
+        #expect(laid.ok, "\(laid.json)")
+        let store = h.core.store
+        let id = BoardID(unchecked: board)
+        let before = try #require(try await store.board(id)).nodes
+        let frame = NodeID(unchecked: Self.id("F"))
+        let inside = before.filter { $0.frameId == frame }.map(\.id)
+        let turns = Seen()
+        _ = try await store.layOut(
+            id, command: command, context: MutationContext(client: store.appClientID),
+            patience: .seconds(60)
+        ) { draft -> (things: [BoardPut], result: [ItemID]) in
+            let turn = turns.places.withLock {
+                $0.append(0)
+                return $0.count
+            }
+            if turn <= changes {
+                try store.pool.write { db in
+                    try db.execute(
+                        sql: "UPDATE boards SET rev = rev + 1 WHERE id = ?", arguments: [board])
+                }
+            }
+            guard command == "boards.arrange" else {
+                return try BoardHandlers.place(
+                    notes.dropFirst(2).map(ItemID.init(unchecked:)), on: &draft, nil, gap: 16,
+                    at: nil, frame: frame)
+            }
+            let params = API.BoardsArrangeParams(id: id, nodeIds: inside, layout: .rows)
+            return (try BoardHandlers.arrange(params, &draft), [])
+        }
+        #expect(turns.places.withLock { $0.count } == changes + 1)
+        let after = try #require(try await store.board(id)).nodes
+        let grown = try #require(after.first { $0.id == frame })
+        #expect(grown.h > 100 && grown.frame?.title == "Top")
+        for was in before where was.id != frame && was.frameId != frame {
+            var now = try #require(after.first { $0.id == was.id })
+            #expect(was.x == 9000 ? now.y == was.y : now.y > was.y, "\(was.id)")
+            now.y = was.y
+            #expect(now == was)
+        }
     }
 
     /// Items are placed beside the write too: one deleted meanwhile is not put on the board, though
@@ -257,9 +333,10 @@ import Testing
                 }
             }
             let things = items.filter { there[$0] != nil }.map { item in
-                API.BoardNode(
-                    id: draft.newID(), x: 0, y: 0, w: 10, h: 10, z: 1,
-                    item: API.BoardNodeItem(itemId: item))
+                BoardPut.thing(
+                    API.BoardNode(
+                        id: draft.newID(), x: 0, y: 0, w: 10, h: 10, z: 1,
+                        item: API.BoardNodeItem(itemId: item)))
             }
             return (things, there.count)
         }
