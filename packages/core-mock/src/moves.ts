@@ -26,9 +26,17 @@ import {
   sameName,
 } from "./collection-file.ts";
 import { isEagle, isEagleItem, readEagle } from "./eagle.ts";
+import {
+  collectionsOf,
+  formerName,
+  type Place,
+  placeKey,
+  placeOf,
+  wholeName,
+} from "./folder-names.ts";
 import type { MockClient, MockLibrary } from "./library.ts";
 import { extOf, kindOfExt } from "./media.ts";
-import { prefixUnits, sentence } from "./sentences.ts";
+import { sentence } from "./sentences.ts";
 import { MockError, type Tx } from "./store.ts";
 
 /** Where `give` puts the folders. */
@@ -63,8 +71,8 @@ interface Found {
   name: string;
   folder: string;
   date: number;
-  /** The names of each of its collections, the outer first; none for a file given by itself. */
-  places: string[][];
+  /** Its collections; none for a file given by itself. */
+  places: Place[];
   details?: MovedDetails;
   tags?: string[];
   stars?: number;
@@ -86,7 +94,7 @@ interface Kept {
   saved?: SavedCollection;
   target?: { into?: CollectionID; name: string; made: Map<number, CollectionID> };
   starsAsTags: boolean;
-  /** Every collection it may make, in the order they are to stand. */
+  /** Every collection it may make, by its key, in the order they are to stand; of a collection file, by its id. */
   places: string[];
   /** The last position in each collection, or at the top, before it made any there. */
   last: Map<CollectionID | undefined, number>;
@@ -513,7 +521,16 @@ export class MockMoves {
     const disk = this.disked();
     const library = readEagle(path, disk);
     const leftOut = { ...none(), trashed: 0, locked: 0 };
-    const found = { images: 0, videos: 0, pdfs: 0, folders: 0, bytes: 0, tagged: 0, noted: 0 };
+    const found = {
+      images: 0,
+      videos: 0,
+      pdfs: 0,
+      folders: 0,
+      collections: 0,
+      bytes: 0,
+      tagged: 0,
+      noted: 0,
+    };
     move.noPlace = { stars: 0, comments: 0, smartFolders: library?.smartFolders ?? 0 };
     if (!library) {
       if (disk.get(`${path}/metadata.json`)?.cloud) leftOut.cloud = 1;
@@ -523,8 +540,9 @@ export class MockMoves {
     }
     const own = move.names[0] as string;
     const nested = move.into && this.lib.tables.collection.get(move.into)?.parentId !== undefined;
-    const placed = (place: string[]) =>
-      (move.into ? place.slice(0, nested ? 0 : 1) : place).map(collectionName);
+    const target = nested ? "nested" : move.into ? "collection" : "top";
+    const placed = (ways: readonly string[][]): Place[] =>
+      ways.flatMap((way) => placeOf(way, own, target) ?? []);
     const { trashed, locked, cloud, unreadable, other } = library;
     Object.assign(leftOut, { trashed, locked, cloud, unreadable, other });
     kept.eagle = path;
@@ -542,7 +560,6 @@ export class MockMoves {
         if (stars > 0) move.noPlace.stars++;
         if (item.hasComments) move.noPlace.comments++;
         for (const id of item.folderIds) folders.add(id);
-        const places = item.places.length > 0 ? item.places : [[own]];
         const date = item.date ?? (file.at ? Date.parse(file.at) : this.lib.now());
         kept.files.push({
           file,
@@ -550,7 +567,11 @@ export class MockMoves {
           name,
           folder: item.folder ?? own,
           date,
-          places: [...new Map(places.map(placed).map((p) => [p.join("/"), p])).values()],
+          places: [
+            ...new Map(
+              placed(item.ways.length > 0 ? item.ways : [[]]).map((p) => [placeKey(p.names), p]),
+            ).values(),
+          ],
           details: {
             ...(title ? { title } : {}),
             ...(note ? { note } : {}),
@@ -562,8 +583,9 @@ export class MockMoves {
       }
     }
     found.folders = folders.size;
+    found.collections = collectionsOf(kept.files.flatMap((f) => f.places)).size;
     // As they stand in Eagle, and last what is in no folder there.
-    kept.places = [...new Set([...library.places, [own]].map((p) => placed(p).join("/")))];
+    kept.places = [...collectionsOf(placed([...library.ways, []]))];
     this.counted(kept, found, leftOut);
   }
 
@@ -607,32 +629,24 @@ export class MockMoves {
         found[kind]++;
         found.bytes += file.size ?? 1000;
         if (path !== given) folders.add(path.slice(0, -name.length - 1));
-        const own = nameOf(given);
+        const target = nested ? "nested" : move.into ? "collection" : "top";
         const place =
-          path === given
-            ? []
-            : move.into
-              ? nested
-                ? []
-                : [within[0] ?? own]
-              : within.length > 0
-                ? within.slice(0, 2)
-                : [own];
+          path === given ? null : placeOf(within.map(wholeName), wholeName(nameOf(given)), target);
         kept.files.push({
           file,
           path,
           name,
           folder: nameOf(path.slice(0, -name.length - 1)),
           date: file.at ? Date.parse(file.at) : this.lib.now(),
-          places: [place.map(collectionName)],
+          places: place ? [place] : [],
         });
       }
     }
     leftOut.packages = packages.size;
     found.folders = folders.size;
-    kept.places = [...new Set(kept.files.flatMap((f) => f.places.map((p) => p.join("/"))))].sort(
-      order.compare,
-    );
+    const inOrder = kept.files.flatMap((f) => f.places).sort((a, b) => byWay(a.way, b.way));
+    kept.places = [...collectionsOf(inOrder)];
+    found.collections = kept.places.length;
     this.counted(kept, found, leftOut);
   }
 
@@ -793,7 +807,8 @@ export class MockMoves {
             ...found.details,
           });
         let filed = false;
-        for (const place of found.places) {
+        // One without a place of its own goes into the collection that was asked for, if any.
+        for (const place of found.places.length > 0 ? found.places : [{ names: [], way: [] }]) {
           const collection = this.collection(tx, kept, place);
           if (collection && this.bringing.file(tx, collection, item)) filed = true;
         }
@@ -821,13 +836,15 @@ export class MockMoves {
   }
 
   /** The collection of a place, made when it is not there. */
-  private collection(tx: Tx, kept: Kept, place: string[]): CollectionID | undefined {
+  private collection(tx: Tx, kept: Kept, place: Place): CollectionID | undefined {
     const { into } = kept.move;
     let parent = into;
     let id = into;
-    for (const [depth, name] of place.entries()) {
+    for (const [depth, name] of place.names.entries()) {
       const rows = [...this.lib.tables.collection.values()].filter((c) => c.parentId === parent);
-      const known = rows.find((c) => same(c.name, name));
+      const former = formerName(place, depth);
+      const known =
+        rows.find((c) => same(c.name, name)) ?? (former && rows.find((c) => same(c.name, former)));
       if (known) id = known.id;
       else {
         id = this.lib.makeId<CollectionID>("col");
@@ -835,8 +852,7 @@ export class MockMoves {
         // pictures come, which is another.
         const last = kept.last.get(parent) ?? Math.max(0, ...rows.map((c) => c.position));
         kept.last.set(parent, last);
-        const upTo = place.slice(0, depth + 1).join("/");
-        const rank = kept.places.findIndex((p) => p === upTo || p.startsWith(`${upTo}/`));
+        const rank = kept.places.indexOf(placeKey(place.names.slice(0, depth + 1)));
         tx.put("collection", id, {
           id,
           name,
@@ -876,5 +892,11 @@ export class MockMoves {
   }
 }
 
+/** Name by name, each as the Finder sorts them, and a folder before what is in it. */
+function byWay(a: readonly string[], b: readonly string[]): number {
+  const at = a.findIndex((name, n) => n >= b.length || order.compare(name, b[n] as string) !== 0);
+  if (at < 0) return a.length - b.length;
+  return at >= b.length ? 1 : order.compare(a[at] as string, b[at] as string);
+}
+
 const nameOf = (path: string): string => path.split("/").pop() || path;
-const collectionName = (name: string): string => prefixUnits(name.trim(), 200) || "Folder";

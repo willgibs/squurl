@@ -99,9 +99,9 @@ test("a folder and an Eagle library come in as they were counted, and one Undo e
   await expect(ours(line(page), "button", "undo")).toBeVisible();
   expect(numbers(await line(page).textContent())).toEqual([4]);
   await expect.poll(() => onCards(page)).toEqual(Array(8).fill("picture"));
-  // Posters is in both, and is one collection.
+  // Posters is in both, and is one collection. A folder in Swiss is called by its way there.
   expect(await filed(squurl)).toEqual({
-    collections: ["Chairs", "Posters", "Rooms", "Staircases", "Swiss", "Work"],
+    collections: ["Chairs", "Posters", "Rooms", "Staircases", "Swiss", "Swiss / 1950s", "Work"],
     tags: ["1 star", "5 stars", "Seating", "teal"],
   });
 

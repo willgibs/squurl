@@ -258,7 +258,7 @@ extension LibraryStore {
     }
 
     /// As the Finder tells names apart on a disk that does not mind capitals.
-    static func foldedCollection(_ name: String) -> String {
+    public static func foldedCollection(_ name: String) -> String {
         name.precomposedStringWithCanonicalMapping.lowercased()
     }
 }

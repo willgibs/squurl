@@ -1,5 +1,6 @@
 // A library of the app Eagle on the mock's disk (packages/api README, "An Eagle library"): what its
 // JSON says of the files in it. The real core reads the same from a real disk, with more care.
+import { startOf, wholeName } from "./folder-names.ts";
 import { kindOfExt } from "./media.ts";
 import type { MockFile } from "./moves.ts";
 
@@ -7,8 +8,8 @@ export interface EagleItem {
   file: MockFile;
   /** The file's name, as Eagle gives it. */
   name: string;
-  /** The names of each folder it is filed in, the outer one first, at most two; none for no folder. */
-  places: string[][];
+  /** The way to each folder it is filed in, by whole names, the outer one first; none for no folder. */
+  ways: string[][];
   folderIds: string[];
   /** The name of the first of its folders. */
   folder: string | undefined;
@@ -24,8 +25,8 @@ export interface EagleItem {
 
 export interface EagleLibrary {
   items: EagleItem[];
-  /** The places of all folders, in their order. */
-  places: string[][];
+  /** The ways to all folders, in their order. */
+  ways: string[][];
   smartFolders: number;
   trashed: number;
   locked: number;
@@ -41,7 +42,7 @@ export interface EagleLibrary {
 type Json = Record<string, unknown>;
 interface Folder {
   name: string;
-  place: string[];
+  way: string[];
 }
 interface Folders {
   byId: Map<string, Folder>;
@@ -49,7 +50,7 @@ interface Folders {
   locked: Set<string>;
   /** False when a part of the list has a shape it cannot have. */
   isWhole: boolean;
-  places: string[][];
+  ways: string[][];
 }
 
 const isObject = (value: unknown): value is Json =>
@@ -99,7 +100,7 @@ export const isEagleItem = (path: string, disk: ReadonlyMap<string, MockFile>): 
   /\.info$/i.test(path) && disk.has(`${path}/metadata.json`);
 
 function foldersOf(rows: unknown[]): Folders {
-  const all: Folders = { byId: new Map(), locked: new Set(), isWhole: true, places: [] };
+  const all: Folders = { byId: new Map(), locked: new Set(), isWhole: true, ways: [] };
   const inside = new Map<string, string[]>();
   const walk = (rows: unknown[], outer: string | null, above: string[], locked: boolean): void => {
     for (const row of rows) {
@@ -107,18 +108,18 @@ function foldersOf(rows: unknown[]): Folders {
         all.isWhole = false;
         continue;
       }
-      const name = text(row.name) || "Folder";
-      const place = above.length > 1 ? above : [...above, name];
+      const name = wholeName(text(row.name));
+      const way = [...above, name];
       const hides = locked || isLocked(row.password);
       const id = idOf(row.id);
-      all.places.push(place);
+      all.ways.push(way);
       if (id === null) all.isWhole = false;
       else {
-        if (!all.byId.has(id)) all.byId.set(id, { name, place });
+        if (!all.byId.has(id)) all.byId.set(id, { name: startOf(name), way });
         if (hides) all.locked.add(id);
         if (outer !== null) inside.set(outer, [...(inside.get(outer) ?? []), id]);
       }
-      if (Array.isArray(row.children)) walk(row.children, id ?? outer, place, hides);
+      if (Array.isArray(row.children)) walk(row.children, id ?? outer, way, hides);
       else if (row.children !== undefined && row.children !== null) all.isWhole = false;
     }
   };
@@ -157,7 +158,7 @@ export function readEagle(path: string, disk: ReadonlyMap<string, MockFile>): Ea
     rows.reduce<number>((n, row) => n + (isObject(row) ? 1 + count(list(row.children)) : 0), 0);
   const library: EagleLibrary = {
     items: [],
-    places: folders.places,
+    ways: folders.ways,
     smartFolders: count(list(head.smartFolders)),
     trashed: 0,
     locked: 0,
@@ -215,7 +216,7 @@ function take(
   library.items.push({
     file,
     name,
-    places: [...new Map(own.map((f) => [f.place.join("\n"), f.place])).values()],
+    ways: own.map((f) => f.way),
     folderIds,
     folder: own[0]?.name,
     ...(text(row.name) && nameOf(file) !== name ? { title: text(row.name) } : {}),

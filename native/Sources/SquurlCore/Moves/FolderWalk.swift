@@ -43,6 +43,8 @@ struct FolderWalk: Sendable {
     /// There are more files than a move brings in; the walk ended there.
     private(set) var isTooMany = false
     private(set) var places: [[String]: MovePlace] = [:]
+    /// The folders on the way to each place, by their whole names: the place of the first that has it.
+    private var ways: [[String]: [String]] = [:]
     /// What an Eagle library has beside its files (FolderWalk+Eagle.swift); nil for folders.
     var eagle: Eagle?
 
@@ -70,6 +72,24 @@ struct FolderWalk: Sendable {
     }
 
     enum Target: Sendable { case top, collection, nested }
+
+    /// The collection for the files of the folder that `names` lead to, by the names of its collections,
+    /// the outer first. `own`: the one for what lies in none. Nil when all goes into one that is there.
+    mutating func place(_ names: [String], own: String, _ target: Target) -> [String]? {
+        let way = names.isEmpty ? [own] : names
+        let place: [String]
+        switch target {
+        case .nested: return nil
+        case .collection: place = [FolderName.of(way)]
+        case .top where way.count == 1: place = [FolderName.of(way)]
+        case .top:
+            // Collections nest one level: a deeper one stands beside the one it lies in.
+            place = [FolderName.of(way.prefix(1)), FolderName.of(way.dropFirst())]
+            ways[[place[0]]] = ways[[place[0]]] ?? [way[0]]
+        }
+        ways[place] = ways[place] ?? way
+        return place
+    }
 
     /// False when it was stopped.
     private mutating func walk(
@@ -110,17 +130,12 @@ struct FolderWalk: Sendable {
             }
             // Its own files, and the folders that wait, with the names on the way to each.
             var waiting: [(path: String, names: [String])] = [(path, [])]
-            let own = Self.title((path as NSString).lastPathComponent)
+            let own = FolderName.shown((path as NSString).lastPathComponent)
             while let folder = waiting.popLast() {
                 if isStopped() { return false }
-                let place: [String] =
-                    switch into {
-                    case .nested: []
-                    case .collection: [folder.names.first ?? own]
-                    case .top: folder.names.isEmpty ? [own] : Array(folder.names.prefix(2))
-                    }
+                let place = place(folder.names, own: own, into)
                 let index = Int32(folders.count)
-                folders.append(Folder(path: folder.path, places: place.isEmpty ? [] : [place]))
+                folders.append(Folder(path: folder.path, places: place.map { [$0] } ?? []))
                 let before = files.count
                 waiting += entries(of: folder.path, index, names: folder.names)
                 if files.count > before { found.folders += 1 }
@@ -197,8 +212,7 @@ struct FolderWalk: Sendable {
             } else if Self.isPackage(child, name) {
                 leftOut.packages += 1
             } else {
-                // Two names place it; what is deeper needs no more.
-                inside.append((child, names.count < 2 ? names + [Self.title(name)] : names))
+                inside.append((child, names + [FolderName.shown(name)]))
             }
         }
     }
@@ -283,23 +297,11 @@ struct FolderWalk: Sendable {
         millis > 443_750_400_000 && millis <= now
     }
 
-    /// A folder's name as the Finder shows it (a slash is stored as a colon), as a collection's.
-    static func title(_ name: String) -> String {
-        collectionName(name.replacingOccurrences(of: ":", with: "/"))
-    }
+    /// A folder's name as the Finder shows it, no longer than a collection's.
+    static func title(_ name: String) -> String { FolderName.start(of: FolderName.shown(name)) }
 
     static func collectionName(_ name: String) -> String {
-        // Composed: a disk may keep an accent as a character of its own, which would count twice.
-        let shown = name.precomposedStringWithCanonicalMapping
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        var title = ""
-        var units = 0
-        for character in shown {
-            units += character.utf16.count
-            if units > 200 { break }
-            title.append(character)
-        }
-        return title.isEmpty ? "Folder" : title
+        FolderName.start(of: FolderName.whole(name))
     }
 
     /// The newest picture first, and the collections in the Finder's order, or in Eagle's.
@@ -314,10 +316,11 @@ struct FolderWalk: Sendable {
         let used = files.reduce(into: Set<[String]>()) { used, file in
             for place in folders[Int(file.folder)].places { used.insert(place) }
         }
-        let theirs = eagle?.folders?.order
+        let (theirs, ways) = (eagle?.folders?.order, ways)
         let order: ([String], [String]) -> Bool = { a, b in
+            let (a, b) = (ways[a] ?? a, ways[b] ?? b)
             if let theirs { return theirs[a, default: .max] < theirs[b, default: .max] }
-            return (a.last ?? "").localizedStandardCompare(b.last ?? "") == .orderedAscending
+            return FolderName.isBefore(a, b)
         }
         let outer = Set(used.map { [$0[0]] }).sorted(by: order)
         var ranks = Dictionary(uniqueKeysWithValues: zip(outer, 0...))
@@ -327,9 +330,18 @@ struct FolderWalk: Sendable {
         for place in used {
             places[place] = MovePlace(
                 steps: place.indices.map { at in
-                    MovePlace.Step(name: place[at], rank: ranks[Array(place[...at])] ?? 0)
+                    let step = Array(place[...at])
+                    return MovePlace.Step(
+                        name: place[at], rank: ranks[step] ?? 0,
+                        former: ways[step].flatMap { FolderName.former($0, at: at) })
                 })
         }
+        found.collections =
+            Set(
+                used.flatMap { place in
+                    place.indices.map { place[...$0].map(LibraryStore.foldedCollection) }
+                }
+            ).count
     }
 
     func url(_ file: File) -> URL {

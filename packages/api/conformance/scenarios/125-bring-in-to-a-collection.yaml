@@ -32,12 +32,15 @@ steps:
     within: 10000
     expect: { result: { moves: [{ id: "${id}", state: ended, end: done }] } }
   - call: collections.list
+    note: all of it lies one level down, so a deeper folder has its whole way as its name
     expect:
       result:
         collections:
           - { id: "${work}", itemCount: 0 }
-          - { id: "${posters}", name: posters, itemCount: 3 }
+          - { id: "${posters}", name: posters, itemCount: 1 }
           - { name: Inspiration, parentId: "${work}", itemCount: 1 }
+          - { name: Posters / Swiss, parentId: "${work}", itemCount: 1 }
+          - { name: Posters / Swiss / 1950s, parentId: "${work}", itemCount: 1 }
           - { name: Type, parentId: "${work}", itemCount: 2 }
   - call: history.undo
     note: the collection that was there stays
@@ -50,7 +53,7 @@ steps:
     save: { deep: result.move.id }
   - call: moves.list
     within: 10000
-    expect: { result: { moves: [{ id: "${deep}", state: ready }] } }
+    expect: { result: { moves: [{ id: "${deep}", state: ready, found: { collections: 0 } }] } }
   - call: moves.start
     params: { id: "${deep}" }
   - call: moves.list

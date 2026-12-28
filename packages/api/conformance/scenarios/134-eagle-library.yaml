@@ -33,7 +33,8 @@ steps:
         moves:
           - id: "${id}"
             state: ready
-            found: { images: 4, videos: 0, pdfs: 0, folders: 3, tagged: 3, noted: 2 }
+            found:
+              { images: 4, videos: 0, pdfs: 0, folders: 3, collections: 5, tagged: 3, noted: 2 }
             leftOut: { other: 1, cloud: 0, packages: 0, unreadable: 2, trashed: 1, locked: 1 }
             noPlace: { stars: 2, comments: 1, smartFolders: 1 }
             blocked: { $absent: true }
@@ -53,20 +54,22 @@ steps:
           }
   - call: collections.list
     note: >-
-      as they stand in Eagle, and last what is in no folder there; the third level goes into the second
+      as they stand in Eagle, and last what is in no folder there; a deeper folder has its way as its name
     expect:
       result:
         collections:
           - { name: Shelf, itemCount: 1 }
           - { name: Posters, itemCount: 0, parentId: { $absent: true } }
           - { name: Swiss, itemCount: 2, parentId: { $type: string } }
+          - { name: Swiss / 1950s, itemCount: 1, parentId: { $type: string } }
           - { name: Chairs, itemCount: 2, parentId: { $absent: true } }
           - { name: Work, itemCount: 1, parentId: { $absent: true } }
     save:
       {
         shelfs: result.collections.0.id,
         swiss: result.collections.2.id,
-        chairs: result.collections.3.id,
+        fifties: result.collections.3.id,
+        chairs: result.collections.4.id,
       }
   - call: tags.list
     note: one word, however it is written; the first way stays
@@ -98,7 +101,7 @@ steps:
           - title: Grid / Zurich
             fileName: Grid _ Zurich.gif
             sourceUrl: { $absent: true }
-            collectionIds: ["${swiss}"]
+            collectionIds: { $len: 2 }
             tags: { $len: 2 }
           - { fileName: nowhere.gif, tags: { $len: 0 }, capturedAt: "2019-05-04T10:00:00.000Z" }
           - title: Mine

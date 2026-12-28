@@ -161,13 +161,8 @@ extension FolderWalk {
             }
             return
         }
-        let places: [[String]] = {
-            switch target {
-            case .nested: return []
-            case .collection: return folders.isEmpty ? [[own]] : folders.map { [$0.place[0]] }
-            case .top: return folders.isEmpty ? [[own]] : folders.map(\.place)
-            }
-        }()
+        let places = (folders.isEmpty ? [[]] : folders.map(\.way))
+            .compactMap { place($0, own: own, target) }
         var seen = Set<[String]>()
         let ways = places.filter { seen.insert($0).inserted }
         let count = files.count
