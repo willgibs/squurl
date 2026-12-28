@@ -123,7 +123,9 @@ import Testing
         // As they stand in Eagle, last what is in no folder there.
         #expect(
             collections.filter { $0.parentID == nil }.map(\.name) == ["Posters", "Chairs", "Work"])
-        #expect(collections.filter { $0.parentID != nil }.map(\.name) == ["Swiss"])
+        #expect(
+            collections.filter { $0.parentID != nil }.map(\.name) == ["Swiss", "Swiss / 1950s"])
+        #expect(ready.found.collections == collections.count)
         let items = try await Self.all(h)
         #expect(items.map(\.originalName) == ["p2.gif", "p1.gif", "p3.gif"])
         let chair = try #require(items.first { $0.originalName == "p1.gif" })
@@ -154,6 +156,38 @@ import Testing
 
     /// A password that is no text, a second folder of the same id, and a list Eagle may write one day.
     /// The scenario of what is hidden shows more of it, on both cores.
+    @Test func aFolderDeepInsideKeepsItsNameUnlessOneAboveItIsLocked() async throws {
+        let h = try Harness()
+        let deep: [String: Any] = [
+            "id": "A", "name": "Harbor",
+            "children": [
+                ["id": "Z", "name": "Zoo"],
+                [
+                    "id": "B", "name": "Logos",
+                    "children": [
+                        [
+                            "id": "C", "name": "Shut", "password": "x",
+                            "children": [["id": "D", "name": "In", "children": [["id": "E"]]]],
+                        ] as [String: Any],
+                        ["id": "F", "name": "Old", "children": [["id": "G", "name": "2019"]]],
+                    ],
+                ],
+            ],
+        ]
+        let library = try Maker(h.dir, list: ["folders": [deep]])
+        for (n, folder) in ["Z", "D", "E", "G", "F"].enumerated() {
+            try library.picture(n + 1, ["folders": [folder]])
+        }
+        let ready = try await Given.ready(h, library.url)
+        #expect(ready.leftOut.locked == 2)
+        #expect(ready.found.collections == 4)
+        let move = try await Self.bring(h, library)
+        #expect(move.progress.added == 3)
+        let collections = try await h.core.store.collections()
+        #expect(
+            collections.map(\.name) == ["Harbor", "Zoo", "Logos / Old", "Logos / Old / 2019"])
+    }
+
     @Test func aFolderIsLockedWhateverItsPasswordLooksLike() throws {
         func locked(_ password: Any) throws -> Bool {
             let list = ["folders": [["id": "F", "name": "a", "password": password]]]

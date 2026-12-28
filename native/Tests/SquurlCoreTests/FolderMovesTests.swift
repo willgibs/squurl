@@ -108,10 +108,149 @@ import Testing
             all.filter { $0.parentID == nil }.map(\.name) == [
                 long, "item 2", "item 10", "Q1/ plans", "Work",
             ])
-        #expect(all.filter { $0.parentID != nil }.map(\.name) == ["deep"])
+        #expect(all.filter { $0.parentID != nil }.map(\.name) == ["deep / deeper"])
         #expect(FolderWalk.title(" : ") == "/")
         #expect(FolderWalk.title("  ") == "Folder")
         #expect(FolderWalk.title(String(repeating: "x", count: 255)).count == 200)
+    }
+
+    // MARK: Deeper folders
+
+    /// Brings a folder in and answers how it ended.
+    private static func bring(_ h: Harness, _ folder: URL, into: CollectionID? = nil) async throws
+        -> API.Move
+    {
+        let move = try await ready(h, folder, into: into)
+        _ = try await h.core.moves.start(move.id, by: caller(h))
+        return try await until(h.core.moves, move.id, [.ended])
+    }
+
+    /// The collections within the one of that name, or at the top, in their order, each with how many
+    /// items it holds.
+    private static func inside(_ h: Harness, _ name: String?) async throws -> [String] {
+        let all = try await h.core.store.collections()
+        let outer = name.flatMap { name in all.first { $0.name == name && $0.parentID == nil }?.id }
+        return all.filter { $0.parentID == outer }.map { "\($0.name): \($0.itemCount)" }
+    }
+
+    /// More than `MOVE_WHOLE_MAX` go back in parts.
+    @Test(arguments: [0, 330])
+    func aDeeperFolderStandsBesideTheOneItLiesInAndGoesWithItsMove(more: Int) async throws {
+        let h = try Harness()
+        let root = try Self.fill(
+            h.dir,
+            [
+                "Work/Harbor/a.gif", "Work/Harbor/Logos/b.gif", "Work/Harbor/Logos/Old/2019/c.gif",
+                "Work/Harbor/Logos 2/d.gif", "Work/Harbor/Logos/Old 10/e.gif",
+                "Work/Harbor/Logos/Old 9/f.gif", "Work/Harbor/Type/g.gif", "Work/Quay/x/y/h.gif",
+            ] + (0..<more).map { "Work/Harbor/Logos/Old/2019/\($0).gif" })
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "Work/Harbor/Logos/Empty/Too"),
+            withIntermediateDirectories: true)
+        let mine = try await h.core.store.createCollection(named: "Mine")
+        let ready = try await Self.ready(h, root.appending(path: "Work"))
+        #expect(ready.found.folders == 8)
+        // Quay holds nothing itself.
+        #expect(ready.found.collections == 9)
+
+        let move = try await Self.bring(h, root.appending(path: "Work"))
+        #expect(move.end == .done)
+        #expect(try await Self.inside(h, nil) == ["Mine: 0", "Harbor: 1", "Quay: 0"])
+        #expect(
+            try await Self.inside(h, "Harbor") == [
+                "Logos: 1", "Logos / Old / 2019: \(1 + more)", "Logos / Old 9: 1",
+                "Logos / Old 10: 1", "Logos 2: 1", "Type: 1",
+            ])
+        #expect(try await Self.inside(h, "Quay") == ["x / y: 1"])
+        #expect(try await h.core.store.collections().count == 1 + 9, "as many as were counted")
+
+        _ = try await h.session().send(
+            "history.undo", ["target": ["kind": "batch", "id": move.batchId.rawValue]])
+        #expect(try await h.core.store.collections().map(\.id) == [mine])
+        #expect(try await h.core.store.counts().library == 0)
+    }
+
+    /// An earlier version filed all of it under "Logos".
+    @Test func broughtInAgainNothingIsDoubledAndWhatWasFiledStays() async throws {
+        let h = try Harness()
+        let root = try Self.fill(
+            h.dir, ["Work/Harbor/Logos/a.gif", "Work/Harbor/Logos/Old/b.gif"])
+        let work = root.appending(path: "Work")
+        let harbor = try await h.core.store.createCollection(named: "Harbor")
+        let logos = try await h.core.store.createCollection(named: "Logos", parent: harbor)
+        let earlier = try await Self.bring(h, work, into: logos)
+        #expect(earlier.found.collections == 0)
+        #expect(try await Self.inside(h, "Harbor") == ["Logos: 2"])
+
+        let second = try await Self.bring(h, work)
+        #expect((second.progress.added, second.progress.there) == (0, 2))
+        #expect(try await Self.inside(h, "Harbor") == ["Logos: 2", "Logos / Old: 1"])
+
+        // Another folder since then, and a third time: only that one is new.
+        try Self.fill(h.dir, ["Work/Harbor/Logos/New/c.gif"], from: 50)
+        let third = try await Self.bring(h, work)
+        #expect((third.progress.added, third.progress.there) == (1, 2))
+        let all = ["Logos: 2", "Logos / Old: 1", "Logos / New: 1"]
+        #expect(try await Self.inside(h, "Harbor") == all)
+
+        // Each takes back what it made and nothing else.
+        _ = try await h.core.store.undo(batch: third.batchId)
+        #expect(try await Self.inside(h, "Harbor") == Array(all.prefix(2)))
+        _ = try await h.core.store.undo(batch: second.batchId)
+        #expect(try await Self.inside(h, "Harbor") == ["Logos: 2"])
+        #expect(try await h.core.store.collections().map(\.id) == [harbor, logos])
+        #expect(try await h.core.store.counts().library == 2)
+    }
+
+    @Test func aNameThatIsTooLongKeepsItsBeginningItsEndAndItsOwnCollection() async throws {
+        let h = try Harness()
+        let (start, end) = (String(repeating: "Söhne ", count: 15), "What was printed")
+        let ways = ["one", "two"].map {
+            "Work/Harbor/\(start)/The \($0) of many rounds that nobody could end/\(start)/\(end)"
+        }
+        let one = String(repeating: "x", count: 230)
+        let root = try Self.fill(
+            h.dir,
+            [ways[0] + "/a.gif", ways[1] + "/b.gif", "Work/\(one)y/c.gif", "Work/\(one)z/d.gif"])
+        let work = root.appending(path: "Work")
+        // As an earlier version called both of the last two.
+        let former = String(repeating: "x", count: 200)
+        _ = try await h.core.store.createCollection(named: former)
+
+        for count in 1...2 {
+            let move = try await Self.bring(h, work)
+            #expect(move.progress.added == (count == 1 ? 4 : 0))
+            let long = try await Self.inside(h, "Harbor")
+            #expect(long.count == 2)
+            for name in long.map({ String($0.dropLast(3)) }) {
+                #expect(name.utf16.count <= 200)
+                #expect(name.hasPrefix("Söhne Söhne"))
+                #expect(name.contains("…"))
+                #expect(name.hasSuffix(" / What was printed"))
+            }
+            #expect(try await Self.inside(h, nil) == ["\(former): 2", "Harbor: 0"])
+        }
+        // Without that one each has its own.
+        let names = [one + "y", one + "z"].map { FolderName.of([$0]) }
+        #expect(Set(names).count == 2)
+        #expect(names.allSatisfy { $0.utf16.count <= 200 })
+        #expect(FolderName.of([one + "Y"]) != names[0])
+        let marks = Set([one + "Y", one + "y"].map { FolderName.of([$0]).lowercased() })
+        #expect(marks.count == 1, "capitals make no other collection")
+    }
+
+    @Test func withinACollectionADeeperFolderHasItsWholeWay() async throws {
+        let h = try Harness()
+        let root = try Self.fill(
+            h.dir, ["Work/a.gif", "Work/Harbor/b.gif", "Work/Harbor/Logos/Old/c.gif"])
+        let into = try await h.core.store.createCollection(named: "Archive")
+        let ready = try await Self.ready(h, root.appending(path: "Work"), into: into)
+        #expect(ready.found.collections == 3)
+        _ = try await Self.bring(h, root.appending(path: "Work"), into: into)
+        #expect(
+            try await Self.inside(h, "Archive") == [
+                "Harbor: 1", "Harbor / Logos / Old: 1", "Work: 1",
+            ])
     }
 
     @Test func whatIsNoPictureStaysOut() async throws {

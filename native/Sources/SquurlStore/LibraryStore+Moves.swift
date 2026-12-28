@@ -101,11 +101,14 @@ public struct MovePlace: Sendable, Hashable {
         public var rank: Int
         /// What it gets when the move makes it.
         public var color: String?
+        /// What an earlier version called it: a collection of that name is it as well.
+        public var former: String?
 
-        public init(name: String, rank: Int, color: String? = nil) {
+        public init(name: String, rank: Int, color: String? = nil, former: String? = nil) {
             self.name = name
             self.rank = rank
             self.color = color
+            self.former = former
         }
     }
     public var steps: [Step]
@@ -621,7 +624,9 @@ private struct MovedCollections {
         }
         let siblings = try inside[parent] ?? Self.read(tx.db, in: parent)
         inside[parent] = siblings
-        if let same = siblings.byName[Self.folded(step.name)] { return same }
+        for name in [step.name, step.former].compactMap(\.self) {
+            if let same = siblings.byName[Self.folded(name)] { return same }
+        }
         // After those that were there, in the order of their names: they are made as their first
         // pictures come, which is another.
         let beside = parent?.rawValue ?? ""

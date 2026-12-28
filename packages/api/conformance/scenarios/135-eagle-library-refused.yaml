@@ -54,7 +54,8 @@ steps:
       result:
         collections:
           - { name: Trip }
-          - { name: Posters, parentId: "${trip}", itemCount: 2 }
+          - { name: Posters / Swiss, parentId: "${trip}", itemCount: 2 }
+          - { name: Posters / Swiss / 1950s, parentId: "${trip}", itemCount: 1 }
           - { name: Chairs, parentId: "${trip}", itemCount: 2 }
           - { name: Work, parentId: "${trip}", itemCount: 1 }
   - call: tags.list

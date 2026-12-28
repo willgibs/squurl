@@ -188,6 +188,53 @@ const HIDDEN: readonly GivenFile[] = [
   ...eaglePicture("Attic/Renamed", "K2", {}),
 ];
 
+/** Two folders whose whole way begins and ends alike, and is longer than a collection's name. */
+const longWay = (round: string): string =>
+  [
+    "Archive/Quay/Everything we ever drew for the harbor festival and its many small friends",
+    `Round ${round} of the posters, with the notes of everybody who had something to say about them`,
+    "What went to the printer in the end, on paper",
+  ].join("/");
+
+/** Folders deeper than collections nest (scenario 185), on a disk and in an Eagle library. */
+const DEEP: readonly GivenFile[] = [
+  { path: "Archive/Harbor/harbor.gif", color: "#400001" },
+  { path: "Archive/Harbor/Logos/logo.gif", color: "#400002" },
+  { path: "Archive/Harbor/Logos/Old/2019/old.gif", color: "#400003" },
+  { path: "Archive/Harbor/Logos 2/second.gif", color: "#400004" },
+  { path: "Archive/Harbor/Type/type.gif", color: "#400005" },
+  { path: "Archive/Harbor/Type/Notes/words.txt", text: "Nothing to look at.\n" },
+  { path: `${longWay("one")}/one.gif`, color: "#400006" },
+  { path: `${longWay("two")}/two.gif`, color: "#400007" },
+  {
+    path: "Deep.library/metadata.json",
+    text: JSON.stringify({
+      folders: [
+        {
+          id: "H",
+          name: "Harbor",
+          children: [
+            { id: "T", name: "Type" },
+            {
+              id: "L",
+              name: "Logos",
+              children: [
+                { id: "O", name: "Old", children: [{ id: "Y", name: "2019" }] },
+                { id: "S", name: "Shut", password: "x", children: [{ id: "W", name: "Within" }] },
+              ],
+            },
+            { id: "A", name: "Logos 2" },
+          ],
+        },
+      ],
+    }),
+  },
+  ...eaglePicture("Deep.library", "type", { folders: ["T"] }),
+  ...eaglePicture("Deep.library", "logo", { folders: ["L"] }),
+  ...eaglePicture("Deep.library", "old", { folders: ["Y", "A"] }),
+  ...eaglePicture("Deep.library", "within", { folders: ["W"] }),
+];
+
 /** Made after Eagle's public description of its data, with nothing of Eagle's in it. */
 const EAGLE: readonly GivenFile[] = [
   {
@@ -311,6 +358,7 @@ export const GIVEN_FILES: readonly GivenFile[] = [
     at: new Date(Date.UTC(2017, 0, 200 - n)).toISOString(),
   })),
   ...EAGLE,
+  ...DEEP,
   { path: "Smart ring.squurl", collection: SMART_RING },
   { path: "Mailed.zip", collection: PLAIN },
   { path: "Newer.squurl", collection: { ...PLAIN, reads: 99 } },

@@ -1663,8 +1663,8 @@ a folder without anything to bring in makes none. A file the library has already
 counted under `there`, also when its item is hidden or in the Trash, where it stays. `found.collections`
 is how many collections that comes to, those that only hold others too.
 
-A name longer than the contract's 200 characters keeps its beginning and its end, with "…" between and
-after it seven letters and digits made from the whole name, so that two of them are never one
+A name longer than the contract's 200 characters keeps its beginning and its end, with "…" between, and
+there seven letters and digits made from the whole name, so that two of them are never one
 collection and the same folder finds its own again. Where a collection has the first 200 characters of
 one folder's name, as earlier versions named it, that one is used.
 

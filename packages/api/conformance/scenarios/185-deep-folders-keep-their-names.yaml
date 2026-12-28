@@ -1,0 +1,131 @@
+name: deep folders keep their names
+description: >-
+  Collections nest one level, so a deeper folder stands beside the one it lies in and is called by its
+  way there, in the order the folders have. The count before the start is what comes of it, folders
+  brought in again find their collections again, and one undo takes back what that move made.
+covers: [moves.look, moves.start, collections.list]
+steps:
+  - call: collections.create
+    note: as an earlier version named it, and filed what lay deeper in it as well
+    params: { name: Harbor }
+    save: { harbor: result.collection.id }
+  - call: collections.create
+    params: { name: logos, parentId: "${harbor}" }
+    save: { logos: result.collection.id }
+  - call: moves.look
+    params: { paths: ["${given}/Archive/Harbor/Logos/Old/2019"], into: "${logos}" }
+    save: { earlier: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect: { result: { moves: [{ id: "${earlier}", state: ready }] } }
+  - call: moves.start
+    params: { id: "${earlier}" }
+  - await: move.changed
+    expect: { event: { moveId: "${earlier}", move: { state: ended } } }
+  - call: moves.look
+    params: { paths: ["${given}/Archive"] }
+    save: { id: result.move.id, batch: result.move.batchId }
+  - call: moves.list
+    within: 10000
+    note: seven folders hold a picture, and Quay makes a collection though it holds none itself
+    expect:
+      result:
+        moves:
+          - {
+              id: "${id}",
+              state: ready,
+              found: { images: 7, folders: 7, collections: 8 },
+              leftOut: { other: 1 },
+            }
+  - call: moves.start
+    params: { id: "${id}" }
+  - await: move.changed
+    expect:
+      event:
+        moveId: "${id}"
+        move: { state: ended, progress: { done: 7, added: 6, there: 1, failed: 0 } }
+  - call: collections.list
+    note: >-
+      what lies there stands first, and stays as it was filed; the others follow as the folders do. Of
+      two names that are too long each has its beginning, its end and a mark of its own.
+    expect:
+      result:
+        collections:
+          - { id: "${harbor}", itemCount: 1 }
+          - { id: "${logos}", name: logos, itemCount: 2 }
+          - { name: Logos / Old / 2019, parentId: "${harbor}", itemCount: 1 }
+          - { name: Logos 2, parentId: "${harbor}", itemCount: 1 }
+          - { name: Type, parentId: "${harbor}", itemCount: 1 }
+          - { name: Quay, parentId: { $absent: true }, itemCount: 0 }
+          - {
+              name: "Everything we ever drew for the harbor festival and its many small friends / Round one of the… 0ufddmi …f everybody who had something to say about them / What went to the printer in the end, on paper",
+              itemCount: 1,
+            }
+          - {
+              name: "Everything we ever drew for the harbor festival and its many small friends / Round two of the… 1evgtb4 …f everybody who had something to say about them / What went to the printer in the end, on paper",
+              itemCount: 1,
+            }
+    save:
+      { old: result.collections.2.id, one: result.collections.6.id, two: result.collections.7.id }
+  - call: moves.look
+    params: { paths: ["${given}/Archive"] }
+    save: { again: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect:
+      result: { moves: [{ id: "${again}", state: ready, found: { folders: 7, collections: 8 } }] }
+  - call: moves.start
+    params: { id: "${again}" }
+  - await: move.changed
+    expect:
+      event:
+        moveId: "${again}"
+        move: { state: ended, progress: { done: 7, added: 0, there: 7, failed: 0 } }
+  - call: collections.list
+    note: nothing is doubled
+    expect:
+      result:
+        collections:
+          - { id: "${harbor}" }
+          - { id: "${logos}", itemCount: 2 }
+          - { id: "${old}", itemCount: 1 }
+          - { name: Logos 2 }
+          - { name: Type }
+          - { name: Quay }
+          - { id: "${one}", itemCount: 1 }
+          - { id: "${two}", itemCount: 1 }
+  - call: history.undo
+    params: { target: { kind: batch, id: "${batch}" } }
+  - call: collections.list
+    note: the two that were there stay, with what was in them before
+    expect:
+      result:
+        collections: [{ id: "${harbor}", itemCount: 0 }, { id: "${logos}", itemCount: 1 }]
+  - call: moves.look
+    params: { paths: ["${given}/Deep.library"] }
+    save: { eagle: result.move.id }
+  - call: moves.list
+    within: 10000
+    expect:
+      result:
+        moves:
+          - {
+              id: "${eagle}",
+              state: ready,
+              found: { images: 3, folders: 4, collections: 5 },
+              leftOut: { locked: 1 },
+            }
+  - call: moves.start
+    params: { id: "${eagle}" }
+  - await: move.changed
+    expect: { event: { moveId: "${eagle}", move: { state: ended } } }
+  - call: collections.list
+    note: in Eagle's order, and nothing of the folder that is locked deep inside
+    expect:
+      result:
+        collections:
+          - { id: "${harbor}", itemCount: 0 }
+          - { id: "${logos}", itemCount: 2 }
+          - { name: Type, itemCount: 1 }
+          - { name: Logos / Old / 2019, itemCount: 1 }
+          - { name: Logos 2, itemCount: 1 }

@@ -147,8 +147,8 @@ enum EagleJSON {
 struct EagleFolders: Sendable {
     struct Folder: Sendable {
         var name: String
-        /// The names of its collection, the outer first: the third level goes into the second.
-        var place: [String]
+        /// Its whole name, after those of the folders it lies in.
+        var way: [String]
     }
 
     /// Why an item stays out: it is in the trash, or in a locked folder, or its record or the list has
@@ -161,7 +161,7 @@ struct EagleFolders: Sendable {
     /// False when a part of the list has a shape it cannot have. A folder that is not known may be a
     /// locked one then.
     private(set) var isWhole = true
-    /// Where each place stands among all of them, as Eagle has them.
+    /// Where each folder stands among all of them, by its way, as Eagle has them.
     private(set) var order: [[String]: Int] = [:]
     private(set) var smartFolders = 0
 
@@ -188,13 +188,13 @@ struct EagleFolders: Sendable {
                 isWhole = false
                 continue
             }
-            let name = FolderWalk.collectionName(EagleJSON.text(row["name"], atMost: 200) ?? "")
-            let place = above.count > 1 ? above : above + [name]
+            let name = FolderName.whole(EagleJSON.text(row["name"], atMost: 1000) ?? "")
+            let way = above + [name]
             let isLocked = isLocked || Self.isLocked(row["password"])
-            if order[place] == nil { order[place] = order.count }
+            if order[way] == nil { order[way] = order.count }
             let id = EagleJSON.id(row["id"])
             if let id {
-                if byID[id] == nil { byID[id] = Folder(name: name, place: place) }
+                if byID[id] == nil { byID[id] = Folder(name: FolderName.start(of: name), way: way) }
                 if isLocked { locked.insert(id) }
                 if let outer { inside[outer, default: []].append(id) }
             } else {
@@ -203,7 +203,7 @@ struct EagleFolders: Sendable {
             switch row["children"] {
             case nil, is NSNull: break
             case let children as [Any]:
-                take(children, within: id ?? outer, place, isLocked: isLocked, &inside)
+                take(children, within: id ?? outer, way, isLocked: isLocked, &inside)
             default: isWhole = false
             }
         }

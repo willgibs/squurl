@@ -24,7 +24,7 @@ steps:
         moves:
           - id: "${id}"
             state: ready
-            found: { images: 7, videos: 0, pdfs: 0, folders: 5, bytes: { $gte: 7 } }
+            found: { images: 7, videos: 0, pdfs: 0, folders: 5, collections: 5, bytes: { $gte: 7 } }
             leftOut: { other: 1, cloud: 0, cloudFolders: 0, links: 1, packages: 1, unreadable: 0 }
             room: { needed: { $gte: 7 }, free: { $gte: 1 } }
             blocked: { $absent: true }
@@ -64,7 +64,8 @@ steps:
         collections:
           - { name: Inspiration, itemCount: 1, parentId: { $absent: true } }
           - { name: Posters, itemCount: 1, parentId: { $absent: true } }
-          - { name: Swiss, itemCount: 2, parentId: { $type: string } }
+          - { name: Swiss, itemCount: 1, parentId: { $type: string } }
+          - { name: Swiss / 1950s, itemCount: 1, parentId: { $type: string } }
           - { name: Type, itemCount: 2, parentId: { $absent: true } }
   - call: items.query
     params: { sort: newest }
