@@ -125,6 +125,14 @@ public final class ShellHost: NSObject {
                 }
             }
         }
+        if let make = configuration.boardMovie {
+            native.boardMovies.make = { [weak bridge] params in
+                try await make(params) { drawn in
+                    let payload = ShellPayload.encode(["done": drawn.done, "of": drawn.of])
+                    Task { @MainActor in bridge?.emit("shell.boardMovieDrawn", payload: payload) }
+                }
+            }
+        }
         native.applyAppearance = applyAppearance
         native.appearanceFile = configuration.appearanceFile
         native.register(on: bridge)

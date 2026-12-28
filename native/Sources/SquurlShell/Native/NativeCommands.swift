@@ -90,6 +90,7 @@ final class NativeCommands {
     /// The picture of a board that is on its way out.
     var boardPictures = BoardPictureDesk(root: DragOutFiles.defaultRoot())
     var boardPDFs = BoardPDFDesk(root: DragOutFiles.defaultRoot())
+    var boardMovies = BoardMovieDesk(root: DragOutFiles.defaultRoot())
     /// The picture the page drew itself and gave.
     var keptPictures = KeptPictureDesk(root: DragOutFiles.defaultRoot())
     /// The file of a collection that is dragged or shared.

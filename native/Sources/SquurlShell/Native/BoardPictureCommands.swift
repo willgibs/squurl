@@ -15,6 +15,12 @@ public typealias BoardPDFMaker =
         drawn: DrawnPages, file: URL
     )
 
+/// The same for a board as a movie (`Core.movieForApp`).
+public typealias BoardMovieMaker =
+    @Sendable (API.BoardsMovieParams, @escaping @Sendable (MovieDrawn) -> Void) async throws -> (
+        drawn: DrawnMovie, file: URL
+    )
+
 /// A file made of a board, as the page asks for it.
 protocol BoardFileWanted: Decodable, Equatable, Sendable {
     associatedtype Params: Sendable
@@ -78,13 +84,34 @@ extension ShellPayload {
         }
     }
 
+    /// The movie of a board the page asks for (BRIDGE.md, "A board's movie").
+    struct BoardMovie: BoardFileWanted {
+        typealias Drawn = DrawnMovie
+        static let ending = "mp4"
+        var id: String
+        var background: String
+        var shape: String
+        var pace: String
+        var name: String
+        var version: String
+
+        func params() throws -> API.BoardsMovieParams {
+            guard let id = BoardID(id),
+                let background = API.BoardPageBackground(rawValue: background),
+                let shape = API.BoardMovieShape(rawValue: shape),
+                let pace = API.BoardMoviePace(rawValue: pace)
+            else { throw BridgeError.badRequest("not a movie of a board") }
+            return API.BoardsMovieParams(id: id, background: background, shape: shape, pace: pace)
+        }
+    }
+
     struct BoardPictureDrag: Decodable {
         var picture: BoardPicture
         var grab: DragOut.Grab?
     }
 }
 
-/// The picture or the PDF of the board whose panel is open, made once and used for everything done with
+/// The picture, the PDF or the movie of the board whose panel is open, made once and used for everything done with
 /// it: drawing takes from a quarter of a second to a few, and a drag has to begin while the button is
 /// down. The page asks for it as the pointer comes near (`ready`); what else is asked for then has it.
 ///
@@ -202,6 +229,7 @@ final class BoardDesk<Wanted: BoardFileWanted> {
 
 typealias BoardPictureDesk = BoardDesk<ShellPayload.BoardPicture>
 typealias BoardPDFDesk = BoardDesk<ShellPayload.BoardPDF>
+typealias BoardMovieDesk = BoardDesk<ShellPayload.BoardMovie>
 
 /// Where the person wants the file: the system's save panel, as a sheet of the window. Tests put a
 /// stand-in in its place, so none opens a panel.
@@ -241,6 +269,16 @@ extension NativeCommands {
         }
         bridge.register("shell.stopBoardPDF") { [weak self] _ in
             self?.boardPDFs.clear(all: true)
+            return "null"
+        }
+        bridge.register("shell.readyBoardMovie") { [weak self] in
+            try await self?.readyBoardMovie($0) ?? "null"
+        }
+        bridge.register("shell.saveBoardMovie") { [weak self] in
+            try await self?.saveBoardMovie($0) ?? "null"
+        }
+        bridge.register("shell.stopBoardMovie") { [weak self] _ in
+            self?.boardMovies.clear(all: true)
             return "null"
         }
     }
@@ -336,6 +374,23 @@ extension NativeCommands {
     func saveBoardPDF(_ payload: String) async throws -> String {
         let wanted = try ShellPayload.decode(ShellPayload.BoardPDF.self, payload)
         return ShellPayload.encode(["saved": try await save(wanted, from: boardPDFs)])
+    }
+
+    // MARK: shell.readyBoardMovie, shell.saveBoardMovie
+
+    /// Makes the movie now and says how large it is; `null` lets go of it.
+    func readyBoardMovie(_ payload: String) async throws -> String {
+        guard let wanted = try ShellPayload.decode(ShellPayload.BoardMovie?.self, payload) else {
+            boardMovies.clear()
+            return "null"
+        }
+        let drawn = try await boardMovies.file(wanted, keep: false).drawn
+        return ShellPayload.encode(["bytes": drawn.bytes, "stands": drawn.stands.count])
+    }
+
+    func saveBoardMovie(_ payload: String) async throws -> String {
+        let wanted = try ShellPayload.decode(ShellPayload.BoardMovie.self, payload)
+        return ShellPayload.encode(["saved": try await save(wanted, from: boardMovies)])
     }
 
     /// The picture as large as it is held, not as large as it is.

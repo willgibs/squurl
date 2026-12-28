@@ -2,15 +2,17 @@ import AppKit
 import ImageIO
 import OSLog
 import SquurlCore
+import SquurlIngest
 import SquurlModels
 import UniformTypeIdentifiers
 import WebKit
 
-/// Draws boards as pictures (`boards.picture`) and as PDFs (`boards.pdf`, Easel+Pages.swift) with the
-/// interface's own board code, in a web view of its own that belongs to no window: nothing shows, nothing takes the focus, and it works while the
-/// main window is closed and while the displays sleep. One board at a time, a person's before a
-/// program's; the web view goes when its board is drawn. One that was given up may finish beside the
-/// next, so there are never more than two.
+/// Draws boards as pictures (`boards.picture`), as PDFs (`boards.pdf`, Easel+Pages.swift) and as movies
+/// (`boards.movie`, Movie/) with the interface's own board code, in a web view of its own that belongs
+/// to no window: nothing shows, nothing takes the focus, and it works while the main window is closed
+/// and while the displays sleep. One board at a time, a person's before a program's; the web view goes
+/// when its board is drawn. One that was given up may finish beside the next, so there are never more
+/// than two.
 ///
 /// The page has no bridge. It is handed the board and can reach the interface's own files and the
 /// media of the items on that board, nothing else (`apps/mac-ui/src/picture.ts`).
@@ -80,6 +82,20 @@ public final class BoardPainter: BoardArtist {
     ) async throws -> DrawnPages {
         try await atEasel(sheet, file, person: true, most: limit ?? Self.pageLimit) {
             try await $0.printPages(sheet, title: title, to: file, drawn: drawn)
+        }
+    }
+
+    public func drawMovie(
+        _ sheet: BoardSheet, to file: URL, drawn: @escaping @Sendable (MovieDrawn) -> Void
+    ) async throws -> DrawnMovie {
+        let media = BoardMedia(sheet, in: resolver)
+        var files: [String: URL] = [:]
+        for id in (sheet.loops ?? [:]).keys {
+            files[id] = await media.resolve(MediaRef(id: id, variant: "original"))
+        }
+        return try await atEasel(sheet, file, person: true, most: limit ?? Self.pageLimit) {
+            [files] in
+            try await $0.film(sheet, playing: files, to: file, drawn: drawn)
         }
     }
 
@@ -188,7 +204,7 @@ public final class BoardPainter: BoardArtist {
 
 /// The library's media as the page of one board has it: the files of the items on that board. Any
 /// other item is answered as one without a file is, so the page cannot even learn that it is there.
-private struct BoardMedia: MediaResolver {
+struct BoardMedia: MediaResolver {
     private let items: Set<String>
     private let library: any MediaResolver
 
@@ -201,6 +217,40 @@ private struct BoardMedia: MediaResolver {
         items.contains(ref.id) ? await library.resolve(ref) : nil
     }
     func libraryFolder() async -> URL? { await library.libraryFolder() }
+
+    /// `page.most<px>`: the original no larger than that on its longer side. A web view would unpack
+    /// the whole of it first, and keep that: a photograph of 24 million pixels takes 96 MB.
+    func page(_ ref: MediaRef) async -> PagePicture {
+        guard ref.variant.hasPrefix("page.most"), let most = Int(ref.variant.dropFirst(9)),
+            (1...8192).contains(most),
+            let file = await resolve(MediaRef(id: ref.id, variant: "original"))
+        else { return .missing }
+        return await Task.detached(priority: .userInitiated) {
+            Self.fitted(file, most).map(PagePicture.drawn) ?? .missing
+        }.value
+    }
+
+    private static func fitted(_ file: URL, _ most: Int) -> Data? {
+        autoreleasepool {
+            let how: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: most,
+            ]
+            guard let (source, _) = MediaProbe.imageSource(file),
+                let image = CGImageSourceCreateThumbnailAtIndex(source, 0, how as CFDictionary)
+            else { return nil }
+            let isWhole = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+            let made = NSMutableData()
+            guard
+                let out = CGImageDestinationCreateWithData(
+                    made, (isWhole ? "public.jpeg" : "public.png") as CFString, 1, nil)
+            else { return nil }
+            CGImageDestinationAddImage(
+                out, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+            return CGImageDestinationFinalize(out) ? made as Data : nil
+        }
+    }
 }
 
 /// One board's web view, for as long as it is being drawn.
@@ -307,19 +357,31 @@ final class Easel: NSObject, WKNavigationDelegate {
     func besides<Made: Sendable>(_ work: @escaping @Sendable () async throws -> Made) async throws
         -> Made
     {
+        try await end(of: begin(work))
+    }
+
+    /// Begins it, and goes on with the page meanwhile: `end(of:)` waits for it.
+    func begin<Made: Sendable>(_ work: @escaping @Sendable () async throws -> Made)
+        -> Task<Result<Made, any Error>, Never>
+    {
+        let task = Task.detached(priority: .userInitiated) { () -> Result<Made, any Error> in
+            do { return .success(try await work()) } catch { return .failure(error) }
+        }
+        writing = Writing(end: { _ = await task.value }, stop: { task.cancel() })
+        return Task {
+            let made = await task.value
+            self.writing = nil
+            return made
+        }
+    }
+    func end<Made: Sendable>(of work: Task<Result<Made, any Error>, Never>) async throws -> Made {
         let made: Result<Made, any Error> = try await once { done in
-            let task = Task.detached(priority: .userInitiated) { () -> Result<Made, any Error> in
-                do { return .success(try await work()) } catch { return .failure(error) }
-            }
-            self.writing = Writing(end: { _ = await task.value }, stop: { task.cancel() })
-            Task {
-                let made = await task.value
-                self.writing = nil
-                done(.success(made))
-            }
+            Task { done(.success(await work.value)) }
         }
         return try made.get()
     }
+    /// What was begun is not wanted any more.
+    func stopWriting() { writing?.stop() }
 
     func paint(_ sheet: BoardSheet, to file: URL) async throws -> DrawnBoard {
         try await open()
@@ -332,22 +394,8 @@ final class Easel: NSObject, WKNavigationDelegate {
         func whole(_ side: Double) -> Double { (side / Self.parts).rounded(.up) * Self.parts }
         let page = NSRect(x: 0, y: 0, width: whole(laid.page.w), height: whole(laid.page.h))
         webView.setFrameSize(page.size)
-        let config = WKSnapshotConfiguration()
-        config.afterScreenUpdates = false
-        config.rect = page
         // Counted in points, of which the web view thinks each has as many pixels as on the screen.
-        config.snapshotWidth = NSNumber(value: page.width / Self.parts * laid.steps)
-        let image: CGImage = try await once { done in
-            self.owed += 1
-            self.webView.takeSnapshot(with: config) { picture, error in
-                self.answered()
-                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                    done(.success(image))
-                } else {
-                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
-                }
-            }
-        }
+        let image = try await snapshot(page, width: page.width / Self.parts * laid.steps)
         let drawnAt = laid.steps / Self.parts * laid.ratio
         guard Double(image.width) == page.width * drawnAt,
             Double(image.height) == page.height * drawnAt,
@@ -362,6 +410,25 @@ final class Easel: NSObject, WKNavigationDelegate {
         }
         guard written else { throw BoardArtistError.failed("the file could not be written") }
         return DrawnBoard(width: laid.width, height: laid.height, scale: laid.scale)
+    }
+
+    /// What the page shows in `rect`, `width` points wide.
+    func snapshot(_ rect: CGRect, width: Double) async throws -> CGImage {
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = false
+        config.rect = rect
+        config.snapshotWidth = NSNumber(value: width)
+        return try await once { done in
+            self.owed += 1
+            self.webView.takeSnapshot(with: config) { picture, error in
+                self.answered()
+                if let image = picture?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    done(.success(image))
+                } else {
+                    done(.failure(.failed(error?.localizedDescription ?? "no picture")))
+                }
+            }
+        }
     }
 
     // MARK: Coming to rest

@@ -16,6 +16,10 @@ final class PaintingArtist: BoardArtist {
         self.paint = paint
     }
 
+    func drawMovie(
+        _ sheet: BoardSheet, to file: URL, drawn: @escaping @Sendable (MovieDrawn) -> Void
+    ) async throws -> DrawnMovie { throw BoardArtistError.failed("makes no movie") }
+
     func drawPages(
         _ sheet: BoardSheet, title: String, to file: URL,
         drawn: @escaping @Sendable (PagesDrawn) -> Void

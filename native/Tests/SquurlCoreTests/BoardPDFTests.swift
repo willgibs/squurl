@@ -16,6 +16,10 @@ import Testing
         func draw(_ sheet: BoardSheet, to file: URL, person: Bool) async throws -> DrawnBoard {
             throw BoardArtistError.failed("draws no pictures")
         }
+        func drawMovie(
+            _ sheet: BoardSheet, to file: URL, drawn: @escaping @Sendable (MovieDrawn) -> Void
+        ) async throws -> DrawnMovie { throw BoardArtistError.failed("makes no movie") }
+
         func drawPages(
             _ sheet: BoardSheet, title: String, to file: URL,
             drawn: @escaping @Sendable (PagesDrawn) -> Void
