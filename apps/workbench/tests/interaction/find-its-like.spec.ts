@@ -258,8 +258,10 @@ test("a search with it is not among the recent ones, and not offered to be kept"
   await page.locator(".sq-search-clear").click();
   await expect(chip(page)).toHaveCount(0);
   await input(page).click();
-  await expect(page.getByRole("option", { name: /jar/ })).toBeVisible();
-  await expect(page.getByRole("option", { name: /vase/ })).toHaveCount(0);
+  // In the list, not among the cards: one of the library's is called a vase.
+  const recent = page.getByRole("listbox", { name: "Suggestions" }).getByRole("option");
+  await expect(recent.filter({ hasText: "jar" })).toBeVisible();
+  await expect(recent.filter({ hasText: "vase" })).toHaveCount(0);
 });
 
 test("in a narrow window the folded search opens for it, and the sidebar leaves it the page", async ({

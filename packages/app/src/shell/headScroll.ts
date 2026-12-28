@@ -23,11 +23,16 @@ export function useGridScroll(
     const reveal = () => {
       if (scroller.scrollTop > 0) scroller.scrollTop = 0;
     };
-    const wheel = (e: WheelEvent) => scroller.scrollBy(0, e.deltaY);
+    // The browser's own scroll of the same turn is held back: the head moves away under the pointer, and
+    // the cards that come there would be scrolled once more.
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      scroller.scrollBy(0, e.deltaY);
+    };
     follow();
     scroller.addEventListener("scroll", follow, { passive: true });
     el.addEventListener("focusin", reveal);
-    el.addEventListener("wheel", wheel, { passive: true });
+    el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       scroller.removeEventListener("scroll", follow);
       el.removeEventListener("focusin", reveal);
