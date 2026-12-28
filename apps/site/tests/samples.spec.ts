@@ -53,6 +53,44 @@ test("the demo shows the sample pictures and says where each is from", async ({ 
   await expect(source).toHaveText("Squurl sample library");
 });
 
+test("screenshots of one app are one stack in the Inbox, and it opens to all of them", async ({
+  page,
+}) => {
+  const shots = samples.items.filter((item) => "screenshotOf" in item);
+  await page.goto("/demo");
+  await page.getByText("Inbox", { exact: true }).click();
+  const stack = page.getByRole("option", { name: `${shots.length} screenshots of Harbor` });
+  await expect(stack.locator("img").first()).toHaveJSProperty("complete", true);
+  await stack.dblclick();
+  await expect(page.getByRole("option")).toHaveCount(shots.length);
+  const shown = page.locator("[role='option'] img[src*='/samples/grid/']");
+  await expect
+    .poll(() =>
+      shown.evaluateAll((els) =>
+        els.map((el) => new URL((el as HTMLImageElement).src).pathname).sort(),
+      ),
+    )
+    .toEqual(shots.map(({ file }) => `/samples/grid/${file}.webp`).sort());
+});
+
+test("a board says what each of its pictures is for", async ({ page }) => {
+  const board = samples.boards.find((b) => "takes" in b);
+  await page.goto("/demo");
+  await page.getByText(board?.name ?? "", { exact: true }).click();
+  const pictures = board?.blocks.flatMap((block) => block.pictures) ?? [];
+  await expect(page.locator(".sq-take__line")).toHaveCount(pictures.length);
+  await expect(page.locator(".sq-take__line").filter({ hasText: "Not This" })).toHaveCount(1);
+});
+
+test("a maker's name shows everything by them", async ({ page }) => {
+  const [work] = samples.items.filter((item) => "author" in item).reverse();
+  const by = samples.items.filter((item) => "author" in item && item.author === work?.author);
+  await page.goto("/demo");
+  await page.getByRole("option", { name: work?.title as string }).dblclick();
+  await page.getByRole("button", { name: work?.author as string, exact: true }).click();
+  await expect(page.getByRole("option")).toHaveCount(by.length);
+});
+
 test("a sample that is a video plays when it is opened, from the site's own file", async ({
   page,
 }) => {

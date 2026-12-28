@@ -19,7 +19,7 @@ const watch = (page: Page) =>
   page.evaluate(() => {
     const seen: Record<string, number> = {};
     Object.assign(window, { __seen: seen });
-    for (const id of ["finder", "steps", "table", "kept"]) {
+    for (const id of ["finder", "steps", "table", "said"]) {
       const panel = document.getElementById(id) as HTMLElement;
       new MutationObserver((changes) => {
         // Fetching the pictures of the other answers shows nothing.
@@ -135,7 +135,7 @@ test("one thing moves at a time, and nothing out of view", async ({ page }) => {
     ["finder", 8000],
     ["steps", 7500],
     ["table", 5000],
-    ["kept", 6500],
+    ["said", 6500],
   ] as const) {
     await center(page, `#${sel}`);
     await page.waitForTimeout(300);
@@ -166,16 +166,64 @@ test("the hand goes about the live app while it is looked at, and rests while it
 
 test("a scene leaves every panel as the page was built", async ({ page }) => {
   await page.goto("/");
-  await center(page, "#kept");
-  const undone = page.locator("#kept .sq-activity-row[data-undone], #kept .sq-activity-row").nth(1);
-  await expect(undone).toBeVisible({ timeout: 20_000 });
+  await center(page, "#said");
+  await expect(page.locator("#said .read").nth(1)).toHaveCSS("opacity", "1", { timeout: 20_000 });
   await center(page, ".end");
   await center(page, "#steps");
   await expect(page.locator("#steps .without")).toBeVisible({ timeout: 20_000 });
   await center(page, "#questions");
   await expect(page.locator("#steps .with")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#steps .without")).toBeHidden();
-  await expect(page.locator("#kept .sq-activity-row").first()).toBeVisible();
+  await expect(page.locator("#said .read").first()).toHaveCSS("opacity", "1");
+  await expect(page.locator("#said .read").nth(1)).toHaveCSS("opacity", "0");
+});
+
+test("an agent reads what stands under the picture in the middle of the board", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await center(page, "#said");
+  const reads = page.locator("#said .read");
+  for (let i = 0; i < (await reads.count()); i++) {
+    await expect(reads.nth(i)).toHaveAttribute("data-on", "", { timeout: 20_000 });
+    const picture = page.locator("#said [data-now]");
+    await expect(picture).toHaveCount(1);
+    // Read at once, before the page goes on to the next.
+    const {
+      caption,
+      lead,
+      words,
+      shows,
+      reads: read,
+    } = await page.evaluate(() => {
+      const on = document.querySelector("#said .read[data-on]") as HTMLElement;
+      const node = document.querySelector("#said [data-now]") as HTMLElement;
+      const text = (el: ParentNode, sel: string) => el.querySelector(sel)?.textContent ?? "";
+      return {
+        caption: text(node, ".sq-take__line"),
+        lead: text(on, ".read-lead"),
+        words: text(on, ".read-words"),
+        shows: node.querySelector("img")?.getAttribute("src"),
+        reads: on.querySelector("img")?.getAttribute("src"),
+      };
+    });
+    expect(caption).toBe(`${lead} · ${words}`);
+    expect(read).toBe(shows);
+    // It has come to the middle, with its caption whole.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const plate = (document.querySelector("#said .said") as Element).getBoundingClientRect();
+          const node = document.querySelector("#said [data-now]") as Element;
+          const [box, line] = [node, node.querySelector(".sq-take") as Element].map((el) =>
+            el.getBoundingClientRect(),
+          ) as [DOMRect, DOMRect];
+          const off = (box.left + box.right - plate.left - plate.right) / 2;
+          return Math.abs(off) < 1 && box.top > plate.top && line.bottom < plate.bottom;
+        }),
+      )
+      .toBe(true);
+  }
 });
 
 test("the last pictures rise once, and the footer's line cuts one in every column", async ({
@@ -250,7 +298,7 @@ test.describe("with Reduce Motion", () => {
     await page.goto("/");
     await live(page);
     await watch(page);
-    for (const sel of ["#finder", "#steps", "#table", "#kept"]) {
+    for (const sel of ["#finder", "#steps", "#table", "#said"]) {
       await center(page, sel);
       expect(await moved(page, 3000), sel).toEqual([]);
     }
@@ -287,8 +335,7 @@ test("the parts of the app are its own, and lie beside no style of the page's", 
     "sq-shell-inspector",
     "sq-sort-offer",
     "sq-board",
-    "sq-pairing",
-    "sq-activity",
+    "sq-take",
   ]) {
     expect(HOME, part).toMatch(new RegExp(`class="[^"]*\\b${part}[ "]`));
   }
