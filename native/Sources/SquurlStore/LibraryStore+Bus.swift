@@ -8,8 +8,23 @@ import UniformTypeIdentifiers
 // duplicate detection for every input kind, detail patches and state changes with per-id
 // outcomes.
 
-/// Reads the pixel size of a stored original without decoding it, or nil.
-public typealias MediaMeasure = @Sendable (URL) async -> (width: Int, height: Int)?
+/// What a stored original says of itself, read without decoding it.
+public struct MediaHeader: Sendable, Equatable {
+    /// In pixels, or the points of a PDF's first page.
+    public var width: Int
+    public var height: Int
+    /// Who made it, where the file says so.
+    public var author: String?
+
+    public init(width: Int, height: Int, author: String? = nil) {
+        self.width = width
+        self.height = height
+        self.author = author
+    }
+}
+
+/// Reads the header of a stored original, or nil where there is none to read in time.
+public typealias MediaMeasure = @Sendable (URL) async -> MediaHeader?
 
 extension LibraryStore {
     // MARK: Write path with the activity id
@@ -446,11 +461,13 @@ extension LibraryStore {
     }
 
     /// Width and height of a stored original, from the caller's measure (ingest's header
-    /// probe); 0 x 0 until ingest has looked at the file.
+    /// probe); 0 x 0 until ingest has looked at the file. And its maker, unless whoever saved it
+    /// named one: that is asked once, here, so a name the person takes away stays away.
     static func measure(_ row: inout SQLRow, _ file: URL, _ measure: MediaMeasure?) async {
-        let size = await measure?(file)
-        row["width"] = .int(Int64(size?.width ?? 0))
-        row["height"] = .int(Int64(size?.height ?? 0))
+        let header = await measure?(file)
+        row["width"] = .int(Int64(header?.width ?? 0))
+        row["height"] = .int(Int64(header?.height ?? 0))
+        if (row["author"] ?? .null) == .null { row["author"] = .of(clean(header?.author)) }
     }
 
     /// The on-disk extension: short and plain, or none.

@@ -365,9 +365,9 @@ import UniformTypeIdentifiers
             Fixtures.image(width: 700, height: 500), to: h.scratch.file("p.jpg"), type: .jpeg)
         let broken = h.scratch.file("broken.pdf")
         try Data("%PDF-1.4 and no more".utf8).write(to: broken)
-        let measure = h.worker.measureAhead
-        #expect(try #require(await measure(page)) == (310, 420))
-        #expect(try #require(await measure(picture)) == (700, 500))
+        let measure = h.worker.measureAhead(makers: true)
+        #expect(await measure(page) == MediaHeader(width: 310, height: 420))
+        #expect(await measure(picture) == MediaHeader(width: 700, height: 500))
         #expect(await measure(broken) == nil)
     }
 

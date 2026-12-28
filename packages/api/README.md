@@ -850,6 +850,13 @@ fills itself, and nothing is ever put into one.
   is as it was in the newer one.
 - *In the feed* it is a `search`, its key its id. `touched.searchIds` names the ones a change touched.
 
+**Who made it.** An item's `author` is whoever made what it shows, and a stranger's text like its title.
+When a picture is added without one, the Mac's core takes the name that the picture's own file gives:
+XMP's `dc:creator`, IPTC's byline, the EXIF artist or a PNG's `Author`, several names with commas
+between them, and nothing where the file names nobody (`conformance/maker-names.json` holds what
+counts as a name). The file is asked once, as the item is added, so a name that `items.update` takes
+away stays away. An item out of a collection's file has the maker given there, or none.
+
 **Descriptions** (since 1.1.0). What an item's picture shows, in a sentence or two, for whoever looks
 for it later by what they remember, and for whoever cannot see it. It is not a tag, a title or a note
 and never becomes one. `Item.description` holds the words, who wrote them (`origin`, `madeBy`), when, and

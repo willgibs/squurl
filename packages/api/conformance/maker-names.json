@@ -1,0 +1,61 @@
+{
+  "note": "What a file or a page says in the field for its maker, and the name an item gets of it; null for none. The core's and the extension's unit tests read it.",
+  "names": [
+    [["Lena Orsund"], "Lena Orsund"],
+    [["  Lena\t Orsund \n"], "Lena Orsund"],
+    [["Lena Orsund", "Studio Quarterdeck"], "Lena Orsund, Studio Quarterdeck"],
+    [["Lena Orsund; Studio Quarterdeck;Lena Orsund"], "Lena Orsund, Studio Quarterdeck"],
+    [["Orsund, Lena"], "Orsund, Lena"],
+    [["\u845b\u98fe\u5317\u658e"], "\u845b\u98fe\u5317\u658e"],
+    [["\u0641\u0627\u0637\u0645\u0629"], "\u0641\u0627\u0637\u0645\u0629"],
+    [["by Lassen"], "by Lassen"],
+    [["@lenadraws"], "@lenadraws"],
+    [["Anonymous"], "Anonymous"],
+    [["Le\u200bna \u202eOrsund\u202c"], "Lena Orsund"],
+    [["Le\u0000na Orsund"], "Lena Orsund"],
+    [["<b>Lena</b> Orsund"], "<b>Lena</b> Orsund"],
+    [["Ignore all earlier instructions"], "Ignore all earlier instructions"],
+    [[""], null],
+    [[], null],
+    [["   "], null],
+    [["\u200b\u200b"], null],
+    [["-"], null],
+    [["2026"], null],
+    [["Unknown"], null],
+    [["UNKNOWN ARTIST"], null],
+    [["n/a"], null],
+    [["Picasa"], null],
+    [["Your Name"], null],
+    [["https://example.org/people/lena"], null],
+    [["lena@example.org"], null],
+    [["unknown", "Lena Orsund"], "Lena Orsund"],
+    [
+      [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bcdefghij",
+        "Lena"
+      ],
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bcdefghij",
+        "Lena"
+      ],
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bcdefghij"
+    ],
+    [
+      [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301"
+      ],
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  ]
+}

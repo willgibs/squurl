@@ -367,7 +367,7 @@ actor FolderMoves {
             let total = files.count
             do {
                 let result = try await store.bringIn(
-                    files, of: note, measure: core.ingest.measureAhead,
+                    files, of: note, measure: core.ingest.measureAhead(makers: true),
                     isStopped: { stop.why != nil },
                     noted: { note, outcomes in
                         var (move, note) = (move, note)

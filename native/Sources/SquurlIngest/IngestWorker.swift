@@ -147,21 +147,28 @@ public actor IngestWorker {
 
     public var isRunning: Bool { !tasks.isEmpty }
 
-    /// Reads an image's size from its header at add time, within `headerProbeLimit`, so an add
-    /// can lay the item out before the worker has looked at it.
+    /// Reads an image's size and its maker from its header at add time, within `headerProbeLimit`, so
+    /// an add can lay the item out before the worker has looked at it.
     public nonisolated var measure: MediaMeasure {
         let limit = configuration.headerProbeLimit
         // Somebody waits for the add.
         return { url in
-            await MediaProbe.imageHeaderSize(url, limit: limit, qos: .userInitiated)
+            guard
+                let size = await MediaProbe.imageHeaderSize(
+                    url, limit: limit, qos: .userInitiated)
+            else { return nil }
+            return MediaHeader(
+                width: size.width, height: size.height,
+                author: await SaidMaker.read(url, limit: limit))
         }
     }
 
     /// The same for what a move brings, which a person watches come in: ahead of the previews that are
     /// made of what came before, and of videos and PDFs too, so that nothing in the grid takes
     /// another shape once it is there. PDFs are read one at a time by a helper of their own, so those
-    /// of a group have `pdfsAhead` together; the rest get their size as they are read.
-    public nonisolated var measureAhead: MediaMeasure {
+    /// of a group have `pdfsAhead` together; the rest get their size as they are read. The makers are
+    /// asked for with `makers`: a collection somebody sent says itself who made what is in it.
+    public nonisolated func measureAhead(makers: Bool) -> MediaMeasure {
         let limit = configuration.headerProbeLimit
         let reader = pipeline.reader
         let budget = TimeBudget(Self.pdfsAhead)
@@ -169,10 +176,14 @@ public actor IngestWorker {
             if let size = await MediaProbe.imageHeaderSize(
                 url, limit: limit, qos: .userInitiated)
             {
-                return size
+                return MediaHeader(
+                    width: size.width, height: size.height,
+                    author: makers ? await SaidMaker.read(url, limit: limit) : nil)
             }
             guard MediaProbe.mayBePDF(url) else {
-                return await MediaProbe.videoSize(url, limit: limit)
+                return await MediaProbe.videoSize(url, limit: limit).map {
+                    MediaHeader(width: $0.width, height: $0.height)
+                }
             }
             let left = min(limit, budget.left)
             guard left > .zero else { return nil }
@@ -180,7 +191,8 @@ public actor IngestWorker {
             let facts = try? await reader.facts(of: url, limit: left)
             budget.spend(.now - from)
             guard case .ready(_, let sizes) = facts, let page = sizes.first else { return nil }
-            return (Int(page.width.rounded()), Int(page.height.rounded()))
+            return MediaHeader(
+                width: Int(page.width.rounded()), height: Int(page.height.rounded()))
         }
     }
     static let pdfsAhead = Duration.seconds(1)

@@ -89,7 +89,8 @@ extension Handlers {
                 mime = record.mimeType ?? "application/octet-stream"
             } else {
                 let known = MediaVariants.size(wanted, of: record)
-                (width, height) = await call.core.measure(url) ?? known
+                (width, height) =
+                    await call.core.measure(url).map { ($0.width, $0.height) } ?? known
                 mime = MediaVariants.mime(ofDerived: url)
             }
             let version: String?
