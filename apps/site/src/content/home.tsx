@@ -148,7 +148,7 @@ const WAYS = [
   {
     way: "like",
     name: "Another picture",
-    says: "More Like This finds what looks like it. So does dropping one on the search.",
+    says: "More Like This, or drop one on the search.",
   },
 ] as const;
 
