@@ -50,9 +50,30 @@ async function picturesIn(page: Page): Promise<void> {
     .catch(() => {});
 }
 
+/**
+ * A card of a video or an animated picture gets its small sign a moment after its still, once the
+ * still's corner has been read (packages/app/src/alive.ts). A page without the app brings none, and
+ * a sign that never comes is left to the comparison as well.
+ */
+async function signsIn(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll("[data-plays]")].every((card) => {
+          const still = card.querySelector<HTMLImageElement>(":scope > img");
+          const drawn = still?.complete && still.naturalWidth > 0 && card.clientWidth > 0;
+          return !drawn || card.querySelector(":scope > .sq-plays") !== null;
+        }),
+      undefined,
+      { timeout: 8_000 },
+    )
+    .catch(() => {});
+}
+
 async function open(page: Page, story: StoryEntry, scheme: Scheme): Promise<void> {
   await openStory(page, story.id, scheme);
   await picturesIn(page);
+  await signsIn(page);
   if (!story.tags.includes("snap-controls-receded")) await keepControls(page);
 }
 
