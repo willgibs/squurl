@@ -12,6 +12,7 @@ import type {
   BoardID,
   BoardLayout,
   BoardNode,
+  BoardOp,
   BoardsGetResult,
   ClientID,
   CollectionID,
@@ -74,6 +75,10 @@ export interface BoardStart {
   collectionId?: CollectionID;
   /** What it is called until the person names it. */
   name?: string;
+  /** Things as they are to stand on it. */
+  things?: readonly BoardOp[];
+  /** What is said once it is there, in place of how many items it began with. */
+  said?: string;
 }
 
 export interface OpenBoard {
@@ -98,7 +103,8 @@ export interface Boards {
   left(session: BoardSession): void;
   /** The name of a board just made has been seen to, typed or left as it was. */
   named(): void;
-  create(from?: BoardStart, by?: Origin): void;
+  /** False when it could not be made, which is said. */
+  create(from?: BoardStart, by?: Origin): Promise<boolean>;
   add(board: Board, ids: readonly ItemID[]): void;
   /** The same for the board that is open, where they are seen to arrive: nothing is said. */
   addHere(ids: readonly ItemID[]): Promise<readonly NodeID[]>;
@@ -316,29 +322,33 @@ export function useBoards(o: {
 
   // --------------------------------------------------------------- changes
 
-  const create = useEvent((from: BoardStart = {}, by?: Origin) => {
+  const create = useEvent(async (from: BoardStart = {}, by?: Origin): Promise<boolean> => {
     const records = drawn?.records;
-    if (!records || asked.current === "new") return;
-    const { itemIds, collectionId, name } = from;
-    if (itemIds && itemIds.length > BOARD_THINGS_MOST) {
+    if (!records || asked.current === "new") return false;
+    const { itemIds, collectionId, name, things } = from;
+    if ((itemIds?.length ?? 0) > BOARD_THINGS_MOST || (things?.length ?? 0) > BOARD_THINGS_MOST) {
       toast(TOO_MANY);
-      return;
+      return false;
     }
     asked.current = "new";
-    void Promise.all([
+    return Promise.all([
       boardPart.load(),
-      client.call("boards.create", {
-        ...(itemIds?.length ? { itemIds: [...itemIds] } : {}),
-        ...(collectionId ? { collectionId } : {}),
-        ...(name ? { name } : {}),
-      }),
+      client
+        .call("boards.create", {
+          ...(itemIds?.length ? { itemIds: [...itemIds] } : {}),
+          ...(collectionId ? { collectionId } : {}),
+          ...(name ? { name } : {}),
+        })
+        // One with things on it is put together by the boards' own part.
+        .then(async (made) => (await boardPart.load()).withThings(client, made, things)),
     ]).then(
       ([part, made]) => {
         const placed = made.nodes.length;
         const read: BoardsGetResult = { board: made.board, nodes: made.nodes, items: made.items };
         store?.made(made.board, made.nodes, made.items);
-        toast(createdBoard(placed), [made.activityId], { board: made.board.id });
-        if (asked.current !== "new") return;
+        const activityIds = made.putOn ? [made.activityId, made.putOn] : [made.activityId];
+        toast(from.said ?? createdBoard(placed), activityIds, { board: made.board.id });
+        if (asked.current !== "new") return true;
         asked.current = null;
         put({
           session: part.BoardSession.made(read, session(records)),
@@ -348,10 +358,12 @@ export function useBoards(o: {
         });
         go(made.board.id);
         if (itemIds) o.clearSelection();
+        return true;
       },
       (e: unknown) => {
         asked.current = null;
         toast(`Could not create the board: ${refusalText(e)}`);
+        return false;
       },
     );
   });

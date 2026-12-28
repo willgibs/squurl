@@ -94,7 +94,22 @@ export const NO_BOARDS_TEXT =
 export const thingsOn = (board: Pick<Board, "nodeCount">): string =>
   board.nodeCount === 0 ? "empty" : plural(board.nodeCount, "thing");
 
-export const SHOW_HELP = "The right arrow key goes on, the left one back. Escape stops presenting.";
+export const SHOW_HELP =
+  "The right arrow key goes on, the left one back. P picks what is shown, or takes the pick away. Escape stops presenting.";
+
+/** What the small sign says as the key is pressed, and a screen reader after the stop's own name. */
+export const PICKED = "Picked";
+export const NOT_PICKED = "Not picked";
+
+export const picksCount = (count: number): string => plural(count, "pick");
+
+/** What a screen reader says as the picks stand together. */
+export const showPicks = (count: number): string =>
+  `${picksCount(count)}. B makes a board of ${count === 1 ? "it" : "them"}, the left arrow key goes back.`;
+
+/** One of them. */
+export const pickName = (title: string | null, step: number): string =>
+  `${title ?? "Untitled frame"}${step > 0 ? `, part ${step}` : ""}`;
 
 /** What a screen reader says of each stop as a board is presented. */
 export const showStop = (

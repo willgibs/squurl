@@ -48,6 +48,13 @@ export interface PresentingState {
   of: number;
   /** Null for a frame without a title. */
   title: string | null;
+  /** The frame or the picture that is shown; null for the whole board. */
+  id: NodeID | null;
+  /** What fills the window, on the board, and how large it is there. */
+  box: Box;
+  zoom: number;
+  /** It is a frame, or a step along one: the ground around it is the frame's own. */
+  framed: boolean;
   /** What is seen there, as it is read. */
   things: readonly NodeID[];
   /** Where it is along a very long frame: 0 at the whole of it, then the step, from 1. */
@@ -229,6 +236,15 @@ export class Presenting {
     }
     if (to !== this.#at || this.#step > 0 || this.closer)
       this.#go(to, step === "back" ? this.#stepsOf(next).length : 0);
+    return true;
+  }
+
+  /** To a stop that was shown before, and as far along it. False when it is no longer there. */
+  goTo(id: NodeID | null, step: number): boolean {
+    const at = this.#stops.findIndex((s) => s.id === id);
+    const stop = this.#stops[at];
+    if (!stop) return false;
+    this.#go(at, Math.min(step, this.#stepsOf(stop).length));
     return true;
   }
 
@@ -678,6 +694,10 @@ export class Presenting {
       at: this.#at + 1,
       of: this.#stops.length,
       title,
+      id: stop.id,
+      box: this.#stepAt(stop, this.#step)?.box ?? stop.box,
+      zoom: this.#viewOf(stop, this.#step).zoom,
+      framed: stop.kind === "frame",
       things: this.#thingsAt(stop, this.#step),
       step: this.#step,
       steps: this.#stepsOf(stop).length,
@@ -692,6 +712,9 @@ export class Presenting {
       next.at === now.at &&
       next.of === now.of &&
       next.title === now.title &&
+      next.id === now.id &&
+      sameBox(next.box, now.box) &&
+      next.zoom === now.zoom &&
       next.step === now.step &&
       next.steps === now.steps &&
       next.there === now.there &&
