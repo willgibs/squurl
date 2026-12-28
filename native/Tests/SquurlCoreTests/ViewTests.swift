@@ -1,6 +1,7 @@
 import Foundation
 import SquurlCore
 import SquurlModels
+import Synchronization
 import Testing
 
 /// What is open and selected in the window (packages/api/README.md, "What is selected or open"). What
@@ -68,6 +69,21 @@ import Testing
         let after = try await asked(agent)
         #expect(after["window"] as? Bool == false)
         #expect(after["itemId"] == nil)
+    }
+
+    @Test("a closed window is none, and what was selected is there again with it")
+    func closedAndShownAgain() async throws {
+        let app = try await h.session()
+        let agent = try await h.session(.agent, scopes: [.read])
+        let item = try await app.notes(["One"])[0]
+        try await app.send("view.set", ["selected": ["kind": "items", "ids": [item]]])
+        let open = Mutex(false)
+        h.core.looksForWindow { open.withLock { $0 } }
+        let closed = try await asked(agent)
+        #expect(closed["window"] as? Bool == false)
+        #expect(closed["total"] as? Int == 0)
+        open.withLock { $0 = true }
+        #expect(try await asked(agent)["itemIds"] as? [String] == [item])
     }
 
     @Test("nothing of it is written into the library")

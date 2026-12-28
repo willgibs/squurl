@@ -191,7 +191,7 @@ export function affectsQuery(
  * Where no save has every word, what comes closest is shown, and said to be that. Not for a typed
  * form that names nothing ("color:reddish"): it was not meant as words, and the page says so.
  */
-const asksForClosest = ({ text }: ItemFilter): boolean => !!text && typedForm(text) === null;
+export const asksForClosest = ({ text }: ItemFilter): boolean => !!text && typedForm(text) === null;
 
 /** The core does not know a cursor any more: the query has to start again. */
 const expired = (error: unknown): boolean =>

@@ -80,6 +80,16 @@ import WebKit
         #expect(isSeen(controller) && !controller.buttonsHidden)
     }
 
+    /// What `view.get` goes by: a window nobody has closed is open, in sight or not.
+    @Test func aWindowIsOpenUntilItIsClosed() throws {
+        let host = makeHost()
+        #expect(!host.isWindowOpen)
+        let controller = host.makeWindow()
+        #expect(controller.isOpen)
+        controller.window.close()
+        #expect(!controller.isOpen)
+    }
+
     /// They come down with the menu bar there, and nobody would see that they do.
     @Test func inFullScreenTheyAreSeenWhateverThePageAsks() throws {
         let controller = makeHost().makeWindow()

@@ -145,6 +145,11 @@ public final class LibraryHost: OpenedLibrary {
                 resolver: mediaResolver))
     }
 
+    /// Says how to learn whether the window is open (`view.get`).
+    public func looksForWindow(_ isOpen: @escaping @Sendable () async -> Bool) {
+        core.looksForWindow(isOpen)
+    }
+
     /// Media files by item id and variant, never by a path.
     public var mediaResolver: any MediaResolver {
         LibraryMediaResolver(

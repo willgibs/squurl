@@ -164,6 +164,7 @@ import { useStart } from "./useStart.tsx";
 import { useToResults } from "./useToResults.ts";
 import { useTrash } from "./useTrash.tsx";
 import { useUndoLog } from "./useUndoLog.ts";
+import { useViewTeller } from "./useViewTeller.ts";
 import { useWholeWindow } from "./useWholeWindow.ts";
 import type { ViewChoices } from "./ViewMenus.tsx";
 import {
@@ -431,7 +432,12 @@ export function Shell({
     announce,
   });
   const inspector = useInspectorPlace(shell, stage.id !== null);
-  const selection = useSelection(grid, client);
+  const selected = useRef<() => void>(() => {});
+  const selection = useSelection(
+    grid,
+    client,
+    useCallback(() => selected.current(), []),
+  );
   const act = useItemActions({ client, items: rows.items, toast });
   const selectedIds = selection.ids;
   const libraryMenu = useCardMenu(grid, mode === "library" && !inTrash);
@@ -1115,6 +1121,21 @@ export function Shell({
   );
   const EverythingPart = usePart(everythingPart, partsHere || everything.open);
   const wall = useRef<WallHandle | null>(null);
+  // Whoever asks what is open and selected is told what is in sight. The samples are nobody's items.
+  const engine = boards.open?.session.engine ?? null;
+  const covered = at.board !== null || rediscover.on || everything.open || sorting;
+  selected.current = useViewTeller(real, After, engine, () =>
+    samples.session
+      ? {}
+      : {
+          item: stage.id,
+          board: at.board,
+          collection: mode === "library" ? openId : null,
+          things: engine?.selection,
+          grid: covered || mode !== "library" ? null : grid.current?.controller,
+          query: at.like ? null : at.query,
+        },
+  );
   // Where the host has no way for it, it is saved as a browser saves things. Dragged out over the
   // window it is not offered to that.
   const keptPicture = useMemo(() => {

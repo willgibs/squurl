@@ -139,6 +139,7 @@ export {
 } from "./palette.ts";
 export {
   affectsQuery,
+  asksForClosest,
   ItemQuery,
   type ItemQueryOptions,
   type RowPage,

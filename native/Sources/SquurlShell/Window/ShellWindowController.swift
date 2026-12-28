@@ -64,6 +64,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     /// Whether the window has its place (`restorePlacement`). AppKit tells the delegate of every
     /// frame on the way there, and none of them is the person's: nothing is saved before.
     private var isPlaced = false
+    private var wasClosed = false
     /// Told as the window starts into full screen, before AppKit's transition (`WindowReveal`).
     var onWillEnterFullScreen: (@MainActor () -> Void)?
     /// Where the page asked the window buttons' centers to sit, from the window's top
@@ -303,6 +304,13 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         savePlacement()
         showWindowButtons()
+        wasClosed = true
+    }
+
+    /// Not closed, or shown again since.
+    var isOpen: Bool {
+        if window.isVisible || window.isMiniaturized { wasClosed = false }
+        return !wasClosed
     }
 
     /// Traffic-light frames in page coordinates (origin top-left), so the page can keep clear.
