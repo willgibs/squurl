@@ -12,6 +12,9 @@ export class ItemRecords {
   private readonly wanted = new Set<ItemID>();
   private readonly queue = new Set<ItemID>();
   private flushing: Promise<void> | null = null;
+  /** The number of the read each item's record is from: answers can overtake each other. */
+  private readonly from = new Map<ItemID, number>();
+  private reads = 0;
   private readonly listeners = new Set<(ids: ReadonlySet<ItemID>) => void>();
   private readonly off: () => void;
   private disposed = false;
@@ -72,16 +75,19 @@ export class ItemRecords {
   }
 
   private read(ids: readonly ItemID[]): Promise<void> {
+    this.reads += 1;
+    const turn = this.reads;
     const reading = this.client.call("items.get", { ids: [...ids] }).then(
       ({ items }) => {
         if (this.disposed) return;
-        const got = new Set<ItemID>(ids);
-        const here = new Set<ItemID>();
-        for (const item of items) {
-          here.add(item.id);
-          this.records.set(item.id, item);
+        // One asked for before the last that answered is as the item was before it changed.
+        const got = new Set(ids.filter((id) => turn > (this.from.get(id) ?? 0)));
+        if (got.size === 0) return;
+        for (const id of got) {
+          this.from.set(id, turn);
+          this.records.delete(id);
         }
-        for (const id of ids) if (!here.has(id)) this.records.delete(id);
+        for (const item of items) if (got.has(item.id)) this.records.set(item.id, item);
         for (const fn of [...this.listeners]) fn(got);
       },
       () => {
