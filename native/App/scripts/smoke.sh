@@ -55,10 +55,11 @@ before="$(snapshot)"
 # fails it (smoke-processes.sh).
 source "$(dirname "$0")/smoke-processes.sh"
 
-"$bin" --smoke &
+SQUURL_SMOKE_MCP="$(cd "$(dirname "$0")" && pwd)/smoke-mcp.sh" \
+  SQUURL_SMOKE_HELPER="$(cd "$debug_app" && pwd)/Contents/Helpers/squurl" "$bin" --smoke &
 pid=$!
-# The app's own watchdog (ShellSmoke.watchdogSeconds, 1470 s) is longer than every inner wait at
-# its limit (worstCaseSeconds, 1350 s) and names the step it stopped in. This one covers a launch
+# The app's own watchdog (ShellSmoke.watchdogSeconds, 1520 s) is longer than every inner wait at
+# its limit (worstCaseSeconds, 1400 s) and names the step it stopped in. This one covers a launch
 # that never starts that watchdog, so it is longer still; SmokeLimitsTests holds them apart.
 limit=1620
 (sleep "$limit" && kill -9 "$pid" && echo "smoke: FAIL killed after $limit s: the app never started its own watchdog") 2>/dev/null &
