@@ -47,7 +47,7 @@ import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./
 import type { BoardSession } from "./session.ts";
 import { playUnderPointer } from "./underPointer.ts";
 import { useBoardIntake } from "./useBoardIntake.ts";
-import type { OpenBoard } from "./useBoards.ts";
+import type { Boards, OpenBoard } from "./useBoards.ts";
 
 export interface BoardPageProps {
   open: OpenBoard;
@@ -85,6 +85,8 @@ export interface BoardPageProps {
   /** Hears of the board being presented, and of the end of it. */
   presentingBoard?: HostServices["presentingBoard"];
   toast: Toast;
+  /** Makes another board and opens it. */
+  create: Boards["create"];
   /** The view while the board is open, for the window's keys. */
   view: RefObject<BoardView | null>;
   /** Tidies up what is chosen, or the board, for the window's keys. */
@@ -491,6 +493,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           view={view}
           drawing={drawing}
           name={fullName(board)}
+          create={p.create}
           ready={!leaving && !covered}
           hideWindowButtons={p.hideWindowButtons}
           presentingBoard={p.presentingBoard}

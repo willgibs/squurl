@@ -36,6 +36,7 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | thing | What stands on a board: an item, words, a color, an arrow or a frame | object, element; node is the API's word |
 | frame | On a board, a named area. In a video, one of its pictures: "Frame 31 of 48", "Keep Frame" | artboard, section; still (a video's picture on its card, never said) |
 | stretch | The part of a video that goes round, between two ends | loop, range, selection, in and out points |
+| pick | What somebody chose while a board is presented; "Picked", "3 picks" | mark, favorite, selection, vote |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
 | Sort Into Collections | Going through the Inbox one item at a time | sort, alone: beside the grid that is an order |
 | kept search | A search somebody gave a name to come back to; it finds anew each time. In the window simply a search: "Keep This Search", "Delete Search", under "Searches" | smart folder, smart collection, saved search |

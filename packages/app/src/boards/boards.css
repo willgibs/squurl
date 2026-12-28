@@ -383,6 +383,69 @@ body:has(.sq-board-show) .sq-toast-viewport {
   color: var(--sq-text-on-glass);
 }
 
+.sq-board-show-bar .sq-button {
+  height: 32px;
+  border-radius: 16px;
+  color: var(--sq-text-on-glass);
+}
+.sq-board-show-pick[data-on] .sq-icon-button {
+  color: var(--sq-accent);
+}
+/* What the key did, in the bar's place while that is away. */
+.sq-board-show-sign {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  transform: translateX(-50%);
+  font: var(--sq-type-caption);
+  font-weight: var(--sq-weight-semibold);
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-board-show-sign[data-there] {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* The picks at the end, on the board's ground. */
+.sq-board-picks {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  background: var(--sq-ground);
+  animation: sq-picks-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+@keyframes sq-picks-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-board-pick {
+  position: absolute;
+  overflow: clip;
+  border-radius: var(--sq-radius-card);
+}
+/* The things on a whole board have their own. */
+.sq-board-pick[data-whole] {
+  border-radius: 0;
+}
+.sq-board-pick[data-framed] {
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+}
+.sq-board-pick-seen {
+  position: absolute;
+  inset: 0;
+}
+
 /* ----------------------------------------------- the picture taken out */
 
 .sq-board-export {

@@ -211,6 +211,7 @@ async function board(f: Facts): Promise<HTMLElement> {
       onClose={nothing}
       onLeft={nothing}
       onRename={nothing}
+      create={async () => false}
       onNamed={nothing}
       onTrash={nothing}
       onRestoreItems={nothing}

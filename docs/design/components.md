@@ -270,6 +270,9 @@ Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and aft
 - **The way** from one to the next is a hand's over a table: it lifts, the further the higher, crosses and comes down (`flight.ts`), 500 to 1500 ms. The mat opens over the first 30% of it and closes over the last 45%. A step taken on the way turns it within 320 ms, without a stop.
 - **Without frames** the whole board shows first, then its pictures on the board's own ground: a tenth of the window free around each, never larger than its file, with the corners of a card.
 - **The bar** is one capsule at the foot (Previous, "3 of 6", Next, Stop Presenting), there while the pointer moves and gone after two seconds. A step past an end brings it, and the camera leans 28 px and comes back: it never goes round.
+- **A pick** is what filled the window as P was pressed: a frame, a step along a long one, a picture, or the whole board. A small sign in the bar's place says "Picked" or "Not picked" for a second, and the bar's own button stands in the accent while it is one. Nothing else says so.
+- **The picks together** (`packages/app/src/boards/PicksTogether.tsx`) come after the last stop, and on the way out by Escape, so that none is lost by ending early. They stand in rows on the board's own ground, as they were shown and in the show's order, all whole and all in the window, 6% of its shorter side free around them; a very wide one gets a row that is less high, and none is larger than it was shown. Under them there is nothing: the bar, with Make a Board, stays four seconds and then only while the pointer moves. A press on one shows it again.
+- **A board of them** has copies, side by side: a frame with all it holds, a step along a long one in a frame of its own, so that each is a page of the PDF. Nothing is stored before that press.
 - **Reduce Motion:** a curtain in the ground's color falls and rises, 120 ms each way. Nothing travels, no video plays.
 
 ### The color strip
