@@ -24,6 +24,8 @@ export const CHANGES: ReadonlySet<CommandName> = new Set([
   "collections.addItems",
   "collections.reorder",
   "collections.saveHere",
+  "collections.hide",
+  "collections.unhide",
   "collections.removeItems",
   "tags.add",
   "tags.remove",

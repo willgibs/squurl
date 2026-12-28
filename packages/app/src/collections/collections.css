@@ -376,3 +376,93 @@ button.sq-maker:focus-visible {
   outline: none;
   box-shadow: var(--sq-focus-ring);
 }
+
+/* ------------------------------------------------- the hidden collections */
+
+.sq-hidden-head {
+  right: 0;
+}
+.sq-hidden-head > .sq-shell-view-line {
+  margin: -10px var(--sq-grid-gutter) 0 0;
+}
+.sq-hidden-shelves {
+  display: flex;
+  gap: var(--sq-space-4);
+  /* Room for the focus ring of a link, which the row would cut. */
+  margin: 8px 0 0 -6px;
+  padding: 4px var(--sq-grid-gutter) 4px 4px;
+  overflow-x: auto;
+  list-style: none;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+.sq-hidden-shelf {
+  position: relative;
+  flex: none;
+  width: 264px;
+  font: var(--sq-type-ui);
+}
+.sq-hidden-shelf-link {
+  display: block;
+  border-radius: var(--sq-radius-cover);
+  color: var(--sq-text-primary);
+  text-decoration: none;
+  outline: none;
+}
+.sq-hidden-shelf-link:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-hidden-shelf-pictures {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--sq-radius-cover);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-card-shadow);
+  color: var(--sq-text-secondary);
+  transition: box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-hidden-shelf-link:hover .sq-hidden-shelf-pictures {
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* The whole shelf is one link, and reads as one: its pictures stand close and do not answer the
+   pointer one by one. */
+.sq-hidden-shelf-pictures > .sq-shelf-picture {
+  border-radius: 3px;
+  box-shadow: none;
+  pointer-events: none;
+}
+.sq-hidden-shelf-name {
+  display: block;
+  margin: 9px 34px 0 2px;
+  overflow: hidden;
+  font-weight: var(--sq-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-hidden-shelf-parent {
+  font-weight: var(--sq-weight-regular);
+  color: var(--sq-text-secondary);
+}
+.sq-hidden-shelf-facts {
+  display: block;
+  margin: 1px 34px 0 2px;
+  overflow: hidden;
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-hidden-shelf-actions {
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-hidden-shelf:is(:hover, :focus-within) .sq-hidden-shelf-actions {
+  opacity: 1;
+  transition-duration: var(--sq-dur-hover-in);
+}

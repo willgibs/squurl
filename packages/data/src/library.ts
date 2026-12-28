@@ -34,7 +34,9 @@ export interface LibrarySnapshot {
   info: LibraryInfoResult | null;
   /** In the core's order (position). */
   collections: readonly Collection[];
-  /** The one of them that new saves go to (`collections.saveHere`); null for the Inbox. */
+  /** Those a person keeps out of sight (`collections.hide`), in the same order. */
+  hidden: readonly Collection[];
+  /** The one of either that new saves go to (`collections.saveHere`); null for the Inbox. */
   savesTo: CollectionID | null;
   tags: readonly Tag[];
   /** The kept searches, in their order. */
@@ -79,6 +81,7 @@ const INITIAL: LibrarySnapshot = {
   error: null,
   info: null,
   collections: [],
+  hidden: [],
   savesTo: null,
   tags: [],
   searches: [],
@@ -142,6 +145,8 @@ export class LibraryStore {
   private mediaAll = 0;
   /** The core's collections, before optimistic changes are laid over them. */
   private baseCollections: readonly Collection[] = [];
+  /** Which collections were out of sight at the last read; null before the first one. */
+  private unseen: string | null = null;
   /**
    * Optimistic collection changes, in the order made. `committedAt` is 0 until the core
    * confirms; then the first collections load started at or after it drops the change.
@@ -466,9 +471,10 @@ export class LibraryStore {
   private async loadCollections(): Promise<void> {
     const n = ++this.started.collections;
     let collections: readonly Collection[];
+    let hidden: readonly Collection[] | undefined;
     let savesTo: CollectionID | undefined;
     try {
-      ({ collections, savesTo } = await this.client.call("collections.list"));
+      ({ collections, hidden, savesTo } = await this.client.call("collections.list"));
     } catch (error) {
       if (n === this.started.collections) this.pictures.expect(false);
       throw error;
@@ -480,9 +486,33 @@ export class LibraryStore {
       if (o.committedAt > 0 && o.committedAt <= n) this.overlays.delete(token);
     }
     const shown = this.shownCollections();
-    if (shown !== this.snap.collections) this.set({ collections: shown });
+    const unseen = hidden ?? INITIAL.hidden;
+    // Both at once: what goes from the one comes to the other.
+    const same = sameList(this.snap.hidden, unseen);
+    if (shown !== this.snap.collections || !same)
+      this.set({ collections: shown, ...(same ? {} : { hidden: unseen }) });
     if ((savesTo ?? null) !== this.snap.savesTo) this.set({ savesTo: savesTo ?? null });
-    this.pictures.follow(collections);
+    this.pictures.follow(unseen.length > 0 ? [...collections, ...unseen] : collections);
+    this.followSight(unseen);
+  }
+
+  /**
+   * Items go out of sight, and come back, with the collections they are in. Nothing of theirs changes,
+   * so no event names them: whatever shows items reads them again, and what counts them does.
+   */
+  private followSight(hidden: readonly Collection[]): void {
+    const unseen = hidden
+      .map((c) => c.id)
+      .sort()
+      .join();
+    const was = this.unseen;
+    this.unseen = unseen;
+    if (was === null || was === unseen) return;
+    const change = { itemIds: [], truncated: true, entities: [...ITEM_ENTITIES], atOnce: true };
+    for (const l of this.itemListeners) l(change);
+    for (const d of ["info", "tags"] as const) this.dirty.add(d);
+    if (this.countInbox) this.dirty.add("inbox");
+    this.calm.soon(0);
   }
 
   private async loadTags(): Promise<void> {

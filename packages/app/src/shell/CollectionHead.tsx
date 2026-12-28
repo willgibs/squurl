@@ -14,13 +14,13 @@ import {
   useState,
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
-import { displayName, fullName } from "../collections/names.ts";
+import { displayName, fullName, shownItems } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { HeadName } from "./HeadName.tsx";
 import { useGridScroll } from "./headScroll.ts";
 import { plural } from "./messages.ts";
 import { itemsShown } from "./partWords.ts";
-import { SavesHere } from "./SavesSigns.tsx";
+import { HiddenSign, SavesHere } from "./SavesSigns.tsx";
 import { collectionView } from "./views.ts";
 
 /** Between the head's foot and the first cards. */
@@ -44,6 +44,8 @@ export interface CollectionHeadProps {
   onMenu?: ((from: Element) => void) | undefined;
   /** New items go to it: ends that. */
   onSavesEnd?: (() => void) | undefined;
+  /** It is out of sight: what brings it back, or the one it is hidden with; and the Hidden view. */
+  hidden?: { onUnhide?: (() => void) | undefined; onUp(): void } | undefined;
   /** Said in place of how many items it shows. */
   facts?: string | undefined;
   /** The line of an agent app that changed the collection. */
@@ -62,29 +64,33 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
 
   // The count last known stays while the grid asks again (each letter typed asks).
   const words = useRef<string | null>(null);
+  const own = shownItems(c);
   if (p.total !== null) {
-    words.current = p.narrowed ? itemsShown(c.itemCount, p.total) : itemsShown(p.total);
+    words.current = p.narrowed ? itemsShown(own, p.total) : itemsShown(p.total);
   }
-  const facts = p.facts ?? words.current ?? itemsShown(c.itemCount);
+  const facts = p.facts ?? words.current ?? itemsShown(own);
 
   const parent = p.collections.find((x) => x.id === c.parentId);
   const inside = p.collections.filter((x) => x.parentId === c.id);
   const [all, setAll] = useState(false);
   const shown = all ? inside : inside.slice(0, INSIDE_FIRST);
-  const { onMenu, onSavesEnd } = p;
+  const { onMenu, onSavesEnd, hidden } = p;
+  const up = parent
+    ? { name: displayName(parent), href: collectionView(parent.id), go: () => p.onOpen(parent) }
+    : hidden && { name: "Hidden", href: "hidden", go: hidden.onUp };
   const title = (
     <HeadName
       up={
         // Where a collection inside another is, as its shelf says it.
-        parent && {
-          name: displayName(parent),
+        up && {
+          name: up.name,
           way: (words) => (
             <a
-              href={`#${collectionView(parent.id)}`}
+              href={`#${up.href}`}
               draggable={false}
               onClick={(e) => {
                 e.preventDefault();
-                p.onOpen(parent);
+                up.go();
               }}
             >
               {words}
@@ -117,7 +123,8 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
       )}
       <div className="sq-shell-head-facts">
         {/* An empty collection's page says so in its middle; "0 items" would say it twice. */}
-        {c.itemCount > 0 || p.narrowed ? <span>{facts}</span> : null}
+        {own > 0 || p.narrowed ? <span>{facts}</span> : null}
+        {hidden ? <HiddenSign with={parent} onUnhide={hidden.onUnhide} /> : null}
         {onSavesEnd ? <SavesHere onEnd={onSavesEnd} /> : null}
         {inside.length > 0 ? (
           <nav className="sq-shell-head-inside" aria-label={`Inside ${fullName(c)}`}>
@@ -128,7 +135,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
                   key={x.id}
                   href={`#${id}`}
                   className="sq-shell-head-link"
-                  aria-label={`${fullName(x)}, ${plural(x.itemCount, "item")}`}
+                  aria-label={`${fullName(x)}, ${plural(shownItems(x), "item")}`}
                   // Saves dragged here are added to it, as on its row in the sidebar.
                   data-drop={id}
                   draggable={false}
@@ -141,7 +148,7 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
                     <CollectionPicture id={x.id} />
                   </span>
                   <span className="sq-shell-head-link-name">{fullName(x)}</span>
-                  <span className="sq-shell-head-count">{x.itemCount.toLocaleString()}</span>
+                  <span className="sq-shell-head-count">{shownItems(x).toLocaleString()}</span>
                 </a>
               );
             })}

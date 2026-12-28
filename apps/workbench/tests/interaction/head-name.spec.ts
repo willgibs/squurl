@@ -29,7 +29,7 @@ async function inside(page: Page, named: { up?: string; own?: string }): Promise
   await openStory(page, "app-collections--opened-parent");
   await page
     .getByRole("navigation", { name: "Inside Typography" })
-    .getByRole("link", { name: "Motion, 2 items" })
+    .getByRole("link", { name: "Motion, 1 item" })
     .click();
   await expect(name(page)).toHaveText("Typography / Motion");
   // Nothing under the pointer lights as the name changes.

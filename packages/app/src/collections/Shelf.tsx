@@ -53,7 +53,7 @@ const NEAR = 300;
 
 /** What a menu hangs from: the pointer's point, or the button or name it was asked for on. */
 export type MenuAnchor = Element | { getBoundingClientRect(): DOMRect };
-const pointAt = (x: number, y: number): MenuAnchor => ({
+export const pointAt = (x: number, y: number): MenuAnchor => ({
   getBoundingClientRect: () => new DOMRect(x, y, 0, 0),
 });
 
@@ -368,6 +368,27 @@ function Strip(p: StripProps): ReactElement {
       {left > 1 ? edge(-1) : null}
       {left < most - 1 ? edge(1) : null}
     </div>
+  );
+}
+
+/** One picture of a collection, where another place than its shelf shows a few of them. */
+export function ShelfPicture({
+  row,
+  at,
+  h,
+  shelves,
+  mediaOf,
+}: ShelfDrawing & { row: ShelfItems["rows"][number]; at: PicturePlace; h: number }): ReactElement {
+  return (
+    <Picture
+      id={row[0]}
+      color={cssColor(row[3])}
+      at={at}
+      h={h}
+      record={shelves.record(row[0])}
+      shelves={shelves}
+      mediaOf={mediaOf}
+    />
   );
 }
 

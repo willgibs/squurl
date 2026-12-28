@@ -26,6 +26,8 @@ export interface RowMenuProps {
   at: RowMenuAt | null;
   onClose(): void;
   collections: readonly Collection[];
+  /** Those out of sight. */
+  hidden: readonly Collection[];
   savesTo: CollectionID | null;
   ctl: CollectionsController;
   searches: readonly KeptSearch[];
@@ -57,6 +59,9 @@ export function RowMenu(p: RowMenuProps): ReactElement {
   };
   const of = at?.of;
   const own = coreOrder(p.collections);
+  const isHidden = of !== undefined && p.hidden.some((c) => c.id === of.id);
+  // Hidden with the one it lies in, it comes back with that one.
+  const isWith = (c: Collection) => isHidden && !c.hiddenAt;
   return (
     <>
       <Menu open={at !== null} onOpenChange={(open) => !open && p.onClose()}>
@@ -85,7 +90,7 @@ export function RowMenu(p: RowMenuProps): ReactElement {
         ) : (
           <CollectionMenu
             state={{ collection: of, anchor: at.anchor }}
-            canMove
+            canMove={!isHidden}
             {...siblingPlace(own, of.id)}
             finalFocus={back}
             onOpen={at.onPage ? undefined : () => p.onOpen(of)}
@@ -107,9 +112,15 @@ export function RowMenu(p: RowMenuProps): ReactElement {
               const to = siblingIndex(own, of.id, by);
               if (to !== null) void ctl.move(of, own, to);
             }}
-            all={p.collections}
-            onNest={(parent) => void ctl.nest(of, parent)}
-            onDelete={() => void ctl.remove(of, p.collections)}
+            all={isHidden ? p.hidden : p.collections}
+            onNest={isHidden ? undefined : (parent) => void ctl.nest(of, parent)}
+            isHidden={isHidden}
+            onHide={
+              isWith(of)
+                ? undefined
+                : () => void (isHidden ? ctl.unhide(of) : ctl.hide(of, p.collections))
+            }
+            onDelete={() => void ctl.remove(of, isHidden ? p.hidden : p.collections)}
           />
         )}
       </Menu>

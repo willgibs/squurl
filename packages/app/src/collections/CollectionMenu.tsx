@@ -40,6 +40,8 @@ export function CollectionMenu({
   onMove,
   all,
   onNest,
+  onHide,
+  isHidden = false,
   onDelete,
 }: {
   state: { collection: Collection; anchor: MenuAnchor };
@@ -66,7 +68,12 @@ export function CollectionMenu({
   onMove(delta: number): void;
   /** Every collection, for Move into. */
   all: readonly Collection[];
-  onNest(parent: Collection | null): void;
+  /** Absent for a hidden one, which comes back to where it was. */
+  onNest: ((parent: Collection | null) => void) | undefined;
+  /** Hides it, or brings it back; absent for one that is hidden with the one around it. */
+  onHide: (() => void) | undefined;
+  /** It is out of sight. */
+  isHidden?: boolean;
   onDelete(): void;
 }): ReactElement {
   // The collection as the list has it now (a move into another may have changed it).
@@ -117,36 +124,39 @@ export function CollectionMenu({
             Move Down
           </MenuItem>
         </>
-      ) : (
+      ) : onNest ? (
         <MenuSeparator />
-      )}
-      <MenuSubmenu label="Move Into" disabled={holdsOthers}>
-        <MenuItem
-          icon={tick(!c.parentId)}
-          checked={!c.parentId}
-          checkbox
-          disabled={!c.parentId}
-          onClick={() => onNest(null)}
-        >
-          Top Level
-        </MenuItem>
-        {into.length > 0 ? <MenuSeparator /> : null}
-        {into.map((x) => (
+      ) : null}
+      {onNest ? (
+        <MenuSubmenu label="Move Into" disabled={holdsOthers}>
           <MenuItem
-            key={x.id}
-            icon={tick(x.id === c.parentId)}
-            checked={x.id === c.parentId}
+            icon={tick(!c.parentId)}
+            checked={!c.parentId}
             checkbox
-            label={displayName(x)}
-            onClick={() => {
-              if (x.id !== c.parentId) onNest(x);
-            }}
+            disabled={!c.parentId}
+            onClick={() => onNest(null)}
           >
-            {displayName(x)}
+            Top Level
           </MenuItem>
-        ))}
-      </MenuSubmenu>
+          {into.length > 0 ? <MenuSeparator /> : null}
+          {into.map((x) => (
+            <MenuItem
+              key={x.id}
+              icon={tick(x.id === c.parentId)}
+              checked={x.id === c.parentId}
+              checkbox
+              label={displayName(x)}
+              onClick={() => {
+                if (x.id !== c.parentId) onNest(x);
+              }}
+            >
+              {displayName(x)}
+            </MenuItem>
+          ))}
+        </MenuSubmenu>
+      ) : null}
       <MenuSeparator />
+      {onHide ? <MenuItem onClick={onHide}>{isHidden ? "Unhide" : "Hide"}</MenuItem> : null}
       <MenuItem {...key("⌫")} onClick={onDelete}>
         Delete Collection
       </MenuItem>

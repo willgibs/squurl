@@ -13,6 +13,8 @@ import {
   coreOrder,
   createCollection,
   deleteCollection,
+  hideCollection,
+  type ItemChange,
   isSiblingsChanged,
   LIMITS,
   LibraryStore,
@@ -24,6 +26,7 @@ import {
   siblingIndex,
   siblingPlace,
   undo,
+  unhideCollection,
   updateCollection,
   withOptimisticCollections,
 } from "./index.ts";
@@ -416,6 +419,44 @@ describe("review: optimistic changes in flight", () => {
       expect(list.find((c) => c.id === x.id)?.color).toBe("#e4422b");
       expect(list.find((c) => c.id === y.id)?.name).toBe("From an agent");
     });
+    store.dispose();
+  });
+});
+
+describe("a collection that is hidden", () => {
+  it("has whatever shows items read them again, and again when it is back", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const client = connect(lib);
+    const { collection } = await client.call("collections.create", { name: "Northlight" });
+    await client.call("items.add", {
+      inputs: [
+        { kind: "note", text: "harbor" },
+        { kind: "note", text: "pier" },
+      ],
+      collectionId: collection.id,
+    });
+    const store = new LibraryStore(client, { debounceMs: 0 });
+    await store.start();
+    const heard: ItemChange[] = [];
+    store.onItemsChanged((change) => heard.push(change));
+    // Nothing went or came at the first read.
+    expect(heard).toEqual([]);
+    expect(store.getSnapshot().info?.itemCount).toBe(7);
+
+    await hideCollection(client, collection.id);
+    await vi.waitFor(() => expect(heard).toMatchObject([{ truncated: true, atOnce: true }]));
+    await vi.waitFor(() => expect(store.getSnapshot().info?.itemCount).toBe(5));
+
+    // One that stays hidden and changes its name takes nothing out of sight.
+    await updateCollection(client, collection.id, { name: "Northern Light" });
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().hidden).toMatchObject([{ name: "Northern Light" }]),
+    );
+    expect(heard).toHaveLength(1);
+
+    await unhideCollection(client, collection.id);
+    await vi.waitFor(() => expect(heard).toHaveLength(2));
+    await vi.waitFor(() => expect(store.getSnapshot().info?.itemCount).toBe(7));
     store.dispose();
   });
 });

@@ -77,6 +77,7 @@ export {
   coreOrder,
   createCollection,
   deleteCollection,
+  hideCollection,
   isSiblingsChanged,
   moveCollection,
   type ReorderPlan,
@@ -84,6 +85,7 @@ export {
   reorderPlan,
   siblingIndex,
   siblingPlace,
+  unhideCollection,
   updateCollection,
   withChildren,
 } from "./collections.ts";
