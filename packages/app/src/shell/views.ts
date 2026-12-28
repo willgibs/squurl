@@ -51,6 +51,8 @@ export const CARD_SIZE_LABELS: Record<CardSize, string> = {
 };
 
 /** Everything in a view at once, by color: the name of its button and its command. */
+/** The sidebar's button: while it shows, and while it is hidden. */
+export const RAIL_TOGGLE = ["Hide Sidebar", "Show Sidebar"] as const;
 export const SEE_EVERYTHING = "See Everything";
 /** Of what stands in the window then: one picture to save, copy, share or drag out. */
 export const KEEP_AS_PICTURE = "Keep as Picture";

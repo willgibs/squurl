@@ -34,6 +34,8 @@ export interface InspectorPlacing {
 /** Whether the Inspector is there in the focused view (inspectorPlace.ts), and its keys' verbs. */
 export function useInspectorPlace(
   root: RefObject<HTMLElement | null>,
+  /** The stage stands in the page, whose width decides: it comes just after the first screen. */
+  here: boolean,
   open: boolean,
 ): InspectorPlacing {
   const id = useId();
@@ -45,10 +47,10 @@ export function useInspectorPlace(
   now.current = { choice, once, shown };
 
   useLayoutEffect(() => {
-    const layer = root.current?.querySelector<HTMLElement>(".sq-morph");
+    const layer = here ? root.current?.querySelector<HTMLElement>(".sq-morph") : null;
     if (!layer) return;
     return onResize([layer], () => setNarrow(!inspectorShown(layer.clientWidth, null)));
-  }, [root]);
+  }, [root, here]);
 
   useEffect(() => {
     if (!open) setOnce(false);

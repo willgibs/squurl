@@ -5,13 +5,11 @@ import type { Collection, Item, ItemID } from "@squurl/api/types";
 import type { BoardView } from "@squurl/canvas";
 import { modalOpen } from "@squurl/ui";
 import { type RefObject, useEffect, useEffectEvent } from "react";
-import { boardKey } from "../boards/keys.ts";
 import type { GridHandle } from "../grid/index.ts";
 import type { RediscoverPlace } from "../rediscover/useRediscover.ts";
-import { sortKey } from "../sort/keys.ts";
 import type { Sort } from "../sort/useSort.ts";
 import { isMeta, isTextField, take } from "./keys.ts";
-import { stageKey } from "./stageKeys.ts";
+import { boardPart, sortPart, stagePart } from "./parts.ts";
 import type { EverythingState } from "./useEverything.ts";
 import type { FileCommands } from "./useFileCommands.ts";
 import type { InspectorPlacing } from "./useInspectorPlace.ts";
@@ -72,7 +70,7 @@ export function useShellKeys(o: {
     }
     const { session } = o.sort;
     if (session) {
-      sortKey(e, {
+      sortPart.ready()?.sortKey(e, {
         session,
         collections: o.collections,
         stage,
@@ -86,7 +84,7 @@ export function useShellKeys(o: {
       return;
     }
     if (stage.id !== null) {
-      stageKey(e, { stage, inspector: o.inspector, focusByKey: o.focusByKey });
+      stagePart.ready()?.stageKey(e, { stage, inspector: o.inspector, focusByKey: o.focusByKey });
       return;
     }
     // Space in the grid is Quick Look where the host has it; Return still opens the save.
@@ -144,7 +142,7 @@ export function useShellKeys(o: {
     if (isTextField(t)) return;
     if (o.board && stage.id === null) {
       const { view: board, tidy, close } = o.board;
-      boardKey(e, {
+      boardPart.ready()?.boardKey(e, {
         view: board.current,
         close,
         undo: o.undoLatest,

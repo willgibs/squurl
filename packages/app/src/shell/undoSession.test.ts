@@ -1,7 +1,8 @@
 import type { ActivityID, BatchID, BoardID } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
 import { expect, it, vi } from "vitest";
-import { LONG_MS, type Toasts, UndoSession } from "./useUndoLog.ts";
+import { LONG_MS, UndoSession } from "./undoSession.ts";
+import type { Toasts } from "./useUndoLog.ts";
 
 /**
  * A core that keeps numbers by name. Each change says what it was before; undoing one is a change

@@ -21,8 +21,8 @@ export const settingsPart = lazyPart(() => import("./Settings.tsx"));
 export const pairingPromptPart = lazyPart(() =>
   import("./Pairing.tsx").then((m) => m.PairingPrompt),
 );
-/** The focused view, with its player and its pages; and the inspector beside it. */
-export const focusStagePart = lazyPart(() => import("./FocusStage.tsx").then((m) => m.FocusStage));
+/** The focused view, with its flight, its player and its pages; and the inspector beside it. */
+export const stagePart = lazyPart(() => import("./stagePart.ts"));
 export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) => m.Inspector));
 /** Rediscover: its rule, its page, and what stands around a save there. */
 export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
@@ -92,7 +92,7 @@ export const SHELL_PARTS = [
   palettePart,
   settingsPart,
   pairingPromptPart,
-  focusStagePart,
+  stagePart,
   inspectorPart,
   rediscoverPart,
   runsPart,

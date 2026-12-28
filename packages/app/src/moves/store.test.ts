@@ -3,7 +3,7 @@ import { CoreError, createCoreClient, inProcessTransport } from "@squurl/core-cl
 import { MOCK_GIVEN, type MockFile, MockLibrary } from "@squurl/core-mock";
 import { createToastManager } from "@squurl/ui";
 import { expect, test, vi } from "vitest";
-import { UndoSession } from "../shell/useUndoLog.ts";
+import { UndoSession } from "../shell/undoSession.ts";
 import { MovesStore } from "./store.ts";
 
 const many = (folder: string, n: number): MockFile[] =>

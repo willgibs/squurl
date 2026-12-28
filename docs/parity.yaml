@@ -694,7 +694,7 @@ features:
       - native/Tests/SquurlShellTests/BoardPictureCommandTests.swift
       - native/Tests/SquurlShellTests/BoardPainterTests.swift
       - packages/app/src/boards/boards.test.ts
-      - packages/app/src/shell/useUndoLog.test.ts
+      - packages/app/src/shell/undoSession.test.ts
       - packages/data/src/boards.test.ts
       - native/App/scripts/smoke.sh
   - id: boards.credits

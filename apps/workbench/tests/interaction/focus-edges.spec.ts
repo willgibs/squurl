@@ -82,7 +82,7 @@ test("a note double-clicked before the focused view's part has arrived opens onc
   const released = new Promise<void>((r) => {
     release = r;
   });
-  await page.route("**/assets/FocusStage-*.js", async (route) => {
+  await page.route("**/assets/stagePart-*.js", async (route) => {
     await released;
     await route.continue();
   });
