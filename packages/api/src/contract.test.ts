@@ -17,6 +17,7 @@ import { icuPattern } from "../codegen/swift.ts";
 import { commandTable } from "../generated/commands.gen.ts";
 import {
   API_VERSION,
+  BoardsMovieParams,
   BoardsPdfParams,
   COLOR_MATCH_DISTANCE,
   COLOR_MATCH_MIN_SHARE,
@@ -126,6 +127,16 @@ test("a board's PDF is the app's alone: it has a ground, and MCP does not name i
   expect(BoardsPdfParams.safeParse({ id, credits: true }).success).toBe(true);
 });
 
+test("a board's movie and what plays on it are the app's alone", () => {
+  for (const name of ["boards.movie", "boards.loops"] as const)
+    expect(commandTable[name]).toMatchObject({ mcp: false, mutates: false, scope: "read" });
+  const id = "brd_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+  expect(BoardsMovieParams.safeParse({ id }).success).toBe(true);
+  expect(BoardsMovieParams.safeParse({ id, shape: "tall", pace: "quick" }).success).toBe(true);
+  expect(BoardsMovieParams.safeParse({ id, background: "none" }).success).toBe(false);
+  expect(BoardsMovieParams.safeParse({ id, shape: "4:3" }).success).toBe(false);
+});
+
 test("a visit to a link's page is never MCP's, and its undo needs what giving a picture needs", () => {
   expect(commandTable["items.fetchPicture"]).toMatchObject({
     mcp: false,
@@ -196,7 +207,7 @@ test("the layer of the 0.1 commands is the core; the service holds clients, inbo
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension.", "place."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(76);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(78);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

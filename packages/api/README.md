@@ -141,7 +141,7 @@ from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `no
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, `not_own_save` (`items.amendSave`), `person_only` (a `moves` command, a change to a kept search, `descriptions.removeAll`,
-`collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `view.set`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
+`collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `boards.movie`, `boards.loops`, `view.set`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered; `disk_away`, `not_there` or `moving` while the
@@ -1615,6 +1615,21 @@ An empty board is CONFLICT `board_empty`; one with more than `BOARD_PDF_PAGES_MA
 CONFLICT `board_too_large`, with `details.pages` and `details.most`. Only clients of kind `app` may
 use it: any other gets SCOPE_DENIED `app_only`, whatever its scopes, and it is not in MCP. The answer
 names no file: the app hands the PDF to the person, who says where it goes.
+
+**A board's movie.** `boards.movie` makes a movie of a board to be handed to someone (contract 1.1.0):
+the way Present goes, from stop to stop, with the videos and animated pictures playing in their places.
+It is an MP4 (H.264, 60 pictures a second, no sound) in one of three shapes, 1080 pixels on the shorter
+side, and begins and ends at rest. A stop stays about as long as it takes to look at it, by `pace`, and
+one where something plays for as long as that takes once, up to 12 seconds (6 when `quick`). Items in
+the Trash are shown like any other, and so are hidden ones, as on the board, in its picture and in its
+PDF. Of a board with frames only what lies on one is in the movie: what is beside them is not seen on the
+way past it either. What cannot be played stands as its picture and is in `stands`.
+
+An empty board is CONFLICT `board_empty`; a movie longer than `BOARD_MOVIE_SECONDS_MAX` (180) seconds is
+CONFLICT `board_too_large`, with `details.seconds` and `details.most`; a disk without room for
+it is CONFLICT `no_room`. `boards.loops` says beforehand what plays in a board's movie and for how long
+(`loops`), and what cannot (`stands`), so that the app can say how long it would be. Both are for clients
+of kind `app` alone, as `boards.pdf` is.
 
 ## Bringing in folders
 

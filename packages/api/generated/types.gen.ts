@@ -316,6 +316,19 @@ export interface BoardItemPatch {
 export type BoardLayout = "rows" | "columns" | "grid";
 export const BoardLayoutValues = ["rows", "columns", "grid"] as const;
 
+export interface BoardLoop {
+  itemId: ItemID;
+  seconds: number;
+}
+
+/** How long each stop stays: long enough to look at everything, or to see what it is. */
+export type BoardMoviePace = "calm" | "quick";
+export const BoardMoviePaceValues = ["calm", "quick"] as const;
+
+/** 1920 by 1080, 1080 by 1080 or 1080 by 1920 pixels. */
+export type BoardMovieShape = "wide" | "square" | "tall";
+export const BoardMovieShapeValues = ["wide", "square", "tall"] as const;
+
 /** A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it. */
 export interface BoardNode {
   id: NodeID;
@@ -536,6 +549,30 @@ export interface BoardsListParams {
 export interface BoardsListResult {
   boards: Board[];
   items: BoardItem[];
+}
+
+export interface BoardsLoopsParams {
+  id: BoardID;
+}
+
+export interface BoardsLoopsResult {
+  loops: BoardLoop[];
+  stands: ItemID[];
+}
+
+export interface BoardsMovieParams {
+  id: BoardID;
+  background?: BoardPageBackground | undefined;
+  shape?: BoardMovieShape | undefined;
+  pace?: BoardMoviePace | undefined;
+}
+
+export interface BoardsMovieResult {
+  width: number;
+  height: number;
+  seconds: number;
+  bytes: number;
+  stands: ItemID[];
 }
 
 export interface BoardsPdfParams {

@@ -1125,6 +1125,39 @@
       ],
       "type": "string"
     },
+    "BoardLoop": {
+      "properties": {
+        "itemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "seconds": {
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "required": [
+        "itemId",
+        "seconds"
+      ],
+      "type": "object"
+    },
+    "BoardMoviePace": {
+      "description": "How long each stop stays: long enough to look at everything, or to see what it is.",
+      "enum": [
+        "calm",
+        "quick"
+      ],
+      "type": "string"
+    },
+    "BoardMovieShape": {
+      "description": "1920 by 1080, 1080 by 1080 or 1080 by 1920 pixels.",
+      "enum": [
+        "wide",
+        "square",
+        "tall"
+      ],
+      "type": "string"
+    },
     "BoardNode": {
       "description": "A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it.",
       "properties": {
@@ -1922,6 +1955,96 @@
       "required": [
         "boards",
         "items"
+      ],
+      "type": "object"
+    },
+    "BoardsLoopsParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsLoopsResult": {
+      "properties": {
+        "loops": {
+          "items": {
+            "$ref": "#/$defs/BoardLoop"
+          },
+          "type": "array"
+        },
+        "stands": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "loops",
+        "stands"
+      ],
+      "type": "object"
+    },
+    "BoardsMovieParams": {
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/BoardPageBackground"
+        },
+        "id": {
+          "$ref": "#/$defs/BoardID"
+        },
+        "pace": {
+          "$ref": "#/$defs/BoardMoviePace"
+        },
+        "shape": {
+          "$ref": "#/$defs/BoardMovieShape"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "BoardsMovieResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "seconds": {
+          "maximum": 180,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "stands": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "seconds",
+        "bytes",
+        "stands"
       ],
       "type": "object"
     },

@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "BoardID": {
+      "description": "A board: \"brd_\" and a 26-character ULID.",
+      "pattern": "^brd_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "brd"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Say which items on a board play and how long each takes before it begins again, and which cannot be played: what a movie of the board is as long as. Only the app.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/BoardID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "boards.loops",
+  "type": "object"
+}

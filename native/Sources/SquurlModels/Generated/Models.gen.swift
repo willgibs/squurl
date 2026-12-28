@@ -1686,6 +1686,33 @@ extension API {
         case grid = "grid"
     }
 
+    public struct BoardLoop: APIPayload {
+        public var itemId: ItemID
+        public var seconds: Double
+
+        public init(itemId: ItemID, seconds: Double) {
+            self.itemId = itemId
+            self.seconds = seconds
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.seconds), at: path + ".seconds", min: 0.01, into: &issues)
+        }
+    }
+
+    /// How long each stop stays: long enough to look at everything, or to see what it is.
+    public enum BoardMoviePace: String, Codable, Hashable, Sendable, CaseIterable {
+        case calm = "calm"
+        case quick = "quick"
+    }
+
+    /// 1920 by 1080, 1080 by 1080 or 1080 by 1920 pixels.
+    public enum BoardMovieShape: String, Codable, Hashable, Sendable, CaseIterable {
+        case wide = "wide"
+        case square = "square"
+        case tall = "tall"
+    }
+
     /// A thing on a board: a box, and exactly one of item, text, color, arrow or frame. With none of them it is of a kind this client does not know: keep its place, let it be moved, ordered and removed, and never copy it.
     public struct BoardNode: APIPayload {
         public var id: NodeID
@@ -2870,6 +2897,96 @@ extension API {
             for (i0, e0) in self.items.enumerated() {
                 e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
             }
+        }
+    }
+
+    public struct BoardsLoopsParams: APIPayload {
+        public var id: BoardID
+
+        public init(id: BoardID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct BoardsLoopsResult: APIPayload {
+        public var loops: [BoardLoop]
+        public var stands: [ItemID]
+
+        public init(loops: [BoardLoop], stands: [ItemID]) {
+            self.loops = loops
+            self.stands = stands
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.loops.enumerated() {
+                e0.validate(at: path + ".loops" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct BoardsMovieParams: APIPayload {
+        public var id: BoardID
+        public var background: BoardPageBackground?
+        public var shape: BoardMovieShape?
+        public var pace: BoardMoviePace?
+
+        public init(id: BoardID, background: BoardPageBackground? = nil, shape: BoardMovieShape? = nil, pace: BoardMoviePace? = nil) {
+            self.id = id
+            self.background = background
+            self.shape = shape
+            self.pace = pace
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case background
+            case shape
+            case pace
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BoardID.self, forKey: .id)
+            self.background = try c.decodeAbsentOrValue(BoardPageBackground.self, forKey: .background)
+            self.shape = try c.decodeAbsentOrValue(BoardMovieShape.self, forKey: .shape)
+            self.pace = try c.decodeAbsentOrValue(BoardMoviePace.self, forKey: .pace)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(background, forKey: .background)
+            try c.encodeIfPresent(shape, forKey: .shape)
+            try c.encodeIfPresent(pace, forKey: .pace)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct BoardsMovieResult: APIPayload {
+        public var width: Int
+        public var height: Int
+        public var seconds: Double
+        public var bytes: Int
+        public var stands: [ItemID]
+
+        public init(width: Int, height: Int, seconds: Double, bytes: Int, stands: [ItemID]) {
+            self.width = width
+            self.height = height
+            self.seconds = seconds
+            self.bytes = bytes
+            self.stands = stands
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.width), at: path + ".width", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.seconds), at: path + ".seconds", min: 0.01, max: 180, into: &issues)
+            APICheck.number(Double(self.bytes), at: path + ".bytes", min: 1, max: 9007199254740991, into: &issues)
         }
     }
 

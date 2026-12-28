@@ -2,6 +2,7 @@
 // (@squurl/api/board-layout); what a row change means for a board is in board-rows.ts.
 import {
   BOARD_COORD_MAX,
+  BOARD_MOVIE_SECONDS_MAX,
   BOARD_NODES_MAX,
   BOARD_PDF_PAGES_MAX,
   BOARD_PICTURE_MAX_SIDE,
@@ -66,6 +67,36 @@ const KINDS = ["item", "text", "color", "arrow", "frame"] as const;
 /** Whether a crop ends inside its picture: a millionth over is rounding. */
 export const fitsPicture = (crop: BoardCrop): boolean =>
   crop.x + crop.w <= 1.000001 && crop.y + crop.h <= 1.000001;
+
+/** Whether a frame shows a thing: it holds it, or the thing lies there and belongs to none. */
+const showsIn = (f: BoardNodeRow) => (n: BoardNodeRow) => {
+  const [x, y] = [n.x + n.w / 2, n.y + n.h / 2];
+  const within = x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h;
+  return !n.frame && (n.frameId ? n.frameId === f.id : within);
+};
+function onlyApp(client: Context["client"], message: string): void {
+  if (client.kind !== "app") throw new MockError("SCOPE_DENIED", message, { reason: "app_only" });
+}
+/**
+ * What plays among those of these that are in a movie, which with frames is only what lies on one, as long as its record says. An animated picture's says nothing, and it runs
+ * for two seconds here; a video without a length is one that cannot be played.
+ */
+function playsOn(lib: MockLibrary, nodes: readonly BoardNodeRow[]): ResultOf<"boards.loops"> {
+  const framed = nodes.filter((n) => nodes.some((f) => f.frame && showsIn(f)(n)));
+  const seen = framed.length > 0 ? framed : nodes;
+  const ids = [...new Set(seen.flatMap((n) => n.itemId ?? []))].sort();
+  const moving = ids.flatMap((id) => {
+    const item = lib.tables.item.get(id);
+    return item?.kind === "video" || item?.kind === "gif" ? [item] : [];
+  });
+  return {
+    loops: moving.flatMap((i) => {
+      const seconds = i.duration ?? (i.kind === "gif" ? 2 : 0);
+      return seconds > 0 ? [{ itemId: i.id, seconds }] : [];
+    }),
+    stands: moving.flatMap((i) => (i.kind === "gif" || i.duration ? [] : [i.id])),
+  };
+}
 
 function board(lib: MockLibrary, id: BoardID): BoardRow {
   const row = lib.tables.board.get(id);
@@ -927,23 +958,14 @@ export const boardHandlers: {
   },
 
   "boards.pdf": ({ lib, client }, p) => {
-    if (client.kind !== "app") {
-      throw new MockError("SCOPE_DENIED", "only the app makes a PDF of a board", {
-        reason: "app_only",
-      });
-    }
+    onlyApp(client, "only the app makes a PDF of a board");
     const nodes = nodesOf(lib, board(lib, p.id).id);
     if (nodes.length === 0) {
       throw new MockError("CONFLICT", "nothing on this board to draw", { reason: "board_empty" });
     }
-    const holds = (f: BoardNodeRow) => (n: BoardNodeRow) => {
-      const [x, y] = [n.x + n.w / 2, n.y + n.h / 2];
-      const within = x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h;
-      return !n.frame && (n.frameId ? n.frameId === f.id : within);
-    };
-    const frames = nodes.filter((f) => f.frame && nodes.some(holds(f)));
+    const frames = nodes.filter((f) => f.frame && nodes.some(showsIn(f)));
     const shown =
-      frames.length === 0 ? nodes : nodes.filter((n) => frames.some((f) => holds(f)(n)));
+      frames.length === 0 ? nodes : nodes.filter((n) => frames.some((f) => showsIn(f)(n)));
     // How long a list the interface makes of them is not known here: one page stands for it.
     const credited =
       p.credits === true &&
@@ -960,5 +982,32 @@ export const boardHandlers: {
       });
     }
     return { pages, bytes: 1 };
+  },
+
+  "boards.movie": ({ lib, client }, p) => {
+    onlyApp(client, "only the app makes a movie of a board");
+    const nodes = nodesOf(lib, board(lib, p.id).id);
+    if (!nodes.some((n) => !n.frame)) {
+      throw new MockError("CONFLICT", "nothing on this board to show", { reason: "board_empty" });
+    }
+    // How long a stop stays is the interface's to say: here each frame counts for a few seconds.
+    const each = p.pace === "quick" ? 2 : 4;
+    const seconds =
+      Math.max(1, nodes.filter((f) => f.frame && nodes.some(showsIn(f))).length) * each;
+    if (seconds > BOARD_MOVIE_SECONDS_MAX) {
+      throw new MockError("CONFLICT", `a movie is ${BOARD_MOVIE_SECONDS_MAX} seconds at most`, {
+        reason: "board_too_large",
+        seconds,
+        most: BOARD_MOVIE_SECONDS_MAX,
+      });
+    }
+    const [width, height] = { wide: [1920, 1080], square: [1080, 1080], tall: [1080, 1920] }[
+      p.shape ?? "wide"
+    ] as [number, number];
+    return { width, height, seconds, bytes: 1, stands: playsOn(lib, nodes).stands };
+  },
+  "boards.loops": ({ lib, client }, p) => {
+    onlyApp(client, "only the app makes a movie of a board");
+    return playsOn(lib, nodesOf(lib, board(lib, p.id).id));
   },
 };
