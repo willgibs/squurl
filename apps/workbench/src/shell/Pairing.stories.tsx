@@ -1,7 +1,7 @@
 // Pairing end to end on the mock core: an agent connects unpaired and asks to pair, the mock
 // service lists the request, and the app shows the panel and answers through
 // clients.answerPairing. The interaction tests drive it through `window.__pairingMock`.
-import type { ClientRecord, PairingRequest } from "@squurl/api/types";
+import type { AgentAppSetup, ClientRecord, PairingRequest } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
 import "@squurl/app/styles.css";
 import {
@@ -13,6 +13,7 @@ import {
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
+import { drawnIcon } from "./drawnIcons.ts";
 import { storyMediaUrl } from "./fakeHost.ts";
 
 declare global {
@@ -36,6 +37,7 @@ declare global {
 }
 
 const plainHost: HostServices = { mediaUrl: storyMediaUrl };
+const iconHost: HostServices = { ...plainHost, appIcon: drawnIcon };
 
 /** Where the sample requests' programs live, as the service would resolve them. */
 function pathFor(name: string): string {
@@ -49,10 +51,13 @@ function pathFor(name: string): string {
 function PairingStory({
   ask = [],
   refuseList = false,
+  startedBy,
 }: {
   ask?: string[];
   /** The core has no app-level service (the Mac app today): clients.list is refused. */
   refuseList?: boolean;
+  /** What started those that ask, as macOS would say; the host then has icons. */
+  startedBy?: AgentAppSetup;
 }): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true }); // agents may ask
@@ -88,7 +93,8 @@ function PairingStory({
       }) as CoreClient["call"],
     };
     const request = (name: string) => {
-      library.connect({ kind: "agent", name, state: "pending" });
+      const app = startedBy ? { app: startedBy } : {};
+      library.connect({ kind: "agent", name, state: "pending", ...app });
       // Nothing announces a request; a paired agent connecting sends client.presence, which
       // the app takes as a hint to read the list again.
       library.connect({ kind: "agent", name: "Story agent" }).close();
@@ -113,7 +119,7 @@ function PairingStory({
     };
     return { client };
   });
-  return <App client={env.client} host={plainHost} />;
+  return <App client={env.client} host={startedBy ? iconHost : plainHost} />;
 }
 
 export default {
@@ -126,6 +132,10 @@ type Story = StoryObj<typeof PairingStory>;
 
 /** Claude Desktop asks to connect while the library is open. */
 export const Request: Story = { args: { ask: ["Claude Desktop"] } };
+/** What macOS says started it decides whose icon it wears (a drawn one), not what it calls itself. */
+export const OwnIcon: Story = {
+  args: { ask: ["Claude Desktop"], startedBy: "claude_desktop" },
+};
 /** Two apps ask at once: the second waits its turn. */
 export const TwoRequests: Story = { args: { ask: ["Claude Desktop", "Cursor"] } };
 /** Nothing pending yet; tests ask through `window.__pairingMock`. */

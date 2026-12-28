@@ -1,7 +1,7 @@
 // Settings on the mock core: Agents, one story per state the boards draw (R4-AgentSettings), plus
 // long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
-import type { BackupFailure, BackupState, ClientID, Event } from "@squurl/api/types";
+import type { AgentAppSetup, BackupFailure, BackupState, ClientID, Event } from "@squurl/api/types";
 import { type HostServices, PreferencesProvider, type UpdateState } from "@squurl/app";
 import { Settings } from "@squurl/app/settings";
 import "@squurl/app/styles.css";
@@ -17,6 +17,7 @@ import {
 import { type ConnectApp, createToastManager, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
+import { drawnIcon } from "./drawnIcons.ts";
 import { storyMediaUrl, storyPreferences, withFakeHost } from "./fakeHost.ts";
 import { APACHE_LICENSES, LONG_LICENSES } from "./licensesFixture.ts";
 import { type TagsFixture, tagsLibrary } from "./tagsFixture.ts";
@@ -33,6 +34,8 @@ interface App {
   label: string;
   kind?: "agent" | "cli";
   scopes?: ("read" | "add" | "organize" | "canvas")[];
+  /** What started it, as macOS would say. */
+  app?: AgentAppSetup;
   /** Keep a session open. */
   connected?: boolean;
   /** It ran a command just now. */
@@ -68,6 +71,8 @@ interface Setup {
   browsers?: "each" | "none" | "long-name" | "unnamed";
   /** The app runs from a temporary place: no browser can be turned on or off (w6). */
   blocked?: boolean;
+  /** The host has icons (drawn ones), of all but Arc, which is not on this Mac. */
+  icons?: boolean;
   /** extension.setBrowser never answers, or is refused as the core refuses it. */
   setBrowser?: "hold" | "fail";
   /** The story turns this browser's switch once the page shows (a change on its way, a refusal). */
@@ -235,9 +240,15 @@ function SettingsStory({
   tags,
   refuseDelete = false,
   refuseHistory = false,
+  icons = false,
 }: Setup) {
   const [host] = useState<HostServices>(() => {
-    const base = { mediaUrl: storyMediaUrl, revealLibrary: noReveal, revealApp: noReveal };
+    const base = {
+      mediaUrl: storyMediaUrl,
+      revealLibrary: noReveal,
+      revealApp: noReveal,
+      ...(icons ? { appIcon: drawnIcon } : {}),
+    };
     // General's Appearance: recorded, never applied, and kept in memory for the story only.
     if (page === "general") {
       const fake = withFakeHost(base, update ? { ...UPDATE_IDLE, ...update } : undefined);
@@ -280,6 +291,7 @@ function SettingsStory({
         name: a.name,
         label: a.label,
         scopes: a.scopes ?? ["read"],
+        ...(a.app ? { app: a.app } : {}),
       });
       const row = lib.service.records.get(c.client.id);
       if (row && a.usedAgo !== undefined) row.lastSeenAt = NOW - a.usedAgo * MINUTE;
@@ -292,7 +304,10 @@ function SettingsStory({
       if (!a.connected) c.close();
       if (a.working) working.push({ id: c.client.id, name: a.name });
     }
-    for (const name of asking) lib.connect({ kind: "agent", name, state: "pending" });
+    for (const name of asking) {
+      const app = icons && name === "VS Code" ? { app: "vscode" as const } : {};
+      lib.connect({ kind: "agent", name, state: "pending", ...app });
+    }
     // The board's numbers (R11-4, w1).
     lib.service.storage = {
       displayPath: storage === "long-path" ? MOCK_LONG_LIBRARY_PATH : "~/Pictures/Squurl Library",
@@ -519,6 +534,22 @@ export const SeveralApps: Story = {
       cursor,
       tool,
       { name: "Kestrel", label: "kestrel", revoked: true, usedAgo: 9 * 24 * 60 },
+    ],
+    asking: ["VS Code"],
+  },
+};
+/**
+ * Apps with their own icons, drawn here. One that calls itself Cursor and was started by nothing known
+ * keeps its letter, and so does a paused one's dimmed row its icon.
+ */
+export const OwnIcons: Story = {
+  args: {
+    icons: true,
+    apps: [
+      { ...claude, app: "claude_desktop" },
+      { ...cursor, app: "cursor", paused: true },
+      { ...cursor, label: "cursor-2" },
+      tool,
     ],
     asking: ["VS Code"],
   },
@@ -786,6 +817,8 @@ export const UpdatesHostileVersion: Story = {
 /** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
 /** A browser with a 64-character name holding a bell: cleaned, and cut with an ellipsis (narrowest). */
+/** Each with its icon, drawn here; the last has none, as one that has left this Mac. */
+export const BrowserIcons: Story = { args: { page: "browser", browsers: "each", icons: true } };
 export const BrowserLongName: Story = {
   args: { page: "browser", browsers: "long-name" },
   tags: ["snap-width-640"],

@@ -5,7 +5,7 @@
 // and the variant names are the ingest lane's `MediaVariant` today. The core lane owns both; when
 // they settle, this function is the only thing in the interface to change.
 
-import type { Item, ItemID } from "@squurl/api/types";
+import type { AgentAppSetup, BrowserId, Item, ItemID } from "@squurl/api/types";
 import type { MediaUse, PageAsk } from "@squurl/app";
 
 /** A mark (a collection's in the sidebar, 18 px) decodes no more than it needs. */
@@ -37,6 +37,11 @@ const SVG = "image/svg+xml";
 
 export const macSmallPictures = (ids: readonly ItemID[], side: number): string =>
   `squurl-media://media/small/${side}?ids=${ids.map(encodeURIComponent).join(",")}`;
+
+/** The icons this Mac has of the agent apps and browsers Settings knows (BRIDGE.md, media). Claude Code
+ * is a command line and has none. */
+export const macAppIcon = (app: AgentAppSetup | BrowserId): string | undefined =>
+  app === "claude_code" ? undefined : `squurl-media://icon/${app}`;
 
 /** Whose media: the library's, or those of a collection file that is looked around in (BRIDGE.md). */
 type Place = "media" | "opened";

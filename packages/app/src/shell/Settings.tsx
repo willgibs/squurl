@@ -273,13 +273,18 @@ function useSettingsFacts(
   return { info, storage, library };
 }
 
-function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
+function view(
+  c: ClientRecord,
+  snap: ClientsSnapshot | null,
+  icon: HostServices["appIcon"],
+): AgentAppView {
   const working = snap?.working ?? new Set<string>();
   return {
     change: snap?.changing.clients.get(c.id),
     id: c.id,
     name: c.name,
     kind: c.kind,
+    icon: c.app && icon?.(c.app),
     level: levelOf(c.scopes),
     boards: boardsOf(c),
     state: c.state,
@@ -768,6 +773,7 @@ export function Settings({
     id: r.requestId,
     name: r.name,
     kind: r.kind,
+    icon: r.app && host.appIcon?.(r.app),
     requestedAt: r.requestedAt,
   }));
 
@@ -906,7 +912,10 @@ export function Settings({
         <BrowserPage
           headingRef={heading}
           status={browsers.snap?.status ?? "loading"}
-          browsers={browsers.snap?.browsers ?? []}
+          browsers={(browsers.snap?.browsers ?? []).map((b) => ({
+            ...b,
+            icon: host.appIcon?.(b.id),
+          }))}
           changing={browsers.snap?.changing}
           blocked={browsers.snap?.blocked ? { title: PLACE_TITLE, text: PLACE_TEXT } : undefined}
           onShowApp={revealApp ? () => void revealApp().catch(() => {}) : undefined}
@@ -984,8 +993,10 @@ export function Settings({
           agentAccess={snap?.agentAccess ?? false}
           agentsPaused={snap?.agentsPaused ?? false}
           registryUnavailable={snap?.registryUnavailable ?? false}
-          apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap))}
-          revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, snap))}
+          apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap, host.appIcon))}
+          revoked={agents
+            .filter((c) => c.state === "revoked")
+            .map((c) => view(c, snap, host.appIcon))}
           requests={requests}
           changing={snap?.changing ?? {}}
           notices={notices}

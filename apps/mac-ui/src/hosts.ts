@@ -29,6 +29,7 @@ import {
   type SquurlBridge,
 } from "@squurl/core-client";
 import {
+  macAppIcon,
   macMediaUrl,
   macPageUrl,
   macSmallPictures,
@@ -459,6 +460,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     visitsPages: true,
     pageUrl: macPageUrl,
     smallPictures: macSmallPictures,
+    appIcon: macAppIcon,
     opened: (id) => ({
       client: createCoreClient(bridgeTransport(bridge, id)),
       mediaUrl: openedMediaUrl,

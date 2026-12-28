@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppTile } from "./AppTile.tsx";
 import { Button } from "./Button.tsx";
 import { holdTabInside } from "./Dialog.tsx";
 import { displayPath, middleTruncatePath } from "./path.ts";
@@ -43,6 +44,8 @@ export interface PairingPanelProps {
    * Untrusted like the name. Missing or unusable: "Unknown file" is shown in its place.
    */
   path?: string | null;
+  /** Address of its own icon, where it is certain which app it is. Absent, its letter stands. */
+  icon?: string | undefined;
   /**
    * An active app already has a name that reads the same (the request's `nameInUse`): one ink
    * line under the caption says so (board R8-4 A).
@@ -106,6 +109,7 @@ export function PairingPanel({
   appName,
   kind = "agent",
   path,
+  icon,
   nameInUse = false,
   level,
   onLevelChange,
@@ -243,13 +247,13 @@ export function PairingPanel({
             <div className="sq-pairing-header">
               <div className="sq-pairing-head">
                 {kind === "cli" ? (
-                  <span className="sq-pairing-tile" data-kind="cli" aria-hidden="true">
+                  <AppTile className="sq-pairing-tile" kind="cli">
                     <Terminal size={22} strokeWidth={2} absoluteStrokeWidth focusable="false" />
-                  </span>
+                  </AppTile>
                 ) : (
-                  <span className="sq-pairing-tile" aria-hidden="true">
+                  <AppTile className="sq-pairing-tile" icon={icon}>
                     {tileLetter(name)}
-                  </span>
+                  </AppTile>
                 )}
                 <div className="sq-pairing-heading">
                   <h2 id={`${id}-title`} className="sq-pairing-title">

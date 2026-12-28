@@ -5,6 +5,7 @@ import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
 import type { PairingLevel, PairingStore } from "@squurl/data";
 import { cleanUntrustedText, PairingPanel } from "@squurl/ui";
 import { type ReactElement, useEffect, useRef, useState } from "react";
+import type { HostServices } from "../host.ts";
 import { usePairingSnapshot } from "./pairingStore.ts";
 
 /**
@@ -17,6 +18,8 @@ export const PAIRING_RECHECK_MS = 2000;
 export interface PairingPromptProps {
   /** The shell's pairing store, shared with Settings; null until it exists. */
   store: PairingStore | null;
+  /** The icon of the app that started the asking program (`HostServices.appIcon`). */
+  icon?: HostServices["appIcon"] | undefined;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
   /** Says that an app is connected: the panel only goes, which nobody hears. */
@@ -32,6 +35,7 @@ function message(error: unknown): string {
 
 export function PairingPrompt({
   store,
+  icon,
   onError,
   announce,
   now,
@@ -110,6 +114,7 @@ export function PairingPrompt({
       open={open}
       appName={shown.name}
       kind={shown.kind}
+      icon={shown.app && icon?.(shown.app)}
       path={shown.executablePath ?? null}
       nameInUse={shown.nameInUse === true}
       level={level}

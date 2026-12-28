@@ -1,9 +1,11 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type {
+  AgentAppSetup,
   BoardBackground,
   BoardID,
   BoardPageBackground,
+  BrowserId,
   CollectionID,
   CollectionsSaveFileResult,
   Item,
@@ -156,6 +158,11 @@ export interface HostServices {
    * look around in before any of it is added. It can be read and not changed, and is gone with the move.
    */
   opened?(id: MoveID): OpenedCollection;
+  /**
+   * Address of the own icon of an agent app or a browser on this Mac. Nothing may be there: the letter
+   * stands until the picture has loaded. Absent, letters stand.
+   */
+  appIcon?(app: AgentAppSetup | BrowserId): string | undefined;
   /** Opens Quick Look on items (Space in the grid). Absent: Space opens the focused view. */
   quickLook?(ids: readonly ItemID[], index: number): void;
   /** Closes Quick Look if it is open. */
