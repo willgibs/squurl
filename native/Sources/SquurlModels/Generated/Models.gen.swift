@@ -359,13 +359,19 @@ extension API {
         public var trashed: Bool
         public var hidden: Bool
         public var picture: AddPicture?
+        public var filed: Bool?
+        public var collectionIds: [CollectionID]?
+        public var note: String?
 
-        public init(index: Int, id: ItemID, trashed: Bool, hidden: Bool, picture: AddPicture? = nil) {
+        public init(index: Int, id: ItemID, trashed: Bool, hidden: Bool, picture: AddPicture? = nil, filed: Bool? = nil, collectionIds: [CollectionID]? = nil, note: String? = nil) {
             self.index = index
             self.id = id
             self.trashed = trashed
             self.hidden = hidden
             self.picture = picture
+            self.filed = filed
+            self.collectionIds = collectionIds
+            self.note = note
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -374,6 +380,9 @@ extension API {
             case trashed
             case hidden
             case picture
+            case filed
+            case collectionIds
+            case note
         }
 
         public init(from decoder: any Decoder) throws {
@@ -383,6 +392,9 @@ extension API {
             self.trashed = try c.decode(Bool.self, forKey: .trashed)
             self.hidden = try c.decode(Bool.self, forKey: .hidden)
             self.picture = try c.decodeAbsentOrValue(AddPicture.self, forKey: .picture)
+            self.filed = try c.decodeAbsentOrValue(Bool.self, forKey: .filed)
+            self.collectionIds = try c.decodeAbsentOrValue([CollectionID].self, forKey: .collectionIds)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -392,10 +404,22 @@ extension API {
             try c.encode(trashed, forKey: .trashed)
             try c.encode(hidden, forKey: .hidden)
             try c.encodeIfPresent(picture, forKey: .picture)
+            try c.encodeIfPresent(filed, forKey: .filed)
+            try c.encodeIfPresent(collectionIds, forKey: .collectionIds)
+            try c.encodeIfPresent(note, forKey: .note)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.index), at: path + ".index", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.filed {
+                APICheck.equal(v, true, at: path + ".filed", into: &issues)
+            }
+            if let v = self.collectionIds {
+                APICheck.count(v.count, at: path + ".collectionIds", max: 20, into: &issues)
+            }
+            if let v = self.note {
+                APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
+            }
         }
     }
 
@@ -3980,6 +4004,21 @@ extension API {
         }
     }
 
+    /// A collection as a message names it: its id, and its name at that moment.
+    public struct CollectionRef: APIPayload {
+        public var id: CollectionID
+        public var name: String
+
+        public init(id: CollectionID, name: String) {
+            self.id = id
+            self.name = name
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
+        }
+    }
+
     public struct CollectionResult: APIPayload {
         public var collection: Collection
         public var activityId: ActivityID?
@@ -4182,9 +4221,28 @@ extension API {
 
     public struct CollectionsListResult: APIPayload {
         public var collections: [Collection]
+        public var savesTo: CollectionID?
 
-        public init(collections: [Collection]) {
+        public init(collections: [Collection], savesTo: CollectionID? = nil) {
             self.collections = collections
+            self.savesTo = savesTo
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case collections
+            case savesTo
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.collections = try c.decode([Collection].self, forKey: .collections)
+            self.savesTo = try c.decodeAbsentOrValue(CollectionID.self, forKey: .savesTo)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(collections, forKey: .collections)
+            try c.encodeIfPresent(savesTo, forKey: .savesTo)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -4379,6 +4437,65 @@ extension API {
             APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
             self.leftOut.validate(at: path + ".leftOut", into: &issues)
             APICheck.number(Double(self.unchecked), at: path + ".unchecked", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// One collection of the library at a time, for every window and every way in, until this is asked again or the collection is deleted. Fails with NOT_FOUND for a collection that is not there.
+    public struct CollectionsSaveHereParams: APIPayload {
+        public var id: CollectionID?
+
+        public init(id: CollectionID?) {
+            self.id = id
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(CollectionID?.self, forKey: .id)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct CollectionsSaveHereResult: APIPayload {
+        public var savesTo: CollectionRef?
+        public var activityId: ActivityID?
+
+        public init(savesTo: CollectionRef? = nil, activityId: ActivityID?) {
+            self.savesTo = savesTo
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case savesTo
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.savesTo = try c.decodeAbsentOrValue(CollectionRef.self, forKey: .savesTo)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(savesTo, forKey: .savesTo)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.savesTo {
+                v.validate(at: path + ".savesTo", into: &issues)
+            }
         }
     }
 
@@ -5495,20 +5612,57 @@ extension API {
         public var kind: WatchedFolderKind
         public var count: Int
         public var itemIds: [ItemID]
+        public var collection: CollectionRef?
 
-        public init(at: Date, folderId: WatchedFolderID, name: String, kind: WatchedFolderKind, count: Int, itemIds: [ItemID]) {
+        public init(at: Date, folderId: WatchedFolderID, name: String, kind: WatchedFolderKind, count: Int, itemIds: [ItemID], collection: CollectionRef? = nil) {
             self.at = at
             self.folderId = folderId
             self.name = name
             self.kind = kind
             self.count = count
             self.itemIds = itemIds
+            self.collection = collection
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case folderId
+            case name
+            case kind
+            case count
+            case itemIds
+            case collection
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.folderId = try c.decode(WatchedFolderID.self, forKey: .folderId)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.kind = try c.decode(WatchedFolderKind.self, forKey: .kind)
+            self.count = try c.decode(Int.self, forKey: .count)
+            self.itemIds = try c.decode([ItemID].self, forKey: .itemIds)
+            self.collection = try c.decodeAbsentOrValue(CollectionRef.self, forKey: .collection)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(folderId, forKey: .folderId)
+            try c.encode(name, forKey: .name)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(count, forKey: .count)
+            try c.encode(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(collection, forKey: .collection)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
             APICheck.number(Double(self.count), at: path + ".count", min: 1, max: 9007199254740991, into: &issues)
             APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
+            if let v = self.collection {
+                v.validate(at: path + ".collection", into: &issues)
+            }
         }
     }
 
@@ -6467,32 +6621,121 @@ extension API {
     public struct ItemsAddResult: APIPayload {
         public var outcomes: [AddOutcome]
         public var activityId: ActivityID?
+        public var collection: CollectionRef?
 
-        public init(outcomes: [AddOutcome], activityId: ActivityID?) {
+        public init(outcomes: [AddOutcome], activityId: ActivityID?, collection: CollectionRef? = nil) {
             self.outcomes = outcomes
             self.activityId = activityId
+            self.collection = collection
         }
 
         private enum CodingKeys: String, CodingKey {
             case outcomes
             case activityId
+            case collection
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.outcomes = try c.decode([AddOutcome].self, forKey: .outcomes)
             self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+            self.collection = try c.decodeAbsentOrValue(CollectionRef.self, forKey: .collection)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(outcomes, forKey: .outcomes)
             try c.encode(activityId, forKey: .activityId)
+            try c.encodeIfPresent(collection, forKey: .collection)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.outcomes.enumerated() {
                 e0.validate(at: path + ".outcomes" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.collection {
+                v.validate(at: path + ".collection", into: &issues)
+            }
+        }
+    }
+
+    /// What is said of a save right after it: why, and where it goes. For the app and the browser extension, and for what they saved, or saved again, since Squurl was opened, at most the last 1000; for any other item the request fails with SCOPE_DENIED, details.reason not_own_save, and nothing changes. What a person touched since is theirs: another note than noteWas, another place, an undone save, an item in the trash or hidden all fail with CONFLICT, details.reason changed_since.
+    public struct ItemsAmendSaveParams: APIPayload {
+        public var ids: [ItemID]
+        public var note: Patch<String>
+        public var noteWas: Patch<String>
+        public var collectionId: Patch<CollectionID>
+
+        public init(ids: [ItemID], note: Patch<String> = .keep, noteWas: Patch<String> = .keep, collectionId: Patch<CollectionID> = .keep) {
+            self.ids = ids
+            self.note = note
+            self.noteWas = noteWas
+            self.collectionId = collectionId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case ids
+            case note
+            case noteWas
+            case collectionId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.ids = try c.decode([ItemID].self, forKey: .ids)
+            self.note = try c.decodePatch(String.self, forKey: .note)
+            self.noteWas = try c.decodePatch(String.self, forKey: .noteWas)
+            self.collectionId = try c.decodePatch(CollectionID.self, forKey: .collectionId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(ids, forKey: .ids)
+            try c.encodePatch(note, forKey: .note)
+            try c.encodePatch(noteWas, forKey: .noteWas)
+            try c.encodePatch(collectionId, forKey: .collectionId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 5000, into: &issues)
+            if case .set(let v) = self.note {
+                APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
+            }
+            if case .set(let v) = self.noteWas {
+                APICheck.string(v, at: path + ".noteWas", max: 20000, into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsAmendSaveResult: APIPayload {
+        public var collection: CollectionRef?
+        public var activityId: ActivityID?
+
+        public init(collection: CollectionRef? = nil, activityId: ActivityID?) {
+            self.collection = collection
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case collection
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.collection = try c.decodeAbsentOrValue(CollectionRef.self, forKey: .collection)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(collection, forKey: .collection)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.collection {
+                v.validate(at: path + ".collection", into: &issues)
             }
         }
     }

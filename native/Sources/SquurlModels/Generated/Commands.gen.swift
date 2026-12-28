@@ -137,6 +137,8 @@ extension API {
         public static let descriptionsRemoveMax = 1000
         /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).
         public static let viewGetDefault = 100
+        /// How many of a client's latest saves items.amendSave still changes (SAVES_REMEMBERED_MAX).
+        public static let savesRememberedMax = 1000
         /// The most seconds between one screenshot of a run and the next (RUN_GAP_SECONDS).
         public static let runGapSeconds = 300
         /// The most items in all the runs of one answer (RUN_ITEMS_MAX).
@@ -247,6 +249,13 @@ extension API {
             public static let info = CommandInfo(name: "items.add", scope: .add, mutates: true, mcp: true, layer: .core)
         }
 
+        /// Add a note to what was just saved, or have the save go to another collection.
+        public enum ItemsAmendSave: APICommand {
+            public typealias Params = API.ItemsAmendSaveParams
+            public typealias Result = API.ItemsAmendSaveResult
+            public static let info = CommandInfo(name: "items.amendSave", scope: .add, mutates: true, mcp: false, layer: .core)
+        }
+
         /// Change an item's title, note, source or capture date.
         public enum ItemsUpdate: APICommand {
             public typealias Params = API.ItemsUpdateParams
@@ -350,6 +359,13 @@ extension API {
             public typealias Params = API.CollectionsReorderParams
             public typealias Result = API.CollectionsReorderResult
             public static let info = CommandInfo(name: "collections.reorder", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Have new saves that name no place go to one collection, or to the Inbox again.
+        public enum CollectionsSaveHere: APICommand {
+            public typealias Params = API.CollectionsSaveHereParams
+            public typealias Result = API.CollectionsSaveHereResult
+            public static let info = CommandInfo(name: "collections.saveHere", scope: .settings, mutates: true, mcp: false, layer: .core)
         }
 
         /// What a collection saved as one file would hold: how many items, about how large, how many have notes, details or a place where they were taken, and what stays out. Only the app and the command line.
@@ -858,6 +874,7 @@ extension API {
             ItemsPartColors.info,
             ItemsRuns.info,
             ItemsAdd.info,
+            ItemsAmendSave.info,
             ItemsUpdate.info,
             ItemsFetchPicture.info,
             ItemsStopPictures.info,
@@ -873,6 +890,7 @@ extension API {
             CollectionsDelete.info,
             CollectionsAddItems.info,
             CollectionsReorder.info,
+            CollectionsSaveHere.info,
             CollectionsFileFacts.info,
             CollectionsSaveFile.info,
             CollectionsRemoveItems.info,

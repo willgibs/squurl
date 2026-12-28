@@ -119,6 +119,13 @@ export interface SearchRow {
   rev: number;
 }
 
+/** Something set for the whole library, by its name. */
+export interface SettingRow {
+  /** `saves.collection`: the collection that new saves go to, also once it is gone. */
+  collectionId?: CollectionID;
+  rev: number;
+}
+
 export interface Rows {
   item: ItemRow;
   collection: CollectionRow;
@@ -131,8 +138,10 @@ export interface Rows {
   board: BoardRow;
   board_node: BoardNodeRow;
   search: SearchRow;
+  setting: SettingRow;
 }
-export type Entity = keyof Rows & ChangeEntity;
+/** `setting` is a table of the library's that the feed never names (contract 1.1.0). */
+export type Entity = keyof Rows & (ChangeEntity | "setting");
 type AnyRow = Rows[Entity];
 
 export interface RowOp {
@@ -305,6 +314,7 @@ export class Tables {
   readonly board = new Map<string, BoardRow>();
   readonly board_node = new Map<string, BoardNodeRow>();
   readonly search = new Map<string, SearchRow>();
+  readonly setting = new Map<string, SettingRow>();
   readonly feed: FeedRow[] = [];
   readonly activities: ActivityRow[] = [];
   seq = 0;

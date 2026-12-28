@@ -225,6 +225,9 @@ export const VIEW_SELECTED_MAX = 50_000;
 export const VIEW_GET_DEFAULT = 100;
 export const VIEW_GET_MAX = 500;
 
+/** How many of a client's latest saves `items.amendSave` still changes. */
+export const SAVES_REMEMBERED_MAX = 1000;
+
 /**
  * A run of screenshots (`items.runs`): the most seconds between one and the next, and the most items
  * in all the runs of one answer.

@@ -50,6 +50,12 @@ const items = (n: number): string => `${n} item${n === 1 ? "" : "s"}`;
 export const sentence = {
   added: (n: number, collection?: string): string =>
     collection === undefined ? `Added ${items(n)}` : `Added ${items(n)} to ${name(collection)}`,
+  /** Where new saves go from now on; the Inbox without a collection. */
+  savesTo: (collection?: string): string =>
+    `New items go to ${collection === undefined ? "the Inbox" : name(collection)}`,
+  /** A save that goes elsewhere. */
+  moved: (n: number, collection?: string): string =>
+    `Moved ${items(n)} to ${collection === undefined ? "the Inbox" : name(collection)}`,
   /** A part of a move: the new items, and those that were there and are in a collection now. */
   broughtIn: (n: number): string => `Brought in ${items(n)}`,
   /** An add that also, or only, gave pictures to links that were there. */
@@ -58,7 +64,7 @@ export const sentence = {
     return n === 0 ? `Added ${given}` : `${sentence.added(n, collection)}, and ${given}`;
   },
   removedPicture: (): string => "Removed the picture from 1 link",
-  edited: (): string => "Edited 1 item",
+  edited: (n = 1): string => `Edited ${items(n)}`,
   detail: (change: "add" | "update" | "remove"): string =>
     ({
       add: "Added a detail to 1 item",

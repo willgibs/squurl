@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CollectionRef } from "./collections.ts";
 import { DescriptionOrigin, ItemDescription, PictureVersion } from "./descriptions.ts";
 import { ItemDetail } from "./details.ts";
 import { ApiError } from "./envelope.ts";
@@ -24,6 +25,7 @@ export {
   COLOR_MATCH_MIN_SHARE,
   LINK_PICTURE_MAX_BASE64,
   LINK_PICTURE_MAX_SIDE,
+  SAVES_REMEMBERED_MAX,
   SHEET_ITEMS_MAX,
   SHEET_NAME_MAX,
   SHEET_SIDE_DEFAULT,
@@ -502,7 +504,12 @@ export const ItemsAddParams = named(
   "ItemsAddParams",
   z.object({
     inputs: z.array(AddInput).min(1).max(200),
-    /** Also add every new item to this collection. */
+    /**
+     * Also add every new item to this collection. Without it a save goes to the collection that
+     * takes new saves, when one does (collections.saveHere; contract 1.1.0). What was in the
+     * library already goes there too when a person saves it again, unless it is in the trash or
+     * hidden. An agent's never does.
+     */
     collectionId: CollectionID.optional(),
     /** Also tag every new item; tags are created when missing. */
     tags: z.array(z.string().min(1).max(100)).max(50).optional(),
@@ -535,6 +542,19 @@ export const AddOutcome = named(
         hidden: z.boolean(),
         /** Present when the input carried a picture; added when the link had none until now. */
         picture: AddPicture.optional(),
+        /**
+         * True when this call put it into the result's `collection`, which takes new saves
+         * (contract 1.1.0). Absent when it was in there already, and otherwise.
+         */
+        filed: z.literal(true).optional(),
+        /**
+         * The collections it is in now, at most 20 (contract 1.1.0): none is the Inbox. Only a
+         * client with the read scope is told, here and in `note`, and nobody of an item that is in the
+         * trash or hidden.
+         */
+        collectionIds: z.array(CollectionID).max(20).optional(),
+        /** The note it has (contract 1.1.0). */
+        note: z.string().max(20000).optional(),
       }),
     ),
     named(
@@ -553,6 +573,48 @@ export const ItemsAddResult = named(
      * Undoes every item added by this call, and every picture it gave to a link that was there;
      * null when it did neither.
      */
+    activityId: ActivityID.nullable(),
+    /**
+     * Where the new items went (contract 1.1.0): the collection the call named, or the one that
+     * takes new saves. Absent when it was the Inbox.
+     */
+    collection: CollectionRef.optional(),
+  }),
+);
+
+// items.amendSave ----------------------------------------------------------
+
+export const ItemsAmendSaveParams = named(
+  "ItemsAmendSaveParams",
+  z.object({
+    /** Items that this client's items.add answered with added or duplicate. */
+    ids: z.array(ItemID).min(1).max(MAX_IDS),
+    /** The items' own note: null clears it, a missing key keeps it. It needs `noteWas`. */
+    note: z.string().max(20000).nullable().optional(),
+    /**
+     * The note as it stood when the new one was written, null for none. A `note` without it is
+     * refused with INVALID, so that none is written over unseen.
+     */
+    noteWas: z.string().max(20000).nullable().optional(),
+    /**
+     * Where the save goes in place of where it went: a collection, or null for the Inbox. The items
+     * leave the collection that the save put them in, and no other; a missing key keeps the place.
+     * Refused once an item is in other collections than the save left it in.
+     */
+    collectionId: CollectionID.nullable().optional(),
+  }),
+  {
+    description:
+      "What is said of a save right after it: why, and where it goes. For the app and the browser extension, and for what they saved, or saved again, since Squurl was opened, at most the last 1000; for any other item the request fails with SCOPE_DENIED, details.reason not_own_save, and nothing changes. What a person touched since is theirs: another note than noteWas, another place, an undone save, an item in the trash or hidden all fail with CONFLICT, details.reason changed_since.",
+  },
+);
+
+export const ItemsAmendSaveResult = named(
+  "ItemsAmendSaveResult",
+  z.object({
+    /** With a `collectionId`: that collection. */
+    collection: CollectionRef.optional(),
+    /** In the batch of the save, unless the request names one. Null when nothing changed. */
     activityId: ActivityID.nullable(),
   }),
 );

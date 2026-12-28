@@ -1,0 +1,210 @@
+name: touched-since-the-save
+description: >-
+  What a person touched since a save is theirs. items.amendSave changes only what the save left as it left
+  it, and otherwise nothing, with CONFLICT changed_since.
+clients:
+  chrome: { kind: extension, name: Google Chrome, scopes: [read, add] }
+covers: [items.amendSave, collections.saveHere]
+steps:
+  - call: collections.create
+    params: { name: Trade Show }
+    save: { show: result.collection.id }
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: collections.create
+    params: { name: Type }
+    save: { type: result.collection.id }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://example.com/old", note: Years of thought }] }
+    save: { old: result.outcomes.0.id }
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/old" }] }
+    expect:
+      { result: { activityId: null, outcomes: [{ status: duplicate, note: Years of thought }] } }
+  - call: items.amendSave
+    note: a note is not written over by one who does not say which was seen
+    as: chrome
+    params: { ids: ["${old}"], note: x }
+    expect: { error: { code: INVALID } }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${old}"], note: null }
+    expect: { error: { code: INVALID } }
+  - call: items.trash
+    params: { ids: ["${old}"] }
+  - call: items.amendSave
+    note: put into the Trash after the save
+    as: chrome
+    params: { ids: ["${old}"], note: x, noteWas: Years of thought }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${old}" } } }
+  - call: items.add
+    note: saved again it is said to be in the Trash, and no more of it
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/old" }] }
+    expect:
+      result:
+        outcomes: [{ trashed: true, note: { $absent: true }, collectionIds: { $absent: true } }]
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${old}"], collectionId: "${posters}" }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.restore
+    params: { ids: ["${old}"] }
+  - call: items.hide
+    params: { ids: ["${old}"] }
+  - call: collections.saveHere
+    params: { id: "${show}" }
+  - call: items.add
+    note: what is hidden stays out of sight, and where it is
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/old" }] }
+    expect:
+      result:
+        activityId: null
+        outcomes:
+          - hidden: true
+            filed: { $absent: true }
+            note: { $absent: true }
+            collectionIds: { $absent: true }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${old}"], collectionId: "${posters}" }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.unhide
+    params: { ids: ["${old}"] }
+  - call: items.get
+    params: { ids: ["${old}"] }
+    expect: { result: { items: [{ note: Years of thought, collectionIds: [] }] } }
+
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/by-hand" }] }
+    save: { hand: result.outcomes.0.id }
+  - call: collections.removeItems
+    params: { id: "${show}", itemIds: ["${hand}"] }
+  - call: collections.addItems
+    params: { id: "${show}", itemIds: ["${hand}"] }
+  - call: items.amendSave
+    note: put back by hand it is the person's place, not the save's
+    as: chrome
+    params: { ids: ["${hand}"], collectionId: null }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.amendSave
+    note: its note nobody touched
+    as: chrome
+    params: { ids: ["${hand}"], note: The hinge, noteWas: null }
+    expect: { result: { activityId: { $type: string } } }
+  - call: items.get
+    params: { ids: ["${hand}"] }
+    expect: { result: { items: [{ note: The hinge, collectionIds: ["${show}"] }] } }
+
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/undone" }] }
+    save: { undone: result.outcomes.0.id }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${undone}"], collectionId: "${posters}" }
+    save: { moved: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${moved}" } }
+  - call: items.amendSave
+    note: a person took the move back, so it stays where they put it
+    as: chrome
+    params: { ids: ["${undone}"], collectionId: "${type}" }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.get
+    params: { ids: ["${undone}"] }
+    expect: { result: { items: [{ collectionIds: ["${show}"] }] } }
+
+  - call: items.add
+    as: chrome
+    params:
+      inputs:
+        - { kind: url, url: "https://example.com/three/1" }
+        - { kind: url, url: "https://example.com/three/2" }
+        - { kind: url, url: "https://example.com/three/3" }
+    save: { one: result.outcomes.0.id, two: result.outcomes.1.id, three: result.outcomes.2.id }
+  - call: collections.addItems
+    params: { id: "${type}", itemIds: ["${three}"] }
+  - call: items.amendSave
+    note: one that was touched holds the others
+    as: chrome
+    params: { ids: ["${one}", "${two}", "${three}"], collectionId: "${posters}" }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, itemId: "${three}" } } }
+  - call: items.get
+    params: { ids: ["${one}", "${two}", "${three}"] }
+    expect:
+      result:
+        items:
+          - { collectionIds: ["${show}"] }
+          - { collectionIds: ["${show}"] }
+          - { collectionIds: { $len: 2 } }
+  - call: items.amendSave
+    note: what was refused left nothing behind, so the others go by themselves
+    as: chrome
+    params: { ids: ["${one}", "${two}"], collectionId: "${posters}" }
+    expect: { result: { collection: { id: "${posters}" } } }
+  - call: items.get
+    params: { ids: ["${one}", "${two}"] }
+    expect:
+      { result: { items: [{ collectionIds: ["${posters}"] }, { collectionIds: ["${posters}"] }] } }
+
+  - call: items.add
+    note: a save that only put it into the collection
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/old" }] }
+    save: { filed: result.activityId }
+    expect: { result: { outcomes: [{ filed: true }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${filed}" } }
+  - call: items.amendSave
+    note: an undone save is no save any more
+    as: chrome
+    params: { ids: ["${old}"], note: x, noteWas: Years of thought }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/twice" }] }
+    save: { twice: result.outcomes.0.id, first: result.activityId }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    save: { batch: result.activities.0.batchId }
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/twice" }] }
+    expect: { result: { activityId: null } }
+  - call: items.amendSave
+    as: chrome
+    params: { ids: ["${twice}"], note: The paper, noteWas: null }
+  - call: history.undo
+    note: saved again without a change it is still one save, undone as one
+    params: { target: { kind: batch, id: "${batch}" } }
+    expect: { result: { undone: { $len: 2 } } }
+  - call: items.get
+    params: { ids: ["${twice}"] }
+    expect: { result: { items: [], missing: ["${twice}"] } }
+
+  - call: collections.delete
+    params: { id: "${show}" }
+    save: { deleted: result.activityId }
+  - call: collections.saveHere
+    note: the Inbox, said while the collection is gone
+    params: { id: null }
+    expect: { result: { savesTo: { $absent: true }, activityId: { $type: string } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${deleted}" } }
+  - call: collections.list
+    note: holds after it is back
+    expect: { result: { collections: { $len: 3 }, savesTo: { $absent: true } } }
+  - call: library.info
+    save: { cursor: result.latestCursor }
+  - call: collections.saveHere
+    params: { id: "${posters}" }
+  - call: sync.changes
+    note: where saves go is no record that is synced
+    params: { cursor: "${cursor}" }
+    expect: { result: { changes: [] } }

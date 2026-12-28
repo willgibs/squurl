@@ -6,6 +6,7 @@ import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import {
   MOVE_WHOLE_MAX,
   PAGE_SIZES_MAX,
+  SAVES_REMEMBERED_MAX,
   SHEET_ITEMS_MAX,
   SHEET_NAME_MAX,
   SHEET_SIDE_DEFAULT,
@@ -73,7 +74,7 @@ import {
 import { checkDetails, detailHandlers, detailMatch, detailsOf, detailView } from "./details.ts";
 import { fakeFetch, fakeVisit } from "./fetch.ts";
 import { base64Bytes, contentHash, textBytes } from "./ids.ts";
-import type { Context, MockLibrary } from "./library.ts";
+import type { Context, MockLibrary, SaveMark } from "./library.ts";
 import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./media.ts";
 import type { Bringing } from "./moves.ts";
 import { textAmount } from "./noteText.ts";
@@ -768,6 +769,130 @@ function onlyTheApp({ client }: Context): void {
   });
 }
 
+/** The row of `setting` that says where new saves go. */
+const SAVES_TO = "saves.collection";
+
+/** The collection that takes new saves; one that is gone takes none, until its deletion is undone. */
+function savesTo(lib: MockLibrary): CollectionRow | undefined {
+  const id = lib.tables.setting.get(SAVES_TO)?.collectionId;
+  return id && lib.tables.collection.get(id);
+}
+
+const named = ({ id, name }: CollectionRow) => ({ id, name });
+
+/** What a client that may read is told of an item it saved again. */
+function known({ lib, client }: Context, row: ItemRow) {
+  if (!client.scopes.includes("read") || row.trashedAt !== undefined || row.hiddenAt !== undefined)
+    return {};
+  const ids = lib.tables.collection_item.forItem(row.id).map((m) => m.collectionId);
+  return {
+    collectionIds: ids.sort().slice(0, 20),
+    ...(row.note === undefined ? {} : { note: row.note }),
+  };
+}
+
+/** The collections an item is in, with the revision of each place. */
+const revsOf = (lib: MockLibrary, id: ItemID): ReadonlyMap<CollectionID, number> =>
+  new Map(lib.tables.collection_item.forItem(id).map((m) => [m.collectionId, m.rev]));
+
+/**
+ * Keeps how a save of the app or the extension left an item, for `items.amendSave`. Saved again, the
+ * place that an earlier save made is still its own while nobody touched it, and a save that wrote
+ * nothing goes on in the earlier one's batch.
+ */
+function remember(ctx: Context, id: ItemID, made: CollectionID | undefined, wrote: boolean): void {
+  if (ctx.client.kind !== "app" && ctx.client.kind !== "extension") return;
+  const saves = ctx.lib.saves.get(ctx.client.id) ?? new Map<ItemID, SaveMark>();
+  ctx.lib.saves.set(ctx.client.id, saves);
+  const before = saves.get(id);
+  const places = revsOf(ctx.lib, id);
+  const kept =
+    before?.made &&
+    places.has(before.made) &&
+    places.get(before.made) === before.places.get(before.made)
+      ? before.made
+      : undefined;
+  saves.delete(id);
+  saves.set(id, {
+    places,
+    made: made ?? kept,
+    batchId: wrote ? ctx.batchId : (before?.batchId ?? ctx.batchId),
+    wroteIn: wrote ? ctx.batchId : undefined,
+  });
+  for (const old of saves.keys()) if (saves.size > SAVES_REMEMBERED_MAX) saves.delete(old);
+}
+
+/** The `items.add` that made or filed the item was undone. */
+const isUndone = (lib: MockLibrary, id: ItemID, { wroteIn }: SaveMark): boolean =>
+  wroteIn !== undefined &&
+  lib.tables.activities.some(
+    (a) =>
+      a.batchId === wroteIn &&
+      a.command === "items.add" &&
+      a.undoneBy !== undefined &&
+      a.ops.some((op) => op.key.split("/").includes(id)),
+  );
+
+function amendSave(ctx: Context, p: ParamsOf<"items.amendSave">): ResultOf<"items.amendSave"> {
+  const { lib, client } = ctx;
+  if (p.note !== undefined && p.noteWas === undefined)
+    throw new MockError("INVALID", "a note needs noteWas, the one it was written over");
+  const saves = lib.saves.get(client.id);
+  const ids = [...new Set(p.ids)];
+  if (!saves || ids.some((id) => !saves.has(id)))
+    throw new MockError("SCOPE_DENIED", "only what this client saved since Squurl was opened", {
+      reason: "not_own_save",
+    });
+  const to = p.collectionId
+    ? mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId)
+    : undefined;
+  const batchId = ctx.asked ?? saves.get(ids[0] as ItemID)?.batchId ?? ctx.batchId;
+  const { activityId } = lib.write(
+    client,
+    ctx.command,
+    batchId,
+    (moved: number) => (moved > 0 ? sentence.moved(moved, to?.name) : sentence.edited(ids.length)),
+    (tx) => {
+      let moved = 0;
+      const settled = new Map<ItemID, SaveMark>();
+      for (const id of ids) {
+        const row = mustGet(tx.get("item", id), "item", id);
+        const mark = saves.get(id) as SaveMark;
+        // What a person touched since the save is theirs.
+        const touched = () =>
+          new MockError("CONFLICT", "the item changed since it was saved", {
+            reason: "changed_since",
+            itemId: id,
+          });
+        if (row.trashedAt !== undefined || row.hiddenAt !== undefined || isUndone(lib, id, mark))
+          throw touched();
+        const now = row.note ?? null;
+        if (p.note !== undefined && now !== (p.note || null)) {
+          if (now !== (p.noteWas || null)) throw touched();
+          const { note: _, ...rest } = row;
+          tx.put("item", id, { ...rest, ...(p.note ? { note: p.note } : {}), updatedAt: tx.now });
+        }
+        if (p.collectionId === undefined) continue;
+        const places = revsOf(lib, id);
+        if (
+          places.size !== mark.places.size ||
+          [...places].some(([c, r]) => mark.places.get(c) !== r)
+        )
+          throw touched();
+        if (mark.made === to?.id) continue;
+        if (mark.made) tx.delete("collection_item", `${mark.made}/${id}`);
+        const comes = to !== undefined && addToCollection(lib, tx, to.id, id);
+        if (mark.made || comes) moved++;
+        settled.set(id, { ...mark, made: comes ? to.id : undefined, places: revsOf(lib, id) });
+      }
+      // Last: a write that is taken back leaves the marks as they were.
+      for (const [id, mark] of settled) saves.set(id, mark);
+      return moved;
+    },
+  );
+  return { ...(to ? { collection: named(to) } : {}), activityId };
+}
+
 function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add"> {
   const lib = ctx.lib;
   if (p.collectionId)
@@ -777,12 +902,15 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   const back: ItemID[] = [];
   // Downloads happen before the write, as in the real core.
   const prepared = p.inputs.map((input) => prepareInput(ctx, input));
-  const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : undefined;
+  // An agent says where a save goes, or it goes to the Inbox.
+  const taking = p.collectionId || ctx.client.kind === "agent" ? undefined : savesTo(lib);
+  const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : taking;
+  let filed = 0;
   const { value: outcomes, activityId } = ctx.write(
     () =>
       pictured.length > 0
-        ? sentence.addedPictures(added.length, pictured.length, collection?.name)
-        : sentence.added(added.length, collection?.name),
+        ? sentence.addedPictures(added.length + filed, pictured.length, collection?.name)
+        : sentence.added(added.length + filed, collection?.name),
     (tx) =>
       prepared.map((input, index): AddOutcome => {
         if (!("kind" in input)) return { status: "failed", index, error: input };
@@ -807,6 +935,14 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
           }
           const picture = givePicture(ctx, tx, existing, input);
           if (picture === "added") pictured.push(existing.id);
+          const files =
+            taking !== undefined &&
+            existing.trashedAt === undefined &&
+            existing.hiddenAt === undefined &&
+            mayChangeItems(ctx) &&
+            addToCollection(lib, tx, taking.id, existing.id);
+          if (files) filed++;
+          remember(ctx, existing.id, files ? taking.id : undefined, files || picture === "added");
           return {
             status: "duplicate",
             index,
@@ -814,10 +950,13 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
             trashed: existing.trashedAt !== undefined,
             hidden: existing.hiddenAt !== undefined,
             ...(picture ? { picture } : {}),
+            ...(files ? { filed: true } : {}),
+            ...known(ctx, existing),
           };
         }
         const row = insertItem(ctx, tx, input);
-        if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
+        if (collection) addToCollection(lib, tx, collection.id, row.id);
+        remember(ctx, row.id, collection?.id, true);
         for (const name of p.tags ?? [])
           tagItem(tx, row.id, ensureTag(ctx, tx, name).row.id, tagOrigin(ctx));
         added.push(row.id);
@@ -839,7 +978,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
     announceMedia(lib, [...added, ...pictured], isMeasuredAtOnce);
   }
   if (back.length) lib.mediaReady(back, ["original"]);
-  return { outcomes, activityId };
+  return { outcomes, activityId, ...(collection ? { collection: named(collection) } : {}) };
 }
 
 /** The first item, collection or board among the conflicts of an undo (`entity/id`), by its id. */
@@ -1628,11 +1767,12 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   const changes = window
     .filter(
       (c) =>
+        c.entity !== "setting" &&
         (!wanted || wanted.has(c.entity)) &&
         (boards || (c.entity !== "board" && c.entity !== "board_node")) &&
         !(p.excludeOwn && c.clientId === ctx.client.id),
     )
-    .map((c) => ({ ...c, at: iso(c.at) }));
+    .map((c) => ({ ...c, entity: c.entity as ChangeEntity, at: iso(c.at) }));
   const last = window.at(-1)?.seq ?? from;
   const cursor: SyncCursor = { epoch: lib.epoch, seq: last };
   return { changes, cursor, hasMore: window.length === limit && last < latest };
@@ -1813,6 +1953,7 @@ export const handlers: Handlers = {
   },
 
   "items.add": itemsAdd,
+  "items.amendSave": amendSave,
 
   "collections.fileFacts": ({ lib, client }, p) => {
     lib.moves.personOnly(client);
@@ -2071,7 +2212,8 @@ export const handlers: Handlers = {
         out.push(collectionView(ctx.lib, child));
       }
     }
-    return { collections: out };
+    const to = savesTo(ctx.lib);
+    return { collections: out, ...(to ? { savesTo: to.id } : {}) };
   },
 
   "collections.create": (ctx, p) => {
@@ -2143,6 +2285,16 @@ export const handlers: Handlers = {
       collection: collectionView(lib, lib.tables.collection.get(p.id) as CollectionRow),
       activityId,
     };
+  },
+
+  "collections.saveHere": ({ lib, ...ctx }, { id }) => {
+    const to = id ? mustGet(lib.tables.collection.get(id), "collection", id) : undefined;
+    const { activityId } = ctx.write(sentence.savesTo(to?.name), (tx) => {
+      // What was set, also when that collection is deleted: the Inbox then holds after an undo.
+      if (lib.tables.setting.get(SAVES_TO)?.collectionId !== to?.id)
+        tx.put("setting", SAVES_TO, { ...(to ? { collectionId: to.id } : {}), rev: 0 });
+    });
+    return { ...(to ? { savesTo: named(to) } : {}), activityId };
   },
 
   "collections.reorder": (ctx, p) => {

@@ -26,7 +26,8 @@ import Testing
                 moves.list moves.files view.set view.get history.list sync.changes
                 """
             ),
-            (.add, "items.add sync.upsert"),
+            (.add, "items.add items.amendSave sync.upsert"),
+            (.settings, "collections.saveHere"),
             (
                 .organize,
                 """

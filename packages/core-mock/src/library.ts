@@ -17,6 +17,7 @@ import type {
   BatchID,
   ClientID,
   ClientKind,
+  CollectionID,
   Event,
   ItemID,
   LibraryID,
@@ -194,6 +195,7 @@ export const EXTENSION_COMMANDS: readonly string[] = [
   "collections.list",
   "tags.list",
   "items.add",
+  "items.amendSave",
   "sync.upsert",
 ];
 
@@ -211,6 +213,8 @@ export interface Context {
   readonly client: MockClient;
   readonly command: string;
   readonly batchId: BatchID;
+  /** The batch that the request itself names. */
+  readonly asked?: BatchID | undefined;
   /**
    * Runs a mutation. Rolls back on throw; records nothing when no row changed. `summary` is the
    * activity's sentence, or makes it from the body's value.
@@ -221,8 +225,21 @@ export interface Context {
   ): { value: T; activityId: ActivityID | null };
 }
 
+/** A saved item as its save left it: what a person touched since is theirs. */
+export interface SaveMark {
+  /** Every collection it was in, with the revision of its place there. */
+  places: ReadonlyMap<CollectionID, number>;
+  /** The one of them that the save made. */
+  made: CollectionID | undefined;
+  batchId: BatchID;
+  /** The batch in which the save wrote something for this item. */
+  wroteIn: BatchID | undefined;
+}
+
 export class MockLibrary {
   readonly tables = new Tables();
+  /** What each client saved lately, for `items.amendSave`. */
+  readonly saves = new Map<ClientID, Map<ItemID, SaveMark>>();
   /** The stand-in for picture analysis; derived data, outside the tables and the feed. */
   readonly analysis: MockAnalysis;
   /** The pages of saved PDFs and their words. */
@@ -711,6 +728,7 @@ export class MockLibrary {
       client,
       command: def.name,
       batchId,
+      asked: parsed.data.batchId,
       write: (summary, body) => this.write(client, def.name, batchId, summary, body),
     };
     const recorded = this.tables.activities.length;
@@ -864,7 +882,8 @@ export class MockLibrary {
         activityId: activity.id,
         at: activity.at,
       });
-      entities.add(op.entity);
+      // Told as what answers it: a client from before contract 1.1.0 knows no "setting".
+      entities.add(op.entity === "setting" ? "collection" : op.entity);
       const itemKey = op.key.split("/").find((k) => k.startsWith("itm_"));
       if (itemKey && op.entity !== "external_ref") itemIds.add(itemKey as ItemID);
       if (op.entity === "external_ref") {

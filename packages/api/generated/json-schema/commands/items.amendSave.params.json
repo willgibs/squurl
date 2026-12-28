@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Add a note to what was just saved, or have the save go to another collection. What is said of a save right after it: why, and where it goes. For the app and the browser extension, and for what they saved, or saved again, since Squurl was opened, at most the last 1000; for any other item the request fails with SCOPE_DENIED, details.reason not_own_save, and nothing changes. What a person touched since is theirs: another note than noteWas, another place, an undone save, an item in the trash or hidden all fail with CONFLICT, details.reason changed_since.",
+  "properties": {
+    "collectionId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "noteWas": {
+      "anyOf": [
+        {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "items.amendSave",
+  "type": "object"
+}
