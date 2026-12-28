@@ -83,3 +83,18 @@ export const Refused: Story = {
     },
   },
 };
+/**
+ * With the interface at 150 percent, on a small display set to larger text itself: the page has the
+ * fewest px it can have, and the question the most to say.
+ */
+export const LargeText: Story = {
+  tags: ["snap-width-683", "snap-height-400"],
+  args: {
+    ...LongCopy.args,
+    given: {
+      ...(LongCopy.args?.given ?? studio),
+      refusal:
+        "“\u2068Studio\u2069” is open in another copy of Squurl or in another tool. Close it there, then try again.",
+    },
+  },
+};
