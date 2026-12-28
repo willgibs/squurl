@@ -30,7 +30,11 @@ public struct LibraryOpening: Sendable {
 
 /// Who serves the library to others, and has to know when it goes and when one comes.
 public protocol LibraryServing: Sendable {
+    /// Returns once whoever connects is let in to `core`. Nobody hears that the library is open before
+    /// that, so what can take longer belongs in `attached`.
     func attach(_ core: Core) async
+    /// It has been said that the library is open.
+    func attached() async
     /// Returns once nothing more is brought in; the library is closed after that.
     func detach(_ why: LibraryMissing) async
     /// None is open still, for another reason.
@@ -390,8 +394,11 @@ public final class LibrarySeat<Library: OpenedLibrary>: Sendable {
 
     private func seat(_ library: Library, as record: LibraryRecord) async {
         state.withLock { $0.record = record }
+        // Whoever hears that it is open may connect at once.
+        let serving = state.withLock { $0.serving }
+        await serving?.attach(library.core)
         become(.open(library))
-        await state.withLock { $0.serving }?.attach(library.core)
+        await serving?.attached()
         // An opening can put off the look through the whole database.
         Task { [weak self] in
             switch await library.core.lookedThrough() {

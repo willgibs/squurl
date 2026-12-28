@@ -374,6 +374,7 @@ import Testing
         let save: @Sendable () async throws -> Void
         init(_ save: @escaping @Sendable () async throws -> Void) { self.save = save }
         func attach(_ core: Core) async {}
+        func attached() async {}
         func detach(_ why: LibraryMissing) async {
             do { try await save() } catch { Issue.record(error) }
         }
