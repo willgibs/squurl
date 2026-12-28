@@ -1284,6 +1284,12 @@ export interface ItemMatch {
   description?: DescriptionMatch | undefined;
 }
 
+/** Screenshots of one app, each taken at most RUN_GAP_SECONDS after the one before it. Those whose app is not known are runs among themselves. */
+export interface ItemRun {
+  rows: LayoutRow[];
+  app?: string | undefined;
+}
+
 /** library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed. */
 export type ItemScope = "library" | "unsorted" | "hidden" | "trash" | "all";
 export const ItemScopeValues = ["library", "unsorted", "hidden", "trash", "all"] as const;
@@ -1418,6 +1424,14 @@ export interface ItemsQueryResult {
   pages?: number[] | undefined;
   cursor: Cursor | null;
   closest?: ClosestAnswer | undefined;
+}
+
+export interface ItemsRunsParams {
+  filter?: ItemFilter | undefined;
+}
+
+export interface ItemsRunsResult {
+  runs: ItemRun[];
 }
 
 export interface ItemsSheetParams {

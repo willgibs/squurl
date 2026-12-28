@@ -77,6 +77,7 @@ import { extOf, kindOfExt, mimeOfExt, probeData, probeLinkPicture } from "./medi
 import type { Bringing } from "./moves.ts";
 import { textAmount } from "./noteText.ts";
 import { isProgram } from "./programs.ts";
+import { runsOf } from "./runs.ts";
 import { checkSearches, searchHandlers } from "./searches.ts";
 import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import { BOARDS_NOT_ALLOWED, isAboutBoards } from "./service.ts";
@@ -1787,6 +1788,17 @@ export const handlers: Handlers = {
     return { colors: libraryColors(palettes) };
   },
   "items.query": itemsQuery,
+  "items.runs": ({ lib }, { filter = {} }) => {
+    const text = queryWords(filter.text);
+    const batch = batchItems(lib, filter);
+    const found = [...lib.tables.item.values()].filter((r) => matches(lib, r, filter, text, batch));
+    return {
+      runs: runsOf(found).map(({ rows, app }) => ({
+        rows: rows.map((row) => layoutRow(lib, row)),
+        ...(app ? { app } : {}),
+      })),
+    };
+  },
 
   "items.get": (ctx, p) => {
     const items: Item[] = [];

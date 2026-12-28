@@ -163,6 +163,7 @@ const READS: Partial<Record<string, (result: never) => number>> = {
   "items.pageText": (r: ResultOf<"items.pageText">) => r.texts.length,
   "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,
   "items.similar": (r: ResultOf<"items.similar">) => r.rows.length,
+  "items.runs": (r: ResultOf<"items.runs">) => r.runs.reduce((n, run) => n + run.rows.length, 0),
   "boards.get": (r: ResultOf<"boards.get">) => r.items.length,
   "boards.picture": () => 0,
   "view.get": (r: ResultOf<"view.get">) => r.itemIds.length,

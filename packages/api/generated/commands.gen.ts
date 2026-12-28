@@ -27,6 +27,7 @@ export const commandNames = [
   "items.pageText",
   "items.matches",
   "items.similar",
+  "items.runs",
   "items.add",
   "items.update",
   "items.fetchPicture",
@@ -203,6 +204,14 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  },
+  "items.runs": {
+    name: "items.runs",
+    summary: "Find runs of screenshots among the items a filter finds: screenshots of one app, each taken at most five minutes after the one before, in that order. Worked out from the items when asked; the items stay single ones everywhere else.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   },
   "items.add": {
@@ -910,6 +919,7 @@ export interface CommandMap {
   "items.pageText": { params: T.ItemsPageTextParams; result: T.ItemsPageTextResult };
   "items.matches": { params: T.ItemsMatchesParams; result: T.ItemsMatchesResult };
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
+  "items.runs": { params: T.ItemsRunsParams; result: T.ItemsRunsResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.fetchPicture": { params: T.ItemsFetchPictureParams; result: T.ItemsFetchPictureResult };

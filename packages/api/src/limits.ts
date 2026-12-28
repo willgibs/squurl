@@ -225,6 +225,58 @@ export const VIEW_SELECTED_MAX = 50_000;
 export const VIEW_GET_DEFAULT = 100;
 export const VIEW_GET_MAX = 500;
 
+/**
+ * A run of screenshots (`items.runs`): the most seconds between one and the next, and the most items
+ * in all the runs of one answer.
+ */
+export const RUN_GAP_SECONDS = 300;
+export const RUN_ITEMS_MAX = 20_000;
+/**
+ * What a screenshot is called, before the date in its file name: by macOS in each of its languages, now
+ * and in earlier versions, by the simulators and by CleanShot. In lower case, without soft hyphens. A
+ * name that has none of these is no screenshot's, however like one it looks: phones and messengers
+ * put a date and a time in the names of photos too.
+ */
+export const SCREENSHOT_NAMES = [
+  "screenshot",
+  "screen shot",
+  "cleanshot",
+  "bildschirmfoto",
+  "captura de ecrã",
+  "captura de pantalla",
+  "captura de tela",
+  "captură de ecran",
+  "capture d’écran",
+  "ekran resmi",
+  "képernyőfotó",
+  "näyttökuva",
+  "posnetek zaslona",
+  "schermafbeelding",
+  "schermata",
+  "skärmavbild",
+  "skjermbilde",
+  "skærmbillede",
+  "slika zaslona",
+  "snímek obrazovky",
+  "snímka obrazovky",
+  "tangkapan layar",
+  "tangkapan skrin",
+  "zrzut ekranu",
+  "ảnh màn hình",
+  "στιγμιότυπο οθόνης",
+  "знімок екрана",
+  "снимок экрана",
+  "צילום מסך",
+  "لقطة الشاشة",
+  "स्क्रीनशॉट",
+  "ภาพถ่ายหน้าจอ",
+  "スクリーンショット",
+  "屏幕快照",
+  "截屏",
+  "截圖",
+  "스크린샷",
+] as const;
+
 /** Rows `items.similar` returns when no limit is given, and the most it returns. */
 export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;

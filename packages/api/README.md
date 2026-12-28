@@ -10,8 +10,9 @@ comes closest to a search that finds nothing (see "What comes closest"), draws m
 picture (see "Contact sheets"), points at parts of one (see "Details"), says what one shows (see
 "Descriptions"), visits the page of a link for its picture when the person asks (see "The picture of
 a link"), says where the library is (see "Where the library is"), keeps a search under a name (see
-"Kept searches"), says what the person has open and selected (see "What is selected or open") and
-finds what one activity changed (`filter.activityIds`).
+"Kept searches"), says what the person has open and selected (see "What is selected or open"),
+finds what one activity changed (`filter.activityIds`) and finds the screenshots of one app that were
+taken one after another (see "Runs of screenshots").
 
 ## Versions
 
@@ -691,6 +692,31 @@ One sheet is drawn at a time for each client. The next wait their turn, and past
 refused with LIBRARY_LOCKED (`details.reason: "busy"`, retryable). The file is kept as a board's picture is (see
 "A board's picture"), and `path` names it to `agent` and `cli` sessions only.
 
+**Runs of screenshots** (since 1.1.0). Nine screens of one app are nine items and mostly one thing.
+`items.runs { filter? }` finds, among the items `items.query` finds with that filter, the screenshots of
+one app that were taken one soon after another, and answers `runs`: each has `rows`, two or more layout
+rows in the order they were taken, and `app`, the name of the app they show, where it is known. A run is
+worked out when it is asked for and never stored: every count, query and other answer goes on
+speaking of single items, and what is filed, thrown away or renamed is out of its run by the next answer.
+
+1. *A screenshot* is an item of kind `image` whose `fileName` says when it was taken. The name is read
+   in NFC and lower case, without soft hyphens: it has a date, `YYYY-MM-DD`; before that date stands one
+   of `SCREENSHOT_NAMES`; and after it stands a time, `H.MM.SS` or with colons. The first of each counts.
+   `am` or `pm` after the time, also written `a.m.`, or the Chinese, Japanese or Korean word before it,
+   says the half of the day; a time with neither is taken as it stands. The time is that of the clock on
+   the wall, for a name says no zone, and it is only ever compared with that of another name. It counts,
+   and not the file's own date, since a copy or a download gives many files one date.
+2. *Its app* is its `sourceTitle`, white space trimmed, where the item has no `sourceUrl`: a source
+   that is a name and no page. The screenshots whose app is not known are compared with
+   each other alone: nothing says that they show one app, only that they were taken together.
+3. *A run* is two or more screenshots of one app, each at most `RUN_GAP_SECONDS` (300) after the one
+   before it. One of another app between them does not end it. Of one second, the one added first comes
+   first, then the lower id.
+
+The run with the newest screenshot comes first. Once the runs hold more than `RUN_ITEMS_MAX` (20,000)
+items together, the one that went over and all after it are left out. `conformance/screenshot-names.json`
+holds names with the time each says, which both cores' unit tests read.
+
 **Picture analysis.** Squurl reads every item that has a still picture of its own, the one its
 thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a PDF's first page
 (since 1.1.0), a link or post with a preview picture. Notes, other files, a PDF behind a password
@@ -1033,7 +1059,7 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 **Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
 person's items: `items.query`, `items.get`, `items.media`, `items.sheet`, `items.imageText`, `items.pages`,
 `items.pageText`, `items.matches`,
-`items.similar`, `boards.get`, `boards.picture`, `view.get` and `sync.changes` (not `library.info`,
+`items.similar`, `items.runs`, `boards.get`, `boards.picture`, `view.get` and `sync.changes` (not `library.info`,
 `collections.list`, `tags.list`, `searches.list`, `boards.list` or `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name; `items.pageText`: the pages whose words it
@@ -1099,6 +1125,7 @@ detail or a description.
 | `trash.expire` | Deleted 3 items that were in the Trash for 30 days (1 item that was); the days are `TRASH_DAYS_BEFORE_DELETION`. Boards have an activity of their own: Deleted 1 board that was in the Trash for 30 days |
 | `items.query` (a read) | Searched the library; from the second call: Searched the library 12 times |
 | `items.similar` (a read) | Looked for similar pictures; Looked for similar pictures 3 times |
+| `items.runs` (a read) | Looked for runs of screenshots; Looked for runs of screenshots 3 times |
 | `sync.changes` (a read) | Read changes to the library; Read changes to the library 4 times |
 | `items.get` (a read) | Read 24 items (Read 1 item) |
 | `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
@@ -1772,7 +1799,8 @@ always behaves as `trash`. Each folder adds as its own client of kind `phone` (s
 `watch_folder`, named with the folder's `name`), and the iPhone as one (setup `iphone`, named
 "iPhone"), so the activity and the `changes` event's `clientId` say where an item came from; a
 reader tells a folder from the iPhone by `kind` or the client's `setup`, never by the client's
-kind.
+kind. A screenshot this Mac has just taken carries the name of the app that was in front as its
+item's `sourceTitle`, with no `sourceUrl`, where that is certain (since 1.1.0).
 
 `inbox.addFolder { path, after? }` (`after` defaults to `leave`) answers `{ folder }`. Paths are
 compared after symbolic links are resolved, and the checks run in this order, each refused with
