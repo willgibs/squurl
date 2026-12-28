@@ -56,7 +56,8 @@ public final class MCPServer: Sendable {
     // MARK: Lines in, lines out
 
     /// Takes one line from the agent (without its newline). Requests run concurrently; their
-    /// responses are written when ready.
+    /// responses are written when ready. Only `initialize` is answered before this returns: the
+    /// agent may have written its first call right behind it, and that call needs the version.
     public func receive(_ line: Data) {
         if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return }
         guard let message = JSON.parse(line) else {
@@ -91,6 +92,11 @@ public final class MCPServer: Sendable {
             )
         }
         let request = Request(id: id, method: method, params: object["params"])
+        if let params = Self.legacyInitialize(request),
+            state.withLock({ !$0.shuttingDown && $0.inFlight[id] == nil })
+        {
+            return write(initialize(request, params))
+        }
         let started: Bool = state.withLock { current in
             guard !current.shuttingDown, current.inFlight[id] == nil else { return false }
             let task = Task { [self] in
@@ -233,7 +239,6 @@ public final class MCPServer: Sendable {
             }
             return await dispatch(request, params, era: .modern)
         }
-        if request.method == "initialize" { return initialize(request, params) }
         if let version = state.withLock({ $0.legacyVersion }) {
             return await dispatch(request, params, era: .legacy(version))
         }
@@ -242,6 +247,15 @@ public final class MCPServer: Sendable {
             id: request.id, code: -32602,
             "Invalid params: send _meta with io.modelcontextprotocol/protocolVersion \(Self.modernVersion), or initialize first"
         )
+    }
+
+    /// The params of an `initialize` that starts the legacy era; nil for every other request.
+    private static func legacyInitialize(_ request: Request) -> JSON? {
+        let params = request.params ?? [:]
+        guard request.method == "initialize", params.object != nil,
+            params["_meta"]?["io.modelcontextprotocol/protocolVersion"] == nil
+        else { return nil }
+        return params
     }
 
     private func initialize(_ request: Request, _ params: JSON) -> JSON {
