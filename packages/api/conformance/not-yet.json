@@ -1,4 +1,4 @@
 {
   "mock": [],
-  "swift": ["view.set", "view.get"]
+  "swift": []
 }

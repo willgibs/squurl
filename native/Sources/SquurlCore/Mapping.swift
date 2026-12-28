@@ -209,7 +209,7 @@ extension ItemFilter {
             }
         self.init(
             scope: scope, collections: Set(filter.collectionIds ?? []),
-            tags: Set(filter.tagIds ?? []), batch: filter.batchId,
+            tags: Set(filter.tagIds ?? []), batch: filter.batchId, activities: filter.activityIds,
             kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
             text: filter.text, untagged: filter.untagged ?? false,
             addedAfter: filter.addedAfter, addedBefore: filter.addedBefore,

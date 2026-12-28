@@ -197,6 +197,8 @@ public struct ItemFilter: Hashable, Sendable {
     public var tags: Set<TagID>
     /// Only items a change recorded in this batch added or changed.
     public var batch: BatchID?
+    /// Only items one of these activities added or changed.
+    public var activities: [ActivityID]?
     public var kinds: Set<ItemKind>?
     /// Full-text search over title, note, item text and source.
     public var text: String?
@@ -219,7 +221,8 @@ public struct ItemFilter: Hashable, Sendable {
 
     public init(
         scope: Scope = .library, collections: Set<CollectionID> = [], tags: Set<TagID> = [],
-        batch: BatchID? = nil, kinds: Set<ItemKind>? = nil, text: String? = nil,
+        batch: BatchID? = nil, activities: [ActivityID]? = nil, kinds: Set<ItemKind>? = nil,
+        text: String? = nil,
         untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil,
         picture: Bool? = nil, description: Description? = nil, color: ColorCondition? = nil
     ) {
@@ -227,6 +230,7 @@ public struct ItemFilter: Hashable, Sendable {
         self.collections = collections
         self.tags = tags
         self.batch = batch
+        self.activities = activities
         self.kinds = kinds
         self.text = text
         self.untagged = untagged
@@ -239,6 +243,8 @@ public struct ItemFilter: Hashable, Sendable {
 }
 
 extension ItemFilter {
+    /// The items are named by what changed them.
+    var isOfChanges: Bool { batch != nil || activities != nil }
     /// Whether `text` is a filter at all: empty text and white space alone are none. White space is
     /// judged per scalar: a Character is white space when only its first scalar is.
     public var asksForWords: Bool {

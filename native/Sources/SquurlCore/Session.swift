@@ -328,6 +328,7 @@ extension API.BoardsPictureResult: RecordedRead {
         if let path { core.pictures.remove(URL(filePath: path)) }
     }
 }
+extension API.ViewGetResult: RecordedRead { var readItems: Int { itemIds.count } }
 extension API.SyncChangesResult: RecordedRead {
     /// The distinct items its changes name.
     var readItems: Int { Set(changes.filter { $0.entity == .item }.map(\.key)).count }

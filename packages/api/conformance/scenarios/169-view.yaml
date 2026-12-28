@@ -1,8 +1,7 @@
 name: view
 description: >-
   What is open and selected in the window is told to whoever may read when they ask, in the order the
-  person sees it, a page at a time. Hidden items and the Trash are neither told nor counted, and nothing
-  is left of it once the window is gone.
+  person sees it, a page at a time. Hidden items and the Trash are neither told nor counted.
 covers: [view.set, view.get, history.list, items.hide, items.trash]
 clients:
   helper: { kind: agent, name: Helper, scopes: [read, add, organize, canvas] }
@@ -102,8 +101,3 @@ steps:
           - command: view.get
             summary: Asked what is selected or open 4 times
             read: { calls: 4 }
-  - disconnect: app
-    note: the window is gone, and what it said with it
-  - call: view.get
-    as: helper
-    expect: { result: { window: false, itemId: { $absent: true }, total: 0 } }

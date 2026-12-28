@@ -533,13 +533,14 @@ extension LibraryStore {
             textAmount: row["text_amount"], isPage: row["is_page"])
     }
 
-    /// The items a batch's changes added or changed, read from each activity's `forward`
+    /// The items the changes of a batch, or of some activities, added or changed, read from each activity's `forward`
     /// journal as `touched(_:)` counts them: an `items` row by its `id`, a `collection_items`,
     /// `item_tags`, `item_details` or `item_descriptions` row by its `item_id` (an insert carries the
     /// row, an update or a delete its key). A read's journal is `[]`, and so is a deletion forever's
-    /// and a sealed activity's. Only the batch's activities are opened, by the `activity_batch` index.
-    /// One argument: the batch id.
-    static let batchItemIDs = """
+    /// and a sealed activity's. Only those activities are opened, by the `activity_batch` index or
+    /// by their ids. The one argument is that of `these`.
+    static func changedItemIDs(where these: String) -> String {
+        """
         SELECT CASE json_extract(op.value, '$.table')
                  WHEN 'items' THEN coalesce(json_extract(op.value, '$.row.id'),
                                             json_extract(op.value, '$.key.id'))
@@ -547,11 +548,12 @@ extension LibraryStore {
                                json_extract(op.value, '$.key.item_id'))
                END
         FROM activity a, json_each(a.forward) one, json_each(one.value) op
-        WHERE a.batch_id = ?
+        WHERE a.\(these)
           AND json_extract(op.value, '$.table')
               IN ('items', 'collection_items', 'item_tags', 'item_details',
                   'item_descriptions')
         """
+    }
 
     /// The items a filter admits (its color aside), for a statement to read:
     /// `SELECT … FROM \(source) WHERE \(clause)`. `items` is in `source`, and nothing else in it has a
@@ -694,8 +696,13 @@ extension LibraryStore {
         case .all: parts = ["trashed_at IS NULL"]
         }
         if let batch = filter.batch {
-            parts.append("items.id IN (\(batchItemIDs))")
+            parts.append("items.id IN (\(changedItemIDs(where: "batch_id = ?")))")
             arguments += [batch.rawValue]
+        }
+        if let activities = filter.activities {
+            let marks = databaseQuestionMarks(count: activities.count)
+            parts.append("items.id IN (\(changedItemIDs(where: "id IN (\(marks))")))")
+            arguments += StatementArguments(activities.map(\.rawValue))
         }
         // Every collection and every tag must hold, and one of the kinds: a condition for each.
         for part in named(filter) where part != start {
@@ -720,7 +727,7 @@ extension LibraryStore {
                 // Where another list names the items (the part, a batch), the `+` has each of them
                 // asked whether the words found it. Without it SQLite tries every item the words
                 // found for each item of that list.
-                parts.append(start == nil && filter.batch == nil ? found.sql : "+\(found.sql)")
+                parts.append(start == nil && !filter.isOfChanges ? found.sql : "+\(found.sql)")
                 arguments += found.arguments
             } else if filter.asksForWords {
                 // Only punctuation: nothing can contain it as a word. Matching everything
@@ -774,6 +781,21 @@ extension LibraryStore {
     static func any(_ phrases: [String]) -> String { phrases.joined(separator: " OR ") }
 
     // MARK: Records
+
+    /// Of these, the items a person sees in the library: neither hidden nor in the Trash, nor gone.
+    public func inSight(_ ids: [ItemID]) async throws -> Set<ItemID> {
+        guard !ids.isEmpty else { return [] }
+        let list = try Self.jsonList(ids.map(\.rawValue))
+        return try await pool.read { db in
+            let found = try String.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))
+                      AND trashed_at IS NULL AND hidden_at IS NULL
+                    """, arguments: [list])
+            return Set(found.map { ItemID(unchecked: $0) })
+        }
+    }
 
     /// Full records for the given ids, in the same order. Missing ids are skipped.
     public func items(_ ids: [ItemID]) async throws -> [ItemRecord] {
