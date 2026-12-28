@@ -112,7 +112,7 @@ activity log, not undoable) and are not in MCP.
 **Host-only session options.** The app-level service opens each core session with two options no
 client can set over the wire, in any envelope or handshake. `allowedCommands`: any other command
 gets SCOPE_DENIED with `details.reason: "command_not_allowed"`; extension sessions get
-`library.info`, `collections.list`, `tags.list`, `items.add` and `sync.upsert`, so the extension
+`library.info`, `collections.list`, `tags.list`, `items.add`, `items.amendSave` and `sync.upsert`, so the extension
 never reaches `items.media`. `fileRoots`: in a session with roots, whatever its kind, a `file`
 input is accepted only if its path, after resolving symbolic links, lies inside a root and is a
 regular file; any other `file` input fails with SCOPE_DENIED in its outcome. The Inbox importer
@@ -138,7 +138,7 @@ not exactly that level's collections, or a `searches.reorder` whose are not exac
 from `place.*` `library_open`, `already_open`, `not_opened`, `disk_away` and `not_there` (see "Where the library is")),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
-`command_not_allowed`, `person_only` (a `moves` command, a change to a kept search, `descriptions.removeAll`,
+`command_not_allowed`, `not_own_save` (`items.amendSave`), `person_only` (a `moves` command, a change to a kept search, `descriptions.removeAll`,
 `collections.fileFacts` or `collections.saveFile`, from a client that is neither the app nor the command line), `app_only` (`boards.pdf`, `view.set`, `items.fetchPicture` or `items.stopPictures` from any client but the app), `boards_not_allowed` (the person allowed this client before the levels named
 boards, and has not agreed to them since), or none for a missing scope, which `details.scope`
 names), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
@@ -502,6 +502,44 @@ links with a picture, by position, so a client can lay out a card that is more t
 duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
 finds a link by the words of its own `url` and any item by the words of its `sourceUrl` (see
 "Text search").
+
+**Where a save goes** (since 1.1.0). An `items.add` without a `collectionId` goes to the Inbox, or to the
+one collection that takes new saves. `collections.saveHere { id }` says which, `id: null` ends it, and
+`collections.list` answers it as `savesTo`. It belongs to the library and is kept in it: every window,
+the phone, a watched folder, the browser, the command line and what waited in the spool go by it, as
+does a client that has never heard of it. It needs the settings scope, so only the app sets it.
+
+- *An agent's saves are not touched.* Without a `collectionId` they go to the Inbox; an agent that may
+  read sees `savesTo` and can name that collection itself.
+- *Something that is there already* goes to that collection too when a person saves it again: in the app,
+  in the browser, on the phone, with `squurl add`. Its outcome says `filed`. It stays where it is when it
+  is in the trash or hidden; when it comes from a watched folder, where an old file may only have a new
+  name; and when the client may only add (an agent or the command line without organize), which changes
+  only what it brought itself. With a `collectionId` of the call's own only new items are put in, as ever.
+- *One activity.* What the call added and what it filed is undone together.
+- *A collection that is deleted* takes nothing more: `savesTo` is absent and saves go to the Inbox. When
+  the deletion is undone, and nothing else was set meanwhile, it takes them again. `id: null` counts as
+  something set, also while the collection is gone.
+- *A place that was named and is gone* by the time a waiting save comes in means the Inbox, never this
+  collection.
+- *What is no save*: folders and collection files that are brought in (`moves.start`), and `sync.upsert`.
+
+The result's `collection`, and that of `inbox.arrived`, name where the items went, so that a message can.
+`changes` tells of it as a change of `collection`, whose list has it. It is no record, so `sync.changes`
+leaves it out.
+
+**What is said of a save** (since 1.1.0). A `duplicate` outcome carries the item's `collectionIds` and its
+`note`, for a client that may read, unless the item is in the trash or hidden. `items.amendSave { ids, note?, noteWas?, collectionId? }` then changes
+the note, or has the save go elsewhere, with the add scope alone. It is for the app and the browser
+extension, and only for what that client saved or saved again since Squurl was opened, at most its last
+`SAVES_REMEMBERED_MAX` items: for any other it fails with SCOPE_DENIED `not_own_save`. `collectionId`
+takes the items out of the collection the save put them in, and of no other, and puts them in the one it
+names (null: in none). It joins the batch of the save, so undoing the batch takes back both.
+
+What a person touched since the save is theirs. The request fails with CONFLICT `changed_since`, and
+changes nothing, when an item is in the trash or hidden, when its save was undone, when its note is not
+`noteWas`, or, for a `collectionId`, when it is no longer in just those collections the save left it in:
+taken out and put back by hand is not the same place. A `note` without `noteWas` is INVALID.
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). For a file the Mac core reads the
@@ -1103,12 +1141,14 @@ detail or a description.
 | `items.add` | Added 3 items; with a `collectionId`: Added 3 items to Posters |
 | `moves.start` | Brought in 100 items (Brought in 1 item): a part of a move, the new items and those that were there and are in a collection now |
 | `items.update` | Edited 1 item |
+| `items.amendSave` | Edited 1 item; with a `collectionId`: Moved 1 item to Posters, Moved 1 item to the Inbox |
 | `items.trash`, `items.restore` | Moved 3 items to Trash; Restored 3 items |
 | `items.hide`, `items.unhide` | Hid 3 items; Unhid 3 items |
 | `collections.create` | Created collection Posters |
 | `collections.update` | Edited collection Posters (its name after the change) |
 | `collections.delete` | Deleted collection Posters |
 | `collections.reorder` | Reordered collections |
+| `collections.saveHere` | New items go to Posters; New items go to the Inbox |
 | `collections.addItems` | Added 3 items to Posters |
 | `collections.removeItems` | Removed 3 items from Posters |
 | `tags.add` | Tagged 3 items with wayfinding |

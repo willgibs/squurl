@@ -557,6 +557,7 @@ export class SwiftEmitter {
       descriptionsMax: number;
       descriptionsRemoveMax: number;
       viewGetDefault: number;
+      savesRememberedMax: number;
       runGapSeconds: number;
       runItemsMax: number;
       screenshotNames: readonly string[];
@@ -681,6 +682,8 @@ export class SwiftEmitter {
       `    public static let descriptionsRemoveMax = ${limits.descriptionsRemoveMax}`,
       "    /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).",
       `    public static let viewGetDefault = ${limits.viewGetDefault}`,
+      "    /// How many of a client's latest saves items.amendSave still changes (SAVES_REMEMBERED_MAX).",
+      `    public static let savesRememberedMax = ${limits.savesRememberedMax}`,
       "    /// The most seconds between one screenshot of a run and the next (RUN_GAP_SECONDS).",
       `    public static let runGapSeconds = ${limits.runGapSeconds}`,
       "    /// The most items in all the runs of one answer (RUN_ITEMS_MAX).",

@@ -81,6 +81,9 @@
         "$ref": "#/$defs/Collection"
       },
       "type": "array"
+    },
+    "savesTo": {
+      "$ref": "#/$defs/CollectionID"
     }
   },
   "required": [

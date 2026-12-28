@@ -63,6 +63,8 @@ import {
   CollectionsRemoveItemsResult,
   CollectionsReorderParams,
   CollectionsReorderResult,
+  CollectionsSaveHereParams,
+  CollectionsSaveHereResult,
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
@@ -108,6 +110,8 @@ import {
   ItemIDsParams,
   ItemsAddParams,
   ItemsAddResult,
+  ItemsAmendSaveParams,
+  ItemsAmendSaveResult,
   ItemsDeleteForeverResult,
   ItemsEmptyTrashParams,
   ItemsEmptyTrashResult,
@@ -411,6 +415,18 @@ export const commands = [
     mcp: true,
     layer: "core",
   }),
+  // Not for agents, who have items.update: a client that may only add changes here what a person
+  // sees as one act, the save and the word on it.
+  command({
+    name: "items.amendSave",
+    summary: "Add a note to what was just saved, or have the save go to another collection.",
+    params: ItemsAmendSaveParams,
+    result: ItemsAmendSaveResult,
+    scope: "add",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
   command({
     name: "items.update",
     summary: "Change an item's title, note, source or capture date.",
@@ -560,6 +576,17 @@ export const commands = [
     params: CollectionsReorderParams,
     result: CollectionsReorderResult,
     scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  // Settings, so that nobody but the person says where everything saved goes.
+  command({
+    name: "collections.saveHere",
+    summary: "Have new saves that name no place go to one collection, or to the Inbox again.",
+    params: CollectionsSaveHereParams,
+    result: CollectionsSaveHereResult,
+    scope: "settings",
     mutates: true,
     mcp: false,
     layer: "core",

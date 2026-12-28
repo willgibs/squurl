@@ -72,6 +72,9 @@ export interface AddDuplicate {
   trashed: boolean;
   hidden: boolean;
   picture?: AddPicture | undefined;
+  filed?: true | undefined;
+  collectionIds?: CollectionID[] | undefined;
+  note?: string | undefined;
 }
 
 export interface AddFailed {
@@ -812,6 +815,12 @@ export interface CollectionFileLeftOut {
 /** A collection: "col_" and a 26-character ULID. */
 export type CollectionID = string & z.$brand<"CollectionID">;
 
+/** A collection as a message names it: its id, and its name at that moment. */
+export interface CollectionRef {
+  id: CollectionID;
+  name: string;
+}
+
 export interface CollectionResult {
   collection: Collection;
   activityId: ActivityID | null;
@@ -862,6 +871,7 @@ export type CollectionsListParams = Record<string, never>;
 
 export interface CollectionsListResult {
   collections: Collection[];
+  savesTo?: CollectionID | undefined;
 }
 
 export interface CollectionsRemoveItemsParams {
@@ -901,6 +911,16 @@ export interface CollectionsSaveFileResult {
   byteSize: number;
   leftOut: CollectionFileLeftOut;
   unchecked: number;
+}
+
+/** One collection of the library at a time, for every window and every way in, until this is asked again or the collection is deleted. Fails with NOT_FOUND for a collection that is not there. */
+export interface CollectionsSaveHereParams {
+  id: CollectionID | null;
+}
+
+export interface CollectionsSaveHereResult {
+  savesTo?: CollectionRef | undefined;
+  activityId: ActivityID | null;
 }
 
 /** A patch: a missing key keeps the value, null clears it, a value sets it. */
@@ -1142,6 +1162,7 @@ export interface InboxArrivedEvent {
   kind: WatchedFolderKind;
   count: number;
   itemIds: ItemID[];
+  collection?: CollectionRef | undefined;
 }
 
 export type InboxDiscardResult = Record<string, never>;
@@ -1327,6 +1348,20 @@ export interface ItemsAddParams {
 
 export interface ItemsAddResult {
   outcomes: AddOutcome[];
+  activityId: ActivityID | null;
+  collection?: CollectionRef | undefined;
+}
+
+/** What is said of a save right after it: why, and where it goes. For the app and the browser extension, and for what they saved, or saved again, since Squurl was opened, at most the last 1000; for any other item the request fails with SCOPE_DENIED, details.reason not_own_save, and nothing changes. What a person touched since is theirs: another note than noteWas, another place, an undone save, an item in the trash or hidden all fail with CONFLICT, details.reason changed_since. */
+export interface ItemsAmendSaveParams {
+  ids: ItemID[];
+  note?: string | null | undefined;
+  noteWas?: string | null | undefined;
+  collectionId?: CollectionID | null | undefined;
+}
+
+export interface ItemsAmendSaveResult {
+  collection?: CollectionRef | undefined;
   activityId: ActivityID | null;
 }
 

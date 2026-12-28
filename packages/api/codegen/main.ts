@@ -138,6 +138,7 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
         descriptionsMax: src.DESCRIPTIONS_MAX,
         descriptionsRemoveMax: src.DESCRIPTIONS_REMOVE_MAX,
         viewGetDefault: src.VIEW_GET_DEFAULT,
+        savesRememberedMax: src.SAVES_REMEMBERED_MAX,
         runGapSeconds: src.RUN_GAP_SECONDS,
         runItemsMax: src.RUN_ITEMS_MAX,
         screenshotNames: src.SCREENSHOT_NAMES,

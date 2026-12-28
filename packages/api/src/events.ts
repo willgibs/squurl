@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { Board, BoardItem, BoardNode } from "./boards.ts";
 import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
+import { CollectionRef } from "./collections.ts";
 import { ActivityTouched } from "./history.ts";
 import { WatchedFolderKind } from "./inbox.ts";
 import { MediaVariant } from "./items.ts";
@@ -205,6 +206,8 @@ export const Event = named(
         count: z.int().min(1),
         /** The items, up to 1000. */
         itemIds: z.array(ItemID).max(1000),
+        /** Where they went when it was not the Inbox (contract 1.1.0; collections.saveHere). */
+        collection: CollectionRef.optional(),
       }),
     ),
   ]),

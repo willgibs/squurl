@@ -23,6 +23,12 @@ export const Collection = named(
   }),
 );
 
+export const CollectionRef = named(
+  "CollectionRef",
+  z.object({ id: CollectionID, name: CollectionName }),
+  { description: "A collection as a message names it: its id, and its name at that moment." },
+);
+
 export const CollectionsListParams = named("CollectionsListParams", z.object({}));
 
 export const CollectionsListResult = named(
@@ -30,6 +36,33 @@ export const CollectionsListResult = named(
   z.object({
     /** Parents before their children, each level by position. */
     collections: z.array(Collection),
+    /**
+     * The collection that new saves go to while they name no place (collections.saveHere;
+     * contract 1.1.0): always one of `collections`. Absent while they go to the Inbox.
+     */
+    savesTo: CollectionID.optional(),
+  }),
+);
+
+export const CollectionsSaveHereParams = named(
+  "CollectionsSaveHereParams",
+  z.object({
+    /** The collection that new saves go to from now on; null for the Inbox. */
+    id: CollectionID.nullable(),
+  }),
+  {
+    description:
+      "One collection of the library at a time, for every window and every way in, until this is asked again or the collection is deleted. Fails with NOT_FOUND for a collection that is not there.",
+  },
+);
+
+export const CollectionsSaveHereResult = named(
+  "CollectionsSaveHereResult",
+  z.object({
+    /** Absent while new saves go to the Inbox. */
+    savesTo: CollectionRef.optional(),
+    /** Null when it was so already. */
+    activityId: ActivityID.nullable(),
   }),
 );
 
