@@ -1,5 +1,6 @@
 // A video or an animated picture that moves in its place on a board, over its still and cut as that
-// is, without a sound. Only while a board is presented: on a board that is worked on all is still.
+// is, without a sound. All of a stop do while a board is presented; on a board that is worked on, only
+// the one the pointer rests on (underPointer.ts).
 import type { BoardCrop } from "@squurl/api/types";
 import { placeCrop } from "@squurl/canvas";
 import { release, startPicture, startVideo } from "../alive.ts";

@@ -45,6 +45,7 @@ import {
 } from "./insets.ts";
 import { EMPTY_BOARD_TEXT, EMPTY_BOARD_TITLE, textTooLong, tooManyFor } from "./openWords.ts";
 import type { BoardSession } from "./session.ts";
+import { playUnderPointer } from "./underPointer.ts";
 import { useBoardIntake } from "./useBoardIntake.ts";
 import type { OpenBoard } from "./useBoards.ts";
 
@@ -210,7 +211,7 @@ export function BoardPage(p: BoardPageProps): ReactElement {
     const v = new BoardView(el, {
       engine: s.engine,
       label: fullName(s.board),
-      draw: drawing.draw,
+      draw: drawing.drawOpen,
       small: drawing.small,
       whole: drawing.whole,
       name: drawing.name,
@@ -253,6 +254,10 @@ export function BoardPage(p: BoardPageProps): ReactElement {
   }, [drawing]);
 
   useEffect(() => view?.setLabel(fullName(board)), [view, board]);
+  useEffect(
+    () => (view && !leaving && !covered ? playUnderPointer(view, drawing) : undefined),
+    [view, drawing, leaving, covered],
+  );
   useEffect(() => {
     if (!view) return;
     // Records may have come between the view's first frame and now.
