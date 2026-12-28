@@ -1,6 +1,7 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
 // The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
 // two rows, the capture, Show in Squurl, Open Squurl and the items waiting.
+import type { After, AmendProblem, Place, Places } from "./after-save.ts";
 import {
   type ChosenSave,
   isPicture,
@@ -30,10 +31,93 @@ export interface View {
    * connected). */
   rows: "on" | "off" | undefined;
   row: { name: string; detail: string; thumb?: string | undefined } | undefined;
+  /** Where the save went, in place of the title, and its note. */
+  after?: AfterView;
   /** How much of a whole page is read, from 0 to 1. */
   progress?: number;
   actions: Action[];
   foot: string;
+}
+
+export interface AfterView {
+  /** The save it is of. */
+  id: string;
+  /** The title: it ends in the name of the place. */
+  words: string;
+  /** The collection the save put it in; null: where it was, or the Inbox. */
+  place: string | null;
+  /** Squurl can be asked for something else. */
+  open: boolean;
+  /** The first is null, with the name of where it is without the save's collection. */
+  choices: { id: string | null; name: string }[];
+  /** The note as Squurl has it; absent where there is none to write. */
+  note?: string;
+  said?: { of: "note" | "place"; problem?: string };
+}
+
+const INBOX = "Inbox";
+
+export const AMEND_LINES: Record<AmendProblem, string> = {
+  old: "Update Squurl to use this.",
+  closed: "Squurl is closed, so nothing changed.",
+  changed: "This was changed in Squurl since. You can go on there.",
+  late: "Squurl was closed in between. You can change this there.",
+  gone: "That is no longer in Squurl.",
+  failed: "Squurl did not answer. Try again in a moment.",
+};
+
+/** "Posters", "Posters and Type", "Posters and 2 more"; undefined while the names are not here. */
+function namesOf(ids: string[], places: Places | undefined): string | undefined {
+  const names = ids.map((id) => places?.list.find((one) => one.id === id)?.name);
+  const [first, second] = names;
+  if (first === undefined || (names.length === 2 && second === undefined)) return undefined;
+  if (names.length === 1) return first;
+  return names.length === 2 ? `${first} and ${second}` : `${first} and ${names.length - 1} more`;
+}
+
+/** Where something is that was saved before and put away since. */
+const PUT_AWAY = {
+  trash: ["Already in", "the Trash"],
+  hidden: ["Already hidden in", "Squurl"],
+} as const;
+
+function afterView(
+  { id, chosen }: LastSave,
+  after: After,
+  places: Places | undefined,
+  open: boolean,
+): AfterView {
+  const { place, there, note, said } = after;
+  if (after.away !== undefined) {
+    const [words, name] = PUT_AWAY[after.away];
+    return { id, words, place: null, open: false, choices: [{ id: null, name }] };
+  }
+  const isElsewhere = there === null || (there !== undefined && there.length > 0);
+  const home = isElsewhere ? (namesOf(there ?? [], places) ?? "Squurl") : INBOX;
+  const words =
+    chosen !== undefined
+      ? `Saved ${counted(after.items.length, chosen)} to`
+      : there === undefined
+        ? "Saved to"
+        : place === undefined
+          ? "Already in"
+          : isElsewhere
+            ? "Now also in"
+            : "Now in";
+  const beside = (places?.list ?? []).filter((one) => !there?.includes(one.id));
+  const all: Place[] =
+    place === undefined || beside.some((one) => one.id === place.id) ? beside : [place, ...beside];
+  return {
+    id,
+    words,
+    place: place?.id ?? null,
+    open,
+    choices: [{ id: null, name: home }, ...(open ? all : place ? [place] : [])],
+    ...(open && note !== undefined && { note }),
+    ...(said && {
+      said: { of: said.of, ...(said.problem && { problem: AMEND_LINES[said.problem] }) },
+    }),
+  };
 }
 
 export const REASON_LINES = {
@@ -91,7 +175,8 @@ const STATUS: Record<Connection, View["status"]> = {
 };
 
 const FOOT = "To save one image, video or link, right-click it.";
-const IDLE = "Items go to your Inbox in Squurl, on this Mac.";
+const idle = (places: Places | undefined) =>
+  `Items go to ${namesOf(places?.to ? [places.to] : [], places) ?? "your Inbox"} in Squurl, on this Mac.`;
 const OWN_PAGE = "This is one of the browser’s own pages. Squurl cannot save it.";
 /** What the row says a save is of. */
 const DETAIL: Record<SaveKind, string> = {
@@ -100,7 +185,7 @@ const DETAIL: Record<SaveKind, string> = {
   link: "link",
   page: "page",
   capture: "picture of the page",
-  whole: "picture of the page",
+  whole: "picture of the whole page",
   pictures: "pictures",
 };
 const NAME_MAX = 44;
@@ -164,6 +249,7 @@ function picturesView(
   chosen: ChosenSave,
   open: Action[],
   queued: string,
+  after: AfterView | undefined,
 ): View {
   const of = chosen.marks.length;
   const count = (mark: string) => chosen.marks.split(mark).length - 1;
@@ -196,8 +282,6 @@ function picturesView(
   }
   const lines: string[] = [];
   if (waits > 0) lines.push(queued);
-  else if (there < kept)
-    lines.push(`${kept === 1 ? "It is" : "They are"} in your Inbox in Squurl.`);
   if (there > 0) {
     const some =
       there === kept
@@ -212,7 +296,7 @@ function picturesView(
   if (failed > 0) lines.push(`${failed} could not be saved. ${why}`);
   if (chosen.stopped) lines.push("Stopped before the rest.");
   const title = waits > 0 ? "Saved for later" : `Saved ${kept < of ? `${kept} of ${all}` : all}`;
-  return { ...view(title, lines), actions: [...open, ...retry] };
+  return { ...view(title, lines), ...(after && { after }), actions: [...open, ...retry] };
 }
 
 /** Why one of several pictures failed, for that picture alone. */
@@ -225,7 +309,7 @@ export function whyFailed(reason: FailReason): string {
  * What became of the pictures that were sent, for the wall's own bar: each number counts others, so
  * that together they are all that were chosen. Why one failed is said of that picture.
  */
-export function tally(marks: string): string {
+export function tally(marks: string, place = "your Inbox"): string {
   const count = (mark: string) => marks.split(mark).length - 1;
   const were = (n: number) => (n === 1 ? "was" : "were");
   const [there, failed, unsent] = [count(MARK.there), count(MARK.failed), count(MARK.waiting)];
@@ -235,7 +319,7 @@ export function tally(marks: string): string {
   };
   return [
     ...said([
-      [count(MARK.saved), "saved to your Inbox"],
+      [count(MARK.saved), `saved to ${place}`],
       [count(MARK.queued), "saved for later"],
       [there, `${were(there)} in Squurl already`],
     ]),
@@ -296,6 +380,7 @@ export function viewFor({
   waiting = 0,
   tab = "web",
   reading,
+  places,
 }: Session & { tab?: TabKind | undefined }): View {
   const status = STATUS[connection];
   if (reading !== undefined) return readingView(status, reading);
@@ -310,13 +395,13 @@ export function viewFor({
     return {
       ...base(status, waitingTitle(waiting), [
         away
-          ? "Squurl’s library is away. They arrive in your Inbox when it is back."
-          : "Squurl is closed. They arrive in your Inbox when it opens.",
+          ? "Squurl’s library is away. They arrive when it is back."
+          : "Squurl is closed. They arrive when it opens.",
       ]),
       actions: ["open"],
     };
   }
-  if (last === undefined) return base(status, "", [IDLE]);
+  if (last === undefined) return base(status, "", [idle(places)]);
   // Show in Squurl needs the item the app saved; while Squurl is closed it can only be opened.
   const done: Action[] = closed ? ["open"] : last.item !== undefined ? ["show"] : [];
   const held = last.kind === "whole" ? heldBy(last.extent) : [];
@@ -325,8 +410,9 @@ export function viewFor({
     away
       ? `Squurl’s library is away. It will add ${one} when the library is back.`
       : connection === "connected"
-        ? `Squurl is open. It adds ${one} to your Inbox by itself.`
+        ? `Squurl is open. It adds ${one} by itself.`
         : `Squurl is closed. It will add ${one} the next time it opens.`;
+  const after = last.after && afterView(last, last.after, places, connection === "connected");
   if (last.chosen !== undefined) {
     const lost = last.phase === "failed" && REASONS[last.reason ?? "unknown"] === "connect";
     if (lost && !reachable) return connect(STATUS.not_connected);
@@ -336,6 +422,7 @@ export function viewFor({
       last.chosen,
       last.phase === "queued" ? ["open"] : done,
       queued(last.chosen.marks.length === 1 ? "this" : "these"),
+      after,
     );
   }
   switch (last.phase) {
@@ -353,25 +440,12 @@ export function viewFor({
         row: row(last),
       };
     case "saved":
-      return isPicture(last.kind)
-        ? {
-            ...base(
-              status,
-              "Captured",
-              last.kind === "whole"
-                ? held.length > 0
-                  ? held
-                  : ["A picture of the whole page is in your Inbox."]
-                : ["A picture of what the tab shows is in your Inbox."],
-            ),
-            row: row(last),
-            actions: done,
-          }
-        : {
-            ...base(status, "Saved", ["It is in your Inbox in Squurl."]),
-            row: row(last),
-            actions: done,
-          };
+      return {
+        ...base(status, isPicture(last.kind) ? "Captured" : "Saved", held),
+        ...(after && { after }),
+        row: row(last),
+        actions: done,
+      };
     case "queued":
       return {
         ...base(status, "Saved for later", [queued("this"), ...held]),

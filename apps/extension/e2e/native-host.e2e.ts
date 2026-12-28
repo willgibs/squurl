@@ -49,6 +49,8 @@ process.stdin.on("data", (chunk) => {
     if (mode === "slow-crash") { setTimeout(() => process.exit(3), 1500); continue; }
     if (msg.host === "status") {
       reply({ host: "status", app: mode === "closed" ? "closed" : "running", paired: true, spooled: 0 });
+    } else if (mode === "running" && msg.command === "collections.list") {
+      reply({ status: "ok", id: msg.id, result: { collections: [] } });
     } else if (mode === "running") {
       reply({ status: "ok", id: msg.id, result: { outcomes: [{ status: "added", index: 0, id: "itm_01JD3V0000000000000000000A" }] } });
     } else if (mode === "closed") {
@@ -294,7 +296,7 @@ const otherAreas = () =>
     local: await chrome.storage.local.get(null),
     sync: await chrome.storage.sync.get(null),
   }));
-const saves = () => received().filter((m) => m.command !== undefined);
+const saves = () => received().filter((m) => m.command === "items.add");
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 test("the session holds only the last save: no credential, no content, no other storage area", async () => {
@@ -316,13 +318,17 @@ test("the session holds only the last save: no credential, no content, no other 
 
   for (const items of [first, failed, second]) {
     expect(
-      Object.keys(items).every((key) => ["lastSave", "connection", "waiting"].includes(key)),
+      Object.keys(items).every((key) =>
+        ["lastSave", "connection", "waiting", "places"].includes(key),
+      ),
     ).toBe(true);
   }
   expect(first["lastSave"]).toMatchObject({ phase: "saved", kind: "image", name: "one.png" });
   expect(failed["lastSave"]).toMatchObject({ phase: "failed", kind: "page", reason: "unknown" });
   expect(Object.keys(second["lastSave"] ?? {}).sort()).toEqual([
     "address",
+    // Where it went and its note, for the popup's line on why.
+    "after",
     "at",
     "id",
     // The item the app saved it as, for Show in Squurl: an id, not content.
@@ -399,7 +405,7 @@ test("Show in Squurl and Open Squurl act once on a double click and on a held Re
   context.on("request", (request) => requests.push(request.url()));
   const page = await context.newPage();
   await page.goto(POPUP);
-  await expect(heading(page)).toHaveText("Saved");
+  await expect(heading(page)).toHaveText("Saved to Inbox");
   for (const [name, host] of [
     ["Show in Squurl", "show"],
     ["Open Squurl", "open"],

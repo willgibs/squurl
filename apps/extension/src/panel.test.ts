@@ -65,7 +65,7 @@ describe("what the panel shows", () => {
     };
     const view = viewFor({ last: image, connection: "connected" });
     expect(view.title).toBe("Saved");
-    expect(view.lines).toEqual(["It is in your Inbox in Squurl."]);
+    expect(view.lines).toEqual([]);
     expect(view.row).toEqual({ name: "harbor-poster.png", detail: "journal.example.org · image" });
     expect(view.actions).toEqual(["show"]);
   });
@@ -76,7 +76,7 @@ describe("what the panel shows", () => {
       connection: "connected",
     });
     expect(view.title).toBe("Captured");
-    expect(view.lines).toEqual(["A picture of what the tab shows is in your Inbox."]);
+    expect(view.lines).toEqual([]);
     expect(view.row).toEqual({
       name: TITLE,
       detail: "journal.example.org · picture of the page",
@@ -101,7 +101,7 @@ describe("what the panel shows", () => {
     const view = viewFor({ last: undefined, connection: "closed", waiting: 3 });
     expect(view.status).toEqual({ text: "Squurl is closed", on: false });
     expect(view.title).toBe("3 items waiting");
-    expect(view.lines).toEqual(["Squurl is closed. They arrive in your Inbox when it opens."]);
+    expect(view.lines).toEqual(["Squurl is closed. They arrive when it opens."]);
     expect(view.actions).toEqual(["open"]);
     expect(view.rows).toBe("on");
     // A save just queued keeps its own state, Saved for later, with Open Squurl under its row.
@@ -126,9 +126,7 @@ describe("what the panel shows", () => {
   test("Squurl open with its library away: saves are kept, and it is not told as closed", () => {
     const waiting = viewFor({ last: undefined, connection: "away", waiting: 2 });
     expect(waiting.status).toEqual({ text: "The library is away", on: false });
-    expect(waiting.lines).toEqual([
-      "Squurl’s library is away. They arrive in your Inbox when it is back.",
-    ]);
+    expect(waiting.lines).toEqual(["Squurl’s library is away. They arrive when it is back."]);
     const queued = viewFor({ last: capture("page", { phase: "queued" }), connection: "away" });
     expect(queued.title).toBe("Saved for later");
     expect(queued.lines).toEqual([

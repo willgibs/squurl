@@ -3,9 +3,11 @@
 // outside), makes no network request and fetches no picture: the small picture of a capture or a
 // saved page is a `data:` URL the worker made from the bytes it sent. Only the wall of Choose
 // Pictures… loads any, in a frame of its own (wall-panel.ts).
+
+import { NOTE_MAX } from "../../after-save.ts";
 import { addsPicture, keepAddsPicture } from "../../kept.ts";
 import { type LastSave, readSession, SESSION, type Session } from "../../last-save.ts";
-import { type Action, type TabKind, type View, viewFor } from "../../popup-view.ts";
+import { type Action, type AfterView, type TabKind, type View, viewFor } from "../../popup-view.ts";
 import { askForPage } from "../../scripting.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
@@ -28,6 +30,61 @@ let reading = false;
 /** Whether the tab the popup opened over can be saved; a web page until the browser says. */
 let tab: TabKind = "web";
 
+const place = byId("place") as HTMLSelectElement;
+const note = byId("note") as HTMLTextAreaElement;
+/** What the two parts under a save stand for now, and how the note is kept there. */
+let after: AfterView | undefined;
+/** The save that this panel saw begin: the caret waits in its line once it is in. */
+let begun: string | undefined;
+/** The line's own way to the worker, which keeps what is written even as the panel closes. */
+let line: chrome.runtime.Port | undefined;
+
+const kept = () => after?.note ?? "";
+const written = () => note.value.trim() !== kept().trim();
+const write = (keep: boolean) => {
+  if (after === undefined) return;
+  if (line === undefined) {
+    line = chrome.runtime.connect({ name: `note:${after.id}` });
+    line.onDisconnect.addListener(() => {
+      line = undefined;
+    });
+  }
+  line.postMessage({ note: note.value, keep });
+};
+const markNote = () => {
+  const of = after?.said?.of === "note" ? after.said : undefined;
+  byId("note-mark").textContent = written() ? "⏎" : of && !of.problem ? "✓" : "";
+  byId("note-said").textContent = of?.problem ?? "";
+};
+
+function renderAfter(next: AfterView | undefined): void {
+  const other = next?.id !== after?.id;
+  const was = kept();
+  const clean = !written();
+  if (other) {
+    line?.disconnect();
+    line = undefined;
+  }
+  after = next;
+  byId("to").hidden = next === undefined;
+  byId("why").hidden = next?.note === undefined;
+  if (next === undefined) return;
+  byId("words").textContent = next.words;
+  place.replaceChildren(
+    ...next.choices.map(({ id, name }) => {
+      const option = el("option", name);
+      option.value = id ?? "";
+      return option;
+    }),
+  );
+  place.value = next.place ?? "";
+  place.disabled = !next.open || next.choices.length < 2;
+  // What is being written stays as it is, whatever comes in meanwhile.
+  if (other || (clean && was !== kept())) note.value = kept();
+  markNote();
+  if (other && begun === next.id && next.note !== undefined) note.focus({ preventScroll: true });
+}
+
 const LABELS: Record<Action, [string, string]> = {
   retry: ["Try Again", ""],
   copy: ["Copy Address", "ol"],
@@ -36,7 +93,13 @@ const LABELS: Record<Action, [string, string]> = {
   stop: ["Stop", "ol"],
 };
 
+let drawn = "";
+
 function render(view: View, kind: string | undefined): void {
+  // The same again would close an open menu, and be read out twice.
+  const now = JSON.stringify([view, kind]);
+  if (now === drawn) return;
+  drawn = now;
   const status = byId("status");
   status.replaceChildren();
   if (view.status !== undefined) {
@@ -48,7 +111,16 @@ function render(view: View, kind: string | undefined): void {
   for (const button of rows.querySelectorAll("button")) button.disabled = view.rows !== "on";
   const body = byId("body");
   body.replaceChildren(...view.lines.map((line) => el("p", line)));
-  if (view.title !== "") body.prepend(el("h1", view.title));
+  if (view.after !== undefined) {
+    // The title is a label and its control, which are not read out by themselves as they change.
+    const { words, choices, place } = view.after;
+    const name = choices.find((one) => one.id === place)?.name ?? "";
+    body.prepend(el("h1", `${words} ${name}`, "heard"));
+  } else if (view.title !== "") body.prepend(el("h1", view.title));
+  if (view.after?.said?.of === "place" && view.after.said.problem !== undefined) {
+    body.append(el("p", view.after.said.problem));
+  }
+  renderAfter(view.after);
   if (view.steps.length > 0) body.append(el("ol"));
   for (const step of view.steps) body.lastElementChild?.append(el("li", step));
   if (view.row !== undefined) {
@@ -87,9 +159,10 @@ function render(view: View, kind: string | undefined): void {
     track.append(done);
     body.append(track);
   }
-  if (view.actions.length > 0) {
-    const bar = el("div", "", "bt");
-    for (const action of view.actions) {
+  const bar = byId("actions");
+  bar.hidden = view.actions.length === 0;
+  bar.replaceChildren(
+    ...view.actions.map((action) => {
       const button = el("button", ...LABELS[action]);
       button.type = "button";
       // The second click of a double click (detail 2) may land on the button that replaced this
@@ -97,15 +170,14 @@ function render(view: View, kind: string | undefined): void {
       button.addEventListener("click", (event) => {
         if (event.detail <= 1) act(action, button);
       });
-      bar.append(button);
-    }
-    body.append(bar);
-  }
+      return button;
+    }),
+  );
   byId("foot").textContent = view.foot;
   // A failure puts the focus on Try again, as built; Show and Open wait for a click or Tab, as
   // the board draws them (no ring).
-  const first = body.querySelector("button");
-  if (view.actions[0] === "retry" && first !== null && !body.contains(document.activeElement)) {
+  const first = bar.querySelector("button");
+  if (view.actions[0] === "retry" && first !== null && !bar.contains(document.activeElement)) {
     first.focus();
   }
 }
@@ -150,6 +222,7 @@ function act(action: Action, button: HTMLButtonElement): void {
 function show(session: Session): void {
   last = session.last;
   reading = session.reading !== undefined;
+  if (last?.phase === "saving") begun = last.id;
   render(viewFor({ ...session, tab }), session.last?.kind);
 }
 
@@ -187,6 +260,31 @@ withPicture.addEventListener("click", () => {
   turn(!isOn());
   // What could not be kept is not shown as if it were.
   void keepAddsPicture(isOn()).catch(async () => turn(await addsPicture()));
+});
+
+place.addEventListener("change", () => {
+  if (after !== undefined) tell({ type: "place", id: after.id, to: place.value || null });
+});
+note.addEventListener("input", () => {
+  if (note.value.length > NOTE_MAX) note.value = note.value.slice(0, NOTE_MAX);
+  write(false);
+  markNote();
+});
+note.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    if (written() && !event.repeat) write(true);
+  } else if (event.key === "Escape" && written()) {
+    // Escape gives up what was written; the next one closes the panel, as ever.
+    event.preventDefault();
+    note.value = kept();
+    write(false);
+    markNote();
+  }
+});
+note.addEventListener("blur", () => {
+  if (written()) write(true);
 });
 
 // A held Return or Space repeats its key: only the first press may press a button.

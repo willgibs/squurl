@@ -38,12 +38,14 @@ process.stdin.on("data", (chunk) => {
   const all = Buffer.concat(parts); parts = [all];
   if (all.length < 4 + all.readUInt32LE(0)) return;
   const msg = JSON.parse(all.subarray(4).toString("utf8"));
-  if (msg.command) {
+  if (msg.command === "items.add") {
     fs.writeFileSync(path.join(__dirname, "last.json"), JSON.stringify(msg));
     fs.appendFileSync(path.join(__dirname, "count"), "x");
   }
   const answer = Buffer.from(JSON.stringify(msg.host === "status"
     ? { host: "status", app: "running", paired: true, spooled: 0 }
+    : msg.command === "collections.list"
+    ? { status: "ok", id: msg.id, result: { collections: [] } }
     : { status: "ok", id: msg.id, result: { outcomes: [{ status: "added", index: 0, id: "itm_01JD3V0000000000000000000A" }] } }));
   const head = Buffer.alloc(4); head.writeUInt32LE(answer.length, 0);
   process.stdout.write(Buffer.concat([head, answer]));
@@ -473,9 +475,7 @@ test.describe("the pages people meet", () => {
     const again = await openPanel(`${origin}/sticky`);
     expect(await again.words()).toContain("Capturing the whole page");
     await finished(before);
-    await expect
-      .poll(() => again.words())
-      .toContain("A picture of the whole page is in your Inbox.");
+    await expect.poll(() => again.words()).toContain("Saved to Inbox");
     await again.close();
   });
 

@@ -3,6 +3,14 @@
 // Try again needs. Of the page's content only the small copy of a picture that was sent, never a
 // credential, and nothing of it in storage that stays.
 
+import {
+  type After,
+  afterPictures,
+  afterSave,
+  type Places,
+  readAfter,
+  readPlaces,
+} from "./after-save.ts";
 import { validThumb } from "./capture.ts";
 import { KEEP, plain } from "./plain.ts";
 import {
@@ -38,6 +46,8 @@ export interface LastSave {
   /** The small picture of a capture or of a page saved with one, a JPEG `data:` URL made from the
    * bytes that were sent. */
   thumb?: string;
+  /** Where it went and its note, both to be changed in the panel. */
+  after?: After;
   /** How much of the page a `whole` holds, where that is not simply all of it. */
   extent?: Extent;
   /** Of `pictures`: what became of each, and those that Try Again sends. */
@@ -97,6 +107,7 @@ export function finishedPictures(
   const kept = states.filter((state) => state?.kind === "saved");
   // One that is new comes before one that was there.
   const shown = kept.find((state) => state.item !== undefined && state.there !== true) ?? kept[0];
+  const after = afterPictures(states);
   const last: LastSave = {
     ...record,
     phase: kept.length === 0 ? "failed" : kept.some((state) => !state.queued) ? "saved" : "queued",
@@ -111,6 +122,7 @@ export function finishedPictures(
     },
     ...(problem?.kind === "problem" && { reason: problem.reason }),
     ...(shown?.item !== undefined && { item: shown.item }),
+    ...(after && { after }),
   };
   return { last, state: problem ?? shown ?? { kind: "idle" } };
 }
@@ -129,6 +141,7 @@ export const SESSION = {
   connection: "connection",
   waiting: "waiting",
   reading: "reading",
+  places: "places",
 } as const;
 
 /** A page that is being read from top to bottom: how far that is, and the top of its picture. */
@@ -146,6 +159,7 @@ export interface Session {
   /** Saves waiting in the Inbox spool for the app, as the last status counted them. */
   waiting?: number | undefined;
   reading?: Reading | undefined;
+  places?: Places | undefined;
 }
 
 function decoded(segment: string): string {
@@ -223,7 +237,8 @@ export function finished(record: LastSave, state: State): LastSave {
     const phase = /[sd]/.test(chosen.marks) ? "saved" : "queued";
     return { ...record, phase, chosen: { ...chosen, stopped: true } };
   }
-  const last: LastSave = { ...record, ...outcome(state) };
+  const after = afterSave(state);
+  const last: LastSave = { ...record, ...outcome(state), ...(after && { after }) };
   const pictured = state.kind === "saved" && (state.queued || state.picture === true);
   if (last.kind === "page" && !pictured) delete last.thumb;
   return last;
@@ -285,8 +300,10 @@ export function readSession(items: Record<string, unknown>): Session {
   let kept: LastSave | undefined;
   if (ok) {
     // What Show in Squurl and the small picture use is checked again; anything else is dropped.
-    const { item, thumb, extent, chosen, ...rest } = last as LastSave;
+    const { item, thumb, extent, chosen, after, ...rest } = last as LastSave;
     kept = rest;
+    const said = readAfter(after);
+    if (said !== undefined) kept.after = said;
     const held = readExtent(extent);
     if (held !== undefined) kept.extent = held;
     if (typeof item === "string" && ITEM_ID_PATTERN.test(item)) kept.item = item;
@@ -301,5 +318,6 @@ export function readSession(items: Record<string, unknown>): Session {
     connection: CONNECTIONS.has(String(connection)) ? (connection as Connection) : undefined,
     waiting: count(waiting) ? waiting : undefined,
     reading: readReading(items[SESSION.reading]),
+    places: readPlaces(items[SESSION.places]),
   };
 }

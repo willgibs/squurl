@@ -6,6 +6,7 @@
 // page, Stop, Try again, Show in Squurl, Open Squurl). Two of them run something in a page: Choose
 // pictures and Capture whole page (scripting.ts).
 
+import { type After, type Asked, noteParams, placeParams } from "../after-save.ts";
 import { type CaptureFn, fromDataUrl, makeThumb } from "../capture.ts";
 import { Indicator } from "../indicator.ts";
 import { addsPicture, beginWithPictures } from "../kept.ts";
@@ -33,7 +34,9 @@ import {
   type SaveKind,
 } from "../request.ts";
 import {
+  amendSave,
   askHost,
+  askPlaces,
   askStatus,
   HOST_NAME,
   oneAtATime,
@@ -113,6 +116,57 @@ async function refreshStatus(badge = true): Promise<void> {
     .catch(() => {});
   if (badge) await run(async () => (await ask).state);
   else await ask.catch(() => undefined);
+}
+
+/** Asks for the collections, and where new saves go. Only the panel shows them. */
+async function refreshPlaces(): Promise<void> {
+  const places = await askPlaces(send);
+  if (places !== undefined) await session.set({ [SESSION.places]: places }).catch(() => undefined);
+}
+
+/** What is asked of a save goes one after the other, each from what the last one left. */
+let amending: Promise<unknown> = Promise.resolve();
+/** What is known of the saves that were asked about, also once a later one has their place. */
+const known = new Map<string, After>();
+
+/** Changes the place or the note of the save with this id, where `ask` finds something to change. */
+function amend(id: string, ask: (after: After) => Asked | undefined): Promise<unknown> {
+  amending = amending
+    .then(async () => {
+      const last = await readLast();
+      const after = known.get(id) ?? (last?.id === id ? last.after : undefined);
+      const params = after && ask(after);
+      if (after === undefined || params === undefined) return;
+      const next = await amendSave(send, after, params);
+      known.set(id, next);
+      const now = await readLast();
+      if (now?.id === id) await session.set({ [SESSION.last]: { ...now, after: next } });
+    })
+    .catch(() => undefined);
+  return amending;
+}
+
+/**
+ * The line on why, while the panel is open. What was written and not given up is kept however the
+ * panel closes: with Return, with a click elsewhere, or with the browser's own window going.
+ */
+function onNote(port: chrome.runtime.Port): void {
+  const id = port.name.slice("note:".length);
+  const first = readLast();
+  void first.then((last) => {
+    if (last?.id === id && last.after !== undefined && !known.has(id)) known.set(id, last.after);
+  });
+  let draft: string | undefined;
+  const keep = (text: string) =>
+    void first.then(() => amend(id, (after) => noteParams(after, text)));
+  port.onMessage.addListener((message: { note?: unknown; keep?: unknown }) => {
+    if (typeof message?.note !== "string") return;
+    draft = message.keep === true ? undefined : message.note;
+    if (message.keep === true) keep(message.note);
+  });
+  port.onDisconnect.addListener(() => {
+    if (draft !== undefined) keep(draft);
+  });
 }
 
 /** The tab the popup was opened over: the active tab of the window last in front. */
@@ -467,7 +521,10 @@ async function onPopupMessage(message: unknown): Promise<void> {
   if (type === "opened") {
     void giveBackIfIdle().catch(() => undefined);
     await indicator.acknowledge(await chrome.action.getBadgeText({}));
-    await refreshStatus(false);
+    await Promise.all([refreshStatus(false), refreshPlaces()]);
+  } else if (type === "place" && typeof id === "string") {
+    const { to } = message as { to?: unknown };
+    if (to === null || typeof to === "string") await amend(id, (after) => placeParams(after, to));
   } else if (type === "retry" && typeof id === "string" && !retried.has(id)) {
     // Reserved before the first await, so a second message for the same save sends nothing.
     retried.add(id);
@@ -578,6 +635,11 @@ export default defineBackground(() => {
   chrome.windows.onRemoved.addListener(() => void forgetIncognito().catch(() => undefined));
   // A click on the icon opens the popup (`action.default_popup`); the popup says it opened.
   const popupUrl = chrome.runtime.getURL("/popup.html");
+  chrome.runtime.onConnect.addListener((port) => {
+    const { sender, name } = port;
+    if (sender?.id !== chrome.runtime.id || sender.url?.split(/[?#]/)[0] !== popupUrl) return;
+    if (name.startsWith("note:")) onNote(port);
+  });
   chrome.runtime.onMessage.addListener((message, sender, answer) => {
     if (sender.id !== chrome.runtime.id || sender.url?.split(/[?#]/)[0] !== popupUrl) return false;
     if (message?.type === "pictures") {

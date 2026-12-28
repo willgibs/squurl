@@ -2,6 +2,7 @@
 // Host replies are untrusted input: they are validated before use, and no text from a reply
 // is ever shown or acted on; every string the user sees is in TITLES below.
 import type { ErrorCode } from "@squurl/api/types";
+import { type Place, placedBy } from "./after-save.ts";
 
 /** Why something went wrong. Never shown as such; it picks one of the titles below. */
 export type FailReason =
@@ -42,6 +43,14 @@ export type State =
       item?: string | undefined;
       /** It was in the library already. */
       there?: true;
+      /** The collection this save put it in; the Inbox while absent. */
+      place?: Place;
+      /** With `there`: the collections it is in. */
+      in?: string[];
+      /** The note it has. */
+      note?: string;
+      /** With `there`: it is in the Trash, or hidden. */
+      putAway?: "trash" | "hidden";
       /** The app put the picture that came with the page on its link. */
       picture?: true;
     }
@@ -273,6 +282,7 @@ export function stateFromSave(reply: unknown, id: string): State {
         ...(typeof item === "string" && ITEM_ID_PATTERN.test(item) && { item }),
         ...(outcome["status"] === "duplicate" && { there: true }),
         ...(outcome["picture"] === "added" && { picture: true }),
+        ...placedBy(outcome, result),
       };
     }
     if (outcome["status"] === "failed") {
@@ -309,7 +319,7 @@ export function statesFromSave(reply: unknown, id: string, count: number): State
   }
   return outcomes.map((_, index) => {
     const own = outcomes.filter((one) => isObj(one) && one["index"] === index);
-    return stateFromSave({ ...reply, result: { outcomes: own } }, id);
+    return stateFromSave({ ...reply, result: { ...(result as Obj), outcomes: own } }, id);
   });
 }
 
