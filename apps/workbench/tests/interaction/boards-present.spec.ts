@@ -743,3 +743,99 @@ test("is offered where there is something to show: bar, menu, palette", async ({
   await expect(page.getByRole("menuitem", { name: /^Present/ })).toHaveCount(0);
   await expect(sheet(page)).toHaveCount(0);
 });
+
+test("a picture in the corner of a frame has a square corner there while it is shown", async ({
+  page,
+}) => {
+  await open(page);
+  const { box, itemId } = await page.evaluate(async (id) => {
+    const { client } = window.__boards ?? {};
+    const { boards } = (await client?.call("boards.list", {})) ?? { boards: [] };
+    const board = boards.find((b) => b.name === "A");
+    if (!client || !board) throw new Error("no board");
+    const { nodes } = await client.call("boards.get", { id: board.id });
+    const at = nodes.find((n) => n.id === id);
+    return {
+      box: { x: at?.x ?? 0, y: at?.y ?? 0, w: at?.w ?? 0, h: at?.h ?? 0 },
+      itemId: nodes.flatMap((n) => n.item?.itemId ?? [])[0],
+    };
+  }, frame(1));
+  const corner = `nod_7${"9".repeat(25)}`;
+  const [w, h] = [box.w / 4, box.h / 3];
+  const place = { x: box.x + box.w - w, y: box.y + box.h - h, w, h };
+  await byAgent(page, [
+    { op: "add", node: { id: corner, frameId: frame(1), z: 9000, ...place, item: { itemId } } },
+  ]);
+  const corners = () =>
+    thing(page, corner).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [
+        s.borderTopLeftRadius,
+        s.borderTopRightRadius,
+        s.borderBottomRightRadius,
+        s.borderBottomLeftRadius,
+      ].map((r) => Number.parseFloat(r) > 0);
+    });
+  await expect(thing(page, corner)).toBeVisible();
+  expect(await corners()).toEqual([true, true, true, true]);
+  await present(page);
+  await expect.poll(corners).toEqual([true, true, false, true]);
+  // On the board it is a card again.
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(corners).toEqual([true, true, true, true]);
+});
+
+test("what lies on no frame is not seen while the board is presented, and is back after", async ({
+  page,
+}) => {
+  await open(page);
+  const note = board(page)
+    .locator(".sq-node")
+    .filter({ hasText: "Ask about the paper before showing this!" })
+    .first();
+  const shown = () => note.evaluate((el) => Number(getComputedStyle(el).opacity));
+  await expect(note).toBeVisible();
+  expect(await shown()).toBe(1);
+  await present(page);
+  /** The most that was seen of it in any frame until the camera is down again. */
+  const seenOnTheWay = async (key: string) => {
+    const most = page.evaluate(async () => {
+      const root = document.querySelector(".sq-board-host > .sq-board") as HTMLElement;
+      const all = () =>
+        [...document.querySelectorAll<HTMLElement>(".sq-board-host .sq-node")].filter((el) =>
+          el.textContent?.includes("Ask about the paper"),
+        );
+      const next = () => new Promise((done) => requestAnimationFrame(done));
+      while (root.dataset.moving === undefined) await next();
+      let seen = 0;
+      while (root.dataset.moving !== undefined) {
+        for (const el of all()) seen = Math.max(seen, Number(getComputedStyle(el).opacity));
+        await next();
+      }
+      return seen;
+    });
+    await page.keyboard.press(key);
+    return most;
+  };
+  expect(await seenOnTheWay("ArrowRight")).toBe(0);
+  // Another that comes meanwhile is not for them either.
+  await byAgent(page, [
+    {
+      op: "add",
+      node: {
+        ...{ x: 60, y: 760, w: 300, h: 40 },
+        text: { text: "Not yet", face: "sans", size: "m", bold: false, align: "left" },
+      },
+    },
+  ]);
+  const late = board(page).locator(".sq-node").filter({ hasText: "Not yet" });
+  expect(await seenOnTheWay("ArrowLeft")).toBe(0);
+  for (const el of await late.all()) await expect(el).toHaveCSS("opacity", "0");
+  // It ends in the middle of a flight, and everything is on the board again.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  await expect.poll(shown).toBe(1);
+  await expect(late.first()).toHaveCSS("opacity", "1");
+});

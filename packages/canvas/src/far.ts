@@ -117,6 +117,8 @@ export interface FarScene {
   still: boolean;
   /** Seen for a while and never moved: the larger pictures are to be sharp as well. */
   fine?: boolean;
+  /** These are not shown now. */
+  without?: ReadonlySet<NodeID>;
   /** Rings drawn here, when there are too many for the overlay. */
   rings: ReadonlySet<NodeID> | null;
 }
@@ -180,7 +182,7 @@ export class FarLayer {
     this.#doc = null;
   }
 
-  draw({ doc, viewport: v, size, seen, strokes, still, fine, rings }: FarScene): void {
+  draw({ doc, viewport: v, size, seen, strokes, still, fine, without, rings }: FarScene): void {
     const g = this.#g;
     if (!g) return;
     const { canvas } = this;
@@ -200,7 +202,7 @@ export class FarLayer {
     let pictures = 0;
     for (const id of doc.paint) {
       const n = doc.nodes.get(id) as BoardNode;
-      if (n.text) continue;
+      if (n.text || without?.has(id)) continue;
       const at = seen(n);
       if (n.arrow) {
         // Its bow may leave its box.

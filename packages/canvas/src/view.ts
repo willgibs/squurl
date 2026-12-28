@@ -950,6 +950,7 @@ export class BoardView {
       seen: this.#seen,
       strokes: this.#layer.strokesOf,
       still,
+      without: this.presenting.unseen,
       rings,
     });
     if (under) this.#wake();

@@ -15,12 +15,11 @@ import { duration, lerp, prefersReducedMotion } from "@squurl/tokens";
 import { type Step, type Walk, walkAlong } from "./along.ts";
 import { type Camera, sameView } from "./camera.ts";
 import { along, flightTime } from "./flight.ts";
+import { CLOSE_FROM, closes, fitStop, opens, squaredOn, thingsSeen } from "./framing.ts";
 import {
   boxToScreen,
   center,
   clamp,
-  fitBox,
-  type Insets,
   intersects,
   MAX_ZOOM,
   type Size,
@@ -33,13 +32,12 @@ import {
   type BoardNode,
   type Box,
   boxOf,
-  canCrop,
   canPlay,
   type NodeID,
   type Point,
 } from "./model.ts";
 import { div } from "./stage.ts";
-import { type Stop, type StopsBy, stopOf, stopsOf, titleOf } from "./stops.ts";
+import { looseOn, type Stop, type StopsBy, stopOf, stopsOf, titleOf } from "./stops.ts";
 
 /** What the controls around it show. A new object whenever any of it changes. */
 export interface PresentingState {
@@ -83,15 +81,6 @@ export interface PresentHost {
   elementOf(id: NodeID): HTMLElement | undefined;
 }
 
-/** The mat opens over the first of the way, and closes over the last of it. */
-const OPEN_BY = 0.3;
-const CLOSE_FROM = 0.55;
-/** Room around what is not a frame, as a share of the window's shorter side. */
-const ROOM = { board: 0.06, item: 0.1 };
-/** The whole of a small board is not blown up past this. */
-const BOARD_MOST = 2;
-/** Nor a note or a page past this. */
-const CARD_MOST = 3;
 /** At either end the camera leans this far, in px, and comes back. */
 const LEAN = 28;
 const LEAN_MS = 420;
@@ -160,10 +149,17 @@ export class Presenting {
   #falls: Curtain | null = null;
   /** The element of the frame or the picture that is shown. */
   #page: HTMLElement | undefined;
+  /** What reaches a corner of that frame, by its corners there, and the elements told so. */
+  #square: ReadonlyMap<NodeID, string> | null = null;
+  readonly #squared = new Set<HTMLElement>();
   /** Hidden for as long as a stop is shown that they only reach into, or a step without them. */
   readonly #away = new Set<HTMLElement>();
   /** What is to be hidden where it is, once worked out. */
   #others: readonly NodeID[] | null = null;
+  /** What lies on none of the frames that are shown, and for as long as it is on what is hidden of it. */
+  #loose: ReadonlySet<NodeID> = NONE;
+  #unseen: ReadonlySet<NodeID> = NONE;
+  readonly #aside = new Set<HTMLElement>();
   /** The camera moves about one stop, and the mat stays as it is. */
   #steady = false;
   #ahead: Ahead | null = null;
@@ -183,6 +179,10 @@ export class Presenting {
   get state(): PresentingState | null {
     return this.#state;
   }
+  /** What is on the board and not for whoever is shown it: seen at no stop, nor on the way. */
+  get unseen(): ReadonlySet<NodeID> {
+    return this.#unseen;
+  }
   get #stop(): Stop | undefined {
     return this.#stops[this.#at];
   }
@@ -200,6 +200,7 @@ export class Presenting {
     if (stops.length === 0) return false;
     this.#by = by;
     this.#stops = stops;
+    this.#loose = looseOn(doc, stops);
     // Begun again on the way back: it is still that place it will go back to.
     this.#before ??= { at: { ...camera.soon }, fitted: camera.fitted };
     this.#back = null;
@@ -291,6 +292,7 @@ export class Presenting {
     });
     this.#by = by;
     this.#stops = stops;
+    this.#loose = looseOn(this.#host.doc(), stops);
     if (stops.length === 0) {
       this.end();
       return;
@@ -364,17 +366,12 @@ export class Presenting {
   }
   /** What is seen there, as it is read: at a step also what a frame in it holds. */
   #thingsAt(stop: Stop, step: number): readonly NodeID[] {
-    const s = this.#stepAt(stop, step);
-    if (!s) return stop.things;
-    const doc = this.#host.doc();
-    const seen = new Set(s.things);
-    return stop.things.filter((id) => {
-      const frame = doc.get(id)?.frameId;
-      return seen.has(id) || (frame !== undefined && seen.has(frame));
-    });
+    return thingsSeen(stop, this.#stepAt(stop, step), this.#host.doc());
   }
   #viewOf(stop: Stop, step: number): Viewport {
-    return this.#stepAt(stop, step)?.view ?? this.#fit(stop);
+    return (
+      this.#stepAt(stop, step)?.view ?? fitStop(stop, this.#host.camera.size, this.#host.doc())
+    );
   }
 
   // --- a closer look ---
@@ -479,11 +476,13 @@ export class Presenting {
    * part of another step. Again whenever things may have been put in the page.
    */
   drawn(): void {
+    this.#setAside();
     const stop = this.#stop;
     if (!stop || this.#falls?.change || this.#opening) return;
     // A frame's corners go once the mat is there to be them.
     if (stop.id && (stop.kind === "item" || this.#closed === 1))
       this.#setPage(this.#host.elementOf(stop.id));
+    if (this.#page && stop.kind === "frame") this.#setSquare(stop);
     this.#others ??= [...stop.besides, ...this.#leftOut(stop, this.#step)];
     if (this.#others.length === 0 && this.#away.size === 0) return;
     const others = this.#elementsOf(this.#others);
@@ -493,6 +492,15 @@ export class Presenting {
       el.dataset.beside = "";
       this.#away.add(el);
     }
+  }
+  /** Hides the elements of what is not to be seen, and shows them again. */
+  #setAside(): void {
+    if (this.#unseen.size === 0 && this.#aside.size === 0) return;
+    const now = new Set([...this.#unseen].flatMap((id) => this.#host.elementOf(id) ?? []));
+    for (const el of this.#aside) if (!now.has(el)) delete el.dataset.loose;
+    for (const el of now) if (!this.#aside.has(el)) el.dataset.loose = "";
+    this.#aside.clear();
+    for (const el of now) this.#aside.add(el);
   }
   /** What of a long frame is not seen at a step. */
   #leftOut(stop: Stop, step: number): readonly NodeID[] {
@@ -528,36 +536,21 @@ export class Presenting {
     );
   }
 
-  /** The whole of a stop, as large as the window lets it be. */
-  #fit({ id, kind, box }: Stop): Viewport {
-    const { size } = this.#host.camera;
-    if (kind === "frame") return fitBox(box, size, all(0), MAX_ZOOM);
-    const room = all(Math.round(Math.min(size.w, size.h) * ROOM[kind]));
-    if (kind === "board") return fitBox(box, size, room, BOARD_MOST);
-    const doc = this.#host.doc();
-    const n = id && doc.get(id);
-    const item = n ? doc.itemOf(n) : undefined;
-    // A picture no larger than its file, as in the focused view; a card of words can grow.
-    const most = n && canCrop(item) ? (item.width * (n.item?.crop?.w ?? 1)) / n.w : CARD_MOST;
-    return fitBox(box, size, room, clamp(most, 1, MAX_ZOOM));
-  }
-
   // --- what is drawn ---
 
   /** One frame, after the camera's own. */
   frame(now: number): void {
     if (this.#falls) this.#curtains(this.#falls, now);
+    if (!this.#falls?.change) this.#unseen = this.on ? this.#loose : NONE;
     // Behind the curtain as it falls everything is as it was.
     if (this.#falls?.change || (!this.on && !this.#back)) return;
     const { camera } = this.#host;
     const { share } = camera;
     const opening = this.#opening;
-    const opens = Math.max(0, 1 - share / OPEN_BY);
-    const closes = soft((share - CLOSE_FROM) / (1 - CLOSE_FROM));
     if (this.#along) this.#closed = opening ? lerp(this.#from.closed, 1, share / CLOSE_FROM) : 1;
-    else if (opening) this.#closed = this.#from.closed * opens;
+    else if (opening) this.#closed = this.#from.closed * opens(share);
     else if (!this.#to) this.#closed = 0;
-    else if (!this.#steady) this.#closed = closes;
+    else if (!this.#steady) this.#closed = closes(share);
     this.#draw(this.#closing);
     if (share < 1 || this.#falls) return;
     this.#steady = false;
@@ -577,9 +570,21 @@ export class Presenting {
   #setPage(page: HTMLElement | undefined): void {
     if (page === this.#page) return;
     this.#page?.removeAttribute("data-page");
+    for (const el of this.#squared) delete el.dataset.square;
+    this.#squared.clear();
+    this.#square = null;
     this.#page = page;
     page?.setAttribute("data-page", "");
     page?.style.setProperty("--sq-page-zoom", String(this.#host.camera.soon.zoom));
+  }
+  #setSquare(stop: Stop): void {
+    this.#square ??= squaredOn(stop.box, stop.things, this.#host.doc());
+    for (const [id, corners] of this.#square) {
+      const el = this.#host.elementOf(id);
+      if (!el || this.#squared.has(el)) continue;
+      el.dataset.square = corners;
+      this.#squared.add(el);
+    }
   }
   /** Back where the person was, unless they took hold of the board on the way. */
   #home(): void {
@@ -726,11 +731,9 @@ export class Presenting {
   }
 }
 
+const NONE: ReadonlySet<NodeID> = new Set();
 /** The mat, closed around nothing. */
 const OPEN = { hole: null, closed: 0 };
-
-const all = (v: number): Insets => ({ top: v, right: v, bottom: v, left: v });
-const soft = (k: number) => k * k * (3 - 2 * k);
 
 /** What runs out over the frame's edge. */
 interface Over {
