@@ -159,7 +159,9 @@ extension CLI {
                     let index = (outcome["index"] as? Int ?? 0) + start
                     outcome["index"] = index
                     outcomes.append(outcome)
-                    describe(outcome, input: index < inputs.count ? inputs[index].label : "?")
+                    describe(
+                        outcome, input: index < inputs.count ? inputs[index].label : "?",
+                        to: result["collection"] as? [String: Any])
                 }
             }
             if output.json {
@@ -211,15 +213,19 @@ extension CLI {
         return 11
     }
 
-    private func describe(_ outcome: [String: Any], input: String) {
+    private func describe(
+        _ outcome: [String: Any], input: String, to collection: [String: Any]?
+    ) {
         let id = Terminal.clean(outcome["id"] as? String ?? "")
+        let place = (collection?["name"] as? String).map(Terminal.clean)
         switch outcome["status"] as? String {
         case "added":
-            say("added \(id)")
+            say("added \(id)" + (place.map { " to \($0)" } ?? ""))
         case "duplicate":
             let notes = [
                 outcome["trashed"] as? Bool == true ? "in trash" : nil,
                 outcome["hidden"] as? Bool == true ? "hidden" : nil,
+                outcome["filed"] as? Bool == true ? place.map { "now in \($0)" } : nil,
             ].compactMap { $0 }
             say("duplicate \(id)" + (notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))"))
         default:

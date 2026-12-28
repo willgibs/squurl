@@ -126,12 +126,15 @@ public final class Session: Sendable {
 final class Call: Sendable {
     let session: Session
     let batch: BatchID
+    /// The request itself named the batch.
+    let batchIsAsked: Bool
     let command: String
     private let written = Mutex<[ActivityID]>([])
 
-    init(session: Session, batch: BatchID, command: String) {
+    init(session: Session, batch: BatchID?, command: String) {
         self.session = session
-        self.batch = batch
+        self.batch = batch ?? .generate()
+        self.batchIsAsked = batch != nil
         self.command = command
     }
 
@@ -218,7 +221,7 @@ struct Route: Sendable {
                         ).error)
                 }
                 let call = Call(
-                    session: session, batch: envelope.batchId ?? .generate(), command: info.name)
+                    session: session, batch: envelope.batchId, command: info.name)
                 let response: Data
                 var failed = false
                 // The batch of the activity a read was recorded in (a merged read keeps its own).

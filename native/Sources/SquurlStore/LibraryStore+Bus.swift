@@ -97,13 +97,17 @@ extension LibraryStore {
     /// `addItems`, also answering the originals its inputs found gone or replaced, for the host
     /// to log and to make previews again, and what became of the picture each link came with.
     /// `givesPictures`: a link that is there and has none gets the picture that came.
+    /// `goesByDefault`: without a `collection`, what is new goes to the one that takes new saves.
+    /// `filesWhatIsThere`: so does what was in the library, unless it is in the Trash or hidden.
     public func addItemsReportingPutBacks(
         _ items: [NewItem], collection: CollectionID? = nil, tags: [String] = [],
         tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil, givesPictures: Bool = true,
+        goesByDefault: Bool = false, filesWhatIsThere: Bool = false,
         context: MutationContext? = nil
     ) async throws -> (
         outcomes: [ItemAddOutcome], activity: ActivityID?,
-        putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?]
+        putBacks: [(id: ItemID, result: PutBack)], pictures: [API.AddPicture?],
+        into: API.CollectionRef?, facts: [SaveFacts]
     ) {
         let tagNames = try tags.map { name -> String in
             guard let clean = Self.clean(name) else {
@@ -124,22 +128,24 @@ extension LibraryStore {
         }
         let ready = try await placeFiles(of: prepared, measure: measure)
         do {
-            let ((outcomes, pictures), activity) = try await recordedWrite("items.add", context) {
-                tx -> ([ItemAddOutcome], [API.AddPicture?]) in
-                var into: String?
-                if let collection {
-                    guard
-                        let row = try tx.fetchRow(
-                            "collections", key: ["id": .text(collection.rawValue)])
-                    else { throw StoreError.notFound(collection.rawValue) }
-                    if case .text(let name)? = row["name"] { into = name }
-                }
+            let ((outcomes, pictures, into, facts), activity) = try await recordedWrite(
+                "items.add", context
+            ) {
+                tx -> ([ItemAddOutcome], [API.AddPicture?], API.CollectionRef?, [SaveFacts]) in
+                let taking =
+                    goesByDefault && collection == nil ? try Self.savesTo(tx.db) : nil
+                let into = try collection.map { try Self.reference(tx, $0) } ?? taking
+                var facts: [SaveFacts] = []
                 var outcomes: [ItemAddOutcome] = []
                 var pictures: [API.AddPicture?] = []
                 var new = Set<ItemID>()
                 for entry in ready {
                     var picture: API.AddPicture?
-                    defer { pictures.append(picture) }
+                    var fact = SaveFacts()
+                    defer {
+                        pictures.append(picture)
+                        facts.append(fact)
+                    }
                     switch entry {
                     case .failure(let error): outcomes.append(.failed(error))
                     case .success(let item):
@@ -156,11 +162,21 @@ extension LibraryStore {
                                             putBack: putBack.result)
                                     }
                             }
-                            if case .duplicate(let id, _, _, _) = existing {
+                            if case .duplicate(let id, let trashed, let hidden, _) = existing {
                                 picture = try Self.givePicture(
                                     &tx, to: id, item.picture,
                                     allowed: givesPictures || new.contains(id),
                                     self.package)
+                                if let taking, filesWhatIsThere, !trashed, !hidden {
+                                    fact.filed = try Self.collect(&tx, id, into: taking.id)
+                                }
+                                fact.note = try String.fetchOne(
+                                    tx.db, sql: "SELECT note FROM items WHERE id = ?",
+                                    arguments: [id.rawValue])
+                                fact.mark = SaveMark(
+                                    places: try Self.places(tx.db, of: id),
+                                    made: fact.filed ? taking?.id : nil,
+                                    activity: fact.filed || picture == .added ? tx.activityID : nil)
                             }
                             outcomes.append(existing)
                             continue
@@ -169,13 +185,17 @@ extension LibraryStore {
                             outcomes.append(.failed(.invalid("the library changed; add it again")))
                             continue
                         }
-                        try Self.insert(&tx, item, collection: collection)
+                        try Self.insert(&tx, item, collection: into?.id)
                         picture = Self.pictureOutcome(ofNew: item)
                         for name in tagNames {
                             let (tag, _) = try Self.ensureTag(&tx, name)
                             _ = try Self.tag(&tx, item.id, tag, origin: tagOrigin, confidence: nil)
                         }
                         outcomes.append(.added(item.id))
+                        fact.mark = SaveMark(
+                            places: try into.map { _ in try Self.places(tx.db, of: item.id) }
+                                ?? [:],
+                            made: into?.id, activity: tx.activityID)
                         new.insert(item.id)
                     }
                 }
@@ -183,9 +203,11 @@ extension LibraryStore {
                 let given = zip(outcomes, pictures).filter {
                     if case .duplicate = $0 { $1 == .added } else { false }
                 }.count
-                tx.summary = ActivitySentence.added(added, pictures: given, to: into)
+                let filed = facts.count(where: \.filed)
+                tx.summary = ActivitySentence.added(
+                    added + filed, pictures: given, to: into?.name)
                 self.addStep(.inserted)
-                return (outcomes, pictures)
+                return (outcomes, pictures, into, facts)
             }
             addStep(.committed)
             // The files of inputs that turned out to be duplicates go again, and the pictures no
@@ -197,7 +219,10 @@ extension LibraryStore {
                     if case .added = became.0 { return [] }
                     return item.files
                 })
-            return (outcomes, activity, ready.compactMap { try? $0.get().putBack }, pictures)
+            return (
+                outcomes, activity, ready.compactMap { try? $0.get().putBack }, pictures, into,
+                facts
+            )
         } catch {
             await discard(ready.flatMap { (try? $0.get())?.files ?? [] })
             throw error

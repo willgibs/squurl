@@ -56,6 +56,15 @@ enum ActivitySentence {
         return n == 0 ? "Added \(given)" : "\(added(n, to: collection)), and \(given)"
     }
     static let editedItem = "Edited 1 item"
+    static func edited(_ n: Int) -> String { "Edited \(items(n))" }
+    /// A save that goes elsewhere.
+    static func moved(_ n: Int, to collection: String?) -> String {
+        "Moved \(items(n)) to \(collection.map(name) ?? "the Inbox")"
+    }
+    /// Where new saves go from now on.
+    static func savesTo(_ collection: String?) -> String {
+        "New items go to \(collection.map(name) ?? "the Inbox")"
+    }
     static func described(_ written: Int, removed: Int) -> String {
         func pictures(_ n: Int) -> String { "\(n) picture\(n == 1 ? "" : "s")" }
         guard written > 0 else { return "Removed the description of \(pictures(removed))" }

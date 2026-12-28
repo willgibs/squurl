@@ -177,6 +177,61 @@ private final class Signal: Sendable {
         await h.core.stop()
     }
 
+    /// A place that was picked and is gone by now does not turn into another collection.
+    @Test func anEntryWhosePlaceIsGoneGoesToTheInbox() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let store = h.core.store
+        let show = try await store.createCollection(named: "Trade Show", parent: nil, color: nil).0
+        _ = try await store.saveHere(show)
+        let inbox = importer(h)
+        _ = try inbox.spool.write(
+            noteDraft("a place", collection: CollectionID.generate().rawValue))
+        try await inbox.start()
+        await inbox.scan()
+        let unsorted = try await app.send("items.query", ["filter": ["scope": "unsorted"]])
+        #expect(unsorted.result["total"] as? Int == 1)
+        #expect(try await store.collectionInfos([show]).first?.itemCount == 0)
+        await h.core.stop()
+    }
+
+    /// What was saved while Squurl was closed goes where new saves go when it opens, unless the entry
+    /// names a place; the browser may still say why.
+    @Test func anEntryGoesWhereNewSavesGo() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let store = h.core.store
+        let show = try await store.createCollection(named: "Trade Show", parent: nil, color: nil).0
+        let posters = try await store.createCollection(named: "Posters", parent: nil, color: nil).0
+        _ = try await store.saveHere(show)
+        let inbox = importer(h)
+        _ = try inbox.spool.write(noteDraft("no place"))
+        _ = try inbox.spool.write(noteDraft("a place", collection: posters.rawValue))
+        try await inbox.start()
+        await inbox.scan()
+        func only(_ id: CollectionID) async throws -> [String] {
+            let found = try await app.send(
+                "items.query", ["filter": ["collectionIds": [id.rawValue]]])
+            return (found.result["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
+        }
+        let saved = try await only(show)
+        #expect(saved.count == 1)
+        #expect(try await only(posters).count == 1)
+        let chrome = try await h.core.openSession(
+            id: extensionClient.id, name: extensionClient.name, kind: extensionClient.kind,
+            scopes: extensionClient.scopes)
+        #expect(
+            try await chrome.send(
+                "items.amendSave", ["ids": saved, "note": "the serifs", "noteWas": "no place"]
+            ).ok)
+        #expect(
+            try await app.send(
+                "items.amendSave", ["ids": saved, "note": "mine", "noteWas": "the serifs"]
+            ).reason
+                == "not_own_save")
+        await h.core.stop()
+    }
+
     /// The importer leaves an entry written in a newer format where it is: in `new/`, not in
     /// `failed/`, logged once, and still there after a second pass.
     @Test func anEntryInANewerFormatIsLeftWhereItIs() async throws {

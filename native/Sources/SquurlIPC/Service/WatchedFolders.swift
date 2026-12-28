@@ -13,6 +13,8 @@ public struct WatchedPlace: Sendable, Hashable {
     public var clientId: ClientID
     public var clientName: String
     public var scopes: [API.Scope]
+    /// The iPhone's folder: what lies in it, a person saved there.
+    public var isPhone: Bool
 }
 
 /// The host's watcher: told the whole list whenever it changes (and once when it is set).
@@ -296,7 +298,8 @@ extension ClientService {
             places.append(
                 WatchedPlace(
                     id: f.id, path: f.path, trash: f.after == .trash || f.kind == .phone,
-                    clientId: c.id, clientName: c.name, scopes: c.scopes))
+                    clientId: c.id, clientName: c.name, scopes: c.scopes,
+                    isPhone: f.kind == .phone))
         }
         await watcher.watch(places)
     }
@@ -445,7 +448,8 @@ extension ClientService {
     /// The watcher finished a batch: the folder's count and last arrival move, and
     /// `inbox.arrived` goes to the app's sessions only.
     public func folderArrived(
-        _ id: API.WatchedFolderID, count: Int, itemIds: [ItemID], at: Date
+        _ id: API.WatchedFolderID, count: Int, itemIds: [ItemID], at: Date,
+        collection: API.CollectionRef? = nil
     ) {
         guard count > 0 else { return }
         let folder = watched.list.withLock { list -> WatchedFolders.Stored? in
@@ -468,7 +472,7 @@ extension ClientService {
         let event = API.Event.inboxArrived(
             API.InboxArrivedEvent(
                 at: at, folderId: id, name: WatchedFolders.name(folder.path), kind: folder.kind,
-                count: count, itemIds: Array(itemIds.prefix(1000))))
+                count: count, itemIds: Array(itemIds.prefix(1000)), collection: collection))
         host.withLock { $0.hooks }.pairing(event)
     }
 

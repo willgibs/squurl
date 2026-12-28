@@ -60,7 +60,7 @@ struct WatcherLink: FolderWatching {
 
     static func folder(_ place: WatchedPlace) -> FolderWatcher.Folder {
         FolderWatcher.Folder(
-            id: place.id.rawValue, path: place.path, trash: place.trash,
+            id: place.id.rawValue, path: place.path, trash: place.trash, isPhone: place.isPhone,
             client: InboxClient(
                 id: place.clientId, name: place.clientName, kind: .phone, scopes: place.scopes))
     }
@@ -68,7 +68,7 @@ struct WatcherLink: FolderWatching {
     static func arrived(_ a: FolderWatcher.Arrival, service: ClientService) {
         service.folderArrived(
             API.WatchedFolderID(unchecked: a.folderId), count: a.count, itemIds: a.itemIds,
-            at: a.at)
+            at: a.at, collection: a.collection)
     }
 }
 

@@ -18,6 +18,7 @@ enum Routes {
             Route.make(C.ItemsGet.self, Handlers.itemsGet),
             Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
             Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
+            Route.make(C.ItemsAmendSave.self, Handlers.itemsAmendSave),
             Route.make(C.ItemsFetchPicture.self, PictureHandlers.fetch),
             Route.make(C.ItemsStopPictures.self, PictureHandlers.stop),
             Route.make(C.ItemsTrash.self) { try await Handlers.state($0, $1, .trashed, true) },
@@ -33,6 +34,7 @@ enum Routes {
             Route.make(C.CollectionsAddItems.self, Handlers.collectionsAddItems),
             Route.make(C.CollectionsRemoveItems.self, Handlers.collectionsRemoveItems),
             Route.make(C.CollectionsReorder.self, Handlers.collectionsReorder),
+            Route.make(C.CollectionsSaveHere.self, Handlers.collectionsSaveHere),
             Route.make(C.CollectionsFileFacts.self, CollectionFileHandlers.facts),
             Route.make(C.CollectionsSaveFile.self, CollectionFileHandlers.save),
             Route.make(C.TagsList.self, Handlers.tagsList),
@@ -89,7 +91,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = ["collections.saveHere", "items.amendSave"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -395,12 +397,18 @@ enum Handlers {
             }
         }
         let accepted = checked.compactMap { try? $0.get() }
-        let (outcomes, activity, putBacks, pictures) =
+        let (outcomes, activity, putBacks, pictures, into, facts) =
             try await call.store.addItemsReportingPutBacks(
                 accepted, collection: params.collectionId, tags: params.tags ?? [],
                 tagOrigin: call.tagOrigin, measure: call.core.measure,
-                givesPictures: mayChangeItems(call.caller), context: call.context)
+                givesPictures: mayChangeItems(call.caller),
+                // An agent says where a save goes, or it goes to the Inbox.
+                goesByDefault: call.caller.kind != .agent && call.session.options.savesGoByDefault,
+                filesWhatIsThere: mayChangeItems(call.caller)
+                    && call.session.options.filesWhatIsThere,
+                context: call.context)
         call.wrote(activity)
+        remember(call, outcomes, facts)
         await call.core.queueIngest(
             accepted.indices.compactMap { index in
                 switch outcomes[index] {
@@ -410,7 +418,8 @@ enum Handlers {
                 }
             }, by: call.session.asker)
         await call.core.putBack(putBacks)
-        var stored = zip(outcomes, pictures).makeIterator()
+        let tells = call.caller.scopes.contains(.read)
+        var stored = zip(outcomes, zip(pictures, facts)).makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
             case .failure(let error):
@@ -419,12 +428,17 @@ enum Handlers {
                 let next = stored.next()
                 switch next?.0 {
                 case .added(let id)?:
-                    return .added(API.AddAdded(index: index, id: id, picture: next?.1))
+                    return .added(API.AddAdded(index: index, id: id, picture: next?.1.0))
                 case .duplicate(let id, let trashed, let hidden, _)?:
+                    let known = tells && !trashed && !hidden ? next?.1.1 : nil
                     return .duplicate(
                         API.AddDuplicate(
                             index: index, id: id, trashed: trashed, hidden: hidden,
-                            picture: next?.1))
+                            picture: next?.1.0, filed: next?.1.1.filed == true ? true : nil,
+                            collectionIds: known?.mark.map {
+                                Array(
+                                    $0.places.keys.sorted { $0.rawValue < $1.rawValue }.prefix(20))
+                            }, note: known?.note))
                 case .failed(let error)?:
                     return .failed(API.AddFailed(index: index, error: storeError(call, error)))
                 case nil:
@@ -434,7 +448,54 @@ enum Handlers {
                 }
             }
         }
-        return API.ItemsAddResult(outcomes: results, activityId: activity)
+        return API.ItemsAddResult(outcomes: results, activityId: activity, collection: into)
+    }
+
+    /// Keeps what the app or the extension saved, for `itemsAmendSave`.
+    static func remember(_ call: Call, _ outcomes: [ItemAddOutcome], _ facts: [SaveFacts]) {
+        guard call.caller.kind == .app || call.caller.kind == .extension else { return }
+        let saves = zip(outcomes, facts).compactMap {
+            outcome, fact -> (id: ItemID, mark: SaveMark)? in
+            switch outcome {
+            case .added(let id), .duplicate(let id, _, _, _): fact.mark.map { (id, $0) }
+            case .failed: nil
+            }
+        }
+        call.core.latestSaves.keep(saves, of: call.caller.id, batch: call.batch)
+    }
+
+    static func itemsAmendSave(_ call: Call, _ params: API.ItemsAmendSaveParams) async throws
+        -> API.ItemsAmendSaveResult
+    {
+        var note: SaveAmendment.Note?
+        if case .set(let now) = edit(params.note) {
+            guard case .set(let was) = edit(params.noteWas) else {
+                throw CoreError(.invalid, "a note needs noteWas, the one it was written over")
+            }
+            note = SaveAmendment.Note(was: was, now: now)
+        }
+        var seen = Set<ItemID>()
+        let ids = params.ids.filter { seen.insert($0).inserted }
+        let (latest, client) = (call.core.latestSaves, call.caller.id)
+        let saves = ids.compactMap { latest.of($0, by: client) }
+        guard saves.count == ids.count else {
+            throw CoreError.scopeDenied(
+                "only what this client saved since Squurl was opened", reason: "not_own_save")
+        }
+        var context = call.context
+        if !call.batchIsAsked, let save = saves.first { context.batch = save.batch }
+        let to: API.CollectionRef?
+        let activity: ActivityID?
+        do {
+            (to, activity) = try await call.store.amendSave(
+                ids, SaveAmendment(note: note, collection: edit(params.collectionId)),
+                mark: { latest.of($0, by: client)?.mark },
+                settle: { latest.settle($0, $1, by: client) }, context: context)
+        } catch StoreError.notFound(let id) {
+            throw CoreError.notFound(id.hasPrefix("col_") ? "collection" : "item", id)
+        }
+        call.wrote(activity)
+        return API.ItemsAmendSaveResult(collection: to, activityId: activity)
     }
 
     /// A downloaded url input as the data input it is stored as: the bytes, the type they
@@ -526,8 +587,20 @@ enum Handlers {
     static func collectionsList(_ call: Call, _: API.CollectionsListParams) async throws
         -> API.CollectionsListResult
     {
-        API.CollectionsListResult(
-            collections: try await call.store.collectionInfos().map(API.Collection.init))
+        let collections = try await call.store.collectionInfos().map(API.Collection.init)
+        // Read after them: one that was deleted in between is not named.
+        let to = try await call.store.savesTo()?.id
+        return API.CollectionsListResult(
+            collections: collections,
+            savesTo: collections.contains { $0.id == to } ? to : nil)
+    }
+
+    static func collectionsSaveHere(_ call: Call, _ params: API.CollectionsSaveHereParams)
+        async throws -> API.CollectionsSaveHereResult
+    {
+        let (to, activity) = try await call.store.saveHere(params.id, context: call.context)
+        call.wrote(activity)
+        return API.CollectionsSaveHereResult(savesTo: to, activityId: activity)
     }
 
     static func collection(_ call: Call, _ id: CollectionID) async throws -> API.Collection {

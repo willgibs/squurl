@@ -124,6 +124,28 @@ import Testing
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
 
+    /// Which collection takes new saves is a row of a table that every library has, so it needs no
+    /// migration: one an earlier build wrote has none set, and takes it like a new one.
+    @Test(arguments: ["main-2026-12", "descriptions-2026-12"])
+    func aLibraryAnEarlierBuildWroteTakesNewSavesInACollection(_ name: String) async throws {
+        let dir = try TempDir()
+        let url = dir.url.appending(path: "Fixture.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(
+            at: Self.fixtures.appending(path: "\(name)/Fixture.squurllibrary"), to: url)
+        let options = LibraryStore.OpenOptions(dailySnapshot: false)
+        var store = try LibraryStore.open(at: url, options: options)
+        #expect(try await store.savesTo() == nil)
+        let first = try #require(try await store.collectionInfos().first)
+        let (to, activity) = try await store.saveHere(first.id)
+        #expect(to?.id == first.id && activity != nil)
+        try await store.close()
+        store = try LibraryStore.open(at: url, options: options)
+        #expect(try await store.savesTo() == API.CollectionRef(id: first.id, name: first.name))
+        _ = try await store.saveHere(nil)
+        #expect(try await store.savesTo() == nil)
+        try await store.close()
+    }
+
     @Test(arguments: [
         "main-2026-12", "boards-2026-12", "pages-2026-12", "ended-2026-12",
         "pdfs-unread-2026-12", "pdfs-2026-12", "reads-2026-12", "details-2026-12",

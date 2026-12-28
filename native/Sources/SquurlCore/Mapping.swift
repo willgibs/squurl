@@ -6,8 +6,7 @@ import Synchronization
 // Store records to API types and back.
 
 enum Entities {
-    /// Change-feed tables and the API entity each one is. Tables not listed (activity,
-    /// settings, jobs...) are bookkeeping and never reach clients.
+    /// Change-feed tables and the API entity each one is. Tables not listed (activity, jobs...) are bookkeeping and never reach clients.
     static let byTable: [String: API.ChangeEntity] = [
         "items": .item, "item_media": .itemMedia, "item_tags": .itemTag,
         "item_colors": .itemColor, "item_details": .itemDetail,
@@ -21,6 +20,13 @@ enum Entities {
         uniqueKeysWithValues: byTable.map { ($0.value, $0.key) })
 
     static func entity(forTable table: String) -> API.ChangeEntity? { byTable[table] }
+
+    /// What a `changes` event calls it. Where new saves go is told as a change of the collections,
+    /// whose list answers it. It is no record of its own, so `sync.changes` leaves it out: a client
+    /// from before contract 1.1.0 is sent nothing that it does not know.
+    static func told(ofTable table: String) -> API.ChangeEntity? {
+        table == "settings" ? .collection : byTable[table]
+    }
 }
 
 extension API.Item {

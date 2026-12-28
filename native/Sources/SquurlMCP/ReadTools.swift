@@ -452,17 +452,27 @@ enum ReadTools {
         outputSchema: Schema.object(
             [
                 "collections": Schema.objects,
+                "savesTo": Schema.described(
+                    Schema.contract("CollectionID"),
+                    "The collection the user’s own new saves go to for now; absent while they go to the Inbox. What an agent adds goes there only when it names it."
+                ),
                 "searches": Schema.described(Schema.objects, KeptSearches.listDescription),
             ], required: ["collections"]),
         annotations: .read, scope: .read
     ) { context, _ in
-        let collections = try await context.call("collections.list")["collections"]?.array ?? []
+        let list = try await context.call("collections.list")
+        let collections = list["collections"]?.array ?? []
         let searches = try await KeptSearches.list(context)
         var summary = "Squurl has \(counted(collections.count, "collection"))"
         if let searches, !searches.isEmpty {
             summary += " and \(counted(searches.count, "kept search", "kept searches"))"
         }
         var structured: [String: JSON] = ["collections": .array(collections)]
+        if let to = list["savesTo"]?.string {
+            structured["savesTo"] = .string(to)
+            let name = collections.first { $0["id"]?.string == to }?["name"]?.string
+            if let name { summary += ". The user’s new items go to \(name)" }
+        }
         if let searches { structured["searches"] = .array(searches) }
         return ToolOutput(summary: summary + ".", structured: .object(structured))
     }
