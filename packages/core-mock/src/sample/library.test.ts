@@ -1,4 +1,6 @@
 // The sample library's data, as its two products would read it.
+import { takeRoom } from "@squurl/api/board-take";
+import type { ItemID } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import type { GivenLibrary } from "../fixtures.ts";
@@ -49,4 +51,36 @@ test("More Like This answers by the measured distances, and those agree both way
       expect(near.distances[i]).toBe(library.apart?.[high]?.[low]);
     });
   }
+});
+
+test("the pictures on a board say what they are for, with room for their captions under them", async () => {
+  const api = createApi(createMockCore({ library }));
+  const { boards } = await api.boards.list({});
+  const said = (library.boards ?? []).filter((b) => b.takes);
+  expect(said.length).toBeGreaterThan(0);
+  for (const { name, takes = {} } of said) {
+    const board = boards.find((b) => b.name === name);
+    const { nodes } = await api.boards.get({ id: (board as (typeof boards)[0]).id });
+    const pictures = nodes.filter((n) => n.item);
+    const ids = pictures.map((n) => n.item?.itemId as ItemID);
+    const { items } = await api.items.get({ ids });
+    const titles = new Map(library.items.map((item) => [item.title, item.file as string]));
+    for (const n of pictures) {
+      const file = titles.get(items.find((i) => i.id === n.item?.itemId)?.title ?? "") as string;
+      expect(n.item?.take, file).toEqual(takes[file]);
+      const foot = n.y + n.h + takeRoom(n.item?.take, n.w);
+      const below = pictures.filter(
+        (o) => o.y > n.y && o.x < n.x + n.w && o.x + o.w > n.x && o.y < foot,
+      );
+      expect(below, `under ${file}`).toEqual([]);
+    }
+  }
+});
+
+test("the screenshots are one run of the app they show, and each picture has a title of its own", async () => {
+  const api = createApi(createMockCore({ library }));
+  const { runs } = await api.items.runs({ filter: { scope: "unsorted" } });
+  const shots = library.items.filter((item) => item.screenshotOf);
+  expect(runs.map((run) => [run.app, run.rows.length])).toEqual([["Harbor", shots.length]]);
+  expect(new Set(library.items.map((item) => item.title)).size).toBe(library.items.length);
 });

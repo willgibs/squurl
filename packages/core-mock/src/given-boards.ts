@@ -8,7 +8,15 @@ import {
   newItem,
   placeNew,
 } from "@squurl/api/board-layout";
-import type { BoardCorner, BoardID, BoardNodeText, ItemID, NodeID } from "@squurl/api/types";
+import { captionLength } from "@squurl/api/board-take";
+import type {
+  BoardCorner,
+  BoardID,
+  BoardNodeText,
+  BoardTake,
+  ItemID,
+  NodeID,
+} from "@squurl/api/types";
 import type { BoardNodeRow } from "./board-rows.ts";
 import type { UlidFactory } from "./ids.ts";
 import type { Tables } from "./store.ts";
@@ -34,6 +42,8 @@ export interface GivenBoard {
     /** The title of a frame around the block. */
     frame?: string;
   }[];
+  /** What some of its pictures are there for, by their file names: their captions. */
+  takes?: Record<string, BoardTake>;
   /** Sans, medium, regular and left aligned unless said. */
   words?: (Box & { text: string } & Partial<Omit<BoardNodeText, "text">>)[];
   colors?: (Box & { color: string })[];
@@ -76,13 +86,17 @@ export function seedBoards(
       const shown = block.pictures.map((file) => {
         const picture = pictures.get(file);
         if (!picture) throw new Error(`no picture "${file}" for board "${given.name}"`);
-        return picture;
+        return { ...picture, take: given.takes?.[file] };
       });
       const { boxes } = placeNew(
         block.layout,
         shown.map((p) => {
           const { ratio, area } = newItem(p.width, p.height);
-          return { ratio, area: area * (block.scale ?? 1) ** 2 };
+          return {
+            ratio,
+            area: area * (block.scale ?? 1) ** 2,
+            ...(p.take ? { caption: captionLength(p.take) } : {}),
+          };
         }),
         BOARD_GAP_DEFAULT,
         { at: block.at },
@@ -96,7 +110,7 @@ export function seedBoards(
           ...(boxes[i] as LayoutBox),
           ...(frameId ? { frameId } : {}),
           itemId: picture.id,
-          item: {},
+          item: picture.take ? { take: picture.take } : {},
         });
       });
     }

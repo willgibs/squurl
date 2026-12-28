@@ -19,7 +19,10 @@ export type ToWorker = { type: "init"; generated?: Generated } | { type: "req"; 
 export type FromWorker =
   | { type: "res"; json: string }
   | { type: "event"; json: string }
-  /** Each sample's picture file by its source address, sent once, before any answer. */
+  /**
+   * Each sample's picture file by its source address, or by its own file's name where it has no
+   * address (a screenshot). Sent once, before any answer.
+   */
   | { type: "pictures"; json: string };
 
 let app: MockConnection | null = null;
@@ -28,16 +31,21 @@ const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   if (m.type === "init") {
-    if (!m.generated) {
-      const pictures = samples.items.map((item) => [item.sourceUrl, item.file]);
-      post({ type: "pictures", json: JSON.stringify(pictures) });
-    }
     const lib = new MockLibrary({
       ...(m.generated ?? { library: samples as GivenLibrary }),
       name: "Sample library",
       // A person uses this library: its days are theirs, not the tests' fixed ones.
       clock: "live",
     });
+    if (!m.generated) {
+      // By their titles, which are as many as the items (library.test.ts).
+      const files = new Map(samples.items.map((item) => [item.title, item.file]));
+      const pictures = [...lib.tables.item.values()].map((row) => [
+        row.sourceUrl ?? row.fileName,
+        files.get(row.title ?? ""),
+      ]);
+      post({ type: "pictures", json: JSON.stringify(pictures) });
+    }
     app = lib.connect();
     app.subscribe((event) => post({ type: "event", json: JSON.stringify(event) }));
   } else if (app) {

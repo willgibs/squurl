@@ -61,6 +61,8 @@ export const APART = 8;
 /** A collection with fewer looks unfinished. */
 export const LEAST_IN_COLLECTION = 6;
 const TAGS_MOST = 4;
+/** From one screenshot of a run to the next. */
+const BETWEEN_SHOTS = 41_000;
 
 /** Control and invisible characters (direction overrides, zero widths); `text` may break lines. */
 const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
@@ -171,6 +173,8 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     ...picks.inbox,
     ...Object.keys(picks.loops),
     ...Object.keys(picks.fix),
+    ...picks.screenshots.flatMap((run) => run.pictures),
+    ...Object.values(picks.makers).flat(),
     ...picks.boards.flatMap((b) => b.blocks.flatMap((block) => block.pictures)),
     picks.home.picture,
     ...picks.home.beside,
@@ -213,8 +217,21 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
   for (const p of pictures) for (const t of tagsOf(p)) uses.set(t, (uses.get(t) ?? 0) + 1);
 
   const last = Math.max(1, order.length - 1);
+  // A run of screenshots was taken within some minutes, the last of them where the order has it.
+  const shots = new Map(
+    picks.screenshots.flatMap(({ app, pictures: ids }) =>
+      ids.filter(here).map((id, i, run) => [id, { app, run, before: run.length - 1 - i }] as const),
+    ),
+  );
+  const ageAt = (i: number) =>
+    // Evenly over the days, at no even hours.
+    Math.round(NEWEST + (SPAN * i) / last) + ((i * 7919) % 7200) * 1000;
+  const makerOf = (id: string) =>
+    Object.entries(picks.makers).find(([, ids]) => ids.includes(id))?.[0];
   const items = order.map((id, i): GivenItem => {
     const p = byID.get(id) as Sample;
+    const shot = shots.get(id);
+    const maker = makerOf(id);
     const fix = picks.fix[id];
     const text = fix?.text ?? p.text;
     const inside = collections.filter((c) => c.ids.includes(id)).map((c) => c.name);
@@ -222,15 +239,19 @@ export function arrange(pictures: readonly Sample[], picks: Picks = PICKS): Arra
     return {
       file: id,
       title: fix?.title ?? p.title,
-      // Evenly over the days, at no even hours.
-      age: Math.round(NEWEST + (SPAN * i) / last) + ((i * 7919) % 7200) * 1000,
+      ...(maker ? { author: maker } : {}),
+      age: shot
+        ? ageAt(order.indexOf(shot.run.at(-1) as string)) + shot.before * BETWEEN_SHOTS
+        : ageAt(i),
       width: p.width,
       height: p.height,
       ...(p.seconds ? { seconds: p.seconds } : {}),
       // An address of its own, by which the app knows its file, and one that never leads nowhere:
-      // a page for each picture would be gone with the next set.
-      sourceUrl: `https://squurl.com/#${id}`,
-      sourceTitle: "Squurl sample library",
+      // a page for each picture would be gone with the next set. A screenshot has none: the app
+      // knows it by its file's name.
+      ...(shot
+        ? { screenshotOf: shot.app }
+        : { sourceUrl: `https://squurl.com/#${id}`, sourceTitle: "Squurl sample library" }),
       ...(inside.length > 0 ? { collections: inside } : {}),
       ...(tags.length > 0 ? { tags: tags.slice(0, TAGS_MOST) } : {}),
       color: p.color,

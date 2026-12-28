@@ -7,7 +7,7 @@ import type { FromWorker, Generated, ToWorker } from "./mock-worker.ts";
 export interface SampleCore {
   client: CoreClient;
   /** The picture file of the sample an item is; undefined for any other item. */
-  pictureOf(item: Pick<Item, "sourceUrl">): string | undefined;
+  pictureOf(item: Pick<Item, "sourceUrl" | "fileName">): string | undefined;
   /** Ends the worker and all it holds; what is still asked is never answered. */
   close(): void;
 }
@@ -75,7 +75,7 @@ export function openSampleCore(generated?: Generated): SampleCore {
   });
   return {
     client,
-    pictureOf: ({ sourceUrl }) => (sourceUrl === undefined ? undefined : pictures.get(sourceUrl)),
+    pictureOf: ({ sourceUrl, fileName }) => pictures.get(sourceUrl ?? fileName ?? ""),
     close: () => {
       closed = true;
       worker?.terminate();

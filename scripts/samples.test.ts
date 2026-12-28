@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { PICKS, type Picks } from "../brand/samples/picks.ts";
+import { RUN_GAP_SECONDS } from "../packages/api/src/limits.ts";
 import {
   APART,
   arrange,
@@ -135,6 +136,8 @@ describe("another set", () => {
       { name: "Empty", categories: ["Nothing"] },
     ],
     inbox: ["a"],
+    screenshots: [],
+    makers: {},
     fix: { b: { title: "B, by hand", tags: ["one"], text: "B" } },
     boards: [
       {
@@ -189,6 +192,22 @@ describe("another set", () => {
   test("our own title, tags and words stand before the set's", () => {
     const b = library.items.find((item) => item.file === "b");
     expect(b).toMatchObject({ title: "B, by hand", tags: ["one"], text: "B", languages: ["en"] });
+  });
+
+  test("a run of screenshots is a little apart, as its app's, and has no address", () => {
+    const run = { ...picks, screenshots: [{ app: "Harbor", pictures: ["b", "gone", "e"] }] };
+    const { items } = arrange(five, { ...run, makers: { Halden: ["d"] } }).library;
+    const [b, d, e] = ["b", "d", "e"].map((id) => items.find((item) => item.file === id));
+    expect([b?.screenshotOf, b?.sourceUrl, e?.screenshotOf]).toEqual([
+      "Harbor",
+      undefined,
+      "Harbor",
+    ]);
+    // The last of them is the newest, and the run holds together (RUN_GAP_SECONDS).
+    const between = ((b?.age ?? 0) - (e?.age ?? 0)) / 1000;
+    expect(between).toBeGreaterThan(0);
+    expect(between).toBeLessThan(RUN_GAP_SECONDS);
+    expect([d?.author, d?.screenshotOf, b?.author]).toEqual(["Halden", undefined, undefined]);
   });
 
   test("two pictures of one thing too near each other are said", () => {

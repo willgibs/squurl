@@ -2,7 +2,9 @@
 // run here while the page is built. Nothing on the page names a picture, a collection or a count by
 // hand, so it is true of whatever set `just samples` has put in; brand/samples/picks.ts chooses
 // what is looked for (`home`).
-import type { BatchID, Collection, Item, ItemID, RGB24 } from "@squurl/api/types";
+
+import { isNotThis, takeLead } from "@squurl/api/board-take";
+import type { BatchID, BoardID, Collection, Item, ItemID, RGB24 } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { type GivenLibrary, MockLibrary } from "@squurl/core-mock";
 import samples from "@squurl/core-mock/sample-library";
@@ -37,13 +39,13 @@ export const NOW = Date.UTC(2026, 10, 13, 21, 45);
 
 const at = (day: number, time: string) => `2026-11-${day}T${time}:00.000Z`;
 const library = samples as GivenLibrary;
-const byAddress = new Map(library.items.map((i) => [i.sourceUrl, i.file as string]));
+const byTitle = new Map(library.items.map((i) => [i.title, i.file as string]));
 
 export const hex = (color: RGB24): string => `#${color.toString(16).padStart(6, "0")}`;
 /** The sample picture an item is. */
-export const fileOf = (item: Pick<Item, "sourceUrl">): string => {
-  const file = byAddress.get(item.sourceUrl ?? "");
-  if (!file) throw new Error(`no sample picture has the address ${item.sourceUrl}`);
+export const fileOf = (item: Pick<Item, "title">): string => {
+  const file = byTitle.get(item.title ?? "");
+  if (!file) throw new Error(`no sample picture has the title ${item.title}`);
   return file;
 };
 
@@ -171,7 +173,14 @@ export async function readFacts(home: typeof choices = choices) {
     );
   }
 
-  if (!offer || !readIn || !board || problems.length > 0)
+  // The board whose pictures say what they are there for.
+  const said = boards.find((b) => b.name === home.said.board)?.id;
+  look(said, `there is no board "${home.said.board}" (home.said, boards)`);
+  const heard = said ? await readings(core, said, home.said.pictures) : [];
+  for (const [i, one] of heard.entries())
+    look(one, `"${home.said.board}" does not say what ${home.said.pictures[i]} is for (home.said)`);
+
+  if (!offer || !readIn || !board || !said || problems.length > 0)
     throw new Error(
       `the home page does not fit the sample set. Look at brand/samples/picks.ts:\n${problems
         .map((p) => `  - ${p}`)
@@ -193,8 +202,41 @@ export async function readFacts(home: typeof choices = choices) {
     sort: [first, second],
     shelves,
     board,
+    said,
+    heard: heard.flatMap((one) => one ?? []),
     ...(await agents(offer.name)),
   };
+}
+
+/**
+ * What an agent reads of some pictures on a board, as `get_references` answers (SquurlMCP,
+ * ReferencesTool.swift): what each is there for, in the person's words, and its colors with their
+ * shares in percent. Null for one of which nothing is said.
+ */
+async function readings(core: CoreClient, id: BoardID, files: readonly string[]) {
+  const { nodes } = await core.call("boards.get", { id });
+  const ids = nodes.flatMap((n) => n.item?.itemId ?? []);
+  const { items } = await core.call("items.get", { ids });
+  return Promise.all(
+    files.map(async (file) => {
+      const item = items.find((i) => fileOf(i) === file);
+      const node = nodes.find((n) => item && n.item?.itemId === item.id);
+      const take = node?.item?.take;
+      if (!item || !node || !take) return null;
+      const { parts } = await core.call("items.partColors", { parts: [{ id: item.id }] });
+      return {
+        item,
+        node,
+        lead: takeLead(take),
+        words: take.words ?? "",
+        avoid: isNotThis(take),
+        colors: (parts[0]?.palette ?? []).map(({ color, share }) => ({
+          hex: hex(color),
+          share: Math.max(1, Math.round(share / 10)),
+        })),
+      };
+    }),
+  );
 }
 
 /**
