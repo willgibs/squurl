@@ -48,6 +48,35 @@ final class PaintingArtist: BoardArtist {
         return ids
     }
 
+    /// `get_items` names the boards of each item, asking the core once whatever the number of items.
+    @Test func itemsSayWhichBoardsTheyAreOn() async throws {
+        let fixture = try CoreFixture()
+        try await fixture.core.start()
+        let (h, _) = try await fixture.harness(scopes: Self.organize)
+        let ids = try await Self.notes(h, 3)
+        func board(_ name: String, _ on: [JSON]) async throws -> JSON {
+            let made = await Self.edit(
+                h, ["action": "create", "name": .string(name), "itemIds": .array(on)])
+            return try #require(made.structured["board"]?["id"], "\(made.structured)")
+        }
+        let first = try await board("Greens", [ids[0], ids[1]])
+        let gone = try await board("Left", [ids[0]])
+        _ = await Self.edit(h, ["action": "trash", "id": gone])
+        for n in 1...11 { _ = try await board("Board \(n)", [ids[1]]) }
+
+        let got = await h.call("get_items", ["ids": .array(ids)])
+        #expect(got.schemaIssues.isEmpty, "\(got.schemaIssues)")
+        let items = got.structured["items"]?.array ?? []
+        try #require(items.count == 3)
+        #expect(items[0]["boards"] == [["id": first, "name": "Greens"]])
+        #expect(items[0]["boardCount"] == 1)
+        #expect(items[1]["boardCount"] == 12)
+        #expect(items[1]["boards"]?.array?.count == 10)
+        #expect(items[1]["boards"]?.array?.first?["name"] == "Board 11")
+        #expect(items[2]["boards"] == nil)
+        #expect(items[2]["boardCount"] == nil)
+    }
+
     static func edit(_ agent: Harness, _ arguments: JSON) async -> ToolResult {
         let result = await agent.call("edit_board", arguments)
         #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
