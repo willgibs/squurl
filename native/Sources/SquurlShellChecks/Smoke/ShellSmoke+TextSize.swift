@@ -149,7 +149,10 @@ extension ShellSmoke {
             const all = () => document.querySelector(".sq-shell-grid-area")?.dataset.wall === "everything";
             menu("everything.see");
             await until(all, "everything");
-            document.querySelector("button[aria-label='Keep as Picture']")?.click();
+            // The button comes once the wall's own code is loaded and its pictures are drawn.
+            const keep = () => document.querySelector(
+              "button[aria-label='Keep as Picture']:not(:disabled, [aria-disabled='true'])");
+            if (await until(keep, "the button Keep as Picture")) keep()?.click();
             const kept = () => document.querySelector(".sq-wall-keep img")?.naturalWidth ?? 0;
             await until(() => kept() > 0, "the picture of everything");
             out.everything = kept();
