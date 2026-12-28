@@ -41,6 +41,8 @@ export interface Places {
   to?: string;
   /** Parents before their children. */
   list: Place[];
+  /** The name of the one new saves go to, where it is hidden: said, and offered nowhere. */
+  unlisted?: Place;
 }
 
 type Saved = Extract<State, { kind: "saved" }>;
@@ -130,7 +132,12 @@ export function readAfter(raw: unknown): After | undefined {
 export function readPlaces(raw: unknown): Places | undefined {
   if (!isObj(raw) || !Array.isArray(raw["list"])) return undefined;
   const list = raw["list"].flatMap((one) => readPlace(one) ?? []);
-  return { list, ...(isCollection(raw["to"]) && { to: raw["to"] }) };
+  const unlisted = readPlace(raw["unlisted"]);
+  return {
+    list,
+    ...(isCollection(raw["to"]) && { to: raw["to"] }),
+    ...(unlisted && { unlisted }),
+  };
 }
 
 /** The answer to `collections.list`, each collection with the names of those it lies in. */
@@ -146,7 +153,11 @@ export function placesFrom(reply: unknown): Places | undefined {
     paths.set(place.id, place.name);
     return [place];
   });
-  return { list, ...(isCollection(result["savesTo"]) && { to: result["savesTo"] }) };
+  const to = result["savesTo"];
+  // Of the hidden ones the app says the one that `savesTo` names (since API 1.1.0).
+  const hidden = Array.isArray(result["hidden"]) ? result["hidden"] : [];
+  const unlisted = hidden.flatMap((raw) => readPlace(raw) ?? []).find((one) => one.id === to);
+  return { list, ...(isCollection(to) && { to }), ...(unlisted && { unlisted }) };
 }
 
 /** A note as it is kept: without the empty lines around it. */

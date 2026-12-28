@@ -10,6 +10,7 @@ import {
   placeParams,
   placesFrom,
   readAfter,
+  readPlaces,
   withAnswer,
 } from "./after-save.ts";
 import type { LastSave } from "./last-save.ts";
@@ -211,6 +212,22 @@ describe("what is asked and answered", () => {
     expect(
       viewFor({ last: undefined, connection: "connected", places: placesFrom(reply) }).lines,
     ).toEqual(["Items go to Trade Show / Stairs in Squurl, on this Mac."]);
+  });
+
+  test("a hidden collection that new saves go to is named, and not offered", () => {
+    const at = { id: STAIRS, name: "Stairs" };
+    const reply = {
+      status: "ok",
+      result: { collections: [show], hidden: [at, { id: TYPE, name: "Type" }], savesTo: STAIRS },
+    };
+    const said = placesFrom(reply);
+    expect(said).toEqual({ to: STAIRS, list: [show], unlisted: at });
+    expect(readPlaces(JSON.parse(JSON.stringify(said)))).toEqual(said);
+    expect(viewFor({ last: undefined, connection: "connected", places: said }).lines).toEqual([
+      "Items go to Stairs in Squurl, on this Mac.",
+    ]);
+    // An app from before it says nothing of hidden ones.
+    expect(placesFrom({ status: "ok", result: { collections: [show] } })).toEqual({ list: [show] });
   });
 
   test("what storage gives back is checked", () => {
