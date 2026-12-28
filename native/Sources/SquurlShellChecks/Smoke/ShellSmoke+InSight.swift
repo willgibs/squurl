@@ -18,8 +18,10 @@ extension ShellSmoke {
             PersonsSights.ofPersonsCopy() == nil, "\(type(of: sights.stage))")
         func ids() -> [String] { sights.sights.all.map(\.id) }
 
+        // The stage keeps the windows that were closed as well: the panel over other apps had one.
+        let before = stage.windows.count
         let chosen = try await evaluate(in: host, pressInMenu, ["ceiling": ceilingMilliseconds])
-        try await until { !stage.windows.isEmpty }
+        try await until { stage.windows.count == before + 1 && ids().count == 1 }
         let first = stage.windows.last
         let edge = Int(first?.sight.frame.width ?? 0)
         let drawn = await first?.picture.drawn(edge: 64)
