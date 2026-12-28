@@ -2,7 +2,7 @@
 // run is read back. Both halves are here because they agree on names: a job is named after the
 // checks it holds ("ui-snap + site-test") and runs each in a step named
 // `just <check>`. A check too long for one machine is held in parts, each its recipe with a word more
-// ("ui-test chromium"), and is read back as one: only all of its parts together are a pass.
+// ("ui-test webkit 1/2"), and is read back as one: only all of its parts together are a pass.
 //
 //   <checks, one per line> | node scripts/checks-github.ts jobs
 //     the jobs as JSON, for the workflow's matrix
@@ -30,14 +30,15 @@ interface Machine {
  *
  * The interaction tests need a Mac for WebKit, which the app is, and two of them, since one of those
  * Macs can take a third longer than the next. Chromium stands for the site's visitors, who are on
- * every system.
+ * every system; whole, it takes one Linux machine longer than its 45 minutes.
  */
 const MACHINES: readonly Machine[] = [
   { on: "macos-26", holds: ["swift"] },
   { on: "macos-26", holds: ["smoke", "real"], name: "smoke" },
   { on: "macos-26", holds: ["ui-test webkit 1/2"] },
   { on: "macos-26", holds: ["ui-test webkit 2/2", "ui-test chromium mac"] },
-  { on: "ubuntu-latest", holds: ["ui-test chromium"] },
+  { on: "ubuntu-latest", holds: ["ui-test chromium 1/2"] },
+  { on: "ubuntu-latest", holds: ["ui-test chromium 2/2"] },
   { on: "macos-26", holds: ["ui-snap", "site-test", "extension-real", "test-scripts"] },
 ];
 

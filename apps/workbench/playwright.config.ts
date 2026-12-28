@@ -55,8 +55,12 @@ export default defineConfig({
   // On GitHub nobody can run a failed test again and look, so each leaves its trace. Without the film
   // of the page, which those Macs draw without a graphics card: it alone made every test a quarter
   // longer. The trace still shows the page at each step.
+  // Dates and numbers follow the person's locale and time zone: pinned, so neither a picture nor a
+  // sentence depends on the machine that draws it.
   use: {
     baseURL: `http://127.0.0.1:${port}`,
+    locale: "en-US",
+    timezoneId: "America/New_York",
     trace: process.env.CI ? { mode: "retain-on-failure", screenshots: false } : "off",
   },
   webServer: {
@@ -78,10 +82,6 @@ export default defineConfig({
               deviceScaleFactor: 2,
               // A picture that differs is kept beside the one it should be: no trace says more.
               trace: "off" as const,
-              // Dates and numbers follow the person's locale and time zone: pinned so a picture
-              // does not depend on the machine that takes it.
-              locale: "en-US",
-              timezoneId: "America/New_York",
             },
           },
         ]

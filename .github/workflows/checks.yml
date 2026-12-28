@@ -205,12 +205,18 @@ jobs:
         run: just ui-test chromium mac
         env:
           WORKBENCH_MINUTES: 7
-      - name: just ui-test chromium
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium') }}
-        timeout-minutes: 50
-        run: just ui-test chromium
+      - name: just ui-test chromium 1/2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium 1/2') }}
+        timeout-minutes: 45
+        run: just ui-test chromium 1/2
         env:
-          WORKBENCH_MINUTES: 45
+          WORKBENCH_MINUTES: 40
+      - name: just ui-test chromium 2/2
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-test chromium 2/2') }}
+        timeout-minutes: 45
+        run: just ui-test chromium 2/2
+        env:
+          WORKBENCH_MINUTES: 40
       - name: just ui-snap
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && contains(matrix.job.checks, 'ui-snap') }}
         timeout-minutes: 40

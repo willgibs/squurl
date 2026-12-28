@@ -482,11 +482,13 @@ test("the label scrolls as one, Close stays, and it fades only where there is mo
 test("a long note and sixty tags fold; opened, every one is there and the facts are last", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Folded, the whole label is on screen at once in a window of 800. In another system's wider font
+  // its chips and offers take a row more each.
+  const height = process.platform === "darwin" ? 800 : 860;
+  await page.setViewportSize({ width: 1280, height });
   await openStory(page, "app-inspector--long-values");
   const body = panel(page).locator(".sq-shell-inspector-body");
   const facts = panel(page).getByRole("region", { name: "Details" });
-  // Folded, the whole label is on screen at once.
   await body.evaluate((el) => el.scrollTo(0, 0));
   await expect(facts).toBeInViewport({ ratio: 1 });
   expect(await chipTexts(page, "Tags")).toHaveLength(10);
