@@ -13,6 +13,7 @@ const item = (extra: Partial<Item>): Item =>
   }) as Item;
 const mac: MenuHost = {
   quickLook: true,
+  inSight: true,
   copy: true,
   share: true,
   reveal: true,
@@ -22,6 +23,7 @@ const mac: MenuHost = {
 };
 const browser: MenuHost = {
   quickLook: false,
+  inSight: false,
   copy: false,
   share: false,
   reveal: false,
@@ -58,6 +60,7 @@ describe("the card's menu", () => {
     expect(shown({})).toEqual([
       "Open",
       "Quick Look (Space)",
+      "Keep in Sight",
       "—",
       "Copy (⌘C)",
       "Share…",
@@ -79,6 +82,19 @@ describe("the card's menu", () => {
       "Open in QuickTime Player",
     );
     expect(shown({ appName: null })).toContain("Open in Default App");
+  });
+
+  test("what can be kept in sight: a picture, a GIF or a video, and those among several", () => {
+    const has = (c: Partial<MenuCase>) => shown(c).includes("Keep in Sight");
+    for (const kind of ["image", "gif", "video"] as const)
+      expect(has({ item: item({ kind }) })).toBe(true);
+    expect(has({ item: item({ kind: "file", mime: "application/pdf" }) })).toBe(false);
+    expect(has({ item: item({ kind: "url", url: "https://example.com/a" }) })).toBe(false);
+    expect(has({ host: { ...mac, inSight: false } })).toBe(false);
+    const several = { count: 3, item: undefined, files: 3, shareable: 3 };
+    expect(has({ ...several, sights: 2 })).toBe(true);
+    expect(has({ ...several, sights: 0 })).toBe(false);
+    expect(has({ ...several, sights: null })).toBe(false);
   });
 
   test("one link with the page it was found on, and without", () => {
@@ -247,9 +263,10 @@ describe("a stack", () => {
 describe("More Like This", () => {
   const like = { ...mac, similar: true };
   test("its own group after Open and Quick Look, for one picture", () => {
-    expect(shown({ host: like }).slice(0, 6)).toEqual([
+    expect(shown({ host: like }).slice(0, 7)).toEqual([
       "Open",
       "Quick Look (Space)",
+      "Keep in Sight",
       "—",
       "More Like This",
       "—",
@@ -291,6 +308,7 @@ describe("a missing file (lane MF1)", () => {
   test("one missing save: the rows that need the file are dimmed and say why; the rest act", () => {
     expect(dimmed({ fileMissing: true })).toEqual([
       `Quick Look: ${ONE}`,
+      `Keep in Sight: ${ONE}`,
       `Copy: ${ONE}`,
       `Share…: ${ONE}`,
       `Show in Finder: ${ONE}`,

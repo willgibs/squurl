@@ -64,3 +64,4 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 - "Your library" is the one Squurl opens by itself. One that a person opens, from Settings or by Choose Library…, is called by its name, since they would take "your library" for the one that is open or missing: "Part of “Main” is damaged".
 - A failed action: "Could not save the note", then ": " and the reason when there is one.
 - Copy, Share… and Show in Finder take at most 500 items, and say so when more are selected.
+- Keep in Sight takes five in all. With more it opens none and says how many are in sight already.

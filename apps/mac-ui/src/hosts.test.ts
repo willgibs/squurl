@@ -215,12 +215,14 @@ test("the card menu's file commands name items by id, never a path", async () =>
   const host = macHost(bridge);
   const a = "itm_1" as Parameters<NonNullable<typeof host.openFile>>[0];
   await host.copyPicture?.([a, a]);
+  await host.keepInSight?.([a]);
   await host.openFile?.(a);
   expect(await host.defaultApp?.(a)).toBe("Preview");
   await host.revealItems?.([a]);
   await host.share?.({ items: [a], urls: ["https://example.com/"] }, { x: 3, y: 4 });
   expect(seen.map(([c, p]) => `${c} ${p}`)).toEqual([
     'shell.copyPicture {"itemIds":["itm_1","itm_1"]}',
+    'shell.keepInSight {"itemIds":["itm_1"]}',
     'shell.openFile {"itemId":"itm_1"}',
     'shell.defaultApp {"itemId":"itm_1"}',
     'shell.reveal {"itemIds":["itm_1"]}',

@@ -68,6 +68,7 @@ extension ShellSmoke {
             "the panel's page cannot change the library", refused["said"] as? String == "forbidden",
             "\(refused)")
         try await checkHidden(host, page, check)
+        try await checkInSight(from: page, host, check)
         let copies = effects.board.changeCount
         _ = try await evaluate(
             page,

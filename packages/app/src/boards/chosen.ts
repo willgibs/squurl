@@ -1,6 +1,7 @@
 // What can be done with what is chosen on a board, for its bar and its menu.
-import type { NodeID } from "@squurl/api/types";
+import type { ItemID, NodeID } from "@squurl/api/types";
 import { type BoardDoc, type BoardNode, canCrop, type Kind, kindOf } from "@squurl/canvas";
+import { canBeInSight } from "../inSight.ts";
 
 export interface Chosen {
   count: number;
@@ -22,6 +23,17 @@ export interface Chosen {
   frames: boolean;
   /** Nothing but texts. */
   words: boolean;
+}
+
+/** The chosen pictures and videos that can be kept in sight, each once. */
+export function sightsOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): ItemID[] {
+  const found = new Set<ItemID>();
+  for (const id of selection) {
+    const n = doc.get(id);
+    const item = n && doc.itemOf(n);
+    if (item && canBeInSight(item)) found.add(item.id);
+  }
+  return [...found];
 }
 
 const isLoose = (n: BoardNode) => n.item !== undefined || n.color !== undefined;

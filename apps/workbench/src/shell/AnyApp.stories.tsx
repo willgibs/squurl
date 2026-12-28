@@ -99,6 +99,10 @@ function make(s: Setup, setHeight: (height: number) => void) {
     },
     copyText: copy("copyText"),
     copyPicture: copy("copyPicture"),
+    keepInSight: async (ids) => {
+      asked.push(["keepInSight", ids]);
+      return test.refuse ? { most: 5, already: 5 } : { kept: ids.length };
+    },
     dragOut: async (saves) => {
       asked.push(["dragOut", saves]);
       return "copy";

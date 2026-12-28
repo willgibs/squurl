@@ -486,6 +486,17 @@ features:
       - native/App/scripts/smoke.sh
       - packages/app/src/any-app/any-app.test.ts
       - apps/workbench/tests/interaction/any-app.spec.ts
+  - id: view.in-sight
+    area: view
+    does: "Keep in Sight, in the menu of a picture or video, on a board, in the large view, the palette and the panel over other apps, keeps it in a bare window over every app: five at most, each dimmed, moved, resized or let through by clicks on its own. The Window menu brings all back or closes them. Each goes with its item, and all when Squurl quits. Agents have no part in it."
+    by_hand: "All that needs the real screen: over a full-screen app, on a second display, Stage Manager, clicks going through to the app below and the way back, the resize pointer, VoiceOver."
+    tests:
+      - native/Tests/SquurlShellTests/SightTests.swift
+      - native/Tests/SquurlShellTests/SightControllerTests.swift
+      - native/Tests/SquurlShellTests/MainMenuTests.swift
+      - native/App/scripts/smoke.sh
+      - packages/app/src/inSight.test.ts
+      - apps/workbench/tests/interaction/keep-in-sight.spec.ts
   - id: any-app.shortcut
     area: settings
     does: "Settings › General takes the shortcut for Squurl from any app: off until chosen, one is suggested, one that macOS or nearly every app uses is refused with the reason, and it can be changed or turned off. It works while Squurl is running. It is offered once, after a drag into another app."

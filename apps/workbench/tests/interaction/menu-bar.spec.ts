@@ -56,6 +56,7 @@ test("every page item is described once the page has loaded, enabled exactly whe
     "item.openFocused": "Open:false",
     "selection.reveal": "Show in Finder:false",
     "selection.openFile": "Open in Default App:false",
+    "selection.inSight": "Keep in Sight:false",
     "selection.hide": "Hide:false",
     "selection.trash": "Move to Trash:false",
     "history.undo": "Undo:false",

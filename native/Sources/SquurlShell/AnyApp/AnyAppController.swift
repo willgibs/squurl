@@ -26,6 +26,8 @@ package final class AnyAppController: NSObject {
         var showItem: @MainActor (String) -> Void
         /// How large the interface is drawn, asked each time the panel comes.
         var textSize: @MainActor () -> TextSize = { .standard }
+        /// Keeps items in sight; nil where that is not to be had.
+        var keepInSight: @MainActor ([String]) async throws -> SightController.Kept? = { _ in nil }
     }
 
     /// How long the page is kept after the panel was last seen.
@@ -339,6 +341,13 @@ package final class AnyAppController: NSObject {
             close()
             surroundings.showItem(id)
             return "null"
+        }
+        bridge.register("shell.keepInSight") { [weak self] payload in
+            let ids = try HostInput.itemIDs(
+                ShellPayload.decode(SightController.Asked.self, payload).itemIds)
+            guard let self, state != .away, let kept = try await surroundings.keepInSight(ids)
+            else { throw BridgeError.unavailable("the panel is away") }
+            return ShellPayload.encode(kept.answer)
         }
         // Read only: the panel keeps no choice of its own.
         bridge.register("shell.loadPreferences") { [weak self] _ in

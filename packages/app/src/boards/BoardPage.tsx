@@ -23,6 +23,7 @@ import {
 } from "react";
 import { fullName } from "../collections/names.ts";
 import type { BoardPDFOut, BoardPictureOut, HostServices } from "../host.ts";
+import { keepInSight } from "../inSight.ts";
 import { focusIsFree } from "../shell/focus.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
 import type { BoardIntake } from "../shell/useIntake.tsx";
@@ -32,7 +33,7 @@ import { type BoardAct, BoardControls } from "./BoardControls.tsx";
 import { type BesideLibrary, BoardLibrary, type BoardPanel } from "./BoardLibrary.tsx";
 import { BoardMenu, type MenuPoint } from "./BoardMenu.tsx";
 import { BoardShow } from "./BoardShow.tsx";
-import { tidyGroups } from "./chosen.ts";
+import { sightsOn, tidyGroups } from "./chosen.ts";
 import { hexOf } from "./colors.ts";
 import type { BoardDrawing } from "./draw.tsx";
 import {
@@ -327,6 +328,9 @@ export function BoardPage(p: BoardPageProps): ReactElement {
               return item?.trashedAt ? [item.id] : [];
             }),
           );
+          return;
+        case "inSight":
+          void keepInSight(sightsOn(doc, selection));
           return;
         case "crop":
           view.startCrop();

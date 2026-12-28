@@ -28,6 +28,7 @@ type Command =
   | "licenses"
   | "quickLook"
   | "copyPicture"
+  | "keepInSight"
   | "openFile"
   | "defaultApp"
   | "revealItems"
@@ -118,6 +119,10 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     quickLook: (ids, index) => void run("quickLook", `${ids.join(",")}@${index}`),
     closeQuickLook: () => void run("closeQuickLook", ""),
     copyPicture: (ids) => run("copyPicture", ids.join(",")),
+    keepInSight: (ids) =>
+      run("keepInSight", ids.join(",")).then(() =>
+        ids.length > 5 ? { most: 5, already: 0 } : { kept: ids.length },
+      ),
     openFile: (id) => run("openFile", id),
     defaultApp: (id) => run("defaultApp", id).then(() => mock.appName),
     ...(base.isTooLarge ? { isTooLarge: base.isTooLarge } : {}),

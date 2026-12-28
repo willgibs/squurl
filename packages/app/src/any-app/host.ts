@@ -3,7 +3,7 @@ import type { HostServices } from "../host.ts";
 
 /** What the panel over another app needs from the host: the Mac app's, over a bridge of its own. */
 export interface AnyAppHost
-  extends Pick<HostServices, "mediaUrl" | "copyText" | "copyPicture" | "dragOut"> {
+  extends Pick<HostServices, "mediaUrl" | "copyText" | "copyPicture" | "dragOut" | "keepInSight"> {
   /** The stored preferences as they are now: the window writes there what was opened last. */
   preferences(): Promise<Readonly<Record<string, string>>>;
   /** The panel was asked for: calls `listener` each time; returns the unsubscribe. */

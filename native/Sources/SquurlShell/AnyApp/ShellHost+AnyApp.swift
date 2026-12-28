@@ -39,7 +39,8 @@ extension ShellHost {
                     self?.bridge.emit(
                         "shell.showItem", payload: ShellPayload.encode(["id": id, "open": true]))
                 },
-                textSize: { [weak self] in self?.textSize ?? .standard }), stage: stage)
+                textSize: { [weak self] in self?.textSize ?? .standard },
+                keepInSight: { [weak self] in try await self?.inSight?.keep($0) }), stage: stage)
         let shortcut = AnyAppShortcut(registrar: registrar, file: configuration.anyAppFile) {
             [weak panel] in panel?.toggle()
         }
@@ -57,10 +58,16 @@ extension ShellHost {
 
     /// The library went, or one opened. The window hears of it from the core; the panel's page has a
     /// session of its own, on the one before.
-    public func libraryChanged() { anyApp?.libraryChanged() }
+    /// What is in sight was the library's, and goes with it.
+    public func libraryChanged() {
+        anyApp?.libraryChanged()
+        inSight?.closeAll()
+    }
 
-    /// Whether the panel is what the system counts as a visible window (a click on the Dock icon).
+    /// Whether what the system counts as a visible window (a click on the Dock icon) is the panel, or a
+    /// picture kept in sight.
     public var onlyPanelIsVisible: Bool {
-        anyApp?.made?.panel.isVisible == true && window?.isVisible != true
+        (anyApp?.made?.panel.isVisible == true || inSight?.sights.all.isEmpty == false)
+            && window?.isVisible != true
     }
 }

@@ -15,6 +15,7 @@ import {
 import { hasFile, type ItemMenuActions } from "../collections/index.ts";
 import type { GridHandle } from "../grid/index.ts";
 import type { HostServices, OpensIn } from "../host.ts";
+import { canBeInSight, keepInSight } from "../inSight.ts";
 import { copyPictures } from "./copyPictures.ts";
 import { isTextField } from "./keys.ts";
 import { AT_ONCE, missingWords, onlyFirst } from "./messages.ts";
@@ -24,10 +25,12 @@ import type { GridSelection } from "./useSelection.ts";
 const NOT_SHOWN = "Could not show the file in Finder";
 
 export interface FileCommands {
+  /** Those of the selection that can be kept in sight. */
+  sights(): ItemID[];
   /** The card's menu's rows; each is absent where the host has no command for it. */
   menu: Pick<
     ItemMenuActions,
-    "quickLook" | "copy" | "share" | "reveal" | "openFile" | "defaultApp" | "isMissing"
+    "quickLook" | "inSight" | "copy" | "share" | "reveal" | "openFile" | "defaultApp" | "isMissing"
   >;
   /** Shows one save's file in Finder; absent where the host cannot. */
   reveal: ((id: ItemID) => Promise<void>) | undefined;
@@ -57,6 +60,7 @@ export function useFileCommands(o: {
   const { isMissing, refused } = files;
   const { ids: selectedIds, records } = selection;
   const {
+    keepInSight: inSight,
     copyPicture,
     share,
     reveal: revealOne,
@@ -170,6 +174,7 @@ export function useFileCommands(o: {
   const menu = useMemo<FileCommands["menu"]>(
     () => ({
       ...(quickLook ? { quickLook: openQuickLook } : {}),
+      ...(inSight ? { inSight: (ids) => void keepInSight(ids) } : {}),
       ...(copyPicture
         ? {
             copy: (ids) => {
@@ -221,6 +226,7 @@ export function useFileCommands(o: {
     [
       quickLook,
       openQuickLook,
+      inSight,
       copyPicture,
       share,
       revealItems,
@@ -243,6 +249,13 @@ export function useFileCommands(o: {
       .slice(0, AT_ONCE)
       .filter((id) => hasFile(loaded?.get(id)) && !isMissing(id));
   }, [grid, selectedIds, isMissing]);
+  const sights = useCallback((): ItemID[] => {
+    const loaded = grid.current?.controller.records;
+    return selected().filter((id) => {
+      const item = loaded?.get(id);
+      return item !== undefined && canBeInSight(item);
+    });
+  }, [grid, selected]);
   // The app is asked for once per file: two that are said to be of one kind need not be.
   const { sole } = selection;
   const record = sole ? grid.current?.controller.records?.get(sole) : undefined;
@@ -266,6 +279,7 @@ export function useFileCommands(o: {
     toggleQuickLook: quickLook && (() => (looking.current ? closeQuickLook() : openQuickLook())),
     closeQuickLook,
     selected,
+    sights,
     sole: soleFile && { id: soleFile, app: apps.get(soleFile) ?? null },
   };
 }

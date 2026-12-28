@@ -1294,7 +1294,7 @@ export function Shell({
       : inspector;
   const inspectorState = stage.id === null ? "none" : label.shown ? "shown" : "hidden";
   const { sole } = fileCommands;
-  const { reveal: revealFiles, openFile } = fileCommands.menu;
+  const { reveal: revealFiles, openFile, inSight } = fileCommands.menu;
   usePaletteCommands(
     Doing?.windowCommands({
       inLibrary: () => mode === "library" && at.board === null,
@@ -1320,6 +1320,10 @@ export function Shell({
       reveal: revealFiles && {
         can: () => !everything.open && fileCommands.selected().length > 0,
         run: () => revealFiles(fileCommands.selected()),
+      },
+      inSight: inSight && {
+        can: () => !everything.open && fileCommands.sights().length > 0,
+        run: () => inSight(fileCommands.sights()),
       },
       openFile: openFile && {
         can: () => !everything.open && sole !== null && sole.app !== false,
@@ -1962,6 +1966,7 @@ export function Shell({
           defaultApp={fileCommands.menu.defaultApp}
           isTooLarge={host.isTooLarge}
           onReveal={fileCommands.reveal}
+          onKeepInSight={inSight}
           onNote={saveEdits.onNote}
           pictures={pictures.stage}
           onDragOut={dragOut.onStageDrag}

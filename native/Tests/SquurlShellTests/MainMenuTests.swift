@@ -108,6 +108,9 @@ import Testing
         #expect(
             rows(menu.items[5].submenu) == [
                 "Minimize · performMiniaturize: · ⌘M", "Zoom · performZoom:", "-",
+                "Keep in Sight · pageCommand: · selection.inSight",
+                "Bring Back Pictures in Sight · bringBackSights:",
+                "Close Pictures in Sight · closeAllSights:", "-",
                 "Squurl · showMainWindow:", "-", "Bring All to Front · arrangeInFront:",
             ])
         #expect(
@@ -153,7 +156,7 @@ import Testing
         ] {
             #expect(titles.contains(title))
         }
-        #expect(menu.items[5].submenu?.items[3].title == "Squurl Debug")
+        #expect(menu.items[5].submenu?.items[7].title == "Squurl Debug")
     }
 
     /// ⌃⌘F, as the menu bar gets it once the page has let it pass; not under a sheet.
@@ -391,7 +394,7 @@ import Testing
         #expect(
             MainMenu.savesCommands == [
                 "item.openFocused", "selection.reveal", "selection.openFile", "selection.hide",
-                "selection.trash", "selection.all", "selection.none",
+                "selection.trash", "selection.all", "selection.none", "selection.inSight",
             ])
         try describe(MainMenu.pageCommands, editing: false)
         #expect(
@@ -503,7 +506,8 @@ import Testing
             "Command Palette…": "command",
             "Open Another Library…": "books.vertical",
             "Squurl Help": "questionmark.circle", "What’s New": "sparkles",
-            "Sample Library": "photo.on.rectangle",
+            "Sample Library": "photo.on.rectangle", "Keep in Sight": "pip",
+            "Bring Back Pictures in Sight": "pip.enter", "Close Pictures in Sight": "pip.remove",
         ]
         for name in Set(symbols.values) {
             #expect(
@@ -527,6 +531,25 @@ import Testing
         #expect(seen == Set(symbols.keys))
     }
 
+    /// They need no page and no window: a picture may be all there is of Squurl on the screen.
+    @Test func picturesInSightAreBroughtBackAndClosedWithoutAWindow() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        MainMenu.onWindow(open: { false }, show: {})
+        let window = try #require(MainMenu.make().item(withTitle: "Window")?.submenu)
+        let items = try ["Bring Back Pictures in Sight", "Close Pictures in Sight"].map {
+            try #require(window.item(withTitle: $0))
+        }
+        #expect(!items.contains(where: target.validateMenuItem))
+        var done: [String] = []
+        target.hasSights = { true }
+        target.bringSightsBack = { done.append("back") }
+        target.closeSights = { done.append("closed") }
+        #expect(items.allSatisfy(target.validateMenuItem))
+        for item in items { target.perform(try #require(item.action), with: item) }
+        #expect(done == ["back", "closed"])
+    }
+
     @Test func windowSquurlShowsOnlyWhileTheWindowIsClosed() throws {
         defer { MainMenu.Actions.shared.reset() }
         let target = MainMenu.Actions.shared
@@ -535,18 +558,24 @@ import Testing
         MainMenu.onWindow(open: { open }, show: { shown += 1 })
         let window = try #require(MainMenu.make().item(withTitle: "Window")?.submenu)
         let reopen = try #require(window.items.first { $0.title == "Squurl" })
+        let sights = [
+            "Keep in Sight", "Bring Back Pictures in Sight", "Close Pictures in Sight",
+        ]
         // What shows: never two separators in a row.
         func visible() -> [String] {
             window.items.filter { !$0.isHidden }.map { $0.isSeparatorItem ? "-" : $0.title }
         }
-        #expect(visible() == ["Minimize", "Zoom", "-", "Bring All to Front"])
+        #expect(visible() == ["Minimize", "Zoom", "-"] + sights + ["-", "Bring All to Front"])
         #expect(reopen.isHidden)
         #expect(!target.validateMenuItem(reopen))
         target.showMainWindow(reopen)
         #expect(shown == 0)
         open = false
         target.menuNeedsUpdate(window)
-        #expect(visible() == ["Minimize", "Zoom", "-", "Squurl", "-", "Bring All to Front"])
+        #expect(
+            visible() == ["Minimize", "Zoom", "-"] + sights + [
+                "-", "Squurl", "-", "Bring All to Front",
+            ])
         #expect(!reopen.isHidden)
         #expect(target.validateMenuItem(reopen))
         target.showMainWindow(reopen)
@@ -554,7 +583,7 @@ import Testing
         open = true
         target.menuNeedsUpdate(window)
         #expect(reopen.isHidden)
-        #expect(visible() == ["Minimize", "Zoom", "-", "Bring All to Front"])
+        #expect(visible() == ["Minimize", "Zoom", "-"] + sights + ["-", "Bring All to Front"])
     }
 
     @Test func checkForUpdatesIsHiddenWithoutTheFeedOnly() throws {
