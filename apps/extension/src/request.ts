@@ -1,6 +1,7 @@
 // Builds Core API requests from what the browser tells us about a right-click.
 // Everything the page supplies (titles, URLs) is data: capped, stripped, never interpreted.
 import type { AddDataInput, AddUrlInput, ItemsAddParams, RequestEnvelope } from "@squurl/api/types";
+import { makerName } from "./maker-name.ts";
 
 /** Limits from the Core API contract (`HttpUrl` 4096, titles 500 code points). */
 export const MAX_URL_LENGTH = 4096;
@@ -15,6 +16,8 @@ export interface ClickInfo {
   srcUrl?: string | undefined;
   linkUrl?: string | undefined;
   pageUrl?: string | undefined;
+  /** Who made what is saved, where the page states it (maker.ts). */
+  maker?: string | undefined;
 }
 
 /** `streams`: a video that has no file at its address, or no address. */
@@ -105,6 +108,7 @@ export function imageInput(url: string): AddUrlInput {
  * - page: the page's own address with its title, itself as the source, and `picture`, when there
  *   is one, as the picture of the page. An app older than contract 1.1.0 passes over it and saves
  *   the link.
+ * Each but the link has its maker, where the page states one: of another page this one knows nothing.
  * The extension fetches nothing itself.
  */
 export function buildSave(
@@ -124,6 +128,8 @@ export function buildSave(
   // A page is its own title. Images and links get none: Chrome gives no alt or link text.
   if (kind === "page" && title !== undefined) input.title = title;
   if (kind === "page" && picture !== undefined) input.picture = { base64: picture.base64 };
+  const maker = kind === "link" || info.maker === undefined ? undefined : makerName([info.maker]);
+  if (maker !== undefined) input.author = maker;
   // Every save keeps the page it came from as its source. The page is context only: if its
   // address is unusable the save goes ahead without a source.
   const page = cleanUrl(info.pageUrl);
@@ -138,16 +144,19 @@ export function buildSave(
 export interface Chosen {
   kind: "image" | "video";
   address: string;
+  /** Who made it, where the page states it. */
+  maker?: string;
 }
 
 /** The chosen pictures in a message or in storage; anything else in it is passed over. */
 export function chosenFrom(raw: unknown): Chosen[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((one) => {
-    const { kind, address } = (one ?? {}) as Record<string, unknown>;
+    const { kind, address, maker } = (one ?? {}) as Record<string, unknown>;
     const target = cleanUrl(address);
+    const name = typeof maker === "string" ? makerName([maker]) : undefined;
     return (kind === "image" || kind === "video") && "url" in target
-      ? [{ kind, address: target.url }]
+      ? [{ kind, address: target.url, ...(name !== undefined && { maker: name }) }]
       : [];
   });
 }
@@ -163,8 +172,8 @@ export function buildPictures(
   id: string = nextRequestId(),
 ): BuildResult {
   const inputs: AddUrlInput[] = [];
-  for (const { kind, address } of chosen) {
-    const one = buildSave(kind, { srcUrl: address, pageUrl: info.pageUrl }, tabTitle, id);
+  for (const { kind, address, maker } of chosen) {
+    const one = buildSave(kind, { srcUrl: address, pageUrl: info.pageUrl, maker }, tabTitle, id);
     if (!one.ok) return one;
     inputs.push(...(one.request.params.inputs as AddUrlInput[]));
   }

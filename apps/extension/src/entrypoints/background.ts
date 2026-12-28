@@ -21,6 +21,7 @@ import {
   SESSION,
   whatOf,
 } from "../last-save.ts";
+import { type Makers, makersFrom } from "../maker.ts";
 import type { PageCamera } from "../page-picture.ts";
 import { type PagePictures, picturesOf } from "../page-pictures.ts";
 import {
@@ -44,7 +45,14 @@ import {
   saveWhole,
   withExtensionVersion,
 } from "../save.ts";
-import { giveBackPage, lookForPictures, mayReadPage, runInPage } from "../scripting.ts";
+import {
+  askForPage,
+  giveBackPage,
+  lookForMakers,
+  lookForPictures,
+  mayReadPage,
+  runInPage,
+} from "../scripting.ts";
 import { BADGE_COLOR, BADGE_TEXT_COLOR, type State } from "../state.ts";
 import { Ended, type Extent, join, readPage, topThumb } from "../whole-page.ts";
 
@@ -145,10 +153,13 @@ async function saveAndRemember(
     pictured = false,
     incognito = tab?.incognito === true,
     whole,
+    maker,
   }: SaveOptions = {},
 ): Promise<void> {
   begun = true;
   const clicked: ClickInfo = { srcUrl: info.srcUrl, linkUrl: info.linkUrl, pageUrl: info.pageUrl };
+  // Try Again sends what was read the first time.
+  if (info.maker !== undefined) clicked.maker = info.maker;
   const record: LastSave = {
     id: crypto.randomUUID(),
     phase: "saving",
@@ -169,6 +180,8 @@ async function saveAndRemember(
     if (await current()) await session.set({ [SESSION.last]: record });
   };
   await run(async () => {
+    const said = await maker;
+    if (said !== undefined) clicked.maker = said;
     let state: State;
     if (kind === "whole") {
       const made = await whole?.make();
@@ -200,6 +213,8 @@ interface SaveOptions {
   incognito?: boolean;
   /** The picture of a whole page, once it is read, or why there is none. */
   whole?: { make(): Promise<Whole | State>; thumb?: string | undefined };
+  /** Who the page says made what is saved, once it was asked. Never rejects. */
+  maker?: Promise<string | undefined> | undefined;
 }
 
 interface Whole {
@@ -209,15 +224,40 @@ interface Whole {
 
 /** The page that is being read from top to bottom; one at a time. */
 let reading: AbortController | undefined;
+/** Pages that are being asked who made what is in them. */
+let asking = 0;
 
 /**
  * The permission to run something in a page is given back whenever no page is being read: a browser
  * that closed meanwhile keeps it. The second look is for a press whose message is on its way.
  */
 async function giveBackIfIdle(): Promise<void> {
-  if (reading !== undefined || !(await mayReadPage())) return;
+  if (reading !== undefined || asking > 0 || !(await mayReadPage())) return;
   await new Promise((done) => setTimeout(done, 1000));
-  if (reading === undefined) await giveBackPage();
+  if (reading === undefined && asking === 0) await giveBackPage();
+}
+
+/** A save does not wait longer than this for the name of who made it. */
+const MAKER_MS = 1_500;
+
+/**
+ * Who the page in this tab says made what is in it. `asked` is the answer to the permission, which is
+ * given back afterwards. Never rejects: a page that says nothing, or not in time, is saved as it is.
+ */
+async function makersIn(
+  tab: chrome.tabs.Tab | undefined,
+  asked: Promise<boolean>,
+): Promise<Makers | undefined> {
+  asking += 1;
+  try {
+    if (!(await asked) || tab?.id === undefined) return undefined;
+    return makersFrom(await within(lookForMakers(tab.id), MAKER_MS), tab.url);
+  } catch {
+    return undefined;
+  } finally {
+    asking -= 1;
+    if (asking === 0 && reading === undefined) await giveBackPage().catch(() => undefined);
+  }
 }
 
 /** What a step in the page or a picture may take before the page counts as not answering. */
@@ -286,7 +326,7 @@ async function captureWhole(): Promise<void> {
     if (why !== "stopped") take = async () => ({ kind: "problem", reason: why });
   } finally {
     // The page is as it was by now, so nothing more is to run in it.
-    await giveBackPage().catch(() => undefined);
+    if (asking === 0) await giveBackPage().catch(() => undefined);
     reading = undefined;
     await session.remove(SESSION.reading).catch(() => undefined);
     await indicator.show(ticket, { kind: "idle" });
@@ -327,11 +367,18 @@ async function pageWall(scroll: boolean): Promise<Wall | undefined> {
     const tab = await activeTab();
     if (tab?.id === undefined) return undefined;
     const answer = await within(lookForPictures(tab.id, scroll), scroll ? SCROLL_MS : STEP_MS);
-    return { ...picturesOf(answer), page: { pageUrl: tab.url }, title: tab.title };
+    const said = await within(lookForMakers(tab.id), MAKER_MS).catch(() => undefined);
+    const makers = makersFrom(said, tab.url);
+    const found = picturesOf(answer);
+    const pictures = found.pictures.map((picture) => {
+      const maker = makers.of(picture.address);
+      return maker === undefined ? picture : { ...picture, maker };
+    });
+    return { ...found, pictures, page: { pageUrl: tab.url }, title: tab.title };
   } catch {
     return undefined;
   } finally {
-    await giveBackPage().catch(() => undefined);
+    if (asking === 0) await giveBackPage().catch(() => undefined);
     reading = undefined;
   }
 }
@@ -398,7 +445,10 @@ async function fromPanel(kind: "page" | "capture", pictured = false): Promise<vo
   const tab = await activeTab();
   if (tab === undefined) return;
   const title = typeof tab.title === "string" ? tab.title : undefined;
-  await saveAndRemember(kind, { pageUrl: tab.url }, title, { tab, pictured });
+  // The panel has asked, in its own press.
+  const makers = kind === "page" ? makersIn(tab, mayReadPage()) : undefined;
+  const maker = makers?.then((all) => all?.page);
+  await saveAndRemember(kind, { pageUrl: tab.url }, title, { tab, pictured, maker });
 }
 
 /**
@@ -474,7 +524,15 @@ function onMenuClick(
   const item = typeof info.menuItemId === "string" ? MENU[info.menuItemId] : undefined;
   if (item === undefined) return Promise.resolve();
   const title = typeof tab?.title === "string" ? tab.title : undefined;
-  return saveAndRemember(item.kind, info, title, { timeoutMs, tab, pictured: true });
+  const { kind } = item;
+  let maker: Promise<string | undefined> | undefined;
+  if (kind !== "link") {
+    // In the press, before anything is waited for. Where the browser does not take it for one, a
+    // permission that is there already will do.
+    const makers = makersIn(tab, askForPage().catch(mayReadPage));
+    maker = makers.then((all) => (kind === "page" ? all?.page : all?.of(info.srcUrl ?? "")));
+  }
+  return saveAndRemember(kind, info, title, { timeoutMs, tab, pictured: true, maker });
 }
 
 function createMenus(): void {

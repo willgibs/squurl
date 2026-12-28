@@ -115,6 +115,12 @@ export class Panel {
     return Buffer.from(String(data), "base64");
   }
 
+  /** Asks for the permission to run something in the page, as a press in the panel would. */
+  async askForPage(): Promise<void> {
+    const expression = `chrome.permissions.request({ permissions: ["scripting"] })`;
+    await this.send("Runtime.evaluate", { expression, userGesture: true, awaitPromise: true });
+  }
+
   words = () => this.ask("document.getElementById('body').innerText") as Promise<string>;
   close = () => this.ask("window.close()");
 }

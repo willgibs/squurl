@@ -1,9 +1,11 @@
-// The permission to run something in a page, and its two uses. The extension does not have it: it is
-// asked for inside the press on Capture Whole Page or Choose Pictures…, and given back when the page
-// is done, stopped or failed, and at the next start should it have been left over. This is the only
+// The permission to run something in a page, and its three uses. The extension does not have it: it is
+// asked for inside the press on Capture Whole Page or Choose Pictures…, or on the save of a picture, a
+// video or a page, and given back when the page is done, stopped or failed, and at the next start should
+// it have been left over. This is the only
 // file that may name it; src/build-check.ts knows the calls below by how they are written and fails
 // the build on any other.
 import { inPage } from "./in-page.ts";
+import { makersInPage } from "./in-page-makers.ts";
 import { picturesInPage } from "./in-page-pictures.ts";
 import { MOST_THINGS } from "./page-pictures.ts";
 
@@ -43,6 +45,20 @@ export async function lookForPictures(tabId: number, scroll: boolean): Promise<u
     target: { tabId },
     func: picturesInPage,
     args: [first, MOST_THINGS],
+  });
+  return frame?.result;
+}
+
+/** The most marked names that are looked at, and characters of a page's JSON-LD. */
+const MOST_NAMES = 2000;
+const MOST_CHARACTERS = 2_000_000;
+
+/** Runs `makersInPage` in the tab's top frame. Somebody else's text: `makersFrom` reads it. */
+export async function lookForMakers(tabId: number): Promise<unknown> {
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: makersInPage,
+    args: [MOST_NAMES, MOST_CHARACTERS],
   });
   return frame?.result;
 }

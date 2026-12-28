@@ -6,14 +6,8 @@ import {
   PERMISSIONS,
 } from "./build-check.ts";
 import { CHECK_MS, Indicator, SAVING_AFTER_MS } from "./indicator.ts";
-import {
-  describeTarget,
-  type LastSave,
-  outcome,
-  plain,
-  readSession,
-  SESSION,
-} from "./last-save.ts";
+import { describeTarget, type LastSave, outcome, readSession, SESSION } from "./last-save.ts";
+import { plain } from "./plain.ts";
 import { REASON_LINES, REASONS, shortenMiddle, viewFor } from "./popup-view.ts";
 import { askStatus, REPLY_TIMEOUT_MS, save } from "./save.ts";
 import {

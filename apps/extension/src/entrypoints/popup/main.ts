@@ -113,11 +113,11 @@ function render(view: View, kind: string | undefined): void {
 const tell = (message: object) => void chrome.runtime.sendMessage(message).catch(() => undefined);
 
 /** Asked for here, inside the press; the worker reads the page and gives it back. */
-function captureWhole(): void {
+function askAndTell(message: object): void {
   // Refused or not, the worker is told: it finds out, and says what became of it.
   void askForPage()
     .catch(() => false)
-    .then(() => tell({ type: "whole" }));
+    .then(() => tell(message));
 }
 
 function act(action: Action, button: HTMLButtonElement): void {
@@ -128,7 +128,7 @@ function act(action: Action, button: HTMLButtonElement): void {
   }
   if (action === "retry" && last?.kind === "whole") {
     button.disabled = true;
-    captureWhole();
+    askAndTell({ type: "whole" });
     return;
   }
   if (action === "open") {
@@ -167,13 +167,13 @@ function kindOf(url: string | undefined): TabKind {
 }
 
 byId("save-page").addEventListener("click", (event) => {
-  if (event.detail <= 1) tell({ type: "savePage", pictured: isOn() });
+  if (event.detail <= 1) askAndTell({ type: "savePage", pictured: isOn() });
 });
 byId("capture").addEventListener("click", (event) => {
   if (event.detail <= 1) tell({ type: "capture" });
 });
 byId("whole").addEventListener("click", (event) => {
-  if (event.detail <= 1) captureWhole();
+  if (event.detail <= 1) askAndTell({ type: "whole" });
 });
 byId("pictures").addEventListener("click", async (event) => {
   if (event.detail > 1) return;

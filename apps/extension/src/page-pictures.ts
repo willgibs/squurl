@@ -1,7 +1,7 @@
 // What the pictures of a page are: made from what the page wrote (in-page-pictures.ts), which is
 // somebody else's text. Each address is cleaned and held to its limits, each picture is there once,
 // at the largest size the page offers, and the small ones that are signs or trackers are left out.
-import { plain } from "./last-save.ts";
+import { plain } from "./plain.ts";
 import { cleanUrl, onlyStreams } from "./request.ts";
 
 export interface PagePicture {
@@ -17,6 +17,8 @@ export interface PagePicture {
   shape: number;
   /** Shown as text only: its description, or the name of its file. */
   name: string;
+  /** Who made it, where the page states it (maker.ts). */
+  maker?: string;
 }
 
 export interface PagePictures {

@@ -20,7 +20,7 @@ Choose Pictures lays out the page’s pictures and videos, largest first. Press 
 
 The extension needs the Squurl app on your Mac. Get it free at squurl.com, then turn the extension on in Squurl’s Settings, under Browser.
 
-What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It sees a page only when you use it there, and runs nothing in a page except when you press Capture Whole Page, which scrolls that page to its end and back, or Choose Pictures, which looks for the page’s pictures. To show you those, Chrome loads them once more from where the page has them, without cookies. It makes no other request, and has no account, no server and no analytics. Squurl itself downloads a picture or a video you save from its own address.
+What you save stays on your Mac. The extension talks only to the Squurl app, through Chrome’s native messaging. It sees a page only when you use it there, and runs nothing in a page except when you press Capture Whole Page, which scrolls that page to its end and back, or Choose Pictures, which looks for the page’s pictures, or save a picture, a video or the page, which reads who the page says made it. To show you those, Chrome loads them once more from where the page has them, without cookies. It makes no other request, and has no account, no server and no analytics. Squurl itself downloads a picture or a video you save from its own address.
 
 Squurl is free.
 
@@ -74,9 +74,9 @@ True because: apps/extension/src/last-save.ts, apps/extension/src/kept.ts; apps/
 
 #### scripting
 
-Optional: the extension is installed without it. It asks for it when you press Capture Whole Page or Choose Pictures and gives it back when that page is done, stopped or failed. While it has it, it runs one of two functions of its own in that tab. For Capture Whole Page the function measures the page, scrolls it to its end and back, and hides what sticks to the window, so that it is not in the picture again and again; it reads no text, no field and no address, and returns only numbers. For Choose Pictures the function finds the page’s pictures and videos and returns their addresses, sizes and descriptions; it scrolls the page only when you press Scroll for More, and reads no other text and no field. It runs nothing in any other tab and nothing at any other time.
+Optional: the extension is installed without it. It asks for it when you press Capture Whole Page or Choose Pictures, or save a picture, a video or the page, and gives it back when that page is done, stopped or failed. While it has it, it runs functions of its own in that tab, one for each of these. For Capture Whole Page the function measures the page, scrolls it to its end and back, and hides what sticks to the window, so that it is not in the picture again and again; it reads no text, no field and no address, and returns only numbers. For Choose Pictures the function finds the page’s pictures and videos and returns their addresses, sizes and descriptions; it scrolls the page only when you press Scroll for More, and reads no other text and no field. For a save, and for the pictures of Choose Pictures, the function reads who the page says made them, in what the page states for search engines and in the names it marks as makers. It runs nothing in any other tab and nothing at any other time.
 
-True because: apps/extension/src/scripting.ts, apps/extension/src/in-page.ts, apps/extension/src/in-page-pictures.ts; apps/extension/src/build-check.ts fails the build on any other optional permission and on any other call that reaches a page.
+True because: apps/extension/src/scripting.ts, apps/extension/src/in-page.ts, apps/extension/src/in-page-pictures.ts, apps/extension/src/in-page-makers.ts; apps/extension/src/build-check.ts fails the build on any other optional permission and on any other call that reaches a page.
 
 ### Remote code
 
@@ -91,7 +91,7 @@ True because: Manifest V3 and apps/extension/src/build-check.ts (no `content_sec
 
 This data goes only to the Squurl app on the same Mac, on the person’s click, and to no server.
 
-True because: a save carries the address, the title and (for a capture, or a page saved with its picture) what the tab showed, or the whole page, of a page the person chose, or the addresses of the pictures they chose on it: apps/extension/src/request.ts, apps/extension/src/capture.ts, apps/extension/src/page-picture.ts, apps/extension/src/whole-page.ts.
+True because: a save carries the address, the title and (for a capture, or a page saved with its picture) what the tab showed, or the whole page, of a page the person chose, or the addresses of the pictures they chose on it, and who the page says made it: apps/extension/src/request.ts, apps/extension/src/maker.ts, apps/extension/src/capture.ts, apps/extension/src/page-picture.ts, apps/extension/src/whole-page.ts.
 
 Certifications: all three.
 

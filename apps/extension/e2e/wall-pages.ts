@@ -95,7 +95,40 @@ const scrolling = doc(
   </script>`,
 );
 
-export const PAGES: Record<string, string> = {
+export /** Pictures of several makers, each named in another way, and some whose maker nobody names. */
+const makers = doc(
+  "Plates",
+  `<meta name="author" content="The Journal">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+    {"@type":"Article","author":{"@type":"Person","name":"A Writer"},"image":"/art/plain-900x600.png"},
+    {"@type":"ImageObject","contentUrl":"/art/stated-1200x800.png","creator":{"@id":"#lena"},"copyrightHolder":"An Agency"},
+    {"@type":"Person","@id":"#lena","name":"Lena\\u202e Orsund"},
+    {"@type":"VisualArtwork","creator":["Mira Holt",{"name":"Studio Quarterdeck"}],"image":"/art/work-1000x1000.png"}]}</script>
+  <script type="application/ld+json">{ not json</script>
+  ${img("/art/stated-600x400.png", 'width="600" height="400"', 'alt="Stated"')}
+  ${img("/art/work-1000x1000.png", 'width="400" height="400"', 'alt="Work"')}
+  <article itemscope itemtype="https://schema.org/Article"><span itemprop="creator">A Writer</span>
+    <figure>${img("/art/figure-1100x700.png", 'width="550" height="350"', 'alt="Figure"')}
+      <figcaption>Photograph: <a itemprop="creator" href="/people/ada">Ada <b>Lind</b></a>, from An Archive</figcaption></figure>
+    ${img("/art/plain-900x600.png", 'width="450" height="300"', 'alt="Plain"')}
+    <figure>${img("/art/other-800x500.png", 'width="400" height="250"', 'alt="Other"')}
+      <div itemscope itemtype="https://schema.org/Book"><span itemprop="creator">A Bookbinder</span></div></figure>
+  </article>
+  <div itemscope itemtype="https://schema.org/ImageObject">${img("/art/marked-700x700.png", 'width="350" height="350" itemprop="contentUrl"', 'alt="Marked"')}
+    <span itemprop="creator" itemscope itemtype="https://schema.org/Person"><meta itemprop="name" content="&lt;b&gt;Noor&lt;/b&gt; Vale"></span></div>`,
+);
+
+/** A page of many pictures and much text, all of it about itself, to see that a save does not wait. */
+const wordy = doc(
+  "Wordy",
+  `${Array.from({ length: 3000 }, (_, i) => `<figure><a itemprop="creator">Maker ${i}</a></figure>`).join("")}
+  <script type="application/ld+json">${JSON.stringify({ "@graph": Array.from({ length: 20_000 }, (_, i) => ({ "@type": "ImageObject", contentUrl: `/art/n${i}-900x600.png`, creator: `Maker ${i}` })) })}</script>
+  ${img("/art/n7-900x600.png", 'width="450" height="300"')}`,
+);
+
+const PAGES: Record<string, string> = {
+  "/makers": makers,
+  "/wordy": wordy,
   "/everything": everything,
   "/within": doc("Within", img("/art/within-800x600.png", 'width="400" height="300"')),
   "/none": doc("Words only", "<p>Nothing to see here.</p>"),
