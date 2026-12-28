@@ -15,7 +15,8 @@ import type {
 } from "@squurl/api/types";
 import {
   App,
-  type BoardPDFOut,
+  type BoardFileOut,
+  type BoardMovieWanted,
   type BoardPDFWanted,
   type BoardPictureOut,
   type BoardPictureWanted,
@@ -59,7 +60,9 @@ declare global {
       pictures: { what: keyof BoardPictureOut; picture: BoardPictureWanted | null }[];
       /** The same of a PDF. */
       pdfs: { what: "ready" | "save" | "stop"; pdf: BoardPDFWanted | null }[];
-      /** Says how far the PDF is, as the Mac app does. */
+      /** And of a movie. */
+      movies: { what: "ready" | "save" | "stop"; movie: BoardMovieWanted | null }[];
+      /** Says how far the PDF or the movie is, as the Mac app does. */
       drawn?: (drawn: { done: number; of: number }) => void;
       /** What each of those waits for, and what it answers: false for a save given up, an error. */
       drawing?: Promise<boolean>;
@@ -122,7 +125,10 @@ const standInPicture: BoardPictureOut = (() => {
 })();
 
 /** Says what it was asked and makes nothing; it waits for `drawing` as a picture does. */
-const standInPDF: BoardPDFOut = (() => {
+function standInFile<Wanted>(
+  note: (what: "ready" | "save" | "stop", file: Wanted | null) => void,
+  made: { bytes: number; stands?: number },
+): BoardFileOut<Wanted> {
   let give: (() => void) | undefined;
   const make = async () => {
     const stopped = new Promise<never>((_, fail) => {
@@ -130,17 +136,15 @@ const standInPDF: BoardPDFOut = (() => {
     });
     await Promise.race([window.__boards?.drawing, stopped]);
   };
-  const note = (what: "ready" | "save" | "stop", pdf: BoardPDFWanted | null) =>
-    void window.__boards?.pdfs.push({ what, pdf });
   return {
-    ready: async (pdf) => {
-      note("ready", pdf);
-      if (!pdf) return null;
+    ready: async (file) => {
+      note("ready", file);
+      if (!file) return null;
       await make();
-      return { pages: 1, bytes: 9_340_000 };
+      return made;
     },
-    save: async (pdf) => {
-      note("save", pdf);
+    save: async (file) => {
+      note("save", file);
       if (!((await window.__boards?.askingWhere) ?? true)) return false;
       await make();
       return true;
@@ -150,11 +154,24 @@ const standInPDF: BoardPDFOut = (() => {
       give?.();
     },
     onDrawn: (listener) => {
-      if (window.__boards) window.__boards.drawn = listener;
-      return () => {};
+      listeners.add(listener);
+      if (window.__boards)
+        window.__boards.drawn = (drawn) => {
+          for (const hear of listeners) hear(drawn);
+        };
+      return () => listeners.delete(listener);
     },
   };
-})();
+}
+const listeners = new Set<(drawn: { done: number; of: number }) => void>();
+const standInPDF = standInFile<BoardPDFWanted>(
+  (what, pdf) => void window.__boards?.pdfs.push({ what, pdf }),
+  { bytes: 9_340_000 },
+);
+const standInMovie = standInFile<BoardMovieWanted>(
+  (what, movie) => void window.__boards?.movies.push({ what, movie }),
+  { bytes: 24_100_000, stands: 0 },
+);
 
 const FILES = museum.items.map((i) => i.file);
 const LONG =
@@ -280,6 +297,7 @@ function BoardsStory({
             intake: { drop: carried, paste: carried, choose: async () => ({ paths: [] }) },
             boardPicture: standInPicture,
             boardPDF: standInPDF,
+            boardMovie: standInMovie,
             windowControls: true,
             hideWindowButtons: (hidden: boolean) =>
               void window.__boards?.buttonsHidden.push(hidden),
@@ -320,6 +338,7 @@ function BoardsStory({
       released: 0,
       pictures: [],
       pdfs: [],
+      movies: [],
       buttonsHidden: [],
       presenting: [],
     };

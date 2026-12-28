@@ -3,6 +3,7 @@
 // seconds and nothing is chosen, so a board shown to someone is only the board.
 import type { Board, BoardLayout, ItemID } from "@squurl/api/types";
 import { type BoardView, canPresent, type OrderStep } from "@squurl/canvas";
+import type { CoreClient } from "@squurl/core-client";
 import type { ItemRecords } from "@squurl/data";
 import {
   Button,
@@ -22,12 +23,12 @@ import { ChevronDown, ChevronLeft, Minus, Play, Plus, Share } from "lucide-react
 import { type ReactElement, useRef, useState, useSyncExternalStore } from "react";
 import { NameField } from "../collections/NameField.tsx";
 import { displayName, fullName } from "../collections/names.ts";
-import type { BoardPDFOut, BoardPictureOut } from "../host.ts";
+import type { BoardMovieOut, BoardPDFOut, BoardPictureOut } from "../host.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
 import { BoardBar } from "./BoardBar.tsx";
 import { BoardPicturePopover, type PictureChoice } from "./BoardPicturePanel.tsx";
 import type { BoardDrawing } from "./draw.tsx";
-import { usePDF } from "./usePDF.ts";
+import { useBoardFile } from "./useBoardFile.ts";
 import { useStillness } from "./useStillness.ts";
 
 /** 8 px under the glass, whose edge is 4 px below the buttons in it. */
@@ -76,8 +77,10 @@ export interface BoardControlsProps {
   agents: ReactElement | null;
   /** How a picture of the board leaves the app; absent where it cannot. */
   picture?: BoardPictureOut | undefined;
-  /** And a PDF of it. */
+  /** And a PDF of it, and a movie. */
   pdf?: BoardPDFOut | undefined;
+  movie?: BoardMovieOut | undefined;
+  client: CoreClient;
   drawing: BoardDrawing;
   isMissing(id: ItemID): boolean;
   toast: Toast;
@@ -96,7 +99,8 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
   const [choice, setChoice] = useState<PictureChoice | null>(null);
   // Not the panel's: one that is being saved goes on when the panel closes, and is there to be
   // stopped when it is opened again.
-  const pdf = usePDF(p.pdf, engine, p.toast);
+  const pdf = useBoardFile(p.pdf, engine, p.toast, "PDF");
+  const movie = useBoardFile(p.movie, engine, p.toast, "movie");
   const menu = (which: "name" | "zoom" | "picture") => ({
     open: p.open === which,
     onOpenChange: (on: boolean) => p.onOpen(on ? which : null),
@@ -240,6 +244,8 @@ export function BoardControls(p: BoardControlsProps): ReactElement {
                 isMissing={p.isMissing}
                 out={p.picture}
                 pdf={pdf}
+                movie={movie}
+                client={p.client}
                 choice={choice ?? firstChoice(view)}
                 onChoice={setChoice}
                 onClose={() => p.onOpen(null)}
@@ -280,5 +286,7 @@ function firstChoice({ engine }: BoardView): PictureChoice {
     size: 2,
     as: "picture",
     background: dark ? "dark" : "light",
+    shape: "wide",
+    pace: "calm",
   };
 }

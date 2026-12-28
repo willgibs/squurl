@@ -22,7 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import type { BoardPDFOut, BoardPictureOut, HostServices } from "../host.ts";
+import type { BoardMovieOut, BoardPDFOut, BoardPictureOut, HostServices } from "../host.ts";
 import { keepInSight } from "../inSight.ts";
 import { focusIsFree } from "../shell/focus.ts";
 import { BOARD_THINGS_MOST } from "../shell/messages.ts";
@@ -81,6 +81,7 @@ export interface BoardPageProps {
   picture?: BoardPictureOut | undefined;
   /** And a PDF of it. */
   pdf?: BoardPDFOut | undefined;
+  movie?: BoardMovieOut | undefined;
   /** Fades the window's own buttons out while the board is presented; absent where there are none. */
   hideWindowButtons?: HostServices["hideWindowButtons"];
   /** Hears of the board being presented, and of the end of it. */
@@ -479,6 +480,8 @@ export function BoardPage(p: BoardPageProps): ReactElement {
           agents={p.agents?.(() => view.root) ?? null}
           picture={p.picture}
           pdf={p.pdf}
+          movie={p.movie}
+          client={p.library.client}
           drawing={drawing}
           isMissing={p.library.files.isMissing}
           toast={p.toast}

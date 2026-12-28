@@ -717,6 +717,18 @@ features:
       - packages/app/src/boards/credits.test.ts
       - packages/api/conformance/scenarios/127-board-pdf.yaml
       - native/App/scripts/smoke.sh
+  - id: boards.movie
+    area: boards
+    does: "A board is saved as a movie that plays anywhere: an MP4 without sound, wide, square or tall, that goes from stop to stop as Present does, calm or quick, with its videos and animated pictures running in their places. The panel plays the way there first, so that a choice is seen at once, and says how long the movie is and about how large. It is made while the person goes on working, says how far it is and can be stopped. Of a board with frames only what lies on one is in it: a note beside them is not seen on the way past it either. What cannot be played stands as its picture. The panel says how many do, and here as for a picture and a PDF how many items hidden in the library it includes. One of more than three minutes is refused before anything is made."
+    tests:
+      - packages/canvas/src/movie.test.ts
+      - packages/core-mock/src/board-movie.test.ts
+      - apps/workbench/tests/interaction/boards-movie.spec.ts
+      - packages/api/conformance/scenarios/186-board-movie.yaml
+      - native/Tests/SquurlCoreTests/BoardMovieTests.swift
+      - native/Tests/SquurlShellTests/FilmTests.swift
+      - native/Tests/SquurlShellTests/BoardMovieCommandTests.swift
+      - native/App/scripts/smoke.sh
   - id: boards.takes
     area: boards
     does: "A picture on a board says what is to be taken from it: Take… in its bar (W) offers Color, Type, Layout, Mood, Detail and Not This, more than one if need be, and a line of one's own. A small caption under the picture says so, moves with it, and is in the board's picture, in its PDF and while it is presented. Tidying keeps room for it. An agent reads a board or one frame of it with get_references: each picture in the order the board is read, with what to take or to leave, the part that counts, its colors and the details in it; and it can say what to take with edit_board, as one undo."

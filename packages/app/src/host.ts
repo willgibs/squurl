@@ -4,6 +4,8 @@ import type {
   AgentAppSetup,
   BoardBackground,
   BoardID,
+  BoardMoviePace,
+  BoardMovieShape,
   BoardPageBackground,
   BrowserId,
   CollectionID,
@@ -237,6 +239,8 @@ export interface HostServices {
   boardPicture?: BoardPictureOut;
   /** A board as a PDF, a page for each frame. Where there is none only pictures are offered. */
   boardPDF?: BoardPDFOut;
+  /** And as a movie. */
+  boardMovie?: BoardMovieOut;
   /** What becomes of everything as one picture (../wall). Where there is none it is not offered. */
   keptPicture?: KeptPictureOut;
   /** A collection out of the app as one file. Absent where no file can be written. */
@@ -515,20 +519,37 @@ export interface BoardPDFWanted {
   version: string;
 }
 
+/** A board as a movie: what `boards.movie` takes, and what the file is called. */
+export interface BoardMovieWanted {
+  id: BoardID;
+  background: BoardPageBackground;
+  shape: BoardMovieShape;
+  pace: BoardMoviePace;
+  /** Without its extension. */
+  name: string;
+  /** Another one for every change of the board, as a picture has it. */
+  version: string;
+}
+
 /**
- * What becomes of a board's PDF. The host makes it once and keeps it for both; each rejects with a
- * plain sentence when it cannot be made or put there.
+ * What becomes of a file made of a board. The host makes it once and keeps it for both; each rejects
+ * with a plain sentence when it cannot be made or put there.
  */
-export interface BoardPDFOut {
-  /** Makes it ahead and says how large it is; null lets go of it. */
-  ready(pdf: BoardPDFWanted | null): Promise<{ pages: number; bytes: number } | null>;
+export interface BoardFileOut<Wanted> {
+  /**
+   * Makes it ahead and says how large it is, and of a movie how many items could not be played; null
+   * lets go of it.
+   */
+  ready(file: Wanted | null): Promise<{ bytes: number; stands?: number } | null>;
   /** Asks where and saves it there. False when the person decided against it. */
-  save(pdf: BoardPDFWanted): Promise<boolean>;
+  save(file: Wanted): Promise<boolean>;
   /** Gives up the one that is being made: whoever waits for it is told so. */
   stop(): Promise<void>;
-  /** Hears of every page that is drawn; returns the unsubscribe. */
+  /** Hears how far it is, a PDF by its pages and a movie by its seconds; returns the unsubscribe. */
   onDrawn(listener: (drawn: { done: number; of: number }) => void): () => void;
 }
+export type BoardPDFOut = BoardFileOut<BoardPDFWanted>;
+export type BoardMovieOut = BoardFileOut<BoardMovieWanted>;
 
 /** A collection as one file: what `collections.saveFile` takes, and what the file is called. */
 export interface CollectionFileWanted {

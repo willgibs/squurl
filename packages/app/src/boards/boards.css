@@ -490,6 +490,34 @@ body:has(.sq-board-show) .sq-toast-viewport {
 .sq-board-export-picture > .sq-still {
   transform-origin: 0 0;
 }
+.sq-board-export-movie {
+  position: relative;
+}
+.sq-board-export-movie .sq-board-export-picture > div {
+  position: relative;
+  transform-origin: 0 0;
+}
+.sq-board-export-movie .sq-still {
+  position: absolute;
+  inset: 0;
+}
+/* There while the pointer or the focus is, and for as long as the movie stands. */
+.sq-board-export-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+  opacity: 0;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-board-export-movie:hover .sq-board-export-play,
+.sq-board-export-play:focus-within,
+.sq-board-export-play[data-paused] {
+  opacity: 1;
+}
 .sq-board-export-row {
   display: flex;
   align-items: center;

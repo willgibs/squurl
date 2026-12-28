@@ -1,59 +1,71 @@
-// A board's PDF on its way out: made ahead for the panel, saved where the person says, stopped. It
-// belongs to the open board and not to the panel, which can be closed while a long one is saved.
+// A file of a board on its way out, a PDF or a movie: made ahead for the panel, saved where the person
+// says, stopped. It belongs to the open board and not to the panel, which can be closed while a long one is saved.
 import type { BoardEngine } from "@squurl/canvas";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BoardPDFOut, BoardPDFWanted } from "../host.ts";
+import type { BoardFileOut } from "../host.ts";
 import { useEvent } from "../shell/hooks.ts";
 import { errorText } from "../shell/messages.ts";
 import type { Toast } from "../shell/useUndoLog.ts";
+import { standStill } from "./openWords.ts";
 
-export interface PDFWork {
+export interface FileWork<Wanted> {
   /** The one that is made, and how large it is. */
   made: { key: string; bytes: number } | null;
-  /** One is being made: which page of how many, once that is known. */
+  /** One is being made: how far it is, once that is known. */
   making: { done: number; of: number } | "begun" | null;
   /** The person has asked for it to be saved. */
   saving: boolean;
   /** Makes it now, for whatever comes next. */
-  ready(wanted: BoardPDFWanted): void;
+  ready(wanted: Wanted): void;
   /** Saves it where the person says; true once it is there. */
-  save(wanted: BoardPDFWanted): Promise<boolean>;
+  save(wanted: Wanted): Promise<boolean>;
   stop(): void;
   /** Nothing is going to be done with it: the panel has closed, or shows a picture. */
   letGo(): void;
 }
 
-/** Which PDF it is: another one after any change or choice. */
-export const keyOf = (wanted: BoardPDFWanted): string => JSON.stringify(wanted);
+interface Making {
+  key: string;
+  made: Promise<void>;
+  stopped: boolean;
+  /** So many items in it could not be played. */
+  stands: number;
+}
 
-export function usePDF(
-  out: BoardPDFOut | undefined,
+/** Which file it is: another one after any change or choice. */
+export const keyOf = (wanted: object): string => JSON.stringify(wanted);
+
+/** `what` it is called in a sentence. */
+export function useBoardFile<Wanted extends object>(
+  out: BoardFileOut<Wanted> | undefined,
   engine: BoardEngine,
   toast: Toast,
-): PDFWork | null {
-  const [made, setMade] = useState<PDFWork["made"]>(null);
-  const [making, setMaking] = useState<PDFWork["making"]>(null);
+  what: "PDF" | "movie",
+): FileWork<Wanted> | null {
+  const [made, setMade] = useState<FileWork<Wanted>["made"]>(null);
+  const [making, setMaking] = useState<FileWork<Wanted>["making"]>(null);
   const [saving, setSaving] = useState(false);
   /** The one that is being made or was made last, and whether it was stopped. */
-  const last = useRef<{ key: string; made: Promise<void>; stopped: boolean } | null>(null);
+  const last = useRef<Making | null>(null);
 
   useEffect(
     () => out?.onDrawn((drawn) => setMaking((now) => (now && drawn.of > 0 ? drawn : now))),
     [out],
   );
 
-  const make = useEvent((wanted: BoardPDFWanted) => {
+  const make = useEvent((wanted: Wanted) => {
     const key = keyOf(wanted);
     if (last.current?.key === key) return last.current;
     const is = () => last.current === it;
     setMade(null);
     setMaking("begun");
-    const work = async () => {
+    const work = async (it: Making) => {
       try {
         // The core draws what it has: what was just moved has to be there first.
         await engine.settled();
-        const pdf = await out?.ready(wanted);
-        if (is() && pdf) setMade({ key, bytes: pdf.bytes });
+        const file = await out?.ready(wanted);
+        it.stands = file?.stands ?? 0;
+        if (is() && file) setMade({ key, bytes: file.bytes });
       } catch {
         // The next to ask tries again; whoever saves it hears why.
         if (is()) last.current = null;
@@ -61,25 +73,27 @@ export function usePDF(
         if (is() || last.current === null) setMaking(null);
       }
     };
-    const it = { key, made: work(), stopped: false };
+    const it: Making = { key, made: Promise.resolve(), stopped: false, stands: 0 };
+    it.made = work(it);
     last.current = it;
     return it;
   });
 
-  const ready = useEvent((wanted: BoardPDFWanted) => {
+  const ready = useEvent((wanted: Wanted) => {
     if (!saving) make(wanted);
   });
-  const save = useEvent(async (wanted: BoardPDFWanted) => {
+  const save = useEvent(async (wanted: Wanted) => {
     if (!out || saving) return false;
     setSaving(true);
     const it = make(wanted);
     try {
       await engine.settled();
       if (!(await out.save(wanted))) return false;
-      toast("Saved the PDF");
+      await it.made;
+      toast(it.stands > 0 ? `Saved the ${what}. ${standStill(it.stands)}` : `Saved the ${what}`);
       return true;
     } catch (e) {
-      if (!it.stopped) toast(`Could not save the PDF: ${errorText(e)}`);
+      if (!it.stopped) toast(`Could not save the ${what}: ${errorText(e)}`);
       return false;
     } finally {
       setSaving(false);

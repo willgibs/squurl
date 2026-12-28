@@ -93,6 +93,35 @@ export function withoutMaker(without: number, of: number, listed: number): strin
 export const tooManyPages = (pages: number, most: number): string =>
   `A PDF has ${most} pages at most, and this one would have ${pages}.`;
 
+/** "42 seconds", "1 min 12 s". */
+export function movieTime(seconds: number): string {
+  const all = Math.max(1, Math.round(seconds));
+  const [min, s] = [Math.floor(all / 60), all % 60];
+  return min === 0 ? plural(s, "second") : s === 0 ? `${min} min` : `${min} min ${s} s`;
+}
+
+/** What the panel says of a movie before it is made: about how large, in steps of five past ten. */
+export function movieSize(seconds: number, bytes: number): string {
+  const mb = bytes / MB;
+  const about = mb < 10 ? Math.max(1, Math.round(mb)) : Math.round(mb / 5) * 5;
+  return `MP4, ${movieTime(seconds)}, about ${about} MB`;
+}
+
+export const makingMovie = (drawn: { done: number; of: number } | null): string =>
+  drawn && drawn.of > 0
+    ? `Making the movie, ${Math.min(99, Math.floor((100 * drawn.done) / drawn.of))}%`
+    : "Making the movie…";
+
+export const movieTooLong = (seconds: number, most: number): string =>
+  `A movie has ${plural(most / 60, "minute")} at most, and this one would have ${movieTime(Math.ceil(seconds))}.`;
+
+/** What was to play and cannot. */
+export const standStill = (count: number): string =>
+  `${plural(count, "item")} cannot be played and ${count === 1 ? "stands" : "stand"} still`;
+
+/** What a person has hidden in the library and still shows on the board, before it leaves the app. */
+export const includesHidden = (count: number): string => `Includes ${plural(count, "hidden item")}`;
+
 export const boardWait = (board: Board, now: number): string =>
   daysLeft(board.trashedAt, now) ?? "In the Trash";
 
