@@ -2788,6 +2788,14 @@
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
         },
+        "hiddenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "hiddenItems": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
         "id": {
           "$ref": "#/$defs/CollectionID"
         },
@@ -3090,6 +3098,48 @@
       ],
       "type": "object"
     },
+    "CollectionsHideParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CollectionsHideResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collection": {
+          "$ref": "#/$defs/Collection"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stay": {
+          "$ref": "#/$defs/CollectionsStayInSight"
+        }
+      },
+      "required": [
+        "collection",
+        "items",
+        "activityId"
+      ],
+      "type": "object"
+    },
     "CollectionsListParams": {
       "properties": {},
       "type": "object"
@@ -3100,6 +3150,13 @@
           "items": {
             "$ref": "#/$defs/Collection"
           },
+          "type": "array"
+        },
+        "hidden": {
+          "items": {
+            "$ref": "#/$defs/Collection"
+          },
+          "minItems": 1,
           "type": "array"
         },
         "savesTo": {
@@ -3303,6 +3360,40 @@
       },
       "required": [
         "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsStayInSight": {
+      "description": "Items of a hidden collection that a collection in sight holds too.",
+      "properties": {
+        "collections": {
+          "items": {
+            "$ref": "#/$defs/CollectionRef"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "collections"
+      ],
+      "type": "object"
+    },
+    "CollectionsUnhideParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -4520,6 +4611,10 @@
         "note": {
           "maxLength": 20000,
           "type": "string"
+        },
+        "outOfSight": {
+          "const": true,
+          "type": "boolean"
         },
         "pageCount": {
           "maximum": 10000,

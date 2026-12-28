@@ -63,6 +63,7 @@ export interface CollectionRow {
   position: number;
   color?: string;
   coverItemId?: ItemID;
+  hiddenAt?: number;
   createdAt: number;
   updatedAt: number;
   rev: number;

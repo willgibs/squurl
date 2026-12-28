@@ -1,0 +1,259 @@
+name: a-hidden-collection
+description: >-
+  A person keeps a collection out of sight, with the one inside it and every item that no collection in
+  sight holds. What another collection holds too stays, and the answer says where. Opened by name it shows
+  what it holds, and it comes back to the place it had.
+clients:
+  chrome: { kind: extension, name: Google Chrome, scopes: [read, add] }
+covers: [collections.hide, collections.unhide]
+steps:
+  - call: collections.create
+    params: { name: Archive }
+    save: { archive: result.collection.id }
+  - call: collections.create
+    params: { name: Northlight }
+    save: { client: result.collection.id }
+  - call: collections.create
+    params: { name: Campaign, parentId: "${client}" }
+    save: { inside: result.collection.id }
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    params:
+      {
+        inputs: [{ kind: note, text: harbor one }],
+        collectionId: "${client}",
+        tags: [secret, blue],
+      }
+    save: { one: result.outcomes.0.id }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: harbor two }], collectionId: "${inside}" }
+    save: { two: result.outcomes.0.id }
+  - call: items.add
+    params:
+      { inputs: [{ kind: note, text: harbor shared }], collectionId: "${client}", tags: [blue] }
+    save: { shared: result.outcomes.0.id }
+  - call: collections.addItems
+    params: { id: "${posters}", itemIds: ["${shared}"] }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: harbor loose }] }
+    save: { loose: result.outcomes.0.id }
+  - call: searches.create
+    params:
+      { name: At the client, words: harbor, conditions: [{ type: collection, id: "${client}" }] }
+    save: { asks: result.search.id }
+  - call: searches.create
+    params: { name: Harbors, words: harbor, conditions: [] }
+    save: { harbors: result.search.id }
+
+  - call: collections.hide
+    params: { id: col_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: collections.hide
+    as: chrome
+    params: { id: "${client}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: collections.hide
+    params: { id: "${client}" }
+    save: { hid: result.activityId }
+    expect:
+      result:
+        collection: { id: "${client}", name: Northlight, hiddenAt: { $type: string }, itemCount: 2 }
+        items: 3
+        stay: { items: 1, collections: [{ id: "${posters}", name: Posters }] }
+        activityId: { $type: string }
+  - call: collections.hide
+    note: nothing changes the second time
+    params: { id: "${client}" }
+    expect: { result: { items: 3, activityId: null } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect:
+      {
+        result: { activities: [{ command: collections.hide, summary: Hid collection Northlight }] },
+      }
+
+  - call: collections.list
+    expect:
+      result:
+        collections: [{ id: "${archive}" }, { id: "${posters}" }]
+        hidden:
+          - { id: "${client}", hiddenAt: { $type: string } }
+          - { id: "${inside}", parentId: "${client}", hiddenAt: { $absent: true } }
+  - call: collections.list
+    note: the browser hears of none, unless saves go there
+    as: chrome
+    expect:
+      {
+        result:
+          { collections: [{ id: "${archive}" }, { id: "${posters}" }], hidden: { $absent: true } },
+      }
+  - call: library.info
+    expect: { result: { itemCount: 2, collectionCount: 2, hiddenCount: 0, tagCount: 1 } }
+  - call: tags.list
+    note: a tag that only such items carry is out of sight too
+    expect: { result: { tags: [{ name: blue, itemCount: 1 }] } }
+  - call: searches.list
+    expect: { result: { searches: [{ id: "${harbors}" }] } }
+  - call: items.query
+    expect:
+      {
+        result:
+          {
+            total: 2,
+            rows:
+              [
+                ["${loose}", { $any: true }, { $any: true }, { $any: true }],
+                ["${shared}", { $any: true }, { $any: true }, { $any: true }],
+              ],
+          },
+      }
+  - call: items.query
+    params: { filter: { text: harbor } }
+    expect: { result: { total: 2 } }
+  - call: items.query
+    note: in a collection, so not in the Inbox either
+    params: { filter: { scope: unsorted } }
+    expect: { result: { rows: [["${loose}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    note: hidden themselves they are not
+    params: { filter: { scope: hidden } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    note: named, it opens
+    params: { filter: { collectionIds: ["${client}"] } }
+    expect:
+      {
+        result:
+          {
+            rows:
+              [
+                ["${shared}", { $any: true }, { $any: true }, { $any: true }],
+                ["${one}", { $any: true }, { $any: true }, { $any: true }],
+              ],
+          },
+      }
+  - call: items.query
+    params: { filter: { collectionIds: ["${inside}"], text: harbor } }
+    expect: { result: { rows: [["${two}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.get
+    params: { ids: ["${one}", "${two}", "${shared}", "${loose}"] }
+    expect:
+      result:
+        items:
+          - { outOfSight: true, collectionIds: ["${client}"] }
+          - { outOfSight: true }
+          - { outOfSight: { $absent: true } }
+          - { outOfSight: { $absent: true } }
+
+  - call: collections.addItems
+    note: put in a collection in sight, an item comes into sight
+    params: { id: "${archive}", itemIds: ["${two}"] }
+  - call: items.query
+    expect: { result: { total: 3 } }
+  - call: collections.removeItems
+    note: and goes with the last one
+    params: { id: "${archive}", itemIds: ["${two}"] }
+  - call: items.query
+    expect: { result: { total: 2 } }
+
+  - call: collections.reorder
+    note: the one out of sight is not named, and keeps its place among them
+    params: { ids: ["${posters}", "${archive}"] }
+  - call: collections.reorder
+    params: { ids: ["${posters}", "${client}", "${archive}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: searches.reorder
+    params: { ids: ["${harbors}"] }
+    expect: { result: { activityId: null } }
+
+  - call: collections.saveHere
+    note: new saves may go there, and are named
+    params: { id: "${client}" }
+    expect: { result: { savesTo: { name: Northlight } } }
+  - call: items.add
+    as: chrome
+    params: { inputs: [{ kind: url, url: "https://example.com/a" }] }
+    save: { page: result.outcomes.0.id }
+    expect: { result: { collection: { id: "${client}", name: Northlight } } }
+  - call: collections.list
+    as: chrome
+    expect:
+      result: { savesTo: "${client}", hidden: [{ id: "${client}", name: Northlight }] }
+  - call: items.query
+    expect: { result: { total: 2 } }
+  - call: items.add
+    note: what is out of sight is told as hidden when it is saved again
+    params: { inputs: [{ kind: url, url: "https://example.com/a" }] }
+    expect:
+      {
+        result:
+          {
+            outcomes:
+              [{ status: duplicate, id: "${page}", hidden: true, filed: { $absent: true } }],
+          },
+      }
+
+  - call: collections.unhide
+    params: { id: "${client}" }
+    save: { shown: result.activityId }
+    expect:
+      result:
+        {
+          collection: { id: "${client}", hiddenAt: { $absent: true } },
+          activityId: { $type: string },
+        }
+  - call: collections.unhide
+    params: { id: "${client}" }
+    expect: { result: { activityId: null } }
+  - call: history.list
+    params: { limit: 1, changes: true }
+    expect: { result: { activities: [{ summary: Unhid collection Northlight }] } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          [{ id: "${posters}" }, { id: "${client}" }, { id: "${inside}" }, { id: "${archive}" }]
+        hidden: { $absent: true }
+  - call: searches.list
+    expect: { result: { searches: [{ id: "${asks}" }, { id: "${harbors}" }] } }
+  - call: items.query
+    expect: { result: { total: 5 } }
+
+  - call: history.undo
+    note: an undo of it hides it again
+    params: { target: { kind: activity, id: "${shown}" } }
+  - call: items.query
+    expect: { result: { total: 2 } }
+  - call: collections.delete
+    note: its items are in no collection then, and in sight
+    params: { id: "${client}" }
+    expect: { result: { deletedIds: ["${client}", "${inside}"] } }
+  - call: items.query
+    expect: { result: { total: 5 } }
+
+  - call: collections.create
+    params: { name: Signs }
+    save: { signs: result.collection.id }
+  - call: items.add
+    params:
+      {
+        inputs: [{ kind: note, text: a sign }, { kind: note, text: a sign put away }],
+        collectionId: "${signs}",
+      }
+    save: { sign: result.outcomes.0.id, away: result.outcomes.1.id }
+  - call: items.hide
+    note: an item hidden by itself is in its collection still, and not shown in it
+    params: { ids: ["${away}"] }
+  - call: collections.hide
+    params: { id: "${signs}" }
+    expect: { result: { collection: { itemCount: 2, hiddenItems: 1 }, items: 1 } }
+  - call: items.query
+    params: { filter: { collectionIds: ["${signs}"] } }
+    expect: { result: { total: 1 } }
+  - call: items.unhide
+    params: { ids: ["${away}"] }
+  - call: collections.unhide
+    params: { id: "${signs}" }
+    expect: { result: { collection: { itemCount: 2, hiddenItems: { $absent: true } } } }

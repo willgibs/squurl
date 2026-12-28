@@ -3878,11 +3878,13 @@ extension API {
         public var color: HexColor?
         public var coverItemId: ItemID?
         public var itemCount: Int
+        public var hiddenItems: Int?
+        public var hiddenAt: Date?
         public var createdAt: Date
         public var updatedAt: Date
         public var rev: Int
 
-        public init(id: CollectionID, name: String, parentId: CollectionID? = nil, position: Double, color: HexColor? = nil, coverItemId: ItemID? = nil, itemCount: Int, createdAt: Date, updatedAt: Date, rev: Int) {
+        public init(id: CollectionID, name: String, parentId: CollectionID? = nil, position: Double, color: HexColor? = nil, coverItemId: ItemID? = nil, itemCount: Int, hiddenItems: Int? = nil, hiddenAt: Date? = nil, createdAt: Date, updatedAt: Date, rev: Int) {
             self.id = id
             self.name = name
             self.parentId = parentId
@@ -3890,6 +3892,8 @@ extension API {
             self.color = color
             self.coverItemId = coverItemId
             self.itemCount = itemCount
+            self.hiddenItems = hiddenItems
+            self.hiddenAt = hiddenAt
             self.createdAt = createdAt
             self.updatedAt = updatedAt
             self.rev = rev
@@ -3903,6 +3907,8 @@ extension API {
             case color
             case coverItemId
             case itemCount
+            case hiddenItems
+            case hiddenAt
             case createdAt
             case updatedAt
             case rev
@@ -3917,6 +3923,8 @@ extension API {
             self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
             self.coverItemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .coverItemId)
             self.itemCount = try c.decode(Int.self, forKey: .itemCount)
+            self.hiddenItems = try c.decodeAbsentOrValue(Int.self, forKey: .hiddenItems)
+            self.hiddenAt = try c.decodeAbsentOrValue(Date.self, forKey: .hiddenAt)
             self.createdAt = try c.decode(Date.self, forKey: .createdAt)
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
             self.rev = try c.decode(Int.self, forKey: .rev)
@@ -3931,6 +3939,8 @@ extension API {
             try c.encodeIfPresent(color, forKey: .color)
             try c.encodeIfPresent(coverItemId, forKey: .coverItemId)
             try c.encode(itemCount, forKey: .itemCount)
+            try c.encodeIfPresent(hiddenItems, forKey: .hiddenItems)
+            try c.encodeIfPresent(hiddenAt, forKey: .hiddenAt)
             try c.encode(createdAt, forKey: .createdAt)
             try c.encode(updatedAt, forKey: .updatedAt)
             try c.encode(rev, forKey: .rev)
@@ -3942,6 +3952,9 @@ extension API {
                 APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.hiddenItems {
+                APICheck.number(Double(v), at: path + ".hiddenItems", min: 1, max: 9007199254740991, into: &issues)
+            }
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
         }
     }
@@ -4210,6 +4223,62 @@ extension API {
         }
     }
 
+    public struct CollectionsHideParams: APIPayload {
+        public var id: CollectionID
+
+        public init(id: CollectionID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct CollectionsHideResult: APIPayload {
+        public var collection: Collection
+        public var items: Int
+        public var stay: CollectionsStayInSight?
+        public var activityId: ActivityID?
+
+        public init(collection: Collection, items: Int, stay: CollectionsStayInSight? = nil, activityId: ActivityID?) {
+            self.collection = collection
+            self.items = items
+            self.stay = stay
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case collection
+            case items
+            case stay
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.collection = try c.decode(Collection.self, forKey: .collection)
+            self.items = try c.decode(Int.self, forKey: .items)
+            self.stay = try c.decodeAbsentOrValue(CollectionsStayInSight.self, forKey: .stay)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(collection, forKey: .collection)
+            try c.encode(items, forKey: .items)
+            try c.encodeIfPresent(stay, forKey: .stay)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.collection.validate(at: path + ".collection", into: &issues)
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.stay {
+                v.validate(at: path + ".stay", into: &issues)
+            }
+        }
+    }
+
     public struct CollectionsListParams: APIPayload {
 
         public init() {
@@ -4221,33 +4290,44 @@ extension API {
 
     public struct CollectionsListResult: APIPayload {
         public var collections: [Collection]
+        public var hidden: [Collection]?
         public var savesTo: CollectionID?
 
-        public init(collections: [Collection], savesTo: CollectionID? = nil) {
+        public init(collections: [Collection], hidden: [Collection]? = nil, savesTo: CollectionID? = nil) {
             self.collections = collections
+            self.hidden = hidden
             self.savesTo = savesTo
         }
 
         private enum CodingKeys: String, CodingKey {
             case collections
+            case hidden
             case savesTo
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.collections = try c.decode([Collection].self, forKey: .collections)
+            self.hidden = try c.decodeAbsentOrValue([Collection].self, forKey: .hidden)
             self.savesTo = try c.decodeAbsentOrValue(CollectionID.self, forKey: .savesTo)
         }
 
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(collections, forKey: .collections)
+            try c.encodeIfPresent(hidden, forKey: .hidden)
             try c.encodeIfPresent(savesTo, forKey: .savesTo)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.collections.enumerated() {
                 e0.validate(at: path + ".collections" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.hidden {
+                APICheck.count(v.count, at: path + ".hidden", min: 1, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".hidden" + "[\(i0)]", into: &issues)
+                }
             }
         }
     }
@@ -4496,6 +4576,36 @@ extension API {
             if let v = self.savesTo {
                 v.validate(at: path + ".savesTo", into: &issues)
             }
+        }
+    }
+
+    /// Items of a hidden collection that a collection in sight holds too.
+    public struct CollectionsStayInSight: APIPayload {
+        public var items: Int
+        public var collections: [CollectionRef]
+
+        public init(items: Int, collections: [CollectionRef]) {
+            self.items = items
+            self.collections = collections
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.count(self.collections.count, at: path + ".collections", min: 1, max: 3, into: &issues)
+            for (i0, e0) in self.collections.enumerated() {
+                e0.validate(at: path + ".collections" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct CollectionsUnhideParams: APIPayload {
+        public var id: CollectionID
+
+        public init(id: CollectionID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 
@@ -6039,6 +6149,7 @@ extension API {
         public var updatedAt: Date
         public var viewCount: Int
         public var hiddenAt: Date?
+        public var outOfSight: Bool?
         public var trashedAt: Date?
         public var trashedBy: ClientStamp?
         public var rev: Int
@@ -6047,7 +6158,7 @@ extension API {
         public var details: [ItemDetail]?
         public var description: ItemDescription?
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID], details: [ItemDetail]? = nil, description: ItemDescription? = nil) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, textAmount: Int? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, pageCount: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, outOfSight: Bool? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID], details: [ItemDetail]? = nil, description: ItemDescription? = nil) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -6074,6 +6185,7 @@ extension API {
             self.updatedAt = updatedAt
             self.viewCount = viewCount
             self.hiddenAt = hiddenAt
+            self.outOfSight = outOfSight
             self.trashedAt = trashedAt
             self.trashedBy = trashedBy
             self.rev = rev
@@ -6110,6 +6222,7 @@ extension API {
             case updatedAt
             case viewCount
             case hiddenAt
+            case outOfSight
             case trashedAt
             case trashedBy
             case rev
@@ -6147,6 +6260,7 @@ extension API {
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
             self.viewCount = try c.decode(Int.self, forKey: .viewCount)
             self.hiddenAt = try c.decodeAbsentOrValue(Date.self, forKey: .hiddenAt)
+            self.outOfSight = try c.decodeAbsentOrValue(Bool.self, forKey: .outOfSight)
             self.trashedAt = try c.decodeAbsentOrValue(Date.self, forKey: .trashedAt)
             self.trashedBy = try c.decodeAbsentOrValue(ClientStamp.self, forKey: .trashedBy)
             self.rev = try c.decode(Int.self, forKey: .rev)
@@ -6184,6 +6298,7 @@ extension API {
             try c.encode(updatedAt, forKey: .updatedAt)
             try c.encode(viewCount, forKey: .viewCount)
             try c.encodeIfPresent(hiddenAt, forKey: .hiddenAt)
+            try c.encodeIfPresent(outOfSight, forKey: .outOfSight)
             try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
             try c.encodeIfPresent(trashedBy, forKey: .trashedBy)
             try c.encode(rev, forKey: .rev)
@@ -6251,6 +6366,9 @@ extension API {
                 APICheck.number(Double(v), at: path + ".pageCount", min: 1, max: 10000, into: &issues)
             }
             APICheck.number(Double(self.viewCount), at: path + ".viewCount", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.outOfSight {
+                APICheck.equal(v, true, at: path + ".outOfSight", into: &issues)
+            }
             if let v = self.trashedBy {
                 v.validate(at: path + ".trashedBy", into: &issues)
             }

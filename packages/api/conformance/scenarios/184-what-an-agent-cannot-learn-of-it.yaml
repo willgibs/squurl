@@ -1,0 +1,145 @@
+name: what-an-agent-cannot-learn-of-a-hidden-collection
+description: >-
+  What names, counts, places, refusals and later deletions could tell an agent of a hidden collection they
+  do not tell, and nobody's act brings what it holds into sight unless a person asks for that.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize, canvas] }
+  cli: { kind: cli, name: squurl, scopes: [read, add, organize, canvas] }
+covers: [collections.hide, collections.unhide]
+steps:
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: collections.create
+    params: { name: Northlight, parentId: "${posters}" }
+    save: { client: result.collection.id }
+  - call: collections.create
+    params: { name: Type }
+    save: { type: result.collection.id }
+  - call: items.add
+    params:
+      { inputs: [{ kind: note, text: pier }], collectionId: "${client}", tags: [CodeName, blue] }
+    save: { wrapped: result.outcomes.0.id }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: mast }] }
+    save: { seen: result.outcomes.0.id }
+  - call: sync.upsert
+    as: cli
+    params:
+      { system: elsewhere, records: [{ externalId: "1", input: { kind: note, text: from there } }] }
+    save: { synced: result.outcomes.0.id }
+  - call: collections.addItems
+    params: { id: "${client}", itemIds: ["${synced}"] }
+  - call: tags.list
+    save: { blue: result.tags.0.id }
+  - call: library.info
+    as: agent
+    save: { was: result.latestCursor }
+  - call: items.query
+    as: agent
+    params: { limit: 1 }
+    save: { page: result.cursor }
+  - call: collections.hide
+    params: { id: "${client}" }
+
+  - call: sync.changes
+    as: agent
+    note: what it kept of the library is no longer what it may see
+    params: { cursor: "${was}" }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: items.query
+    as: agent
+    params: { cursor: "${page}" }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: tags.add
+    note: an activity on one item of either kind
+    params: { name: blue, itemIds: ["${wrapped}", "${seen}"] }
+    save: { tagged: result.activityId }
+  - call: tags.update
+    params: { id: "${blue}", color: "#2040a0" }
+  - call: tags.add
+    as: agent
+    note: a tag it does not know of is new to it, by the name it gives
+    params: { name: codename, itemIds: ["${seen}"] }
+    expect: { result: { created: true, tag: { name: codename, itemCount: 1 }, added: 1 } }
+    save: { given: result.activityId }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${given}" } }
+  - call: tags.list
+    as: agent
+    expect: { result: { tags: [{ name: blue, itemCount: 1 }] } }
+  - call: tags.delete
+    as: agent
+    note: it goes from what it sees
+    params: { id: "${blue}" }
+    expect: { result: { untagged: 1 } }
+  - call: items.get
+    params: { ids: ["${wrapped}"] }
+    expect: { result: { items: [{ tags: [{ name: blue }, { name: CodeName }] }] } }
+  - call: sync.upsert
+    as: cli
+    note: no copy of it comes, and it stays as it is
+    params:
+      {
+        system: elsewhere,
+        records: [{ externalId: "1", input: { kind: note, text: from there, title: New } }],
+      }
+    expect: { result: { outcomes: [{ status: unchanged, id: "${synced}" }], activityId: null } }
+  - call: items.query
+    as: cli
+    params: { filter: { scope: all } }
+    expect: { result: { total: 1 } }
+
+  - call: collections.reorder
+    as: agent
+    params: { ids: ["${type}", "${posters}"] }
+  - call: collections.delete
+    note: the hidden one inside it stays hidden, whoever deletes the other
+    params: { id: "${posters}" }
+    expect: { result: { deletedIds: ["${posters}"] } }
+    save: { deleted: result.activityId }
+  - call: collections.list
+    expect:
+      {
+        result:
+          {
+            collections: [{ id: "${type}" }],
+            hidden: [{ id: "${client}", parentId: { $absent: true } }],
+          },
+      }
+  - call: collections.create
+    as: agent
+    params: { name: Color }
+    save: { color: result.collection.id }
+  - call: collections.list
+    as: agent
+    note: no gap tells of it
+    expect:
+      { result: { collections: [{ id: "${type}", position: 1 }, { id: "${color}", position: 2 }] } }
+  - call: collections.update
+    as: agent
+    params: { id: "${color}", position: 0.5 }
+    expect: { result: { collection: { position: 1 } } }
+
+  - call: items.trash
+    params: { ids: ["${wrapped}"] }
+  - call: items.emptyTrash
+  - call: tags.list
+    as: agent
+    note: what only it carried is not told of now that nothing does
+    expect: { result: { tags: [] } }
+  - call: library.info
+    as: agent
+    expect: { result: { tagCount: 0, trashCount: 0, itemCount: 1 } }
+  - call: collections.unhide
+    params: { id: "${client}" }
+  - call: sync.upsert
+    as: cli
+    note: the sync goes on with it
+    params:
+      {
+        system: elsewhere,
+        records: [{ externalId: "1", input: { kind: note, text: from there, title: New } }],
+      }
+    expect: { result: { outcomes: [{ status: updated, id: "${synced}" }] } }

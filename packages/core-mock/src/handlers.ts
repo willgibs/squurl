@@ -163,6 +163,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     addedAt: iso(addedAt),
     updatedAt: iso(updatedAt),
     ...(hiddenAt !== undefined ? { hiddenAt: iso(hiddenAt) } : {}),
+    ...(lib.sight.hidesItem(row.id) ? { outOfSight: true as const } : {}),
     ...(trashedAt !== undefined ? { trashedAt: iso(trashedAt) } : {}),
     ...(trashedBy !== undefined ? { trashedBy: { ...trashedBy } } : {}),
     ...lib.analysis.fields(row),
@@ -182,17 +183,27 @@ function liveCount(lib: MockLibrary, ids: Iterable<ItemID>): number {
 
 function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
   const members = lib.tables.collection_item.forOwner(row.id).map(([, m]) => m.itemId);
-  const { createdAt, updatedAt, ...rest } = row;
+  const { hiddenAt, createdAt, updatedAt, ...rest } = row;
+  const hiddenItems = members.filter((id) => {
+    const item = lib.tables.item.get(id);
+    return item?.hiddenAt !== undefined && item.trashedAt === undefined;
+  }).length;
   return {
     ...rest,
+    position: lib.sight.place(row),
     itemCount: liveCount(lib, members),
+    ...(hiddenItems > 0 ? { hiddenItems } : {}),
+    ...(hiddenAt !== undefined ? { hiddenAt: iso(hiddenAt) } : {}),
     createdAt: iso(createdAt),
     updatedAt: iso(updatedAt),
   };
 }
 
 function tagView(lib: MockLibrary, row: TagRow): Tag {
-  const tagged = lib.tables.item_tag.forOwner(row.id).map(([, t]) => t.itemId);
+  const tagged = lib.tables.item_tag
+    .forOwner(row.id)
+    .map(([, t]) => t.itemId)
+    .filter((id) => !lib.sight.hidesItem(id));
   const { createdAt, ...rest } = row;
   return { ...rest, itemCount: liveCount(lib, tagged), createdAt: iso(createdAt) };
 }
@@ -266,6 +277,7 @@ function matches(
     case "all":
       if (row.trashedAt !== undefined) return false;
   }
+  if (lib.sight.leavesOut(row.id, f)) return false;
   if (batch && !batch.has(row.id)) return false;
   for (const c of f.collectionIds ?? []) {
     if (!lib.tables.collection_item.has(`${c}/${row.id}`)) return false;
@@ -368,11 +380,11 @@ function itemsQuery(
   let after: Key | undefined;
   if (p.cursor) {
     const [epoch, qid, key, id] = p.cursor.split(".");
-    const known = qid ? (lib.recallQuery(qid) as Query | undefined) : undefined;
+    const known = qid ? (lib.recallQuery(qid, ctx.client.id) as Query | undefined) : undefined;
     const numbers = key === undefined || key === "" ? [] : key.split("~").map(Number);
     const width = known?.closest ? CLOSEST_KEYS : ((known && KEY_WIDTH[known.sort]) ?? 1);
     if (
-      epoch !== lib.epoch ||
+      epoch !== lib.sight.epoch ||
       !known ||
       !id ||
       numbers.length !== width ||
@@ -396,7 +408,7 @@ function itemsQuery(
       ]);
     }
     query = { filter, sort: p.sort ?? (filter.color !== undefined ? "nearest_color" : "newest") };
-    queryId = lib.rememberQuery(query);
+    queryId = lib.rememberQuery(query, ctx.client.id);
   }
   const text = queryWords(query.filter.text);
   let all: { row: ItemRow; key: Key }[] = [];
@@ -408,7 +420,7 @@ function itemsQuery(
       .sort((a, b) => compare(query, a.key, b.key));
     if (p.closest && text && goesBeyond(lib, query.filter, text, all)) {
       query = { ...query, closest: true };
-      queryId = lib.rememberQuery(query);
+      queryId = lib.rememberQuery(query, ctx.client.id);
     }
   }
   let says: ClosestAnswer | undefined;
@@ -430,7 +442,8 @@ function itemsQuery(
       ? { textAmounts: page.map(({ row }) => textAmount(row) ?? 0) }
       : {}),
     ...pagesOf(page.map(({ row }) => row)),
-    cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
+    cursor:
+      more && last ? `${lib.sight.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
     ...(says ? { closest: says } : {}),
   };
 }
@@ -742,8 +755,9 @@ function prepareInput(ctx: Context, input: AddInput): AddInput | ApiError {
 }
 
 function findByContent(lib: MockLibrary, key: string): ItemRow | undefined {
-  for (const row of lib.tables.item.values()) if (row.contentKey === key) return row;
-  return undefined;
+  // One in sight comes before one out of sight, which an agent's copy can stand beside.
+  const all = [...lib.tables.item.values()].filter((row) => row.contentKey === key);
+  return all.find((row) => !lib.sight.hidesItem(row.id)) ?? all[0];
 }
 
 function tagOrigin(ctx: Context): TagOrigin {
@@ -981,7 +995,9 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   // Downloads happen before the write, as in the real core.
   const prepared = p.inputs.map((input) => prepareInput(ctx, input));
   // An agent says where a save goes, or it goes to the Inbox.
-  const taking = p.collectionId || ctx.client.kind === "agent" ? undefined : savesTo(lib);
+  const saves = p.collectionId || ctx.client.kind === "agent" ? undefined : savesTo(lib);
+  const isUnseen = saves && lib.sight.seer === "agent" && lib.sight.hidesCollection(saves.id);
+  const taking = isUnseen ? undefined : saves;
   const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : taking;
   let filed = 0;
   const { value: outcomes, activityId } = ctx.write(
@@ -1005,7 +1021,9 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
           };
         }
         const existing = findByContent(lib, described.contentKey);
-        if (existing) {
+        const isOut = existing !== undefined && lib.sight.hidesItem(existing.id);
+        // For an agent it is not there: what it sends is a new item.
+        if (existing && !(isOut && lib.sight.seer === "agent")) {
           // The same bytes put a missing original back, as the real core does.
           if (existing.originalGone && (input.kind === "data" || input.kind === "file")) {
             delete existing.originalGone;
@@ -1017,6 +1035,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
             taking !== undefined &&
             existing.trashedAt === undefined &&
             existing.hiddenAt === undefined &&
+            !isOut &&
             mayChangeItems(ctx) &&
             addToCollection(lib, tx, taking.id, existing.id);
           if (files) filed++;
@@ -1026,10 +1045,10 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
             index,
             id: existing.id,
             trashed: existing.trashedAt !== undefined,
-            hidden: existing.hiddenAt !== undefined,
+            hidden: existing.hiddenAt !== undefined || isOut,
             ...(picture ? { picture } : {}),
             ...(files ? { filed: true } : {}),
-            ...known(ctx, existing),
+            ...(isOut ? {} : known(ctx, existing)),
           };
         }
         const row = insertItem(ctx, tx, input);
@@ -1636,6 +1655,9 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     }
   }
   for (const a of targets) if (!a.read) mayUndo(ctx, commandUndone(lib, a));
+  lib.sight.checkUndo(
+    p.target.kind === "batch" ? activities.filter((a) => a.batchId === p.target.id) : targets,
+  );
   if (targets.length === 0 || targets.some((a) => a.read)) {
     throw new MockError("CONFLICT", "a read changed nothing, so there is nothing to undo", {
       reason: "nothing_to_undo",
@@ -1832,9 +1854,9 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   const latest = lib.tables.seq;
   const from = p.cursor?.seq ?? 0;
   // A cursor before a removed deletion marker has missed that deletion.
-  if (p.cursor && (p.cursor.epoch !== lib.epoch || from > latest || from < lib.feedFloor)) {
+  if (p.cursor && (p.cursor.epoch !== lib.sight.epoch || from > latest || from < lib.feedFloor)) {
     throw new MockError("CURSOR_EXPIRED", "the change feed restarted; resync from scratch", {
-      epoch: lib.epoch,
+      epoch: lib.sight.epoch,
     });
   }
   const limit = p.limit ?? 500;
@@ -1847,12 +1869,13 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
       (c) =>
         c.entity !== "setting" &&
         (!wanted || wanted.has(c.entity)) &&
+        !(lib.sight.seer === "agent" && lib.sight.hidesKey(c.key)) &&
         (boards || (c.entity !== "board" && c.entity !== "board_node")) &&
         !(p.excludeOwn && c.clientId === ctx.client.id),
     )
     .map((c) => ({ ...c, entity: c.entity as ChangeEntity, at: iso(c.at) }));
   const last = window.at(-1)?.seq ?? from;
-  const cursor: SyncCursor = { epoch: lib.epoch, seq: last };
+  const cursor: SyncCursor = { epoch: lib.sight.epoch, seq: last };
   return { changes, cursor, hasMore: window.length === limit && last < latest };
 }
 
@@ -1899,6 +1922,12 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
           };
         }
         const ref = tx.get("external_ref", refKey);
+        // An item out of sight stays as it is and keeps its tie, so that the sync goes on with it when
+        // it is in sight again.
+        if (ref && lib.sight.seer === "agent" && lib.sight.hidesItem(ref.itemId)) {
+          lib.sight.mayName(ref.itemId);
+          return { status: "unchanged", index, id: ref.itemId };
+        }
         let item = ref ? tx.get("item", ref.itemId) : undefined;
         // An item that was there is linked, and is not this record's to change.
         const link = (row: ItemRow, asSynced = true) =>
@@ -1916,7 +1945,9 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
             tagItem(tx, id, ensureTag(ctx, tx, name).row.id, tagOrigin(ctx));
         };
         if (!item) {
-          const existing = findByContent(lib, described.contentKey);
+          const found = findByContent(lib, described.contentKey);
+          const isUnseen = found && lib.sight.seer === "agent" && lib.sight.hidesItem(found.id);
+          const existing = isUnseen ? undefined : found;
           if (existing) {
             const other = [...lib.tables.external_ref.values()].find(
               (r) => r.itemId === existing.id && r.system === p.system,
@@ -1959,6 +1990,19 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
   return { outcomes, activityId };
 }
 
+/** An activity as an agent hears of it that sees `n` of the items it changed. */
+function counting(a: ActivityRow, n: number): ActivityRow {
+  const said = (text: string) =>
+    /\d+ items?/.test(text) ? text.replace(/\d+ items?/, `${n} item${n === 1 ? "" : "s"}`) : text;
+  return {
+    ...a,
+    ...(a.summary ? { summary: said(a.summary) } : {}),
+    ...(a.undoesSummary ? { undoesSummary: said(a.undoesSummary) } : {}),
+    ...(a.touched ? { touched: { ...a.touched, items: n } } : {}),
+    ...(a.deleted !== undefined ? { deleted: n } : {}),
+  };
+}
+
 // The table -------------------------------------------------------------------------
 
 export const handlers: Handlers = {
@@ -1968,9 +2012,11 @@ export const handlers: Handlers = {
     let hiddenCount = 0;
     let trashCount = 0;
     for (const r of lib.tables.item.values()) {
+      const isOut = lib.sight.hidesItem(r.id);
+      if (isOut && lib.sight.seer === "agent") continue;
       if (r.trashedAt !== undefined) trashCount++;
       else if (r.hiddenAt !== undefined) hiddenCount++;
-      else itemCount++;
+      else if (!isOut) itemCount++;
     }
     return {
       id: lib.id,
@@ -1980,10 +2026,14 @@ export const handlers: Handlers = {
       itemCount,
       hiddenCount,
       trashCount,
-      collectionCount: lib.tables.collection.size,
-      tagCount: lib.tables.tag.size,
+      collectionCount: [...lib.tables.collection.keys()].filter(
+        (id) => !lib.sight.hidesCollection(id),
+      ).length,
+      tagCount: [...lib.tables.tag.keys()].filter(
+        (id) => !lib.sight.hidesTag(id) && !lib.sight.hidesEmptyTag(id),
+      ).length,
       analysisPendingCount: lib.analysis.pendingCount(),
-      latestCursor: { epoch: lib.epoch, seq: lib.tables.seq },
+      latestCursor: { epoch: lib.sight.epoch, seq: lib.tables.seq },
       caller: {
         id: ctx.client.id,
         name: ctx.client.name,
@@ -2295,8 +2345,17 @@ export const handlers: Handlers = {
         out.push(collectionView(ctx.lib, child));
       }
     }
+    const { sight } = ctx.lib;
     const to = savesTo(ctx.lib);
-    return { collections: out, ...(to ? { savesTo: to.id } : {}) };
+    const isApp = ctx.client.kind === "app";
+    const hidden = out.filter(
+      (c) => sight.hidesCollection(c.id) && (isApp || (sight.seer === "person" && c.id === to?.id)),
+    );
+    return {
+      collections: out.filter((c) => !sight.hidesCollection(c.id)),
+      ...(hidden.length > 0 ? { hidden } : {}),
+      ...(to ? { savesTo: to.id } : {}),
+    };
   },
 
   "collections.create": (ctx, p) => {
@@ -2306,7 +2365,9 @@ export const handlers: Handlers = {
     if (p.parentId) {
       const parent = mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
       if (parent.parentId)
-        throw new MockError("CONFLICT", "collections nest one level only", { reason: "nesting" });
+        throw new MockError("CONFLICT", "this collection cannot be put there", {
+          reason: "nesting",
+        });
     }
     const id = lib.makeId<CollectionID>("col");
     const { activityId } = ctx.write(sentence.createdCollection(name), (tx) => {
@@ -2346,7 +2407,9 @@ export const handlers: Handlers = {
       const parent = mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
       const hasChildren = [...lib.tables.collection.values()].some((c) => c.parentId === row.id);
       if (parent.id === row.id || parent.parentId || hasChildren) {
-        throw new MockError("CONFLICT", "collections nest one level only", { reason: "nesting" });
+        throw new MockError("CONFLICT", "this collection cannot be put there", {
+          reason: "nesting",
+        });
       }
       next.parentId = parent.id;
     }
@@ -2357,7 +2420,7 @@ export const handlers: Handlers = {
       mustGet(lib.tables.item.get(p.coverItemId), "item", p.coverItemId);
       next.coverItemId = p.coverItemId;
     }
-    if (p.position !== undefined) next.position = p.position;
+    if (p.position !== undefined) next.position = lib.sight.position(p.position, next.parentId);
     const { activityId } = ctx.write(sentence.editedCollection(next.name), (tx) => {
       const { updatedAt: _a, rev: _b, ...before } = row;
       const { updatedAt: _c, rev: _d, ...after } = next;
@@ -2380,12 +2443,63 @@ export const handlers: Handlers = {
     return { ...(to ? { savesTo: named(to) } : {}), activityId };
   },
 
+  "collections.hide": (ctx, { id }) => {
+    const { lib } = ctx;
+    const row = mustGet(lib.tables.collection.get(id), "collection", id);
+    const inside = [...lib.tables.collection.values()].filter((c) => c.parentId === id);
+    const { activityId } = ctx.write(sentence.hidCollection(row.name), (tx) => {
+      if (row.hiddenAt === undefined)
+        tx.put("collection", id, { ...row, hiddenAt: tx.now, updatedAt: tx.now });
+    });
+    const held = new Set(
+      [id, ...inside.map((c) => c.id)].flatMap((c) =>
+        lib.tables.collection_item.forOwner(c).map(([, m]) => m.itemId),
+      ),
+    );
+    let items = 0;
+    let staying = 0;
+    const where = new Map<CollectionID, number>();
+    for (const itemId of held) {
+      const item = lib.tables.item.get(itemId);
+      if (!item || item.trashedAt !== undefined || item.hiddenAt !== undefined) continue;
+      items++;
+      if (lib.sight.hidesItem(itemId)) continue;
+      staying++;
+      for (const { collectionId } of lib.tables.collection_item.forItem(itemId))
+        if (!lib.sight.hidesCollection(collectionId))
+          where.set(collectionId, (where.get(collectionId) ?? 0) + 1);
+    }
+    const holding = [...where]
+      .sort(([a, n], [b, m]) => m - n || (a < b ? -1 : 1))
+      .slice(0, 3)
+      .map(([c]) => named(lib.tables.collection.get(c) as CollectionRow));
+    return {
+      collection: collectionView(lib, lib.tables.collection.get(id) as CollectionRow),
+      items,
+      ...(staying > 0 ? { stay: { items: staying, collections: holding } } : {}),
+      activityId,
+    };
+  },
+
+  "collections.unhide": (ctx, { id }) => {
+    const { lib } = ctx;
+    const row = mustGet(lib.tables.collection.get(id), "collection", id);
+    const { activityId } = ctx.write(sentence.unhidCollection(row.name), (tx) => {
+      const { hiddenAt, ...rest } = row;
+      if (hiddenAt !== undefined) tx.put("collection", id, { ...rest, updatedAt: tx.now });
+    });
+    return {
+      collection: collectionView(lib, lib.tables.collection.get(id) as CollectionRow),
+      activityId,
+    };
+  },
+
   "collections.reorder": (ctx, p) => {
     const lib = ctx.lib;
     if (p.parentId !== undefined) {
       mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
     }
-    const level = [...lib.tables.collection.values()].filter((c) => c.parentId === p.parentId);
+    const level = lib.sight.level(p.parentId);
     const named = new Set(p.ids);
     if (
       named.size !== p.ids.length ||
@@ -2396,8 +2510,14 @@ export const handlers: Handlers = {
         reason: "siblings_changed",
       });
     }
+    // One out of sight keeps its place among them.
+    const next = p.ids.values();
+    const ids = [...lib.tables.collection.values()]
+      .filter((c) => c.parentId === p.parentId)
+      .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
+      .map((c) => (named.has(c.id) ? (next.next().value as CollectionID) : c.id));
     const { activityId } = ctx.write(sentence.reorderedCollections(), (tx) => {
-      p.ids.forEach((id, i) => {
+      ids.forEach((id, i) => {
         const row = lib.tables.collection.get(id) as CollectionRow;
         if (row.position !== i + 1) {
           tx.put("collection", id, { ...row, position: i + 1, updatedAt: tx.now });
@@ -2410,16 +2530,21 @@ export const handlers: Handlers = {
   "collections.delete": (ctx, p) => {
     const lib = ctx.lib;
     const row = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
-    const ids = [
-      row.id,
-      ...[...lib.tables.collection.values()].filter((c) => c.parentId === row.id).map((c) => c.id),
-    ];
+    const inside = [...lib.tables.collection.values()].filter((c) => c.parentId === row.id);
+    // A hidden one inside stays, at the top level and still hidden: nobody asked to see its items.
+    const kept = inside.filter((c) => c.hiddenAt !== undefined);
+    const ids = [row.id, ...inside.filter((c) => !kept.includes(c)).map((c) => c.id)];
     const { activityId } = ctx.write(sentence.deletedCollection(row.name), (tx) => {
       for (const id of ids) {
         for (const [key] of lib.tables.collection_item.forOwner(id)) {
           tx.delete("collection_item", key);
         }
       }
+      let last = Math.max(
+        ...[...lib.tables.collection.values()].map((c) => (c.parentId ? 0 : c.position)),
+      );
+      for (const { parentId: _, ...c } of kept)
+        tx.put("collection", c.id, { ...c, position: ++last, updatedAt: tx.now });
       for (const id of [...ids].reverse()) tx.delete("collection", id);
     });
     return { deletedIds: ids, activityId: activityId as ActivityID };
@@ -2464,6 +2589,7 @@ export const handlers: Handlers = {
 
   "tags.list": (ctx) => ({
     tags: [...ctx.lib.tables.tag.values()]
+      .filter((t) => !ctx.lib.sight.hidesTag(t.id) && !ctx.lib.sight.hidesEmptyTag(t.id))
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
       .map((t) => tagView(ctx.lib, t)),
   }),
@@ -2478,10 +2604,18 @@ export const handlers: Handlers = {
     let alreadyTagged = 0;
     let created = false;
     let tagId: TagID | undefined;
+    // One it does not know of is new to an agent, by the name it gave.
+    let newAs: Pick<Tag, "name" | "createdAt"> | undefined;
     const write = ({ n, name }: { n: number; name: string }) => sentence.tagged(n, name);
     const { value, activityId } = ctx.write(write, (tx) => {
       const tag = ensureTag(ctx, tx, p.name);
-      created = tag.created;
+      const { sight } = lib;
+      const isUnseen =
+        sight.seer === "agent" &&
+        !tag.created &&
+        (sight.hidesTag(tag.row.id) || sight.hidesEmptyTag(tag.row.id));
+      if (isUnseen) newAs = { name: clean(p.name) ?? tag.row.name, createdAt: iso(tx.now) };
+      created = tag.created || isUnseen;
       tagId = tag.row.id;
       let n = 0;
       for (const id of new Set(p.itemIds)) {
@@ -2489,11 +2623,13 @@ export const handlers: Handlers = {
         else if (tagItem(tx, id, tag.row.id, tagOrigin(ctx), p.confidence)) n++;
         else alreadyTagged++;
       }
-      return { n, name: tag.row.name };
+      return { n, name: newAs?.name ?? tag.row.name };
     });
     const added = value.n;
     const tag = lib.tables.tag.get(tagId as TagID) as TagRow;
-    return { tag: tagView(lib, tag), created, added, alreadyTagged, missing, activityId };
+    const { color, ...view } = tagView(lib, tag);
+    const said = newAs ? { ...view, ...newAs } : { ...view, ...(color ? { color } : {}) };
+    return { tag: said, created, added, alreadyTagged, missing, activityId };
   },
 
   "tags.remove": (ctx, p) => {
@@ -2553,13 +2689,14 @@ export const handlers: Handlers = {
     const lib = ctx.lib;
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
     const { value: untagged, activityId } = ctx.write(sentence.deletedTag(tag.name), (tx) => {
-      let n = 0;
-      for (const [key] of lib.tables.item_tag.forOwner(tag.id)) {
-        tx.delete("item_tag", key);
-        n++;
-      }
-      tx.delete("tag", tag.id);
-      return n;
+      // An agent takes it off what it sees; the tag stays on the rest.
+      const on = lib.tables.item_tag.forOwner(tag.id);
+      const seen = on.filter(
+        ([, t]) => lib.sight.seer === "person" || !lib.sight.hidesItem(t.itemId),
+      );
+      for (const [key] of seen) tx.delete("item_tag", key);
+      if (seen.length === on.length) tx.delete("tag", tag.id);
+      return seen.length;
     });
     return { untagged, activityId: activityId as ActivityID };
   },
@@ -2583,7 +2720,8 @@ export const handlers: Handlers = {
           (!p.batchId || a.batchId === p.batchId) &&
           (!p.clientId || a.clientId === p.clientId) &&
           (!p.before || a.id < p.before) &&
-          !(p.changes && a.read),
+          !(p.changes && a.read) &&
+          !(ctx.lib.sight.seer === "agent" && ctx.lib.sight.hidesActivity(a)),
       )
       .sort((a, b) => (a.id < b.id ? 1 : -1));
     const byId = new Map(ctx.lib.tables.activities.map((a) => [a.id, a]));
@@ -2602,7 +2740,14 @@ export const handlers: Handlers = {
       };
     };
     const boards = ctx.lib.service.mayUseBoards(ctx.client);
-    const shown = rows.slice(0, limit).map((a) => (boards ? a : namingNoBoard(a)));
+    const { sight } = ctx.lib;
+    const shown = rows
+      .slice(0, limit)
+      .map((a) => (boards ? a : namingNoBoard(a)))
+      .map((a) => {
+        const told = sight.seer === "agent" ? sight.told(a) : "all";
+        return typeof told === "number" ? counting(a, told) : a;
+      });
     return {
       activities: shown.map((a) => ({
         id: a.id,

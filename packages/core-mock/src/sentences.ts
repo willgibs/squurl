@@ -93,6 +93,8 @@ export const sentence = {
   createdCollection: (collection: string): string => `Created collection ${name(collection)}`,
   editedCollection: (collection: string): string => `Edited collection ${name(collection)}`,
   deletedCollection: (collection: string): string => `Deleted collection ${name(collection)}`,
+  hidCollection: (collection: string): string => `Hid collection ${name(collection)}`,
+  unhidCollection: (collection: string): string => `Unhid collection ${name(collection)}`,
   reorderedCollections: (): string => "Reordered collections",
   search: (change: "create" | "update" | "delete", search: string): string =>
     `${{ create: "Kept", update: "Edited", delete: "Deleted" }[change]} search ${name(search)}`,

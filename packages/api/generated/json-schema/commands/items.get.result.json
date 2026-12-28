@@ -226,6 +226,10 @@
           "maxLength": 20000,
           "type": "string"
         },
+        "outOfSight": {
+          "const": true,
+          "type": "boolean"
+        },
         "pageCount": {
           "maximum": 10000,
           "minimum": 1,

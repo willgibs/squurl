@@ -224,7 +224,10 @@ export const descriptionHandlers: {
       );
     }
     const all = [...ctx.lib.tables.item_description].filter(
-      ([, row]) => !row.own && row.origin !== "sender",
+      ([key, row]) =>
+        !row.own &&
+        row.origin !== "sender" &&
+        !(ctx.lib.sight.seer === "agent" && ctx.lib.sight.hidesItem(key.split("/")[0] as string)),
     );
     const written = all.slice(0, DESCRIPTIONS_REMOVE_MAX);
     const { activityId } = ctx.write(sentence.removedDescriptions(written.length), (tx) => {
