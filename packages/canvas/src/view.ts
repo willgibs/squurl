@@ -400,6 +400,7 @@ export class BoardView {
     root.addEventListener("focus", this.#onFocus);
     root.addEventListener("blur", this.#onFocus);
     window.addEventListener("blur", this.#onWindowBlur);
+    window.addEventListener("click", this.#onAnyClick, true);
 
     this.#scheme = new MutationObserver(this.#onScheme);
     this.#scheme.observe(document.documentElement, { attributeFilter: ["data-scheme"] });
@@ -445,6 +446,7 @@ export class BoardView {
     this.#layer.destroy();
     this.#listeners.clear();
     window.removeEventListener("blur", this.#onWindowBlur);
+    window.removeEventListener("click", this.#onAnyClick, true);
     this.root.remove();
   }
 
@@ -1772,8 +1774,20 @@ export class BoardView {
     return !handle && !n;
   }
 
+  /** Whether the click that began the last row of clicks was on this board. */
+  #beganHere = false;
+  #onAnyClick = (e: MouseEvent): void => {
+    if (e.detail <= 1) this.#beganHere = this.root.contains(e.target as Node);
+  };
+
   #onDouble = (e: MouseEvent): void => {
     if (this.#typing.id || this.#cropping) return;
+    // Whoever double-clicks a board to open it has it open at the first click: the second was meant
+    // for what stood there before, and leaves nothing chosen here either.
+    if (!this.#beganHere) {
+      this.#engine.select([]);
+      return;
+    }
     const at = this.#local(e);
     // A press captured the pointer, so the click was for the board: look what is there.
     const { n, handle, title } = this.#under(at, document.elementFromPoint(e.clientX, e.clientY));

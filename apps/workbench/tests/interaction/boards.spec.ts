@@ -15,6 +15,8 @@ const board = (page: Page) => page.locator(".sq-board-page:not([data-leaving])")
 const surface = (page: Page) => board(page).locator(".sq-board-host").getByRole("listbox");
 const bar = (page: Page) => board(page).locator(".sq-board-bar");
 const nameButton = (page: Page) => board(page).locator(".sq-board-name-button");
+/** An item of the board, opened large over it. */
+const large = (page: Page) => page.locator(".sq-morph[role='dialog']");
 const toast = (page: Page, words: string | RegExp) => page.getByText(words, { exact: true });
 
 interface OnBoard {
@@ -127,6 +129,54 @@ test("a board opens from its cover, takes the whole window, and Escape goes back
   // To look at a board is no edit.
   expect(await sent(page)).toEqual([]);
 });
+
+// The first click opens it. Where the board stands by the second, that one is on the board.
+for (const over of ["ground", "a picture"])
+  test(`a double click that opens a board does nothing on it, with ${over} under the pointer`, async ({
+    page,
+  }) => {
+    await open(page, "page");
+    const name = "Poster wall";
+    const press = async (clickCount: number) => {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+    };
+    // Where on the cover it has to be pressed for that to lie under it once the board is open.
+    const cover = await card(page, name).boundingBox();
+    if (!cover) throw new Error("no cover");
+    await card(page, name).click();
+    await still(page);
+    const spot = await page.evaluate(
+      ([x, y, w, h, wanted]) => {
+        for (let i = 1; i < 400; i++) {
+          const at = [x + (w * (i % 20)) / 20, y + (h * Math.floor(i / 20)) / 20] as const;
+          const under = document.elementFromPoint(...at);
+          if (!under?.closest(".sq-board-host")) continue;
+          if (Boolean(under.closest("[data-node-id]")) === (wanted === "a picture")) return at;
+        }
+        return null;
+      },
+      [cover.x, cover.y, cover.width, cover.height, over] as const,
+    );
+    if (!spot) throw new Error(`no ${over} where the cover was`);
+    await page.keyboard.press("Escape");
+    await expect(board(page)).toHaveCount(0);
+    await forget(page);
+
+    await page.mouse.move(...spot);
+    await press(1);
+    await still(page);
+    await press(2);
+    await expect(surface(page).locator("[aria-selected='true']")).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Text" })).toHaveCount(0);
+    await expect(large(page)).toHaveCount(0);
+    expect(await sent(page)).toEqual([]);
+    // One that begins here is the board's own.
+    await page.mouse.dblclick(...spot);
+    await expect(
+      over === "ground" ? page.getByRole("textbox", { name: "Text" }) : large(page),
+    ).toBeVisible();
+  });
 
 test("New Board from a selection: the pictures land in their order, the name is ready to type, and one Undo takes it all back", async ({
   page,
