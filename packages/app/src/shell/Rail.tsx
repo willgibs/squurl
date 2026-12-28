@@ -36,6 +36,7 @@ import {
 } from "react";
 import { BoardMark } from "../boards/BoardMark.tsx";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
+import { CutName } from "../collections/CutName.tsx";
 import { displayName, fullName } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { SearchMark } from "../searches/SearchMark.tsx";
@@ -354,7 +355,9 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                   const name =
                     mark || saves ? (
                       <>
-                        <span className="sq-shell-rail-name">{fullName(c)}</span>
+                        <span className="sq-shell-rail-name">
+                          <CutName name={fullName(c)} />
+                        </span>
                         {saves ? (
                           <span className="sq-shell-rail-saves" role="img" aria-label={SAVES_HERE}>
                             <Icon icon={Inbox} size={14} />
@@ -370,7 +373,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                         ) : null}
                       </>
                     ) : (
-                      fullName(c)
+                      <CutName name={fullName(c)} />
                     );
                   const icon = <CollectionPicture id={c.id} />;
                   if (sort) {

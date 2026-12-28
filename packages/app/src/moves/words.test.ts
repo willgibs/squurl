@@ -28,10 +28,42 @@ describe("the panel", () => {
     expect(panelWords(move({ leftOut: { ...nothing, other: 31, cloud: 12 } }))).toEqual({
       title: "Bring in “Inspiration”?",
       lead: "2,418 pictures and videos in 14 folders, 6.2 GB.",
-      text: "The folders become collections. The files are copied, and stay where they are.",
+      text: "The folders become 14 collections. The files are copied, and stay where they are.",
       leftOut: "Left out: 31 other files and 12 that are only in iCloud.",
       can: true,
     });
+  });
+  test("as many collections as come of it, which is not the number of folders", () => {
+    const found = { images: 900, videos: 0, pdfs: 0, folders: 14, collections: 1016, bytes: 9e9 };
+    const words = panelWords(move({ found }));
+    expect(words.lead).toBe("900 pictures, 9 GB.");
+    expect(words.text).toMatch(/^The folders become 1,016 collections\. /);
+    // The same number is said twice, and into one collection only the folders count.
+    const same = panelWords(move({ found: { ...found, collections: 14 }, given: 3 }));
+    expect(same.lead).toBe("900 pictures in 14 folders, 9 GB.");
+    expect(same.text).toMatch(/^The folders become 14 collections\. /);
+    expect(panelWords(move({ found }), { name: "Rooms", nested: true }).lead).toBe(
+      "900 pictures in 14 folders, 9 GB.",
+    );
+    const top = { ...found, folders: 1, collections: 1 };
+    expect(panelWords(move({ found: top })).text).toMatch(/^The folder becomes a collection\. /);
+    // One folder deep inside others that hold nothing themselves.
+    const deep = { ...found, folders: 1, collections: 2 };
+    expect(panelWords(move({ found: deep }), { name: "Rooms", nested: false }).text).toMatch(
+      /^The folders become 2 collections in “Rooms”\. /,
+    );
+  });
+  test("copies that take no room are said where that can matter", () => {
+    const found = { images: 900, videos: 0, pdfs: 0, folders: 2, collections: 2, bytes: 90e9 };
+    const said = " On this disk the copies take no extra room.";
+    const needed = 2.2e9;
+    expect(panelWords(move({ found, room: { needed, free: 5e9 } })).text).toContain(said);
+    // On another disk all of it has to be free.
+    const all = { needed: 92e9, free: 500e9 };
+    expect(panelWords(move({ found, room: all })).text).not.toContain(said);
+    expect(
+      panelWords(move({ found: { ...found, bytes: 1e9 }, room: { needed, free: 5e9 } })).text,
+    ).not.toContain(said);
   });
   test("one file in one folder, and into a collection", () => {
     const one = move({
@@ -126,7 +158,7 @@ describe("an Eagle library", () => {
     expect(words).toEqual({
       title: "Bring in the Eagle library “Work”?",
       lead: "8,412 pictures and videos in 63 folders, with their tags and notes, 31 GB.",
-      text: "The folders become collections. The files are copied, and your Eagle library stays as it is.",
+      text: "The folders become 63 collections. The files are copied, and your Eagle library stays as it is.",
       leftOut: "Left out: 120 in Eagle’s trash, 85 in locked folders and 41 other files.",
       stays: {
         plain: "Stars, smart folders and comments on parts of a picture stay in Eagle.",
@@ -160,7 +192,7 @@ describe("an Eagle library", () => {
       /^Everything goes into “Rooms”\. /,
     );
     expect(panelWords(eagle(), { name: "Rooms", nested: false }).text).toMatch(
-      /^The folders become collections in “Rooms”\. /,
+      /^The folders become 63 collections in “Rooms”\. /,
     );
   });
   test("what is against it, and what a person can do", () => {

@@ -399,7 +399,8 @@ test("an Eagle library says what it brings, and keeps its stars when it is asked
 }) => {
   await openStory(page, story("eagle-arriving"));
   await expect(panel(page)).toContainText("Bring in the Eagle library “Work”?");
-  await expect(panel(page)).toContainText("4 pictures in 3 folders, with their tags and notes");
+  await expect(panel(page)).toContainText("4 pictures, with their tags and notes");
+  await expect(panel(page)).toContainText("The folders become 4 collections.");
   await expect(panel(page)).toContainText("Left out: 1 in Eagle’s trash and 1 in a locked folder.");
   const all = "Stars, smart folders and comments on parts of a picture stay in Eagle.";
   const less = "Smart folders and comments on parts of a picture stay in Eagle.";

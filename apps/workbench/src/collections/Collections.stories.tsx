@@ -594,6 +594,42 @@ export const PartialFailure: Story = {
   tags: ["no-snap"],
 };
 
+/**
+ * Ten years of folders brought in: deeper ones stand beside those they lie in, called by their way
+ * there. `rounds` of them, in one collection.
+ */
+const deepNames =
+  (rounds: number): Prepare =>
+  async (client) => {
+    const { rows } = await client.call("items.query", { filter: {}, limit: 12 });
+    const make = async (name: string, parentId?: CollectionID) => {
+      const { collection } = await client.call("collections.create", {
+        name,
+        ...(parentId ? { parentId } : {}),
+      });
+      const from = name.length % 6;
+      const itemIds = rows.slice(from, from + 5).map((r) => r[0]);
+      await client.call("collections.addItems", { id: collection.id, itemIds });
+      return collection.id;
+    };
+    const harbor = await make("Harbor");
+    const parts = ["Logos", "Posters", "Signs and wayfinding", "Photographs from the pier"];
+    for (let n = 0; n < rounds; n++) {
+      const [part, year] = [
+        parts[Math.floor(n / 5) % 4] as string,
+        2014 + (Math.floor(n / 20) % 12),
+      ];
+      const way = [part, `Round ${year}`, "Sent to the printer", "Final"].slice(0, 1 + (n % 5));
+      await make(
+        n % 5 === 4 ? `${way.slice(0, 2).join(" / ")} / Leftovers` : way.join(" / "),
+        harbor,
+      );
+    }
+    return undefined;
+  };
+export const DeepNames: Story = { args: { prepare: deepNames(10) } };
+export const DeepNamesMany: Story = { args: { prepare: deepNames(300) }, tags: ["no-snap"] };
+
 /** For the interaction tests: 300 more collections, each with saves, to measure cover loading. */
 export const Many: Story = {
   args: {

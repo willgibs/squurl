@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
+import { CutName } from "../collections/CutName.tsx";
 import { displayName, fullName, shownItems } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
 import { HeadName } from "./HeadName.tsx";
@@ -147,7 +148,9 @@ export function CollectionHead(p: CollectionHeadProps): ReactElement {
                   <span className="sq-shell-head-mark" aria-hidden="true">
                     <CollectionPicture id={x.id} />
                   </span>
-                  <span className="sq-shell-head-link-name">{fullName(x)}</span>
+                  <span className="sq-shell-head-link-name">
+                    <CutName name={fullName(x)} />
+                  </span>
                   <span className="sq-shell-head-count">{shownItems(x).toLocaleString()}</span>
                 </a>
               );

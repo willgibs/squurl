@@ -335,6 +335,18 @@ export const AsksOfSeveral: Story = {
 const LONG =
   "Client work, archived references and everything from the studio move in March 2019 (final) (2)";
 export const AsksLongName: Story = { args: { disk: files(LONG, 1204), give: [LONG] } };
+/** Folders four deep, some of which only hold others, on a disk where a copy takes no room. */
+export const AsksDeep: Story = {
+  args: {
+    disk: [
+      ...files("Harbor/Logos", 640),
+      ...files("Harbor/Logos/Old/2019", 212),
+      ...files("Harbor/Signs/Quay/North/Final", 486),
+    ],
+    give: ["Harbor"],
+    patch: () => ({ room: { needed: 2_130_000_000, free: 9_000_000_000 } }),
+  },
+};
 export const AsksOneFile: Story = { args: { disk: files("New Folder", 1), give: ["New Folder"] } };
 export const AsksTwentyThousand: Story = {
   args: {

@@ -116,7 +116,7 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
     {
       id: "library.bringIn",
       label: "Bring In a Folder…",
-      keywords: ["import", "folders", "add", "directory"],
+      keywords: ["import", "folders", "add", "directory", "eagle library"],
       icon: FolderInput,
       available: () => a.bringIn !== undefined,
       run: () => a.bringIn?.(),

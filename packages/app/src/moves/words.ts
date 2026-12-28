@@ -167,9 +167,18 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
   const waits = running && {
     waits: `${folderWords(running)} ${running.given > 1 ? "are" : "is"} ${running.state === "taking_back" ? "being undone" : "still coming in"}. This follows.`,
   };
-  const inFolders = found.folders > 1 ? ` in ${n(found.folders)} folders` : "";
+  // Not always the number of folders: one that only holds others is a collection as well. Two numbers
+  // that differ read like a miscount, so then only what comes of it is counted.
+  const { collections = found.folders } = found;
+  const alike = collections === found.folders || into?.nested;
+  const inFolders = found.folders > 1 && alike ? ` in ${n(found.folders)} folders` : "";
   const becomes =
-    found.folders > 1 ? "The folders become collections" : "The folder becomes a collection";
+    collections > 1
+      ? `The folders become ${n(collections)} collections`
+      : "The folder becomes a collection";
+  // More than what has to be free: the copies share their room with the files (`MoveRoom.needed`).
+  const copies =
+    room && room.needed < found.bytes ? " On this disk the copies take no extra room." : "";
   const where = !into
     ? `${becomes}.`
     : into.nested
@@ -194,7 +203,7 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
     return {
       title: `Bring in the Eagle library ${name}?`,
       lead: `${savesWords(total, found)}${inFolders}${words ? `, with ${its} ${words}` : ""}, ${byteWords(found.bytes)}.`,
-      text: `${goes} ${total === 1 ? "The file is" : "The files are"} copied, and your Eagle library stays as it is.`,
+      text: `${goes} ${total === 1 ? "The file is" : "The files are"} copied, and your Eagle library stays as it is.${copies}`,
       ...(left ? { leftOut: left } : {}),
       ...(stays
         ? { stays: { plain: stays, withStars: staysWords({ ...noPlace, stars: 0 }) } }
@@ -207,7 +216,7 @@ export function panelWords(move: Move, into?: Into, running?: Move): PanelWords 
   return {
     title: `Bring in ${name}?`,
     lead: `${savesWords(total, found)}${inFolders}, ${byteWords(found.bytes)}.`,
-    text: `${where} ${total === 1 ? "The file is copied, and stays where it is." : "The files are copied, and stay where they are."}`,
+    text: `${where} ${total === 1 ? "The file is copied, and stays where it is." : "The files are copied, and stay where they are."}${copies}`,
     ...(left ? { leftOut: left } : {}),
     ...waits,
     can: true,
