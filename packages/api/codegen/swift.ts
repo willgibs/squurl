@@ -557,6 +557,9 @@ export class SwiftEmitter {
       descriptionsMax: number;
       descriptionsRemoveMax: number;
       viewGetDefault: number;
+      runGapSeconds: number;
+      runItemsMax: number;
+      screenshotNames: readonly string[];
     },
     apiVersion: string,
   ): string {
@@ -678,6 +681,14 @@ export class SwiftEmitter {
       `    public static let descriptionsRemoveMax = ${limits.descriptionsRemoveMax}`,
       "    /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).",
       `    public static let viewGetDefault = ${limits.viewGetDefault}`,
+      "    /// The most seconds between one screenshot of a run and the next (RUN_GAP_SECONDS).",
+      `    public static let runGapSeconds = ${limits.runGapSeconds}`,
+      "    /// The most items in all the runs of one answer (RUN_ITEMS_MAX).",
+      `    public static let runItemsMax = ${limits.runItemsMax}`,
+      "    /// What a screenshot's file is called before its date (SCREENSHOT_NAMES).",
+      "    public static let screenshotNames: [String] = [",
+      `        ${limits.screenshotNames.map(str).join(", ")}`,
+      "    ]",
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

@@ -4568,6 +4568,27 @@
       ],
       "type": "object"
     },
+    "ItemRun": {
+      "description": "Screenshots of one app, each taken at most RUN_GAP_SECONDS after the one before it. Those whose app is not known are runs among themselves.",
+      "properties": {
+        "app": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows"
+      ],
+      "type": "object"
+    },
     "ItemScope": {
       "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
       "enum": [
@@ -5152,6 +5173,28 @@
         "total",
         "rows",
         "cursor"
+      ],
+      "type": "object"
+    },
+    "ItemsRunsParams": {
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        }
+      },
+      "type": "object"
+    },
+    "ItemsRunsResult": {
+      "properties": {
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/ItemRun"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "runs"
       ],
       "type": "object"
     },

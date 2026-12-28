@@ -174,6 +174,7 @@ import {
   PlaceResult,
 } from "./place.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
+import { ItemsRunsParams, ItemsRunsResult } from "./runs.ts";
 import {
   SearchesCreateParams,
   SearchesDeleteParams,
@@ -373,6 +374,17 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.runs",
+    summary:
+      "Find runs of screenshots among the items a filter finds: screenshots of one app, each taken at most five minutes after the one before, in that order. Worked out from the items when asked; the items stay single ones everywhere else.",
+    params: ItemsRunsParams,
+    result: ItemsRunsResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

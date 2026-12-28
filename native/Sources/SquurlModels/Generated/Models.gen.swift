@@ -6244,6 +6244,44 @@ extension API {
         }
     }
 
+    /// Screenshots of one app, each taken at most RUN_GAP_SECONDS after the one before it. Those whose app is not known are runs among themselves.
+    public struct ItemRun: APIPayload {
+        public var rows: [LayoutRow]
+        public var app: String?
+
+        public init(rows: [LayoutRow], app: String? = nil) {
+            self.rows = rows
+            self.app = app
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case rows
+            case app
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.rows = try c.decode([LayoutRow].self, forKey: .rows)
+            self.app = try c.decodeAbsentOrValue(String.self, forKey: .app)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(rows, forKey: .rows)
+            try c.encodeIfPresent(app, forKey: .app)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.rows.count, at: path + ".rows", min: 2, into: &issues)
+            for (i0, e0) in self.rows.enumerated() {
+                e0.validate(at: path + ".rows" + "[\(i0)]", into: &issues)
+            }
+            if let v = self.app {
+                APICheck.string(v, at: path + ".app", min: 1, max: 500, into: &issues)
+            }
+        }
+    }
+
     /// library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.
     public enum ItemScope: String, Codable, Hashable, Sendable, CaseIterable {
         case library = "library"
@@ -6907,6 +6945,48 @@ extension API {
             }
             if let v = self.closest {
                 v.validate(at: path + ".closest", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsRunsParams: APIPayload {
+        public var filter: ItemFilter?
+
+        public init(filter: ItemFilter? = nil) {
+            self.filter = filter
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case filter
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(filter, forKey: .filter)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsRunsResult: APIPayload {
+        public var runs: [ItemRun]
+
+        public init(runs: [ItemRun]) {
+            self.runs = runs
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.runs.enumerated() {
+                e0.validate(at: path + ".runs" + "[\(i0)]", into: &issues)
             }
         }
     }

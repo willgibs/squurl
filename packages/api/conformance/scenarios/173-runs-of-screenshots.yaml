@@ -1,0 +1,116 @@
+name: runs-of-screenshots
+description: >-
+  items.runs finds the screenshots of one app that were taken one soon after another, by the time in their
+  names and in that order; those of no known app only among themselves. Everything else sees single items.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [items.runs]
+steps:
+  - call: items.runs
+    params: {}
+    expect: { result: { runs: [] } }
+  - call: items.add
+    note: >-
+      added out of order; Linear has one more than five minutes later, and one of another app between
+    params:
+      inputs:
+        - kind: data
+          fileName: Screenshot 2026-12-22 at 3.10.00 PM.png
+          sourceTitle: Linear
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=
+        - kind: data
+          fileName: Screenshot 2026-12-22 at 3.05.00 PM.png
+          sourceTitle: Linear
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+        - kind: data
+          fileName: Screenshot 2026-12-22 at 3.07.00 PM.png
+          sourceTitle: Figma
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mN4FKBBEmIYkRp+fX1GEhqEGgCVpzcQinPtkwAAAABJRU5ErkJggg==
+        - kind: data
+          fileName: Screenshot 2026-12-22 at 3.15.01 PM.png
+          sourceTitle: Linear
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAGUlEQVR42mOQs1lAEmIYkRp+fX1GEhqEGgDgSBMQdkpVVgAAAABJRU5ErkJggg==
+        - kind: data
+          fileName: Bildschirmfoto 2026-12-22 um 15.08.00.png
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4o6EBR7+QAC5xhlENoxqGrwYALeENHxeDRN4AAAAASUVORK5CYII=
+        - kind: data
+          fileName: WhatsApp Image 2026-12-22 at 15.09.00.png
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAJElEQVR42mOQszkBRx8uycERLnGGQaiBGEXI4oNRw2g8DAoNAMGTgRCtQlhfAAAAAElFTkSuQmCC
+    save:
+      second: result.outcomes.0.id
+      first: result.outcomes.1.id
+      figma: result.outcomes.2.id
+      late: result.outcomes.3.id
+      nameless: result.outcomes.4.id
+      photo: result.outcomes.5.id
+  - call: items.runs
+    params: {}
+    expect:
+      result:
+        runs:
+          - app: Linear
+            rows: [["${first}", 4, 2, { $any: true }], ["${second}", 2, 3, { $any: true }]]
+  - call: items.query
+    note: everywhere else each is an item of its own
+    params: { filter: { scope: unsorted } }
+    expect: { result: { total: 6 } }
+  - call: items.update
+    note: the other app was Linear after all
+    params: { id: "${figma}", sourceTitle: Linear }
+  - call: items.runs
+    as: agent
+    params: { filter: { scope: unsorted } }
+    expect:
+      result:
+        runs:
+          - app: Linear
+            rows:
+              - ["${first}", 4, 2, { $any: true }]
+              - ["${figma}", 16, 10, { $any: true }]
+              - ["${second}", 2, 3, { $any: true }]
+  - call: history.list
+    note: an agent's looking is listed, as its other reads are
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities: [{ summary: Looked for runs of screenshots, read: { calls: 1, items: 3 } }],
+          },
+      }
+  - call: items.update
+    note: a page's title is no app's name, so the two without one are not Linear's
+    params: { id: "${figma}", sourceUrl: "https://example.com/" }
+  - call: items.runs
+    params: {}
+    expect:
+      result:
+        runs:
+          - app: Linear
+            rows: [["${first}", 4, 2, { $any: true }], ["${second}", 2, 3, { $any: true }]]
+          - rows: [["${figma}", 16, 10, { $any: true }], ["${nameless}", 16, 16, { $any: true }]]
+  - call: collections.create
+    params: { name: Onboarding }
+    save: { collection: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${collection}", itemIds: ["${first}"] }
+  - call: items.runs
+    note: one that was filed is no longer in the Inbox, and one alone is no run
+    params: { filter: { scope: unsorted } }
+    expect:
+      result:
+        runs:
+          [
+            {
+              rows: [["${figma}", 16, 10, { $any: true }], ["${nameless}", 16, 16, { $any: true }]],
+            },
+          ]
+  - call: items.runs
+    params: { filter: { collectionIds: ["${collection}"] } }
+    expect: { result: { runs: [] } }

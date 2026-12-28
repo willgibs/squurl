@@ -137,6 +137,14 @@ extension API {
         public static let descriptionsRemoveMax = 1000
         /// Selected things view.get returns when no limit is given (VIEW_GET_DEFAULT).
         public static let viewGetDefault = 100
+        /// The most seconds between one screenshot of a run and the next (RUN_GAP_SECONDS).
+        public static let runGapSeconds = 300
+        /// The most items in all the runs of one answer (RUN_ITEMS_MAX).
+        public static let runItemsMax = 20000
+        /// What a screenshot's file is called before its date (SCREENSHOT_NAMES).
+        public static let screenshotNames: [String] = [
+            "screenshot", "screen shot", "cleanshot", "bildschirmfoto", "captura de ecrã", "captura de pantalla", "captura de tela", "captură de ecran", "capture d’écran", "ekran resmi", "képernyőfotó", "näyttökuva", "posnetek zaslona", "schermafbeelding", "schermata", "skärmavbild", "skjermbilde", "skærmbillede", "slika zaslona", "snímek obrazovky", "snímka obrazovky", "tangkapan layar", "tangkapan skrin", "zrzut ekranu", "ảnh màn hình", "στιγμιότυπο οθόνης", "знімок екрана", "снимок экрана", "צילום מסך", "لقطة الشاشة", "स्क्रीनशॉट", "ภาพถ่ายหน้าจอ", "スクリーンショット", "屏幕快照", "截屏", "截圖", "스크린샷"
+        ]
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -216,6 +224,13 @@ extension API {
             public typealias Params = API.ItemsSimilarParams
             public typealias Result = API.ItemsSimilarResult
             public static let info = CommandInfo(name: "items.similar", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Find runs of screenshots among the items a filter finds: screenshots of one app, each taken at most five minutes after the one before, in that order. Worked out from the items when asked; the items stay single ones everywhere else.
+        public enum ItemsRuns: APICommand {
+            public typealias Params = API.ItemsRunsParams
+            public typealias Result = API.ItemsRunsResult
+            public static let info = CommandInfo(name: "items.runs", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.
@@ -833,6 +848,7 @@ extension API {
             ItemsPageText.info,
             ItemsMatches.info,
             ItemsSimilar.info,
+            ItemsRuns.info,
             ItemsAdd.info,
             ItemsUpdate.info,
             ItemsFetchPicture.info,
