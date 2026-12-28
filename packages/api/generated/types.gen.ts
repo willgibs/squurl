@@ -1254,6 +1254,7 @@ export interface ItemFilter {
   collectionIds?: CollectionID[] | undefined;
   tagIds?: TagID[] | undefined;
   batchId?: BatchID | undefined;
+  activityIds?: ActivityID[] | undefined;
   kinds?: ItemKind[] | undefined;
   text?: string | undefined;
   untagged?: boolean | undefined;
@@ -2218,6 +2219,72 @@ export interface ValidationIssue {
   path: string;
   message: string;
 }
+
+/** The board that is open. */
+export interface ViewBoard {
+  id: BoardID;
+  name: string;
+}
+
+/** The collection that is open. */
+export interface ViewCollection {
+  id: CollectionID;
+  name: string;
+}
+
+export interface ViewGetParams {
+  limit?: number | undefined;
+  cursor?: Cursor | undefined;
+}
+
+/** What the person has open and selected in the window. Items that are hidden or in the Trash are left out and not counted, and so is a board in the Trash. */
+export interface ViewGetResult {
+  window: boolean;
+  itemId?: ItemID | undefined;
+  board?: ViewBoard | undefined;
+  collection?: ViewCollection | undefined;
+  total: number;
+  itemIds: ItemID[];
+  nodes?: BoardNode[] | undefined;
+  cursor: Cursor | null;
+  boardsNotAllowed?: true | undefined;
+}
+
+/** The query whose items the window shows, as it asked items.query for them. */
+export interface ViewQuery {
+  filter?: ItemFilter | undefined;
+  sort?: ItemSort | undefined;
+  closest?: boolean | undefined;
+}
+
+export interface ViewSelectedAll {
+  kind: "all";
+  query: ViewQuery;
+  except: ItemID[];
+}
+
+export interface ViewSelectedItems {
+  kind: "items";
+  ids: ItemID[];
+}
+
+export interface ViewSelectedNodes {
+  kind: "nodes";
+  ids: NodeID[];
+}
+
+/** What is selected. items: these. all: everything a query finds, but for some, so that selecting a whole library is said in a few words. nodes: things on the open board. */
+export type ViewSelection = ViewSelectedItems | ViewSelectedAll | ViewSelectedNodes;
+
+/** All that is open and selected now, in place of what was said before: what is left out is not open, or not selected. */
+export interface ViewSetParams {
+  itemId?: ItemID | undefined;
+  boardId?: BoardID | undefined;
+  collectionId?: CollectionID | undefined;
+  selected?: ViewSelection | undefined;
+}
+
+export type ViewSetResult = Record<string, never>;
 
 /** A folder Squurl watches: only its top level, and only what appears after it was added (including what appeared while Squurl was closed). */
 export interface WatchedFolder {

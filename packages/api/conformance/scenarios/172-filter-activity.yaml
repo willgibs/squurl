@@ -1,0 +1,67 @@
+name: filter-activity
+description: >-
+  activityIds admits only items that one of these activities added or changed, in whatever scope they are now;
+  it holds beside the other conditions, and an id that names nothing or a read gives an empty result.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [items.query, tags.add, history.list]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: One, title: One }
+        - { kind: note, text: Two, title: Two }
+        - { kind: note, text: Three, title: Three }
+    save:
+      one: result.outcomes.0.id
+      two: result.outcomes.1.id
+      three: result.outcomes.2.id
+  - call: tags.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R71
+    params: { name: wayfinding, itemIds: ["${one}", "${two}"] }
+    save: { tagged: result.activityId }
+  - call: tags.add
+    as: agent
+    note: another act of the same batch
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R71
+    params: { name: signs, itemIds: ["${three}"] }
+    save: { other: result.activityId }
+  - call: items.query
+    params: { filter: { activityIds: ["${tagged}"] }, sort: oldest }
+    expect: { result: { total: 2 } }
+  - call: items.query
+    params: { filter: { activityIds: ["${other}"], batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R71 } }
+    expect:
+      { result: { total: 1, rows: [["${three}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    note: several, of which one is given twice and one names nothing
+    params:
+      {
+        filter:
+          { activityIds: ["${tagged}", "${other}", "${other}", act_01JD3R5V8Q2W6Y9Z0A1B2C3X71] },
+      }
+    expect: { result: { total: 3 } }
+  - call: items.query
+    note: an activity of another batch
+    params: { filter: { activityIds: ["${other}"], batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3X71 } }
+    expect: { result: { total: 0 } }
+  - call: items.trash
+    params: { ids: ["${two}"] }
+  - call: items.query
+    note: since then one went to the Trash
+    params: { filter: { activityIds: ["${tagged}"] } }
+    expect:
+      { result: { total: 1, rows: [["${one}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    params: { filter: { activityIds: ["${tagged}"], scope: trash } }
+    expect:
+      { result: { total: 1, rows: [["${two}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    note: an activity that names nothing is an empty result, not an error
+    params: { filter: { activityIds: [act_01JD3R5V8Q2W6Y9Z0A1B2C3X71] } }
+    expect: { result: { total: 0, rows: [] } }
+  - call: items.query
+    note: none at all is no filter anybody means
+    params: { filter: { activityIds: [] } }
+    expect: { error: { code: INVALID } }

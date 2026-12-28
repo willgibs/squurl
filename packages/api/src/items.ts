@@ -243,6 +243,11 @@ export const ItemFilter = named(
      * A batch that names nothing, or holds only reads, makes the result empty; it is not an error.
      */
     batchId: BatchID.optional(),
+    /**
+     * Only items that one of these activities added or changed, as `batchId` does for a whole batch
+     * (contract 1.1.0).
+     */
+    activityIds: z.array(ActivityID).min(1).max(1000).optional(),
     /** Any of these kinds. */
     kinds: z.array(ItemKind).max(7).optional(),
     /**

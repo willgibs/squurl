@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "details", "searches", "descriptions", "boards", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "details", "searches", "descriptions", "boards", "view", "moves", "history", "sync", "clients", "inbox", "extension", "place"] as const;
 
 /** Every command's name. What only needs those reads this: a page's bundle then leaves the table out. */
 export const commandNames = [
@@ -79,6 +79,8 @@ export const commandNames = [
   "moves.stop",
   "moves.list",
   "moves.files",
+  "view.set",
+  "view.get",
   "history.list",
   "history.undo",
   "sync.changes",
@@ -619,6 +621,22 @@ export const commandTable = {
     mcp: false,
     layer: "core",
   },
+  "view.set": {
+    name: "view.set",
+    summary: "The window says what is open and selected in it now, for view.get. Kept in memory until the window says otherwise or is gone, and never stored. Only for the app.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
+  "view.get": {
+    name: "view.get",
+    summary: "What the person has open and selected in the window at this moment: the item open large, the board or the collection, and a page of what is selected with the number of all of it, in the order they see it. Hidden items and the Trash are left out and not counted.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
   "history.list": {
     name: "history.list",
     summary: "List recent activity, newest first, optionally for one batch or client.",
@@ -944,6 +962,8 @@ export interface CommandMap {
   "moves.stop": { params: T.MoveParams; result: T.MoveResult };
   "moves.list": { params: T.MovesListParams; result: T.MovesListResult };
   "moves.files": { params: T.MovesFilesParams; result: T.MovesFilesResult };
+  "view.set": { params: T.ViewSetParams; result: T.ViewSetResult };
+  "view.get": { params: T.ViewGetParams; result: T.ViewGetResult };
   "history.list": { params: T.HistoryListParams; result: T.HistoryListResult };
   "history.undo": { params: T.HistoryUndoParams; result: T.HistoryUndoResult };
   "sync.changes": { params: T.SyncChangesParams; result: T.SyncChangesResult };

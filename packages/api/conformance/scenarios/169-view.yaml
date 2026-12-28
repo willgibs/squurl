@@ -1,0 +1,109 @@
+name: view
+description: >-
+  What is open and selected in the window is told to whoever may read when they ask, in the order the
+  person sees it, a page at a time. Hidden items and the Trash are neither told nor counted, and nothing
+  is left of it once the window is gone.
+covers: [view.set, view.get, history.list, items.hide, items.trash]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, add, organize, canvas] }
+  adder: { kind: agent, name: Adder, scopes: [add] }
+steps:
+  - call: view.get
+    as: helper
+    note: no window has said anything
+    expect:
+      { result: { window: false, total: 0, itemIds: [], cursor: null, itemId: { $absent: true } } }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: One, title: One }
+        - { kind: note, text: Two, title: Two }
+        - { kind: note, text: Three, title: Three }
+        - { kind: note, text: Four, title: Four }
+    save:
+      one: result.outcomes.0.id
+      two: result.outcomes.1.id
+      three: result.outcomes.2.id
+      four: result.outcomes.3.id
+  - call: view.set
+    note: a window with nothing selected
+    params: {}
+    expect: { result: {} }
+  - call: view.get
+    as: helper
+    expect: { result: { window: true, total: 0, itemIds: [], cursor: null } }
+  - call: collections.create
+    params: { name: Headers }
+    save: { headers: result.collection.id }
+  - call: view.set
+    params:
+      collectionId: "${headers}"
+      selected: { kind: items, ids: ["${three}", "${one}", "${four}", "${two}"] }
+  - call: view.get
+    as: helper
+    note: in the order the window gave, which is what the person sees
+    params: { limit: 2 }
+    expect:
+      result:
+        window: true
+        collection: { id: "${headers}", name: Headers }
+        itemId: { $absent: true }
+        board: { $absent: true }
+        nodes: { $absent: true }
+        total: 4
+        itemIds: ["${three}", "${one}"]
+        cursor: { $type: string }
+    save: { next: result.cursor }
+  - call: items.trash
+    as: helper
+    note: what is done to one page does not move the next
+    params: { ids: ["${three}"] }
+  - call: view.get
+    as: helper
+    params: { cursor: "${next}" }
+    expect: { result: { total: 3, itemIds: ["${four}", "${two}"], cursor: null } }
+  - call: items.hide
+    params: { ids: ["${four}"] }
+  - call: view.get
+    as: helper
+    note: hidden is not told, not even as a number
+    expect: { result: { total: 2, itemIds: ["${one}", "${two}"], cursor: null } }
+  - call: view.set
+    note: a hidden item open large
+    params: { itemId: "${four}" }
+  - call: view.get
+    as: helper
+    expect: { result: { window: true, itemId: { $absent: true }, total: 0 } }
+  - call: view.set
+    params: { itemId: "${one}" }
+  - call: view.get
+    as: helper
+    expect: { result: { itemId: "${one}", total: 0 } }
+  - call: view.get
+    as: helper
+    note: something else is selected now
+    params: { cursor: "${next}" }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: view.set
+    as: helper
+    note: only the window says what is open in it
+    params: { itemId: "${two}" }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: app_only } } }
+  - call: view.get
+    as: adder
+    expect: { error: { code: SCOPE_DENIED, details: { scope: read } } }
+  - call: history.list
+    note: each question stands in the activity, joined to the one before it as every read is
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - { command: items.hide }
+          - command: view.get
+            summary: Asked what is selected or open 4 times
+            read: { calls: 4 }
+  - disconnect: app
+    note: the window is gone, and what it said with it
+  - call: view.get
+    as: helper
+    expect: { result: { window: false, itemId: { $absent: true }, total: 0 } }

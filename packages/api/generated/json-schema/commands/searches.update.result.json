@@ -105,6 +105,14 @@
     },
     "ItemFilter": {
       "properties": {
+        "activityIds": {
+          "items": {
+            "$ref": "#/$defs/ActivityID"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        },
         "addedAfter": {
           "$ref": "#/$defs/Timestamp"
         },

@@ -23,7 +23,7 @@ import Testing
                 items.pages items.pageText items.matches items.similar items.stopPictures
                 collections.list collections.fileFacts collections.saveFile tags.list searches.list
                 boards.list boards.get boards.picture boards.pdf moves.look
-                moves.list moves.files history.list sync.changes
+                moves.list moves.files view.set view.get history.list sync.changes
                 """
             ),
             (.add, "items.add sync.upsert"),

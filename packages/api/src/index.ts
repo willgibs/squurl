@@ -23,6 +23,7 @@ export * from "./search-words.ts";
 export * from "./searches.ts";
 export * from "./sync.ts";
 export * from "./tags.ts";
+export * from "./view.ts";
 
 /** Contract version. Bumped on every contract change; lane briefs name the version they build on. */
 export const API_VERSION = "1.1.0" as const;

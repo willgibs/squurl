@@ -1,0 +1,24 @@
+{
+  "$defs": {
+    "Cursor": {
+      "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the person has open and selected in the window at this moment: the item open large, the board or the collection, and a page of what is selected with the number of all of it, in the order they see it. Hidden items and the Trash are left out and not counted.",
+  "properties": {
+    "cursor": {
+      "$ref": "#/$defs/Cursor"
+    },
+    "limit": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "title": "view.get",
+  "type": "object"
+}

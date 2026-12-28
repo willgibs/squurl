@@ -1,0 +1,99 @@
+name: view-of-a-board
+description: >-
+  What is selected on an open board comes as the things themselves, from the top left to the bottom
+  right, with the items they show; a thing whose item is hidden or in the Trash is left out, and so is a
+  board in the Trash.
+covers: [view.set, view.get, boards.applyOps]
+clients:
+  helper: { kind: agent, name: Helper, scopes: [read, canvas] }
+steps:
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: One, title: One }, { kind: note, text: Two, title: Two }]
+    save: { one: result.outcomes.0.id, two: result.outcomes.1.id }
+  - call: boards.create
+    params: { name: Green Room }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C
+            x: 0
+            y: 600
+            w: 200
+            h: 200
+            item: { itemId: "${two}" }
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B
+            x: 300
+            y: 10
+            w: 200
+            h: 200
+            item: { itemId: "${one}" }
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A
+            x: 0
+            y: 0
+            w: 200
+            h: 200
+            text: { text: Quiet greens }
+        - op: add
+          node:
+            id: nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4D
+            x: 0
+            y: 900
+            w: 74
+            h: 102
+            color: { color: "#142810" }
+  - call: view.set
+    params: { boardId: "${board}" }
+  - call: view.get
+    as: helper
+    note: a board with nothing selected on it
+    expect:
+      result:
+        board: { id: "${board}", name: Green Room }
+        total: 0
+        nodes: { $absent: true }
+        boardsNotAllowed: { $absent: true }
+  - call: view.set
+    params:
+      boardId: "${board}"
+      selected:
+        kind: nodes
+        ids:
+          - nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4C
+          - nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4B
+          - nod_01JD3R5V8Q2W6Y9Z0A1B2C3D4A
+  - call: view.get
+    as: helper
+    params: { limit: 2 }
+    expect:
+      result:
+        total: 3
+        itemIds: ["${one}"]
+        nodes: [{ text: { text: Quiet greens } }, { item: { itemId: "${one}" } }]
+        cursor: { $type: string }
+    save: { next: result.cursor }
+  - call: view.get
+    as: helper
+    params: { limit: 2, cursor: "${next}" }
+    expect:
+      result:
+        { total: 3, itemIds: ["${two}"], nodes: [{ item: { itemId: "${two}" } }], cursor: null }
+  - call: items.hide
+    params: { ids: ["${two}"] }
+  - call: view.get
+    as: helper
+    expect: { result: { total: 2, itemIds: ["${one}"], nodes: { $len: 2 } } }
+  - call: boards.trash
+    params: { ids: ["${board}"] }
+  - call: view.get
+    as: helper
+    expect:
+      { result: { window: true, board: { $absent: true }, total: 0, nodes: { $absent: true } } }

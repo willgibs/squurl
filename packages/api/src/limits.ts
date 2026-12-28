@@ -219,6 +219,12 @@ export const DESCRIPTIONS_MAX = 50;
 /** The most descriptions one `descriptions.removeAll` removes, so that no other write waits long. */
 export const DESCRIPTIONS_REMOVE_MAX = 1000;
 
+/** The most ids the window says are selected, or not selected, one by one (`view.set`). */
+export const VIEW_SELECTED_MAX = 50_000;
+/** Selected things `view.get` returns when no limit is given, and the most it returns. */
+export const VIEW_GET_DEFAULT = 100;
+export const VIEW_GET_MAX = 500;
+
 /** Rows `items.similar` returns when no limit is given, and the most it returns. */
 export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;

@@ -85,7 +85,7 @@ enum Routes {
     /// (contract 0.4.0). The same names stand under `swift` in packages/api/conformance/not-yet.json,
     /// which keeps their scenarios waiting: a name leaves both when its route arrives, and the
     /// conformance run fails until it has.
-    static let notYet: Set<String> = []
+    static let notYet: Set<String> = ["view.set", "view.get"]
 }
 
 enum Handlers {
