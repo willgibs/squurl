@@ -322,6 +322,31 @@ test("the keys and the pointer choose, and Escape leads back", async () => {
   expect(sent()).toEqual([]);
 });
 
+test("the bar names the tile under the pointer, and the keys' own again when the pointer leaves", async () => {
+  await openWall("/many");
+  await settled();
+  const about = () =>
+    inWall<string>(
+      `d.getElementById("about").hidden ? "" : d.getElementById("about").children[0].textContent`,
+    );
+  const nameOf = (index: number) =>
+    inWall<string>(`d.querySelectorAll(".tile")[${index}].ariaLabel`);
+  await panel?.key("ArrowRight");
+  const own = await about();
+  expect(await nameOf(1)).toContain(own);
+  await panel?.moveTo(tile(3));
+  const under = await about();
+  expect(under).not.toBe(own);
+  expect(await nameOf(3)).toContain(under);
+  await panel?.moveTo(`() => document.querySelector(".hd")`);
+  await expect.poll(about).toBe(own);
+  // Whoever uses the pointer alone sees the count again.
+  await panel?.pressOn(tile(3));
+  expect(await about()).toBe(under);
+  await panel?.moveTo(`() => document.querySelector(".hd")`);
+  await expect.poll(about).toBe("");
+});
+
 test("what is chosen arrives once, and the rest can follow", async () => {
   await openWall("/many");
   await settled();
