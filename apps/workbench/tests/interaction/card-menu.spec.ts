@@ -71,11 +71,29 @@ test("a file that is not opened from Squurl: Show in Finder stands alone, and Sp
   expect(await calls(page, "quickLook")).toEqual([]);
 });
 
-test("Open, Rename…, Hide and Move to Trash do what the window already does", async ({ page }) => {
-  await picture(page);
+test("a picture's menu has no Open: a double click and Return open it; a link's has the row", async ({
+  page,
+}) => {
+  const card = page.locator(".sq-grid [role='option'][aria-selected='true']");
+  const view = page.locator(".sq-morph");
+  for (const open of [() => page.keyboard.press("Enter"), () => card.dblclick()]) {
+    await picture(page);
+    await expect(row(page, "Open")).toHaveCount(0);
+    await expect(row(page, /./).first()).toHaveText(/^Quick Look/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(view).toBeHidden();
+    await open();
+    await expect(view).toBeVisible();
+    await expect(page.locator(".sq-shell-inspector")).toBeVisible();
+  }
+
+  await openStory(page, "app-collections--item-menu-link");
   await row(page, "Open").click();
   await expect(page.locator(".sq-shell-inspector")).toBeVisible();
+});
 
+test("Rename…, Hide and Move to Trash do what the window already does", async ({ page }) => {
   await picture(page);
   await row(page, "Rename…").click();
   const title = page.getByRole("textbox", { name: "Title" });
@@ -226,7 +244,9 @@ test("Cmd+C copies the selection's files; links alone copy nothing", async ({ pa
 
   // In the focused view Cmd+C is not the grid's: it copies no file.
   await picture(page);
-  await row(page, "Open").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.press("Enter");
   await expect(page.locator(".sq-morph")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+c");
   // Guard: Cmd+C in the focused view copies no file; only its absence can be checked.

@@ -152,17 +152,18 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   const here = c.here ? [uncollect(c.here), { id: "cover", text: "Use as Cover" } as Row] : [];
   const rename = when(item !== undefined, { id: "rename", text: "Rename…" });
   const copyLink = when(link !== undefined, { id: "copyLink", text: "Copy Link Address" });
-  const open: Row = { id: "open", text: "Open" };
-  // Round 14 (R14-1) and round 17 (R17-3): its own group after Open and Quick Look.
+  // A group of its own, after the ways to look at the item.
   const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More Like This" });
   if (file || item === undefined) {
     const gone = (row: Row): Row =>
       c.fileMissing ? { ...row, disabled: true, why: FILE_MISSING } : row;
     // Quick Look's panel opens what it shows, so it is not given such a file either.
     const opens = c.appName !== false;
+    // No row to open it in the window: a double click, Return and the menu bar do that, and the
+    // menu with every row a picture can have is to fit in the smallest window. What has no file
+    // keeps its row, beside those that open its addresses.
     groups = [
       [
-        open,
         ...when(c.host.quickLook && opens, gone(QUICK_LOOK)),
         ...when(c.host.inSight && item !== undefined && canBeInSight(item), gone(IN_SIGHT)),
       ],
@@ -188,7 +189,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   } else {
     groups = [
       [
-        open,
+        { id: "open", text: "Open" },
         ...when(link !== undefined, { id: "openLink", text: "Open Link" }),
         ...get,
         ...when(page !== undefined, { id: "openPage", text: "Open Page It Was Found On" }),

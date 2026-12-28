@@ -716,14 +716,19 @@ button.sq-first-days-way:hover {
 .sq-shell-head-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  /* The longest name a collection can have, in a window of the usual width. */
+  /* The longest name a collection can have, in a window of the usual width. The lines after the
+     third are not seen (HeadName) nor pressed, and the focus ring of the way up is whole. */
   -webkit-line-clamp: 3;
-  overflow: hidden;
+  clip-path: inset(-4px);
   margin: 0;
   font: var(--sq-type-display);
   letter-spacing: var(--sq-type-display-tracking);
   overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+.sq-shell-head-past {
+  position: relative;
+  top: var(--sq-head-past, 2lh);
 }
 .sq-shell-head-parent {
   font-weight: var(--sq-weight-regular);

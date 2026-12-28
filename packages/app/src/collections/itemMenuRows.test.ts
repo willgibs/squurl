@@ -58,7 +58,6 @@ function shown(c: Partial<MenuCase>): string[] {
 describe("the card's menu", () => {
   test("one picture: the board's rows, in its order and groups", () => {
     expect(shown({})).toEqual([
-      "Open",
       "Quick Look (Space)",
       "Keep in Sight",
       "—",
@@ -155,9 +154,17 @@ describe("the card's menu", () => {
   test("a file that is not opened from Squurl: Finder alone shows it", () => {
     const rows = shown({ item: item({ kind: "file" }), appName: false });
     expect(rows).toContain("Show in Finder");
-    expect(rows.filter((row) => row.startsWith("Open") || row.startsWith("Quick"))).toEqual([
-      "Open",
-    ]);
+    expect(rows.filter((row) => row.startsWith("Open") || row.startsWith("Quick"))).toEqual([]);
+    expect(rows[0]).toBe("Copy (⌘C)");
+  });
+
+  test("Open is a row of what has no file, and of no file", () => {
+    const opens = (extra: Partial<Item>) => shown({ item: item(extra) }).includes("Open");
+    for (const kind of ["image", "gif", "video", "file"] as const)
+      expect(opens({ kind })).toBe(false);
+    for (const kind of ["url", "post"] as const)
+      expect(opens({ kind, url: "https://example.com/a" })).toBe(true);
+    expect(opens({ kind: "note", note: "Look at the margins" })).toBe(true);
   });
 
   test("one note: no address rows and no file rows", () => {
@@ -225,8 +232,6 @@ describe("the card's menu", () => {
 
   test("in a browser: the rows a host command does are absent", () => {
     expect(shown({ host: browser })).toEqual([
-      "Open",
-      "—",
       "Add to Collection",
       "Add to Board",
       "Rename…",
@@ -238,7 +243,6 @@ describe("the card's menu", () => {
 
   test("while the record has not arrived: only the rows that need none", () => {
     expect(shown({ item: undefined, here: interiors })).toEqual([
-      "Open",
       "Quick Look (Space)",
       "—",
       "Add to Collection",
@@ -263,9 +267,8 @@ describe("a stack", () => {
 
 describe("More Like This", () => {
   const like = { ...mac, similar: true };
-  test("its own group after Open and Quick Look, for one picture", () => {
-    expect(shown({ host: like }).slice(0, 7)).toEqual([
-      "Open",
+  test("its own group after Quick Look and Keep in Sight, for one picture", () => {
+    expect(shown({ host: like }).slice(0, 6)).toEqual([
       "Quick Look (Space)",
       "Keep in Sight",
       "—",

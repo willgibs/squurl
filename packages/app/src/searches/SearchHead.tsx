@@ -14,6 +14,7 @@ import {
 } from "react";
 import { fullName, NAME_MAX } from "../collections/names.ts";
 import { onResize } from "../resize.ts";
+import { HeadName } from "../shell/HeadName.tsx";
 import { useGridScroll } from "../shell/headScroll.ts";
 import { plural } from "../shell/messages.ts";
 
@@ -57,7 +58,7 @@ export function SearchHead(p: SearchHeadProps): ReactElement {
         <NameInHead key={kept.id} name={fullName(kept)} onDone={p.onNamed} />
       ) : (
         <div className="sq-search-title">
-          <h1 className="sq-shell-head-name">{fullName(kept)}</h1>
+          <HeadName>{fullName(kept)}</HeadName>
           <IconButton
             size={24}
             className="sq-search-more"
