@@ -294,7 +294,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state, its description, and its details: the parts somebody pointed at) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
+            "Fetch full records (title, note, a link’s own url, the source it was found on, author, tags, collections, size, dates, the picture’s palette, labels and analysis state, its description, the boards it is on, and its details: the parts somebody pointed at) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. The words of a PDF are on its pages: read_pdf returns them. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
@@ -309,7 +309,9 @@ enum ReadTools {
             ], required: ["ids"]),
         outputSchema: Schema.object(
             [
-                "items": Schema.described(Schema.objects, DetailRecords.description),
+                "items": Schema.described(
+                    Schema.objects,
+                    "\(DetailRecords.description) \(BoardsOfItems.description)"),
                 "missing": Schema.ids,
             ], required: ["items", "missing"]),
         annotations: .read, scope: .read
@@ -318,10 +320,12 @@ enum ReadTools {
         if all, args["ids"]?.array?.count != 1 {
             throw ToolError.invalid("allDetails takes one id", path: "$.ids")
         }
-        let result = try await context.call("items.get", ["ids": args["ids"] ?? []])
+        let result = try await context.call(
+            "items.get", ["ids": args["ids"] ?? [], "boards": true])
         let records = (result["items"]?.array ?? []).map(ItemRecords.named)
         let shortened = all ? [] : records.map(DetailRecords.shortened)
         var items = all ? records.map(DetailRecords.whole) : shortened.map(\.item)
+        items = BoardsOfItems.add(result["boards"]?.array ?? [], to: items)
         let missing = result["missing"]?.array ?? []
         var note = ""
         if items.contains(where: ItemRecords.isPDF) {
