@@ -242,7 +242,16 @@ The same capsule at the foot of an open board (`packages/app/src/boards/BoardBar
 - **Colors** (over the bar, 14 px above it): eight 28 px swatches in a row under "On this board", then "In its pictures", then a field for six digits. For words "Ink" comes first: two inks that change with the appearance, their swatch halved to show both, then a black and a white that never do.
 - **While a hand is on the board** the bar holds still. It leaves with the other controls after two seconds without a move, unless something is chosen.
 
-### 5b. Words and arrows on what lies under them
+### 5b. What a picture is there for
+
+A caption under a picture on a board, "Type · how the numerals sit" (`packages/canvas/src/take.ts`), and the panel that says it (`packages/app/src/boards/TakePanel.tsx`).
+
+- **The caption** is 13 on 18 px in the board's own measure, 8 px under the picture and as wide as it, never less than 120 px, and wraps. It is quieter than words somebody wrote on the board, and grows and shrinks with it. Nothing said, nothing drawn, and nothing else moves.
+- **Not This** has a disc with a bar cut out of it before the words, in the caption's own ink: told from the others at a glance, without a color, and the picture itself is left alone.
+- **It belongs to the picture:** it moves, is copied and is laid out with it, it shows while the board is presented, and the board's picture and PDF carry it. A layout leaves room for it.
+- **The panel** opens over the bar from "Take…" or with W: six words, more than one if need be, each with its letter, and one line of one's own. There is no Done: what is said stands under the picture at once, Return or Escape closes, and all of it is one undo. The board moves only when the panel would lie over the picture or its caption.
+
+### 5c. Words and arrows on what lies under them
 
 Words without a color of their own, frame titles and arrows are in the appearance's ink on the bare board. On a picture or a color they take the light or the dark ink, whichever reads there, in both appearances (`packages/canvas/src/ink.ts`).
 
@@ -256,7 +265,7 @@ Words without a color of their own, frame titles and arrows are in the appearanc
 
 A video or an animated picture plays under a pointer that rests on it for 280 ms, one at a time and without a sound, as on a card of the grid (`packages/app/src/boards/underPointer.ts`). Nothing is loaded before that. It plays on while the board is zoomed or moved for as long as it stays under the pointer, and ends as it is dragged or something comes over it. Seen smaller than 48 px on its shorter side, and under Reduce Motion, it stays still.
 
-### 5c. A board that is presented
+### 5d. A board that is presented
 
 Everything of Squurl's own goes: the bars, titles, rings, marks, toasts, and after a moment the pointer and the window's own buttons (`packages/canvas/src/present.ts`, `packages/app/src/boards/BoardShow.tsx`).
 

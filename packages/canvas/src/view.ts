@@ -10,7 +10,7 @@
  */
 
 import { BOARD_GAP_DEFAULT } from "@squurl/api/board-layout";
-import type { BoardNodeText, BoardTextPatch } from "@squurl/api/types";
+import type { BoardNodeText, BoardTake, BoardTextPatch } from "@squurl/api/types";
 import { prefersReducedMotion } from "@squurl/tokens";
 import { arrowOf, boxOfArrow, distanceTo } from "./arrow.ts";
 import { Camera, sameView } from "./camera.ts";
@@ -80,11 +80,12 @@ import {
   type BoardItem,
   type BoardNode,
   type Box,
+  hasPicture,
   type NodeID,
   type Point,
   readingOrder,
 } from "./model.ts";
-import { type Has, NodeLayer, type NodeScene } from "./nodes.ts";
+import { drawnBox, type Has, NodeLayer, type NodeScene } from "./nodes.ts";
 import { applied, type BoardNodePatch, type BoardOp } from "./ops.ts";
 import { type AnyHandle, type ArrowHandle, Labels, Overlay } from "./overlay.ts";
 import { Presenting, type PresentingState } from "./present.ts";
@@ -99,6 +100,7 @@ import {
   type Tool,
 } from "./stage.ts";
 import { wordWidths } from "./still.ts";
+import { takeBox } from "./take.ts";
 import { SIZES } from "./text.ts";
 import { inFrame, Typing, type TypingHost } from "./typing.ts";
 
@@ -155,6 +157,8 @@ export interface BoardViewOptions {
   color?: string;
   /** Return on an item, or a double click. */
   open?(id: NodeID): void;
+  /** What a picture is for is to be said: its key, or a double click on its caption. */
+  take?(id: NodeID): void;
   /** The secondary click, or Shift F10: what was under it is chosen by now. */
   menu?(at: { clientX: number; clientY: number }): void;
   /**
@@ -526,10 +530,21 @@ export class BoardView {
   reveal(ids: Iterable<NodeID>): void {
     const boxes = [...ids].flatMap((id) => {
       const n = this.#engine.doc.get(id);
-      return n ? [this.#layer.boxOf(n)] : [];
+      return n ? [n.item ? drawnBox(n) : this.#layer.boxOf(n)] : [];
     });
     const all = union(boxes);
     if (all) this.#camera.reveal(all);
+  }
+  /** Moves a thing out from under what opened over the board's foot, when it lies there. */
+  uncover(id: NodeID, cover: { x: number; y: number; width: number; height: number }): void {
+    const n = this.#engine.doc.get(id);
+    if (!n) return;
+    const host = this.root.getBoundingClientRect();
+    const over = { x: cover.x - host.x, y: cover.y - host.y, w: cover.width, h: cover.height };
+    const box = drawnBox(n);
+    if (intersects(boxToScreen(this.#camera.at, box), inflate(over, 12))) {
+      this.#camera.reveal(box, host.height - over.y);
+    }
   }
   /** What has the keys while the board is worked on: the words being typed, else the board. */
   get keysAt(): HTMLElement {
@@ -614,6 +629,15 @@ export class BoardView {
     this.#change("color", setOps(this.#engine.doc, sets), "Changed the color");
   }
 
+  /**
+   * What a picture on the board is for; null for nothing. It shows at once, and is one gesture with
+   * what is said of the same picture next, until the engine's `flush`.
+   */
+  setTake(id: NodeID, take: BoardTake | null): void {
+    const sets = new Map<NodeID, BoardNodePatch>([[id, { item: { take } }]]);
+    this.#change("take", setOps(this.#engine.doc, sets), undefined, undefined, "held");
+  }
+
   /** The style of the words being typed, those chosen, and the next ones. */
   style(patch: BoardTextPatch): void {
     const { color, text: _, ...rest } = patch;
@@ -674,7 +698,7 @@ export class BoardView {
    */
   addColors(colors: readonly string[], near?: NodeID): void {
     const by = near && this.#engine.doc.get(near);
-    const under = by && this.#layer.boxOf(by);
+    const under = by && (by.item ? drawnBox(by) : this.#layer.boxOf(by));
     const row = swatchBoxes(colors.length, under || { x: 0, y: 0 });
     const all = union(row);
     if (!all) return;
@@ -1423,7 +1447,7 @@ export class BoardView {
     ops: readonly BoardOp[],
     say?: string,
     select?: Iterable<NodeID>,
-    gather = false,
+    gather: boolean | "held" = false,
   ): boolean {
     const done = this.#engine.change(kind, ops, { ...(select ? { select } : {}), gather });
     this.#glideNext = false;
@@ -1445,7 +1469,7 @@ export class BoardView {
   #bounds(doc = this.#engine.doc): Box | null {
     const boxes: Box[] = [];
     for (const n of doc.nodes.values()) {
-      const b = this.#layer.boxOf(n);
+      const b = n.item ? drawnBox(n) : this.#layer.boxOf(n);
       boxes.push(n.frame?.title ? { ...b, y: b.y - TITLE_ROOM, h: b.h + TITLE_ROOM } : b);
     }
     return union(boxes);
@@ -1755,9 +1779,15 @@ export class BoardView {
       .findLast((n) =>
         n.arrow
           ? distanceTo(arrowOf(n, n.arrow), p) * this.#camera.at.zoom <= ARROW_REACH
-          : containsPoint(this.#seen(n), p),
+          : containsPoint(this.#seen(n), p) || this.#onCaption(n, p),
       );
     return n ? { n } : {};
+  }
+
+  /** Whether a point of the board is on what stands under a picture. */
+  #onCaption(n: BoardNode, p: Point): boolean {
+    const box = takeBox(n);
+    return box !== null && containsPoint(box, p);
   }
 
   /** The thing in front at a point of the window; null on the bare board, and where something of the
@@ -1800,6 +1830,8 @@ export class BoardView {
     } else if (!n || (n.frame && !title)) {
       if (this.#opts.tools !== false) this.#typeAt(toBoard(this.#camera.at, at));
     } else if (n.text || n.frame) this.edit(n.id);
+    else if (this.#opts.take && this.#onCaption(n, toBoard(this.#camera.at, at)))
+      this.#opts.take(n.id);
     else if (n.item?.itemId) this.#opts.open?.(n.id);
   };
 
@@ -1932,6 +1964,12 @@ export class BoardView {
         return true;
       case "enter":
         return this.#enter(action.crop);
+      case "take": {
+        const [n, more] = this.#chosen();
+        if (!this.#opts.take || !n || more || !hasPicture(doc.itemOf(n))) return false;
+        if (!e.repeat) this.#opts.take(n.id);
+        return true;
+      }
       case "menu":
         return this.#openMenu();
       case "escape":

@@ -19,7 +19,9 @@ import {
   greens,
   indigo,
   marks,
+  references,
   type SampleBoard,
+  takes,
   titled,
   titledFrames,
   vessels,
@@ -545,3 +547,10 @@ export const Playground = story({ board: marks, viewport: marksView, late: 30 })
 export const Workbench = story({ board: indigo, controls: true, late: 10 });
 export const Large = story({ board: () => everything(300, true), controls: true });
 export const Huge = story({ board: () => everything(5000, true), controls: true });
+
+/** What each picture is for, under it: every shape, one kind and many, and Not This. */
+export const Takes = story({ board: takes, controls: true });
+/** The same laid out by the core's own rule, which keeps room for the captions. */
+export const TakesInRows = story({ board: () => references("rows"), controls: true });
+export const TakesInColumns = story({ board: () => references("columns"), controls: true });
+export const TakesInAGrid = story({ board: () => references("grid"), controls: true });

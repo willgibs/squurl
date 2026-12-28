@@ -149,6 +149,7 @@ function ForChosen(p: {
     open ||
     inSight ||
     crop ||
+    c.takes ||
     colors ||
     c.trashed > 0 ||
     c.only === "frame" ||
@@ -160,6 +161,11 @@ function ForChosen(p: {
       {open}
       {inSight}
       {crop}
+      {c.takes ? (
+        <MenuItem shortcut="W" takesFocus onClick={() => p.onOpen("take")}>
+          What to Take…
+        </MenuItem>
+      ) : null}
       {colors > 0 ? <MenuItem onClick={() => act("colors")}>Take Colors</MenuItem> : null}
       {c.trashed > 0 ? (
         <MenuItem onClick={() => act("restore")}>Restore from Trash</MenuItem>

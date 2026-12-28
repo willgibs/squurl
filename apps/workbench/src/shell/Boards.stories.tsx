@@ -8,6 +8,7 @@ import type {
   Board,
   BoardID,
   BoardOp,
+  BoardTake,
   BoardTextInput,
   ItemID,
   NodeID,
@@ -532,6 +533,57 @@ export const OpenWords: Story = {
           text: "\u{1F469}\u{1F3FD}\u200D\u{1F3A8} e\u0301te\u0301 \uFB01n",
           face: "mono",
         }),
+      ];
+    }),
+  },
+};
+/** What each picture is there for: many kinds, long words, Not This, in a frame and on a color. */
+export const OpenTakes: Story = {
+  args: {
+    boards: "names",
+    open: "A",
+    initial: page,
+    prepare: onEmpty((ids) => {
+      const picture = (i: number, x: number, y: number, w: number, take?: BoardTake) => ({
+        op: "add" as const,
+        node: {
+          id: frameID(i + 1),
+          x,
+          y,
+          w,
+          item: { itemId: ids[i] as ItemID, ...(take ? { take } : {}) },
+        },
+      });
+      const cover = frameID(30);
+      const inCover = (op: ReturnType<typeof picture>) => ({
+        ...op,
+        node: { ...op.node, frameId: cover },
+      });
+      return [
+        picture(0, 0, 0, 260, { kinds: ["type"], words: "how the numerals sit" }),
+        picture(1, 300, 0, 260, { kinds: ["color", "mood"] }),
+        picture(2, 600, 0, 180, { kinds: ["not_this"], words: "too busy" }),
+        picture(3, 820, 0, 260),
+        picture(4, 0, 480, 220, {
+          kinds: ["layout", "detail"],
+          words:
+            "the thin rule under each name, and how much of the page is left with nothing on it",
+        }),
+        {
+          op: "add" as const,
+          node: { x: 270, y: 480, w: 300, h: 360, color: { color: "#1b3c6e" } },
+        },
+        picture(5, 300, 510, 220, { kinds: ["not_this", "type"] }),
+        picture(6, 640, 480, 60, { kinds: ["color"], words: "this red" }),
+        {
+          op: "add" as const,
+          node: { id: cover, x: 1140, y: 0, w: 420, h: 560, frame: { title: "Cover" } },
+        },
+        inCover(picture(7, 1160, 20, 380, { kinds: ["mood"], words: "quiet, late in the day" })),
+        {
+          op: "add" as const,
+          node: { x: 820, y: 520, w: 260, h: 66, text: { text: "Nothing that shouts." } },
+        },
       ];
     }),
   },

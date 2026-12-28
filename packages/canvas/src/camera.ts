@@ -181,9 +181,16 @@ export class Camera {
     this.#fitted = false;
   }
 
-  /** Brings a thing into the clear part of the view, going no further than it must. */
-  reveal(thing: Box): void {
-    const clear = clearArea(this.size, this.insets);
+  /**
+   * Brings a thing into the clear part of the view, going no further than it must. `foot` is how
+   * much of the view something covers from below for now.
+   */
+  reveal(thing: Box, foot = 0): void {
+    const { insets } = this;
+    const clear = clearArea(this.size, {
+      ...insets,
+      bottom: Math.max(insets.bottom, foot),
+    });
     if (this.#fitted) {
       // At the edges things have less room than is asked for here, which is no reason to give up
       // showing everything. What came or went beyond them since is taken in.

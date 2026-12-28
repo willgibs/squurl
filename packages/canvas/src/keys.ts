@@ -12,6 +12,7 @@ export type KeyAction =
   | { do: "order"; step: OrderStep }
   | { do: "zoom"; by: 1 | -1 }
   | { do: "enter"; crop: boolean }
+  | { do: "take" }
   | { do: "arrow"; by: Point; far: boolean; size: boolean }
   | { do: "tool"; tool: Tool };
 
@@ -57,6 +58,7 @@ export function keyAction(e: Press): KeyAction | null {
     case "Enter":
       return { do: "enter", crop: shift };
   }
+  if (!shift && key.toLowerCase() === "w") return { do: "take" };
   const tool = shift ? undefined : TOOLS[key.toLowerCase()];
   return tool ? { do: "tool", tool } : null;
 }

@@ -64,6 +64,28 @@ extension ShellSmoke {
                 (beside.min() ?? 255) < stripeColors[2][0] - 25 && below.isEmpty,
                 "darkest beside them \(beside.min() ?? 255) of \(stripeColors[2][0]); rows below \(below)"
             )
+            // One line of 18, 8 under the picture, which is the lowest thing on the board.
+            let place = try await library.store.board(board)?.nodes.first { $0.item != nil }
+            let take: [String: Any] = ["kinds": ["color"], "words": "the sea beside the cream"]
+            _ = try await ask(
+                app, "boards.applyOps",
+                [
+                    "id": board.rawValue,
+                    "ops": [
+                        [
+                            "op": "set", "id": place?.id.rawValue ?? "",
+                            "set": ["item": ["take": take]],
+                        ] as [String: Any]
+                    ],
+                ])
+            let said = try await sample(library, API.BoardsPictureParams(id: board))
+            let line = (0..<200 * 18).map { said.at(64 + $0 % 200, 64 + 541 + $0 / 200) }
+            let darkest = line.compactMap(\.first).min() ?? 255
+            check(
+                "what a picture is there for stands under it in the board’s picture",
+                said.width == 928 && said.height == light.height + 26 && darkest < 150
+                    && near(said.at(64 + 700, 64 + 550), ground),
+                "\(said.width) by \(said.height), darkest \(darkest)")
             let folder = library.url.appending(path: "tmp/pictures")
             let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             check("a picture taken away leaves nothing behind", left.isEmpty, "\(left)")

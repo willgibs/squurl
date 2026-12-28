@@ -1,6 +1,13 @@
 // What can be done with what is chosen on a board, for its bar and its menu.
 import type { ItemID, NodeID } from "@squurl/api/types";
-import { type BoardDoc, type BoardNode, canCrop, type Kind, kindOf } from "@squurl/canvas";
+import {
+  type BoardDoc,
+  type BoardNode,
+  canCrop,
+  hasPicture,
+  type Kind,
+  kindOf,
+} from "@squurl/canvas";
 import { canBeInSight } from "../inSight.ts";
 
 export interface Chosen {
@@ -13,6 +20,8 @@ export interface Chosen {
   opens: boolean;
   /** One picture. */
   crops: boolean;
+  /** One item with a picture, a page too: what it is here for can be said. */
+  takes: boolean;
   /** Things that can be laid out in rows, columns or a grid. */
   tidies: boolean;
   /** Things that can be lined up: with each other, or one with the frame it is in. */
@@ -80,6 +89,7 @@ export function chosenOn(doc: BoardDoc, selection: ReadonlySet<NodeID>): Chosen 
     trashed,
     opens: item !== undefined,
     crops: canCrop(item),
+    takes: hasPicture(item) && item.trashedAt === undefined,
     tidies: tidyGroups(doc, selection).length > 0,
     aligns: movable > 1,
     spaces: movable > 2,

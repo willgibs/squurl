@@ -88,6 +88,9 @@ extension ShellSmoke {
                     && second.contains("Over a picture")
                     && second.components(separatedBy: "Over a picture").count == 2,
                 "\(words)")
+            check(
+                "what a picture is there for is text on its page",
+                second.contains("Mood") && second.contains("how coarse the grain is"), second)
             // 1000 by 20000 on the board, and no page is longer than 14400.
             check(
                 "a frame longer than a page can be is one page, drawn smaller, with its words",
@@ -169,7 +172,10 @@ extension ShellSmoke {
             ["id": right, "x": 1000, "y": 0, "w": 800, "h": 600, "frame": ["title": "Second"]],
             [
                 "frameId": right, "x": 1050, "y": 50, "w": 400, "h": 500,
-                "item": ["itemId": ids[0], "crop": ["x": 0, "y": 0, "w": 0.24, "h": 1]],
+                "item": [
+                    "itemId": ids[0], "crop": ["x": 0, "y": 0, "w": 0.24, "h": 1],
+                    "take": ["kinds": ["mood"], "words": "how coarse the grain is"],
+                ] as [String: Any],
             ],
             [
                 "frameId": right, "x": 1300, "y": 200, "w": 480, "h": 50,

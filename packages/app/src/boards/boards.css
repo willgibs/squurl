@@ -807,6 +807,43 @@ body:has(.sq-board-page[data-library][data-beside]) .sq-toast-viewport {
   font: var(--sq-type-caption);
   color: var(--sq-text-secondary);
 }
+/* What a picture is for (TakePanel). The words stand on one line, Not This a little apart. */
+.sq-take-panel {
+  width: auto;
+}
+.sq-take-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sq-take-picks {
+  display: flex;
+  gap: 4px;
+}
+.sq-take-pick {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--sq-fill-control);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-text-primary);
+  white-space: nowrap;
+  outline: none;
+}
+.sq-take-pick:hover {
+  background: var(--sq-fill-current);
+}
+.sq-take-pick:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-take-pick[aria-pressed="true"] {
+  background: var(--sq-text-primary);
+  color: var(--sq-ground);
+}
+.sq-take-pick[data-kind="not_this"] {
+  margin-left: 10px;
+}
 .sq-board-count {
   padding: 0 6px 0 12px;
   font-weight: var(--sq-weight-semibold);
