@@ -219,6 +219,11 @@ export interface GivenItem {
   seconds?: number;
   sourceUrl?: string;
   sourceTitle?: string;
+  /**
+   * The app it is a screenshot of, in place of a source. Its file then has the name a Mac gives a
+   * screenshot, with the time it was added.
+   */
+  screenshotOf?: string;
   /** Names of the collections it is in. */
   collections?: string[];
   /** Tag names, added by the user. */
@@ -259,6 +264,14 @@ export interface GivenReading {
   labels: string[];
   /** Its measured distance to each other given item, where the library has them. */
   apart?: ReadonlyMap<ItemID, number>;
+}
+
+/** What a Mac calls a screenshot taken then, by the clock on its wall. */
+function screenshotName(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join("-");
+  const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join(".");
+  return `Screenshot ${day} at ${time}.png`;
 }
 
 /** Seeds a library given whole, oldest item first; returns what was read from each picture. */
@@ -308,6 +321,9 @@ export function seedGiven(
       ...(item.author ? { author: item.author } : {}),
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
       ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),
+      ...(item.screenshotOf
+        ? { sourceTitle: item.screenshotOf, fileName: screenshotName(new Date(at)) }
+        : {}),
       width: item.width,
       height: item.height,
       ...(color === undefined ? {} : { color }),

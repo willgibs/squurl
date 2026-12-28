@@ -102,6 +102,11 @@ export function Download({ release }: { release: Release | null }): ReactElement
             Choose Pictures shows the page’s pictures and videos, largest first. Press the ones you
             want, or save them all.
           </p>
+          <p className="doc-p">
+            After a save the panel says where it went, lets it go elsewhere, and asks what caught
+            your eye. Your answer is kept as the item’s note. If the page names who made it, that is
+            kept too.
+          </p>
           <picture>
             <source media="(prefers-color-scheme: dark)" srcSet="/still/wall-dark.webp" />
             <img

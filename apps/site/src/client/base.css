@@ -497,3 +497,96 @@ main {
     scroll-behavior: auto;
   }
 }
+
+/* ---- What an agent reads of a picture: on the home page and in the agents' guide ---- */
+
+.reads {
+  position: relative;
+  display: grid;
+  width: min(420px, 100% - 32px);
+  border-radius: 22px;
+  background: var(--sq-surface-panel, var(--raised));
+  box-shadow:
+    var(--sheet-edge),
+    0 24px 60px -20px rgba(20, 20, 30, 0.34),
+    0 6px 16px -8px rgba(20, 20, 30, 0.16);
+}
+
+.read {
+  grid-area: 1 / 1;
+  padding: 20px;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.read[data-on] {
+  opacity: 1;
+  transition-delay: 0.25s;
+}
+
+.read-top {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.read-top img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+.read-top > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.read-lead {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.read-words {
+  margin-top: 6px;
+  font-size: 17px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.read-name {
+  margin-top: auto;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+
+.read-name span {
+  display: block;
+}
+
+.read-bar {
+  display: flex;
+  gap: 2px;
+  height: 56px;
+  margin-top: 20px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.read-bar > span {
+  flex-basis: 0;
+}
+
+.read-colors {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 12px;
+  font: 12px / 1.5 var(--sq-font-mono);
+}
+
+.read-colors span {
+  display: block;
+  color: var(--soft);
+}

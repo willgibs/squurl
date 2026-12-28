@@ -5,7 +5,7 @@ import { GUIDES } from "./guides.tsx";
 import { renderPage } from "./pages.tsx";
 
 /** The app's parts are drawn in the build; a guide only has to have room for one. */
-const PARTS = { pairing: "" } as Parts;
+const PARTS = { pairing: "", said: { board: "", read: [] as Parts["said"]["read"] } } as Parts;
 
 const decode = (s: string) => s.replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
@@ -37,7 +37,7 @@ describe("the guides page", () => {
   });
 
   it("keeps the footer's order and ends on a line to What’s new", () => {
-    expect(links.map((l) => l.path)).toEqual(["/iphone", "/agents", "/privacy"]);
+    expect(links.map((l) => l.path)).toEqual(["/iphone", "/work", "/agents", "/privacy"]);
     expect(list).toContain(
       'What changed in each version is in <a class="doc-link" href="/changes">What’s New</a>.',
     );

@@ -39,7 +39,7 @@ The command stops, and changes nothing, when a record, a picture or a line is mi
 
 ## Arranging it
 
-`picks.ts` holds every choice: what is left out, which loops are taken, the order, the collections, the Inbox, the boards with their words, colors and arrows, what the home page and the README show, and a few titles, tags and words that needed help. All of it goes by id, and none of it has to be changed for the command to work:
+`picks.ts` holds every choice: what is left out, which loops are taken, the order, the collections, the Inbox, which pictures are screenshots of one app, who made what, the boards with their words, colors, arrows and captions, what the home page and the README show, and a few titles, tags and words that needed help. All of it goes by id, and none of it has to be changed for the command to work:
 
 - A picture `picks.ts` does not name comes after the ones it does, each as unlike the last few as can be, and goes into the collections of its category.
 - A name the set no longer has is passed over. A board left with fewer than three pictures goes.

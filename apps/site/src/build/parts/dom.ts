@@ -23,10 +23,14 @@ export function installDocument(): void {
       addEventListener: nothing,
       removeEventListener: nothing,
     }),
-    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    getComputedStyle: () => ({ getPropertyValue: () => "", color: "rgb(0, 0, 0)" }),
     requestAnimationFrame: (fn: (t: number) => void) => setTimeout(() => fn(performance.now()), 0),
     cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     CSS: { supports: () => true },
+    // A picture the app reads the colors under its words from: none is read here.
+    Image: class {
+      decode = () => new Promise<never>(nothing);
+    },
     addEventListener: nothing,
     removeEventListener: nothing,
     innerWidth: SIZE.width,

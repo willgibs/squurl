@@ -8,9 +8,9 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 
 ## Layout
 
-- `src/*.html`: one tiny template per page (`index`, `privacy`, `agents`, `iphone`, `guides`, `download`, `changes`, `404`), plus `demo.html`.
+- `src/*.html`: one tiny template per page (`index`, `privacy`, `agents`, `iphone`, `work`, `guides`, `download`, `changes`, `404`), plus `demo.html`.
 - `src/content/`: the pages as React, rendered to HTML at build time (`pages.tsx`, `home.tsx`, `chrome.tsx`, `guides.tsx`, `icons.tsx`). Nothing here ships as script. The design is in `docs/design/site.md`.
-- `src/build/`: the prerender plugin and the `_headers` reader. `parts/` draws the app's own components, over the sample library and the mock core, for the home page and `/agents` (in a thread with a document made by linkedom); `page-styles.ts` turns their inline styles into classes and keeps only the app's rules they use.
+- `src/build/`: the prerender plugin and the `_headers` reader. `parts/` draws the app's own components, over the sample library and the mock core, for the home page, `/agents` and `/work` (in a thread with a document made by linkedom); `page-styles.ts` turns their inline styles into classes and keeps only the app's rules they use.
 - `src/site.config.ts`: the addresses of the store listing and the iPhone Shortcut.
 - `release/release.json` and `release/changes.json` (at the repository's root, not here): the release facts behind `/download` (`null` until the first release) and the versions `/changes` lists, from the released one down (none before the first release). `src/build/release.ts` checks both with Zod at build time.
 - `src/static/first-open/`: the picture behind "Save these steps as a picture" on `/download`, made by `scripts/stills.ts` (`node scripts/stills.ts steps` after a build).

@@ -1,10 +1,12 @@
-// The three guides, /agents, /iphone and /privacy, in the home's chapter language (round 19,
+// The guides, /iphone, /work, /agents and /privacy, in the home's chapter language (round 19,
 // board 3, option A): a page head, then sections, each a heading and prose with an optional
 // fragment beside it. Every factual sentence was checked against the code (lane SW3).
 import type { ReactElement, ReactNode } from "react";
+import type { Parts } from "../build/parts/parts.tsx";
 import { SHORTCUT_URL } from "../site.config.ts";
 import { Layout } from "./chrome.tsx";
 import { qrMatrix, qrPath } from "./qr.ts";
+import { Reading, Saved } from "./reading.tsx";
 
 /** The one list of guides: each guide below and the page at /guides read it. */
 export const GUIDES = [
@@ -14,6 +16,14 @@ export const GUIDES = [
     title: "Save from your iPhone",
     summary: "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
     lede: "A shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved.",
+  },
+  {
+    key: "work",
+    path: "/work",
+    title: "Work with what you saved",
+    summary:
+      "Keep a picture in sight over any app, say what each one is for, and file the screenshots of one app together.",
+    lede: "What you saved is there for something you make. These are the ways to have it beside you while you do.",
   },
   {
     key: "agents",
@@ -220,8 +230,9 @@ const ASKS = [
   ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
-/** The app's own request, and what an agent did, as they were drawn (build/parts). */
-export function Agents(props: { pairing: string; session: string }): ReactElement {
+/** The app's own request, what an agent reads and what it did, as they were drawn (build/parts). */
+export function Agents(props: Pick<Parts, "pairing" | "session" | "said">): ReactElement {
+  const [read] = props.said.read;
   return (
     <Guide eyebrow="Agents" guide="agents">
       <Section id="connect" title="Connect an app" fragment={<AppList />}>
@@ -250,6 +261,32 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
         <p className="doc-p">
           Ask in your own words, in the app you already use. An app you allow can ask Squurl what
           you have selected or open, so “these” is enough.
+        </p>
+      </Section>
+      <Section
+        id="for"
+        title="Say what each picture is for"
+        fragment={
+          read ? (
+            <div
+              role="img"
+              aria-label={`What an agent reads of a picture: ${read.lead}, ${read.words}, and the picture’s colors with their shares.`}
+            >
+              <div className="reads">
+                <Reading read={read} first />
+              </div>
+            </div>
+          ) : null
+        }
+      >
+        <p className="doc-p">
+          On a board, choose a picture and press Take…, then a word such as Color or Type, or write
+          a line of your own. An agent that reads the board gets each picture as you cropped it, the
+          colors of that part and your words, in one answer.
+        </p>
+        <p className="doc-p">
+          Not This tells it what to leave. Where you said nothing, it is told to ask you rather than
+          guess.
         </p>
       </Section>
       <Section
@@ -322,6 +359,116 @@ export function Agents(props: { pairing: string; session: string }): ReactElemen
           Squurl also has a command line, <code>squurl</code>, for Terminal and scripts: search,
           add, tag, find similar, find by color and undo. It pairs like any other app, and its
           changes appear in Activity too.
+        </p>
+      </Section>
+    </Guide>
+  );
+}
+
+/** A picture in its bare window, over a drawing of any other app. */
+function InSight(): ReactElement {
+  return (
+    <div
+      className="guide-sight"
+      role="img"
+      aria-label="A saved picture in a small window of its own, over the window of another app"
+    >
+      <div className="guide-sight-app">
+        <i />
+        <i />
+        <i />
+        <b />
+        <b />
+        <b />
+      </div>
+      <img
+        src="/samples/grid/flora-03.webp"
+        width={640}
+        height={768}
+        alt=""
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+  );
+}
+
+/** Four screenshots of the sample library's ferry app, as the Inbox has them. */
+function Stack(): ReactElement {
+  return (
+    <div className="guide-stack" role="img" aria-label="Screenshots of one app, as one stack">
+      <img
+        src="/samples/grid/ui-43.webp"
+        width={640}
+        height={400}
+        alt=""
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+  );
+}
+
+/** Two pictures of a board, each with its caption (`writeTake` in @squurl/canvas). */
+function Captioned({ read }: Parts["said"]): ReactElement {
+  const shown = [read[0], read.find((one) => one.avoid)].flatMap((one) => one ?? []);
+  return (
+    <div className="guide-captioned">
+      {shown.map((one) => (
+        <figure key={one.file}>
+          <Saved picture={one} size="grid" />
+          <figcaption>
+            <b className={one.avoid ? "guide-not" : undefined}>{one.lead}</b> · {one.words}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** What was said of the pictures comes from the sample library (build/parts). */
+export function Work({ said }: Pick<Parts, "said">): ReactElement {
+  return (
+    <Guide eyebrow="At work" guide="work">
+      <Section id="sight" title="Keep a picture in sight" fragment={<InSight />}>
+        <p className="doc-p">
+          Right-click a picture, a GIF or a video and choose Keep in Sight. It stays over every
+          other app, in a bare window of its own, while you work under it.
+        </p>
+        <p className="doc-p">
+          Drag it where you want it, and pinch or scroll on it to size it. D dims it, L lets clicks
+          through to the app below, and Escape closes it. Five can be in sight at once. The Window
+          menu brings them all back, or closes them.
+        </p>
+      </Section>
+      <Section id="for" title="Say what each picture is for" fragment={<Captioned {...said} />}>
+        <p className="doc-p">
+          On a board, choose a picture and press Take…, or W. Press a word, add a line of your own,
+          and both stand under the picture as its caption, also when you present the board and in
+          its PDF.{" "}
+          <a className="doc-link" href="/agents#for">
+            An agent you allow reads them too
+          </a>
+          .
+        </p>
+      </Section>
+      <Section id="screenshots" title="Screenshots of one app" fragment={<Stack />}>
+        <p className="doc-p">
+          Taken one soon after another, they stand in the Inbox as one stack. Open it to see them in
+          the order you took them. When you sort, one key files them all, or go One by One.
+        </p>
+      </Section>
+      <Section id="project" title="One project at a time">
+        <p className="doc-p">
+          Right-click a collection and choose Save New Items Here. What you save goes there, until
+          you choose it again.
+        </p>
+      </Section>
+      <Section id="maker" title="Who made it">
+        <p className="doc-p">
+          Squurl keeps the maker a file or a page names, under the title. Press the name to see
+          everything by them. A board’s PDF can end with its credits: each picture with its title,
+          its maker and its site.
         </p>
       </Section>
     </Guide>

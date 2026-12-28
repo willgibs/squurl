@@ -8,7 +8,7 @@ import { readChanges, readRelease, shippedChanges } from "../build/release.ts";
 import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
 import { Download } from "./download.tsx";
-import { Agents, Guides, IPhone, Privacy } from "./guides.tsx";
+import { Agents, Guides, IPhone, Privacy, Work } from "./guides.tsx";
 import { Home, NEEDS } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
@@ -52,12 +52,22 @@ const PAGES: Record<PageKey, Page> = {
     path: "/privacy",
     body: () => <Privacy />,
   },
+  work: {
+    title: "At work · Squurl",
+    description: "Having what you saved beside you while you make something.",
+    path: "/work",
+    body: (parts) => (parts ? <Work said={parts.said} /> : <NotDrawn />),
+  },
   agents: {
     title: "Agent apps · Squurl",
     description: "Setting up agent apps with Squurl.",
     path: "/agents",
     body: (parts) =>
-      parts ? <Agents pairing={parts.pairing} session={parts.session} /> : <NotDrawn />,
+      parts ? (
+        <Agents pairing={parts.pairing} session={parts.session} said={parts.said} />
+      ) : (
+        <NotDrawn />
+      ),
   },
   iphone: {
     title: "iPhone · Squurl",

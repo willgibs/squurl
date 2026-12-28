@@ -26,6 +26,13 @@ export interface Picks {
   /** In no collection, so in the Inbox, whatever their category says. */
   inbox: string[];
   /**
+   * Screenshots of one app, in the order they were taken, a little apart: in the Inbox they are one
+   * stack. `order` has them the other way round, side by side.
+   */
+  screenshots: { app: string; pictures: string[] }[];
+  /** Who made what is on a picture: only names that stand on the pictures themselves. */
+  makers: Record<string, string[]>;
+  /**
    * A picture's own title or tags, where the set's no longer say what it shows, and the words in
    * it, where the Mac misreads them.
    */
@@ -53,6 +60,11 @@ export interface Picks {
     beside: string[];
     /** The board shown large. Its last picture is put into the first row, between two others. */
     board: string;
+    /**
+     * The board whose pictures say what they are there for, and those the page goes through, one
+     * after another, with what an agent reads of each.
+     */
+    said: { board: string; pictures: string[] };
   };
   /** The README's two pictures: an item opened, and a search for a color. */
   readme: { open: string; color: string };
@@ -75,6 +87,7 @@ export const PICKS: Picks = {
     space-04 space-13 type-20 prod-16 prod-18 ui-42 flora-03 pack-28 comp-25 illus-25
     flora-01 brand-19 prod-06 space-14 ui-39 print-29 comp-21 loop-02 illus-20 line-22
     prod-08 space-12 line-24 ui-26 prod-17 line-25 space-11 ui-21 prod-12 brand-13
+    ui-46 ui-45 ui-44 ui-43
     print-34 glass-23 mat-23 space-09 line-23 prod-05 type-16 line-21 ui-38 brand-18
     prod-09 ui-22 brand-11 pack-26 food-03 dith-08 print-33 flora-02 ui-29 type-12
     prod-01 pack-23 ui-31 prod-04 print-28 ui-30 prod-07 print-26 flora-05 pack-21
@@ -135,7 +148,16 @@ export const PICKS: Picks = {
   // Sort offers Spirals for it and goes on to the rose courtyard, the one of these that looks most
   // like it, with Spaces. For the other four it offers nothing: they stand as near to one
   // collection as to another, as many pictures do.
-  inbox: ["flora-01", "space-09", "flora-02", "illus-20", "prod-07", "glass-23"],
+  inbox: [
+    ...["flora-01", "space-09", "flora-02", "illus-20", "prod-07", "glass-23"],
+    ...["ui-43", "ui-44", "ui-45", "ui-46"],
+  ],
+  screenshots: [{ app: "Harbor", pictures: ["ui-43", "ui-44", "ui-45", "ui-46"] }],
+  makers: {
+    Halden: ["prod-10", "loop-02", "prod-12", "ui-21", "ui-27"],
+    Orsund: ["prod-01", "ui-41"],
+    "Ostra Press": ["print-20"],
+  },
   // The words as they are lettered in the scenes, where glass, metal, cloth or an angle hides them.
   fix: {
     "brand-19": {
@@ -198,28 +220,38 @@ export const PICKS: Picks = {
       text: "orsund\nWatches\nMovement\nService\nVisit\nNothing\nto charge\nSeventeen jewels, because steel on\nsteel wears out and ruby does not.\nBalance\nTrain\nBridges\nThe dial, in\none green\n39 mm, steel\nGlass\nSapphire, both sides\n200 m\n72 h\nBook a visit",
     },
   },
-  // A few words, colors and an arrow on two of them, as a designer would add. The home page moves
+  // A few words, colors and an arrow on two of them, as a designer would add, and on the first what
+  // each picture is there for: the home page shows what an agent reads of it. The home page moves
   // the lamp about on "Late light" and shows its pictures only.
   boards: [
     {
       name: "Green, going round",
       age: 0.5 * DAY,
       blocks: [
-        // The stair as tall as the two rows beside it.
-        { layout: "rows", at: { x: 0, y: 0 }, scale: 2.0389, pictures: ["space-04"] },
-        { layout: "columns", at: { x: 661, y: 0 }, pictures: ["mat-23", "prod-01"] },
-        { layout: "columns", at: { x: 661, y: 395 }, pictures: ["pack-23", "print-24"] },
+        // The stair as tall as the two rows beside it, with the captions of the upper one.
+        { layout: "rows", at: { x: 0, y: 0 }, scale: 2.1074, pictures: ["space-04"] },
+        { layout: "rows", at: { x: 683, y: 0 }, pictures: ["mat-23"] },
+        { layout: "rows", at: { x: 1015, y: 0 }, pictures: ["prod-01"] },
+        { layout: "rows", at: { x: 683, y: 421 }, pictures: ["pack-23"] },
+        { layout: "rows", at: { x: 1015, y: 421 }, pictures: ["print-24"] },
       ],
+      takes: {
+        "space-04": { kinds: ["layout"], words: "everything turns around one point" },
+        "mat-23": { kinds: ["color"], words: "the green, with brass as a thin line" },
+        "prod-01": { kinds: ["detail"], words: "one orange hand, all else quiet" },
+        "pack-23": { kinds: ["type"], words: "a narrow serif on a plain label" },
+        "print-24": { kinds: ["not_this"], words: "the wax seal, too solemn" },
+      },
       words: [
         // On the bare foot of the stair's picture.
-        { x: 34, y: 648, w: 580, h: 100, text: "Going round", size: "xl", face: "serif" },
-        { x: 661, y: -84, w: 270, h: 33, text: "Green wants a little brass." },
+        { x: 34, y: 674, w: 580, h: 100, text: "Going round", size: "xl", face: "serif" },
+        { x: 683, y: -84, w: 270, h: 33, text: "Green wants a little brass." },
       ],
       // The stair's own.
-      colors: down(["#ebd3b0", "#2e5a39", "#5b7a5a", "#7d6a3e"], { x: -96, h: 774 }),
+      colors: down(["#ebd3b0", "#2e5a39", "#5b7a5a", "#7d6a3e"], { x: -96, h: 800 }),
       // To the brass in the malachite's corner. It stays on the bare board, where its line takes
       // the ink that reads by day and by night: over a picture it would keep the board's.
-      arrows: [{ x: 936, y: -67, w: 24, h: 59, start: "top_left", bend: -0.35 }],
+      arrows: [{ x: 958, y: -67, w: 24, h: 59, start: "top_left", bend: -0.35 }],
     },
     {
       name: "Daylight",
@@ -302,6 +334,7 @@ export const PICKS: Picks = {
     shelves: ["Spaces", "Products"],
     beside: ["mat-23", "brand-11", "prod-01"],
     board: "Late light",
+    said: { board: "Green, going round", pictures: ["mat-23", "prod-01", "print-24"] },
   },
   readme: { open: "space-04", color: "#f72652" },
 };

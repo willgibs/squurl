@@ -766,7 +766,6 @@ main > section + section {
   isolation: isolate;
 }
 
-.kept .tip,
 #table .tip {
   left: 0;
   top: 0;
@@ -777,7 +776,7 @@ main > section + section {
   z-index: 3;
 }
 
-/* ---- Agents: two plates, each with one of the app's own parts ---- */
+/* ---- Agents: a board, and beside it what an agent reads of the picture in its middle ---- */
 
 .pairs {
   display: grid;
@@ -797,21 +796,37 @@ main > section + section {
   height: 520px;
 }
 
-.plate > div {
-  position: relative;
-  max-width: calc(100% - 32px);
+.said {
+  background: var(--sq-ground);
 }
 
-/* The list lies on the ground of Settings, which it is part of. */
-.list {
-  width: 520px;
-  padding: 18px 20px 20px;
-  border-radius: 16px;
-  background: var(--sq-ground);
-  box-shadow:
-    var(--sheet-edge),
-    0 24px 60px -20px rgba(20, 20, 30, 0.34),
-    0 6px 16px -8px rgba(20, 20, 30, 0.16);
+/* Its zero is a little under the plate's middle; `--x` and `--y` are the point that lies there. */
+.lies {
+  --z: 0.9;
+  position: absolute;
+  inset: calc(50% + 16px) auto auto 50%;
+}
+
+.lies .sq-board__world {
+  transform: translate(calc(var(--x) * var(--z) * -1px), calc(var(--y) * var(--z) * -1px))
+    scale(var(--z));
+  transform-origin: 0 0;
+  transition: transform 1.1s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* The one that is read: the app's own ring, as around a chosen picture. */
+.lies [data-heard]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--sq-text-primary);
+  border-radius: 12px;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.lies [data-now]::after {
+  opacity: 1;
 }
 
 /* ---- Yours: words alone, in three columns with a hairline between them ---- */
@@ -1069,36 +1084,6 @@ main > section + section {
   margin-left: -630px;
 }
 
-.part .sq-activity {
-  margin: 0;
-}
-
-.part .sq-activity-row[data-near] {
-  background: var(--sq-fill-current);
-}
-
-.part .sq-activity-row[data-near] .sq-activity-undo {
-  opacity: 1;
-}
-
-.part .sq-pairing {
-  position: static;
-  box-sizing: border-box;
-  transform: none;
-}
-
-/* Whole, on two lines if it must. */
-.part .sq-pairing-path {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* On a phone a level's words can take three lines: they keep off the row's edges. */
-.part .sq-pairing-level {
-  box-sizing: border-box;
-  padding-block: 10px;
-}
-
 /* ---- Narrower ---- */
 
 @media (max-width: 1199px) {
@@ -1342,8 +1327,8 @@ main > section + section {
     padding: 16px 0;
   }
 
-  .list {
-    padding: 12px 12px 14px;
+  .said {
+    height: 420px;
   }
 
   .rise {
@@ -1365,20 +1350,6 @@ main > section + section {
 
   .part .sq-board-controls {
     zoom: 0.86;
-  }
-
-  /* A finger has no pointer to rest on a row, so its Undo makes room for the words. */
-  .part .sq-activity-row:not([data-near]) .sq-activity-undo {
-    display: none;
-  }
-
-  .part .sq-activity-time {
-    min-width: 52px;
-  }
-
-  .part .sq-activity-words,
-  .part .sq-activity-who .sq-agents-sub {
-    white-space: normal;
   }
 }
 

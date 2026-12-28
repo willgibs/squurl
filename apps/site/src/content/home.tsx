@@ -1,9 +1,10 @@
 // The home page (docs/design/site.md). Its own words are here; every part of the app in it, and
 // every picture, name and count, comes from the app and its sample library (build/parts).
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import type { Parts, Picture } from "../build/parts/parts.tsx";
+import type { Parts } from "../build/parts/parts.tsx";
 import { Layout, released, Ways } from "./chrome.tsx";
 import { AppIcon, DownloadGlyph, Pointer } from "./icons.tsx";
+import { Reading, Saved } from "./reading.tsx";
 import samples from "./samples.json" with { type: "json" };
 
 export const HEADLINE = "Keep what catches your eye.";
@@ -46,33 +47,6 @@ const vars = (values: Record<`--${string}`, string>): CSSProperties => values as
 function Part({ html }: { html: string }): ReactElement {
   // biome-ignore lint/security/noDangerouslySetInnerHtml: the app's own markup, drawn in the build
   return <div className="holds" dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
-/** A sample picture, small (320 px wide) or as a card has it (640 px). */
-function Saved({
-  picture: { file, ratio },
-  size = "small",
-  className,
-  style,
-}: {
-  picture: Pick<Picture, "file" | "ratio">;
-  size?: "small" | "grid";
-  className?: string;
-  style?: CSSProperties;
-}): ReactElement {
-  const width = size === "small" ? 320 : 640;
-  return (
-    <img
-      className={className}
-      style={style}
-      src={`/samples/${size}/${file}.webp`}
-      width={width}
-      height={Math.round(width * ratio)}
-      alt=""
-      loading="lazy"
-      decoding="async"
-    />
-  );
 }
 
 /** What a panel lies on, by day and by night. The page's first is fetched at once. */
@@ -171,7 +145,11 @@ function Hero(): ReactElement {
 const WAYS = [
   { way: "color", name: "A color", says: "Pick one, and the closest matches come first." },
   { way: "word", name: "A word", says: "In a title, a tag or the picture itself." },
-  { way: "like", name: "Another picture", says: "More Like This finds what looks like it." },
+  {
+    way: "like",
+    name: "Another picture",
+    says: "More Like This, or drop one on the search.",
+  },
 ] as const;
 
 /** The answers' own pictures, set as the script sets them, each under the shortest column. */
@@ -450,43 +428,49 @@ function Boards({ parts }: { parts: Parts }): ReactElement {
 }
 
 function Agents({ parts }: { parts: Parts }): ReactElement {
+  const { board, read } = parts.said;
+  const [first] = read;
   return (
     <section className="agents" id="agents">
-      <h2 className="heading">An agent gets only what you give it.</h2>
-      <div className="pairs">
+      <h2 className="heading">An agent gets the picture, and what you saw in it.</h2>
+      <div className="pairs" id="said">
         <div>
           <div
-            className="plate gate"
+            className="plate said"
             role="img"
-            aria-label="Squurl’s question when an app asks to connect: Read, Add or Organize, then Don’t Allow or Allow."
+            aria-label={`A board named ${samples.said.board}. Under each picture stands what it is there for: “${first?.lead} · ${first?.words}”.`}
           >
-            <Ground name="ridge" />
-            <div inert>
-              <Part html={parts.pairing} />
+            <div
+              className="lies"
+              style={vars({ "--x": String(first?.x), "--y": String(first?.y) })}
+              data-at={JSON.stringify(read.map(({ x, y }) => [x, y]))}
+              inert
+            >
+              <Part html={board} />
             </div>
           </div>
-          <h3 className="sub">Off until you turn it on</h3>
+          <h3 className="sub">Say what each picture is for</h3>
           <p className="text">
-            Each app asks by name, and you choose what it may do. None can delete: at most it moves
-            items to the Trash, where they stay for 30 days.
+            Its color, its type, its layout, or a line of your own. Not This says what to leave.
           </p>
         </div>
         <div>
           <div
-            className="plate kept"
-            id="kept"
+            className="plate"
             role="img"
-            aria-label="Squurl’s list of what an agent did, with an undo beside each change."
+            aria-label="What an agent reads of one of them: the picture, what it is there for, and its colors with their shares."
           >
-            <Ground name="valley" />
-            <div className="list" inert>
-              <Part html={parts.activity} />
-              <Pointer className="tip" />
+            <Ground name="ridge" />
+            <div className="reads" inert>
+              {read.map((one, i) => (
+                <Reading key={one.file} read={one} first={i === 0} />
+              ))}
             </div>
           </div>
-          <h3 className="sub">Every change is listed</h3>
+          <h3 className="sub">An agent reads the same</h3>
           <p className="text">
-            Searches and reads are listed too, as counts. Undo one change, or a whole session.
+            The picture, your words and its colors. Agents are off until you turn them on, and every
+            change they make is listed and can be undone.
           </p>
         </div>
       </div>
@@ -539,7 +523,7 @@ const ASKED: readonly { asks: string; answer: ReactNode }[] = [
   {
     asks: "What can an agent see and do?",
     answer:
-      "Nothing, until you turn agents on and allow the app. After that it can read, add or organize, whichever you chose. What it reads it may send to its own service, under that service’s terms.",
+      "Nothing, until you turn agents on and allow the app. After that it can read, add or organize, whichever you chose. None can delete: at most it moves items to the Trash, where they stay for 30 days. What it reads it may send to its own service, under that service’s terms.",
   },
   {
     asks: "Why does macOS stop it the first time?",

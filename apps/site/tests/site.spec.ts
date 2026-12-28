@@ -16,12 +16,21 @@ import { demoFrame, stillHand, tabKey, yours } from "./live.ts";
 import { fixturePort } from "./port.ts";
 import { seen } from "./seen.ts";
 
-const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/changes"] as const;
+const ROUTES = [
+  "/",
+  "/privacy",
+  "/agents",
+  "/iphone",
+  "/work",
+  "/guides",
+  "/download",
+  "/changes",
+] as const;
 const SECTIONS = [
   "Find it by whatever you remember.",
   "Save it now. Place it later.",
   "Lay it out on a board.",
-  "An agent gets only what you give it.",
+  "An agent gets the picture, and what you saw in it.",
   "It is yours, and it stays yours.",
   "Questions",
   "Start with one picture.",
@@ -459,6 +468,8 @@ const NARROW_PASS: [route: string, width: number][] = [
   ["/", 768],
   ["/agents", 1440],
   ["/agents", 390],
+  ["/work", 1440],
+  ["/work", 390],
   ["/iphone", 390],
   ["/privacy", 390],
 ];

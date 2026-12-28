@@ -15,6 +15,7 @@ const GUIDES = {
     "Let your AI agent work with your library",
     "Connect an app",
     "Things to ask",
+    "Say what each picture is for",
     "What an agent can do",
     "What it cannot do",
     "Undo what it did",
@@ -25,6 +26,14 @@ const GUIDES = {
     "Set it up",
     "What it needs",
     "If something does not arrive",
+  ],
+  "/work": [
+    "Work with what you saved",
+    "Keep a picture in sight",
+    "Say what each picture is for",
+    "Screenshots of one app",
+    "One project at a time",
+    "Who made it",
   ],
   "/privacy": [
     "Your library stays on your Mac",
@@ -69,6 +78,7 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
     "Needs Read",
     "Needs Organize",
     "Needs Organize",
+    "Needs Read",
     "Needs Organize",
   ]);
   await expect(main.locator(".guide-ask").first()).toHaveText(
@@ -80,6 +90,10 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
   await expect(main.locator(".guide-mini li")).toHaveText(
     ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy Setup`),
   );
+  // What an agent reads is what the sample library's board says under that picture.
+  await expect(main.locator(".read")).toHaveCount(1);
+  await expect(main.locator(".read-lead")).toHaveText("Color");
+  await expect(main.locator(".read-colors li")).toHaveText(Array(4).fill(/^#[0-9a-f]{6}\d+%$/));
   // The app's own request, with its own words: the three levels a person chooses from.
   await expect(main.locator(".consent-plate .sq-pairing-level")).toHaveText([
     /^Read/,
@@ -331,6 +345,9 @@ for (const [name, url, width, scheme] of [
   ["iphone-1440-dark", "/iphone", 1440, "dark"],
   ["iphone-390-light", "/iphone", 390, "light"],
   ["iphone-shortcut-1440-light", `${FIXTURE}/iphone`, 1440, "light"],
+  ["work-1440-light", "/work", 1440, "light"],
+  ["work-1440-dark", "/work", 1440, "dark"],
+  ["work-390-light", "/work", 390, "light"],
   ["privacy-1440-light", "/privacy", 1440, "light"],
   ["privacy-1440-dark", "/privacy", 1440, "dark"],
   ["privacy-390-light", "/privacy", 390, "light"],
@@ -354,7 +371,7 @@ for (const [name, url, width, scheme] of [
   });
 }
 
-test("/guides answers without JavaScript, lists the three guides in order and ends on What’s new", async ({
+test("/guides answers without JavaScript, lists the guides in order and ends on What’s new", async ({
   browser,
 }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
@@ -374,14 +391,16 @@ test("/guides answers without JavaScript, lists the three guides in order and en
   await expect(main.locator("h1")).toHaveText("Guides");
   await expect(main.locator("h2 a")).toHaveText([
     "Save from your iPhone",
+    "Work with what you saved",
     "Let your AI agent work with your library",
     "Your library stays on your Mac",
   ]);
   expect(
     await main.locator("h2 a").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
-  ).toEqual(["/iphone", "/agents", "/privacy"]);
+  ).toEqual(["/iphone", "/work", "/agents", "/privacy"]);
   await expect(main.locator("section p")).toHaveText([
     "Share a picture or a link on your iPhone, and it arrives in Squurl on your Mac.",
+    "Keep a picture in sight over any app, say what each one is for, and file the screenshots of one app together.",
     "Connect an agent app, choose what it can do, and see and undo what it did.",
     "What Squurl keeps, the three things it fetches, and who can see what.",
   ]);

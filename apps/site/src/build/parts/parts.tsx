@@ -1,7 +1,7 @@
 // The app's own parts, drawn while the page is built (worker.mjs) and handed over as HTML: the
 // search and its colors, the Inspector, Sort's bar, an open board, the pairing request and what an
 // agent did. The page adds no words and no shapes to them; client/home.css only gives them a place.
-import type { Item } from "@squurl/api/types";
+import type { BoardID, Item } from "@squurl/api/types";
 import {
   BoardPage,
   BoardSession,
@@ -20,7 +20,7 @@ import {
   startPlaces,
   usePictureCaptions,
 } from "@squurl/app/parts";
-import { type Condition, ItemRecords } from "@squurl/data";
+import { type ActivitySession, type Condition, ItemRecords } from "@squurl/data";
 import { ActivityPage, PairingPanel, ToastProvider, TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -183,10 +183,10 @@ function sort(f: Facts, { core, store, state }: Sorted): ReactElement {
   );
 }
 
-/** The board as it is open, its last picture chosen, at the size and place the page shows it in. */
-async function board(f: Facts): Promise<HTMLElement> {
+/** A board as it is open; `chosen` has its last picture chosen, with the bar that brings. */
+async function board(f: Facts, id: BoardID, chosen: boolean): Promise<HTMLElement> {
   const records = new ItemRecords(f.core);
-  const session = await BoardSession.open(f.board, {
+  const session = await BoardSession.open(id, {
     client: f.core,
     records,
     done: nothing,
@@ -199,7 +199,7 @@ async function board(f: Facts): Promise<HTMLElement> {
   await records.want(session.engine.doc.items.keys());
   const drawing = boardDrawing({ records, mediaOf, size: () => "small", isMissing: () => false });
   const last = [...session.engine.doc.nodes.values()].sort((a, b) => a.z - b.z).at(-1);
-  if (last) session.engine.select([last.id]);
+  if (last && chosen) session.engine.select([last.id]);
   // In the middle of the panel, which the page keeps it in at every width.
   const wide = Math.max(...[...session.engine.doc.nodes.values()].map((n) => n.x + n.w));
   const left = Math.round((SIZE.width - wide * ZOOM) / 2);
@@ -246,15 +246,31 @@ async function board(f: Facts): Promise<HTMLElement> {
       onLeftAt={nothing}
     />,
     ".sq-board-page",
-    ".sq-board-count",
+    chosen ? ".sq-board-count" : ".sq-take",
   );
   // The library that opens beside it is there, shut: nobody sees it here.
   page.querySelector(".sq-board-library")?.remove();
   document.body.replaceChildren();
   return page;
 }
+
+/** What lies on the board whose pictures say what they are for; each the page goes to has its number. */
+async function said(f: Facts): Promise<string> {
+  const world = (await board(f, f.said, false)).querySelector<HTMLElement>(".sq-board__world");
+  if (!world) throw new Error("the board drew nothing that lies on it");
+  // The page moves it, and says how near it is seen.
+  world.style.removeProperty("transform");
+  for (const [i, { item }] of f.heard.entries())
+    world
+      .querySelector(`img[src$="/${fileOf(item)}.webp"]`)
+      ?.closest(".sq-node")
+      ?.setAttribute("data-heard", String(i));
+  world.querySelector('[data-heard="0"]')?.setAttribute("data-now", "");
+  return within(['class="up sq-board"'], world);
+}
+
 /** Settings › Activity, of which the page shows the list. */
-const activity = (sessions: Facts["before"]): ReactElement => (
+const activity = (sessions: ActivitySession[]): ReactElement => (
   <ActivityPage
     sessions={sessions}
     undoing={new Set()}
@@ -364,18 +380,7 @@ export async function renderParts() {
     });
   }
 
-  const listed = (sessions: Facts["before"]) =>
-    drawn(activity(sessions), ".sq-activity-panel", ".sq-activity-undo");
-  const before = await listed(f.before);
-  // What an agent changed, without what it only looked at.
-  const session = await listed(
-    f.before.slice(0, 1).map((s) => ({ ...s, changes: s.changes.filter((c) => !c.read) })),
-  );
-  const after = await listed(f.after);
-  // The change as it reads once undone lies beside itself, unseen until it is.
-  const undone = after.querySelector(".sq-activity-row") as HTMLElement;
-  undone.setAttribute("hidden", "");
-  before.querySelector(".sq-activity-row")?.after(undone.cloneNode(true));
+  const session = await drawn(activity([f.session]), ".sq-activity-panel", ".sq-activity-undo");
 
   return {
     followed: pictureOf(f.followed),
@@ -398,7 +403,19 @@ export async function renderParts() {
     },
     steps,
     shelves: f.shelves,
-    board: within([], await board(f)),
+    board: within([], await board(f, f.board, true)),
+    said: {
+      board: await said(f),
+      // The middle of each picture, its caption with it.
+      read: f.heard.map(({ item, node, ...reading }) => ({
+        ...reading,
+        ...pictureOf(item),
+        name: itemLabel(item),
+        maker: item.author,
+        x: Math.round(node.x + node.w / 2),
+        y: Math.round(node.y + node.h / 2) + 13,
+      })),
+    },
     pairing: within(
       [],
       await drawn(
@@ -416,7 +433,6 @@ export async function renderParts() {
         ".sq-pairing-allow",
       ),
     ),
-    activity: within(ACTIVITY, before),
     session: within(ACTIVITY, session),
   };
 }
