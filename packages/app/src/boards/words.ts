@@ -7,6 +7,12 @@ type Named = Pick<Board, "name">;
 
 export const createdBoard = (count: number): string =>
   count === 0 ? "Created a board" : `Added ${plural(count, "item")} to a new board`;
+export const boardOfPicks = (count: number): string => `Made a board of ${plural(count, "pick")}`;
+/** What a board of picks is called until somebody names it: as long as a name may be. */
+export const picksName = (board: string): string => {
+  const name = [...`Picks from ${board}`];
+  return name.length > 200 ? `${name.slice(0, 199).join("")}…` : name.join("");
+};
 export const addedToBoard = (count: number, board: Named): string =>
   `Added ${plural(count, "item")} to ${displayName(board)}`;
 export const renamedBoard = (was: Named, now: Named): string =>

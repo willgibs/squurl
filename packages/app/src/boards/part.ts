@@ -5,6 +5,7 @@ export type { BesideLibrary, BoardPanel } from "./BoardLibrary.tsx";
 export { BoardPage } from "./BoardPage.tsx";
 export { BoardsView } from "./BoardsView.tsx";
 export { boardDrawing } from "./draw.tsx";
+export { withThings } from "./picks.ts";
 export { BoardSession } from "./session.ts";
 export { TrashedBoards } from "./TrashedBoards.tsx";
 export { throughBoard } from "./way.ts";

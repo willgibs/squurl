@@ -1868,6 +1868,7 @@ export function Shell({
             hideWindowButtons={host.hideWindowButtons}
             presentingBoard={host.presentingBoard}
             toast={toast}
+            create={createBoard}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
             onLeftAt={(v, size) =>
               shownBoard && setLookedAt(leftAt(lookedAt, shownBoard.id, v, size))
