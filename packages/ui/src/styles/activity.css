@@ -108,6 +108,31 @@
   .sq-activity-words {
     max-width: 100%;
   }
+  /* The whole line opens its items; its Undo lies over it. */
+  .sq-activity-row {
+    position: relative;
+  }
+  .sq-activity-open {
+    display: flex;
+    max-width: 100%;
+    text-align: start;
+    outline: none;
+  }
+  .sq-activity-open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--sq-radius-row);
+  }
+  .sq-activity-open:focus-visible::after {
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-activity-open:active::after {
+    background: var(--sq-fill-current);
+  }
+  .sq-activity-row .sq-button {
+    position: relative;
+  }
   .sq-activity-row[data-undone] .sq-activity-words {
     color: var(--sq-text-secondary);
   }
@@ -184,7 +209,7 @@
   }
   /* In a narrow page words without a note under them may take its line. */
   @container sq-agents (width < 516px) {
-    .sq-activity-words:only-child {
+    .sq-activity-text:not(:has(> .sq-agents-sub)) .sq-activity-words {
       display: -webkit-box;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;

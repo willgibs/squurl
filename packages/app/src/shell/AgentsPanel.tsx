@@ -1,7 +1,13 @@
 // What the agents button opens: the apps that are connected, what they did since this window opened,
 // with Undo on a change, and Pause; with none connected, that, and the way to connect one.
 import type { UndoTarget } from "@squurl/api/types";
-import { type ActivityChange, type ActivityStore, undoKey } from "@squurl/data";
+import {
+  type ActivityChange,
+  type ActivitySession,
+  type ActivityStore,
+  type ChangeCondition,
+  undoKey,
+} from "@squurl/data";
 import {
   AgentMark,
   Button,
@@ -24,6 +30,7 @@ import type { AgentsAtWork } from "./AgentsPopover.tsx";
 import { ACTIVITY_KEPT, agentAgo, agentRowWords, undoRefused } from "./agentDid.ts";
 import { useActivity } from "./agentStores.ts";
 import { idleWords } from "./agentsIdle.ts";
+import { changeOfLine } from "./changeOfLine.ts";
 import { agentName } from "./messages.ts";
 
 /** One thing agent apps did, ready to show. */
@@ -34,6 +41,8 @@ interface AgentDone {
   who: string;
   /** A change and its undo; null for a batch of reads only. */
   change: { undo: UndoTarget; undone?: "you" | "app" | undefined; pending: boolean } | null;
+  /** The items it speaks of, where it speaks of any. */
+  opens: ChangeCondition | null;
 }
 
 /**
@@ -61,8 +70,14 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
   const seen = watch?.getSnapshot().rows ?? [];
   const changes = new Map<string, ActivityChange>();
   const sessions = (activity.snap?.sessions ?? []).filter((s) => s.clientKind !== "app");
+  const opened = new Map<string, readonly [ActivityChange, ActivitySession]>();
   for (const s of sessions)
-    for (const c of s.changes) for (const id of c.whole?.parts ?? [c.id]) changes.set(id, c);
+    for (const c of s.changes) {
+      for (const id of c.whole?.parts ?? [c.id]) changes.set(id, c);
+      // Here each act of a line of many is a line of its own.
+      for (const id of c.whole?.parts ?? c.run ?? [c.id])
+        opened.set(id, [c.run ? { ...c, id, run: [id] } : c, s]);
+    }
   const now = watch?.now() ?? Date.now();
   const rows: AgentDone[] = [];
   for (const r of seen) {
@@ -75,9 +90,12 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
       : r.activityId
         ? { kind: "activity", id: r.activityId }
         : null;
+    const words = agentRowWords(r, c);
+    const line = r.activityId && opened.get(r.activityId);
     rows.push({
       key: r.key,
-      words: agentRowWords(r, c),
+      words,
+      opens: line ? changeOfLine(...line, words) : null,
       who: `${agentName(r.clientName)} · ${agentAgo(now - r.at)}`,
       change:
         undo && !r.read
@@ -127,8 +145,8 @@ function useDone({ client, watch, open, onUndone, notice }: AgentsAtWork): {
 /** The popover (w6), inside the toolbar's popover root. */
 export interface AgentsPanelProps {
   agents: AgentsAtWork;
-  /** Settings, on one of the two pages about agents. */
-  onOpenPage: (page: "agents" | "activity") => void;
+  /** Settings, on one of the two pages about agents, or the items that a line speaks of. */
+  onOpenPage: (page: "agents" | "activity" | ChangeCondition) => void;
   anchor: ComponentProps<typeof PopoverContent>["anchor"];
   finalFocus: ComponentProps<typeof PopoverContent>["finalFocus"];
 }
@@ -216,7 +234,7 @@ export function AgentsPanel({
             </h3>
             <ul className="sq-shell-agents-done" aria-labelledby={label}>
               {rows.map((r) => (
-                <Done key={r.key} row={r} onUndo={undo} />
+                <Done key={r.key} row={r} onUndo={undo} onOpen={onOpenPage} />
               ))}
             </ul>
           </>
@@ -242,15 +260,29 @@ export function AgentsPanel({
 function Done({
   row,
   onUndo,
+  onOpen,
 }: {
   row: AgentDone;
   onUndo: (target: UndoTarget) => void;
+  onOpen: (change: ChangeCondition) => void;
 }): ReactElement {
   const c = row.change;
+  const { opens } = row;
   return (
     <li className="sq-shell-agents-row" data-pending={c?.pending ? "" : undefined}>
       <span className="sq-shell-agents-text">
-        <span className="sq-shell-agents-words">{row.words}</span>
+        {opens ? (
+          <button
+            type="button"
+            className="sq-unbutton sq-activity-open"
+            tabIndex={0}
+            onClick={() => onOpen(opens)}
+          >
+            <span className="sq-shell-agents-words">{row.words}</span>
+          </button>
+        ) : (
+          <span className="sq-shell-agents-words">{row.words}</span>
+        )}
         <span className="sq-shell-agents-who">{row.who}</span>
       </span>
       {c === null ? null : c.undone ? (

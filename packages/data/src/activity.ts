@@ -107,6 +107,11 @@ export interface ActivityChange {
   /** A read (how many calls and items): it changed nothing and has no undo. */
   read?: ActivityRead;
   /**
+   * How many items it changed, where they can be found by it: absent for one that changed none, and
+   * where its record went with an item that was deleted forever.
+   */
+  items?: number;
+  /**
    * Folders that were brought in, or an undo of that. `parts`: the activities it was recorded in,
    * newest first. It is undone by its batch, never by one of them. Its `id` is that of the first,
    * which stays while more come.
@@ -550,6 +555,7 @@ export class ActivityStore {
             }
           : {}),
         ...(a.read ? { read: a.read } : {}),
+        ...itemsOf([a]),
       });
     }
     for (const { in: changes, at, parts } of wholes.values())
@@ -689,7 +695,17 @@ function runOf(
         }
       : {}),
     run: parts.map((a) => a.id),
+    ...itemsOf(parts),
   };
+}
+
+/** How many items these changed that they still find (`ActivityChange.items`). */
+function itemsOf(parts: readonly Activity[]): Pick<ActivityChange, "items"> {
+  const items = parts.reduce(
+    (n, a) => n + (a.cannotUndo === "deleted_forever" ? 0 : (a.touched?.items ?? 0)),
+    0,
+  );
+  return items > 0 ? { items } : {};
 }
 
 /** The one change that all of `parts` are, newest first. */
@@ -728,6 +744,7 @@ function wholeOf(
         }
       : {}),
     whole: { batchId: first.batchId, parts: parts.map((a) => a.id), items },
+    ...itemsOf(parts),
   };
 }
 

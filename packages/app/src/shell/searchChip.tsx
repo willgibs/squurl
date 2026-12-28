@@ -11,7 +11,7 @@ import {
   sortConditions,
 } from "@squurl/data";
 import { AgentMark, Icon, Tooltip } from "@squurl/ui";
-import { CalendarDays, TagIcon, TagX, X } from "lucide-react";
+import { CalendarDays, History, TagIcon, TagX, X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { CollectionPicture } from "../collections/CollectionPicture.tsx";
 import { roomOn } from "../grid/tile.ts";
@@ -62,6 +62,8 @@ export function chipIcon(c: Condition, ctx: ChipContext): ReactElement {
       return <CollectionPicture id={c.id} />;
     case "batch":
       return <AgentMark size={14} />;
+    case "change":
+      return <Icon icon={History} size={14} />;
     case "kinds":
       return <Icon icon={KIND_ICONS[c.kinds[0] ?? "image"]} size={14} />;
     case "added":
@@ -90,6 +92,7 @@ export const isGone = (c: Condition, gone: ChipContext["gone"]): boolean =>
 export function chipTip(c: Condition, name: string, ctx: ChipContext): string {
   const was = isGone(c, ctx.gone) ? ctx.gone?.get((c as Named).id) : undefined;
   if (was) return `“${tagName({ name: was })}” was deleted`;
+  if (c.type === "change") return c.words;
   return c.type === "color" ? `#${colorHex(c.color)}` : chipText(c, name);
 }
 
@@ -101,6 +104,8 @@ export function chipName(c: Condition, ctx: ChipContext): string | null {
       return `Like ${ctx.like?.title || LIKE_UNTITLED}`;
     case "batch":
       return agentName(c.clientName);
+    case "change":
+      return "Activity";
     case "kinds":
       return kindsChip(c.kinds);
     case "tag":
@@ -119,6 +124,7 @@ export function chipText(c: Condition, name: string): string {
       return name === colorHex(c.color) ? `Color ${name}` : name;
     case "batch":
       return `From ${name}`;
+    case "change":
     case "like":
     case "tag":
     case "collection":

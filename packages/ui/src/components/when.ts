@@ -35,6 +35,13 @@ export function lastUsed(iso: string, now: number, timeZone?: string, locale?: s
   return shortDate(iso, timeZone, locale);
 }
 
+/** A day and a time: "Today, 9:38 PM", "Tuesday, 2:05 PM", "Nov 2, 9:12 AM". */
+export function dayAndTime(iso: string, now: number, timeZone?: string, locale?: string): string {
+  const day = lastUsed(iso, now, timeZone, locale);
+  const at = timeOfDay(Date.parse(iso), timeZone, locale);
+  return `${day === at ? "Today" : day}, ${at}`;
+}
+
 /** A day and short month in the person's locale ("Nov 12", "12 Nov"), as `lastUsed` writes a date. */
 export function shortDate(iso: string, timeZone?: string, locale?: string): string {
   const at = Date.parse(iso);

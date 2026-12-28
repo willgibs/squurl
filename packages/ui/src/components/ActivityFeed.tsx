@@ -16,7 +16,7 @@ import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { useRowsInView } from "./useRowsInView.ts";
-import { lastUsed, shortDate, timeOfDay } from "./when.ts";
+import { dayAndTime, shortDate, timeOfDay } from "./when.ts";
 
 // What agents did (board R8-6): the last session on the Agents page (option A) and the Activity page
 // behind "All Activity" (option B). Sessions sit under a small app tile with a header (app, when,
@@ -48,6 +48,8 @@ export interface ActivityChangeView {
   undid?: { command?: string | undefined; summary?: string | undefined } | undefined;
   /** A read: it changed nothing, so it has no Undo. */
   read?: { calls: number; items: number } | undefined;
+  /** How many items it changed; without them, or where they can no longer be found, no button. */
+  items?: number | undefined;
   /** It was recorded in several activities, and is undone by its session alone. */
   whole?: { items: number } | undefined;
   /** Some of it is undone, and the rest is not. */
@@ -75,6 +77,15 @@ export interface ActivityFeedProps {
   /** Undos on their way, as `activity:<id>` or `batch:<id>`: shown as pending, nothing undone yet. */
   undoing: ReadonlySet<string>;
   onUndo: (target: ActivityUndo) => void;
+  /**
+   * Opens the items a line speaks of, with its words: the line is a button then, where it speaks of
+   * any.
+   */
+  onOpen?:
+    | ((change: ActivityChangeView, of: ActivitySessionView, words: string) => void)
+    | undefined;
+  /** The line to start at, once it is there: the way back from its items. */
+  start?: string | null | undefined;
   /** What folders were brought in, by the batch, where that is known. */
   brought?: ReadonlyMap<string, BroughtIn> | undefined;
   /** error: the history could not be read; a panel with Try again, never "Nothing yet". */
@@ -132,12 +143,11 @@ export function sessionWhen(
   timeZone?: string,
   locale?: string,
 ): string {
-  const day = lastUsed(s.startedAt, now, timeZone, locale);
-  const at = time(s.startedAt, timeZone, locale);
+  const when = dayAndTime(s.startedAt, now, timeZone, locale);
   const n = s.changes.filter((c) => !c.read).length;
   const count = n === 0 ? "read only" : `${n} ${n === 1 ? "change" : "changes"}`;
   const paired = s.pairedAt ? `paired ${shortDate(s.pairedAt, timeZone, locale)}` : "";
-  const said = [`${day === at ? "Today" : day}, ${at}`, onlyWhole(s) ? "" : count, paired];
+  const said = [when, onlyWhole(s) ? "" : count, paired];
   return said.filter(Boolean).join(" · ");
 }
 
@@ -205,6 +215,10 @@ function UndoButton({
 const undoable = (s: ActivitySessionView) => s.changes.some((c) => !c.read && !c.undone);
 /** A change with its own Undo. An app's own undo has none: undoing it would redo the change. */
 const hasUndo = (c: ActivityChangeView) => !c.read && !c.undone && !c.undid && !c.whole;
+
+/** A change whose items its line opens. */
+const opens = ({ onOpen }: ActivityFeedProps, c: ActivityChangeView) =>
+  onOpen !== undefined && !c.read && (c.items ?? 0) > 0;
 
 const wordsOf = (c: ActivityChangeView, brought?: BroughtIn) =>
   c.undid
@@ -290,6 +304,20 @@ function Session({
               ? (["Partly undone", null, ""] as const)
               : null;
           const pending = !c.read && (sessionPending || props.undoing.has(`activity:${c.id}`));
+          const said = (
+            <>
+              {c.undid ? (
+                <Undo2
+                  className="sq-activity-undid"
+                  size={14}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                  focusable="false"
+                />
+              ) : null}
+              {words}
+            </>
+          );
           return (
             <li
               key={c.id}
@@ -306,18 +334,18 @@ function Session({
             >
               <span className="sq-activity-time">{time(c.at, props.timeZone, props.locale)}</span>
               <span className="sq-activity-text">
-                <span className="sq-activity-words">
-                  {c.undid ? (
-                    <Undo2
-                      className="sq-activity-undid"
-                      size={14}
-                      absoluteStrokeWidth
-                      aria-hidden="true"
-                      focusable="false"
-                    />
-                  ) : null}
-                  {words}
-                </span>
+                {opens(props, c) ? (
+                  <button
+                    type="button"
+                    className="sq-unbutton sq-activity-open"
+                    tabIndex={0}
+                    onClick={() => props.onOpen?.(c, s, words)}
+                  >
+                    <span className="sq-activity-words">{said}</span>
+                  </button>
+                ) : (
+                  <span className="sq-activity-words">{said}</span>
+                )}
                 {c.read ? (
                   <span className="sq-agents-sub">Reading changes nothing</span>
                 ) : undone ? (
@@ -360,17 +388,18 @@ interface OnPage {
   more?: boolean | undefined;
 }
 
-/** The next key with an Undo from one, down the list or up it. */
-function nextUndo(
-  { sessions, undoing }: ActivityFeedProps,
+/** The next key with a button from one, down the list or up it. */
+function nextButton(
+  props: ActivityFeedProps,
   [session, row]: readonly [number, number],
   dir: 1 | -1,
 ): string | undefined {
+  const { sessions, undoing } = props;
   for (let i = session, r = row + dir; i >= 0 && i < sessions.length; ) {
     const s = sessions[i] as ActivitySessionView;
     const c = s.changes[r];
     if (r === -1 && undoable(s)) return s.batchId;
-    if (c && hasUndo(c) && !undoing.has(`batch:${s.batchId}`)) return c.id;
+    if (c && (opens(props, c) || (hasUndo(c) && !undoing.has(`batch:${s.batchId}`)))) return c.id;
     r += dir;
     if (r < -1) r = (sessions[--i]?.changes.length ?? 0) - 1;
     else if (r >= s.changes.length) [i, r] = [i + 1, -1];
@@ -392,6 +421,18 @@ function Sessions(props: ActivityFeedProps & OnPage): ReactElement {
     [sessions],
   );
   const view = useRowsInView(list, rows, props.of !== undefined);
+  // Back from the items of a line, the page stands at that line, and the keys go on from it.
+  const { start } = props;
+  const started = useRef<string | null>(null);
+  useEffect(() => {
+    if (!start || started.current === start || !view.layout.index.has(start)) return;
+    started.current = start;
+    view.bring(start);
+    const row = list.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(start)}"]`);
+    const line = row?.querySelector<HTMLElement>(".sq-activity-open") ?? row;
+    line?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+  });
   return (
     <ul
       ref={list}
@@ -399,10 +440,10 @@ function Sessions(props: ActivityFeedProps & OnPage): ReactElement {
       data-hours={twelveHours(props.locale) ? "12" : "24"}
       style={{ "--sq-left-out": `${view.after}px` } as CSSProperties}
       onKeyDown={(e) => {
-        // The next Undo may be further on than what is drawn: Tab finds it there all the same.
+        // The next button may be further on than what is drawn: Tab finds it there all the same.
         const from = e.key === "Tab" && (e.target as Element).closest<HTMLElement>("[data-entry]");
         const place = from && view.layout.index.get(from.dataset.entry ?? "");
-        const next = place && nextUndo(props, place, e.shiftKey ? -1 : 1);
+        const next = place && nextButton(props, place, e.shiftKey ? -1 : 1);
         if (next) view.bring(next);
       }}
     >

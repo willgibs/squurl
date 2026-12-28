@@ -173,7 +173,7 @@ test("an app's own undo is its own row with no Undo, and the change says who und
   await expect(undid).toBeVisible();
   await expect(undid.locator(".sq-activity-undid")).toHaveCount(1);
   await undid.hover();
-  await expect(undid.getByRole("button")).toHaveCount(0);
+  await expect(undid.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   const tagged = rows.filter({ hasText: "Tagged 3 items with wayfinding", hasNotText: "Undid" });
   const time = /\d{1,2}:\d{2}(\s?[AP]M)?$/;
   await expect(tagged.locator(".sq-agents-sub")).toHaveText(/^Undone by Cursor at /);
@@ -302,8 +302,13 @@ test("a read row has no Undo, by mouse or by keyboard; a session of reads says r
   await feed(page).getByRole("group", { name: "Show" }).getByRole("button").last().focus();
   await page.keyboard.press(tab);
   await expect(feed(page).getByRole("button", { name: "Undo Session of Cursor" })).toBeFocused();
-  // In a session with changes, Tab from Undo session passes the read row to the first change.
+  // In a session with changes, Tab from Undo session passes the read row to the first change: its
+  // line, which opens its items, and then its Undo.
   await feed(page).getByRole("button", { name: "Undo Session of Claude Desktop" }).focus();
+  await page.keyboard.press(tab);
+  await expect(
+    feed(page).getByRole("button", { name: "Added 2 items to Picks", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press(tab);
   await expect(
     feed(page).getByRole("button", { name: "Undo: Added 2 items to Picks" }),
@@ -425,11 +430,11 @@ test("folders that were brought in are one row with one Undo, whoever brought th
   await expect(rows(page, "You")).toHaveText([/Brought in “Inspiration”, 1,240 items$/]);
   const mine = settings(page).getByRole("listitem", { name: "You" });
   await expect(mine).not.toContainText("change");
-  await expect(mine.getByRole("button")).toHaveCount(1);
+  await expect(mine.getByRole("button", { name: /^Undo/ })).toHaveCount(1);
   await expect(settings(page).getByRole("button", { name: /Brought in 100 items/ })).toHaveCount(0);
   await mine.getByRole("button", { name: "Undo: Brought in “Inspiration”, 1,240 items" }).click();
   await expect(rows(page, "You")).toHaveText([/“Inspiration”, 1,240 items\s*Undone by you/]);
-  await expect(mine.getByRole("button")).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   // Undo in the window does not send it again: it goes on to what came in before it.
   await page.keyboard.press("Escape");
   await expect(settings(page)).toHaveCount(0);

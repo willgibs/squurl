@@ -2,6 +2,7 @@ import type { Collection, Item, ItemID, KeptSearch } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   batchOf,
+  changeOf,
   type FoundWords,
   type LibrarySnapshot,
   type LibraryStore,
@@ -29,6 +30,7 @@ import { playsOf } from "../plays.ts";
 import { onResize } from "../resize.ts";
 import type { KeptSearches } from "../searches/useKeptSearches.ts";
 import { SORT_LABEL } from "../sort/words.ts";
+import type { ChangePage } from "./ActivityHead.tsx";
 import type { CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
@@ -175,6 +177,8 @@ export interface LibraryPageProps {
   onSearchMenu(kept: KeptSearch, from: Element): void;
   /** What an agent just did in the collection that shows, or null. */
   agentLine: CollectionLineView | null;
+  /** What the page of a line of Activity does. */
+  change: ChangePage;
   /** The error that shows in place of the grid's saves, and what can be done about it. */
   problem: Omit<ErrorStateProps, "message"> & { error: unknown; message?: string };
   /** How many saves the Trash holds. */
@@ -273,7 +277,10 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const LikeEndLine = usePart(smallPart, likeLine !== null)?.LikeEndLine;
   const ColorStrip = usePart(smallPart, byColor)?.ColorStrip;
   const kept = p.kept.shown;
-  const headed = collection !== null || kept !== null || withBoards;
+  // A line of Activity whose items show is the head of its page, where nothing else has one.
+  const change = collection || kept ? null : changeOf(search.chips);
+  const further = search.text !== "" || search.kinds.length > 0 || search.chips.length > 1;
+  const headed = collection !== null || kept !== null || withBoards || change !== null;
   const Heads = usePart(smallPart, headed);
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
@@ -338,6 +345,17 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             />
           ) : null}
         </Heads.CollectionHead>
+      ) : change && Heads ? (
+        <Heads.ActivityHead
+          key={change.row}
+          c={change}
+          page={p.change}
+          view={view}
+          total={status.state === "ready" && !error ? status.total : null}
+          narrowed={further}
+          area={area}
+          onRoom={setHeadRoom}
+        />
       ) : kept && Heads ? (
         <Heads.SearchHead
           key={kept.id}
@@ -450,6 +468,13 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
             requestAnimationFrame(() => grid.current?.focus());
           }}
         />
+      ) : change &&
+        !further &&
+        Heads &&
+        !error &&
+        status.state === "ready" &&
+        status.total === 0 ? (
+        <Heads.NoneLeft onBack={() => p.change.onBack(change.row)} />
       ) : error ? (
         <ErrorState message={errorText(error)} {...remedies} />
       ) : waitingForRows(status) ? (
