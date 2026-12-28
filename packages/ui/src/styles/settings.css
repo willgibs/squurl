@@ -266,6 +266,25 @@
     font-size: 14px;
     font-weight: 600;
   }
+  /* An app's own icon in place of its letter. As macOS draws them, an icon's shape fills 824 of its
+     1024 points: a little larger than the tile, that shape is as large as the letter's. */
+  .sq-app-tile {
+    position: relative;
+  }
+  .sq-app-tile > img {
+    position: absolute;
+    inset: -12.1%;
+    width: 124.2%;
+    height: 124.2%;
+    visibility: hidden;
+  }
+  .sq-app-tile[data-icon] {
+    background: none;
+    color: transparent;
+  }
+  .sq-app-tile[data-icon] > img {
+    visibility: visible;
+  }
   .sq-agents-levels {
     flex-shrink: 0;
   }
@@ -432,21 +451,22 @@
   .sq-agents-request-head {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: var(--sq-space-3);
     min-width: 0;
   }
-  /* A long name gives way; "is asking to connect" always shows whole. */
+  /* Who asks is read whole: the sentence wraps, and where little room is left the button goes under. */
+  .sq-agents-request-head > .sq-agents-stack {
+    flex: 1 1 150px;
+  }
   .sq-agents-request .sq-agents-strong {
-    display: flex;
-    min-width: 0;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
   .sq-agents-request .sq-agents-strong .sq-agents-name {
-    display: block;
-  }
-  .sq-agents-suffix {
-    flex-shrink: 0;
-    white-space: pre;
+    display: inline;
+    overflow: visible;
+    white-space: normal;
   }
   /* UNDRAWN: the one action a waiting request offers (it brings up the pairing panel). */
   .sq-button.sq-agents-review {

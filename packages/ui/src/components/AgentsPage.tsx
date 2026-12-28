@@ -1,6 +1,7 @@
 import { Info, Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
+import { AppTile } from "./AppTile.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { type ConnectApp, ConnectAppPanel, type SetupTextView } from "./ConnectAppPanel.tsx";
 import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
@@ -32,6 +33,8 @@ export interface AgentAppView {
   name: string;
   /** agent (through the MCP server) or cli (a command-line tool). */
   kind: string;
+  /** Address of its own icon, where it is certain which app it is. Absent, its letter stands. */
+  icon?: string | undefined;
   level: PairingLevel;
   /**
    * What it may do with boards, when that is not what its level gives: an app paired before the
@@ -75,6 +78,8 @@ export interface AgentRequestView {
   id: string;
   name: string;
   kind: string;
+  /** As `AgentAppView.icon`. */
+  icon?: string | undefined;
   requestedAt: string;
 }
 
@@ -799,16 +804,16 @@ function Section({
   );
 }
 
-/** The app's own icon is not in the contract: a letter tile, or the terminal glyph for a tool. */
-function AppTile({ name, kind }: { name: string; kind: string }): ReactElement {
-  return kind === "cli" ? (
-    <span className="sq-agents-tile" data-kind="cli" aria-hidden="true">
+/** The app's own icon or its letter, or the terminal glyph for a tool. */
+function AgentTile({ app }: { app: AgentAppView | AgentRequestView }): ReactElement {
+  return app.kind === "cli" ? (
+    <AppTile className="sq-agents-tile" kind="cli">
       <Terminal size={16} strokeWidth={1.5} absoluteStrokeWidth focusable="false" />
-    </span>
+    </AppTile>
   ) : (
-    <span className="sq-agents-tile" aria-hidden="true">
-      {tileLetter(name)}
-    </span>
+    <AppTile className="sq-agents-tile" icon={app.icon}>
+      {tileLetter(app.name)}
+    </AppTile>
   );
 }
 
@@ -1055,7 +1060,7 @@ function AppRow({
       data-dimmed={quiet ? "" : undefined}
       aria-busy={change ? true : undefined}
     >
-      <AppTile name={app.name} kind={app.kind} />
+      <AgentTile app={app} />
       <span className="sq-agents-stack sq-agents-grow">
         <span className="sq-agents-name-line">
           <AppName name={app.name} />
@@ -1179,7 +1184,7 @@ function RevokedRow({
   const removing = app.change?.kind === "remove";
   return (
     <li className="sq-agents-row" data-dimmed="" aria-busy={removing || undefined}>
-      <AppTile name={app.name} kind={app.kind} />
+      <AgentTile app={app} />
       <span className="sq-agents-stack sq-agents-grow">
         <AppName name={app.name} />
         <span className="sq-agents-sub" aria-live="polite">
@@ -1294,11 +1299,10 @@ function WaitingRequest({
   return (
     <div className="sq-agents-panel sq-agents-request">
       <div className="sq-agents-request-head">
-        <AppTile name={request.name} kind={request.kind} />
+        <AgentTile app={request} />
         <span className="sq-agents-stack sq-agents-grow">
           <span className="sq-agents-strong">
-            <bdi className="sq-agents-name">{name}</bdi>
-            <span className="sq-agents-suffix"> is asking to connect</span>
+            <bdi className="sq-agents-name">{name}</bdi> is asking to connect
           </span>
           <span className="sq-agents-sub">{asked(request.requestedAt, now, timeZone)}</span>
         </span>

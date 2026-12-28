@@ -1,6 +1,7 @@
 import { Globe, Info } from "lucide-react";
 import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
 import type { AgentsNotice } from "./AgentsPage.tsx";
+import { AppTile } from "./AppTile.tsx";
 import { Button } from "./Button.tsx";
 import { Switch } from "./Switch.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
@@ -12,6 +13,8 @@ export interface BrowserView {
   id: string;
   /** The browser's own name, from the core's fixed list ("Google Chrome"). */
   name: string;
+  /** Address of its own icon. Absent, its letter stands. */
+  icon?: string | undefined;
   enabled: boolean;
   /** The last time the extension connected from this browser; absent when it never has. */
   extensionSeenAt?: string | undefined;
@@ -213,9 +216,9 @@ function BrowserRow({
   const name = browserName(browser.name);
   return (
     <li className="sq-settings-row sq-browser-row" aria-busy={pending || undefined}>
-      <span className="sq-agents-tile" aria-hidden="true">
+      <AppTile className="sq-agents-tile" icon={browser.icon}>
         {tileLetter(browser.name)}
-      </span>
+      </AppTile>
       <div className="sq-settings-row-text">
         <bdi className="sq-settings-row-title sq-browser-name-text" title={name}>
           {name}

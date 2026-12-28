@@ -2231,7 +2231,12 @@ export function Shell({
           </>
         ) : null}
         {PairingPrompt ? (
-          <PairingPrompt store={pairing} onError={toast} announce={announce} />
+          <PairingPrompt
+            store={pairing}
+            icon={realHost.appIcon}
+            onError={toast}
+            announce={announce}
+          />
         ) : null}
         {OpenAnother ? <OpenAnother client={real} host={realHost} where={where} /> : null}
         <SettingsPart

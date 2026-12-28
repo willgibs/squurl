@@ -4,6 +4,7 @@
 import { BrowserId, GRANTABLE_SCOPES } from "@squurl/api";
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
 import type {
+  AgentAppSetup,
   ClientID,
   ClientKind,
   ClientRecord,
@@ -48,6 +49,8 @@ interface RecordRow {
   createdAt: number;
   lastSeenAt?: number;
   paused: boolean;
+  /** The app that started its program when it last connected. */
+  app?: AgentAppSetup;
   /**
    * Which words of the levels the person agreed to (`ConsentWords` in the Swift service): 2 names
    * boards, 1 did not. Stories and tests set 1 for an app allowed before.
@@ -327,6 +330,12 @@ export class MockService {
     return found;
   }
 
+  /** What started a client counts from each time it connects; nothing certain takes the last away. */
+  startedBy(row: RecordRow, app: AgentAppSetup | undefined): void {
+    if (app) row.app = app;
+    else delete row.app;
+  }
+
   /** Adds a pairing request for an unpaired session, as its `pair` control line would. */
   request(client: MockClient): void {
     if (client.kind !== "agent" && client.kind !== "cli") return;
@@ -352,6 +361,7 @@ export class MockService {
       scopes: grantable(client.kind, client.scopes),
       executablePath: client.executablePath ?? `/usr/local/bin/${client.label}`,
       ...(nameInUse ? { nameInUse } : {}),
+      ...(client.app ? { app: client.app } : {}),
       requestedAt: this.lib.iso(this.lib.now()),
     };
     this.pending.push(request);
@@ -823,6 +833,7 @@ export class MockService {
         },
         "prompt",
       );
+      this.startedBy(row, request.app);
       this.pending.splice(at, 1);
       // `paired`, then `welcome` on the same connection.
       for (const s of waiting) {

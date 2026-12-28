@@ -13,6 +13,7 @@ import {
 import type { ResultOf } from "@squurl/api/commands";
 import type {
   ActivityID,
+  AgentAppSetup,
   BackupState,
   BatchID,
   ClientID,
@@ -117,6 +118,8 @@ export interface MockClientSpec {
   state?: "paired" | "unpaired" | "pending";
   /** The executable a pending client's request shows. Default `/usr/local/bin/<label>`. */
   executablePath?: string;
+  /** The app that started it, as macOS would say (`StartingApp` in the Swift service). */
+  app?: AgentAppSetup;
   /**
    * Host-only session option: the only commands this session may call. Extension sessions get
    * `EXTENSION_COMMANDS` unless this says otherwise.
@@ -139,6 +142,7 @@ export interface MockClient {
   refusal?: { reason: "revoked" | "pairing_busy"; message: string };
   pairingRequest?: string;
   executablePath?: string;
+  app?: AgentAppSetup;
   allowedCommands?: readonly string[];
 }
 
@@ -553,6 +557,7 @@ export class MockLibrary {
       scopes: grantable(kind, spec.scopes ?? DEFAULT_SCOPES[kind]),
       label: spec.label ?? labelFrom(name),
       ...(spec.executablePath ? { executablePath: spec.executablePath } : {}),
+      ...(spec.app ? { app: spec.app } : {}),
       state: kind === "app" ? "paired" : (spec.state ?? "paired"),
       ...(spec.allowedCommands
         ? { allowedCommands: spec.allowedCommands }
@@ -569,6 +574,7 @@ export class MockLibrary {
             kind === "extension" ? "extension" : "manual",
           );
         client.id = row.id;
+        this.service.startedBy(row, spec.app);
       } else {
         // A revoked app's label, with no valid token, is refused as revoked and asks nothing.
         const revoked = this.service.revoked(client.label);
