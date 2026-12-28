@@ -7,6 +7,7 @@ import {
   LIKE_FIRST,
   type LikeAsk,
   likeOf,
+  pictureOf,
   type ViewQuery,
 } from "@squurl/data";
 import { useCallback, useMemo, useState } from "react";
@@ -73,6 +74,7 @@ export function useOrderedQuery(
   // their own again.
   const [stored, setStored] = usePreference(PREFERENCES.order);
   const likeId = likeOf(search.chips);
+  const look = pictureOf(search.chips)?.look;
   const { add, chips, text, kinds, filter } = search;
   const color = colorOf(chips);
   const orders = useMemo(() => searchOrders(chips, text), [chips, text]);
@@ -90,12 +92,12 @@ export function useOrderedQuery(
   const [likeAsk, setLikeAsk] = useState<LikeAsk | null>(null);
   const like = useMemo<LikeAsk | null>(
     () =>
-      likeId === null
+      likeId === null && look === undefined
         ? null
-        : likeAsk?.id === likeId
+        : likeAsk?.id === likeId && likeAsk.look === look
           ? likeAsk
-          : { id: likeId, limit: LIKE_FIRST, sort: null },
-    [likeId, likeAsk],
+          : { id: likeId, ...(look && { look }), limit: LIKE_FIRST, sort: null },
+    [likeId, look, likeAsk],
   );
   const setOrder = useCallback(
     (order: ViewOrder) => {

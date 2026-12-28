@@ -49,7 +49,9 @@ export function useItemQuery(
 ): ItemQuery | null {
   // A larger limit asks again in place (`SimilarQuery.more`), and so does another order
   // (`orderBy`), so neither is part of the key.
-  const key = query ? JSON.stringify([query.filter, like && { id: like.id, sort: like.sort }]) : "";
+  const key = query
+    ? JSON.stringify([query.filter, like && { id: like.id, look: like.look, sort: like.sort }])
+    : "";
   const [current, setCurrent] = useState<{ client: CoreClient; query: ItemQuery } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the query's JSON.
   useEffect(() => {

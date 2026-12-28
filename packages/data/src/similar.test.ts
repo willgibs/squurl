@@ -151,6 +151,32 @@ describe("SimilarQuery", () => {
     expect(q.rows().some((r) => r[0] === id)).toBe(false);
   });
 
+  it("a picture that is not saved is asked about by its look, and its own item is named", async () => {
+    const library = new MockLibrary({ items: 40, seed: 5 });
+    const client = createCoreClient(inProcessTransport(library.connect()));
+    const path = "/pictures/Harbor.png";
+    const { outcomes } = await client.call("items.add", { inputs: [{ kind: "file", path }] });
+    const asked = async (path: string, limit = 5) => {
+      const got = await client.call("items.likePicture", { picture: { kind: "file", path } });
+      const q = new SimilarQuery(
+        client,
+        { filter: { kinds: ["image"] }, sort: "newest" },
+        { id: null, look: got.look ?? "", limit, sort: null },
+      );
+      return { q, rows: (await q.page(null, signal)).rows };
+    };
+    const known = await asked(path);
+    const [added] = outcomes;
+    expect(added?.status).toBe("added");
+    expect(known.q.same).toBe(known.rows[0]?.[0]);
+    expect(known.q.same).toBe(added?.status === "added" ? added.id : "");
+    expect(known.q.distance).toBe(0);
+    const stranger = await asked("/tmp/Kettle.png");
+    expect(stranger.q.same).toBeNull();
+    expect(stranger.q.distance).toBeGreaterThan(0);
+    expect(stranger.rows).toHaveLength(5);
+  });
+
   it("another order holds the same set", async () => {
     const { client, id } = await setup();
     const near = new SimilarQuery(

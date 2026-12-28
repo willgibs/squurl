@@ -7,6 +7,7 @@ import {
   type LibrarySnapshot,
   type LibraryStore,
   likeEnd,
+  pictureOf,
   unreadColor,
 } from "@squurl/data";
 import { AgentMark, Button, Icon } from "@squurl/ui";
@@ -48,7 +49,7 @@ import {
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
-import { runsPart, smallPart } from "./parts.ts";
+import { findPart, runsPart, smallPart } from "./parts.ts";
 import {
   EmptyState,
   ErrorState,
@@ -110,9 +111,9 @@ const CLOCK = (
   </svg>
 );
 
-/** The search or the View menu's kinds leave some of the view out. */
-export function narrowed({ search }: LibraryView): boolean {
-  return !!search.text || search.kinds.length > 0 || search.chips.length > 0;
+/** The search or the View menu's kinds leave some of the view out; `of` chips do not count. */
+export function narrowed({ search }: LibraryView, of = 0): boolean {
+  return !!search.text || search.kinds.length > 0 || search.chips.length > of;
 }
 
 /** The library is empty and nothing is searched: the start shows (useStart.tsx). */
@@ -197,6 +198,8 @@ export interface LibraryPageProps {
   onDragStart: DragOut["onStart"];
   /** Sorts the Inbox, one save at a time. */
   onSort(): void;
+  /** Saves the picture that the search asks about. */
+  onSaveAsked(): void;
   /** What an Inbox that is empty offers, where there is something to see. */
   onRediscover: (() => void) | undefined;
   announce(text: string): void;
@@ -252,12 +255,18 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   const { closest } = rows;
   const closestLine = usePart(smallPart, closest !== null)?.closestLine;
   const here = view !== "all" || search.kinds.length > 0 || search.chips.length > 0;
-  const nearLine = closest && closestLine ? closestLine(closest, here) : null;
+  // A picture that is not saved is asked about: what was found has a line of its own from the start,
+  // so that the cards do not move under it, and its words with the answer.
+  const asked = pictureOf(search.chips) !== null;
+  const foundLine = usePart(findPart, asked)?.foundLine;
+  const found = asked ? (foundLine?.(likeAnswer, narrowed(at, 1)) ?? null) : null;
+  const nearLine =
+    closest && closestLine ? closestLine(closest, here) : asked ? (found ?? "\u00a0") : null;
   useFoundSaid({
     view: at,
     rows,
-    near: nearLine,
-    waits: closest !== null && !closestLine,
+    near: asked ? found : nearLine,
+    waits: (closest !== null && !closestLine) || (asked && !(foundLine && likeAnswer)),
     announce: p.announce,
   });
   const loaded = useRef(false);
@@ -332,6 +341,17 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   ) : (
     line
   );
+  const saveIt =
+    found && likeAnswer && !likeAnswer.same ? (
+      <Button
+        variant="neutral"
+        size="sm"
+        onKeyDown={onlyFirstReturn}
+        onClick={(e) => e.detail <= 1 && p.onSaveAsked()}
+      >
+        Save Picture
+      </Button>
+    ) : undefined;
   const emptyTrash = deleting ? undefined : (
     <Button
       variant="neutral"
@@ -375,7 +395,10 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           onSavesEnd={p.savesTo?.id === collection.id ? p.onSavesEnd : undefined}
         >
           {nearLine ? (
-            says
+            <>
+              {says}
+              {saveIt}
+            </>
           ) : agentLine ? (
             <Heads.CollectionLineContent
               line={agentLine}
@@ -426,7 +449,9 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
           text={says}
           area={area}
           action={
-            inTrash && p.trashCount > 0 ? (
+            asked ? (
+              saveIt
+            ) : inTrash && p.trashCount > 0 ? (
               emptyTrash
             ) : view === "inbox" && status.total > 0 && !narrowed(at) ? (
               <Button

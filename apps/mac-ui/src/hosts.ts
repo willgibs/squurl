@@ -471,6 +471,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
       }),
     closeQuickLook: () => void call("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
+    findsLike: true,
     dragOut: async ({ items, links, notes, grab, pressed }) => {
       const answer = JSON.parse(
         await bridge.request(

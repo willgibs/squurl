@@ -483,3 +483,26 @@ describe("a color said in plain words", () => {
     expect(saidColor("teal", [{ type: "untagged" }])).not.toBeNull();
   });
 });
+
+describe("a picture that is not saved", () => {
+  const picture = (id: string): Condition => ({
+    type: "picture",
+    id,
+    look: "bG9vaw==",
+    src: `blob:${id}`,
+  });
+  const like: Condition = { type: "like", id: "itm_a" as ItemID };
+  it("is one at a time with the item others are to be like, and stands before the rest", () => {
+    expect(addCondition([tag("t1"), like], picture("a"))).toEqual([picture("a"), tag("t1")]);
+    expect(addCondition([picture("a")], picture("b"))).toEqual([picture("b")]);
+    expect(addCondition([picture("b")], like)).toEqual([like]);
+  });
+  it("is no part of the filter, and never remembered", () => {
+    expect(conditionsFilter([picture("a")], { now: new Date() })).toEqual({});
+    expect(remember([], { words: "jar", conditions: [picture("a")] })).toEqual([]);
+  });
+  it("is named and removed as the picture it is", () => {
+    expect(conditionName(picture("a"), catalog)).toBe("this picture");
+    expect(removeLabel(picture("a"), "this picture")).toBe("this picture. Remove");
+  });
+});

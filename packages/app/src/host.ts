@@ -191,6 +191,11 @@ export interface HostServices {
    */
   intake?: HostIntake;
   /**
+   * Whether the core can tell what looks like a picture that is not saved (`items.likePicture`): the
+   * search then takes one that is dropped on it. The demo's core reads no pictures.
+   */
+  findsLike?: boolean;
+  /**
    * The interface hands the host its Settings controls once mounted (and again if it remounts),
    * so a native menu item can open them; the returned function is called on unmount. Cmd+, in
    * the page does the same. Every control does nothing while a consent prompt is open.

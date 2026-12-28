@@ -12,6 +12,7 @@ import {
   ItemCount,
   type LibraryStore,
   likeOf,
+  pictureOf,
   removeCondition,
   removeLabel,
   searchWords,
@@ -89,7 +90,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
   const chipped = shown.length > 0 || tagLabel !== null || placeLabel !== null;
   // "More like this" is no filter: its search is the nearest pictures (`items.similar`), so an
   // `items.query` of the other chips would count the whole place.
-  const like = likeOf(conds) !== null;
+  const like = likeOf(conds) !== null || pictureOf(conds) !== null;
   // The total of the search as it stands in the palette, asked once typing pauses and again when
   // items change (a picture's colors are read after it is saved), as the grid asks for its rows.
   // Only with chips: with words alone the palette is as it was, its first row the first save.

@@ -18,6 +18,16 @@ export function carriesSaves(data: DataTransfer | null | undefined): boolean {
   return !!types && (types.includes("Files") || types.includes("text/uri-list"));
 }
 
+/**
+ * Whether a drag may be one picture. The Mac's web view says while it lasts only that there are files;
+ * a browser says how many and of which type.
+ */
+export function mayBePicture(data: DataTransfer | null | undefined): boolean {
+  if (!data?.types.includes("Files")) return false;
+  const files = Array.from(data.items ?? []).filter((item) => item.kind === "file");
+  return files.length < 2 && files.every((f) => f.type === "" || f.type.startsWith("image/"));
+}
+
 /** The lines of "text/uri-list" that are addresses (comments start with "#"). */
 const uriLines = (data: DataTransfer | null | undefined): string[] =>
   (data?.getData("text/uri-list") ?? "")

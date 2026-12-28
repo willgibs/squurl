@@ -14,6 +14,7 @@ import {
   dropLabelAt,
   droppedLinks,
   dropWords,
+  mayBePicture,
   pastedAddress,
 } from "./dropIn.ts";
 import { addressIn } from "./messages.ts";
@@ -453,5 +454,25 @@ describe("where the words by the pointer stand", () => {
   it("over a row of the sidebar it stands beside the row, past the sidebar's end", () => {
     expect(dropLabelAt({ x: 120, y: 300 }, words, view, rail)).toEqual({ left: 246, middle: 300 });
     expect(dropLabelAt({ x: 234, y: 300 }, words, view, rail)).toEqual({ left: 250, middle: 300 });
+  });
+});
+
+describe("whether a drag may be one picture for the search", () => {
+  const files = (...types: string[]) =>
+    ({
+      types: ["Files"],
+      items: types.map((type) => ({ kind: "file", type })),
+    }) as unknown as DataTransfer;
+  it("one picture is, and one whose type is not said while it lasts", () => {
+    expect(mayBePicture(files("image/png"))).toBe(true);
+    expect(mayBePicture(files(""))).toBe(true);
+    // The Mac's web view says only that there are files.
+    expect(mayBePicture(files())).toBe(true);
+  });
+  it("several, a film, an address and nothing are not", () => {
+    expect(mayBePicture(files("image/png", "image/png"))).toBe(false);
+    expect(mayBePicture(files("video/mp4"))).toBe(false);
+    expect(mayBePicture(data({ "text/uri-list": "https://example.com/a.png" }))).toBe(false);
+    expect(mayBePicture(null)).toBe(false);
   });
 });
