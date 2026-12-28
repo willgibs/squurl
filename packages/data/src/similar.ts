@@ -3,7 +3,7 @@
 // list is one call; "Show 50 More" asks again with a larger limit. The other conditions are the
 // call's filter. Another order re-sorts the same set by the records' fields. A picture that is not
 // saved is asked about by its look (`items.likePicture`), and all else is the same.
-import { SIMILAR_LIMIT_DEFAULT, SIMILAR_LIMIT_MAX } from "@squurl/api/limits";
+import { SIMILAR_LIMIT_DEFAULT, SIMILAR_LIMIT_MAX } from "@squurl/api/limits-first";
 import type {
   ChangeEntity,
   Item,

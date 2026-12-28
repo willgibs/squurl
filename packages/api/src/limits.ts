@@ -1,12 +1,17 @@
 // Limits every transport shares, without Zod, so clients can check them without loading the
 // schemas (`@squurl/api/limits`). Re-exported from the package root as well.
 import type { ApiError } from "../generated/types.gen.ts";
+import { requestOfBytesTooLarge, utf8Length } from "./limits-first.ts";
 
-/**
- * The largest encoded request envelope (UTF-8 JSON) any transport carries: 32 MiB. A larger
- * request fails with INVALID and one issue at `$`. Send bulk byte adds in several calls.
- */
-export const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
+export {
+  ACTIVITY_KEEP_DAYS,
+  MAX_REQUEST_BYTES,
+  requestTooLarge,
+  SIMILAR_LIMIT_DEFAULT,
+  SIMILAR_LIMIT_MAX,
+  TRASH_DAYS_BEFORE_DELETION,
+  utf8Length,
+} from "./limits-first.ts";
 
 /**
  * The deepest a request envelope may nest arrays and objects, its own object counting as 1: 64.
@@ -125,28 +130,6 @@ export const VISIT_TIMEOUT_MS = 20_000;
 export const VISITS_AT_ONCE = 4;
 export const VISIT_PICTURE_MIN_SIDE = 200;
 
-/** UTF-8 length of a string, without encoding it. */
-export function utf8Length(s: string): number {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
-      n += 4; // a surrogate pair is one 4-byte code point
-      i++;
-    } else n += 3;
-  }
-  return n;
-}
-
-/** The INVALID error for a request envelope (already encoded as JSON) over the limit, or null. */
-export function requestTooLarge(json: string): ApiError | null {
-  // Each UTF-16 unit is at most 3 bytes, so short strings need no counting.
-  if (json.length * 3 <= MAX_REQUEST_BYTES) return null;
-  return requestOfBytesTooLarge(utf8Length(json));
-}
-
 /**
  * The same for a request that has not been encoded, counted without recursion, so a value
  * nested thousands deep (which `JSON.stringify` cannot encode) is still measured: the size is
@@ -183,12 +166,6 @@ export function encodedLength(value: unknown): number {
     }
   }
   return n;
-}
-
-function requestOfBytesTooLarge(bytes: number): ApiError | null {
-  if (bytes <= MAX_REQUEST_BYTES) return null;
-  const message = `the request is ${bytes} bytes; the limit is ${MAX_REQUEST_BYTES} (send bulk adds in several calls)`;
-  return { code: "INVALID", message, issues: [{ path: "$", message }] };
 }
 
 /** The most text `items.imageText` returns for one item, in code points (cut at a line end). */
@@ -280,9 +257,6 @@ export const SCREENSHOT_NAMES = [
   "스크린샷",
 ] as const;
 
-/** Rows `items.similar` returns when no limit is given, and the most it returns. */
-export const SIMILAR_LIMIT_DEFAULT = 50;
-export const SIMILAR_LIMIT_MAX = 200;
 /** The longest side of the small copy `items.likePicture` answers of a picture it was given, in px. */
 export const LIKE_PREVIEW_SIDE = 192;
 /** The largest file `items.likePicture` reads, in bytes: it is held whole while it is. */
@@ -317,18 +291,6 @@ export const SHEET_SIDE_MIN = 256;
 export const SHEET_SIDE_MAX = 4096;
 /** The longest name in a contact sheet's list: enough to know an item by. */
 export const SHEET_NAME_MAX = 200;
-
-/**
- * Days an item stays in the trash before the core deletes it forever. Fixed: there is no setting.
- * A client works out the days left from `trashedAt` and this number; it never types 30 itself.
- */
-export const TRASH_DAYS_BEFORE_DELETION = 30;
-
-/**
- * Days the activity log keeps an activity (and the change feed a deletion's marker). Older ones
- * are removed when the library opens and once a day while it is open.
- */
-export const ACTIVITY_KEEP_DAYS = 30;
 
 /**
  * The most things one board holds, and the most operations one boards.applyOps takes: the same,

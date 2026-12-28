@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import type { HostServices, MenuItemState, OpensIn } from "./host.ts";
 import { paletteCommands } from "./palette/registry.ts";
 import { cleanName } from "./shell/labels.ts";
+import { RAIL_TOGGLE } from "./shell/views.ts";
 
 interface MenuBarEntry {
   /** The title while the state is off, and while it is on (the same when it never turns). */
@@ -59,7 +60,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "everything.see": one("See Everything"),
   "everything.keep": one("Keep as Picture"),
   "focus.inspector": { titles: ["Show Inspector", "Hide Inspector"] },
-  "rail.toggle": { titles: ["Hide Sidebar", "Show Sidebar"] },
+  "rail.toggle": { titles: RAIL_TOGGLE },
   "text.larger": one("Larger Text"),
   "text.smaller": one("Smaller Text"),
   "board.present": one("Present"),
@@ -182,12 +183,16 @@ export function menuStates(
 
 /**
  * Keeps the menu bar told, once per frame at most and only when something changed: after every
- * render of the shell, a change in the registry, a focus change and the end of a key or a click.
+ * render of the shell, which draws this with it, a change in the registry, a focus change and the end of a
+ * key or a click. It shows nothing.
  */
-export function useMenuBar(
-  setMenuItems: HostServices["setMenuItems"],
-  read: () => MenuBarView,
-): void {
+export function MenuBar({
+  setMenuItems,
+  read,
+}: {
+  setMenuItems: HostServices["setMenuItems"];
+  read(): MenuBarView;
+}): null {
   const latest = useRef(read);
   latest.current = read;
   const poke = useRef(() => {});
@@ -229,4 +234,5 @@ export function useMenuBar(
   }, [setMenuItems]);
   // Every render of the shell: its state may have turned.
   useEffect(() => poke.current());
+  return null;
 }

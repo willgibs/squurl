@@ -4,7 +4,7 @@
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { PanelLeft } from "lucide-react";
 import type { KeyboardEvent, MouseEvent, ReactElement } from "react";
-import { menuTitle } from "../menuBar.ts";
+import { RAIL_TOGGLE } from "./views.ts";
 
 /** The rail's toggle: in the rail's top row while it shows, after the window buttons while hidden. */
 export function RailToggle({
@@ -15,7 +15,7 @@ export function RailToggle({
   /** `byKey`: Return or Space, not a pointer. */
   onToggle(byKey: boolean): void;
 }): ReactElement {
-  const label = menuTitle("rail.toggle", hidden);
+  const label = RAIL_TOGGLE[hidden ? 1 : 0];
   // The second click of a double click does nothing: a double click hides once, never hides
   // and shows again.
   const click = (e: MouseEvent) => {

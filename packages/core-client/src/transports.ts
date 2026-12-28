@@ -1,4 +1,4 @@
-import { requestTooLarge } from "@squurl/api/limits";
+import { requestTooLarge } from "@squurl/api/limits-first";
 import type { ApiError, Event, MoveID, ResponseEnvelope } from "@squurl/api/types";
 import type { Transport } from "./client.ts";
 

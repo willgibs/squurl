@@ -76,7 +76,7 @@ Code: `Control.welcome` in `native/Sources/SquurlIPC/Control.swift`; `ImageReade
 
 - Every change an agent or the command line makes, and its searches and looks at items, as counts: never the words searched or which items were read. Code: `RecordedReads` in `native/Sources/SquurlCore/Session.swift`.
 - Not listed: reading the names of collections and tags, or the library's colors.
-- Kept for 30 days. Code: `ACTIVITY_KEEP_DAYS` in `packages/api/src/limits.ts`.
+- Kept for 30 days. Code: `ACTIVITY_KEEP_DAYS` in `packages/api/src/limits-first.ts`.
 - A change can be undone while it is listed, unless the same thing was changed again since or its item was deleted forever. Code: `Activity` in `packages/api/src/history.ts`.
 
 ## What the browser loads for the extension

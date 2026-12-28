@@ -65,7 +65,7 @@ import type { GridHandle } from "../grid/index.ts";
 import { browserHost, connectHost, type FirstScreen, type HostServices } from "../host.ts";
 import { usePart, usePreload } from "../lazy.ts";
 import { usePictures } from "../links/usePictures.ts";
-import { type MenuItemTurn, openInTitle, useMenuBar, viewChecks } from "../menuBar.ts";
+import type { MenuItemTurn } from "../menuBar.ts";
 import type { InTheWay } from "../moves/words.ts";
 import type { Place } from "../palette/here.ts";
 import { ShellPalette } from "../palette/index.tsx";
@@ -88,7 +88,6 @@ import { afterActs, doWith, onLost } from "./acts.ts";
 import { useAppearance } from "./appearance.ts";
 import { useCollectionMarks } from "./CollectionMark.tsx";
 import { onlyWordsAreChosen } from "./choosing.ts";
-import { FocusInspector } from "./FocusInspector.tsx";
 import { firstScreen, useFirstFrame } from "./firstFrame.ts";
 import { focusIsFree } from "./focus.ts";
 import type { FocusKeeper } from "./focusKept.ts";
@@ -120,6 +119,7 @@ import {
   settingsPart,
   smallPart,
   sortPart,
+  stagePart,
 } from "./parts.ts";
 import { Rail } from "./Rail.tsx";
 import { RailToggle } from "./RailToggle.tsx";
@@ -128,7 +128,6 @@ import type { BarAction } from "./SelectionBar.tsx";
 import type { SettingsProps } from "./Settings.tsx";
 import { SettingsPart } from "./SettingsPart.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
-import { StageLayer } from "./StageLayer.tsx";
 import { ErrorState, LoadingState, PageComing } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
 import { textSizesFor } from "./textSizes.ts";
@@ -437,7 +436,8 @@ export function Shell({
     files: files.files,
     announce,
   });
-  const inspector = useInspectorPlace(shell, stage.id !== null);
+  const Stage = usePart(stagePart, drawn);
+  const inspector = useInspectorPlace(shell, Stage !== null, stage.id !== null);
   const selected = useRef<() => void>(() => {});
   const selection = useSelection(
     grid,
@@ -1404,7 +1404,7 @@ export function Shell({
     else paletteCommands.run(id);
   });
   useEffect(() => onMenuCommand?.((id) => closeMenus(() => runChosen(id))), [onMenuCommand]);
-  useMenuBar(setMenuItems, () => {
+  const menuBarSays = ({ viewChecks, openInTitle }: NonNullable<typeof After>) => {
     const turns: Record<string, MenuItemTurn> = {
       ...viewChecks(
         at.order,
@@ -1427,7 +1427,7 @@ export function Shell({
       "selection.hide": { on: view === "hidden" },
     };
     return { closed, editing: isTextField(document.activeElement), turns };
-  });
+  };
 
   // ------------------------------------------------------------------ render
 
@@ -2016,70 +2016,72 @@ export function Shell({
             }
           />
         ) : null}
-        <StageLayer
-          stage={stage}
-          client={client}
-          undo={undo}
-          grid={grid}
-          mediaOf={mediaOf}
-          size={size}
-          pageMedia={pageMedia}
-          // The search is the library's: a save opened on a board was not found by it.
-          foundOn={at.board === null ? foundOn : undefined}
-          files={files}
-          room={pictureRoom(inspector.shown)}
-          openingRoom={inspector.room}
-          inspector={label}
-          openFile={openFile}
-          defaultApp={fileCommands.menu.defaultApp}
-          isTooLarge={host.isTooLarge}
-          onReveal={fileCommands.reveal}
-          onKeepInSight={inSight}
-          onNote={saveEdits.onNote}
-          pictures={pictures.stage}
-          onDragOut={dragOut.onStageDrag}
-          onTrash={() => {
-            // In Sort and in Rediscover it goes on; else the stage closes.
-            if (sort.session) sort.session.trash();
-            else if (day) void rediscover.trash();
-            else void actOnShown({ kind: "trash" });
-          }}
-          announce={announce}
-        >
-          {(page) =>
-            rediscover.steps && !rediscover.labelled && RediscoverPart ? (
-              <RediscoverPart.RediscoverAround
-                place={rediscover}
-                mediaOf={mediaOf}
-                paged={page !== undefined}
-                onMoreLike={moreLikeOld}
-              />
-            ) : (
-              <FocusInspector
-                {...saveEdits}
-                // As `foundOn`: a save opened on a board was not found by the library's search.
-                search={at.board === null ? (at.query?.filter.text ?? "") : ""}
-                client={client}
-                // A similar one is opened in the focused view, not in Sort or among the day's saves.
-                stage={sorting || day ? { ...stage, show: showSave } : stage}
-                inspector={label}
-                page={page}
-                collections={collections}
-                tags={snap?.tags ?? []}
-                library={store}
-                mediaOf={mediaOf}
-                fileMissing={stage.id !== null && files.missing.has(stage.id)}
-                onReveal={fileCommands.reveal}
-                onRestore={() => actOnShown({ kind: "restore" })}
-                onMoreLike={moreLike}
-                boards={boardList.boards}
-                onOpenBoard={openBoardAt}
-                onShowColor={itemsOfColor}
-                onShowMaker={itemsBy}
-              />
-            )
-          }
-        </StageLayer>
+        {Stage ? (
+          <Stage.StageLayer
+            stage={stage}
+            client={client}
+            undo={undo}
+            grid={grid}
+            mediaOf={mediaOf}
+            size={size}
+            pageMedia={pageMedia}
+            // The search is the library's: a save opened on a board was not found by it.
+            foundOn={at.board === null ? foundOn : undefined}
+            files={files}
+            room={pictureRoom(inspector.shown)}
+            openingRoom={inspector.room}
+            inspector={label}
+            openFile={openFile}
+            defaultApp={fileCommands.menu.defaultApp}
+            isTooLarge={host.isTooLarge}
+            onReveal={fileCommands.reveal}
+            onKeepInSight={inSight}
+            onNote={saveEdits.onNote}
+            pictures={pictures.stage}
+            onDragOut={dragOut.onStageDrag}
+            onTrash={() => {
+              // In Sort and in Rediscover it goes on; else the stage closes.
+              if (sort.session) sort.session.trash();
+              else if (day) void rediscover.trash();
+              else void actOnShown({ kind: "trash" });
+            }}
+            announce={announce}
+          >
+            {(page) =>
+              rediscover.steps && !rediscover.labelled && RediscoverPart ? (
+                <RediscoverPart.RediscoverAround
+                  place={rediscover}
+                  mediaOf={mediaOf}
+                  paged={page !== undefined}
+                  onMoreLike={moreLikeOld}
+                />
+              ) : (
+                <Stage.FocusInspector
+                  {...saveEdits}
+                  // As `foundOn`: a save opened on a board was not found by the library's search.
+                  search={at.board === null ? (at.query?.filter.text ?? "") : ""}
+                  client={client}
+                  // A similar one is opened in the focused view, not in Sort or among the day's saves.
+                  stage={sorting || day ? { ...stage, show: showSave } : stage}
+                  inspector={label}
+                  page={page}
+                  collections={collections}
+                  tags={snap?.tags ?? []}
+                  library={store}
+                  mediaOf={mediaOf}
+                  fileMissing={stage.id !== null && files.missing.has(stage.id)}
+                  onReveal={fileCommands.reveal}
+                  onRestore={() => actOnShown({ kind: "restore" })}
+                  onMoreLike={moreLike}
+                  boards={boardList.boards}
+                  onOpenBoard={openBoardAt}
+                  onShowColor={itemsOfColor}
+                  onShowMaker={itemsBy}
+                />
+              )
+            }
+          </Stage.StageLayer>
+        ) : null}
         {sort.session && sort.view && SortPage ? (
           <SortPage
             session={sort.session}
@@ -2174,6 +2176,7 @@ export function Shell({
         />
         {After ? (
           <>
+            <After.MenuBar setMenuItems={setMenuItems} read={() => menuBarSays(After)} />
             <After.ArrivalNotices
               real={real}
               ownId={ownId}

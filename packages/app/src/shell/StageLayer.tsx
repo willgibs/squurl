@@ -15,26 +15,26 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { FocusMorphLayer, type GridHandle } from "../grid/index.ts";
+import { FocusMorphLayer } from "../grid/FocusMorphLayer.tsx";
+import type { GridHandle } from "../grid/index.ts";
 import type { MorphOptions } from "../grid/morph.ts";
 import type { OpensIn } from "../host.ts";
 import { canBeInSight } from "../inSight.ts";
-import { usePart } from "../lazy.ts";
 import { type VisitsBoard, wantsPicture } from "../links/board.ts";
 import { openAddress } from "./address.ts";
 import { isSvg } from "./details.ts";
 import type { InspectorSwitch } from "./FocusCorner.tsx";
 import type { PageFile, PageNote, PagePicture } from "./FocusPage.tsx";
-import type { StagePage } from "./FocusStage.tsx";
+import { FocusStage, type StagePage } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
 import { type FocusPage, filePage, pageOf } from "./focusPage.ts";
 import { spokenLabel } from "./labels.ts";
 import type { MediaOf, PageMedia } from "./media.ts";
 import { FILE_MISSING_PANEL } from "./messages.ts";
-import { focusStagePart } from "./parts.ts";
+import { paperOf } from "./paper.ts";
 import type { StageDrag } from "./useDragOut.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
-import { paperOf, type Stage } from "./useStage.ts";
+import type { Stage } from "./useStage.ts";
 import type { UndoLog } from "./useUndoLog.ts";
 import type { CardSize } from "./views.ts";
 import { openingRect, ownSize, type Size } from "./zoom.ts";
@@ -90,7 +90,6 @@ export interface StageLayerProps {
 export function StageLayer(p: StageLayerProps): ReactElement {
   const { stage, grid, mediaOf, files } = p;
   const { id, item, morph, close, shown, setPictureFailed, takeLanding, takeReturn } = stage;
-  const FocusStage = usePart(focusStagePart, id !== null);
 
   // The focus goes in once the dialog has its name: to the title field, its text selected, for
   // Rename… in the card's menu, or to the offer of a title. What is behind goes inert after that (useWholeWindow.ts).
@@ -302,7 +301,7 @@ export function StageLayer(p: StageLayerProps): ReactElement {
       beside={!!frame?.left}
       onDismiss={frame ? undefined : close}
     >
-      {id && FocusStage ? (
+      {id ? (
         <FocusStage
           ref={stage.controls}
           itemKey={id}

@@ -2,7 +2,7 @@
 // says (parts.ts) stands in a file of its own (trashWords.ts, agentDid.ts, playWords.ts): this one
 // comes whole with the first screen.
 import type { CommandName } from "@squurl/api/commands";
-import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
+import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits-first";
 import type { ClientStamp } from "@squurl/api/types";
 import { isAgentClient } from "@squurl/data";
 import { cleanUntrustedText, timeOfDay } from "@squurl/ui";

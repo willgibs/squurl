@@ -8,17 +8,17 @@ import { followItem, type LibraryStore } from "@squurl/data";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type FocusMorphHandle, type GridHandle, neighbor } from "../grid/index.ts";
 import type { MorphHost } from "../grid/morph.ts";
-import { isSvg, isUndrawn } from "./details.ts";
 import type { FocusStageHandle } from "./FocusStage.tsx";
 import { focusIsFree } from "./focus.ts";
-import { pageOf } from "./focusPage.ts";
 import { spokenLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
-import { focusStagePart, inspectorPart } from "./parts.ts";
+import { inspectorPart, stagePart } from "./parts.ts";
 import type { FileCheck } from "./useMissingFiles.ts";
 import type { CardSize } from "./views.ts";
-import { MAX_ZOOM, type Margin, type Size } from "./zoom.ts";
+import type { Margin, Size } from "./zoom.ts";
 
+/** What draws the stage: a part of its own (stagePart.ts). */
+type Drawing = typeof import("./stagePart.ts");
 type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
 /** To the next or the previous save, or to the one above or below where the way has rows. */
@@ -67,14 +67,6 @@ export interface Frame {
   margin?: Margin;
 }
 
-/** What makes a save's picture a page (zoom.ts), which fills the stage and is drawn anew for every zoom:
- * a PDF whose pages are counted, and an SVG, which is one and goes out to its own size. */
-export const paperOf = (item: Item, way: Way): Size["paper"] => {
-  if (!way.pages) return undefined;
-  if (isSvg(item)) return isUndrawn(item) ? undefined : { most: MAX_ZOOM, pages: 1, least: 1 };
-  return item.pageCount ? { most: MAX_ZOOM, pages: item.pageCount } : undefined;
-};
-
 const NOWHERE: MorphHost<ItemID> = {
   sourceRect: () => null,
   naturalSize: () => null,
@@ -82,6 +74,28 @@ const NOWHERE: MorphHost<ItemID> = {
   pin: () => () => {},
   setHidden() {},
 };
+
+/** A ref to what comes after the first screen, and `here`, once it holds that. */
+interface Seat<T> extends RefObject<T | null> {
+  readonly here: Promise<void>;
+}
+function seat<T>(): Seat<T> {
+  let held: T | null = null;
+  let taken = () => {};
+  const here = new Promise<void>((resolve) => {
+    taken = resolve;
+  });
+  return {
+    here,
+    get current() {
+      return held;
+    },
+    set current(now) {
+      held = now;
+      if (now) taken();
+    },
+  };
+}
 
 /** An opening puts the focus in the stage ("rename": in the title field); a step leaves it. */
 type How = "open" | "rename" | "go";
@@ -166,7 +180,7 @@ export function useStage(o: {
   announce(text: string): void;
 }): Stage {
   const { client, store, grid, mediaOf, size, files, announce } = o;
-  const morph = useRef<FocusMorphHandle<ItemID>>(null);
+  const [morph] = useState(() => seat<FocusMorphHandle<ItemID>>());
   const controls = useRef<FocusStageHandle>(null);
   const [id, setId] = useState<ItemID | null>(null);
   const [item, setItem] = useState<Item | null>(null);
@@ -180,7 +194,7 @@ export function useStage(o: {
   const drawn = useRef<Item | null>(null);
   const landing = useRef<"layer" | "title" | null>(null);
   const giveBack = useRef(false);
-  // An open or a step asked for before the save's record or the view's parts are here (a card
+  // An open or a step asked for before the save's record or the view's parts are in the page (a card
   // double-clicked as it arrives, an open in the first moment after launch): the stage waits for
   // them, so it is never empty. A later open or step, or a close, replaces the wait.
   const waiting = useRef<ItemID | null>(null);
@@ -189,7 +203,7 @@ export function useStage(o: {
     if (showing.current === of) setItem(next);
   }, []);
   const showNow = useCallback(
-    (next: ItemID, how: How, rec: Item, on: Way) => {
+    (next: ItemID, how: How, rec: Item, on: Way, { pageOf }: Drawing) => {
       // The card's image stands in if the focus image cannot be shown.
       const card = mediaOf(rec, "card", size);
       // A missing file has no full size to ask for: the card's image stands in.
@@ -212,14 +226,15 @@ export function useStage(o: {
       if (how === "go") announce((on.label ?? spokenLabel)(rec));
       else landing.current = how === "rename" ? "title" : "layer";
     },
-    [grid, mediaOf, size, files, announce],
+    [grid, mediaOf, size, files, announce, morph],
   );
   const showWhenReady = useCallback(
     (next: ItemID, how: How, on: Way, known?: Item) => {
       const rec = known ?? on.record?.(next) ?? grid.current?.controller.records?.get(next);
-      if (rec && focusStagePart.ready() && inspectorPart.ready()) {
+      const drawing = stagePart.ready();
+      if (rec && drawing && morph.current && inspectorPart.ready()) {
         waiting.current = null;
-        showNow(next, how, rec, on);
+        showNow(next, how, rec, on, drawing);
         return;
       }
       if (waiting.current === next) return;
@@ -227,21 +242,21 @@ export function useStage(o: {
       const found = rec
         ? Promise.resolve(rec)
         : client.call("items.get", { ids: [next] }).then((r) => r.items[0]);
-      void Promise.all([found, focusStagePart.load(), inspectorPart.load()]).then(
-        ([got]) => {
+      void Promise.all([found, stagePart.load(), inspectorPart.load(), morph.here]).then(
+        ([got, drawing]) => {
           if (waiting.current !== next) return;
           waiting.current = null;
           if (!got || (!known && !on.has(next))) return;
           // A step whose stage closed meanwhile goes nowhere.
           if (how === "go" && !showing.current) return;
-          showNow(next, how, got, on);
+          showNow(next, how, got, on, drawing);
         },
         () => {
           if (waiting.current === next) waiting.current = null;
         },
       );
     },
-    [client, grid, showNow],
+    [client, grid, showNow, morph],
   );
 
   const open = useCallback(
@@ -279,7 +294,7 @@ export function useStage(o: {
     showing.current = null;
     setId(null);
     if (open) stepping.current.closed?.();
-  }, []);
+  }, [morph]);
 
   useEffect(
     () => (id ? followItem(client, store, id, (now) => take(id, now)) : undefined),
@@ -297,7 +312,8 @@ export function useStage(o: {
       stated: (of: ItemID) => {
         const rec = drawn.current;
         if (rec?.id !== of) return null;
-        return { w: rec.width, h: rec.height, paper: paperOf(rec, stepping.current) };
+        const paper = stagePart.ready()?.paperOf(rec, stepping.current);
+        return { w: rec.width, h: rec.height, paper };
       },
       pagesOf: (of: ItemID, from: number) => client.call("items.pages", { id: of, from }),
       takeLanding: () => {
