@@ -151,6 +151,8 @@ export const sentence = {
           : `Looked up the pages of PDFs ${read.calls} times`;
       case "items.pageText":
         return read.items === 1 ? "Read 1 page of a PDF" : `Read ${read.items} pages of PDFs`;
+      case "items.partColors":
+        return `Measured the colors in ${pictures}`;
       case "items.imageText":
         return `Read the text in ${pictures}`;
       default:

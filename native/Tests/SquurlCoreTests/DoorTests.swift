@@ -20,7 +20,7 @@ import Testing
                 .read,
                 """
                 library.info library.colors items.query items.get items.media items.sheet items.imageText
-                items.pages items.pageText items.matches items.similar items.runs items.stopPictures
+                items.partColors items.pages items.pageText items.matches items.similar items.runs items.stopPictures
                 collections.list collections.fileFacts collections.saveFile tags.list searches.list
                 boards.list boards.get boards.picture boards.pdf moves.look
                 moves.list moves.files view.set view.get history.list sync.changes

@@ -22,6 +22,8 @@ import {
   BoardsStateResult,
   BoardsUpdateParams,
   BoardsUpdateResult,
+  ItemsPartColorsParams,
+  ItemsPartColorsResult,
 } from "./boards.ts";
 import {
   ClientResult,
@@ -371,6 +373,17 @@ export const commands = [
       "Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.",
     params: ItemsSimilarParams,
     result: ItemsSimilarResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.partColors",
+    summary:
+      "Measure the main colors in up to 24 parts of pictures, such as the crops a board shows, from the previews on this Mac. Nothing is kept.",
+    params: ItemsPartColorsParams,
+    result: ItemsPartColorsResult,
     scope: "read",
     mutates: false,
     mcp: true,

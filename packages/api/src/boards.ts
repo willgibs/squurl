@@ -2,13 +2,15 @@
 // Why the shapes are these: docs/adr/0014-boards-in-1-0.md. The rules both cores follow: README, "Boards".
 import { z } from "zod";
 import { ClientStamp } from "./history.ts";
-import { ItemKind, RGB24 } from "./items.ts";
+import { ItemKind, PaletteEntry, RGB24 } from "./items.ts";
 import {
   BOARD_COORD_MAX,
   BOARD_NODES_MAX,
   BOARD_PICTURE_MAX_SIDE,
   BOARD_PREVIEW_MAX,
+  BOARD_TAKE_WORDS_MAX,
   BOARD_TEXT_MAX,
+  PART_COLORS_MAX,
 } from "./limits.ts";
 import {
   ActivityID,
@@ -31,8 +33,10 @@ export {
   BOARD_PDF_PAGES_MAX,
   BOARD_PICTURE_MAX_SIDE,
   BOARD_PREVIEW_MAX,
+  BOARD_TAKE_WORDS_MAX,
   BOARD_TEXT_MAX,
   BOARD_WORDS_MAX,
+  PART_COLORS_MAX,
 } from "./limits.ts";
 
 const BoardName = z.string().min(1).max(200);
@@ -91,6 +95,29 @@ const Words = z.string().min(1).max(BOARD_TEXT_MAX);
 const Bend = z.number().min(-1).max(1);
 const FrameTitle = z.string().max(200);
 
+export const BoardTakeKind = named(
+  "BoardTakeKind",
+  z.enum(["color", "type", "layout", "mood", "detail", "not_this"]),
+  {
+    description:
+      "What of a picture is meant: its color, its type (the letters), its layout, its mood or a detail. not_this turns it around: with others, leave those alone; by itself, leave all of it alone.",
+  },
+);
+
+export const BoardTake = named(
+  "BoardTake",
+  z.object({
+    /** Each once, in the order they are listed in. Empty when words say it all. */
+    kinds: z.array(BoardTakeKind).max(6),
+    /** One line of the person's own, such as "how the numerals sit". */
+    words: z.string().min(1).max(BOARD_TAKE_WORDS_MAX).optional(),
+  }),
+  {
+    description:
+      "What a picture is on this board for: what to take from it, or to leave. It says at least one of kinds and words, and stands under the picture as its caption.",
+  },
+);
+
 export const BoardNodeItem = named(
   "BoardNodeItem",
   z.object({
@@ -98,6 +125,8 @@ export const BoardNodeItem = named(
     itemId: ItemID.optional(),
     /** Absent for the whole picture. */
     crop: BoardCrop.optional(),
+    /** Absent where nobody has said what it is for. */
+    take: BoardTake.optional(),
   }),
   {
     description:
@@ -175,7 +204,7 @@ export const BoardNode = named(
 
 export const BoardItemInput = named(
   "BoardItemInput",
-  z.object({ itemId: ItemID, crop: BoardCrop.optional() }),
+  z.object({ itemId: ItemID, crop: BoardCrop.optional(), take: BoardTake.optional() }),
 );
 
 export const BoardTextInput = named(
@@ -235,6 +264,8 @@ export const BoardItemPatch = named(
   z.object({
     /** null shows the whole picture again. */
     crop: BoardCrop.nullable().optional(),
+    /** The whole of it anew; null takes it away. */
+    take: BoardTake.nullable().optional(),
   }),
 );
 
@@ -626,5 +657,45 @@ export const BoardsPdfResult = named(
     pages: z.int().min(1),
     /** The size of the PDF. */
     bytes: z.int().min(1),
+  }),
+);
+
+// The colors of a part of a picture -------------------------------------------
+
+export const PicturePart = named(
+  "PicturePart",
+  z.object({
+    id: ItemID,
+    /** Absent for the whole picture. */
+    crop: BoardCrop.optional(),
+  }),
+  { description: "An item's picture, or a part of it, such as the one a board shows." },
+);
+
+export const PartColorsState = named("PartColorsState", z.enum(["ready", "pending", "none"]), {
+  description:
+    "ready: measured. pending: the picture's preview is still being made; ask again after media.ready. none: no such item, or it has no picture that can be read.",
+});
+
+export const PartColors = named(
+  "PartColors",
+  z.object({
+    id: ItemID,
+    state: PartColorsState,
+    /** The part's main colors, the largest share of it first; empty unless ready. */
+    palette: z.array(PaletteEntry).max(6),
+  }),
+);
+
+export const ItemsPartColorsParams = named(
+  "ItemsPartColorsParams",
+  z.object({ parts: z.array(PicturePart).min(1).max(PART_COLORS_MAX) }),
+);
+
+export const ItemsPartColorsResult = named(
+  "ItemsPartColorsResult",
+  z.object({
+    /** One for each part, in the order asked. */
+    parts: z.array(PartColors).max(PART_COLORS_MAX),
   }),
 );

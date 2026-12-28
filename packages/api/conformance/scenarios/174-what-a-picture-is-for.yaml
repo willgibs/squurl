@@ -1,0 +1,147 @@
+name: what-a-picture-is-for
+description: >-
+  A place on a board says what is to be taken from its picture there, in a few kinds and a line of
+  words. It is a field of its own: a set replaces or takes away the whole of it and leaves the crop,
+  an expect compares it, an undo of either leaves the other. What says nothing is refused, and so is
+  a kind the contract does not have.
+mockOnly: true
+covers: [boards.applyOps, boards.get, history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, organize, canvas] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }] }
+    save: { a: result.outcomes.0.id }
+  - call: boards.create
+    params: { name: References }
+    save: { board: result.board.id }
+  - call: boards.applyOps
+    note: each kind once and in one order, the words in one line
+    params:
+      id: "${board}"
+      ops:
+        - op: add
+          node:
+            {
+              x: 0,
+              y: 0,
+              w: 200,
+              h: 150,
+              item:
+                {
+                  itemId: "${a}",
+                  crop: { x: 0, y: 0, w: 0.5, h: 0.5 },
+                  take: { kinds: [mood, type, mood], words: "  how the\n numerals   sit " },
+                },
+            }
+        - { op: add, node: { x: 400, y: 0, item: { itemId: "${a}" } } }
+    expect:
+      result:
+        nodes:
+          - item: { take: { kinds: [type, mood], words: how the numerals sit } }
+          - item: { take: { $absent: true } }
+    save: { n1: result.nodes.0.id, n2: result.nodes.1.id }
+  - call: boards.applyOps
+    note: the whole of it is replaced, so the words are gone; the crop is not touched
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: "${n1}"
+          set: { item: { take: { kinds: [not_this, color] } } }
+          expect: { item: { take: { kinds: [mood, type], words: how the numerals sit } } }
+        - { op: set, id: "${n2}", set: { item: { take: { kinds: [], words: the light } } } }
+    expect:
+      result:
+        nodes:
+          - item:
+              crop: { x: 0, y: 0, w: 0.5, h: 0.5 }
+              take: { kinds: [color, not_this], words: { $absent: true } }
+          - item: { take: { kinds: [], words: the light } }
+    save: { said: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${n1}", set: { item: { crop: { x: 0.5, y: 0, w: 0.5, h: 1 } } } }]
+    expect: { result: { nodes: [{ item: { take: { kinds: [color, not_this] } } }] } }
+  - call: history.undo
+    note: the crop was changed since, which is nothing to it
+    params: { target: { kind: activity, id: "${said}" } }
+    expect: { result: { undone: ["${said}"], activityIds: { $len: 1 } } }
+    save: { undo: result.activityIds.0 }
+  - call: boards.get
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - item:
+              crop: { x: 0.5, y: 0, w: 0.5, h: 1 }
+              take: { kinds: [type, mood], words: how the numerals sit }
+          - item: { take: { $absent: true } }
+  - call: history.undo
+    note: the redo
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+  - call: boards.applyOps
+    note: null takes it away; an agent may say it too, and expects that nothing is said yet
+    as: agent
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${n1}", set: { item: { take: null } } }
+        - op: set
+          id: "${n2}"
+          set: { item: { take: { kinds: [detail] } } }
+          expect: { item: { take: { kinds: [], words: the light } } }
+    expect:
+      result:
+        nodes:
+          - item: { take: { $absent: true } }
+          - item: { take: { kinds: [detail] } }
+    save: { byAgent: result.activityId }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops:
+        - op: set
+          id: "${n2}"
+          set: { item: { take: { kinds: [mood] } } }
+          expect: { item: { take: null } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since, op: 0 } } }
+  - call: boards.applyOps
+    note: the same once more changes nothing; null expects that nothing is said
+    params:
+      id: "${board}"
+      ops:
+        - { op: set, id: "${n2}", set: { item: { take: { kinds: [detail, detail] } } } }
+        - op: set
+          id: "${n1}"
+          set: { item: { take: null } }
+          expect: { item: { take: null } }
+    expect: { result: { activityId: null, nodes: { $len: 0 } } }
+  - call: boards.applyOps
+    note: neither a kind nor words
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${n1}", set: { item: { take: { kinds: [], words: "  " } } } }]
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${n1}", set: { item: { take: { kinds: [smell] } } } }]
+    expect: { error: { code: INVALID } }
+  - call: boards.applyOps
+    params:
+      id: "${board}"
+      ops: [{ op: set, id: "${n1}", set: { item: { take: { kinds: [], words: { $long: 141 } } } } }]
+    expect: { error: { code: INVALID } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${byAgent}" } }
+  - call: boards.get
+    note: what the agent said is taken back like anything else
+    params: { id: "${board}" }
+    expect:
+      result:
+        nodes:
+          - item: { take: { kinds: [color, not_this] } }
+          - item: { take: { kinds: [], words: the light } }

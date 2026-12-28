@@ -28,6 +28,7 @@ import {
   roomUnder,
   sizeOf,
 } from "@squurl/api/board-layout";
+import { keptTake } from "@squurl/api/board-take";
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
 import { isPage } from "@squurl/api/page-card";
 import type {
@@ -38,6 +39,7 @@ import type {
   BoardID,
   BoardNodePatch,
   BoardOp,
+  BoardTake,
   ItemID,
   NodeID,
 } from "@squurl/api/types";
@@ -60,6 +62,10 @@ import { MockError, type RowOp, type Tx } from "./store.ts";
 const invalid = (command: string, path: string, message: string): MockError =>
   new MockError("INVALID", `${command}: invalid request`, undefined, [{ path, message }]);
 const KINDS = ["item", "text", "color", "arrow", "frame"] as const;
+
+/** Whether a crop ends inside its picture: a millionth over is rounding. */
+export const fitsPicture = (crop: BoardCrop): boolean =>
+  crop.x + crop.w <= 1.000001 && crop.y + crop.h <= 1.000001;
 
 function board(lib: MockLibrary, id: BoardID): BoardRow {
   const row = lib.tables.board.get(id);
@@ -106,6 +112,12 @@ function thingOf(lib: MockLibrary, n: BoardNodeRow): LayoutThing {
   return { ratio, area: n.w * n.h };
 }
 
+/** What a picture is for, as a row keeps it: nothing for null. */
+const takeOf = (take: BoardTake | null | undefined): { take?: BoardTake } => {
+  const kept = take && keptTake(take);
+  return kept ? { take: kept } : {};
+};
+
 function topOf(lib: MockLibrary, id: BoardID, frameId: NodeID | undefined): number {
   let top = 0;
   for (const n of lib.tables.board_node.values()) {
@@ -134,8 +146,13 @@ function onBoard(boxes: readonly LayoutBox[], op?: number): void {
 function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }[] {
   const issues: { path: string; message: string }[] = [];
   const cropFits = (crop: BoardCrop | null | undefined, path: string) => {
-    if (crop && (crop.x + crop.w > 1.000001 || crop.y + crop.h > 1.000001)) {
+    if (crop && !fitsPicture(crop)) {
       issues.push({ path, message: "a crop ends inside the picture" });
+    }
+  };
+  const takeSays = (take: BoardTake | null | undefined, path: string) => {
+    if (take && !keptTake(take)) {
+      issues.push({ path, message: "names neither a kind nor words; null takes it away" });
     }
   };
   ops.forEach((op, i) => {
@@ -165,6 +182,7 @@ function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }
         issues.push({ path: `${at}.node.frameId`, message: "a frame is never in a frame" });
       }
       cropFits(n.item?.crop, `${at}.node.item.crop`);
+      takeSays(n.item?.take, `${at}.node.item.take`);
     } else if (op.op === "set") {
       const named = Object.entries(op.set).filter(
         ([k, v]) =>
@@ -174,6 +192,7 @@ function shapeIssues(ops: readonly BoardOp[]): { path: string; message: string }
         issues.push({ path: `${at}.set`, message: "names nothing to change" });
       }
       cropFits(op.set.item?.crop, `${at}.set.item.crop`);
+      takeSays(op.set.item?.take, `${at}.set.item.take`);
     }
   });
   return issues;
@@ -249,7 +268,11 @@ function applyOps(lib: MockLibrary, tx: Tx, id: BoardID, ops: readonly BoardOp[]
         z: n.z ?? inFront(topOf(lib, id, n.frameId)),
         ...(n.frameId ? { frameId: n.frameId } : {}),
         ...(n.item
-          ? { itemId: n.item.itemId, item: n.item.crop ? { crop: n.item.crop } : {} }
+          ? {
+              itemId: n.item.itemId,
+              item: n.item.crop ? { crop: n.item.crop } : {},
+              ...takeOf(n.item.take),
+            }
           : {}),
         ...(n.text
           ? {
@@ -311,8 +334,13 @@ function applyOps(lib: MockLibrary, tx: Tx, id: BoardID, ops: readonly BoardOp[]
         next.frameId = op.set.frameId;
       }
     }
+    const { take, ...picture } = op.set.item ?? {};
+    if (take !== undefined) {
+      delete next.take;
+      Object.assign(next, takeOf(take));
+    }
     for (const k of KINDS) {
-      const patch = op.set[k];
+      const patch = k === "item" ? op.set.item && picture : op.set[k];
       if (!patch) continue;
       const merged: Record<string, unknown> = { ...(n[k] as object) };
       for (const [f, v] of Object.entries(patch)) {
@@ -332,7 +360,9 @@ function holds(n: BoardNodeRow, expect: BoardNodePatch): boolean {
     const now = (n as unknown as Record<string, unknown>)[k];
     if ((KINDS as readonly string[]).includes(k)) {
       return Object.entries(want as object).every(([f, v]) =>
-        same((now as Record<string, unknown>)[f], v),
+        f === "take"
+          ? same(n.take, v && keptTake(v as BoardTake))
+          : same((now as Record<string, unknown>)[f], v),
       );
     }
     if (typeof want === "number" && k !== "z") return now === hundredth(want);

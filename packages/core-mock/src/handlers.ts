@@ -35,6 +35,7 @@ import type {
   MediaFile,
   MediaVariant,
   PaletteEntry,
+  PartColors,
   SheetEntry,
   SheetShows,
   SyncCursor,
@@ -55,7 +56,7 @@ import {
   settleBoards,
   settlePlaces,
 } from "./board-rows.ts";
-import { boardHandlers, checkRoom } from "./boards.ts";
+import { boardHandlers, checkRoom, fitsPicture } from "./boards.ts";
 import { CLOSEST_KEYS, closest } from "./closest.ts";
 import { fileFacts, type SavedItem, saveFile } from "./collection-file.ts";
 import { colorMatch, libraryColors } from "./color.ts";
@@ -1832,6 +1833,20 @@ export const handlers: Handlers = {
   "moves.files": ({ lib, client }, p) => lib.moves.files(client, p),
   "items.media": itemsMedia,
   "items.sheet": itemsSheet,
+  // The mock reads no pixels: a part has the colors of its whole picture.
+  "items.partColors": ({ lib }, p) => ({
+    parts: p.parts.map(({ id, crop }, i): PartColors => {
+      if (crop && !fitsPicture(crop)) {
+        throw new MockError("INVALID", "items.partColors: invalid request", undefined, [
+          { path: `$.params.parts[${i}].crop`, message: "a crop ends inside the picture" },
+        ]);
+      }
+      const row = lib.tables.item.get(id);
+      const { palette, analysis } = row ? lib.analysis.fields(row) : {};
+      if (palette) return { id, state: "ready", palette };
+      return { id, state: analysis === "pending" ? "pending" : "none", palette: [] };
+    }),
+  }),
   "items.imageText": (ctx, p) => {
     const result: ResultOf<"items.imageText"> = { texts: [], pending: [], none: [], missing: [] };
     for (const id of p.ids) {

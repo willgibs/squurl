@@ -1,0 +1,74 @@
+{
+  "$defs": {
+    "BoardCrop": {
+      "description": "The part of a picture that shows, as fractions of the whole picture from its top left; x + w and y + h are at most 1.",
+      "properties": {
+        "h": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "w": {
+          "maximum": 1,
+          "minimum": 0.001,
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "PicturePart": {
+      "description": "An item's picture, or a part of it, such as the one a board shows.",
+      "properties": {
+        "crop": {
+          "$ref": "#/$defs/BoardCrop"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Measure the main colors in up to 24 parts of pictures, such as the crops a board shows, from the previews on this Mac. Nothing is kept.",
+  "properties": {
+    "parts": {
+      "items": {
+        "$ref": "#/$defs/PicturePart"
+      },
+      "maxItems": 24,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "parts"
+  ],
+  "title": "items.partColors",
+  "type": "object"
+}
