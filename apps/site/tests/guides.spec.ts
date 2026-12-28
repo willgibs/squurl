@@ -257,7 +257,7 @@ test("/privacy: the Chrome extension sees a page only when it is used", async ({
   await page.goto("/privacy");
   await expect(page.locator("[aria-labelledby=chrome] .doc-p")).toHaveText([
     "It sees a page only when you use it there: when you right-click and choose Save to Squurl, or open its panel. When you save the page itself, it also takes a picture of what the tab shows, unless you turn that off in its panel. What you save goes to Squurl on this Mac and nowhere else. It does not read your history or any other page.",
-    "It runs nothing in a page, except when you press one of two buttons. Capture Whole Page scrolls the page to its end and back. Choose Pictures looks for the page’s pictures and videos, their sizes and descriptions, and Chrome loads them once more, without cookies, to show them to you.",
+    "It runs nothing in a page until you save something there or press one of two buttons. With a picture, a video or the page, it reads who the page says made it. Capture Whole Page scrolls the page to its end and back. Choose Pictures looks for the page’s pictures and videos, their sizes, descriptions and makers, and Chrome loads them once more, without cookies, to show them to you.",
   ]);
 });
 

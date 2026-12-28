@@ -506,10 +506,11 @@ export function Privacy(): ReactElement {
           nowhere else. It does not read your history or any other page.
         </p>
         <p className="doc-p">
-          It runs nothing in a page, except when you press one of two buttons. Capture Whole Page
+          It runs nothing in a page until you save something there or press one of two buttons. With
+          a picture, a video or the page, it reads who the page says made it. Capture Whole Page
           scrolls the page to its end and back. Choose Pictures looks for the page’s pictures and
-          videos, their sizes and descriptions, and Chrome loads them once more, without cookies, to
-          show them to you.
+          videos, their sizes, descriptions and makers, and Chrome loads them once more, without
+          cookies, to show them to you.
         </p>
       </Section>
       <Section id="agents" title="Agents" fragment={<AllowAgents />}>

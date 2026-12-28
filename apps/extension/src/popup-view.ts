@@ -6,10 +6,10 @@ import {
   isPicture,
   type LastSave,
   MARK,
-  plain,
   type Reading,
   type Session,
 } from "./last-save.ts";
+import { plain } from "./plain.ts";
 import type { SaveKind } from "./request.ts";
 import type { Connection, FailReason } from "./state.ts";
 import type { Extent } from "./whole-page.ts";

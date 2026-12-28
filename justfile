@@ -184,7 +184,7 @@ extension-real: resolve-native
     pnpm exec playwright install chromium
     pnpm --filter @squurl/extension build:e2e
     # The stub-host tests and the popup's pictures first: no other gate runs them.
-    pnpm --filter @squurl/extension exec playwright test e2e/native-host e2e/popup.e2e e2e/whole-page e2e/wall
+    pnpm --filter @squurl/extension exec playwright test e2e/makers e2e/native-host e2e/popup.e2e e2e/whole-page e2e/wall
     pnpm --filter @squurl/extension exec playwright test e2e/real-host
     # The store's pictures are of the site's demo, which changes without them.
     pnpm --filter @squurl/site build

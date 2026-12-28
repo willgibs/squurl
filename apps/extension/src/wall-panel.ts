@@ -112,7 +112,9 @@ export async function openWall(
           const { pictures, page, title } = answer;
           const chosen: Chosen[] = said.save.flatMap((index) => {
             const one = pictures[index];
-            return one === undefined ? [] : [{ kind: one.kind, address: one.address }];
+            if (one === undefined) return [];
+            const { kind, address, maker } = one;
+            return [{ kind, address, ...(maker !== undefined && { maker }) }];
           });
           sent = { at: Date.now(), of: chosen.length };
           void chrome.runtime.sendMessage({ type: "take", pictures: chosen, page, title });
