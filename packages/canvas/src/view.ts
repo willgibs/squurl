@@ -191,6 +191,9 @@ const MOST_RINGS = 60;
 const ARROW_REACH = 7;
 /** A click this soon after the pointer belongs to it. */
 const PRESS_QUIET_MS = 1000;
+/** The least of a thing's longer side, in screen px, for `showThing` to leave the whole board in view. */
+const MADE_OUT = 140;
+
 /** How many things near a gesture can be lined up with, the nearest ones. */
 const MOST_TARGETS = 160;
 export const NEW_FRAME = { w: 420, h: 300 };
@@ -597,6 +600,20 @@ export class BoardView {
     const area = union(this.#chosen().map((n) => this.#layer.boxOf(n)));
     const { size, insets } = this.#camera;
     if (area) this.#camera.look(fitBox(inflate(area, 24), size, insets, 2), animate);
+  }
+  /**
+   * Shows one thing where it stands: with all of the board while it is large enough to make out in
+   * that, else close to, with what is around it.
+   */
+  showThing(id: NodeID, animate = true): void {
+    const n = this.#engine.doc.get(id);
+    const all = this.#bounds();
+    if (!n || !all) return;
+    const box = n.item ? drawnBox(n) : this.#layer.boxOf(n);
+    const { size, insets } = this.#camera;
+    const long = Math.max(box.w, box.h);
+    if (long * fitBox(all, size, insets).zoom >= MADE_OUT) this.fit(animate);
+    else this.#camera.look(fitBox(inflate(box, long * 0.75), size, insets), animate);
   }
   zoom(to: number, animate = true): void {
     const { at, size, insets } = this.#camera;

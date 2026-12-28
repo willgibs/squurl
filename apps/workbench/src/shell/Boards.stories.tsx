@@ -84,6 +84,8 @@ interface Setup {
   /** The newest item is an animated picture, and another one a video. */
   moving?: boolean;
   initial?: InitialState;
+  /** Opens the newest item, with its Inspector. */
+  item?: boolean;
   /** Changes to the library before the window opens. */
   prepare?(client: CoreClient, boards: readonly Board[]): Promise<void>;
 }
@@ -222,6 +224,7 @@ function BoardsStory({
   lost = 0,
   moving,
   initial,
+  item,
   prepare,
 }: Setup): ReactElement {
   const [env] = useState(() => {
@@ -300,6 +303,10 @@ function BoardsStory({
   });
   const [ready, setReady] = useState<{ board?: BoardID } | null>(null);
   const [mount, setMount] = useState(0);
+  const [opening, setOpening] = useState(item === true);
+  useEffect(() => {
+    if (ready && opening) void openNewest().then(() => setOpening(false));
+  }, [ready, opening]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, before the window opens.
   useEffect(() => {
     const { library, core, client, agent, sent, gone } = env;
@@ -331,7 +338,30 @@ function BoardsStory({
   }, [env, moving]);
   if (!ready) return <div data-settling="" />;
   const at = { ...initial, ...(ready.board ? { board: ready.board } : {}) };
-  return <App key={mount} client={env.client} host={env.host} initial={at} />;
+  return (
+    <>
+      <App key={mount} client={env.client} host={env.host} initial={at} />
+      {opening ? <span data-settling="" hidden /> : null}
+    </>
+  );
+}
+
+/** Opens the newest item as Return does, and waits for the boards it is on. */
+async function openNewest(): Promise<void> {
+  const until = async <T,>(get: () => T | null | undefined): Promise<T> => {
+    for (;;) {
+      const v = get();
+      if (v) return v;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  };
+  const card = await until(() =>
+    document.querySelector<HTMLElement>(".sq-grid [role='option'][data-idx='0']"),
+  );
+  await until(() => window.__squurlShell?.grid?.controller.record(0));
+  card.focus();
+  card.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await until(() => document.querySelector(".sq-inspector-boards"));
 }
 
 export default {
@@ -986,6 +1016,26 @@ export const Gone: Story = {
 
 /** The library, from where a board is made of what is selected. */
 export const Library: Story = { args: {} };
+
+/** The newest picture is on this many boards more than the samples', one with a long name. */
+const usedOn =
+  (count: number) =>
+  async (client: CoreClient): Promise<void> => {
+    const { rows } = await client.call("items.query", { sort: "newest", limit: 3 });
+    const itemIds = rows.map((r) => r[0]);
+    for (let i = 0; i < count; i++) {
+      const name = i === 1 ? LONG : `${NAMES[i % NAMES.length]} ${i + 1}`;
+      await client.call("boards.create", { name, itemIds });
+    }
+  };
+/** The library with a picture that is on three boards, and with one that is on twenty. */
+export const UsedInThree: Story = { args: { boards: "none", prepare: usedOn(3) } };
+export const UsedInTwenty: Story = { args: { boards: "none", prepare: usedOn(20) } };
+/** The boards an item is on, in its Inspector: three of them named, the rest behind their count. */
+export const UsedIn: Story = {
+  args: { boards: "none", prepare: usedOn(4), item: true },
+  tags: ["!no-snap", "snap-wide"],
+};
 /** The same with a selection. */
 export const Selected: Story = { args: { initial: { select: 5 } } };
 /** Boards in the Trash, over the items there. */

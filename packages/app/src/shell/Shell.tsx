@@ -597,6 +597,18 @@ export function Shell({
   const showBoards = useCallback(() => go({ mode: "boards" }), [go]);
   const { shown, close } = stage;
   const lookingBack = rediscover.on;
+  // From the Inspector: a board with this item on it chosen and in view.
+  const lookFor = useRef<{ board: BoardID; item: ItemID } | null>(null);
+  const openBoardAt = useEvent((board: BoardID, item: ItemID) => {
+    if (shown()) close();
+    const here = boardView.current;
+    if (here && shownBoard?.id === board && BoardPart)
+      BoardPart.showItem(here, shownBoard, item, true);
+    else {
+      lookFor.current = { board, item };
+      go({ board });
+    }
+  });
   /** Of what is selected in the grid, whose pictures fly onto it, or empty. */
   const newBoard = useCallback(() => {
     // What is selected under a board or Rediscover is out of sight.
@@ -1998,6 +2010,7 @@ export function Shell({
             toast={toast}
             create={createBoard}
             lookAgain={(size) => (shownBoard ? lookAgain(lookedAt, shownBoard.id, size) : null)}
+            lookFor={lookFor}
             onLeftAt={(v, size) =>
               shownBoard && setLookedAt(leftAt(lookedAt, shownBoard.id, v, size))
             }
@@ -2059,6 +2072,8 @@ export function Shell({
                 onReveal={fileCommands.reveal}
                 onRestore={() => actOnShown({ kind: "restore" })}
                 onMoreLike={moreLike}
+                boards={boardList.boards}
+                onOpenBoard={openBoardAt}
                 onShowColor={itemsOfColor}
                 onShowMaker={itemsBy}
               />

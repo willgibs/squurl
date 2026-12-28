@@ -2,7 +2,7 @@
 // the canvas engine: one chunk, fetched just after the first frame (../shell/parts.ts).
 export { BoardPicture } from "@squurl/canvas";
 export type { BesideLibrary, BoardPanel } from "./BoardLibrary.tsx";
-export { BoardPage } from "./BoardPage.tsx";
+export { BoardPage, showItem } from "./BoardPage.tsx";
 export { BoardsView } from "./BoardsView.tsx";
 export { boardDrawing } from "./draw.tsx";
 export { withThings } from "./picks.ts";
