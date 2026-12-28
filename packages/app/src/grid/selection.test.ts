@@ -39,6 +39,37 @@ describe("Selection", () => {
   });
 });
 
+describe("a stack", () => {
+  const cards = [["a"], ["b1", "b2", "b3"], ["c"]];
+  const at = (i: number) => cards[i] ?? [];
+  const ids = cards.flat();
+
+  it("is selected and let go as one, by a press and by Cmd", () => {
+    let s = clickSelect(none(), 1, at, plain);
+    expect(s.selection.toArray(ids)).toEqual(["b1", "b2", "b3"]);
+    s = clickSelect(s, 0, at, cmd);
+    expect(s.selection.size(ids.length)).toBe(4);
+    s = clickSelect(s, 1, at, cmd);
+    expect(s.selection.toArray(ids)).toEqual(["a"]);
+  });
+
+  it("of which a part was selected is selected whole by Cmd", () => {
+    const s = clickSelect({ selection: Selection.of(["b2"]), anchor: 1 }, 1, at, cmd);
+    expect(s.selection.toArray(ids)).toEqual(["b1", "b2", "b3"]);
+  });
+
+  it("is whole in a range, for the keyboard and for a drag", () => {
+    const from = clickSelect(none(), 0, at, plain);
+    expect(clickSelect(from, 1, at, shift).selection.toArray(ids)).toEqual(["a", "b1", "b2", "b3"]);
+    expect(keyboardSelect(from, 1, at, plain).selection.toArray(ids)).toEqual(["b1", "b2", "b3"]);
+    expect(dragSelection("b1", Selection.of(["a"]), at(1)).toArray(ids)).toEqual([
+      "b1",
+      "b2",
+      "b3",
+    ]);
+  });
+});
+
 describe("click selection", () => {
   it("plain click selects only that item", () => {
     const s = clickSelect({ selection: Selection.of(["itm_9"]), anchor: 9 }, 2, idAt, plain);

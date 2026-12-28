@@ -13,6 +13,7 @@ import { displayName } from "./names.ts";
 
 export type RowId =
   | "open"
+  | "takeApart"
   | "openLink"
   | "openPage"
   | "getPicture"
@@ -60,6 +61,8 @@ export interface MenuCase {
   count: number;
   /** The card's record when one is selected; undefined while it has not arrived. */
   item: Item | undefined;
+  /** Several selected: they are one stack of the grid, and no more. */
+  stack?: boolean;
   /** The collection the grid shows, if any. */
   here: Collection | null;
   /** The Hidden view: Unhide instead of Hide. */
@@ -79,6 +82,8 @@ export interface MenuCase {
   pictureless?: number | null;
 }
 
+/** What makes a stack single cards again. */
+export const TAKE_APART = "Take Apart";
 const QUICK_LOOK: Row = { id: "quickLook", text: "Quick Look", shortcut: "Space" };
 const COPY: Row = { id: "copy", text: "Copy", shortcut: "⌘C" };
 const SHARE: Row = { id: "share", text: "Share…" };
@@ -108,12 +113,15 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
     const missing = c.missing ?? 0;
     const gone = (row: Row, left: number | null): Row[] =>
       (left ?? 0) > 0 ? [row] : missing > 0 ? [{ ...row, disabled: true, why: FILES_MISSING }] : [];
+    const stack = c.stack ?? false;
     groups = [
       [
+        ...when(stack, { id: "open", text: "Open" }),
         ...when(
           c.host.quickLook,
           missing >= c.count ? { ...QUICK_LOOK, disabled: true, why: FILES_MISSING } : QUICK_LOOK,
         ),
+        ...when(stack, { id: "takeApart", text: TAKE_APART }),
         ...get,
       ],
       [

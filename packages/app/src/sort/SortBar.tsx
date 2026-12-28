@@ -19,8 +19,10 @@ import { marked } from "../shell/marked.tsx";
 import { type PickOption, usePickList } from "../shell/PickList.tsx";
 import { PickListBox } from "../shell/PickListBox.tsx";
 import { railOrder } from "../shell/Rail.tsx";
+import { runWords } from "../shell/source.ts";
 import type { SortPageProps } from "./SortPage.tsx";
 import type { SortSession, SortView } from "./session.ts";
+import { ONE_BY_ONE } from "./words.ts";
 
 const RETURN = (
   <Kbd variant="key" aria-hidden="true">
@@ -41,7 +43,13 @@ const ELSEWHERE = {
   deleted: "This item was deleted.",
 } as const;
 
-export function SortBar(p: SortPageProps & { current: SortingSave }): ReactElement {
+export function SortBar(
+  p: SortPageProps & {
+    current: SortingSave;
+    /** What stands over the bar: the pictures of a run. */
+    children: ReactNode;
+  },
+): ReactElement {
   const { session, view, current, collections } = p;
   const { place } = current;
   // With no collection yet there is only one thing to do: name the first.
@@ -65,6 +73,7 @@ export function SortBar(p: SortPageProps & { current: SortingSave }): ReactEleme
   // A new save is a new bar: a field left open, or its words, never carry over to it.
   return (
     <div className="sq-sort-bar">
+      {p.children}
       {finding ? (
         <FindField key={current.id} {...p} />
       ) : (
@@ -111,8 +120,15 @@ function Actions({
       {RETURN}
     </Button>
   ) : null;
+  const many = current.ids.length > 1;
   return (
     <>
+      {many ? (
+        <span className="sq-sort-said sq-sort-many">
+          {runWords(current.ids.length, undefined)}
+          {current.app ? <span className="sq-sort-app"> of {current.app}</span> : null}
+        </span>
+      ) : null}
       {first}
       <Button
         variant="quiet"
@@ -134,6 +150,18 @@ function Actions({
           RETURN
         )}
       </Button>
+      {many && !filed ? (
+        <Button
+          variant="quiet"
+          aria-keyshortcuts="O"
+          onClick={(e) => e.detail <= 1 && session.takeApart()}
+        >
+          {ONE_BY_ONE}
+          <Kbd variant="key" aria-hidden="true">
+            O
+          </Kbd>
+        </Button>
+      ) : null}
     </>
   );
 }

@@ -62,7 +62,9 @@ export function useEverything(o: {
   const all = asked !== undefined && JSON.stringify(asked) === JSON.stringify(whole?.filter);
   // A kept search's page is the library with that search in it, and has the button it has there.
   const place = searchOf(at.view) ? "all" : at.view;
-  const known = useKnown(o.grid, place, total, all && at.like === null && state === "ready");
+  // The inside of a stack says nothing of the view.
+  const shows = all && at.like === null && !rows.stacks.isOpen();
+  const known = useKnown(o.grid, place, total, shows && state === "ready");
   // Before it is known how much the view holds, it is found out on the way there.
   const offered = inSight && !o.away && everythingDraws(known?.total ?? 1);
   const open = visit?.on === at.visits && visit.view === at.view && offered;
@@ -112,7 +114,7 @@ function useKnown(
     if (!whole || !ctl) return;
     const look = () => {
       // Not while the grid turns to other rows: for a moment it has none, and all is in sight.
-      if (ctl.loading || ctl.viewportH === 0 || ctl.rows.count + ctl.waiting !== total) return;
+      if (ctl.loading || ctl.viewportH === 0 || ctl.rows.items + ctl.waiting !== total) return;
       const more = ctl.docHeight() > ctl.viewportH + 1;
       const was = known.current.get(view);
       if (was?.more === more && was.total === total) return;

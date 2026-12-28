@@ -39,7 +39,10 @@ How Squurl writes: the app, its menus and alerts, the command line, what agents 
 | stretch | The part of a video that goes round, between two ends | loop, range, selection, in and out points |
 | pick | What somebody chose while a board is presented; "Picked", "3 picks" | mark, favorite, selection, vote |
 | Tidy Up | Lays things out in even rows, columns or a grid | arrange, as a command; clean up |
-| Sort Into Collections | Going through the Inbox one item at a time | sort, alone: beside the grid that is an order |
+| Sort Into Collections | Going through the Inbox one item at a time, or a run of screenshots at once | sort, alone: beside the grid that is an order |
+| run | Screenshots of one app taken one soon after another: one stack in the Inbox. The window never says the word, it says what is there: "9 screenshots of Harbor" | group, burst, session, series |
+| Take Apart | Lays a run's screenshots out singly, until the person leaves the Inbox | ungroup, unstack, expand |
+| One by One | Goes through a run in Sort one screenshot at a time | |
 | kept search | A search somebody gave a name to come back to; it finds anew each time. In the window simply a search: "Keep This Search", "Delete Search", under "Searches" | smart folder, smart collection, saved search |
 | tag | A word on an item | label (labels are what analysis saw) |
 | Hidden; Hide, Unhide | Out of sight, still in the library | show, for putting back |

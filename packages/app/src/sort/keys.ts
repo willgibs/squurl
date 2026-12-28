@@ -98,6 +98,9 @@ function actionOf(
     case "c":
     case "C":
       return () => session.choose();
+    case "o":
+    case "O":
+      return () => session.takeApart();
     case "Escape":
     case " ":
       return () => session.leave();

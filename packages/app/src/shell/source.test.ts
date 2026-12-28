@@ -1,9 +1,25 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { siteAfterName } from "./source.ts";
+import { runWords, siteAfterName, siteWords } from "./source.ts";
 
 const base = { id: "itm_01", kind: "image", addedAt: "2026-07-11T09:00:00.000Z" } as Item;
 const from = "https://www.example.com/type";
+
+describe("the app a screenshot shows", () => {
+  const shot = { ...base, fileName: "Screenshot 2026-07-11 at 9.00.00 AM.png" };
+
+  it("stands where a site does, and is not said again after a name that is it", () => {
+    expect(siteWords({ ...shot, sourceTitle: "Linear" })).toBe("Linear");
+    expect(siteAfterName({ ...shot, sourceTitle: "Linear" })).toBe("");
+    expect(siteAfterName({ ...shot, title: "Empty state", sourceTitle: "Linear" })).toBe("Linear");
+    expect(siteWords(shot)).toBe("");
+  });
+
+  it("names a run of them", () => {
+    expect(runWords(9, "Linear")).toBe("9 screenshots of Linear");
+    expect(runWords(2, undefined)).toBe("2 screenshots");
+  });
+});
 
 describe("siteAfterName", () => {
   it("is the site of a picture and of a link with a title", () => {

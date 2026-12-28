@@ -13,6 +13,9 @@
 //   when its picture is read late.
 // - A save on the stage that someone else files, trashes, hides or deletes meanwhile stays there,
 //   with `place` saying so and no offer. The stage moves only when the person moves it.
+// - A run of screenshots (packages/api/README.md) comes as one save: the first of it is on the stage,
+//   every step takes all of it, and `takeApart` has its pictures come one by one. What someone else
+//   takes out of the Inbox meanwhile is out of it. The counts go on being of items.
 import type { Collection, CollectionID, Item, ItemFilter, ItemID } from "@squurl/api/types";
 import {
   isPicture,
@@ -58,6 +61,10 @@ export interface NamedCollection {
 
 export interface SortingSave {
   id: ItemID;
+  /** What a step takes: all of a run in the order it was taken, `id` first; else `id` alone. */
+  ids: readonly ItemID[];
+  /** The app a run shows; undefined where nobody knows, and for a save by itself. */
+  app: string | undefined;
   /** The record; null once it is deleted, and for the moment before a spare one's has been read. */
   item: Item | null;
   place: Place;
@@ -104,6 +111,11 @@ type Basis =
 
 interface Card {
   id: ItemID;
+  /** With the others of its run that go where it goes. */
+  ids: readonly ItemID[];
+  app: string | undefined;
+  /** It was put somewhere with `stay`, so being filed is no other hand's doing. */
+  kept: boolean;
   /** Undefined until read; null once the core says it is gone. */
   item: Item | null | undefined;
   basis: Basis | null;
@@ -127,7 +139,26 @@ interface Fact {
   site: string | null;
 }
 
+/** Screenshots that were taken one after another, those that are in the Inbox. */
+interface Run {
+  ids: readonly ItemID[];
+  app: string | undefined;
+}
+
 type Job = () => Promise<void>;
+
+const cardOf = (id: ItemID, ids: readonly ItemID[] = [id], app?: string): Card => ({
+  id,
+  ids,
+  app,
+  kept: false,
+  item: undefined,
+  basis: null,
+  given: null,
+});
+
+const sameIds = (a: readonly ItemID[], b: readonly ItemID[]): boolean =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 /** "38 left", or "Inbox" above 100 and while uncounted. */
 const leftText = (left: number | null): string =>
@@ -153,6 +184,13 @@ export class Sorting {
   /** The last answer about the Inbox: its newest saves in order, and how many there are. */
   private inbox: { ids: ReadonlySet<ItemID>; total: number } | null = null;
   private inboxDue = true;
+  /** The runs in the Inbox, by each of their pictures. */
+  private runs = new Map<ItemID, Run>();
+  private runsDue = true;
+  /** Pictures of runs that were taken apart. */
+  private readonly apart = new Set<ItemID>();
+  /** Those of them that are still to come, in the order they were taken: before anything else. */
+  private line: ItemID[] = [];
   /** Nothing follows the last save in the queue. */
   private ended = false;
   private working = false;
@@ -181,11 +219,18 @@ export class Sorting {
 
   /**
    * Begins with the newest picture, as soon as the core has named it. `later` were passed over last
-   * time (`kept` then): they come after everything else.
+   * time (`kept` then): they come after everything else. The runs that `apart` are of come one by one.
    */
-  start({ later = [] }: { later?: readonly ItemID[] } = {}): void {
+  start({
+    later = [],
+    apart = [],
+  }: {
+    later?: readonly ItemID[];
+    apart?: Iterable<ItemID>;
+  } = {}): void {
     if (this.started || this.disposed) return;
     this.started = true;
+    for (const id of apart) this.apart.add(id);
     this.offs.push(
       this.library.onItemsChanged((change) => this.onChange(change)),
       this.library.subscribe(() => this.onLibrary()),
@@ -208,9 +253,27 @@ export class Sorting {
   next(): void {
     const card = this.stage;
     if (!card) return;
-    const done = this.doneWith(card.id);
-    if (done.as !== "gone") done.as = this.placeNow(card) === "inbox" ? "passed" : "gone";
+    const as = this.placeNow(card) === "inbox" ? "passed" : "gone";
+    for (const id of card.ids) {
+      const done = this.doneWith(id);
+      if (done.as !== "gone") done.as = as;
+    }
     this.leave(card);
+  }
+
+  /** Has the pictures of the run on the stage come one by one, the first of them now. */
+  takeApart(): void {
+    const card = this.stage;
+    if (!card || card.ids.length < 2) return;
+    const [, ...rest] = card.ids;
+    for (const id of card.ids) this.apart.add(id);
+    this.stage = { ...card, ids: [card.id], app: undefined };
+    this.line = [...rest, ...this.line];
+    // What was to come next comes after them.
+    this.queue = this.line.splice(0, AHEAD).map((id) => cardOf(id));
+    this.ended = false;
+    this.emit();
+    this.work();
   }
 
   /**
@@ -219,18 +282,20 @@ export class Sorting {
    */
   async settle<T>(
     into: CollectionID | null,
-    change: (id: ItemID) => Promise<T>,
+    change: (ids: readonly ItemID[]) => Promise<T>,
   ): Promise<T | undefined> {
     const card = this.stage;
     if (!card) return undefined;
-    const done = this.doneWith(card.id);
-    done.as = "gone";
-    if (into) this.put(done, into, true);
+    const done = card.ids.map((id) => this.doneWith(id));
+    for (const d of done) {
+      d.as = "gone";
+      if (into) this.put(d, into, true);
+    }
     this.leave(card);
     try {
-      return await this.asked(card.id, change);
+      return await this.asked(card.ids, change);
     } catch (error) {
-      if (into) done.added.delete(into);
+      if (into) for (const d of done) d.added.delete(into);
       this.offerAgain(card, done);
       throw error;
     }
@@ -240,17 +305,18 @@ export class Sorting {
   async stay<T>(
     collectionId: CollectionID,
     on: boolean,
-    change: (id: ItemID) => Promise<T>,
+    change: (ids: readonly ItemID[]) => Promise<T>,
   ): Promise<T | undefined> {
     const card = this.stage;
     if (!card) return undefined;
-    const done = this.doneWith(card.id);
-    this.put(done, collectionId, on);
+    const done = card.ids.map((id) => this.doneWith(id));
+    for (const d of done) this.put(d, collectionId, on);
+    card.kept = true;
     this.emit();
     try {
-      return await this.asked(card.id, change);
+      return await this.asked(card.ids, change);
     } catch (error) {
-      (on ? done.added : done.removed).delete(collectionId);
+      for (const d of done) (on ? d.added : d.removed).delete(collectionId);
       this.emit();
       throw error;
     }
@@ -260,27 +326,42 @@ export class Sorting {
   back(): void {
     const card = this.trail.pop();
     if (!card) return;
-    const done = this.done.get(card.id);
-    if (done?.as === "passed") done.as = null;
+    for (const id of card.ids) {
+      const done = this.done.get(id);
+      if (done?.as === "passed") done.as = null;
+    }
     this.bring(card);
   }
 
-  /** Puts a save on the stage again at once, then runs `change` (`undo` of what was done with it). */
-  async undo<T>(id: ItemID, change: () => Promise<T>): Promise<T> {
-    const at = this.trail.findLastIndex((c) => c.id === id);
+  /**
+   * Puts a save on the stage again at once, then runs `change` (`undo` of what was done with it).
+   * `ids` are those the step took: a run comes back whole.
+   */
+  async undo<T>(ids: readonly ItemID[], change: () => Promise<T>): Promise<T> {
+    const [id] = ids;
+    if (!id) return change();
+    const at = this.trail.findLastIndex((c) => sameIds(c.ids, ids));
     const [card] = at >= 0 ? this.trail.splice(at, 1) : [];
-    this.done.delete(id);
-    // Until the core has answered it is shown as it was before, not as its record is.
-    this.doneWith(id).asked++;
-    this.bring(card ?? this.waiting(id) ?? { id, item: undefined, basis: null, given: null });
+    for (const each of ids) {
+      this.done.delete(each);
+      // Until the core has answered it is shown as it was before, not as its record is.
+      this.doneWith(each).asked++;
+    }
+    const waiting = this.waiting(id);
+    const same = waiting && sameIds(waiting.ids, ids) ? waiting : undefined;
+    const app = ids.length > 1 ? this.runs.get(id)?.app : undefined;
+    this.bring(card ?? same ?? cardOf(id, ids, app));
     try {
       return await change();
     } finally {
       // Undone or refused, the record says where it is now.
-      this.doneWith(id).asked--;
-      this.touch(id);
+      for (const each of ids) {
+        this.doneWith(each).asked--;
+        this.touch(each);
+      }
       this.stale.add(id);
       this.inboxDue = true;
+      this.runsDue = true;
       this.work();
     }
   }
@@ -302,11 +383,15 @@ export class Sorting {
 
   private bring(card: Card): void {
     const left = this.stage;
-    if (left?.id !== card.id) {
-      this.queue = this.queue.filter((c) => c !== card);
+    if (left !== card) {
+      // Nothing comes twice: not by itself while the run it is of is on the stage.
+      this.queue = this.queue.filter(
+        (c) => c !== card && !c.ids.some((id) => card.ids.includes(id)),
+      );
       if (left) {
         left.given = null;
-        if (this.placeNow(left) === "inbox") this.queue.unshift(left);
+        const again = !left.ids.some((id) => card.ids.includes(id));
+        if (again && this.placeNow(left) === "inbox") this.queue.unshift(left);
       }
       this.stage = card;
       this.stale.add(card.id);
@@ -316,9 +401,10 @@ export class Sorting {
   }
 
   /** The core refused: the save is still in the Inbox, so it comes next, never onto the stage. */
-  private offerAgain(card: Card, done: Done): void {
-    if (this.done.get(card.id) === done && done.as === "gone") {
-      done.as = null;
+  private offerAgain(card: Card, done: readonly Done[]): void {
+    const mine = done.filter((d, i) => this.done.get(card.ids[i] as ItemID) === d);
+    if (mine.length > 0 && mine.every((d) => d.as === "gone")) {
+      for (const d of mine) d.as = null;
       this.trail = this.trail.filter((c) => c !== card);
       if (!this.waiting(card.id)) {
         if (this.stage) this.queue.unshift(card);
@@ -333,17 +419,22 @@ export class Sorting {
   }
 
   /** Runs a change and, once the core has answered, has the save's record read again. */
-  private async asked<T>(id: ItemID, change: (id: ItemID) => Promise<T>): Promise<T> {
-    const done = this.doneWith(id);
-    done.asked++;
+  private async asked<T>(
+    ids: readonly ItemID[],
+    change: (ids: readonly ItemID[]) => Promise<T>,
+  ): Promise<T> {
+    const done = ids.map((id) => [id, this.doneWith(id)] as const);
+    for (const [, d] of done) d.asked++;
     try {
-      return await change(id);
+      return await change(ids);
     } finally {
-      done.asked--;
-      this.touch(id);
-      // The record says it from here on.
-      if (this.stage?.id === id) this.stale.add(id);
-      else if (done.asked === 0) this.confirm(id);
+      for (const [id, d] of done) {
+        d.asked--;
+        this.touch(id);
+        // The record says it from here on.
+        if (this.stage?.ids.includes(id)) this.stale.add(this.stage.id);
+        else if (d.asked === 0) this.confirm(id);
+      }
       this.inboxDue = true;
       this.work();
     }
@@ -352,10 +443,29 @@ export class Sorting {
   /** Keys came faster than the core: the newest in the Inbox that was not seen, if one is known. */
   private spare(): Card | null {
     if (this.ended) return null;
-    for (const id of this.inbox?.ids ?? []) {
-      if (!this.taken(id)) return { id, item: undefined, basis: null, given: null };
+    for (const id of [...this.line, ...(this.inbox?.ids ?? [])]) {
+      if (!this.taken(id)) return this.due(this.whole(id));
     }
     return null;
+  }
+
+  /** Its turn has come, also where it was passed over last time. */
+  private due(card: Card | null): Card | null {
+    for (const id of card?.ids ?? []) {
+      const done = this.done.get(id);
+      if (done?.as === "later") done.as = null;
+    }
+    return card;
+  }
+
+  /** The save's card: with the rest of its run that is still to be sorted, the first of it in front. */
+  private whole(id: ItemID, item?: Item, seen?: Card): Card {
+    const run = this.apart.has(id) ? undefined : this.runs.get(id);
+    // Of those passed over last time, the ones of a run that has come now come with it.
+    const ids = run?.ids.filter((x) => this.done.get(x)?.as === "later" || !this.taken(x)) ?? [];
+    const [first] = ids;
+    if (!first || ids.length < 2) return { ...cardOf(id), item, basis: seen?.basis ?? null };
+    return { ...cardOf(first, ids, run?.app), item: first === id ? item : undefined };
   }
 
   // ---------------------------------------------------------------- the work
@@ -392,14 +502,16 @@ export class Sorting {
     if (stale.length > 0) return () => this.readRecords(stale);
     const { stage, queue } = this;
     const [next] = queue;
-    const more = !this.ended && queue.length < AHEAD ? () => this.findNext() : null;
+    // Which runs there are is asked before what comes next, which may be one of them.
+    const follow = () => (this.runsDue ? this.readRuns() : this.findNext());
+    const more = !this.ended && queue.length < AHEAD ? follow : null;
     const first = (stage && this.needs(stage)) ?? (next ? this.needs(next) : more);
     if (first) return first;
     // The count can wait until the next save is whole.
     if (this.inboxDue) return () => this.readInbox();
     if (more) return more;
     // Asking every collection takes longest, so what comes next is known before that.
-    for (const card of [stage, ...queue]) {
+    for (const card of [stage, ...queue.slice(0, AHEAD)]) {
       const need = card && this.needs(card, true);
       if (need) return need;
     }
@@ -427,16 +539,19 @@ export class Sorting {
   private async readRecords(ids: readonly ItemID[]): Promise<void> {
     // Before the read: one that goes stale while it is under way is read again.
     for (const id of ids) this.stale.delete(id);
-    const records = await recordsOf(this.library.client, ids).catch((error: unknown) => {
+    const all = [...new Set(ids.flatMap((id) => this.waiting(id)?.ids ?? [id]))];
+    const records = await recordsOf(this.library.client, all).catch((error: unknown) => {
       for (const id of ids) this.stale.add(id);
       throw error;
     });
     for (const id of ids) {
       const card = this.waiting(id);
       if (!card) continue;
-      card.item = records.get(id) ?? null;
+      if (card.ids.length > 1) this.leaveOut(card, records);
+      card.item = records.get(card.id) ?? null;
       // What was done here shows in the record now, unless more was done meanwhile.
-      if (this.done.get(id)?.asked === 0 && !this.changed(id)) this.confirm(id);
+      for (const each of card.ids)
+        if (this.done.get(each)?.asked === 0 && !this.changed(each)) this.confirm(each);
       // Read late: now it can be compared.
       if (card.basis?.by === "unread" && card.item?.analysis !== "pending") {
         card.basis = null;
@@ -445,6 +560,38 @@ export class Sorting {
     }
     // A save filed, trashed, hidden or deleted by someone else before its turn is not sorted.
     this.queue = this.queue.filter((c) => c.item === undefined || this.placeNow(c) === "inbox");
+  }
+
+  /** Out of a run goes what someone else took out of the Inbox; when that is all of it, it stays. */
+  private leaveOut(card: Card, records: ReadonlyMap<ItemID, Item>): void {
+    const here = card.ids.filter((id) => {
+      const place = placeOf(records.get(id));
+      const mine = (this.done.get(id)?.added.size ?? 0) > 0 || this.done.get(id)?.asked;
+      return place === "inbox" || (place === "filed" && (card.kept || mine));
+    });
+    const [first] = here;
+    if (!first || here.length === card.ids.length) return;
+    card.ids = here;
+    if (here.length < 2) card.app = undefined;
+    if (first === card.id) return;
+    card.id = first;
+    card.basis = null;
+    card.given = null;
+  }
+
+  private async readRuns(): Promise<void> {
+    this.runsDue = false;
+    const filter = { scope: "unsorted" } as const;
+    // Without an answer every picture comes by itself, as it does where there are no runs.
+    const answer = await this.library.client.call("items.runs", { filter }).catch(() => null);
+    if (!answer) return;
+    this.runs = new Map();
+    for (const { rows, app } of answer.runs) {
+      const run: Run = { ids: rows.map((r) => r[0]), app };
+      for (const id of run.ids) this.runs.set(id, run);
+      // One more of a run that was taken apart comes by itself too.
+      if (run.ids.some((id) => this.apart.has(id))) for (const id of run.ids) this.apart.add(id);
+    }
   }
 
   private async readInbox(): Promise<void> {
@@ -466,7 +613,7 @@ export class Sorting {
     this.inbox = { ids, total: res.total };
     for (const [id, as] of before as [ItemID, Done["as"]][]) {
       const done = this.done.get(id);
-      if (!done || done.as !== as || done.asked || this.stage?.id === id) continue;
+      if (!done || done.as !== as || done.asked || this.stage?.ids.includes(id)) continue;
       // Back in the Inbox by another hand (its collection was removed, an undo elsewhere): it is
       // to be sorted again. And one passed over that has left the Inbox is no longer here.
       if (as === "gone" ? ids.has(id) : res.cursor === null && !ids.has(id)) this.done.delete(id);
@@ -594,7 +741,13 @@ export class Sorting {
     }
     if (this.taken(item.id)) return;
     const seen = this.trail.find((c) => c.id === item.id);
-    const card: Card = { id: item.id, item, basis: seen?.basis ?? null, given: null };
+    const card = this.whole(item.id, item, seen);
+    // The first of a run may be another than the one that was found: it is shown whole or not yet.
+    if (!card.item) {
+      card.item = (await recordsOf(this.library.client, [card.id])).get(card.id);
+      if ((this.queue.at(-1) ?? this.stage) !== tail) return;
+    }
+    this.due(card);
     if (this.stage) this.queue.push(card);
     else this.stage = card;
   }
@@ -604,7 +757,7 @@ export class Sorting {
     const { client } = this.library;
     const inbox = { scope: "unsorted" } as const;
     // Those the core still counts in the Inbox and that are not to come: asked past, not for.
-    let skipped = this.queue.length + (this.stage ? 1 : 0);
+    let skipped = this.queue.reduce((n, c) => n + c.ids.length, this.stage?.ids.length ?? 0);
     for (const d of this.done.values()) if (d.as && (d.as !== "gone" || d.asked)) skipped++;
     /** The first few of these that may come next, in their order. */
     const open = async (ids: readonly ItemID[]) => {
@@ -620,6 +773,12 @@ export class Sorting {
       });
       return open(res.rows.map((r) => r[0]));
     };
+    while (this.line.length > 0) {
+      const part = this.line.splice(0, RECORDS);
+      const [next, ...rest] = await open(part);
+      this.line.unshift(...rest.map((i) => i.id));
+      if (next) return next;
+    }
     const site = last ? siteOf(last) : null;
     if (site !== null) {
       const ids = await this.linksOf(site, inbox, Math.min(5000, skipped + RECORDS));
@@ -652,7 +811,7 @@ export class Sorting {
 
   /** On the stage or in the queue: the card, if it is. */
   private waiting(id: ItemID): Card | undefined {
-    return this.stage?.id === id ? this.stage : this.queue.find((c) => c.id === id);
+    return this.stage?.ids.includes(id) ? this.stage : this.queue.find((c) => c.ids.includes(id));
   }
 
   /** On the stage, in the queue, or dealt with: never the next one. */
@@ -671,14 +830,18 @@ export class Sorting {
       this.cancelRetry?.();
       this.cancelRetry = null;
     }
-    for (const id of change.itemIds) this.touch(id);
+    const named = new Set(change.itemIds);
+    for (const id of named) this.touch(id);
     for (const card of [this.stage, ...this.queue]) {
-      if (!card || (!all && !change.itemIds.includes(card.id))) continue;
+      if (!card || (!all && !card.ids.some((id) => named.has(id)))) continue;
       this.stale.add(card.id);
       // After a gap anything may have been filed: what waits is worked out again.
       if (all && card !== this.stage) card.basis = null;
     }
-    if (change.entities.some((e) => e === "item" || e === "collection_item")) this.inboxDue = true;
+    if (change.entities.some((e) => e === "item" || e === "collection_item")) {
+      this.inboxDue = true;
+      this.runsDue = true;
+    }
     this.work();
   }
 
@@ -767,15 +930,18 @@ export class Sorting {
       const gone = new Set(as("gone"));
       for (const card of [stage, ...this.queue]) {
         if (!card) continue;
-        if (this.placeNow(card) !== "inbox") gone.add(card.id);
-        // One that came back by an undo, where every one that was counted is known.
-        else if (inbox.ids.size === inbox.total && !inbox.ids.has(card.id)) left++;
+        const here = this.placeNow(card) === "inbox";
+        for (const id of card.ids) {
+          if (!here) gone.add(id);
+          // One that came back by an undo, where every one that was counted is known.
+          else if (inbox.ids.size === inbox.total && !inbox.ids.has(id)) left++;
+        }
       }
       for (const id of gone) if (inbox.ids.has(id)) left--;
     }
     return {
       current: stage && this.save(stage),
-      ahead: this.queue.flatMap((c) => c.item ?? []),
+      ahead: this.queue.slice(0, AHEAD).flatMap((c) => c.item ?? []),
       left,
       leftText: leftText(left),
       passed: as("passed"),
@@ -801,6 +967,8 @@ export class Sorting {
     const heading = site === null ? "Similar items are in" : `Links from ${site} are in`;
     return {
       id: card.id,
+      ids: card.ids,
+      app: card.app,
       item: card.item ?? null,
       place,
       collections,

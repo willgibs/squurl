@@ -27,6 +27,9 @@ export const inspectorPart = lazyPart(() => import("./Inspector.tsx").then((m) =
 /** Rediscover: its rule, its page, and what stands around a save there. */
 export const rediscoverPart = lazyPart(() => import("../rediscover/part.ts"));
 
+/** Runs of screenshots, which lie as stacks in the Inbox, and the head of an opened one. */
+export const runsPart = lazyPart(() => import("../runs/part.ts"));
+
 /** Sorting the Inbox: its session and its page. */
 export const sortPart = lazyPart(() => import("../sort/index.ts"));
 
@@ -86,6 +89,7 @@ export const SHELL_PARTS = [
   focusStagePart,
   inspectorPart,
   rediscoverPart,
+  runsPart,
   sortPart,
   smallPart,
   boardPart,

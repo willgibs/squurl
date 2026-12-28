@@ -174,6 +174,15 @@ features:
       - native/Tests/SquurlIPCTests/Service/WatchedFolderTests.swift
       - packages/data/src/folders.test.ts
       - apps/workbench/tests/interaction/settings-capture.spec.ts
+  - id: capture.screenshot-app
+    area: capture
+    does: "A screenshot that comes into a watched folder carries the name of the app it shows where its source stands, and search finds it by that. Where it is not certain which app that was, there is no name."
+    by_hand: "With Squurl watching the folder: a whole screen, a window in front, a window that lies behind, a selection, and one while the screen is locked."
+    tests:
+      - native/Tests/SquurlCoreTests/FrontAppsTests.swift
+      - native/Tests/SquurlShellTests/SystemFrontAppsTests.swift
+      - native/Tests/SquurlServiceTests/ServiceCompositionTests.swift
+      - packages/app/src/grid/source.test.ts
   - id: capture.duplicates
     area: capture
     does: "The same file is never added twice. The window says whether it is in the library, in the Trash or hidden."
@@ -316,6 +325,16 @@ features:
       - packages/app/src/grid/window.test.ts
       - packages/app/src/grid/controller.test.ts
       - packages/app/src/grid/source.test.ts
+  - id: view.runs
+    area: view
+    does: "Screenshots of one app, each at most five minutes after the one before, lie as one stack in the Inbox. Opened, it shows them in the order they were taken; Take Apart lays them out singly until the person leaves the Inbox. Sort files the whole stack with one key or goes through it one by one, and one undo brings all of it back. Counts, the command line and agents go on seeing single items."
+    tests:
+      - packages/api/conformance/scenarios/173-runs-of-screenshots.yaml
+      - native/Tests/SquurlCoreTests/RunsTests.swift
+      - packages/app/src/runs/runs.test.ts
+      - packages/app/src/grid/rows.test.ts
+      - packages/data/src/sorting.test.ts
+      - apps/workbench/tests/interaction/runs.spec.ts
   - id: view.clear
     area: view
     does: "A logo or another picture with a clear ground stands on a neutral tile it can be seen on, light, dark or gray, the same everywhere and in both appearances. Pictures saved before get theirs once, in the background."

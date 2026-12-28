@@ -235,6 +235,15 @@ describe("the card's menu", () => {
   });
 });
 
+describe("a stack", () => {
+  test("opens, is taken apart, and else is what several are", () => {
+    const several = { count: 9, item: undefined, files: 9, shareable: 9 };
+    const rows = shown({ ...several, stack: true });
+    expect(rows.slice(0, 4)).toEqual(["# 9 items", "Open", "Quick Look (Space)", "Take Apart"]);
+    expect(rows.filter((r) => r !== "Open" && r !== "Take Apart")).toEqual(shown(several));
+  });
+});
+
 describe("More Like This", () => {
   const like = { ...mac, similar: true };
   test("its own group after Open and Quick Look, for one picture", () => {

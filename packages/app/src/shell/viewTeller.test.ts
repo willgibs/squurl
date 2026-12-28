@@ -8,8 +8,8 @@ const id = (n: number) => `itm_${String(n).padStart(26, "0")}` as ItemID;
 const query: InFront["query"] = { filter: { text: "header" }, sort: "newest" };
 
 function gridOf(count: number, selection: Selection<ItemID>, total = count): SelectedIn {
-  const rows = Array.from({ length: count }, (_, n) => [id(n)] as const);
-  return { selection, total, rows: { count, rows } };
+  const ids = Array.from({ length: count }, (_, n) => id(n));
+  return { selection, total, rows: { items: count, ids: () => ids } };
 }
 const some = (...n: number[]) => Selection.of(n.map(id));
 const all = (...but: number[]) => Selection.everything<ItemID>().exclude(but.map(id));

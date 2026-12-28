@@ -19,14 +19,18 @@ import type { MorphHost } from "../grid/morph.ts";
 import { spokenLabel } from "../shell/labels.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { errorText, plural } from "../shell/messages.ts";
+import { runWords } from "../shell/source.ts";
 import type { Stage, Way } from "../shell/useStage.ts";
 import type { UndoLog } from "../shell/useUndoLog.ts";
 import { flyTo, type Landing } from "./flight.ts";
-import { SORT_LABEL } from "./words.ts";
+import { RUN_HEIGHT } from "./rows.ts";
+import { ONE_BY_ONE, SORT_LABEL } from "./words.ts";
 
 /** What stands around the save, in px: the rail and its inset, the stage's sides, the bar's foot. */
 const RAIL = 204;
 const MARGIN = { side: 16, foot: 88 };
+/** With the pictures of a run in small over the bar. */
+const RUN_MARGIN = { ...MARGIN, foot: MARGIN.foot + RUN_HEIGHT + 12 };
 /**
  * An offer worked out later than this is not put in the bar: the person has read what Return does
  * and may be about to press it. The list still starts with it.
@@ -44,6 +48,8 @@ export interface SortWindow {
   undo: Pick<UndoLog, "begin" | "undoLatest" | "latest">;
   /** The grid behind, where the save on the stage has its card. */
   cards(): MorphHost<ItemID> | null;
+  /** The pictures of the runs that lie there taken apart. */
+  apart(): Iterable<ItemID>;
   mediaOf: MediaOf;
   railHidden: boolean;
   /** The Inspector's room at the right, while it is asked for. */
@@ -67,7 +73,6 @@ export interface SortView extends Omit<SortingSnapshot, "ahead"> {
 }
 
 interface Step {
-  id: ItemID;
   said: string;
 }
 
@@ -106,7 +111,8 @@ export class SortSession {
       record: (id) => this.recordOf(id),
       frame: () => {
         const { railHidden, right } = this.win();
-        return { left: railHidden ? 0 : RAIL, right, margin: MARGIN };
+        const many = (this.sorting.getSnapshot().current?.ids.length ?? 1) > 1;
+        return { left: railHidden ? 0 : RAIL, right, margin: many ? RUN_MARGIN : MARGIN };
       },
       cards: () => {
         const cards = this.win().cards();
@@ -121,7 +127,7 @@ export class SortSession {
     };
     this.view = this.build();
     this.off = this.sorting.subscribe(() => this.follow());
-    this.sorting.start({ later });
+    this.sorting.start({ later, apart: win().apart() });
   }
 
   // useSyncExternalStore
@@ -150,14 +156,17 @@ export class SortSession {
     if (!save || !c || !(save.place === "inbox" || save.place === "filed")) return;
     const { client } = this.win();
     const inIt = save.collections.includes(id);
-    const add = (item: ItemID) => addToCollection(client, id, [item]);
+    const add = (items: readonly ItemID[]) => addToCollection(client, id, items);
+    const many = manyOf(save);
     if (stay) {
-      const change = inIt ? (item: ItemID) => removeFromCollection(client, id, [item]) : add;
-      const said = `${inIt ? "Removed from" : "Added to"} ${displayName(c)}`;
+      const change = inIt
+        ? (items: readonly ItemID[]) => removeFromCollection(client, id, items)
+        : add;
+      const said = `${inIt ? `Removed ${many}from` : `Added ${many}to`} ${displayName(c)}`;
       this.step(said, () => this.sorting.stay(id, !inIt, change));
     } else if (inIt) this.pass();
     else {
-      this.step(`Added to ${displayName(c)}`, () =>
+      this.step(`Added ${many}to ${displayName(c)}`, () =>
         this.fly({ collection: id }, () => this.sorting.settle(id, add)),
       );
     }
@@ -165,15 +174,16 @@ export class SortSession {
 
   /** Makes a collection and adds the save to it. The stage does not wait for the core. */
   create(name: string): void {
-    if (!this.save()) return;
+    const save = this.save();
+    if (!save) return;
     const { client } = this.win();
-    const change = async (item: ItemID): Promise<ActionResult> => {
+    const change = async (items: readonly ItemID[]): Promise<ActionResult> => {
       const batchId = newBatchId();
       const { collection } = await createCollection(client, { name }, batchId);
-      const r = await addToCollection(client, collection.id, [item], batchId);
+      const r = await addToCollection(client, collection.id, items, batchId);
       return { ...r, undo: { kind: "batch", id: batchId } };
     };
-    this.step(`Added to ${displayName({ name })}`, () =>
+    this.step(`Added ${manyOf(save)}to ${displayName({ name })}`, () =>
       this.fly("new", () => this.sorting.settle(null, change)),
     );
   }
@@ -182,11 +192,20 @@ export class SortSession {
     const save = this.save();
     if (!save || !(save.place === "inbox" || save.place === "filed")) return;
     const { client } = this.win();
-    this.step("Moved to Trash", () =>
+    this.step(`Moved ${manyOf(save)}to Trash`, () =>
       this.fly("trash", () =>
-        this.sorting.settle(null, (item) => changeState(client, "trash", [item])),
+        this.sorting.settle(null, (items) => changeState(client, "trash", items)),
       ),
     );
+  }
+
+  /** The pictures of the run on the stage come one by one, the first of them now. */
+  takeApart(): void {
+    const save = this.save();
+    if (!save || save.ids.length < 2 || save.place !== "inbox") return;
+    this.field = null;
+    this.sorting.takeApart();
+    this.say(ONE_BY_ONE);
   }
 
   /** On to the next: a save still in the Inbox is passed over and stays there. */
@@ -265,9 +284,9 @@ export class SortSession {
 
   /** Runs a change, on the undo log from the key press on and not only once the core has it. */
   private step(said: string, run: () => Promise<ActionResult | undefined>): void {
-    const id = this.save()?.id;
-    if (!id) return;
-    const step: Step = { id, said };
+    const ids = this.save()?.ids;
+    if (!ids) return;
+    const step: Step = { said };
     this.field = null;
     const change = run();
     this.steps.push(step);
@@ -281,7 +300,7 @@ export class SortSession {
       async (undo) => {
         drop();
         if (this.over) return void (await undo());
-        await this.sorting.undo(id, undo);
+        await this.sorting.undo(ids, undo);
         return this.words("Undone");
       },
     );
@@ -363,9 +382,11 @@ export class SortSession {
     const said = done ? [done] : [];
     if (finished) said.push(endWords(left ?? passed.length));
     else if (current?.item) {
-      said.push(spokenLabel(current.item));
+      const { ids, app } = current;
+      said.push(ids.length > 1 ? runWords(ids.length, app) : spokenLabel(current.item));
       if (left !== null && this.view.leftText !== "Inbox") said.push(this.view.leftText);
-      if (offer) said.push(`Return adds it to ${displayName(offer)}`);
+      if (offer)
+        said.push(`Return adds ${ids.length > 1 ? "them" : "it"} to ${displayName(offer)}`);
     }
     return said.map((s) => `${s}.`).join(" ");
   }
@@ -375,6 +396,10 @@ export class SortSession {
     this.win().announce(this.words(done));
   }
 }
+
+/** "9 " where a step takes a whole run, for the words that say what it did. */
+const manyOf = ({ ids }: { ids: readonly ItemID[] }): string =>
+  ids.length > 1 ? `${ids.length.toLocaleString("en-US")} ` : "";
 
 /** The heading at the end: what is left in the Inbox, all of it passed over. */
 export function endWords(left: number): string {

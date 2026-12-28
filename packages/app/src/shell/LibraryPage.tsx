@@ -35,7 +35,7 @@ import type { CollectionLineView } from "./CollectionMark.tsx";
 import { cardWordsOf, noteHeightOf, PAGE_RULE, plainHeight } from "./cardWords.tsx";
 import { type GridStatus, waitingForRows } from "./firstFrame.ts";
 import { whichEmpty } from "./firstLaunch.ts";
-import { GAP, HEAD_ROOM, PAD, PAD_TOP } from "./gridRoom.ts";
+import { GAP, HEAD_ROOM, LINED_TOP, PAD, PAD_TOP } from "./gridRoom.ts";
 import { onlyFirstReturn } from "./keys.ts";
 import { spoken, spokenLabel } from "./labels.ts";
 import type { MediaOf } from "./media.ts";
@@ -48,7 +48,7 @@ import {
   TRASH_LINE,
   trashedByLine,
 } from "./messages.ts";
-import { smallPart } from "./parts.ts";
+import { runsPart, smallPart } from "./parts.ts";
 import {
   EmptyState,
   ErrorState,
@@ -59,7 +59,7 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { isGone } from "./searchChip.tsx";
-import { saidAfterName } from "./source.ts";
+import { runWords, saidAfterName, siteWords } from "./source.ts";
 import type { DragOut } from "./useDragOut.ts";
 import { useFoundSaid } from "./useFoundSaid.ts";
 import type { LibraryRows } from "./useLibraryRows.ts";
@@ -82,8 +82,7 @@ import {
 } from "./views.ts";
 
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
-// A view's line under the toolbar: its 40 px box and an 8 px gap above the cards.
-const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
+const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: LINED_TOP };
 
 /** The missing glyph in a missing file's mark. */
 const MISSING_MARK = <Icon icon={FileQuestion} size={14} />;
@@ -223,7 +222,8 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   }, [onFoundOn, notes.foundOn]);
   const isMissing = useCallback((id: ItemID) => missing.has(id), [missing]);
   const labelOf = useCallback(
-    (r: Item, id: ItemID) => {
+    (r: Item, id: ItemID, count: number) => {
+      if (count > 1) return runWords(count, siteWords(r));
       // `aboutOf` says the rest of a long one, where it says anything.
       const name = captioned ? spokenLabel(r) : spoken(r).name;
       return missing.has(id) ? missingLabel(name) : name;
@@ -285,9 +285,22 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   // A collection's name, and the line under it, take the room they measure; so do the boards in
   // the Trash.
   const [headRoom, setHeadRoom] = useState(HEAD_ROOM);
+  // An opened stack is inside the page it lay on: the same grid, with its own name over it.
+  const { opened, close, takeApart } = rows.stacks;
+  const RunHead = usePart(runsPart, opened !== null)?.RunHead;
+  const [runRoom, setRunRoom] = useState(HEAD_ROOM);
+  const { announce } = p;
+  const openedCount = opened?.ids.length ?? 0;
+  const openedApp = opened?.app;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const isOpen = openedCount > 0;
+    if (isOpen && !wasOpen.current) announce(runWords(openedCount, openedApp));
+    wasOpen.current = isOpen;
+  }, [openedCount, openedApp, announce]);
   const options = {
     ...(line ? LINED_GRID_OPTIONS : GRID_OPTIONS),
-    ...(headed ? { paddingTop: headRoom } : {}),
+    ...(headed ? { paddingTop: headRoom } : opened ? { paddingTop: runRoom } : {}),
     ...(p.pageRetryMs === undefined ? {} : { pageRetryMs: p.pageRetryMs }),
   };
 
@@ -318,7 +331,18 @@ export function LibraryPage(p: LibraryPageProps): ReactElement {
   return (
     <>
       {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
-      {headed && !Heads ? null : collection && Heads ? (
+      {headed && !Heads ? null : opened ? (
+        RunHead && (
+          <RunHead
+            run={opened}
+            grid={grid}
+            area={area}
+            onRoom={setRunRoom}
+            onBack={close}
+            onTakeApart={() => takeApart()}
+          />
+        )
+      ) : collection && Heads ? (
         <Heads.CollectionHead
           key={collection.id}
           c={collection}

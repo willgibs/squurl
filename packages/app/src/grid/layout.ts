@@ -15,9 +15,11 @@ export type LayoutRow<Id> = readonly [
   height: number,
   color: GridColor,
   /** How much text it holds, for a card of nothing but text (`PlainRule.text`). */
-  text?: number,
+  text?: number | undefined,
   /** A saved page: its picture stands over a foot (`PlainRule.page`). */
-  page?: boolean,
+  page?: boolean | undefined,
+  /** A stack: the rows of all its items in their order, two or more, this one's own among them. */
+  stack?: readonly LayoutRow<Id>[],
 ];
 
 export interface Rect {

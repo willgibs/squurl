@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { readable } from "../alive.ts";
 import type { Grid } from "../collections/cardMenu.ts";
 import { cleanName } from "../shell/labels.ts";
+import { plural } from "../shell/messages.ts";
 import { siteWords } from "../shell/source.ts";
 import { drawGround } from "./nameGround.ts";
 
@@ -28,6 +29,12 @@ const CARD = ".sq-shell-grid .sq-grid-card[data-idx]";
 /** Says its own words, or something stands where the line would. */
 const TAKEN =
   "[data-words], [data-page], [data-missing], :has(> .sq-card-source:not(.sq-grid-caption))";
+
+/** A stack's says what it holds, in the same places: how many screenshots, and the app they show. */
+const stackName = (count: number, item: Item) => ({
+  title: plural(count, "screenshot"),
+  from: siteWords(item),
+});
 
 /** A picture's title and where it is from; null when it has neither. */
 export function nameOf(item: Item): { title: string; from: string } | null {
@@ -75,8 +82,12 @@ export function CardNames({ grid, on }: { grid: Grid; on: boolean }): null {
       });
     };
     const lineOf = async (card: HTMLElement): Promise<Line> => {
-      const item = grid.current?.controller.record(Number(card.dataset.idx));
-      const name = item && !card.matches(TAKEN) ? nameOf(item) : null;
+      const ctl = grid.current?.controller;
+      const idx = Number(card.dataset.idx);
+      const item = ctl?.record(idx);
+      const count = ctl?.rows.idsAt(idx).length ?? 1;
+      const says = (of: Item) => (count > 1 ? stackName(count, of) : nameOf(of));
+      const name = item && !card.matches(TAKEN) ? says(item) : null;
       const size = { w: card.offsetWidth, h: card.offsetHeight };
       const room = size.w - 24 - (card.dataset.plays ? 16 : 0);
       if (!item || !name || room < LEAST_ROOM || size.h < LEAST_HEIGHT) return null;

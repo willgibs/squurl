@@ -553,8 +553,8 @@ async function sortReally(
       if (current.likely.some((c) => homes.includes(c.id))) tally.listed++;
       const [home, ...others] = homes as [CollectionID, ...CollectionID[]];
       for (const other of others)
-        await sorting.stay(other, true, (id) => addToCollection(core.client, other, [id]));
-      await sorting.settle(home, (id) => addToCollection(core.client, home, [id]));
+        await sorting.stay(other, true, (ids) => addToCollection(core.client, other, ids));
+      await sorting.settle(home, (ids) => addToCollection(core.client, home, ids));
     }
     sorting.dispose();
   }
@@ -708,7 +708,7 @@ async function cost(core: Core): Promise<void> {
       if (!current?.settled) late++;
       const to = filed[i % filed.length] as CollectionID;
       const pressed = performance.now();
-      const done = sorting.settle(to, (id) => addToCollection(client, to, [id]));
+      const done = sorting.settle(to, (ids) => addToCollection(client, to, ids));
       steps.push(performance.now() - pressed);
       await done;
       await until(

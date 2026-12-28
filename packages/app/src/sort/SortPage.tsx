@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type CSSProperties,
   type ReactElement,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -22,7 +23,7 @@ import { focusIsFree } from "../shell/focus.ts";
 import type { MediaOf } from "../shell/media.ts";
 import { pageTile, pageWidthAt } from "../shell/pageTile.tsx";
 import { EmptyState, LoadingState } from "../shell/States.tsx";
-import { MORE_WIDTH, ROW_HEIGHT, rowsOf } from "./rows.ts";
+import { MORE_WIDTH, ROW_HEIGHT, RUN_HEIGHT, RUN_MORE_WIDTH, rowsOf, runOf } from "./rows.ts";
 import { SortBar } from "./SortBar.tsx";
 import { endWords, type SortSession, type SortView, type SortWindow } from "./session.ts";
 import { SORT_LABEL } from "./words.ts";
@@ -112,7 +113,13 @@ export function SortPage(p: SortPageProps): ReactElement {
       </header>
       {view.finished ? <End {...p} /> : null}
       {waiting ? <LoadingState /> : null}
-      {view.current ? <SortBar {...p} current={view.current} /> : null}
+      {view.current ? (
+        <SortBar {...p} current={view.current}>
+          {view.current.ids.length > 1 ? (
+            <RunRow key={`run ${view.current.id}`} {...p} ids={view.current.ids} />
+          ) : null}
+        </SortBar>
+      ) : null}
     </section>
   );
 }
@@ -151,16 +158,8 @@ function End({ session, view, client, mediaOf, onRediscover }: SortPageProps): R
 /** More than fit in two rows at any width of the window. */
 const ASKED = 60;
 
-/** The saves passed over, together: two rows at most, and how many more there are. */
-function Passed({
-  ids,
-  client,
-  mediaOf,
-}: {
-  ids: readonly ItemID[];
-  client: CoreClient;
-  mediaOf: MediaOf;
-}): ReactElement {
+/** The records of the first of these; [] until they are here. */
+function useItems(client: CoreClient, ids: readonly ItemID[]): readonly Item[] {
   const [items, setItems] = useState<readonly Item[]>([]);
   const asked = ids.slice(0, ASKED).join(" ");
   useEffect(() => {
@@ -177,27 +176,76 @@ function Passed({
       live = false;
     };
   }, [client, asked]);
+  return items;
+}
 
-  const row = useRef<HTMLDivElement>(null);
+/** The width of a row, as the page it is on changes its size: how much is in it changes its own. */
+function useRoom(row: RefObject<HTMLElement | null>, page: string): number {
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    // The page's size, not the rows' own: how many there are changes that.
-    return onResize([el.closest(".sq-sort-end")], () => setRoom(el.clientWidth));
-  }, []);
-  const cards = items.map((item) => {
-    const src = mediaOf(item, "card");
-    const words = cardWordsOf(item, "small", false);
-    const plain = !src || words?.always === true || !(item.width > 0 && item.height > 0);
-    // A very wide or very tall one is cropped, so it never takes the row.
-    const ratio = plain ? 4 / 3 : Math.min(2.2, Math.max(0.6, item.width / item.height));
-    const page = pageTile(plain ? undefined : item, ROW_HEIGHT);
-    const w = page.page
-      ? pageWidthAt(ROW_HEIGHT, item.width, item.height)
-      : Math.round(ROW_HEIGHT * ratio);
-    return { item, src, words, plain, page, w };
-  });
+    return onResize([el.closest(page)], () => setRoom(el.clientWidth));
+  }, [row, page]);
+  return room;
+}
+
+interface SmallCard {
+  item: Item;
+  w: number;
+  card: ReactElement;
+}
+
+/** A save as a small card of that height. */
+function smallCard(item: Item, height: number, mediaOf: MediaOf): SmallCard {
+  const src = mediaOf(item, "card");
+  const words = cardWordsOf(item, "small", false);
+  const plain = !src || words?.always === true || !(item.width > 0 && item.height > 0);
+  // A very wide or very tall one is cropped, so it never takes the row.
+  const ratio = plain ? 4 / 3 : Math.min(2.2, Math.max(0.6, item.width / item.height));
+  const page = pageTile(plain ? undefined : item, height);
+  const w = page.page ? pageWidthAt(height, item.width, item.height) : Math.round(height * ratio);
+  const card = (
+    <div
+      key={item.id}
+      className="sq-sort-card sq-page-tile"
+      data-plain={plain || undefined}
+      {...page.at}
+      style={{
+        ...page.style,
+        width: w,
+        backgroundColor: plain || page.page ? undefined : tileOf(item.color),
+      }}
+    >
+      {!plain ? (
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          style={page.page ? { backgroundColor: tileOf(item.color) } : roomOn(item.color)}
+        />
+      ) : height >= ROW_HEIGHT ? (
+        <div className="sq-grid-words">{words?.render(w, height, false)}</div>
+      ) : null}
+      {page.foot}
+    </div>
+  );
+  return { item, w, card };
+}
+
+/** The saves passed over, together: two rows at most, and how many more there are. */
+function Passed({
+  ids,
+  client,
+  mediaOf,
+}: {
+  ids: readonly ItemID[];
+  client: CoreClient;
+  mediaOf: MediaOf;
+}): ReactElement {
+  const cards = useItems(client, ids).map((item) => smallCard(item, ROW_HEIGHT, mediaOf));
+  const row = useRef<HTMLDivElement>(null);
+  const room = useRoom(row, ".sq-sort-end");
   // One that is gone since is no more than the rest: `ids` says how many there are.
   const count = ids.length > ASKED ? ids.length : cards.length;
   const { rows, more } = rowsOf(
@@ -211,33 +259,7 @@ function Passed({
       {rows.map((widths, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the rows are places, not things.
         <div key={i} className="sq-sort-row" style={{ height: ROW_HEIGHT }}>
-          {cards
-            .slice(starts[i], (starts[i] ?? 0) + widths.length)
-            .map(({ item, src, words, plain, page, w }) => (
-              <div
-                key={item.id}
-                className="sq-sort-card sq-page-tile"
-                data-plain={plain || undefined}
-                {...page.at}
-                style={{
-                  ...page.style,
-                  width: w,
-                  backgroundColor: plain || page.page ? undefined : tileOf(item.color),
-                }}
-              >
-                {plain ? (
-                  <div className="sq-grid-words">{words?.render(w, ROW_HEIGHT, false)}</div>
-                ) : (
-                  <img
-                    src={src}
-                    alt=""
-                    draggable={false}
-                    style={page.page ? { backgroundColor: tileOf(item.color) } : roomOn(item.color)}
-                  />
-                )}
-                {page.foot}
-              </div>
-            ))}
+          {cards.slice(starts[i], (starts[i] ?? 0) + widths.length).map((c) => c.card)}
           {i === rows.length - 1 && more > 0 ? (
             <div className="sq-sort-more" style={{ width: MORE_WIDTH }}>
               {more.toLocaleString("en-US")} more
@@ -245,6 +267,33 @@ function Passed({
           ) : null}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The pictures of the run on the stage, small and in the order they were taken. */
+function RunRow({
+  ids,
+  client,
+  mediaOf,
+}: SortPageProps & { ids: readonly ItemID[] }): ReactElement {
+  const cards = useItems(client, ids).map((item) => smallCard(item, RUN_HEIGHT, mediaOf));
+  const row = useRef<HTMLDivElement>(null);
+  const room = useRoom(row, ".sq-sort");
+  const count = ids.length > ASKED ? ids.length : cards.length;
+  const shown = runOf(
+    cards.map((c) => c.w),
+    count,
+    room,
+  );
+  return (
+    <div ref={row} className="sq-sort-run" style={{ height: RUN_HEIGHT }} aria-hidden="true">
+      {cards.slice(0, shown).map((c) => c.card)}
+      {count > shown && shown > 0 ? (
+        <div className="sq-sort-more" style={{ width: RUN_MORE_WIDTH }}>
+          +{(count - shown).toLocaleString("en-US")}
+        </div>
+      ) : null}
     </div>
   );
 }

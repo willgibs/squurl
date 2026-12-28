@@ -709,6 +709,10 @@ button.sq-first-days-way:hover {
   color: var(--sq-text-primary);
   pointer-events: none;
 }
+/* That of an opened stack comes over cards that are still on their way out of it. */
+.sq-shell-head[data-run] {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
 .sq-shell-head-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;

@@ -40,8 +40,10 @@ export type ItemAction =
 
 /** What the menu's rows do that is not a collection action; the Shell gives them. */
 export interface ItemMenuActions {
-  /** The focused view on this item. */
+  /** The focused view on this item, or the stack it lies on. */
   open(id: ItemID): void;
+  /** The stack the item lies on is single cards from now on. */
+  takeApart?(id: ItemID): void;
   /** The Inspector's title field, its text selected, for this item. */
   rename(id: ItemID): void;
   /** The selection's ids (at most 500) and their records, read where the grid has none. */
@@ -173,10 +175,13 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   const here = p.inCollection;
   const one = p.selected === 1 ? target : undefined;
   const link = linkAddress(one);
+  const cards = grid.current?.controller.rows;
+  const stack = (cards && target && cards.idsAt(cards.indexOf(target.id)).length) || 1;
   const pictureless = actions?.pictures?.of(one ? [one] : (counts?.items ?? [])) ?? [];
   const { label, groups } = menuRows({
     count: p.selected,
     item: one,
+    stack: stack > 1 && stack === p.selected,
     here,
     hidden: p.hidden ?? false,
     host: {
@@ -206,6 +211,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           const first = actions?.selectedIds()[0];
           if (first) actions?.open(first);
         }
+        return;
+      case "takeApart":
+        if (target) actions?.takeApart?.(target.id);
         return;
       case "rename":
         if (item) actions?.rename(item.id);
@@ -338,7 +346,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             key={row.id}
             {...(row.shortcut ? { shortcut: row.shortcut } : {})}
             {...(row.disabled ? { disabled: true, title: row.why } : {})}
-            takesFocus={row.id === "open" || row.id === "rename"}
+            takesFocus={row.id === "open" || row.id === "takeApart" || row.id === "rename"}
             onClick={() => run(row.id)}
           >
             {row.text}

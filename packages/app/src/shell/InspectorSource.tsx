@@ -169,12 +169,12 @@ export function InspectorSource({
     );
   }
   const words = sourceWords(item);
-  if (!words || !item.sourceUrl) return null;
+  if (!words) return null;
   return (
     <div className="sq-inspector-source">
       <p>
         {/* Only an http(s) address is a link: anything else is shown as cleaned text. */}
-        {httpAddress(item.sourceUrl) ? (
+        {item.sourceUrl && httpAddress(item.sourceUrl) ? (
           <a
             className="sq-shell-link sq-reach"
             href={item.sourceUrl}

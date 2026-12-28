@@ -1,10 +1,16 @@
-// How the saves passed over lie together at the end: one row, or two about as long as each other,
-// and past that how many more there are. Pure, so it is tested without a DOM.
+// How small pictures lie together. Those passed over, at the end: one row, or two about as long as
+// each other, and past that how many more there are. Those of a run, over the bar: one row.
+// Pure, so it is tested without a DOM.
 
 export const ROW_HEIGHT = 104;
 export const ROW_GAP = 12;
 /** What says how many more there are takes this much of the second row. */
 export const MORE_WIDTH = 88;
+
+/** The pictures of a run over the bar, and what says how many more it has. */
+export const RUN_HEIGHT = 44;
+export const RUN_GAP = 6;
+export const RUN_MORE_WIDTH = 52;
 
 export interface Rows {
   /** The widths of those shown, in their order, row by row. */
@@ -13,15 +19,22 @@ export interface Rows {
   more: number;
 }
 
-const long = (row: readonly number[]) =>
-  row.reduce((sum, w) => sum + w, 0) + ROW_GAP * Math.max(0, row.length - 1);
+const long = (row: readonly number[], gap = ROW_GAP) =>
+  row.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, row.length - 1);
 
 /** How many of these fit in a row, `kept` px of it left free; at least one, however narrow. */
-function fits(widths: readonly number[], room: number, kept = 0): number {
+function fits(widths: readonly number[], room: number, kept = 0, gap = ROW_GAP): number {
   let n = 0;
-  while (n < widths.length && long(widths.slice(0, n + 1)) + (kept ? kept + ROW_GAP : 0) <= room)
+  while (n < widths.length && long(widths.slice(0, n + 1), gap) + (kept ? kept + gap : 0) <= room)
     n++;
   return Math.max(1, n);
+}
+
+/** How many of a run show in its one row; the rest are said as "51 more". */
+export function runOf(widths: readonly number[], count: number, room: number): number {
+  if (widths.length === 0 || room <= 0) return 0;
+  if (count === widths.length && long(widths, RUN_GAP) <= room) return count;
+  return fits(widths, room, RUN_MORE_WIDTH, RUN_GAP);
 }
 
 /** `widths` are of as many as could be shown; `count` is how many there are. */

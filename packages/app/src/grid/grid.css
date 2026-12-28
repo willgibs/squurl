@@ -150,7 +150,8 @@
   pointer-events: none;
 }
 
-/* The edges of two more pages under a PDF's card. They hang below it, over the gap between cards. */
+/* The edges of two more pages under a PDF's card, or of the next pictures in a stack. They hang below
+ * it, over the gap between cards. */
 .sq-grid-pages {
   position: absolute;
   z-index: -1;
@@ -171,6 +172,14 @@
   z-index: -1;
   inset: 4px 7px -4px;
   background: color-mix(in srgb, var(--sq-ground) 88%, var(--sq-text-primary));
+}
+.sq-grid-pages[data-edges="1"]::after {
+  content: none;
+}
+/* A card that shows words has no picture to lie over them, and its fill lets them through: only what
+ * hangs below it is drawn. */
+.sq-grid-card[data-words] > .sq-grid-pages {
+  clip-path: inset(10px 0 -4px);
 }
 
 /* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
