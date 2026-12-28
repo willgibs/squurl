@@ -173,6 +173,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "collections": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "described": {
           "maximum": 9007199254740991,
           "minimum": 0,

@@ -3344,8 +3344,9 @@ extension API {
         public var paused: Bool?
         public var nameShared: Bool?
         public var boards: Bool?
+        public var app: AgentAppSetup?
 
-        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil, nameShared: Bool? = nil, boards: Bool? = nil) {
+        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil, nameShared: Bool? = nil, boards: Bool? = nil, app: AgentAppSetup? = nil) {
             self.id = id
             self.label = label
             self.name = name
@@ -3359,6 +3360,7 @@ extension API {
             self.paused = paused
             self.nameShared = nameShared
             self.boards = boards
+            self.app = app
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -3375,6 +3377,7 @@ extension API {
             case paused
             case nameShared
             case boards
+            case app
         }
 
         public init(from decoder: any Decoder) throws {
@@ -3392,6 +3395,7 @@ extension API {
             self.paused = try c.decodeAbsentOrValue(Bool.self, forKey: .paused)
             self.nameShared = try c.decodeAbsentOrValue(Bool.self, forKey: .nameShared)
             self.boards = try c.decodeAbsentOrValue(Bool.self, forKey: .boards)
+            self.app = try c.decodeAbsentOrValue(AgentAppSetup.self, forKey: .app)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -3409,6 +3413,7 @@ extension API {
             try c.encodeIfPresent(paused, forKey: .paused)
             try c.encodeIfPresent(nameShared, forKey: .nameShared)
             try c.encodeIfPresent(boards, forKey: .boards)
+            try c.encodeIfPresent(app, forKey: .app)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -9064,6 +9069,7 @@ extension API {
         public var videos: Int
         public var pdfs: Int
         public var folders: Int
+        public var collections: Int?
         public var bytes: Int
         public var tagged: Int?
         public var noted: Int?
@@ -9072,11 +9078,12 @@ extension API {
         public var links: Int?
         public var notes: Int?
 
-        public init(images: Int, videos: Int, pdfs: Int, folders: Int, bytes: Int, tagged: Int? = nil, noted: Int? = nil, detailed: Int? = nil, described: Int? = nil, links: Int? = nil, notes: Int? = nil) {
+        public init(images: Int, videos: Int, pdfs: Int, folders: Int, collections: Int? = nil, bytes: Int, tagged: Int? = nil, noted: Int? = nil, detailed: Int? = nil, described: Int? = nil, links: Int? = nil, notes: Int? = nil) {
             self.images = images
             self.videos = videos
             self.pdfs = pdfs
             self.folders = folders
+            self.collections = collections
             self.bytes = bytes
             self.tagged = tagged
             self.noted = noted
@@ -9091,6 +9098,7 @@ extension API {
             case videos
             case pdfs
             case folders
+            case collections
             case bytes
             case tagged
             case noted
@@ -9106,6 +9114,7 @@ extension API {
             self.videos = try c.decode(Int.self, forKey: .videos)
             self.pdfs = try c.decode(Int.self, forKey: .pdfs)
             self.folders = try c.decode(Int.self, forKey: .folders)
+            self.collections = try c.decodeAbsentOrValue(Int.self, forKey: .collections)
             self.bytes = try c.decode(Int.self, forKey: .bytes)
             self.tagged = try c.decodeAbsentOrValue(Int.self, forKey: .tagged)
             self.noted = try c.decodeAbsentOrValue(Int.self, forKey: .noted)
@@ -9121,6 +9130,7 @@ extension API {
             try c.encode(videos, forKey: .videos)
             try c.encode(pdfs, forKey: .pdfs)
             try c.encode(folders, forKey: .folders)
+            try c.encodeIfPresent(collections, forKey: .collections)
             try c.encode(bytes, forKey: .bytes)
             try c.encodeIfPresent(tagged, forKey: .tagged)
             try c.encodeIfPresent(noted, forKey: .noted)
@@ -9135,6 +9145,9 @@ extension API {
             APICheck.number(Double(self.videos), at: path + ".videos", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.pdfs), at: path + ".pdfs", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.folders), at: path + ".folders", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.collections {
+                APICheck.number(Double(v), at: path + ".collections", min: 0, max: 9007199254740991, into: &issues)
+            }
             APICheck.number(Double(self.bytes), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
             if let v = self.tagged {
                 APICheck.number(Double(v), at: path + ".tagged", min: 0, max: 9007199254740991, into: &issues)
@@ -9610,9 +9623,10 @@ extension API {
         public var scopes: [Scope]
         public var executablePath: String?
         public var nameInUse: Bool?
+        public var app: AgentAppSetup?
         public var requestedAt: Date
 
-        public init(requestId: PairingRequestID, kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], executablePath: String? = nil, nameInUse: Bool? = nil, requestedAt: Date) {
+        public init(requestId: PairingRequestID, kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], executablePath: String? = nil, nameInUse: Bool? = nil, app: AgentAppSetup? = nil, requestedAt: Date) {
             self.requestId = requestId
             self.kind = kind
             self.label = label
@@ -9620,6 +9634,7 @@ extension API {
             self.scopes = scopes
             self.executablePath = executablePath
             self.nameInUse = nameInUse
+            self.app = app
             self.requestedAt = requestedAt
         }
 
@@ -9631,6 +9646,7 @@ extension API {
             case scopes
             case executablePath
             case nameInUse
+            case app
             case requestedAt
         }
 
@@ -9643,6 +9659,7 @@ extension API {
             self.scopes = try c.decode([Scope].self, forKey: .scopes)
             self.executablePath = try c.decodeAbsentOrValue(String.self, forKey: .executablePath)
             self.nameInUse = try c.decodeAbsentOrValue(Bool.self, forKey: .nameInUse)
+            self.app = try c.decodeAbsentOrValue(AgentAppSetup.self, forKey: .app)
             self.requestedAt = try c.decode(Date.self, forKey: .requestedAt)
         }
 
@@ -9655,6 +9672,7 @@ extension API {
             try c.encode(scopes, forKey: .scopes)
             try c.encodeIfPresent(executablePath, forKey: .executablePath)
             try c.encodeIfPresent(nameInUse, forKey: .nameInUse)
+            try c.encodeIfPresent(app, forKey: .app)
             try c.encode(requestedAt, forKey: .requestedAt)
         }
 

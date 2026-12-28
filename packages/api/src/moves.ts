@@ -32,6 +32,12 @@ export const MoveFound = named(
     pdfs: Count,
     /** The folders that hold at least one of them. Of a collection file, itself and those inside it that do. */
     folders: Count,
+    /**
+     * How many collections they go into, those around them included: made by the move, or used where
+     * one of that name is there. Set for folders and an Eagle library once they are counted; 0 when
+     * everything goes into one collection that is there (contract 1.1.0).
+     */
+    collections: Count.optional(),
     /** The size of all of them, in bytes. */
     bytes: Count,
     /** How many of them have a tag. Set for an Eagle library and a collection file. */

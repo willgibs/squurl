@@ -1140,7 +1140,9 @@ Pause is one switch for every `agent` and `cli` session (`clients.setAccess { ag
 one client's own state (`clients.setPaused`, shown as `paused`); either refuses with ACCESS_DENIED
 `paused`, retryable, from the next request on, including one already sent. Pending pairing requests
 and declined labels are listed by `clients.list`. `clients.list` marks each client whose name reads
-the same as another active client's with `nameShared` (the `nameInUse` rule). When the registry cannot be read, the service
+the same as another active client's with `nameShared` (the `nameInUse` rule). To the app alone it also
+says in `app` which agent app started a client's program, or that of a pending request, by what macOS
+says of that process and never by a name: the window shows that app's icon. When the registry cannot be read, the service
 fails closed: `clients.list` answers empty with `registryUnavailable: true`, every other client
 gets ACCESS_DENIED `registry_unavailable`, no pairing request is taken, and of the `clients.*`
 commands only `clients.list`, `clients.setupText` and `clients.resetRegistry` run (the rest are
@@ -1649,14 +1651,22 @@ folder with nothing in it to bring in, or a disk without room for it: `blocked` 
 ended it is `not_ready`.
 
 **Collections.** The folders directly inside a given folder become collections, and the folders
-inside those become collections within them. Anything deeper goes into the one above it, since
-collections nest one level. The given folder's own files go into a collection with its name. With
-`into`, all of that lies one level down: the folders inside a given one, and one with its name for its
-own files, become collections within `into`; when `into` lies within another collection itself,
-everything goes into it. A collection of the same name at the same place (capitals and small letters
-alike) is used rather than made again, a folder without anything to bring in makes none, and a name is
-cut at the contract's 200 characters. A file the library has already is filed as well and counted
-under `there`, also when its item is hidden or in the Trash, where it stays.
+inside those become collections within them. Collections nest one level, so a deeper folder stands
+beside the one it lies in and has its way there as its name: `Harbor/Logos/Old/2019` becomes
+"Logos / Old / 2019" within "Harbor", after "Logos" and "Logos / Old" and before what follows "Logos"
+on the disk. The given folder's own files go into a collection with its name. With `into`, all of that
+lies one level down: every folder inside a given one becomes a collection within `into`, named with its
+whole way from there ("Harbor / Logos / Old / 2019"), and so does one with the given folder's name for its
+own files; when `into` lies within another collection itself, everything goes into it. A collection of
+the same name at the same place (capitals and small letters alike) is used rather than made again, and
+a folder without anything to bring in makes none. A file the library has already is filed as well and
+counted under `there`, also when its item is hidden or in the Trash, where it stays. `found.collections`
+is how many collections that comes to, those that only hold others too.
+
+A name longer than the contract's 200 characters keeps its beginning and its end, with "…" between and
+after it seven letters and digits made from the whole name, so that two of them are never one
+collection and the same folder finds its own again. Where a collection has the first 200 characters of
+one folder's name, as earlier versions named it, that one is used.
 
 **Dates.** An item's `capturedAt` is the older of its file's two dates, made and changed, when that is a
 time in the past. Within a move `addedAt` follows those dates, a millisecond apart and none later
@@ -1675,7 +1685,8 @@ library that is called something else or one whose `images` was given: only the 
 is hidden in it.
 
 - An item comes into the collection of each folder it is in there. Folders nest as those on a disk do
-  (see "Collections"): the third level goes into the second, and `into` puts all of it one level down.
+  (see "Collections"): a deeper one has its way there as its name, and `into` puts all of it one level
+  down.
   Collections it makes stand in Eagle's order; last comes one with the library's name, for items that
   are in no folder.
 - Its note, its address (`sourceUrl`, only an http or https one) and its tags come along, each cut at the

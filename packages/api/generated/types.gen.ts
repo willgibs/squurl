@@ -671,6 +671,7 @@ export interface ClientRecord {
   paused?: boolean | undefined;
   nameShared?: boolean | undefined;
   boards?: boolean | undefined;
+  app?: AgentAppSetup | undefined;
 }
 
 /** active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name. */
@@ -1828,6 +1829,7 @@ export interface MoveFound {
   videos: number;
   pdfs: number;
   folders: number;
+  collections?: number | undefined;
   bytes: number;
   tagged?: number | undefined;
   noted?: number | undefined;
@@ -1968,6 +1970,7 @@ export interface PairingRequest {
   scopes: Scope[];
   executablePath?: string | undefined;
   nameInUse?: boolean | undefined;
+  app?: AgentAppSetup | undefined;
   requestedAt: Timestamp;
 }
 
